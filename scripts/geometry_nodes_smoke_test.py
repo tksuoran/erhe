@@ -244,10 +244,6 @@ def ensure_group_assets():
     write_graph_file("res/editor/graphs/smoke_group_nested.json",
                      [("group_input", {}), ("group", {"path": "res/editor/graphs/smoke_group.json"}), ("group_output", {})],
                      [(0, 0, 1, 0), (1, 0, 2, 0)])
-    # Self-referencing group asset: the evaluation depth guard must break it.
-    write_graph_file("res/editor/graphs/smoke_group_self.json",
-                     [("group_input", {}), ("group", {"path": "res/editor/graphs/smoke_group_self.json"}), ("group_output", {})],
-                     [(0, 0, 1, 0), (1, 0, 2, 0)])
 
 
 def undo(n=1):
@@ -941,9 +937,8 @@ def section_invalid_connects():
 
 
 def section_group_asset_errors():
-    """Bad group-asset files must fail gracefully: the group node
-    evaluates to empty (warn in the log), never crashes; nested and
-    self-referencing assets behave."""
+    """A bad group file leaves the node failed and empty; a cycle, too deep a nesting and a node
+    that publishes are refused when the file is loaded, at every nesting level."""
     S = "group-asset-errors"
     graphs_dir = pathlib.Path("res/editor/graphs")
     graphs_dir.mkdir(parents=True, exist_ok=True)
@@ -977,16 +972,63 @@ def section_group_asset_errors():
     g = geometry_counts(group)
     check(S, "nested group (A references B) applies inner subdivide", g == (98, 96), f"counts={g}")
 
-    # Self-referencing group asset: the evaluation depth guard must break
-    # the cycle (warn + empty output), not hang or crash.
-    mark = log_size()
-    set_param(group, {"path": "res/editor/graphs/smoke_group_self.json"})
-    payload = out_payload(group)
-    tail = log_tail(mark)
-    check(S, "self-referencing group breaks at depth guard (warn + empty)",
-          payload is not None and payload.get("type") == "empty" and ("nesting depth exceeds" in tail),
-          f"payload={payload} warned={'nesting depth exceeds' in tail}")
-    check(S, "editor alive after group error paths", len(get_graph()["nodes"]) == 3)
+    with tempfile.TemporaryDirectory(prefix="erhe_group_errors_") as temporary_dir:
+        directory = pathlib.Path(temporary_dir)
+        through = [(0, 0, 1, 0), (1, 0, 2, 0)]
+
+        def file_of(name, inner_type, parameters):
+            path = directory / f"{name}.json"
+            write_graph_file(path, [("group_input", {}), (inner_type, parameters), ("group_output", {})], through)
+            return path
+
+        def refused(label, path, text):
+            set_param(group, {"path": str(directory / "level_7.json")})
+            check(S, f"{label}: the group before it works", geometry_counts(group) == (98, 96), str(geometry_counts(group)))
+            set_param(group, {"path": str(path)})
+            node = node_by_id(get_graph(), group)
+            check(S, f"{label} is refused at load", node["group"]["failed"] and text in node["group"]["error"]
+                  and node["output_payloads"][0]["type"] == "empty" and node["inputs"][0]["link_count"] == 1, str(node["group"]))
+            undo()
+            check(S, f"{label}: undo returns to the working group", geometry_counts(group) == (98, 96)
+                  and not node_by_id(get_graph(), group)["group"]["failed"])
+
+        # level_0 holds the subdivide, level_n nests level_(n-1): level_7 is the eighth level.
+        file_of("level_0", "subdivide", {"mode": 0, "iterations": 1})
+        for level in range(1, 9):
+            file_of(f"level_{level}", "group", {"path": str(directory / f"level_{level - 1}.json")})
+        refused("a chain of nine files", directory / "level_8.json", "nests deeper than 8")
+
+        refused("a file that contains itself", file_of("self", "group", {"path": str(directory / "." / "self.json")}), "contains itself")
+        file_of("b", "group", {"path": str(directory / "a.json")})
+        refused("two files that contain each other", file_of("a", "group", {"path": str(directory / "b.json")}), "contains itself")
+
+        # The cycle goes through an entry of the file's own table.
+        entry = group_asset("Entry", [("group_input", {}), ("group", {"path": str(directory / "table.json")}), ("group_output", {})], through)
+        table = group_asset("Table", [("group_input", {}), ("smoke_entry", {}), ("group_output", {})], through)
+        (directory / "table.json").write_text(json.dumps({**table, "groups": [{"name": "smoke_entry", "asset": entry}]}), encoding="utf-8")
+        refused("a file whose own entry contains it", directory / "table.json", "contains itself")
+
+        # A node that publishes: in a file, in the file it nests, in its table, and in an added entry.
+        for type_name in ("output", "sdf_raymarch", "sdf_function_output"):
+            publishing = [("group_input", {}), (type_name, {}), ("group_output", {})]
+            write_graph_file(directory / "publishing.json", publishing, [(0, 0, 2, 0)])
+            text = f"holds no '{type_name}' node"
+            refused(f"a file with {type_name}", directory / "publishing.json", text)
+            if type_name == "output":
+                refused(f"a file nesting a file with {type_name}", file_of("nests", "group", {"path": str(directory / "publishing.json")}), text)
+                (directory / "table.json").write_text(
+                    json.dumps({**table, "groups": [{"name": "smoke_entry", "asset": group_asset("Entry", publishing, [(0, 0, 2, 0)])}]}), encoding="utf-8")
+                refused(f"a file whose table holds {type_name}", directory / "table.json", text)
+            error = call_expect_error("geometry_graph_add_group", {"asset": group_asset("Bad", publishing, []), "name": "smoke_publishing"})
+            check(S, f"an added entry with {type_name} is refused", error is not None and text in error, str(error))
+
+        # A nested file that is only missing fails that inner group; the outer one says so.
+        outer = file_of("outer", "group", {"path": str(directory / "missing.json")})
+        set_param(group, {"path": str(outer)})
+        node = node_by_id(get_graph(), group)
+        check(S, "a missing nested file is reported by the outer group",
+              not node["group"]["failed"] and "missing.json" in str(node["group"]["error"]) and node["output_payloads"][0]["type"] == "empty", str(node["group"]))
+    check(S, "refused groups left the graph as it was", len(get_graph()["nodes"]) == 3)
 
 
 def section_parameter_abuse():
@@ -1474,10 +1516,11 @@ def section_bake_group_inputs():
         check(S, "the nested group publishes a keyed mesh", bool(key) and counts is not None, str(original))
 
         write_graph_file(nested, [("mesh_box", {"subdivisions": [3, 3, 3]}), ("group_output", {})], edges)
+        set_param(group, {"path": str(outer)})  # reads the files again
         set_param(transform, {"translation": [1.0, 0.0, 0.0]})
         changed = current_graph_publication()
         new_counts = geometry_counts(group)
-        check(S, "changing a nested file under the same name re-evaluates its output",
+        check(S, "setting the path again reads a nested file that changed under the same name",
               new_counts is not None and new_counts != counts, f"{counts} -> {new_counts}")
         mutate("undo")
         no_transform = current_graph_publication()["baked_input_key"]
@@ -2337,6 +2380,297 @@ def group_scene_round_trip(S):
         close_scenes_except(kept)
 
 
+def evaluated_names(mark, word="evaluating"):
+    """The names of the nodes a run evaluated (or restored) since mark, in order; get_graph() waited for the run."""
+    prefix = f"Geometry_graph: {word} node '"
+    return [line.split(prefix, 1)[1].rsplit("'", 1)[0] for line in log_tail(mark).splitlines() if prefix in line]
+
+
+# Two chains that share nothing: a -> sphere -> subdivide, b -> torus -> ambo.
+SMOKE_CHAINS = group_asset("Chains", [
+    ("group_input",  {"name": "a", "type": "int", "order": 0, "default": 8}),
+    ("group_input",  {"name": "b", "type": "int", "order": 1, "default": 9}),
+    ("mesh_sphere",  {"stacks": 6}),
+    ("subdivide",    {"mode": 0, "iterations": 1}),
+    ("mesh_torus",    {}),
+    ("conway_ambo",  {}),
+    ("group_output", {"name": "a", "type": "geometry", "order": 0}),
+    ("group_output", {"name": "b", "type": "geometry", "order": 1}),
+], [(0, 0, 2, 1), (2, 0, 3, 0), (3, 0, 6, 0), (1, 0, 4, 2), (4, 0, 5, 0), (5, 0, 7, 0)])
+
+# The same one level deeper.
+SMOKE_OUTER_CHAINS = group_asset("Outer Chains", [
+    ("group_input",  {"name": "a", "type": "int", "order": 0, "default": 8}),
+    ("group_input",  {"name": "b", "type": "int", "order": 1, "default": 9}),
+    ("smoke_chains", {}),
+    ("group_output", {"name": "a", "type": "geometry", "order": 0}),
+    ("group_output", {"name": "b", "type": "geometry", "order": 1}),
+], [(0, 0, 2, 0), (1, 0, 2, 1), (2, 0, 3, 0), (2, 1, 4, 0)])
+
+
+def section_group_incremental():
+    """A change runs only the inner nodes that depend on it, at every nesting level, also for an edit
+    that lands while a run is in flight, for undo and redo, and after a residency release."""
+    S = "group-incremental"
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    try:
+        chain_a = ["Group Input", "Group Output", "Mesh Sphere", "Subdivide"]
+        chain_b = ["Ambo", "Group Input", "Group Output", "Mesh Torus"]
+        cases = (
+            ("one level", [("smoke_chains", SMOKE_CHAINS)], ["Chains"]),
+            # The outer group outputs both read the nested group, which ran.
+            ("two levels", [("smoke_chains", SMOKE_CHAINS), ("smoke_outer", SMOKE_OUTER_CHAINS)],
+             ["Chains", "Group Input", "Group Output", "Group Output", "Outer Chains"]),
+        )
+        for label, assets, around in cases:
+            fresh_graph()
+            mark = log_size()
+            entries = [{"name": name, "asset": asset} for name, asset in assets[:-1]]
+            group = add_group(assets[-1][1], assets[-1][0], entries)["id"]
+            start = (geometry_counts(group, 0), geometry_counts(group, 1))
+            names = sorted(evaluated_names(mark))
+            first_around = around + (["Group Input"] if len(assets) > 1 else [])
+            check(S, f"{label}: the first run evaluates every inner node once", names == sorted(chain_a + chain_b + first_around) and None not in start, f"{names}, {start}")
+
+            def edit(name, action, expected):
+                edit_mark = log_size()
+                action()
+                counts = (geometry_counts(group, 0), geometry_counts(group, 1))
+                ran = sorted(evaluated_names(edit_mark))
+                check(S, f"{label}: {name}", ran == sorted(expected), f"evaluated {ran}, not {sorted(expected)}")
+                return counts
+
+            wider = edit("the value of a runs the nodes that depend on a alone", lambda: set_param(group, {"values": {"a": 16}}), chain_a + around)
+            check(S, f"{label}: only output a changed", wider[0] != start[0] and wider[1] == start[1], f"{start} -> {wider}")
+            both = edit("the value of b runs the nodes that depend on b alone", lambda: set_param(group, {"values": {"a": 16, "b": 12}}), chain_b + around)
+            check(S, f"{label}: only output b changed", both[0] == wider[0] and both[1] != wider[1], f"{wider} -> {both}")
+            top = [around[-1]]
+            edit("an edit that changes no value runs no inner node", lambda: set_param(group, {"values": {"a": 16, "b": 12}}), top)
+            undo()
+            get_graph()  # the run of this undo ends before the next edit is measured
+            check(S, f"{label}: undo of b restores its output", edit("undo of b runs b alone", undo, chain_b + around) == wider)
+            check(S, f"{label}: redo of b gives its output", edit("redo of b runs b alone", redo, chain_b + around) == both)
+
+            integer = add_node("integer")["id"]
+            set_param(integer, {"value": 16})
+            get_graph()
+            edit("a link that carries the value a has runs no inner node", lambda: connect(integer, 0, group, 0), top)
+            linked = edit("a changed linked input runs its nodes alone", lambda: set_param(integer, {"value": 8}), ["Integer"] + chain_a + around)
+            check(S, f"{label}: the linked input reached the inner node", linked == (start[0], both[1]), f"{linked}")
+
+            mark = log_size()
+            mutate("geometry_graph_remove_node", {"node_id": group})
+            get_graph()
+            undo()
+            check(S, f"{label}: an instance that comes back by undo evaluates whole and gives the same output",
+                  (geometry_counts(group, 0), geometry_counts(group, 1)) == linked
+                  and set(chain_a + chain_b) <= set(evaluated_names(mark)), str(evaluated_names(mark)))
+
+            group_release(S, label, group, chain_a, chain_b)
+        group_geometry_input(S)
+        group_edit_in_flight(S)
+    finally:
+        call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+        call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
+def group_release(S, label, group, chain_a, chain_b):
+    """A hidden graph releases the payloads of its subgraphs; a read and an edit restore what they need."""
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    before = node_by_id(get_graph(), group)["output_payloads"]
+    held = graph_memory()
+    check(S, f"{label}: a held graph keeps the payloads of its subgraphs", held["inner_payload_count"] > 0, str(held))
+    wait_memory(is_released, RELEASE_FRAMES + 10)
+    released = graph_memory()
+    check(S, f"{label}: a release reaches the subgraphs", is_released(released) and released["inner_payload_count"] == 0, str(released))
+    mark = log_size()
+    after = node_by_id(get_graph(), group)["output_payloads"]
+    check(S, f"{label}: a read restores the subgraphs and evaluates nothing",
+          after == before and evaluated_names(mark) == [] and {"Mesh Sphere", "Subdivide", "Mesh Torus", "Ambo"} <= set(evaluated_names(mark, "restoring"))
+          and graph_memory()["inner_payload_count"] == held["inner_payload_count"] and graph_memory()["baked_revision"] == held["baked_revision"],
+          f"evaluated {evaluated_names(mark)}, restored {evaluated_names(mark, 'restoring')}, {graph_memory()}")
+
+    wait_memory(is_released, RELEASE_FRAMES + 10)
+    mark = log_size()
+    check(S, f"{label}: released again", is_released(graph_memory()), str(graph_memory()))
+    set_param(group, {"values": {"b": 14}})
+    wait_memory(lambda entry: not entry["evaluation_pending"])
+    evaluated, restored = evaluated_names(mark), evaluated_names(mark, "restoring")
+    check(S, f"{label}: an edit of a released graph evaluates its chain and restores the other",
+          "Mesh Torus" in evaluated and "Mesh Sphere" not in evaluated and "Mesh Sphere" in restored and "Mesh Torus" not in restored,
+          f"evaluated {evaluated}, restored {restored}")
+    undo()
+    get_graph()
+
+
+def group_geometry_input(S):
+    """A geometry input that was released and restored is no change; its evaluated source is one."""
+    asset = group_asset("Shaper", [
+        ("group_input",  {"name": "in", "type": "geometry", "order": 0}),
+        ("group_input",  {"name": "slices", "type": "int", "order": 1, "default": 9}),
+        ("subdivide",    {"mode": 0, "iterations": 1}),
+        ("mesh_torus",   {}),
+        ("join",         {}),
+        ("group_output", {"name": "out", "type": "geometry"}),
+    ], [(0, 0, 2, 0), (1, 0, 3, 2), (2, 0, 4, 0), (3, 0, 4, 0), (4, 0, 5, 0)])
+    fresh_graph()
+    box = add_node("mesh_box")["id"]
+    group = add_group(asset, "smoke_shaper")["id"]
+    connect(box, 0, group, 0)
+    get_graph()
+    wait_memory(is_released, RELEASE_FRAMES + 10)
+    mark = log_size()
+    check(S, "geometry input: released", is_released(graph_memory()), str(graph_memory()))
+    set_param(group, {"values": {"slices": 12}})
+    wait_memory(lambda entry: not entry["evaluation_pending"])
+    evaluated, restored = evaluated_names(mark), evaluated_names(mark, "restoring")
+    check(S, "geometry input: a restored source is no changed input",
+          "Subdivide" in restored and "Subdivide" not in evaluated and "Mesh Box" in restored and "Mesh Torus" in evaluated, f"evaluated {evaluated}, restored {restored}")
+    mark = log_size()
+    set_param(box, {"size": [2.0, 1.0, 1.0]})
+    get_graph()
+    evaluated = evaluated_names(mark)
+    check(S, "geometry input: an edited source runs what depends on it alone", "Subdivide" in evaluated and "Mesh Torus" not in evaluated, str(evaluated))
+
+
+def group_edit_in_flight(S):
+    """An edit, and another definition, that land while a run is in flight are evaluated next."""
+    heavy = json.loads(json.dumps(SMOKE_CHAINS))
+    heavy["nodes"][3]["parameters"]["iterations"] = 5
+    other = json.loads(json.dumps(SMOKE_CHAINS))
+    other["nodes"][3] = {"type": "passthrough", "parameters": {}}
+
+    def start_run(group, values):
+        """Starts a run whose sphere chain is slow, and returns the log position before it."""
+        mark = log_size()
+        set_param(group, {"values": values})
+        return mark
+
+    def is_superseded(mark):
+        # The run states that an edit landed before it finished.
+        return "input key omitted for superseded run" in log_tail(mark)
+
+    def in_flight_graph(node):
+        output = add_node("output")["id"]
+        connect(node, 0, output, 0)
+        get_graph()
+
+    fresh_graph()
+    group = add_group(heavy, "smoke_heavy")["id"]
+    in_flight_graph(group)
+    mark = start_run(group, {"a": 24})
+    set_param(group, {"values": {"a": 24, "b": 20}})
+    counts = (geometry_counts(group, 0), geometry_counts(group, 1))
+    check(S, "in flight: the second value landed during the run", is_superseded(mark), log_tail(mark)[-500:])
+    names = evaluated_names(mark)
+    check(S, "in flight: each chain ran once", names.count("Mesh Sphere") == 1 and names.count("Mesh Torus") == 1, str(names))
+    fresh_graph()
+    reference = add_group(heavy, "smoke_heavy")["id"]
+    set_param(reference, {"values": {"a": 24, "b": 20}})
+    expected = (geometry_counts(reference, 0), geometry_counts(reference, 1))
+    check(S, "in flight: the output is that of both values", counts == expected and None not in expected, f"{counts} != {expected}")
+
+    with tempfile.TemporaryDirectory(prefix="erhe_group_in_flight_") as temporary_dir:
+        paths = []
+        for name, asset in (("heavy", heavy), ("other", other)):
+            paths.append(pathlib.Path(temporary_dir) / f"{name}.json")
+            paths[-1].write_text(json.dumps(asset), encoding="utf-8")
+        fresh_graph()
+        group = add_node("group")["id"]
+        set_param(group, {"path": str(paths[0])})
+        in_flight_graph(group)
+        mark = start_run(group, {"a": 24})
+        set_param(group, {"path": str(paths[1])})
+        counts = (geometry_counts(group, 0), geometry_counts(group, 1))
+        check(S, "in flight: the other definition landed during the run", is_superseded(mark), log_tail(mark)[-500:])
+        sphere = add_node("mesh_sphere")["id"]
+        set_param(sphere, {"slices": 24, "stacks": 6})
+        check(S, "in flight: the output is that of the new definition", counts[0] == geometry_counts(sphere) and counts[1] is not None, f"{counts}, {geometry_counts(sphere)}")
+
+
+def section_group_scene_inputs():
+    """Nodes that read the scene work in a group and in a nested group, and key the graph as they do at top level."""
+    S = "group-scene-inputs"
+    scene = scene_name_of_test()
+    material = call("get_scene_materials", {"scene_name": scene})["materials"][0]["name"]
+    shape = mutate("create_shape", {"scene_name": scene, "shape": "box", "name": "Group Source", "add_brush": True, "size": [1.0, 1.0, 1.0]})
+    wait_for_scene_node(scene, shape["node_name"])
+    driver = "Group Driver"
+    mutate("create_node", {"name": driver, "scene_name": scene})
+    wait_for_scene_node(scene, driver)
+    source = lambda label, type_name, parameters, pin: (
+        type_name, group_asset(label, [(type_name, parameters), ("group_output", {"type": pin})], [(0, 0, 1, 0)]))
+    kinds = [
+        source("Scene Mesh Source", "scene_mesh", {"mesh": shape["name"]}, "geometry"),
+        source("Brush Source", "brush", {"brush": shape["name"]}, "geometry"),
+        source("Material Source", "material", {"material": material}, "material"),
+        ("transform_from_node", group_asset(
+            "Driven", [("mesh_box", {}), ("transform_from_node", {"transform_node": driver}), ("mesh_sphere", {}), ("group_output", {"name": "driven"}), ("group_output", {"name": "still", "order": 1})],
+            [(0, 0, 1, 0), (1, 0, 3, 0), (2, 0, 4, 0)])),
+    ]
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    try:
+        for type_name, asset in kinds:
+            pin = "material" if type_name == "material" else "geometry"
+            nesting = group_asset(f"Nesting {type_name}", [(f"smoke_{type_name}", {}), ("group_output", {"type": pin})], [(0, 0, 1, 0)])
+            entry = [{"name": f"smoke_{type_name}", "asset": asset}]
+            for level, name, definition, groups in (("a group", f"smoke_{type_name}", asset, None), ("a nested group", f"smoke_nesting_{type_name}", nesting, entry)):
+                fresh_graph()
+                group = add_group(definition, name, groups)["id"]
+                output = add_node("output")["id"]
+                payload = out_payload(group)
+                if pin == "material":
+                    check(S, f"{type_name} resolves in {level}", payload == {"type": "material", "name": material}, str(payload))
+                    box = add_node("mesh_box")["id"]
+                    connect(box, 0, output, 0)
+                    check(S, f"{type_name} in {level} leaves the graph without a key, as at top level",
+                          current_graph_publication()["has_bake"] and current_graph_publication()["baked_input_key"] is None)
+                    continue
+                check(S, f"{type_name} gives its geometry in {level}", payload.get("facet_count", 0) > 0, str(payload))
+                connect(group, 0, output, 0)
+                key = current_graph_publication()["baked_input_key"]
+                check(S, f"{type_name} in {level} keys the graph, as at top level", bool(key))
+                if type_name != "transform_from_node":
+                    continue
+                mark = log_size()
+                mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": [3, 0, 0]})
+                moved = current_graph_publication()["baked_input_key"]
+                names = evaluated_names(mark)
+                check(S, f"moving the driver of {level} runs its chain alone and changes the key",
+                      "Transform From Node" in names and "Mesh Box" not in names and "Mesh Sphere" not in names and bool(moved) and moved != key, f"{names}, {key} -> {moved}")
+                mutate("undo")
+                check(S, f"undo of the move in {level} gives the key back", current_graph_publication()["baked_input_key"] == key)
+        group_producer_input(S, scene)
+    finally:
+        call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
+def group_producer_input(S, scene):
+    """A scene mesh that another graph produces reaches a source node inside a nested group."""
+    carrier = "Group Producer Carrier"
+    mutate("create_node", {"name": carrier, "scene_name": scene})
+    wait_for_scene_node(scene, carrier)
+    fresh_graph()
+    producer = _current_graph_name
+    box = add_node("mesh_box")["id"]
+    connect(box, 0, add_node("output")["id"], 0)
+    get_graph()
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": carrier, "graph_mesh": producer})
+    fresh_graph()
+    consumer = _current_graph_name
+    inner = group_asset("Produced", [("scene_mesh", {"mesh": carrier + " Mesh"}), ("group_output", {})], [(0, 0, 1, 0)])
+    nesting = group_asset("Nesting Produced", [("smoke_produced", {}), ("group_output", {})], [(0, 0, 1, 0)])
+    group = add_group(nesting, "smoke_nesting_produced", [{"name": "smoke_produced", "asset": inner}])["id"]
+    before = geometry_counts(group)
+    mutate("set_geometry_graph_target", {"graph_mesh": producer, "scene_name": scene})
+    set_param(box, {"subdivisions": [3, 3, 3]})
+    get_graph()
+    mutate("set_geometry_graph_target", {"graph_mesh": consumer, "scene_name": scene})
+    after = geometry_counts(group)
+    check(S, "an edit of the producing graph reaches a source in a nested group", None not in (before, after) and after[1] > before[1], f"{before} -> {after}")
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": carrier, "graph_mesh": ""})
+
+
 def section_group_usd():
     """A USD scene keeps embedded groups, instance values, links and output geometry."""
     S = "group-usd"
@@ -2383,6 +2717,8 @@ def main():
         section_invalid_connects,
         section_group_asset_errors,
         section_group_entries,
+        section_group_incremental,
+        section_group_scene_inputs,
         section_group_usd,
         section_parameter_abuse,
         section_output_physics_edges,

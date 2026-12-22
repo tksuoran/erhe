@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -18,7 +17,6 @@ class App_context;
 class Embedded_group_table;
 class Geometry_graph_node;
 class Graph_mesh;
-class Group_node;
 
 // The authored graph JSON includes the evaluation inputs and canvas layout.
 // Null with out_refusal when two embedded groups differ under one name.
@@ -45,22 +43,20 @@ public:
     Graph_mesh_bake_inputs();
     [[nodiscard]] auto fields() -> erhe::asset_store::Key_builder&;
     void add_geometry(const std::shared_ptr<const erhe::geometry::Geometry>& geometry);
-    void add_group(const std::shared_ptr<Group_node>& group);
     [[nodiscard]] auto finish() -> std::optional<erhe::asset_store::Key>;
 
 private:
     erhe::asset_store::Key_builder m_builder;
     std::vector<std::shared_ptr<const erhe::geometry::Geometry>> m_geometries;
-    std::vector<std::shared_ptr<Group_node>> m_groups;
 };
 
 [[nodiscard]] auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool;
 
 // Main thread after preparing live input captures (doc/editor/geometry_graph_mesh.md).
-[[nodiscard]] auto capture_graph_mesh_bake_inputs(
-    Graph_mesh& graph_mesh,
-    std::span<const std::shared_ptr<Geometry_graph_node>> shadow_nodes = {}
-) -> std::optional<Graph_mesh_bake_inputs>;
+[[nodiscard]] auto capture_graph_mesh_bake_inputs(Graph_mesh& graph_mesh) -> std::optional<Graph_mesh_bake_inputs>;
+
+// What the nodes of one graph level add besides their parameters; false: the graph has no key.
+[[nodiscard]] auto append_node_bake_inputs(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, Graph_mesh_bake_inputs& inputs) -> bool;
 
 // Rebuild graph_mesh's node graph from JSON produced by
 // write_graph_mesh_graph (or the editor's file format). Clears any existing

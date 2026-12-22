@@ -25,9 +25,13 @@ public:
     // Implements Embedded_group_lookup
     [[nodiscard]] auto get_graph_kind       () const -> std::string_view override;
     [[nodiscard]] auto get_group_name_prefix() const -> std::string_view override;
+    [[nodiscard]] auto refuse_node_type     (std::string_view type_name) const -> std::string override;
 };
 
 [[nodiscard]] auto get_geometry_group_lookup() -> const Geometry_group_lookup&;
+
+// Whether nodes of that type publish to the Graph Mesh that owns their graph; a group holds none.
+[[nodiscard]] auto is_publishing_geometry_node_type(std::string_view type_name) -> bool;
 
 enum class Geometry_group_direction : unsigned int
 {
@@ -87,7 +91,7 @@ void sort_geometry_group_pins(std::vector<Geometry_group_pin>& pins);
 // Reads a group file; out_hash is that of its bytes. Returns the error, else empty.
 [[nodiscard]] auto read_geometry_group_file(const std::string& path, nlohmann::json& out_root, erhe::asset_store::Key& out_hash) -> std::string;
 
-// Adds the material names the graph's group instances and material inputs hold, its "groups" included.
+// Adds the names of the materials the graph's nodes, group instances and material inputs hold, its "groups" included.
 void collect_geometry_group_material_names(const nlohmann::json& graph, std::set<std::string>& out_names);
 
 } // namespace editor

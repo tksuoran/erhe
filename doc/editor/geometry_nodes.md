@@ -62,6 +62,17 @@ to load. Without that, `Graph::sort()` fails every frame, the cycle members can
 never clear their dirty flags, and the graph re-evaluates forever - a permanent
 freeze once a heavy node joins the cycle.
 
+**Evaluation run.** `launch_evaluation()` calls `prepare_for_evaluation()` on
+the live nodes, which reads the scene and the content library, and takes a
+snapshot (`make_evaluation_snapshot()`): clones of the nodes with their
+parameters, cached payloads, dirty flags and links. The snapshot takes the
+dirty state, so an edit during the run marks the live node again and the next
+run evaluates it. The worker reads and writes the clones alone; it opens no
+file and parses no definition. `finish_evaluation()` copies payloads and state
+back on the main thread (`take_evaluation_results()`), to the live node each
+clone was made from. All of it descends into the subgraphs of groups
+("Groups" below).
+
 **A node's `evaluate()` runs only on the worker's shadow clone.** Member
 state written there reaches the live node only through the finished run: on
 the main thread, after the payloads are copied back, the run moves the
@@ -134,9 +145,11 @@ published output mesh. `Geometry_graph_residency` decides:
   `Graph_mesh::get_baked_revision()` stays, and the bound nodes keep their
   meshes and bodies. A restored source node reads its brush or scene mesh as it
   is now.
+- All of this includes the nodes in the subgraphs of groups. A group whose
+  subgraph released a payload is itself restored.
 
 MCP `get_geometry_graph_memory` reports what each graph holds without holding
-it. The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
+it, and how many of the payloads are in subgraphs (`inner_payload_count`). The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
 
 **While a scene plays.** No run starts and no finished run is published while
 any scene plays, because a run gives the bound nodes new meshes and bodies.
@@ -283,8 +296,7 @@ as progress, so a cold build longer than the MCP request timeout does not
 expire it. Its LOD capture is requested again for each
 frame it prepares while it waits, so the capture is the kept frame's. Each task logs the source hash, the flip and the
 milliseconds. `Sdf_raymarch_renderer` is an `App_context` part shared by the
-thumbnails and the viewport pass. An `sdf_raymarch` node inside a group asset does
-not publish; the group node shows a warning when its subgraph holds one.
+thumbnails and the viewport pass.
 `scripts/sdf_function_verify.py --only-preview` compares the raymarched and
 the meshed silhouettes of one function and checks that an undone parameter
 edit gives the same image.
@@ -470,22 +482,43 @@ graph that is no group a `group_input` outputs its default.
 the saved interface or than the linked node, the node keeps its pins, links
 and values, outputs nothing and shows the error as a warning. An unlinked node
 takes the pins of the definition its path is set to. Setting the path again
-retries.
+retries. A group whose subgraph holds a failed group node loads, and shows the
+error of that node.
 
-**Evaluation.** Each instance builds its own subgraph
-(`geometry_embedded_group.hpp` derives the pins from the JSON alone, so no
-subgraph is needed to show a node). `Group_node::make_shadow()` gives the
-worker the immutable entry, the live node's pins, values and materials;
-the worker looks nothing up in the table. Material names of the instance, of
-its entry's nested definitions and of its own file resolve on the main thread
-before the run; those inside a file that a file or an entry nests stay
-unresolved. A file is read when its path is set and again by each evaluation
-of the node.
+**Subgraph.** The live group node owns its subgraph, built on the main thread
+when the definition is set: by an entry, by a graph load, or by setting the
+`path`, which reads the file and those it nests. A parameter change that keeps
+path and interface, undo included, keeps the subgraph. An edited file reaches
+an instance when its path is set again. `Group_node::make_shadow()` gives an
+evaluation run its own copy of the subgraph ("Evaluation run"). The results of
+a run return only to the subgraph they were made from: a definition set during
+the run evaluates whole in the next one.
 
-**Cycles.** A table whose entries contain each other, or nest deeper than 8,
-is refused when it is read: a graph load, a paste and
-`geometry_graph_add_group` fail as a whole. Files are held by a thread-local
-evaluation depth guard of 8, which leaves the group empty with a warning.
+The nodes of a subgraph belong to the `Graph_mesh` of the outer graph, so
+`material`, `brush`, `scene_mesh`, `transform_from_node` and `lattice` read the
+scene as they do at top level, at every nesting level.
+
+**Evaluation.** The subgraph keeps its payloads between runs and evaluates
+only what a change reaches. A node that becomes dirty in a subgraph marks the
+group and the groups around it. A group that evaluates compares each input with
+the payload its `group_input` node holds and marks that node only when they
+differ. When the held payload is released, the input is unchanged if its
+source nodes have not evaluated since (`Group_input_source`). The
+`editor.graph_editor` trace names the evaluated nodes of subgraphs too.
+
+**Refused definitions.** These are errors where a definition enters:
+
+- entries that contain each other, or a file that contains itself, directly,
+  through other files or through its own `groups`;
+- nesting deeper than 8, or more nodes than
+  `embedded_group_max_instantiated_nodes` in one instance;
+- a node that publishes to the Graph Mesh of its graph: `output`,
+  `sdf_raymarch` and `sdf_function_output`
+  (`is_publishing_geometry_node_type()`).
+
+A table is refused when it is read, so a graph load, a paste and
+`geometry_graph_add_group` fail as a whole. A file is refused when an instance
+loads it: the outermost group node fails, at whatever level the cause is.
 
 **Lifetime.** A group node holds its entry, so an undo record keeps the entry
 of a removed instance. Save and copy write the entries live nodes use and
@@ -559,11 +592,12 @@ For a graph with one mesh output and covered inputs, the published revision
 carries an input key. It hashes node types and parameters, ordered links,
 display and ghost designations, and the captured matrices, curve profiles,
 brushes and scene-mesh primitives the worker reads. The worker hashes the
-geometry's topology and attribute bytes in primitive order, and uses the
-same group definition for parsing and key construction. The group tree is
-keyed in nesting order: an entry by its asset text, a file by its bytes; the
-instance values are node parameters. Eligible groups contain self-contained nodes
-and no material value. `get_graph_meshes` reports the key as `baked_input_key`.
+geometry's topology and attribute bytes in primitive order. A group adds the
+hash of the definition its subgraph was built from (an entry's asset text, a
+file's bytes) and then, in nesting order, what its nodes read from outside as
+at top level; the instance values are node parameters. A node without a key
+at top level, such as `material`, leaves the graph without one inside a group
+too, and so does a material value. `get_graph_meshes` reports the key as `baked_input_key`.
 See `doc/editor/geometry_graph_mesh.md` "Stored mesh bakes" for publication
 and loading.
 
@@ -632,9 +666,12 @@ round-trip over a graph containing every node type, output node edge cases
 once, disconnect), stress chains, multi-link partial disconnects, invalid
 connect rejection (type mismatch, self link, 2- and 3-node cycles: an MCP
 error, no link, no undo entry, evaluation settles), error-path serialization
-including group asset errors, nested groups and the self-reference depth guard,
+including group asset errors, nested groups and refused group files (cycles,
+depth, publishing nodes),
 embedded groups (`group_entries`: typed pins, instance values, nesting, copy and
-paste, scene round trip, missing definition, refused cycles; `group_usd`: the USD
+paste, scene round trip, missing definition, refused cycles; `group_incremental`:
+which nodes of a subgraph a change, an edit in flight and a release evaluate;
+`group_scene_inputs`: scene readers in groups; `group_usd`: the USD
 round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot
 checkpoints. A new node type must gain its row in the sweep.
@@ -837,6 +874,7 @@ src/editor/geometry_graph/
     geometry_graph_node_factory.hpp / .cpp -- make_geometry_graph_node(), shared by windows and group assets
     geometry_graph_operations.hpp         -- Undoable node / link / whole-graph-replace / parameter operations
     geometry_graph_residency.hpp / .cpp   -- Which graphs keep their previews and payloads ("Residency")
+    geometry_graph_snapshot.hpp / .cpp    -- The copies an evaluation run works on ("Evaluation run")
     geometry_graph_window.hpp / .cpp      -- The graph window, node spawn grid, edit API
     geometry_payload.hpp / .cpp           -- Variant payload type + typed pin keys
     graph_mesh.hpp / .cpp                 -- The Graph_mesh asset (doc/editor/geometry_graph_mesh.md)

@@ -38,6 +38,7 @@ public:
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     void update_live() override;
+    [[nodiscard]] auto is_updated_live() const -> bool override { return true; }
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
     [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& builder) const -> bool override;

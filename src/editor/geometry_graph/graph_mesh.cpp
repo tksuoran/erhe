@@ -80,6 +80,7 @@ auto Graph_mesh::is_missing_intermediates(const Geometry_graph_previews previews
             return
                 node->has_released_input () ||
                 node->has_released_output() ||
+                node->has_released_inner () ||
                 ((previews == Geometry_graph_previews::built) && node->is_preview_missing());
         }
     );

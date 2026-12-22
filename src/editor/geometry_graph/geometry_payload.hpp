@@ -111,6 +111,9 @@ public:
     // - materials keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 
+    // Meshes, points, instances, grids, functions and materials are equal when they are the same object.
+    [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
+
     Variant value{};
 };
 

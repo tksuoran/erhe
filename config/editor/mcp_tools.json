@@ -12418,7 +12418,7 @@
     "name": "get_geometry_graph"
   },
   {
-    "description": "What the geometry node graphs keep in memory (doc/editor/geometry_nodes.md \"Residency\"): per Graph Mesh of an open scene whether a Geometry Graph window shows it (shown) or a reader holds it (resident), its baked_revision, and its intermediate payloads (payload_count, distinct geometry_count and their vertex_count), preview_count and preview_texture_count, which are 0 once a graph no window shows is released. Reading it neither holds nor restores a graph, unlike get_geometry_graph.",
+    "description": "What the geometry node graphs keep in memory (doc/editor/geometry_nodes.md \"Residency\"): per Graph Mesh of an open scene whether a Geometry Graph window shows it (shown) or a reader holds it (resident), its baked_revision, and its intermediate payloads (payload_count, distinct geometry_count and their vertex_count), preview_count and preview_texture_count, which are 0 once a graph no window shows is released. Reading it neither holds nor restores a graph, unlike get_geometry_graph. 'inner_payload_count' is the part of 'payload_count' held by the nodes inside groups.",
     "inputSchema": {
       "properties": {},
       "type": "object"

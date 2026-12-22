@@ -12,6 +12,7 @@
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "scene/scene_root.hpp"
 #include "items.hpp"
 
@@ -207,9 +208,7 @@ void Brush_geometry_node::write_parameters(nlohmann::json& out) const
 void Brush_geometry_node::read_parameters(const nlohmann::json& in)
 {
     if (in.contains("brush")) {
-        // Store the key only; resolution is deferred to the main thread
-        // (read_parameters can run off it - group subgraph loads evaluate
-        // on the worker).
+        // Store the key only; prepare_for_evaluation() resolves it.
         Asset_key key;
         key.scope = Asset_scope::scene_local;
         key.type  = Asset_type::brush;
@@ -360,14 +359,16 @@ auto reaches_graph(const Graph_mesh& graph, const Graph_mesh& target, std::unord
     if (!seen.insert(&graph).second) {
         return false;
     }
-    for (const std::shared_ptr<Geometry_graph_node>& node : graph.nodes()) {
-        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(node.get());
-        const std::shared_ptr<Graph_mesh> producer = (source != nullptr) ? source->get_graph_mesh_producer() : nullptr;
-        if (producer && reaches_graph(*producer, target, seen)) {
-            return true;
+    bool reaches = false;
+    visit_geometry_graph_nodes(graph.nodes(), [&reaches, &target, &seen](Geometry_graph_node& node) {
+        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(&node);
+        if (reaches || (source == nullptr)) {
+            return;
         }
-    }
-    return false;
+        const std::shared_ptr<Graph_mesh> producer = source->get_graph_mesh_producer();
+        reaches = producer && reaches_graph(*producer, target, seen);
+    });
+    return reaches;
 }
 
 auto creates_producer_cycle(const Scene_mesh_geometry_node& source, const Graph_mesh& producer) -> bool

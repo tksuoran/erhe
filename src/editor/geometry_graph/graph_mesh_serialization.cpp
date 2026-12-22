@@ -223,26 +223,8 @@ void Graph_mesh_bake_inputs::add_geometry(const std::shared_ptr<const erhe::geom
     m_geometries.push_back(geometry);
 }
 
-void Graph_mesh_bake_inputs::add_group(const std::shared_ptr<Group_node>& group)
-{
-    m_builder.add_uint_setting("group_slot", m_groups.size());
-    m_groups.push_back(group);
-}
-
 auto Graph_mesh_bake_inputs::finish() -> std::optional<erhe::asset_store::Key>
 {
-    bool groups_keyed = true;
-    for (const std::shared_ptr<Group_node>& group : m_groups) {
-        const std::optional<erhe::asset_store::Key> key = group->prepare_bake_key();
-        if (key.has_value()) {
-            m_builder.add_key(*key);
-        } else {
-            groups_keyed = false;
-        }
-    }
-    if (!groups_keyed) {
-        return {};
-    }
     for (const std::shared_ptr<const erhe::geometry::Geometry>& geometry : m_geometries) {
         m_builder.add_uint_setting("geometry_present", geometry ? 1 : 0);
         if (geometry && !append_geometry(m_builder, *geometry)) {
@@ -252,36 +234,29 @@ auto Graph_mesh_bake_inputs::finish() -> std::optional<erhe::asset_store::Key>
     return m_builder.finish();
 }
 
-auto capture_graph_mesh_bake_inputs(
-    Graph_mesh& graph_mesh,
-    const std::span<const std::shared_ptr<Geometry_graph_node>> shadow_nodes
-) -> std::optional<Graph_mesh_bake_inputs>
+auto append_node_bake_inputs(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, Graph_mesh_bake_inputs& inputs) -> bool
+{
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const Geometry_graph_node& node = *nodes[i];
+        if (is_self_contained_graph_mesh_node(node)) {
+            continue;
+        }
+        inputs.fields().add_uint_setting("external_node", i);
+        if (!node.append_external_bake_inputs(inputs)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+auto capture_graph_mesh_bake_inputs(Graph_mesh& graph_mesh) -> std::optional<Graph_mesh_bake_inputs>
 {
     Graph_mesh_bake_inputs inputs;
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
-    std::size_t output_count = 0;
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        const Geometry_graph_node& node = *nodes[i];
-        if (!is_self_contained_graph_mesh_node(node)) {
-            inputs.fields().add_uint_setting("external_node", i);
-            const Group_node* group = dynamic_cast<const Group_node*>(&node);
-            if (group != nullptr) {
-                const std::shared_ptr<Group_node> snapshot = shadow_nodes.empty()
-                    ? group->make_shadow()
-                    : std::dynamic_pointer_cast<Group_node>(shadow_nodes[i]);
-                if (!snapshot) {
-                    return {};
-                }
-                inputs.add_group(snapshot);
-            } else if (!node.append_external_bake_inputs(inputs)) {
-                return {};
-            }
-        }
-        if (node.is_scene_output()) {
-            ++output_count;
-        }
-    }
-    if (output_count != 1) {
+    const std::ptrdiff_t output_count = std::count_if(
+        nodes.begin(), nodes.end(), [](const std::shared_ptr<Geometry_graph_node>& node) { return node->is_scene_output(); }
+    );
+    if ((output_count != 1) || !append_node_bake_inputs(nodes, inputs)) {
         return {};
     }
 

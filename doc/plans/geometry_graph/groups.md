@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 and S2 are built; S3 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S3 are built; the Fable review after S3 is next, then S4.
 
 ## What exists and the gap
 
@@ -42,7 +42,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 
 - S1: done. `graph_editor/embedded_group.*` holds the table; a graph kind implements `Embedded_group_lookup` (graph kind name, entry name prefix, optional descriptors). The path-file guard `t_loading_assets` stays in `texture_group_node.cpp`.
 - S2: done. The format and node behaviour are in `doc/editor/geometry_nodes.md` "Groups"; smoke sections `group_entries` and `group_usd` (the latter runs in a USD build). The worker takes `Group_node::make_shadow()`, which carries the entry, pins, values and materials.
-- S3 (opus): recursive snapshot and copy-back, incremental inner evaluation, main-thread loading of files with the path cycle guard (the depth guard goes), `prepare_for_evaluation()` of inner nodes, bake key, residency, publishing nodes refused. Check: smoke sections `group_incremental` (trace log shows one inner chain re-run), `bake_group_inputs`, `residency`, and `group_asset_errors` rewritten for the refusals.
+- S3: done. Ownership, snapshot and dirty state are in `doc/editor/geometry_nodes.md`; smoke sections `group_incremental`, `group_scene_inputs`, `group_asset_errors`. An edited file reaches an instance only when its path is set again, until S4.
 - S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: new smoke section `group_file_reload`.
 - S5 (opus): enter and leave with breadcrumb, save back into the table, rebind by pin name, `Update Interface`, `Make Unique`, Node Properties rows; MCP tool `geometry_graph_group` (enter, leave, save, save_as, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
 - S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).

@@ -113,6 +113,18 @@ auto Geometry_group_lookup::get_group_name_prefix() const -> std::string_view
     return "geometry_group_";
 }
 
+auto Geometry_group_lookup::refuse_node_type(const std::string_view type_name) const -> std::string
+{
+    return is_publishing_geometry_node_type(type_name)
+        ? fmt::format("a group holds no '{}' node, which publishes to the Graph Mesh of its graph", type_name)
+        : std::string{};
+}
+
+auto is_publishing_geometry_node_type(const std::string_view type_name) -> bool
+{
+    return (type_name == "output") || (type_name == "sdf_raymarch") || (type_name == "sdf_function_output");
+}
+
 auto get_geometry_group_lookup() -> const Geometry_group_lookup&
 {
     static const Geometry_group_lookup s_lookup{};
@@ -337,6 +349,9 @@ void collect_geometry_group_material_names(const json& graph, std::set<std::stri
                 continue;
             }
             const json& parameters = node["parameters"];
+            if (const json::const_iterator material = parameters.find("material"); material != parameters.end()) {
+                add(*material);
+            }
             // Only a material value is a string.
             if (const json::const_iterator values = parameters.find("values"); (values != parameters.end()) && values->is_object()) {
                 for (const json& value : *values) {

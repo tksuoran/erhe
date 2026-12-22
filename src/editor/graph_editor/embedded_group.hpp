@@ -44,6 +44,9 @@ public:
 
     // Appends the names of the descriptors the asset itself holds, which hide the graph's; returns the refusal, else empty.
     [[nodiscard]] virtual auto read_asset_descriptor_names(const nlohmann::json& asset, std::vector<std::string>& out_names) const -> std::string;
+
+    // Why a group asset may not hold a node of that type; empty: it may.
+    [[nodiscard]] virtual auto refuse_node_type(std::string_view type_name) const -> std::string;
 };
 
 // A group asset owned by one graph asset (doc/editor/texture_graph.md "Embedded groups").

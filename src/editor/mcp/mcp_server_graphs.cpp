@@ -212,7 +212,7 @@ namespace {
         }
     }
     const bool        is_entry = group.is_entry_instance();
-    const std::string error    = group.get_definition_error().empty() ? group.get_evaluation_error() : group.get_definition_error();
+    const std::string error    = group.get_definition_error().empty() ? group.get_nested_error() : group.get_definition_error();
     return json{
         {"entry",     is_entry ? json(group.get_factory_type_name()) : json(nullptr)},
         {"path",      is_entry ? json(nullptr) : json(group.get_path())},
@@ -496,16 +496,21 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                     vertex_count += geometry->get_mesh().vertices.nb();
                 }
             };
-            for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
-                for (std::size_t slot = 0, end = node->get_input_pins().size(); slot < end; ++slot) {
-                    add_payload(node->get_input(slot));
+            std::size_t inner_payload_count = 0;
+            visit_geometry_graph_nodes(graph_mesh->nodes(), [&](const Geometry_graph_node& node) {
+                const std::size_t count_before = payload_count;
+                for (std::size_t slot = 0, end = node.get_input_pins().size(); slot < end; ++slot) {
+                    add_payload(node.get_input(slot));
                 }
-                for (std::size_t slot = 0, end = node->get_output_pins().size(); slot < end; ++slot) {
-                    add_payload(node->get_output(slot));
+                for (std::size_t slot = 0, end = node.get_output_pins().size(); slot < end; ++slot) {
+                    add_payload(node.get_output(slot));
                 }
-                preview_count         += node->has_preview() ? 1 : 0;
-                preview_texture_count += node->get_preview_texture() ? 1 : 0;
-            }
+                if (node.get_enclosing_group() != nullptr) {
+                    inner_payload_count += payload_count - count_before;
+                }
+                preview_count         += node.has_preview() ? 1 : 0;
+                preview_texture_count += node.get_preview_texture() ? 1 : 0;
+            });
             graphs.push_back(json{
                 {"graph_mesh",            graph_mesh->get_name()},
                 {"graph_mesh_id",         graph_mesh->get_id()},
@@ -515,6 +520,7 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 {"evaluation_pending",    window->is_evaluation_pending(*graph_mesh) || graph_mesh->is_restore_requested()},
                 {"baked_revision",        graph_mesh->get_baked_revision()},
                 {"payload_count",         payload_count},
+                {"inner_payload_count",   inner_payload_count}, // those of payload_count in the subgraphs of groups
                 {"geometry_count",        geometries.size()},
                 {"vertex_count",          vertex_count},
                 {"preview_count",         preview_count},

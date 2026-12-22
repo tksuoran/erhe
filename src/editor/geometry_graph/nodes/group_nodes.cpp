@@ -4,13 +4,10 @@
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/geometry_graph_snapshot.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
-#include "geometry_graph/nodes/geometry_output_node.hpp"
-#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "scene/scene_root.hpp"
 
-#include "erhe_asset_store/item_kind.hpp"
-#include "erhe_defer/defer.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_primitive/material.hpp"
@@ -23,19 +20,71 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <filesystem>
 #include <set>
 #include <span>
+#include <system_error>
 
 namespace editor {
 
 namespace {
 
-// Breaks group reference cycles (a group asset containing a group node
-// that leads back to the same asset) and runaway nesting.
-constexpr int max_group_evaluation_depth = 8;
-thread_local int g_group_evaluation_depth = 0;
+// The definitions being built on this thread, outermost first, as texture_group_node.cpp guards its assets.
+class Loading_group
+{
+public:
+    std::string name;
+    std::string file_key; // empty for an entry of a table, which refuses its own cycles
+};
 
-constexpr const char* c_sdf_raymarch_text = "The group's sdf_raymarch nodes do not publish (only a top-level sdf_raymarch does)";
+class Loading_state
+{
+public:
+    std::vector<Loading_group> chain;
+    std::size_t                node_count{0}; // of every definition built since the outermost began
+    std::string                refusal;       // of a nested definition; it refuses the outermost
+};
+
+thread_local Loading_state t_loading;
+
+class Loading_scope
+{
+public:
+    explicit Loading_scope(Loading_group&& group) { t_loading.chain.push_back(std::move(group)); }
+    ~Loading_scope() noexcept
+    {
+        t_loading.chain.pop_back();
+        if (t_loading.chain.empty()) {
+            t_loading.node_count = 0;
+            t_loading.refusal.clear();
+        }
+    }
+    Loading_scope(const Loading_scope&) = delete;
+    void operator=(const Loading_scope&) = delete;
+};
+
+[[nodiscard]] auto refuse_loading(std::string&& refusal) -> std::string
+{
+    t_loading.refusal = refusal;
+    return std::move(refusal);
+}
+
+[[nodiscard]] auto loading_chain(const std::string& last) -> std::string
+{
+    std::string chain;
+    for (const Loading_group& group : t_loading.chain) {
+        chain += group.name;
+        chain += " -> ";
+    }
+    return chain + last;
+}
+
+[[nodiscard]] auto make_file_key(const std::string& path) -> std::string
+{
+    std::error_code             error;
+    const std::filesystem::path canonical = std::filesystem::weakly_canonical(std::filesystem::path{path}, error);
+    return error ? path : canonical.generic_string();
+}
 
 // Main thread: the materials of those names in the content library of the node's scene.
 void resolve_group_materials(const Geometry_graph_node& node, const std::set<std::string>& names, Geometry_group_materials& out_materials)
@@ -168,6 +217,11 @@ void Group_interface_node::read_parameters(const nlohmann::json& in)
     mark_dirty();
 }
 
+auto Group_interface_node::append_external_bake_inputs(Graph_mesh_bake_inputs&) const -> bool
+{
+    return get_enclosing_group() != nullptr; // the group's own bake inputs hold the definition
+}
+
 // Group_input_node
 
 Group_input_node::Group_input_node(App_context& context)
@@ -178,8 +232,7 @@ Group_input_node::Group_input_node(App_context& context)
 
 void Group_input_node::set_group_value(const Geometry_payload& value)
 {
-    m_group_value     = value;
-    m_has_group_value = true;
+    m_group_value = value;
 }
 
 void Group_input_node::prepare_for_evaluation()
@@ -199,8 +252,8 @@ void Group_input_node::capture_evaluation_state(const Geometry_graph_node& live_
 
 void Group_input_node::evaluate(Geometry_graph&)
 {
-    if (m_has_group_value) {
-        set_output(0, m_group_value);
+    if (m_group_value.has_value()) {
+        set_output(0, m_group_value.value());
         return;
     }
     const Geometry_group_pin& pin = get_group_pin();
@@ -231,6 +284,11 @@ Group_node::Group_node(App_context& context)
     rebuild_pins();
 }
 
+Group_node::~Group_node() noexcept
+{
+    unload_subgraph();
+}
+
 void Group_node::rebuild_pins()
 {
     clear_pins();
@@ -255,13 +313,6 @@ void Group_node::set_embedded_group(const std::shared_ptr<const Embedded_group>&
 {
     m_entry         = entry;
     m_entry_missing = false;
-    std::vector<std::shared_ptr<const Embedded_group>> closure;
-    collect_embedded_group_closure(entry, closure);
-    std::set<std::string> names;
-    for (const std::shared_ptr<const Embedded_group>& group : closure) {
-        collect_geometry_group_material_names(group->asset, names);
-    }
-    m_definition_materials.assign(names.begin(), names.end());
     read_label(entry->asset);
     if (!m_label.empty()) {
         set_name(m_label);
@@ -279,71 +330,62 @@ void Group_node::set_missing_entry(std::string&& error)
 
 void Group_node::load_definition(const nlohmann::json* const saved)
 {
-    m_load_attempted = false;
-    m_evaluation_error.clear();
+    unload_subgraph();
+    ++m_definition_serial;
+    mark_dirty();
     if (m_entry_missing) {
         take_saved_pins(saved);
         return;
     }
-    Geometry_group_interface definition;
-    if (m_entry) {
-        if (std::string refusal = read_geometry_group_interface(m_entry->asset, definition); !refusal.empty()) {
-            fail(fmt::format("group '{}': {}", m_entry->name, refusal), saved);
+    m_definition_error.clear();
+    if (!m_entry) {
+        m_label.clear();
+        if (m_path.empty()) {
+            take_saved_pins(saved);
             return;
         }
-        apply_definition(std::move(definition), saved);
-        return;
     }
-    m_label.clear();
-    m_definition_materials.clear();
-    if (m_path.empty()) {
-        m_definition_error.clear();
+    Geometry_group_interface definition;
+    std::string              error;
+    try {
+        error = build_subgraph(definition);
+    } catch (const nlohmann::json::exception& exception) {
+        error = fmt::format("invalid group asset '{}': {}", m_entry ? m_entry->name : m_path, exception.what());
+    }
+    if (error.empty()) {
+        error = fit_pins(definition, saved);
+    }
+    if (!error.empty()) {
+        unload_subgraph();
+        m_definition_error = std::move(error);
+        log_graph_editor->warn("Group node: {}", m_definition_error);
         take_saved_pins(saved);
         return;
     }
-    nlohmann::json         root;
-    erhe::asset_store::Key hash;
-    if (std::string error = read_geometry_group_file(m_path, root, hash); !error.empty()) {
-        fail(std::move(error), saved);
-        return;
+    const bool keeps_pins = has_same_pins(m_group_pins, definition);
+    m_group_pins = std::move(definition); // the defaults too
+    if (!keeps_pins) {
+        rebuild_pins();
     }
-    if (std::string refusal = read_geometry_group_interface(root, definition); !refusal.empty()) {
-        fail(fmt::format("group asset '{}': {}", m_path, refusal), saved);
-        return;
-    }
-    std::set<std::string> names;
-    collect_geometry_group_material_names(root, names);
-    m_definition_materials.assign(names.begin(), names.end());
-    read_label(root);
-    apply_definition(std::move(definition), saved);
+    prune_values();
 }
 
-void Group_node::apply_definition(Geometry_group_interface&& definition, const nlohmann::json* const saved)
+auto Group_node::fit_pins(const Geometry_group_interface& definition, const nlohmann::json* const saved) const -> std::string
 {
-    const std::string source = m_entry ? m_entry->name : m_path;
+    const std::string& source = m_entry ? m_entry->name : m_path;
     if (saved != nullptr) {
         Geometry_group_interface saved_pins;
         if (!read_saved_geometry_group_interface(*saved, saved_pins)) {
-            fail(fmt::format("group '{}': the saved interface is malformed", source), nullptr);
-            return;
+            return fmt::format("group '{}': the saved interface is malformed", source);
         }
         if (!has_same_pins(saved_pins, definition)) {
-            fail(fmt::format("group '{}' has {}, the node was saved with {}", source, describe_pins(definition), describe_pins(saved_pins)), saved);
-            return;
+            return fmt::format("group '{}' has {}, the node was saved with {}", source, describe_pins(definition), describe_pins(saved_pins));
         }
     }
-    if (!has_same_pins(m_group_pins, definition)) {
-        if (has_links()) {
-            fail(fmt::format("group '{}' has {}, the linked node has {}", source, describe_pins(definition), describe_pins(m_group_pins)), saved);
-            return;
-        }
-        m_group_pins = std::move(definition);
-        rebuild_pins();
-    } else {
-        m_group_pins = std::move(definition); // the defaults
+    if (has_links() && !has_same_pins(m_group_pins, definition)) {
+        return fmt::format("group '{}' has {}, the linked node has {}", source, describe_pins(definition), describe_pins(m_group_pins));
     }
-    m_definition_error.clear();
-    prune_values();
+    return {};
 }
 
 void Group_node::take_saved_pins(const nlohmann::json* const saved)
@@ -358,13 +400,6 @@ void Group_node::take_saved_pins(const nlohmann::json* const saved)
     }
     m_group_pins = std::move(saved_pins);
     rebuild_pins();
-}
-
-void Group_node::fail(std::string&& error, const nlohmann::json* const saved)
-{
-    m_definition_error = std::move(error);
-    log_graph_editor->warn("Group node: {}", m_definition_error);
-    take_saved_pins(saved);
 }
 
 void Group_node::prune_values()
@@ -389,32 +424,60 @@ auto Group_node::get_input_value(const Geometry_group_pin& pin) const -> const n
     return (value != m_values.end()) ? *value : pin.default_value;
 }
 
+void Group_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)
+{
+    Geometry_graph_node::set_owning_graph_mesh(graph_mesh);
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->set_owning_graph_mesh(graph_mesh);
+    }
+}
+
+void Group_node::set_item_host(erhe::Item_host* const item_host)
+{
+    Geometry_graph_node::set_item_host(item_host);
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->set_item_host(item_host);
+    }
+}
+
 void Group_node::on_removed_from_graph()
 {
     Geometry_graph_node::on_removed_from_graph();
-    // Release internal side effects (an output node inside the asset
-    // owns a scene mesh) and force a reload when re-inserted (undo).
-    unload_subgraph();
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->on_removed_from_graph();
+    }
+    m_subgraph.mark_dirty(); // the results of a run in flight do not reach a node that left the graph
     m_materials.clear();
 }
 
 void Group_node::unload_subgraph()
 {
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->set_enclosing_group(nullptr);
         m_subgraph.unregister_node(node.get());
-        node->on_removed_from_graph();
     }
     m_subgraph_nodes.clear();
     m_input_nodes.clear();
     m_output_nodes.clear();
-    m_loaded_pins = Geometry_group_interface{};
-    m_loaded_hash.reset();
-    m_load_attempted = false;
+    m_updated_nodes.clear();
+    m_input_sources.clear();
+    m_definition_hash.reset();
+    m_nested_error.clear();
 }
 
-auto Group_node::load_subgraph() -> std::string
+auto Group_node::build_subgraph(Geometry_group_interface& out_definition) -> std::string
 {
-    // A file is read again here: an edited file reaches the instance at its next evaluation.
+    const std::string source   = m_entry ? fmt::format("group '{}'", m_entry->name) : fmt::format("group asset '{}'", m_path);
+    const std::string file_key = m_entry ? std::string{} : make_file_key(m_path);
+    const auto is_loading = [&file_key](const Loading_group& group) { return group.file_key == file_key; };
+    if (!file_key.empty() && std::any_of(t_loading.chain.begin(), t_loading.chain.end(), is_loading)) {
+        return refuse_loading(fmt::format("{} contains itself ({})", source, loading_chain(m_path)));
+    }
+    if (t_loading.chain.size() >= embedded_group_max_depth) {
+        return refuse_loading(fmt::format("{} nests deeper than {} ({})", source, embedded_group_max_depth, loading_chain(m_entry ? m_entry->name : m_path)));
+    }
+    const Loading_scope loading_scope{Loading_group{.name = m_entry ? m_entry->name : m_path, .file_key = file_key}};
+
     nlohmann::json         file_root;
     erhe::asset_store::Key hash;
     Embedded_group_table   groups; // the entries the asset's nodes name
@@ -431,22 +494,26 @@ auto Group_node::load_subgraph() -> std::string
         if (std::string error = read_geometry_group_file(m_path, file_root, hash); !error.empty()) {
             return error;
         }
-        if (file_root.contains("groups")) {
-            if (std::string refusal = groups.read_json(file_root["groups"], get_geometry_group_lookup()); !refusal.empty()) {
-                return fmt::format("group asset '{}': {}", m_path, refusal);
+        const Geometry_group_lookup& lookup = get_geometry_group_lookup();
+        for (const std::string& type_name : node_type_names(file_root)) {
+            if (const std::string refusal = lookup.refuse_node_type(type_name); !refusal.empty()) {
+                return refuse_loading(fmt::format("{}: {}", source, refusal));
             }
         }
+        if (file_root.contains("groups")) {
+            if (const std::string refusal = groups.read_json(file_root["groups"], lookup); !refusal.empty()) {
+                return refuse_loading(fmt::format("{}: {}", source, refusal));
+            }
+        }
+        read_label(file_root);
     }
-    const nlohmann::json& root   = m_entry ? m_entry->asset : file_root;
-    const std::string     source = m_entry ? fmt::format("group '{}'", m_entry->name) : fmt::format("group asset '{}'", m_path);
-    if (std::string refusal = read_geometry_group_interface(root, m_loaded_pins); !refusal.empty()) {
+    const nlohmann::json& root = m_entry ? m_entry->asset : file_root;
+    if (std::string refusal = read_geometry_group_interface(root, out_definition); !refusal.empty()) {
         return fmt::format("{}: {}", source, refusal);
     }
-    if (!has_same_pins(m_loaded_pins, m_group_pins)) {
-        return fmt::format("{} now has {}, the node has {}; set its path again", source, describe_pins(m_loaded_pins), describe_pins(m_group_pins));
-    }
-    if (count_instantiated_nodes(node_type_names(root), groups) > embedded_group_max_instantiated_nodes) {
-        return fmt::format("{} instantiates more than {} nodes", source, embedded_group_max_instantiated_nodes);
+    t_loading.node_count += root["nodes"].size();
+    if (t_loading.node_count > embedded_group_max_instantiated_nodes) {
+        return refuse_loading(fmt::format("{} instantiates more than {} nodes", loading_chain("..."), embedded_group_max_instantiated_nodes));
     }
 
     for (const nlohmann::json& node_json : root["nodes"]) {
@@ -457,6 +524,9 @@ auto Group_node::load_subgraph() -> std::string
             return fmt::format("{}: unknown node type '{}'", source, type_name);
         }
         node->read_parameters(parameters);
+        if (!t_loading.refusal.empty()) {
+            return t_loading.refusal;
+        }
         m_subgraph_nodes.push_back(node);
         m_subgraph.register_node(node.get());
     }
@@ -481,194 +551,180 @@ auto Group_node::load_subgraph() -> std::string
         }
     }
 
-    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
-        if (Group_input_node* input = dynamic_cast<Group_input_node*>(node.get()); input != nullptr) {
-            m_input_nodes.push_back(input);
-        } else if (Group_output_node* output = dynamic_cast<Group_output_node*>(node.get()); output != nullptr) {
-            m_output_nodes.push_back(output);
+    const std::shared_ptr<Graph_mesh> graph_mesh = get_owning_graph_mesh();
+    for (std::size_t i = 0, end = m_subgraph_nodes.size(); i < end; ++i) {
+        Geometry_graph_node& node = *m_subgraph_nodes[i];
+        node.set_enclosing_group(this);
+        node.set_owning_graph_mesh(graph_mesh);
+        if (node.is_updated_live()) {
+            m_updated_nodes.push_back(&node);
+        }
+        if (dynamic_cast<const Group_input_node*>(&node) != nullptr) {
+            m_input_nodes.push_back(i);
+        } else if (dynamic_cast<const Group_output_node*>(&node) != nullptr) {
+            m_output_nodes.push_back(i);
+        } else if (const Group_node* const group = dynamic_cast<const Group_node*>(&node); (group != nullptr) && m_nested_error.empty()) {
+            m_nested_error = group->get_definition_error().empty() ? group->get_nested_error() : group->get_definition_error();
         }
     }
-    // The order sort_geometry_group_pins() gave m_loaded_pins.
-    const auto by_order = [](const Group_interface_node* lhs, const Group_interface_node* rhs) { return lhs->get_group_pin().order < rhs->get_group_pin().order; };
+    // The order sort_geometry_group_pins() gave the definition's pins.
+    const auto get_order = [this](const std::size_t index) { return static_cast<const Group_interface_node&>(*m_subgraph_nodes[index]).get_group_pin().order; };
+    const auto by_order  = [&get_order](const std::size_t lhs, const std::size_t rhs) { return get_order(lhs) < get_order(rhs); };
     std::stable_sort(m_input_nodes .begin(), m_input_nodes .end(), by_order);
     std::stable_sort(m_output_nodes.begin(), m_output_nodes.end(), by_order);
+    m_input_sources.resize(m_input_nodes.size());
     if (m_output_nodes.empty()) {
         log_graph_editor->warn("Group node: {} has no Group Output node; the group produces no output", source);
     }
-    m_loaded_hash = hash;
+    m_definition_hash = hash;
     log_graph_editor->info("Group node: loaded {} ({} nodes)", source, node_count);
     return {};
 }
 
-void Group_node::ensure_loaded()
-{
-    if (m_load_attempted) {
-        return;
-    }
-    unload_subgraph();
-    m_load_attempted = true;
-    if (!m_definition_error.empty() || (!m_entry && m_path.empty())) {
-        return;
-    }
-    std::string error;
-    try {
-        error = load_subgraph();
-    } catch (const nlohmann::json::exception& exception) {
-        error = fmt::format("invalid group asset '{}': {}", m_entry ? m_entry->name : m_path, exception.what());
-    }
-    if (error.empty()) {
-        return;
-    }
-    log_graph_editor->warn("Group node: {}", error);
-    unload_subgraph();
-    m_evaluation_error = std::move(error);
-    m_load_attempted   = true; // the failure stands until the definition is set again
-}
-
-auto Group_node::make_shadow() const -> std::shared_ptr<Group_node>
+auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
 {
     std::shared_ptr<Group_node> shadow = std::make_shared<Group_node>(m_context);
+    shadow->set_name(get_name()); // the evaluation trace names it
     shadow->set_factory_type_name(get_factory_type_name());
-    shadow->m_path             = m_path;
-    shadow->m_entry            = m_entry;
-    shadow->m_entry_missing    = m_entry_missing;
-    shadow->m_group_pins       = m_group_pins;
-    shadow->m_values           = m_values;
-    shadow->m_definition_error = m_definition_error;
-    shadow->m_materials        = m_materials;
+    shadow->m_path              = m_path;
+    shadow->m_entry             = m_entry;
+    shadow->m_entry_missing     = m_entry_missing;
+    shadow->m_group_pins        = m_group_pins;
+    shadow->m_values            = m_values;
+    shadow->m_materials         = m_materials;
+    shadow->m_definition_serial = m_definition_serial;
+    shadow->m_input_nodes       = m_input_nodes;
+    shadow->m_output_nodes      = m_output_nodes;
+    shadow->m_input_sources     = m_input_sources;
     shadow->rebuild_pins();
+    make_evaluation_snapshot(m_context, m_subgraph_nodes, m_subgraph, shadow->m_subgraph, shadow->m_subgraph_nodes);
     return shadow;
 }
 
-auto Group_node::prepare_bake_key(const int depth) -> std::optional<erhe::asset_store::Key>
+void Group_node::take_evaluation_state(const Geometry_graph_node& from)
 {
-    m_prepared_bake_key.reset();
-    if (depth < max_group_evaluation_depth) {
-        ensure_loaded();
-        if (m_loaded_hash.has_value() && !m_output_nodes.empty()) {
-            erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
-            builder.add_format_stamp("geometry group");
-            builder.add_content_hash(*m_loaded_hash);
-            bool keyed = true;
-            for (std::size_t i = 0, end = m_loaded_pins.inputs.size(); i < end; ++i) {
-                // The key has no field for a material, as a material node has none.
-                const Geometry_group_pin& pin = m_loaded_pins.inputs[i];
-                if (
-                    (pin.key == Geometry_pin_key::material) &&
-                    get_input_pins().at(i).get_links().empty() &&
-                    !get_input_value(pin).get_ref<const std::string&>().empty()
-                ) {
-                    keyed = false;
-                }
-            }
-            for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
-                Group_node* group = dynamic_cast<Group_node*>(node.get());
-                if (group != nullptr) {
-                    const std::optional<erhe::asset_store::Key> nested = group->prepare_bake_key(depth + 1);
-                    if (nested.has_value()) {
-                        builder.add_key(*nested);
-                    } else {
-                        keyed = false;
-                    }
-                } else if (
-                    (dynamic_cast<const Group_interface_node*>(node.get()) == nullptr) &&
-                    (node->is_scene_output() || !is_self_contained_graph_mesh_node(*node))
-                ) {
-                    keyed = false;
-                }
-            }
-            if (keyed) {
-                m_prepared_bake_key = builder.finish();
-            }
+    const Group_node& shadow = static_cast<const Group_node&>(from);
+    m_input_sources = shadow.m_input_sources;
+    for (std::size_t i = 0, end = shadow.m_subgraph_nodes.size(); i < end; ++i) {
+        Geometry_graph_node&       shadow_node = *shadow.m_subgraph_nodes[i];
+        Geometry_graph_node* const live_node   = find_live_node(m_subgraph_nodes, i, shadow_node);
+        if (live_node != nullptr) {
+            static_cast<void>(take_evaluation_results(*live_node, shadow_node));
         }
     }
-    if (m_prepared_bake_key != m_evaluated_bake_key) {
-        mark_dirty();
-    }
-    return m_prepared_bake_key;
 }
 
-void Group_node::evaluate(Geometry_graph&)
+void Group_node::on_evaluation_lost()
+{
+    m_subgraph.mark_dirty(); // the snapshot took the inner dirty state
+}
+
+auto Group_node::takes_results_of(const Geometry_graph_node& shadow_node) const -> bool
+{
+    return static_cast<const Group_node&>(shadow_node).m_definition_serial == m_definition_serial;
+}
+
+auto Group_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
+{
+    if (!m_definition_hash.has_value() || m_output_nodes.empty()) {
+        return false;
+    }
+    for (std::size_t slot = 0, end = m_group_pins.inputs.size(); slot < end; ++slot) {
+        // The key has no field for a material, as a material node has none.
+        const Geometry_group_pin& pin = m_group_pins.inputs[slot];
+        if (
+            (pin.key == Geometry_pin_key::material) &&
+            get_input_pins().at(slot).get_links().empty() &&
+            !get_input_value(pin).get_ref<const std::string&>().empty()
+        ) {
+            return false;
+        }
+    }
+    inputs.fields().add_content_hash(m_definition_hash.value());
+    inputs.fields().add_uint_setting("group_nodes", m_subgraph_nodes.size());
+    return append_node_bake_inputs(m_subgraph_nodes, inputs);
+}
+
+void Group_node::mark_all_dirty()
+{
+    mark_dirty();
+    m_subgraph.mark_dirty();
+}
+
+void Group_node::release_intermediates()
+{
+    Geometry_graph_node::release_intermediates();
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->release_intermediates();
+    }
+}
+
+void Group_node::start_with_released_intermediates()
+{
+    Geometry_graph_node::start_with_released_intermediates();
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->start_with_released_intermediates();
+    }
+    std::fill(m_input_sources.begin(), m_input_sources.end(), std::nullopt);
+}
+
+auto Group_node::has_released_inner() const -> bool
+{
+    return std::any_of(m_subgraph_nodes.begin(), m_subgraph_nodes.end(), [](const std::shared_ptr<Geometry_graph_node>& node) {
+        return node->has_released_input() || node->has_released_output() || node->has_released_inner();
+    });
+}
+
+auto Group_node::make_input_payload(const std::size_t slot) const -> Geometry_payload
+{
+    const Geometry_group_pin& pin        = m_group_pins.inputs[slot];
+    const bool                uses_value = get_input_pins().at(slot).get_links().empty() && is_geometry_group_value_type(pin.key);
+    return uses_value ? make_geometry_group_payload(pin.key, get_input_value(pin), m_materials) : get_input(slot);
+}
+
+auto Group_node::get_input_sources(const std::size_t slot) const -> Group_input_sources
+{
+    Group_input_sources sources;
+    for (const erhe::graph::Link* const link : get_input_pins().at(slot).get_links()) {
+        const Geometry_graph_node& node = static_cast<const Geometry_graph_node&>(*link->get_source()->get_owner_node());
+        sources.push_back(Group_input_source{.node_id = node.get_log_id(), .slot = link->get_source()->get_slot(), .revision = node.get_output_revision()});
+    }
+    return sources;
+}
+
+void Group_node::evaluate(Geometry_graph& graph)
 {
     pull_inputs();
-    ensure_loaded();
-    m_evaluated_bake_key = m_prepared_bake_key;
-    m_has_sdf_raymarch = false;
-    for (std::size_t slot = 0, end = get_output_pins().size(); slot < end; ++slot) {
-        set_output(slot, Geometry_payload{});
-    }
     if (m_subgraph_nodes.empty()) {
+        for (std::size_t slot = 0, end = get_output_pins().size(); slot < end; ++slot) {
+            set_output(slot, Geometry_payload{});
+        }
         return;
     }
-    m_evaluation_error.clear();
-    if (g_group_evaluation_depth >= max_group_evaluation_depth) {
-        m_evaluation_error = fmt::format(
-            "group nesting depth exceeds {} (reference cycle?); '{}' evaluates to empty", max_group_evaluation_depth, m_entry ? m_entry->name : m_path
-        );
-        log_graph_editor->warn("Group node: {}", m_evaluation_error);
-        return;
-    }
-    ++g_group_evaluation_depth;
-    const erhe::defer::Defer depth_scope{[] { --g_group_evaluation_depth; }};
-
     for (std::size_t slot = 0, end = m_input_nodes.size(); slot < end; ++slot) {
-        const Geometry_group_pin& pin        = m_loaded_pins.inputs[slot];
-        const bool                uses_value = get_input_pins().at(slot).get_links().empty() && is_geometry_group_value_type(pin.key);
-        m_input_nodes[slot]->set_group_value(uses_value ? make_geometry_group_payload(pin.key, get_input_value(pin), m_materials) : get_input(slot));
+        Group_input_node&      node    = static_cast<Group_input_node&>(*m_subgraph_nodes[m_input_nodes[slot]]);
+        const Geometry_payload payload = make_input_payload(slot);
+        Group_input_sources    sources = get_input_sources(slot);
+        // A released payload is gone and its restored twin is another object: the sources tell whether it is the same.
+        const bool is_unchanged = node.has_released_output()
+            ? (payload.is_intermediate() && (m_input_sources[slot] == sources))
+            : (payload == node.get_output(0));
+        node.set_group_value(payload);
+        if (!is_unchanged) {
+            node.mark_dirty();
+        }
+        m_input_sources[slot] = std::move(sources);
     }
-    m_subgraph.sort();
-    for (erhe::graph::Node* node : m_subgraph.get_nodes()) {
-        Geometry_graph_node* geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
-        if (geometry_graph_node != nullptr) {
-            Group_node* nested_group = dynamic_cast<Group_node*>(geometry_graph_node);
-            if (nested_group != nullptr) {
-                nested_group->m_materials = m_materials;
-            }
-            geometry_graph_node->evaluate(m_subgraph);
-            geometry_graph_node->clear_dirty();
-            if ((dynamic_cast<const Sdf_raymarch_node*>(geometry_graph_node) != nullptr) || ((nested_group != nullptr) && nested_group->has_sdf_raymarch())) {
-                m_has_sdf_raymarch = true;
-            }
-            if ((nested_group != nullptr) && m_evaluation_error.empty()) {
-                m_evaluation_error = nested_group->m_definition_error.empty() ? nested_group->m_evaluation_error : nested_group->m_definition_error;
-            }
+    for (const std::size_t index : m_output_nodes) {
+        Geometry_graph_node& node = *m_subgraph_nodes[index];
+        if (node.has_released_input()) {
+            node.set_restoring(true);
         }
     }
+    m_subgraph.set_evaluation_scope(graph.get_evaluation_scope());
+    m_subgraph.evaluate();
     for (std::size_t slot = 0, end = m_output_nodes.size(); slot < end; ++slot) {
-        set_output(slot, m_output_nodes[slot]->get_input(0));
-    }
-}
-
-void Group_node::adopt_subgraph_outputs(Group_node& shadow, const int depth)
-{
-    if (depth >= max_group_evaluation_depth) {
-        return;
-    }
-    if (shadow.m_subgraph_nodes.empty()) {
-        return; // shadow never evaluated (clean at snapshot) or failed to load
-    }
-    if ((m_path != shadow.m_path) || (m_entry != shadow.m_entry)) {
-        return; // definition changed between snapshot and finish; a re-evaluation is already pending
-    }
-    ensure_loaded();
-    if (m_loaded_hash != shadow.m_loaded_hash) {
-        return; // as above, for the file's content
-    }
-    for (std::size_t i = 0, end = m_subgraph_nodes.size(); i < end; ++i) {
-        Geometry_graph_node* live_node   = m_subgraph_nodes[i].get();
-        Geometry_graph_node* shadow_node = shadow.m_subgraph_nodes[i].get();
-        Geometry_output_node* live_output   = dynamic_cast<Geometry_output_node*>(live_node);
-        Geometry_output_node* shadow_output = dynamic_cast<Geometry_output_node*>(shadow_node);
-        if ((live_output != nullptr) && (shadow_output != nullptr)) {
-            live_output->take_evaluated(*shadow_output);
-            live_output->apply_evaluated_to_scene();
-            continue;
-        }
-        Group_node* live_group   = dynamic_cast<Group_node*>(live_node);
-        Group_node* shadow_group = dynamic_cast<Group_node*>(shadow_node);
-        if ((live_group != nullptr) && (shadow_group != nullptr)) {
-            live_group->adopt_subgraph_outputs(*shadow_group, depth + 1);
-        }
+        set_output(slot, m_subgraph_nodes[m_output_nodes[slot]]->get_input(0));
     }
 }
 
@@ -686,7 +742,6 @@ void Group_node::imgui()
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             m_path = m_path_edit;
             load_definition(nullptr); // retries even when the path text is unchanged
-            mark_dirty();
         }
     }
     if (m_subgraph_nodes.empty()) {
@@ -696,15 +751,11 @@ void Group_node::imgui()
         graph_text_line();
         ImGui::Text("Nodes: %zu", m_subgraph_nodes.size());
     }
-    for (const std::string* const error : {&m_definition_error, &m_evaluation_error}) {
+    for (const std::string* const error : {&m_definition_error, &m_nested_error}) {
         if (!error->empty()) {
             graph_text_line();
             ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", error->c_str());
         }
-    }
-    if (m_has_sdf_raymarch) {
-        graph_text_line();
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", c_sdf_raymarch_text);
     }
 
     for (std::size_t slot = 0, end = get_output_pins().size(); slot < end; ++slot) {
@@ -719,7 +770,7 @@ void Group_node::imgui()
 
 void Group_node::prepare_for_evaluation()
 {
-    std::set<std::string> names{m_definition_materials.begin(), m_definition_materials.end()};
+    std::set<std::string> names;
     for (const Geometry_group_pin& pin : m_group_pins.inputs) {
         if (pin.key == Geometry_pin_key::material) {
             const nlohmann::json& value = get_input_value(pin);
@@ -729,24 +780,21 @@ void Group_node::prepare_for_evaluation()
         }
     }
     resolve_group_materials(*this, names, m_materials);
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+        node->prepare_for_evaluation();
+    }
 }
 
-void Group_node::capture_evaluation_state(const Geometry_graph_node& live_node)
+void Group_node::update_live()
 {
-    m_evaluated_bake_key = static_cast<const Group_node&>(live_node).m_evaluated_bake_key;
+    for (Geometry_graph_node* const node : m_updated_nodes) {
+        node->update_live();
+    }
 }
 
-void Group_node::take_evaluation_state(const Geometry_graph_node& from)
+auto Group_node::is_updated_live() const -> bool
 {
-    const Group_node& shadow = static_cast<const Group_node&>(from);
-    m_evaluated_bake_key = shadow.m_evaluated_bake_key;
-    m_has_sdf_raymarch   = shadow.m_has_sdf_raymarch;
-    m_evaluation_error   = shadow.m_evaluation_error;
-}
-
-auto Group_node::has_sdf_raymarch() const -> bool
-{
-    return m_has_sdf_raymarch;
+    return !m_updated_nodes.empty();
 }
 
 auto Group_node::get_embedded_group() const -> const std::shared_ptr<const Embedded_group>&
@@ -779,9 +827,14 @@ auto Group_node::get_definition_error() const -> const std::string&
     return m_definition_error;
 }
 
-auto Group_node::get_evaluation_error() const -> const std::string&
+auto Group_node::get_nested_error() const -> const std::string&
 {
-    return m_evaluation_error;
+    return m_nested_error;
+}
+
+auto Group_node::get_subgraph_nodes() const -> const std::vector<std::shared_ptr<Geometry_graph_node>>&
+{
+    return m_subgraph_nodes;
 }
 
 auto Group_node::get_warnings() const -> std::vector<std::string>
@@ -790,11 +843,8 @@ auto Group_node::get_warnings() const -> std::vector<std::string>
     if (!m_definition_error.empty()) {
         warnings.push_back(m_definition_error);
     }
-    if (!m_evaluation_error.empty()) {
-        warnings.push_back(m_evaluation_error);
-    }
-    if (m_has_sdf_raymarch) {
-        warnings.emplace_back(c_sdf_raymarch_text);
+    if (!m_nested_error.empty()) {
+        warnings.push_back(m_nested_error);
     }
     return warnings;
 }
@@ -852,14 +902,19 @@ void Group_node::read_parameters(const nlohmann::json& in)
     const nlohmann::json::const_iterator interface_json = in.find("interface");
     const nlohmann::json* const          saved          = (interface_json != in.end()) ? &*interface_json : nullptr;
     const bool                           has_path       = !is_entry_instance() && in.contains("path") && in["path"].is_string();
+    // A whole parameter state (undo, a load) that fits the definition keeps it; a path alone reads its file again.
+    const bool keeps_definition =
+        m_definition_hash.has_value() &&
+        (!has_path || ((saved != nullptr) && (in["path"] == m_path))) &&
+        ((saved == nullptr) || (*saved == geometry_group_interface_json(m_group_pins)));
     if (has_path) {
         m_path      = in["path"].get<std::string>();
         m_path_edit = m_path;
     }
-    if (has_path || (saved != nullptr)) {
-        load_definition(saved);
-    } else if (m_definition_error.empty() && (m_entry || !m_path.empty())) {
+    if (keeps_definition) {
         prune_values();
+    } else if (has_path || (saved != nullptr)) {
+        load_definition(saved);
     }
     mark_dirty();
 }

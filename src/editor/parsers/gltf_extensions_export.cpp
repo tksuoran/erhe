@@ -902,7 +902,7 @@ void add_gltf_editor_state(
             );
         };
         // Walk the just-serialized graph JSON for output-node material
-        // references (geometry and texture graph output nodes all write
+        // references (texture graph output nodes write
         // parameters.material as a content-library material name).
         const auto add_graph_output_materials = [&add_named_material](const nlohmann::json& graph_entries, const char* asset_kind) {
             for (const nlohmann::json& entry : graph_entries) {
@@ -927,7 +927,7 @@ void add_gltf_editor_state(
                 }
             }
         };
-        // The material values of geometry group instances and the material defaults of group definitions.
+        // Of the nodes of geometry graphs and their group definitions, of instance values and of input defaults.
         for (const nlohmann::json& entry : data->graph_meshes) {
             std::set<std::string> names;
             collect_geometry_group_material_names(entry["graph"], names);
@@ -935,7 +935,6 @@ void add_gltf_editor_state(
                 add_named_material(name, entry, "Graph Mesh");
             }
         }
-        add_graph_output_materials(data->graph_meshes,   "Graph Mesh");
         add_graph_output_materials(data->graph_textures, "Graph Texture");
     }
 

@@ -8,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -82,17 +83,23 @@ public:
 
     // Residency (doc/editor/geometry_nodes.md "Residency"). Releasing drops the preview and the payloads
     // that hold meshes, points, instances or grids; numbers, materials and functions stay.
-    void release_intermediates();
-    void start_with_released_intermediates();
+    virtual void release_intermediates();
+    virtual void start_with_released_intermediates();
     [[nodiscard]] auto has_released_input () const -> bool;
     [[nodiscard]] auto has_released_output() const -> bool;
+    // A node of the subgraph the node owns misses payloads.
+    [[nodiscard]] virtual auto has_released_inner() const -> bool { return false; }
     [[nodiscard]] auto is_preview_missing () const -> bool;
     // A run evaluated the node without building its preview: the old one goes.
     void mark_preview_missing();
-    void copy_residency(const Geometry_graph_node& from);
+    void copy_residency(const Geometry_graph_node& from); // the output revision included
     // Set by Geometry_graph::evaluate() on a clean node it evaluates for its released output alone.
     void set_restoring(bool restoring);
     [[nodiscard]] auto is_restoring() const -> bool;
+    // Advances when the node is evaluated for an edit, not when its released output is restored.
+    [[nodiscard]] auto get_output_revision() const -> std::uint64_t;
+    // The node and the subgraph it owns run again whole.
+    virtual void mark_all_dirty();
 
     // True for terminal nodes that publish scene products (the output
     // node). Geometry_graph::evaluate() runs these in a final phase so a
@@ -123,6 +130,8 @@ public:
     // re-captures its transform-driver scene node's transform and marks
     // itself dirty when the node moved. Must be cheap; default no-op.
     virtual void update_live() {}
+    // Whether update_live() does anything; a group ticks such inner nodes alone.
+    [[nodiscard]] virtual auto is_updated_live() const -> bool { return false; }
 
     // The scene node this graph node references, if any (a resolved
     // transform driver - Transform_from_node, Lattice_node). Main thread,
@@ -134,8 +143,7 @@ public:
     // prepare_for_evaluation() runs on the LIVE node on the main thread just
     // before its parameters are snapshotted: the place to resolve deferred
     // asset references and capture worker-safe state (R4 - resolution is
-    // deferred past read_parameters, which can run off the main thread,
-    // e.g. group subgraph loading inside worker-side evaluate()).
+    // deferred past read_parameters, which also runs on shadow clones).
     virtual void prepare_for_evaluation() {}
     // capture_evaluation_state() runs on the SHADOW clone right after its
     // read_parameters during the snapshot: copy evaluation state that does
@@ -152,6 +160,10 @@ public:
     // Geometry_graph::evaluate() marks the node it evaluated; adopt_evaluation_state() consumes the mark.
     void mark_evaluated();
     void adopt_evaluation_state(Geometry_graph_node& from);
+    // Runs on the LIVE node when a failed run left its shadow dirty.
+    virtual void on_evaluation_lost() {}
+    // False when the live node's pins or subgraph are no longer those the shadow was made from.
+    [[nodiscard]] virtual auto takes_results_of(const Geometry_graph_node&) const -> bool { return true; }
 
     // Shadow clones evaluated in the background log under the id of the
     // live node they mirror, so trace logs stay correlated with the ids
@@ -162,13 +174,17 @@ public:
 
     // The Graph_mesh ASSET this node belongs to; null for nodes of the
     // window's scratch graph (set by Geometry_graph_window::insert_node
-    // for asset graphs only) and for shadow clones / group subgraph
-    // nodes. The output node uses it to publish its evaluated products
-    // to the asset instead of creating a self-owned scene node.
+    // for asset graphs only) and for shadow clones; the live nodes of a
+    // group have that of the group. The output node uses it to publish
+    // its evaluated products to the asset instead of creating a
+    // self-owned scene node.
     [[nodiscard]] auto get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>;
     // The scene of the owning Graph Mesh; null while neither is there.
     [[nodiscard]] auto get_owning_scene_root() const -> std::shared_ptr<Scene_root>;
-    void set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh);
+    virtual void set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh);
+    // The live group node whose subgraph holds this live node; null at top level and for shadow clones.
+    [[nodiscard]] auto get_enclosing_group() const -> Geometry_graph_node*;
+    void set_enclosing_group(Geometry_graph_node* group);
 
     // Per-node mesh preview thumbnails (texture-graph-style; enabled per
     // asset via Graph_mesh::set_node_previews_enabled). Split like the
@@ -218,6 +234,7 @@ protected:
 
     // Implements Graph_editor_node
     [[nodiscard]] auto pin_key_color(std::size_t key) const -> ImU32 override;
+    void on_dirty() override; // also marks the enclosing groups
     void commit_parameter_operation(App_context& context, std::string&& before_parameters, std::string&& after_parameters) override;
     // Draws the display ("D") / ghost ("G") designation badges under the
     // node content (Houdini display / template flags). Runs after the
@@ -234,7 +251,9 @@ protected:
     std::vector<Geometry_payload> m_input_payloads;
     std::vector<Geometry_payload> m_output_payloads;
     std::weak_ptr<Graph_mesh>     m_owning_graph_mesh;
+    Geometry_graph_node*          m_enclosing_group{nullptr}; // owns this node
     std::size_t                   m_log_source_id{0};
+    std::uint64_t                 m_output_revision{0};
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
     std::shared_ptr<erhe::graphics::Texture>    m_preview_texture;
     Sdf_raymarch_source                         m_preview_sdf;

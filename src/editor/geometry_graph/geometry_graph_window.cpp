@@ -10,6 +10,7 @@
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
+#include "geometry_graph/geometry_graph_snapshot.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
@@ -87,14 +88,18 @@ auto next_dirty_producer(
 ) -> std::shared_ptr<Graph_mesh>
 {
     seen.insert(graph.get());
-    for (const std::shared_ptr<Geometry_graph_node>& node : graph->nodes()) {
-        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(node.get());
-        const std::shared_ptr<Graph_mesh> producer = (source != nullptr) ? source->get_graph_mesh_producer() : nullptr;
-        if (producer && producer->graph().is_evaluation_needed() && !seen.contains(producer.get())) {
-            return next_dirty_producer(producer, seen);
+    std::shared_ptr<Graph_mesh> dirty_producer;
+    visit_geometry_graph_nodes(graph->nodes(), [&dirty_producer, &seen](Geometry_graph_node& node) {
+        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(&node);
+        if (dirty_producer || (source == nullptr)) {
+            return;
         }
-    }
-    return graph;
+        const std::shared_ptr<Graph_mesh> producer = source->get_graph_mesh_producer();
+        if (producer && producer->graph().is_evaluation_needed() && !seen.contains(producer.get())) {
+            dirty_producer = producer;
+        }
+    });
+    return dirty_producer ? next_dirty_producer(dirty_producer, seen) : graph;
 }
 
 }
@@ -885,11 +890,6 @@ auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<G
 
 void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>& graph_mesh)
 {
-    // Snapshot the live graph into a shadow clone the worker owns:
-    // factory-built nodes carrying the same parameters, cached payloads
-    // and dirty flags, plus the same links. Only the shadow is touched
-    // off the main thread, so the live graph stays free for the UI and
-    // for structural edits while the run is in flight.
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = graph_mesh->nodes();
     Geometry_graph&                                          live_graph = graph_mesh->graph();
 
@@ -899,70 +899,12 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     const bool is_resident = m_app_context.geometry_graph_residency->is_resident(*graph_mesh);
     run->shadow_graph.set_evaluation_scope(is_resident ? Evaluation_scope::missing : Evaluation_scope::edits);
     graph_mesh->set_restore_requested(Restore_request::none);
-    run->shadow_nodes.reserve(live_nodes.size());
     run->live_node_ids.reserve(live_nodes.size());
     for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
-        node->prepare_for_evaluation();
-        // A group's shadow shares the definition: the worker looks up no entry and takes the live node's pins.
-        const Group_node* const                    live_group = dynamic_cast<const Group_node*>(node.get());
-        const std::shared_ptr<Geometry_graph_node> shadow     = (live_group != nullptr)
-            ? live_group->make_shadow()
-            : make_geometry_graph_node(m_app_context, node->get_factory_type_name());
-        if (!shadow) {
-            // Should not happen (every insertable type has a factory
-            // entry); keep shadow_nodes parallel to live_nodes so the
-            // link recreation below cannot mis-wire, and skip this node.
-            log_graph_editor->warn("Geometry graph evaluation: no factory for node type '{}'", node->get_factory_type_name());
-            run->shadow_nodes.push_back({});
-            run->live_node_ids.push_back(node->get_id());
-            continue;
-        }
-        if (live_group == nullptr) {
-            nlohmann::json parameters = nlohmann::json::object();
-            node->write_parameters(parameters);
-            shadow->read_parameters(parameters);
-        }
-        shadow->set_log_source_id(node->get_id());
-        shadow->capture_evaluation_state(*node);
-        const std::size_t input_count  = node->get_input_pins().size();
-        const std::size_t output_count = node->get_output_pins().size();
-        for (std::size_t slot = 0; slot < input_count; ++slot) {
-            shadow->set_input(slot, node->get_input(slot));
-        }
-        for (std::size_t slot = 0; slot < output_count; ++slot) {
-            shadow->set_output(slot, node->get_output(slot));
-        }
-        shadow->copy_residency(*node);
-        // read_parameters() marked the shadow dirty; the snapshot decides.
-        if (node->is_dirty()) {
-            shadow->mark_dirty();
-        } else {
-            shadow->clear_dirty();
-        }
-        run->shadow_graph.register_node(shadow.get());
-        run->shadow_nodes.push_back(shadow);
+        node->prepare_for_evaluation(); // may mark it dirty, so before the snapshot
         run->live_node_ids.push_back(node->get_id());
     }
-    for (const std::unique_ptr<erhe::graph::Link>& link : live_graph.get_links()) {
-        std::size_t source_index = live_nodes.size();
-        std::size_t sink_index   = live_nodes.size();
-        for (std::size_t i = 0, end = live_nodes.size(); i < end; ++i) {
-            if (live_nodes[i].get() == link->get_source()->get_owner_node()) { source_index = i; }
-            if (live_nodes[i].get() == link->get_sink  ()->get_owner_node()) { sink_index   = i; }
-        }
-        if ((source_index >= run->shadow_nodes.size()) || (sink_index >= run->shadow_nodes.size())) {
-            continue;
-        }
-        Geometry_graph_node* shadow_source = run->shadow_nodes[source_index].get();
-        Geometry_graph_node* shadow_sink   = run->shadow_nodes[sink_index].get();
-        if ((shadow_source == nullptr) || (shadow_sink == nullptr)) {
-            continue;
-        }
-        run->shadow_graph.connect(
-            &shadow_source->get_output_pins().at(link->get_source()->get_slot()),
-            &shadow_sink  ->get_input_pins ().at(link->get_sink  ()->get_slot())
-        );
-    }
+    make_evaluation_snapshot(m_app_context, live_nodes, live_graph, run->shadow_graph, run->shadow_nodes);
     // Display / ghost designation follows the snapshot: shadow nodes carry
     // set_log_source_id(live id), so the live ids resolve unchanged in the
     // shadow graph (raw copy - the snapshot's per-node dirty flags are
@@ -975,24 +917,11 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         run->shadow_graph.set_preview_mesh_memory(m_app_context.mesh_memory);
     }
     run->shadow_graph.set_sdf_raymarch_renderer(m_app_context.sdf_raymarch_renderer);
-    // A fresh Geometry_graph is born forced-full (so a graph's first
-    // evaluation runs every node); the snapshot's per-node dirty flags
-    // already carry the live state, so discard the shadow's birth flag
-    // and forward only an explicit live forced-full request.
-    static_cast<void>(run->shadow_graph.consume_forced_full());
-    if (live_graph.consume_forced_full()) {
-        run->shadow_graph.mark_dirty();
-    }
     if (run->publishes) {
-        run->bake_inputs  = capture_graph_mesh_bake_inputs(*graph_mesh, run->shadow_nodes);
+        run->bake_inputs  = capture_graph_mesh_bake_inputs(*graph_mesh);
         run->lookup_store = graph_mesh->take_bake_lookup();
         const std::shared_ptr<Scene_root> scene = get_hosting_scene_root(graph_mesh.get());
         run->prepared_cache = run->lookup_store && scene && scene->is_prepared_run();
-    }
-    // The snapshot now owns the dirty state; edits made while the run is
-    // in flight re-mark nodes dirty and trigger the next run.
-    for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
-        node->clear_dirty();
     }
 
     m_evaluation_run = run;
@@ -1083,9 +1012,7 @@ void Geometry_graph_window::finish_evaluation()
             return;
         }
         if (superseded) {
-            if (!same_nodes) {
-                run->target->graph().mark_dirty();
-            }
+            run->target->graph().mark_dirty(); // the run took the dirty state and evaluated nothing
             return;
         }
         const std::size_t index = *run->cached_output_index;
@@ -1106,28 +1033,14 @@ void Geometry_graph_window::finish_evaluation()
     }
     const std::uint64_t revision_before = run->target->get_baked_revision();
     for (std::size_t i = 0, end = run->shadow_nodes.size(); i < end; ++i) {
-        const std::size_t live_id = run->live_node_ids[i];
-        Geometry_graph_node* live_node = nullptr;
-        for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
-            if (node->get_id() == live_id) {
-                live_node = node.get();
-                break;
-            }
-        }
-        Geometry_graph_node* shadow_node = run->shadow_nodes[i].get();
-        if ((live_node == nullptr) || (shadow_node == nullptr)) {
+        Geometry_graph_node* const shadow_node = run->shadow_nodes[i].get();
+        if (shadow_node == nullptr) {
             continue;
         }
-        const std::size_t input_count  = std::min(live_node->get_input_pins ().size(), shadow_node->get_input_pins ().size());
-        const std::size_t output_count = std::min(live_node->get_output_pins().size(), shadow_node->get_output_pins().size());
-        for (std::size_t slot = 0; slot < input_count; ++slot) {
-            live_node->set_input(slot, shadow_node->get_input(slot));
+        Geometry_graph_node* const live_node = find_live_node(live_nodes, i, *shadow_node);
+        if ((live_node == nullptr) || !take_evaluation_results(*live_node, *shadow_node)) {
+            continue;
         }
-        for (std::size_t slot = 0; slot < output_count; ++slot) {
-            live_node->set_output(slot, shadow_node->get_output(slot));
-        }
-        live_node->adopt_evaluation_state(*shadow_node);
-        live_node->copy_residency(*shadow_node);
         live_node->take_preview(*shadow_node);
         if (live_node->get_preview_sdf().input && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
             prepare_sdf_preview(*live_node);
@@ -1143,11 +1056,6 @@ void Geometry_graph_window::finish_evaluation()
         if ((live_output != nullptr) && (shadow_output != nullptr)) {
             live_output->take_evaluated(*shadow_output);
             live_output->apply_evaluated_to_scene(input_key);
-        }
-        Group_node* live_group   = dynamic_cast<Group_node*>(live_node);
-        Group_node* shadow_group = dynamic_cast<Group_node*>(shadow_node);
-        if ((live_group != nullptr) && (shadow_group != nullptr)) {
-            live_group->adopt_subgraph_outputs(*shadow_group);
         }
     }
     // An asset-owned output node just published fresh baked products to
@@ -1189,12 +1097,12 @@ void Geometry_graph_window::apply_baked_products_to_bound_nodes(const std::share
             continue;
         }
         for (const std::shared_ptr<Graph_mesh>& consumer : library->get_all<Graph_mesh>()) {
-            for (const std::shared_ptr<Geometry_graph_node>& node : consumer->nodes()) {
-                Scene_mesh_geometry_node* source = dynamic_cast<Scene_mesh_geometry_node*>(node.get());
+            visit_geometry_graph_nodes(consumer->nodes(), [&graph_mesh](Geometry_graph_node& node) {
+                Scene_mesh_geometry_node* source = dynamic_cast<Scene_mesh_geometry_node*>(&node);
                 if (source != nullptr) {
                     source->on_graph_mesh_published(*graph_mesh);
                 }
-            }
+            });
         }
     }
 }

@@ -87,6 +87,10 @@ public:
     void set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* mesh_memory);
 
     void set_evaluation_scope(Evaluation_scope scope);
+    [[nodiscard]] auto get_evaluation_scope() const -> Evaluation_scope;
+
+    // Runs the dirty and the restoring nodes with what depends on them; evaluate_if_dirty() checks for need first.
+    void evaluate();
 
     // Set on background-evaluation shadow graphs: the run builds the raymarch programs of the
     // sources it emits (doc/editor/geometry_nodes.md "Node previews"). Null disables the builds.
@@ -94,7 +98,6 @@ public:
     [[nodiscard]] auto get_sdf_raymarch_renderer() const -> Sdf_raymarch_renderer*;
 
 private:
-    void evaluate();
     // Before the nodes run: spreads dirtiness downstream, and marks as restoring the clean nodes whose
     // released output is needed.
     void plan_evaluation();

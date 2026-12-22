@@ -232,8 +232,8 @@ void Geometry_graph_node::after_node_content(App_context& context)
     // Houdini-style display ("D") / ghost ("G") designation badges. Hidden
     // for scene outputs (designating the output is a no-op), for nodes
     // without a geometry output (value / math nodes have nothing to show)
-    // and for nodes outside an asset graph (scratch / shadow / group
-    // subgraph nodes have no owning Graph_mesh).
+    // and for nodes outside an asset graph (scratch / shadow nodes have no
+    // owning Graph_mesh).
     if (is_scene_output()) {
         return;
     }
@@ -383,8 +383,19 @@ void Geometry_graph_node::mark_preview_missing()
     m_preview_needs_render = false;
 }
 
+auto Geometry_graph_node::get_output_revision() const -> std::uint64_t
+{
+    return m_output_revision;
+}
+
+void Geometry_graph_node::mark_all_dirty()
+{
+    mark_dirty();
+}
+
 void Geometry_graph_node::copy_residency(const Geometry_graph_node& from)
 {
+    m_output_revision = from.m_output_revision;
     m_input_released  = from.m_input_released;
     m_output_released = from.m_output_released;
     if (from.m_preview_missing) {
@@ -476,6 +487,9 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
 
 void Geometry_graph_node::mark_evaluated()
 {
+    if (is_dirty()) {
+        ++m_output_revision;
+    }
     m_evaluated_in_run = true;
     m_output_released  = false;
 }
@@ -483,6 +497,9 @@ void Geometry_graph_node::mark_evaluated()
 void Geometry_graph_node::adopt_evaluation_state(Geometry_graph_node& from)
 {
     if (!from.m_evaluated_in_run) {
+        if (from.is_dirty()) {
+            on_evaluation_lost();
+        }
         return; // a clean shadow holds default state, not the live node's
     }
     from.m_evaluated_in_run = false;
@@ -652,6 +669,24 @@ auto Geometry_graph_node::get_log_id() const -> std::size_t
 void Geometry_graph_node::set_log_source_id(const std::size_t id)
 {
     m_log_source_id = id;
+}
+
+void Geometry_graph_node::on_dirty()
+{
+    Graph_editor_node::on_dirty();
+    if (m_enclosing_group != nullptr) {
+        m_enclosing_group->mark_dirty();
+    }
+}
+
+auto Geometry_graph_node::get_enclosing_group() const -> Geometry_graph_node*
+{
+    return m_enclosing_group;
+}
+
+void Geometry_graph_node::set_enclosing_group(Geometry_graph_node* const group)
+{
+    m_enclosing_group = group;
 }
 
 auto Geometry_graph_node::get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>

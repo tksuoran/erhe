@@ -118,6 +118,11 @@ void Geometry_graph::set_evaluation_scope(const Evaluation_scope scope)
     m_scope = scope;
 }
 
+auto Geometry_graph::get_evaluation_scope() const -> Evaluation_scope
+{
+    return m_scope;
+}
+
 void Geometry_graph::plan_evaluation()
 {
     // The nodes are in topological order: a mark set on a sink is seen when its turn comes.
@@ -127,10 +132,18 @@ void Geometry_graph::plan_evaluation()
             continue;
         }
         if (m_dirty) {
-            geometry_graph_node->mark_dirty();
+            geometry_graph_node->mark_all_dirty();
         }
+        // A group asks for its outputs by a mark of its own (Group_node::evaluate()).
         geometry_graph_node->set_restoring(
-            (m_scope == Evaluation_scope::missing) && !geometry_graph_node->is_dirty() && geometry_graph_node->has_released_output()
+            !geometry_graph_node->is_dirty() &&
+            (
+                geometry_graph_node->is_restoring() ||
+                (
+                    (m_scope == Evaluation_scope::missing) &&
+                    (geometry_graph_node->has_released_output() || geometry_graph_node->has_released_inner())
+                )
+            )
         );
         if (!geometry_graph_node->is_dirty()) {
             continue;

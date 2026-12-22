@@ -54,6 +54,9 @@ using json = nlohmann::json;
             return "a node of the asset has no type";
         }
         std::string type_name = node["type"].get<std::string>();
+        if (std::string refusal = lookup.refuse_node_type(type_name); !refusal.empty()) {
+            return refusal;
+        }
         if (
             (std::find(own_descriptors.begin(), own_descriptors.end(), type_name) == own_descriptors.end()) &&
             (std::find(out_type_names.begin(), out_type_names.end(), type_name) == out_type_names.end())
@@ -177,6 +180,11 @@ auto Embedded_group_lookup::find_group_descriptor(std::string_view) const -> std
 }
 
 auto Embedded_group_lookup::read_asset_descriptor_names(const json&, std::vector<std::string>&) const -> std::string
+{
+    return {};
+}
+
+auto Embedded_group_lookup::refuse_node_type(std::string_view) const -> std::string
 {
     return {};
 }
