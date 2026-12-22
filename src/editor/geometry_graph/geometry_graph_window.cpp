@@ -200,6 +200,9 @@ void Geometry_graph_window::announce_shown_graph()
     }
     m_announced_graph = shown.get();
     m_app_context.geometry_graph_residency->set_shown_graph(*this, shown);
+    if (!m_app_context.geometry_graph_residency->has_shown_graph() && (m_app_context.brush_preview != nullptr)) {
+        m_app_context.brush_preview->release_depth_textures(); // the large sizes only graph previews needed
+    }
 }
 
 void Geometry_graph_window::resolve_target()
@@ -2062,7 +2065,7 @@ void Geometry_graph_window::update_node_previews()
             node.set_preview_wait_frame_count(node.get_preview_wait_frame_count() + 1);
         }
     }
-    m_app_context.brush_preview->set_color_texture({}); // or the texture could not return to the pool
+    m_app_context.brush_preview->release_color_texture(); // or the texture could not return to the pool
 }
 
 void Geometry_graph_window::collect_preview_candidates(const std::shared_ptr<Graph_mesh>& graph_mesh)
@@ -2110,8 +2113,16 @@ void Geometry_graph_window::render_node_preview(Geometry_graph_node& node, const
         target = m_app_context.preview_texture_pool->acquire(Preview_texture_key{.size = size_pixels});
     }
     if (node.get_preview_primitive()) {
+        // Line width in texels: edge_lines->width pixels at zoom 1, so the thickness scales with the zoom like node borders.
+        constexpr float min_line_width_texels = 1.0f;
+        Preview_edge_lines_config scaled_edge_lines{};
+        if (edge_lines != nullptr) {
+            scaled_edge_lines = *edge_lines;
+            const float canvas_size = std::max(node.get_preview_canvas_size(), 1.0f);
+            scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * static_cast<float>(target->get_width()) / canvas_size);
+        }
         // Headlight shading: N.V-dimmed neutral look (reads curvature better than the brush preview material).
-        m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, edge_lines);
+        m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, (edge_lines != nullptr) ? &scaled_edge_lines : nullptr);
     } else if (!m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, target, node.get_preview_sdf(), node.get_preview_orientation())) {
         prepare_sdf_preview(node); // the content of the target is undefined: the node keeps what it shows
         return;

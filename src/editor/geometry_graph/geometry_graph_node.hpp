@@ -239,6 +239,7 @@ public:
     // Set by the latest draw_preview() (graph_editor/preview_texture_size.hpp).
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
     [[nodiscard]] auto get_preview_display_size() const -> float; // framebuffer pixels, 0 before the first draw
+    [[nodiscard]] auto get_preview_canvas_size () const -> float; // the same at zoom 1, 0 before the first draw
     [[nodiscard]] auto get_preview_visibility() const -> Preview_visibility;
     // Frames update_node_previews() has passed over a preview that needs a render.
     [[nodiscard]] auto get_preview_wait_frame_count() const -> int;
@@ -293,6 +294,7 @@ protected:
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
     int                                         m_preview_requested_size{128}; // set by draw_preview()
     float                                       m_preview_display_size{0.0f};  // set by draw_preview()
+    float                                       m_preview_canvas_size{0.0f};   // unzoomed size of the preview box, set by draw_preview()
     Preview_visibility                          m_preview_visibility{Preview_visibility::visible}; // set by draw_preview()
     int                                         m_preview_wait_frame_count{0};
 };

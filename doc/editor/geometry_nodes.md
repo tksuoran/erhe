@@ -151,6 +151,22 @@ one pool for both graph editors, keyed by size and format:
   shown.
 - `Brush_preview` lets go of its render target after the thumbnails of a frame.
 
+`Scene_preview` keeps one depth texture per size in a 12 entry array, least
+recently used replaced, so previews of several sizes in a frame and repeated
+zooming create none; they are dropped when no graph is shown. A texture that is
+replaced is destroyed when the frames that use it complete. `Brush_preview`
+releases the color texture after the previews of a frame
+(`release_color_texture()`) but keeps its render pass, so rendering the same
+texture again (hover spin, arcball drag) creates no pass; a texture that came
+back from the pool differs from the kept one and rebuilds it.
+
+Edge lines of a node preview are `graph_node_preview_edge_lines.width` pixels
+wide at zoom 1: `render_node_preview()` renders them `width * texture size /
+unzoomed preview size` texels wide (at least 1 texel), so the displayed
+thickness follows the zoom like node borders and does not change when the
+texture size switches. Resizing a node re-renders its preview for the new
+width. Brush thumbnails keep the width in texels.
+
 **Residency.** Only a graph shown in the editor keeps its previews and
 intermediate payloads (user, 2026-12-12: "release intermediate resources when
 editor is not open and final bake is ready"); every other graph keeps the

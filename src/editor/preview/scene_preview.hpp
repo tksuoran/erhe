@@ -8,6 +8,10 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
+#include <cstdint>
+#include <memory>
+
 namespace erhe::graphics {
     class Command_buffer;
     class Render_pass;
@@ -64,6 +68,8 @@ public:
 
     void resize                 (int width, int height);
     void set_color_texture      (const std::shared_ptr<erhe::graphics::Texture>& color_texture);
+    // Lets go of the external color texture so it can return to its pool; the render pass is kept for the same texture.
+    void release_color_texture  ();
     void set_color_texture_layer(unsigned int layer);
     void set_clear_color        (glm::vec4 clear_color);
     void update_rendertarget    (erhe::graphics::Device& graphics_device);
@@ -100,7 +106,20 @@ public:
     // VkPipeline cache.
     void prewarm_variants(erhe::scene_renderer::Forward_renderer& forward_renderer);
 
+    // Drops the cached depth textures; they are made again on demand.
+    void release_depth_textures();
+
 protected:
+    class Depth_cache_entry
+    {
+    public:
+        std::unique_ptr<erhe::graphics::Texture> texture;
+        std::uint64_t                            last_use{0};
+    };
+
+    // One depth texture per size, least recently used replaced; covers the preview classes 64 to 2048 and the thumbnail sizes.
+    auto get_depth_texture(erhe::graphics::Device& graphics_device) -> erhe::graphics::Texture*;
+
     App_context&                                       m_context;
     bool                                               m_y_flip;
     int                                                m_width{0};
@@ -109,9 +128,12 @@ protected:
     bool                                               m_use_external_color_texture{false};
     erhe::dataformat::Format                           m_color_format;
     std::shared_ptr<erhe::graphics::Texture>           m_color_texture;
+    std::weak_ptr<erhe::graphics::Texture>             m_color_texture_ref; // the texture of m_render_pass
     unsigned int                                       m_color_texture_layer{0};
     erhe::dataformat::Format                           m_depth_format;
-    std::unique_ptr<erhe::graphics::Texture>           m_depth_texture;
+    std::array<Depth_cache_entry, 12>                  m_depth_cache;
+    std::uint64_t                                      m_depth_use_counter{0};
+    erhe::graphics::Texture*                           m_depth_texture{nullptr}; // an entry of m_depth_cache
     std::shared_ptr<erhe::graphics::Render_pass>       m_render_pass;
     erhe::scene_renderer::Light_projections            m_light_projections;
     erhe::graphics::Base_render_pipeline               m_render_pipeline;

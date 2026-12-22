@@ -26,7 +26,7 @@ Extends `doc/editor/geometry_nodes.md` "Node previews" and `doc/editor/graph_tex
 
 - S1 (done) Size rule: `graph_editor/preview_texture_size.{hpp,cpp}`, used by `draw_preview()` of both graphs. Check: a deviceless unit test of thresholds, hysteresis and the off-screen limit.
 - S2 (done) Pool, geometry graph: `preview/preview_texture_pool.{hpp,cpp}`, `Geometry_graph_window::update_node_previews()`, residency trims it, mipmap sampling, counts in `query_geometry_graph_memory`. Check: smoke `--only residency`.
-- S3 Depth texture per size in `Scene_preview::update_rendertarget()`; edge line scale. Check: captures on both sides of a switch; brush and material thumbnails still render.
+- S3 (done) Depth texture per size in `Scene_preview::update_rendertarget()`; edge line scale. Check: captures on both sides of a switch; brush and material thumbnails still render.
 - S4 Pool, texture graph: display-scaled previews of all node types, mipmaps, render order, counts in the texture graph's memory query. Check: the texture smoke sections that cover previews and residency; bake output byte-identical.
 - S5 Smoke checks for both graphs (no visible preview is stretched once settled; a second zoom sweep creates no texture; the off-screen and free limits hold) and the documentation. Then the final pass.
 

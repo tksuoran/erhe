@@ -25,6 +25,7 @@ public:
     // Shown by a window, or held.
     [[nodiscard]] auto is_resident(const Graph_mesh& graph_mesh) const -> bool;
     [[nodiscard]] auto is_shown   (const Graph_mesh& graph_mesh) const -> bool;
+    [[nodiscard]] auto has_shown_graph() const -> bool { return !m_shown_graphs.empty(); }
 
     // After a finished run, which left payloads: restarts the idle count of a graph that is not shown.
     void start_idle_count(const std::shared_ptr<Graph_mesh>& graph_mesh);

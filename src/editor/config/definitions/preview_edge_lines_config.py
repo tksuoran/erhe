@@ -16,7 +16,7 @@ struct("Preview_edge_lines_config",
     developer=False,
     fields=[
         field("enabled", Bool,  added_in=1, default="true", short_desc="Enabled", long_desc="Draw polygon edge lines on top of the fill in the preview."),
-        field("width",   Float, added_in=1, default="1.5f", short_desc="Width",   long_desc="Edge line width in pixels."),
+        field("width",   Float, added_in=1, default="1.5f", short_desc="Width",   long_desc="Edge line width in pixels: texels in brush previews, canvas pixels at zoom 1 in graph node previews."),
         field("color",   Vec4,  added_in=1, default="0.0f, 0.0f, 0.0f, 1.0f", short_desc="Color", long_desc="Edge line color."),
     ],
 )

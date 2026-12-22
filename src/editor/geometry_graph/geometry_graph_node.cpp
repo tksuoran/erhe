@@ -601,6 +601,11 @@ auto Geometry_graph_node::get_preview_display_size() const -> float
     return m_preview_display_size;
 }
 
+auto Geometry_graph_node::get_preview_canvas_size() const -> float
+{
+    return m_preview_canvas_size;
+}
+
 auto Geometry_graph_node::get_preview_visibility() const -> Preview_visibility
 {
     return m_preview_visibility;
@@ -633,6 +638,10 @@ void Geometry_graph_node::draw_preview(App_context& context)
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
     m_preview_display_size = size;
+    if ((m_preview_canvas_size != canvas_size) && (m_preview_canvas_size > 0.0f)) {
+        m_preview_needs_render = true; // the edge line width follows the canvas size
+    }
+    m_preview_canvas_size = canvas_size;
     m_preview_visibility   = graph_update_preview_size(
         m_preview_requested_size,
         box,

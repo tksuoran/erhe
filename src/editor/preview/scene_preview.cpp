@@ -132,10 +132,18 @@ void Scene_preview::resize(int width, int height)
 void Scene_preview::set_color_texture(const std::shared_ptr<erhe::graphics::Texture>& color_texture)
 {
     m_use_external_color_texture = static_cast<bool>(color_texture);
-    if (m_color_texture != color_texture) {
+    // The kept pass is valid for the same live texture only: a texture that went to the pool and came back has a new control block.
+    if (!color_texture || (m_color_texture_ref.lock() != color_texture)) {
         m_render_pass.reset();
     }
-    m_color_texture = color_texture;
+    m_color_texture_ref = color_texture;
+    m_color_texture     = color_texture;
+}
+
+void Scene_preview::release_color_texture()
+{
+    m_use_external_color_texture = false;
+    m_color_texture.reset(); // m_color_texture_ref and the render pass stay for the next render of the same texture
 }
 
 void Scene_preview::set_color_texture_layer(unsigned int layer)
@@ -149,6 +157,51 @@ void Scene_preview::set_color_texture_layer(unsigned int layer)
 void Scene_preview::set_clear_color(glm::vec4 clear_color)
 {
     m_clear_color = clear_color;
+}
+
+auto Scene_preview::get_depth_texture(erhe::graphics::Device& graphics_device) -> erhe::graphics::Texture*
+{
+    ++m_depth_use_counter;
+    Depth_cache_entry* victim = nullptr;
+    for (Depth_cache_entry& entry : m_depth_cache) {
+        if (entry.texture && (entry.texture->get_width() == m_width) && (entry.texture->get_height() == m_height)) {
+            entry.last_use = m_depth_use_counter;
+            return entry.texture.get();
+        }
+        if ((victim == nullptr) || (entry.last_use < victim->last_use)) {
+            victim = &entry; // empty entries have last_use 0
+        }
+    }
+    // The render pass names the victim; the texture is destroyed when the frames that use it complete.
+    m_render_pass.reset();
+    m_depth_format = erhe::dataformat::Format::format_d32_sfloat;
+    victim->texture = std::make_unique<erhe::graphics::Texture>(
+        graphics_device,
+        erhe::graphics::Texture_create_info{
+            .device      = graphics_device,
+            .usage_mask  =
+                erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment |
+                erhe::graphics::Image_usage_flag_bit_mask::sampled,
+            .type        = erhe::graphics::Texture_type::texture_2d,
+            .pixelformat = m_depth_format,
+            .width       = m_width,
+            .height      = m_height,
+            .debug_label = erhe::utility::Debug_label{"Material Preview Depth Texture"}
+        }
+    );
+    victim->last_use = m_depth_use_counter;
+    return victim->texture.get();
+}
+
+void Scene_preview::release_depth_textures()
+{
+    m_render_pass.reset();
+    m_color_texture_ref.reset();
+    m_depth_texture = nullptr;
+    for (Depth_cache_entry& entry : m_depth_cache) {
+        entry.texture.reset();
+        entry.last_use = 0;
+    }
 }
 
 void Scene_preview::update_rendertarget(erhe::graphics::Device& graphics_device)
@@ -166,6 +219,7 @@ void Scene_preview::update_rendertarget(erhe::graphics::Device& graphics_device)
     ) {
         m_color_format = erhe::dataformat::Format::format_16_vec4_float;
         m_color_texture.reset();
+        m_color_texture_ref.reset(); // the render pass is made for the own texture below
         m_color_texture = std::make_shared<erhe::graphics::Texture>(
             graphics_device,
             erhe::graphics::Texture_create_info{
@@ -185,28 +239,9 @@ void Scene_preview::update_rendertarget(erhe::graphics::Device& graphics_device)
         attachment_changed = true;
     }
 
-    if (
-        !m_depth_texture ||
-        (m_depth_texture->get_width() != m_width) ||
-        (m_depth_texture->get_height() != m_height)
-    ) {
-        m_depth_format = erhe::dataformat::Format::format_d32_sfloat;
-        using Render_pass = erhe::graphics::Render_pass;
-        using Texture     = erhe::graphics::Texture;
-        m_depth_texture = std::make_unique<erhe::graphics::Texture>(
-            graphics_device,
-            erhe::graphics::Texture_create_info{
-                .device      = graphics_device,
-                .usage_mask  =
-                    erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment |
-                    erhe::graphics::Image_usage_flag_bit_mask::sampled,
-                .type        = erhe::graphics::Texture_type::texture_2d,
-                .pixelformat = m_depth_format,
-                .width       = m_width,
-                .height      = m_height,
-                .debug_label = erhe::utility::Debug_label{"Material Preview Depth Texture"}
-            }
-        );
+    erhe::graphics::Texture* const depth_texture = get_depth_texture(graphics_device);
+    if (depth_texture != m_depth_texture) {
+        m_depth_texture    = depth_texture;
         attachment_changed = true;
     }
 
@@ -225,7 +260,7 @@ void Scene_preview::update_rendertarget(erhe::graphics::Device& graphics_device)
     render_pass_descriptor.color_attachments[0].layout_before = erhe::graphics::Image_layout::shader_read_only_optimal;
     render_pass_descriptor.color_attachments[0].usage_after   = erhe::graphics::Image_usage_flag_bit_mask::sampled;
     render_pass_descriptor.color_attachments[0].layout_after  = erhe::graphics::Image_layout::shader_read_only_optimal;
-    render_pass_descriptor.depth_attachment.texture          = m_depth_texture.get();
+    render_pass_descriptor.depth_attachment.texture          = m_depth_texture;
     render_pass_descriptor.depth_attachment.load_action      = erhe::graphics::Load_action::Clear;
     render_pass_descriptor.depth_attachment.clear_value[0]   = graphics_device.get_reverse_depth() ? 0.0 : 1.0;
     render_pass_descriptor.depth_attachment.store_action     = erhe::graphics::Store_action::Dont_care;
