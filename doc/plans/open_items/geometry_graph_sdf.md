@@ -9,8 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Node previews of both graph editors that stay sharp at every zoom: built;
-  the final pass of `doc/plans/graph_preview_resolution.md` is left.
+- Faster tests, evaluation and loading of the geometry graph, less memory:
+  `doc/plans/geometry_graph/evaluation_speed.md`, step by step in its order.
 - `Imgui_renderer::render_draw_data()` replaces its retained texture references
   only in a frame that draws an image: when a hidden graph window was the only
   one with images, its last preview textures stay in use until an image is drawn.

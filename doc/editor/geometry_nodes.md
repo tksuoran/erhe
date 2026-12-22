@@ -1306,6 +1306,8 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
 
 ## Future work
 
+- [plans/geometry_graph/evaluation_speed.md](../plans/geometry_graph/evaluation_speed.md) -
+  faster evaluation, loading and tests, less memory.
 - [plans/geometry_graph/geometry_nodes.md](../plans/geometry_graph/geometry_nodes.md) -
   the field system, further node types and curve geometry.
 - [plans/geometry_graph/attribute_projection.md](../plans/geometry_graph/attribute_projection.md) -

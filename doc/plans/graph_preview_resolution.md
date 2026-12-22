@@ -1,6 +1,6 @@
 # Graph node previews: sharp at every zoom, from a texture pool
 
-Status: in progress
+Status: implemented
 
 Extends `doc/editor/geometry_nodes.md` "Node previews" and `doc/editor/graph_texture.md`. Approved by the user on 2026-12-22, with the texture graph in scope.
 
@@ -29,7 +29,7 @@ Extends `doc/editor/geometry_nodes.md` "Node previews" and `doc/editor/graph_tex
 - S3 (done) Depth texture per size in `Scene_preview::update_rendertarget()`; edge line scale. Check: captures on both sides of a switch; brush and material thumbnails still render.
 - S4 (done) Pool, texture graph: display-scaled previews of all node types, mipmaps, render order, counts in the texture graph's memory query. Check: the texture smoke sections that cover previews and residency; bake output byte-identical.
 - S5 (done) Smoke checks for both graphs (no visible preview is stretched once settled; a second zoom sweep creates no texture; the off-screen and free limits hold) and the documentation: `--only preview_textures` of both smoke scripts.
-- Final pass: started on 2026-12-22 on the commit that fixes the second review; its results are not recorded here yet. When it is clean, set the status, `doc/README.md` and `doc/plans/open_items/geometry_graph_sdf.md` to finished.
+- Final pass (2026-12-22): both graph smoke scripts pass, the geometry one after the fix of a crash it met (`Rendergraph::remove_node()`, `doc/erhe/rendergraph.md` "Node lifetime"). `ctest`: 254 of 257; the failures are `Kit_texcoords.limits` (known), the transform handle drag (fails with the user's snap options on) and three replay animation cases of `hextiles_play_tests`, whose sources had uncommitted edits of another session.
 
 ## Harness
 

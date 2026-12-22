@@ -1,0 +1,48 @@
+# Geometry graph: faster tests, evaluation and loading, less memory
+
+Status: in progress
+
+Extends `doc/editor/geometry_nodes.md` and `doc/editor/geometry_graph_mesh.md` "Stored mesh bakes". Approved by the user on 2026-12-22.
+
+## What the geometry graph lacks
+
+- **Tests:** no times per section, no `--jobs`, very heavy meshes. 39 s on 2026-12-14, now over 8.5 minutes, mostly from the group tests added on 2026-12-22.
+- **Profile:** nothing shows where evaluation time goes, or how many bytes a graph holds. Heavy code runs unoptimized in Debug.
+- **Stored results:** both graphs store finished results, but a stored texture is ready to use, while a stored mesh still has its render mesh, ray tracing shape and collision hull built again at load.
+- **Undo:** the texture graph finds its compiled program again; the geometry graph computes the changed nodes, and all nodes after them, again.
+- **Reopening a graph:** one that was released from memory, or loaded from a stored result, evaluates every node when first shown.
+- **Memory:** the texture graph reuses intermediate textures after their last reader (peak 2441 -> 501 MiB). The geometry graph holds every intermediate mesh until the run ends, and each shown node keeps a second full copy for its preview.
+- Left out: running several graphs at once (risky with Geogram), and sharing results between equal graphs (the texture graph does not do it at run time either).
+
+## Rules
+
+- One step at a time, measured before and after in Debug. A step without gain is reverted. E1 decides the order of the steps after it.
+- Published meshes stay bit-identical. No atomics or lock-free code.
+
+## Steps
+
+- **T0 Crash first.** Done: `cbbec3157`. The render thread held a viewport while its scene closed; `Rendergraph::remove_node()` takes it out of later frames.
+- **T1 Lighter tests.** Seconds per section, smaller meshes, the stress section only with `--stress`. Risk: a run ends before the next edit; existing checks catch that. (sonnet)
+- **T2 `--jobs`.** The script's files move out of the shared `res/`. Check: three editors give the same number of checks as one. (sonnet)
+- **E1 Profile of time and bytes.** Time per node and per preview; bytes of node results, previews and output, and the peak of a run. Debug against Release. (sonnet)
+- **E2 `-O2` in Debug** for the geometry sources E1 ranks first. Check: identical meshes. A CMake option, on by default, turns it off for debugging geometry code. (sonnet)
+- **E3 Fewer and smaller previews.** Nodes with the same mesh share one preview; graphs no window shows build none; the CPU copy goes once the GPU has the mesh, if `Primitive` allows it. Risk: a stale thumbnail. (opus)
+- **E4 Faster Subdivide.** Suspects: a `std::set` per facet, many small allocations, the edge map. (opus)
+- **C1 Stored results ready to use.** Store the render mesh and ray tracing shape too. Only if E1 shows that rebuilding them dominates a load. (opus)
+- **M1 Release intermediates early.** When no window shows the graph, a mesh goes after its last reader. Only if E1 shows a high peak. Risks: groups, ghost and display nodes; graphs driven by a drag keep theirs. (opus)
+- **C2 Fast undo and redo.** Each node of a shown graph keeps its previous result, within one byte budget over all graphs: the oldest results go first, a result larger than the budget is not kept, and all go when the graph is released. E1's byte figures set the budget. Only if heavy nodes still take seconds after E2 and E4. (opus)
+- **E5 End outdated runs early,** between nodes and subdivision levels. Risks: undo, failed runs, groups; nodes not reached must stay marked for evaluation, an open bug today. Never two runs in a row, so a drag still shows every second result. Only if runs still take seconds after E2 - E4. (opus)
+- **C3 More graphs get stored results.** Today one `material` or SDF node beside the mesh output prevents it. First count such graphs in the user's scenes; none means dropped. (opus)
+- **T3 Compare meshes by hash** instead of reading every vertex, only if T1 shows those sections are slow. (sonnet)
+
+## Harness
+
+- One coder at a time; the orchestrator reviews, measures, commits and reports after each step. Fable (medium) reviews after E3, M1 and E5.
+- Final pass: both graph scripts, the geometry one also with `--jobs 3`, the SDF and stored mesh checks, `ctest`, time and bytes before and after, then the documents.
+
+## Decisions (the user, 2026-12-22)
+
+- E2: yes, with the CMake option.
+- E5: as described in the step.
+- C1: asset files may grow for faster loads.
+- C2: yes, but memory stays within a reasonable budget.
