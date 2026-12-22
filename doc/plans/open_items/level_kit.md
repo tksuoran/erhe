@@ -86,10 +86,11 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Schematic view and level kit shapes as graphs: read
-  `doc/plans/schematic_view_and_graph_shapes.md` first (order, harness,
-  rulings). S1, S2 and S3 start without a ruling; plan A from A1 on waits
-  for the user's answer to OA1 of `doc/plans/schematic_view.md`.
+- **52.** Schematic view and level kit shapes as geometry graphs: read
+  `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
+  flow, waves, harness). Wave 1 is S1, B1, A1 and A10; no unit waits for
+  the user before B8 (OB6) and B14 (OB5) of
+  `doc/plans/level_kit_graph_shapes.md`.
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
   no valid hull and was not attached", so the tank has no collision. Other

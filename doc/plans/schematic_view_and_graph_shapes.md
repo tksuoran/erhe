@@ -2,17 +2,19 @@
 
 Status: proposed
 
-Two plans share one graph family, the kit graph:
+Two plans extend the geometry graph:
 
 - A, [schematic_view.md](schematic_view.md): a graph editor window over the
   nodes of the current scene. Kit pieces are graph nodes, their parameters
   are pins, and value, math and handle nodes drive them.
 - B, [level_kit_graph_shapes.md](level_kit_graph_shapes.md): a level kit
-  shape type defined by a graph in place of a C++ generator.
+  shape type defined by a geometry graph group in place of a C++
+  generator.
 
-This document owns what both use: the rulings, the source facts, the kit
-graph, the shared units S1 - S5, the order and the harness. It extends
-`doc/editor/graph_editor.md` and takes over the C7 remainder of
+This document owns what both use: the rulings, the source facts, the
+shared units S0 - S5, the data flow of all units with the order it gives,
+and the harness. It extends `doc/editor/graph_editor.md` and
+`doc/editor/geometry_nodes.md` and takes over the C7 remainder of
 `doc/plans/graph_editor.md`. Nothing of it is built.
 
 ## Rulings
@@ -29,13 +31,18 @@ graph, the shared units S1 - S5, the order and the harness. It extends
   the attached bool property `Schematic.shown` with a computed default,
   not an item flag.
 - U4 (user, 2026-12-22, on OA2) "graph link - we could add tinyexpr based
-  expression node types if needed". Links are graph links. The
-  `expression` node (S5) is no standing unit: it is built when a unit
+  expression node types if needed". Links are graph links. The geometry
+  graph's `expression` node (S5) is no standing unit: it is built when a unit
   shows that it needs one.
 - U5 (user, 2026-12-22, on OB2) A handle node of a shape graph declares a
   built per-piece parameter handle.
 - U6 (user, 2026-12-22, on OB7) A converted shape's C++ original is
   removed at the review after its conversion.
+
+- U7 (user, 2026-12-22, on OB1) "we extend geometry graph. you can run
+  experiment if it is useful somehow". Kit shapes are geometry graph
+  groups, and the schematic holds a `Geometry_graph`; the editor has one
+  family of graph nodes. The experiment is unit B1 of plan B.
 
 How U1 meets what is built: a placed piece already shows viewport handles
 for its dimension parameters when it is the only selected item, and a drag
@@ -105,12 +112,13 @@ Read in the source and the documents at the head of `hextiles` on
   for all assets, node objects hold their payloads, every node derives from
   `Graph_editor_node` (ImGui in its header), and no unit test builds the
   node classes.
-- F7 The texture graph is the precedent for a pure core with
-  descriptor-driven editor nodes: `src/erhe/texgen/` and
-  `src/editor/texture_graph/nodes/texture_descriptor_node.*`. Its node
-  parameters take `erhe::property` expressions, saved under `expressions`
-  in the node's parameters JSON (`doc/editor/texture_graph.md` "Parameter
-  expressions").
+- F7 Geometry graph node parameters are registered properties bridged
+  onto the node's members, with `Property_flags::none`: Node Properties
+  rows, `set_item_property` and expressions write them, no animation
+  channel does, and the graph JSON is their only serializer; it saves no
+  expressions (`doc/erhe/property_system.md` section 4.5). The texture
+  graph saves its nodes' expressions under `expressions`
+  (`doc/editor/texture_graph.md` "Parameter expressions").
 - F8 Parameter handles are built (`doc/editor/level_kit_shapes.md`
   "Parameter handles", `doc/editor/level_tools.md` "Handle drags" and
   "Parameter handles"): `Kit_shape_definition::handles` lists
@@ -156,73 +164,57 @@ Read in the source and the documents at the head of `hextiles` on
   `src/editor/mcp/mcp_server_graphs.cpp` are still separate functions;
   a few helpers are templates (`describe_graph_asset<>`,
   `apply_graph_clipboard<>`).
+- F15 Evaluating a definition for given inputs exists as
+  `Group_node::evaluate()` (`geometry_graph/nodes/group_nodes.cpp`): it
+  hands each input to its `Group_input_node`, marks it dirty only when the
+  value differs, runs the subgraph's `Geometry_graph::evaluate()` on the
+  calling thread and reads the `Group_output_node`s.
+  `Group_node::make_shadow()` copies a subgraph through
+  `make_evaluation_snapshot()` (`geometry_graph_snapshot.cpp`). A node's
+  `evaluate()` is written to run on a worker's private clone. The node
+  factory and `Group_node` take `App_context&`; a group has at most 16
+  inputs and 16 outputs (F2). The undo traits and
+  `commit_parameter_operation()` of geometry nodes name
+  `Geometry_graph_window` and `Graph_mesh`
+  (`geometry_graph_operations.hpp`).
+- F16 `Kit_mesh_builder::add_mesh()` (`level/kit_mesh_builder.cpp`)
+  appends a mesh under the current slot, splits quads into triangles,
+  keeps corner texture coordinate 0 and reads no hard edges and no
+  normals.
 
-## The kit graph
+## One graph family
 
-One graph family on the shared layer serves both plans, split as the
-texture graph is (F7):
+By U7 everything is a geometry graph (`src/editor/geometry_graph/`):
 
-- Core, `src/editor/level/graph/`, with the dependencies of F12, built and
-  tested by `editor_level_tests`:
-  - `Kit_graph_value`: a variant of `float`, `int`, `bool`, `glm::vec3`
-    (plan B adds its types), with `Kit_graph_value_type`.
-  - `Kit_graph_node_descriptor`: factory type name, palette category,
-    typed inputs with defaults and ranges, typed outputs, parameters, and
-    an `evaluate` function over input and output spans. Descriptors are
-    function-local statics in a registry
-    (`find_kit_graph_descriptor(name)`, `get_kit_graph_descriptors()`).
-  - `Kit_graph_description`: plain data, the nodes (descriptor name,
-    parameter values) and links of one graph.
-    `compile_kit_graph(description, out_program) -> std::string` checks
-    types, single-link inputs and cycles and orders the nodes; the result
-    is a `Kit_graph_program`.
-  - `evaluate_kit_graph(program, inputs, scratch, outputs)`: one run for
-    one set of external inputs. A program is immutable and holds no
-    evaluation state, so any thread evaluates it with its own
-    `Kit_graph_scratch`, which keeps its capacity between runs
-    (`AGENTS.md` "Run-time Memory Allocation Discipline").
-  - Descriptors of S3: `float`, `integer`, `vector`, `math`, `compare`,
-    `switch` (float, int, vec3), `combine` and `separate` for vec3. The
-    math operations are the table of F5, moved to
-    `src/editor/graph_editor/graph_math.hpp` and used by `Math_node` too,
-    with `floor`, `ceil` and `round` appended.
-- Editor layer, `src/editor/kit_graph/`: `Kit_graph` (an
-  `erhe::graph::Graph` whose `are_keys_compatible()` lets an `int` source
-  feed a `float` sink), `Kit_graph_pin_key`, `Kit_graph_node` (a
-  `Graph_editor_node`; `Kit_descriptor_node` is built from a descriptor as
-  `Texture_descriptor_node` is), `make_kit_graph_node()`, the undo traits
-  (`kit_graph_operations.hpp`, C5), `make_kit_graph_description(graph)`,
-  and the MCP tool bodies of a kit graph asset, written once as function
-  templates over (asset, window, tool name prefix).
-
-A descriptor node's parameters are edited through the graph's own
-`Graph_parameter_operation` and the Node Properties "Parameters" entry;
-they are no registered properties, so no expression and no animation
-channel writes one (plan A D9).
-
-Why the kit graph and not the geometry graph: plan A needs small values
-evaluated on the main thread inside an undo entry and at every drag step,
-and plan B a pure function per set of parameter values on any thread;
-plan B "Graph type" weighs both directions.
+- The schematic of a scene is a `Geometry_graph` in an asset of its own,
+  `Scene_schematic`, with the existing value and math nodes, a kit piece
+  node kind and handle nodes (plan A). It is evaluated on the main thread
+  inside the change that needs it; the async engine schedules `Graph_mesh`
+  assets only and never sees it.
+- A kit shape is a geometry graph group file, evaluated per set of
+  parameter values by detached group instances (plan B).
+- What both need from the geometry graph is in S3 and S4: nodes that
+  record against the asset and window of their graph, an `int` output
+  that feeds a `float` input, and the general nodes `bool`, `compare`,
+  `switch`, `random`, `frame`, `repeat` and the math operations `floor`,
+  `ceil` and `round`.
 
 ## Shared units
 
 One unit is one commit. Size: S under 200 changed lines, M under 600, L
 above.
 
-| Unit | Content | Size | Coder | Needs |
-|---|---|---|---|---|
-| S1 | The C7 remainder (F3): the canvas loop, link drawing, link create, deletions and the node editor context move into `Graph_editor_window_base`; link create asks the graph's `are_keys_compatible()` (F2); the new hooks are link validation, connect and the per-node draw. The hover highlight of a node's scene node moves with the loop. `Rendergraph_window` keeps building and working | M | opus | - |
-| S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (an argument of `graph_parameter_row()` or a call after it; the coder picks the form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. One geometry node kind uses it as the proof (a value node's output beside its value row) | M | opus | S1 |
-| S3 | The kit graph core ("The kit graph", core) with its descriptors, `graph_math.hpp`, `Math_node` on the shared table (new operations appended after the last index, F5); tests `Kit_graph*` in `editor_level_tests` | M | opus | - |
-| S4 | The kit graph editor layer ("The kit graph", editor layer): `Kit_descriptor_node` with its canvas widgets on the content layout, the palette, the MCP tool templates; tested by a unit test that builds a graph, converts and evaluates it | M | opus | S1, S3, A2 |
-| S5 | Built only when a unit needs it (U4). The `expression` descriptor: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line); a program holds the text, each scratch its compiled copy. Tests beside `test_expressions.cpp` and `Kit_graph.expression*` | M | opus | S3 |
+| Unit | Content | Size | Coder |
+|---|---|---|---|
+| S0 | Preparation, repeated before each wave that adds files: the empty source files of the wave's units are created and listed in `src/editor/CMakeLists.txt` and the test CMake files, so parallel units do not edit the lists (`doc/agents/orchestration_harness.md` "Parallel coders") | S | orchestrator |
+| S1 | The C7 remainder (F3): the canvas loop, link drawing, link create, deletions and the node editor context move into `Graph_editor_window_base`; link create asks the graph's `are_keys_compatible()` (F2); the new hooks are link validation, connect and the per-node draw. The hover highlight of a node's scene node moves with the loop. `Rendergraph_window` keeps building and working | M | opus |
+| S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (the coder picks the call's form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. `Float_value_node` uses it as the proof (its output beside its value row) | M | opus |
+| S3 | Geometry nodes in another asset (F15): the undo traits and `commit_parameter_operation()` take the asset and window of the node's graph; `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
+| S4 | General nodes: `bool` value, `compare`, `switch` (float, int, vec3, geometry), `random` (seed, stream name, index), `frame` (origin and axes to `mat4`, with the forms of the kit's frame makers), `repeat` (a count and a step to instances), `floor`, `ceil` and `round` appended to `Math_node::Math_operation` (saved by index, so after the last one); the transform node carries every attribute as the join does. Tests in `editor_geometry_graph_tests` and smoke test sections | M | sonnet |
+| S5 | Built only when a unit needs it (U4; plan B's pillar is the first). The geometry graph's `expression` node: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line) | M | opus |
 
-The geometry and texture MCP tool twins (F14, C8) are not part of this
-work: the kit graph writes its tools once for its two assets, and C8 stays
-in `doc/plans/graph_editor.md`. Plan A's unit A2 makes `Kit_graph`, the pin
-keys, the `Kit_graph_node` base and the undo traits, since the first window
-needs them; S4 adds the rest of the editor layer.
+The other geometry and texture MCP tool twins (F14, C8) stay in
+`doc/plans/graph_editor.md`.
 
 Checks:
 
@@ -230,29 +222,95 @@ Checks:
   `scripts/texture_graph_smoke_test.py`, each in a fresh editor
   (`doc/editor/graph_editor.md` "Verification"), and one
   `capture_screenshot` of each canvas and of the rendergraph viewer read
-  by the coder. The unit changes exactly what the sweeps cover.
+  by the coder.
 - S2: the geometry sweep's value node section and a screenshot of the
   proof node at two zoom levels.
-- S3, S5: `editor_level_tests --gtest_filter=Kit_graph*`, the `Math` cases
-  of the geometry sweep, and for S5 the expression tests of
+- S3: the geometry sweep (its undo, connect and MCP sections) and one
+  check that a float input takes an integer node's output.
+- S4, S5: `editor_geometry_graph_tests` by filter, the sweep's sections
+  for the new node types, and for S5 the expression tests of
   `erhe::property`.
-- S4: `editor_level_tests --gtest_filter=Kit_graph*` and the `nodes` group
-  of `scripts/schematic_verify.py`.
+
+## Data flow of the units
+
+What each unit produces, what it consumes, and the existing files it
+writes; new files of a unit are in its own directory and listed by S0.
+Paths are under `src/editor/`; `gg/` is `geometry_graph/`. Two units run
+at the same time only when neither consumes what the other produces and
+their written files do not overlap.
+
+| Unit | Produces | Consumes | Writes (existing files) |
+|---|---|---|---|
+| S1 | the canvas loop and link hooks of the window base | - | `graph_editor/graph_editor_window_base.*`, `gg/geometry_graph_window.*`, `texture_graph/texture_graph_window.*`, `developer/rendergraph_window.*` |
+| S2 | row pins | S1 (the base draws the nodes) | `graph_editor/graph_editor_node.*`, `graph_editor/graph_editor_widgets.*`, `gg/nodes/value_nodes.cpp` |
+| S3 | asset-neutral node operations, int to float, type sets, MCP templates | S1 | `gg/geometry_graph_operations.*`, `gg/geometry_graph_node.*`, `gg/geometry_graph.*`, `gg/geometry_graph_node_factory.*`, `gg/geometry_graph_window.cpp`, `mcp/mcp_server_graphs.cpp` |
+| S4 | general nodes | B1 (the test executable) | `gg/nodes/math_node.*`, `gg/nodes/instance_nodes.*`, `gg/nodes/transform_node.cpp`, `gg/geometry_graph_node_factory.cpp`, `src/erhe/geometry` (transform attributes), `scripts/geometry_nodes_smoke_test.py` |
+| S5 | `expression` node, formula class | B1 | `src/erhe/property/`, `gg/geometry_graph_node_factory.cpp`, `CHANGELOG.md` |
+| A1 | `Schematic.shown` | - | `editor.cpp` (registration) |
+| A2 | `Scene_schematic`, piece nodes, the saved form, `get_schematic`, `scripts/schematic_verify.py` | S2, S3, A1 | `scene/scene_root.*`, `parsers/gltf_extensions_export.cpp`, `parsers/gltf_extensions_import.cpp`, `parsers/usd.cpp`, `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json` |
+| A3 | `Schematic_window` | S1, A2 | `editor.cpp`, `windows/` (hierarchy entry), `scripts/schematic_verify.py` |
+| A4 | `Schematic_driver`, recorded links, the `schematic_*` edit tools | A3, S3 | `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `scripts/schematic_verify.py` |
+| A5 | the value preview | A4 | `level/level_kits.*`, `operations/operation_stack.*` |
+| A6 | piece to piece links in the follow rounds | A5 | `level/level_kits_attachment.cpp`, `level/kit_piece_operation.*`, `level/level_kits.*` |
+| A7 | the driven form everywhere | A6 | `level/kit_connection_flow.*`, `level/kit_parameter_rows.*`, `windows/properties.cpp`, `level/kit_piece_handle_tool.cpp`, `level/level_kits.*`, `mcp/mcp_server_level.cpp` |
+| A8, A9 | connections drawn and edited | A3 | files of `schematic/` only, `scripts/schematic_verify.py` |
+| A10 | `level/kit_handle_view.*` | - | `level/kit_piece_handle_tool.*` |
+| A11 - A13 | handle nodes and their tool | A5, A10 | `editor.cpp`, `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `gg/geometry_graph_node_factory.cpp` |
+| B1 | `editor_geometry_graph_tests`, the shared state table | - | `src/editor/CMakeLists.txt`, what the build shows of `gg/` |
+| B2 | the `part` pin, `box`, part `transform` and `repeat`, `part_to_geometry` | B1, S4 (`frame`) | `gg/geometry_payload.*`, `gg/geometry_graph_node_factory.cpp` |
+| B3 | parameter inputs, `shape_output`, the instance pool, the generator | B2 | `gg/nodes/group_nodes.*`, `gg/geometry_embedded_group.*`, `gg/geometry_graph_node_factory.cpp` |
+| B4 | the other definition members, `compare_kit_shapes()` | B3 | `level/kit_shape_library.*`, `gg/geometry_graph_node_factory.cpp` |
+| B5 | shape files in the library, the failed shape, the near miss check | B4 | `level/kit_shape_library.*`, `level/kit_shape_checks.*`, `level/kit_thumbnails.*`, `level/level_kits.*`, `level/level_kit_window.cpp`, `mcp/mcp_server_level.cpp` |
+| B6 | `basic.block` as a file | B5 | `res/editor/kit_shapes/` |
+| B7 | Edit Shape, save registers | B6, S3 | `level/level_kit_window.cpp`, `gg/geometry_graph_window.*`, `gg/geometry_group_edit.*`, `level/level_kits.*`, `level/kit_thumbnails.*` |
+| B8 | live edits, the interface carry | B7 | `gg/geometry_group_edit.*`, `level/level_kits.*` |
+| B9 - B12 | four conversions | B6 (B12: S5) | `res/editor/kit_shapes/`, `gg/geometry_graph_node_factory.cpp` (a new part node), files of the kit part nodes |
+| B13 | `geometry_part`, `kit_map` | B5 | `level/kit_mesh_builder.*`, `gg/geometry_graph_node_factory.cpp` |
+| B14 | the home of user shapes | B8 | `level/level_kit_window.cpp`, `level/kit_shape_library.*`, `level/kit_thumbnails.*` |
+
+Shared by nearly every unit, and so written by the orchestrator at
+integration from the coders' reports: `src/editor/CMakeLists.txt` (S0),
+the documents, and for MCP tools `config/editor/mcp_tools.json`.
 
 ## Order
 
-1. S1, S2, then A1 - A3 of plan A: the Schematic window that shows and
-   edits pieces, the first usable step.
-2. S3 beside them in a second worktree (it shares no file with S1, S2 and
-   A1 - A3; `doc/agents/orchestration_harness.md` "Parallel coders"), then
-   S4.
-3. Review R0, then plan A from A4 on with its reviews.
-4. Plan B; S5 when a unit needs it (U4; B10 is the first that does). B1 - B4 touch `src/editor/level/` and `res/` only and
-   can run beside plan A from A4 on in the second worktree; from B5 on
-   both plans edit `level_kits*.cpp` and run one at a time.
+Waves from the table; units of one wave run at the same time, each in a
+worktree, at most two coders at once.
 
-Plan A needs no unit of plan B. Plan B needs S3 and S4, and S5 by U4; its handles are the
-built ones (F8) and need no unit of plan A.
+| Wave | Units | Why not earlier |
+|---|---|---|
+| 1 | S1, B1, A1, A10 | - |
+| 2 | S2, S4 | S2 consumes S1; S4 consumes B1 |
+| 3 | S3, then B2 | S3 consumes S1; B2 consumes S4 |
+| 4 | A2, B3 | A2 consumes S2, S3, A1; B3 consumes B2 |
+| 5 | A3, B4 | - |
+| 6 | review R0; A4, B5 | - |
+| 7 | A8, A9 beside B6; A5 | - |
+| 8 | A6, A7, then B7, B8 | one at a time |
+| 9 | A11 - A13 beside B9 - B12 | B12 builds S5 first; both sides only add entries to the node factory, see below |
+| 10 | B13, B14, the removals, the final passes | - |
+
+Pairs that consume nothing of each other and still cannot run together,
+with the file they share:
+
+- S2 and S3 with S1 done: independent. S3 and S4, S3 and B2, S4 and B2,
+  and every unit that adds a node type: `gg/geometry_graph_node_factory.cpp`.
+  S3 goes first, since it changes the factory's interface. In wave 9 both
+  sides write the file, but only to add the entries of their own node types:
+  the orchestrator keeps both sides' entries when it integrates them. This
+  is the one overlap the order allows.
+- S1 and S3, S3 and B7: `gg/geometry_graph_window.cpp`.
+- A2 and A4, A2 and A11, A4 and A11: `mcp/mcp_server_graphs.cpp` and
+  `mcp/mcp_server.*`.
+- A5, A6, A7, B5, B7, B8: `level/level_kits.*`. Plan A's A5 - A7 and plan
+  B's B5, B7, B8 run one at a time.
+- B5, B7, B14 and A7: `level/level_kit_window.cpp` or
+  `mcp/mcp_server_level.cpp`.
+- A7 and A10: `level/kit_piece_handle_tool.cpp`; A10 goes first.
+- B4, B5, B14: `level/kit_shape_library.*`.
+
+The first usable step of plan A is A3 (wave 5), of plan B B7 (wave 8);
+plan A needs no unit of plan B, and plan B none of plan A.
 
 ## Harness
 
@@ -288,9 +346,9 @@ and reads diffs, not sources.
   requirement and design labels the range claims, never the orchestrator's
   conclusions. A finding that names a symptom is confirmed by a repro
   before it is acted on.
-  - R0 after S1, S2, S4 and A1 - A3: the hook surface of the window base,
-    the row pins, the core's threading and allocation rules, the first
-    window.
+  - R0 after S1 - S4, B1 and A1 - A3: the hook surface of the window base,
+    the row pins, the asset-neutral node operations, the general nodes,
+    B1's shared state table, the first window.
   - Plan A places R1 - R3, plan B R4 - R6.
 - Final pass, once per plan: every build tree of "Build tree", then
   `ctest`, the full `scripts/level_tools_verify.py`, both graph smoke
@@ -310,14 +368,23 @@ each before it builds on it.
   writes and the `Kit_piece` record's (plan A D2).
 - A2: a schematic is written to USD as the graph assets' `NodeGraph`
   prims are.
-- S5: `editor_level_tests` can link `erhe::property`.
+- A4: a schematic node can refuse an expression on its parameter
+  (plan A D9).
+- S4: `transform_mesh()` of `erhe::geometry` can carry every attribute
+  without a change of its public interface.
+- B1: the geometry node sources build into a deviceless test, and a
+  detached `Group_node` runs without an owning `Graph_mesh` (plan B "B1
+  results").
+- B8: `Group_content` gives the definition after each recorded edit
+  (`doc/editor/geometry_nodes.md` "Undo of group edits").
 - Plan B D10, the list after the first five (`basic.wedge`,
   `traversal.trestle`, `industrial.truss`, `prop.signpost`): what these
   generators use was not read again; the unit that picks one scouts it.
+- The "Writes" column of "Data flow of the units" names the files each
+  unit is expected to touch; file names are checked against the tree, the
+  need to touch them is the planner's reading.
 
 ## Open decisions
 
-Each plan lists its own. To rule before their units: OB1 (B1, and A2:
-[level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
-scopes the other answer), OB6 (B6), OB5 (B11). S1, S2, A1 and A10 depend
-on none of them.
+Each plan lists its own. To rule before their units: OB6 (B8) and OB5
+(B14) of plan B. Nothing else waits for the user.

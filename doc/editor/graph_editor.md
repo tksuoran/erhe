@@ -640,4 +640,4 @@ Wiring: `src/editor/editor.cpp` (window construction),
 - [plans/node_editor_native_rendering.md](../plans/node_editor_native_rendering.md) -
   the live mouse-interaction verification of the canvas.
 - [plans/schematic_view_and_graph_shapes.md](../plans/schematic_view_and_graph_shapes.md) -
-  the kit graph, a third graph family on the shared layer, for the schematic view and graph-defined kit shapes.
+  the rest of the window base, pins beside parameter rows, and geometry nodes in a second asset, for the schematic view and graph-defined kit shapes.

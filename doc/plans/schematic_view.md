@@ -8,7 +8,7 @@ nodes that are not scene nodes drive them through links. It extends
 `doc/editor/graph_editor.md` (the shared layer) and
 `doc/editor/level_tools.md` ("Parameter changes", "Parameter handles",
 "Parameter rows", "Connections", "Property flow"). The rulings U1 and U2,
-the source facts F1 - F14, the kit graph, the shared units S1 - S5, the
+the source facts F1 - F16, the shared units S0 - S5, the data flow, the
 order and the harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
 (the overview). Nothing of it is built; the current document it produces
@@ -56,11 +56,17 @@ is `schematic_view.md` under `doc/editor/`, created by A2.
 ### D1 Graph, ownership and storage
 
 - `Scene_schematic` (`src/editor/schematic/scene_schematic.{hpp,cpp}`) is
-  a `Graph_asset<Scene_schematic, Kit_graph, Kit_graph_node>`: one per
+  a `Graph_asset<Scene_schematic, Geometry_graph, Geometry_graph_node>`
+  (U7): one per
   `Scene_root`, made on first use (`Scene_root::get_schematic()`), owned
   by the scene as `Scene_settings` is and not listed in the content
   library. One graph per scene makes "one driver per parameter" the
-  single-link rule of an input pin.
+  single-link rule of an input pin. Its nodes are of the type set the
+  factory offers a schematic (S3): the value nodes, `math`, the general
+  nodes of S4, the kit piece node and the handle nodes; a mesh, source or
+  publishing node is refused by name. The async engine schedules
+  `Graph_mesh` assets and never runs a schematic, and a schematic node
+  builds no preview.
 - It is saved through the shared serializer (C4): the `schematic` member
   of the glTF `ERHE_node_graphs` extension, and in USD a `NodeGraph` prim
   as the graph assets are (`doc/editor/scene_serialization.md`). A piece
@@ -104,7 +110,7 @@ is `schematic_view.md` under `doc/editor/`, created by A2.
 ### D3 Piece nodes
 
 `Schematic_piece_node` (`src/editor/schematic/schematic_piece_node.*`) is
-a `Kit_graph_node` built from a shape definition: a header (node name,
+a `Geometry_graph_node` built from a shape definition: a header (node name,
 shape display name) and, per parameter of
 `Kit_shape_definition::parameters`, the row drawn by `kit_parameter_row()`
 through a `Kit_piece_editor` (`level/kit_parameter_rows.hpp`) on a
@@ -124,22 +130,25 @@ sharing the code and the `Imgui_windows::queue()` path they use.
 
 ### D4 Links are graph links, evaluated by `Schematic_driver`
 
-By U4 a link is an `erhe::graph` link of the schematic, stored
-and undone by the shared layer. `Schematic_driver`
-(`src/editor/schematic/schematic_driver.*`) owns the compiled
-`Kit_graph_program` of the schematic (compiled again by each structural
-graph operation's execute and undo) and two maps kept by the link
-operations: per piece node a 64-bit mask of driven parameters (the width
-of the derive mask), and per source parameter its sinks.
+By U4 a link is an `erhe::graph` link of the schematic, stored and undone
+by the geometry graph's operations (S3). A piece node's `evaluate()` puts
+the piece's values (the previewed ones during a preview) on its output
+pins and pulls its linked inputs. `Schematic_driver`
+(`src/editor/schematic/schematic_driver.*`) marks the changed sources
+dirty, calls `Geometry_graph::evaluate()` on the main thread, which runs
+the dirty nodes and their dependents only, and reads the pulled inputs. It
+keeps two maps, updated by the link operations: per piece node a 64-bit
+mask of driven parameters (the width of the derive mask), and per source
+parameter its sinks.
 
 - `is_driven(const erhe::scene::Node&, std::size_t parameter_index) const
   -> bool` and `get_driver_text(node, parameter_index, std::string& out)`:
   what the rows, the handles, the flow and the refusals read.
 - `evaluate(std::span<const Schematic_piece_values> pieces,
-  std::vector<Schematic_driven_value>& out_values)`: scene free and unit
-  tested; the program's external inputs are the linked output pins'
-  current values, and it fills a caller-owned list with the driven values
-  that differ.
+  std::vector<Schematic_driven_value>& out_values)`: gives the piece
+  nodes these values, evaluates, and fills a caller-owned list with the
+  driven values that differ; it reads no scene, and
+  `editor_geometry_graph_tests` runs it.
 - `build_driven_operations(Scene_root&, std::span<const
   std::shared_ptr<erhe::scene::Node>> changed_sources,
   std::vector<std::shared_ptr<Operation>>& out_operations,
@@ -227,9 +236,11 @@ tooltip and in the log.
 
 ### D8 Handle nodes
 
-Three descriptors in the kit graph core, each a value source with a
-viewport handle; `Kit_graph_handle` (`level/graph/kit_graph_handle.hpp`)
-is the evaluated placement a tool reads.
+Three geometry graph node kinds of the schematic's type set
+(`src/editor/schematic/schematic_handle_nodes.*`), each a value source
+with a viewport handle; `Schematic_handle`
+(`schematic/schematic_handle.hpp`) is the evaluated placement the tool
+reads.
 
 | Node | Output | Inputs | Parameters |
 |---|---|---|---|
@@ -274,13 +285,17 @@ is the evaluated placement a tool reads.
 - Animation does not reach a kit parameter: the record is a string and no
   `Kit_piece` property is animatable (F10). A driven parameter therefore
   never meets an animated layer.
-- A value node's parameters are no registered properties (overview "The
-  kit graph"), so no expression and no channel writes one outside an undo
-  entry. Driving a constant from a scene item's property is "Later".
+- A node's parameters are registered properties without the animatable
+  flag (F7), so no channel writes one. A write through
+  `set_item_property` or a Node Properties row is a
+  `Property_set_operation`; the schematic appends the driven compound of
+  D5 to it as the record's mesh follow-up is appended (F10), so it is one
+  entry. An expression on a schematic node's parameter is refused: its
+  result would arrive outside an undo entry. Lifting that is "Later".
 
 ### D10 MCP
 
-The kit graph tool templates with the prefix `schematic`: `get_schematic`,
+The tool templates of S3 with the prefix `schematic`: `get_schematic`,
 `schematic_add_node`, `schematic_remove_node`, `schematic_set_parameter`,
 `schematic_connect`, `schematic_disconnect`, `schematic_set_node_layout`,
 `open_schematic_window`. A piece node is named by its scene node's id or
@@ -300,16 +315,16 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | A1 | `Schematic.shown` with its computed default (D2, U3); test `Schematic_shown*` | S | opus | - |
-| A2 | `src/editor/kit_graph/`: `Kit_graph`, pin keys, `Kit_graph_node`, the undo traits. `Scene_schematic` (D1), `Schematic_piece_node` without links (D3), the sync of D2, save and load, `get_schematic`; groups `nodes`, `roundtrip` | M | opus | S1, S2, A1, OB1 |
+| A2 | `Scene_schematic` (D1) with its undo traits and type set, `Schematic_piece_node` without links (D3), the sync of D2, save and load, `get_schematic`; groups `nodes`, `roundtrip` | M | opus | S2, S3, A1 |
 | A3 | `Schematic_window` on the window base: canvas, inline rows (SV2), selection, Delete and the clipboard rules (D2), the hierarchy's Show in Schematic entry, the window's Show All Kit Pieces command, the play gate (D9); group `inline-edit` with a mid-drag read | M | opus | A2 |
-| A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; group `links` | M | opus | S4 |
+| A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; the `schematic_*` edit tools; the refusal of expressions (D9); group `links` | M | opus | A3 |
 | A5 | The value preview (D5, third item) for value node widgets; group `live`, read with the button held and after Escape | M | opus | A4 |
 | A6 | Output pins and piece to piece links, the driver inside the follow rounds (D5, second item), cycle messages; group `piece-links` with a row drag and a piece handle drag of the source read mid-drag | M | opus | A5 |
 | A7 | D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
 | A8 | D7 drawn: connector rows and pins, links from records, stubs, the rebuild messages; group `connections` | M | opus | A3 |
 | A9 | D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |
 | A10 | `level/kit_handle_view.*` out of `Kit_piece_handle_tool` (D8), behavior unchanged; `level_tools_verify.py --only-piece-handles` | M | opus | - |
-| A11 | `handle_distance`, `Kit_graph_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
+| A11 | `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
 | A12 | `handle_angle` with the arc form; group `handle-angle` | M | opus | A11 |
 | A13 | `handle_point` on `Point_set_tool`; group `handle-point` | M | opus | A11 |
 | A14 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
@@ -329,7 +344,7 @@ decide ownership, undo composition or tool behavior.
 
 Reviews (Fable, medium effort):
 
-- R0 (overview) after A3.
+- R0 (overview) after A3 and the shared units.
 - R1 after A6: the driver, the compound, the value preview against SV3
   and SV5, the allocation and no-polling rules.
 - R2 after A9: precedence D6 against the flow engine, the overlay links.
@@ -345,9 +360,10 @@ shrink `doc/plans/graph_editor.md`.
 
 ## Verification
 
-- Unit tests (`editor_level_tests`): `Kit_graph*` (overview),
-  `Schematic_driver*` (evaluation, a refused value kept at the last one,
-  masks), the flow skip, `Schematic_shown*`.
+- Unit tests: `Schematic_driver*` in `editor_geometry_graph_tests`
+  (evaluation, a refused value kept at the last one, masks, only the
+  dependents of a changed source run); the flow skip and
+  `Schematic_shown*` in `editor_level_tests`.
 - `scripts/schematic_verify.py`, one group per unit as the table names;
   every wait reads a reported state. The drag groups read the scene while
   the gesture is held: the driven pieces' parameters, bounds and
@@ -370,16 +386,14 @@ shrink `doc/plans/graph_editor.md`.
 - Animation of kit parameters and of value nodes (D9).
 - Driving material slots, connector switches or transforms.
 - A second schematic per scene, schematic assets shared between scenes,
-  and groups in the schematic.
+  and a schematic's nodes in the content library.
 - Loading scenes made before this work with any schematic state (U2).
-- Changes to the geometry graph beyond `Math_node` taking the shared
-  operation table (S3) and the proof node of S2.
+- Mesh, source and publishing nodes in a schematic, and groups in it.
 
 ## Open decisions
 
 OA1 and OA2 are ruled (overview U3, U4). None of the following blocks a
-unit; each is built as recommended unless the user rules otherwise. OB1 of
-plan B decides the graph class A2 builds on.
+unit; each is built as recommended unless the user rules otherwise.
 
 - OA3 A write to a driven parameter by another writer is refused (D6). The
   alternative follows D22, where a value write replaces the formula: the
@@ -409,9 +423,9 @@ plan B decides the graph class A2 builds on.
 
 - Value pins for kit layout nodes (their layout values) and for chosen
   numeric properties of other nodes.
-- A value node's parameter as a registered property, so an expression on
-  it reads a scene item (`{cube/world_translation.x}` sets a height); it
-  needs the delivery turned into a recorded kit change.
+- An expression on a schematic node's parameter that reads a scene item
+  (`{cube/world_translation.x}` sets a height); it needs the delivery
+  turned into a recorded kit change.
 - Cycles per pin (OA4).
 - A piece handle of a driven parameter that drags the driving constant.
 - A handle kind for a length between two points.

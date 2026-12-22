@@ -2,14 +2,15 @@
 
 Status: proposed
 
-A level kit shape type can be defined by a graph in place of a C++
-generator, and such a shape appears in the Level Kit window and works in
-pieces, layouts, save / load and MCP like every other shape. It extends
-`doc/editor/level_tools.md` ("Shapes", "Kit brushes", "Connectors"),
+A level kit shape type can be defined by a geometry graph group in place
+of a C++ generator, and such a shape appears in the Level Kit window and
+works in pieces, layouts, save / load and MCP like every other shape. It
+extends `doc/editor/geometry_nodes.md` ("Groups"),
+`doc/editor/level_tools.md` ("Shapes", "Kit brushes", "Connectors") and
 `doc/editor/level_kit_shapes.md` ("Shared construction", "Texture
-coordinates", "Parameter handles") and `doc/editor/graph_editor.md`. The
-rulings U1 and U2, the source facts F1 - F14, the kit graph, the shared
-units S1 - S5, the order and the harness are in
+coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
+F1 - F16, the shared units S0 - S5, the data flow with its order and the
+harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
 (the overview). Nothing of it is built; the current document it produces
 is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
@@ -24,17 +25,18 @@ is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
   save / load and the `level_*` MCP tools take it through the code they
   take a C++ shape through.
 - GS3 The graph evaluates once per set of parameter values,
-  synchronously, on any thread, holding no state between runs: it is the
-  shape's `Kit_generator` and its other callbacks.
-- GS4 Repeats, random values and conditionals are node types (D5).
+  synchronously, on the calling thread, on the main thread and on the
+  thumbnail workers at the same time (D1).
+- GS4 Repeats, random values and conditionals are node types (overview
+  S4, D5).
 - GS5 Reusable shape parts are node types at the granularity of D4; a
   part's hard edges, material slots, texture coordinates and tangents are
   those its building block makes, and two parts that meet either share
   their points or are reported (D4).
 - GS6 Connectors are node types. A handle node inside a shape graph
-  declares a parameter handle of the shape: a placed piece of the shape
-  shows it as every piece shows its handles, and a drag sets that piece's
-  own parameter (overview F8, U5).
+  declares a parameter handle of the shape (U5): a placed piece of the
+  shape shows it as every piece shows its handles, and a drag sets that
+  piece's own parameter.
 - GS7 C++ shapes and graph shapes coexist in one library.
 - GS8 A converted shape matches its C++ original over its parameter range
   (D8): mesh with texture coordinates, material slots, connectors,
@@ -42,13 +44,13 @@ is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
 - GS9 A drag of a piece's parameter regenerates a graph shape within the
   limit of D9.
 - GS10 An edit of a shape graph shows on the placed pieces of the shape at
-  every committed edit and at every drag step of a graph value.
+  every recorded edit and at every drag step of a graph value.
 - GS11 A shape file that does not load never falls back to another
   definition of its id (D6).
 
 ## Source facts
 
-Read on 2026-12-22, beside F1 - F14 of the overview.
+Read on 2026-12-22, beside F1 - F16 of the overview.
 
 - G1 `Kit_shape_definition` (`level/kit_shape.hpp`): data members `id`,
   `kit`, `display_name`, `description`, `tags`, `material_slots`,
@@ -68,8 +70,8 @@ Read on 2026-12-22, beside F1 - F14 of the overview.
 - G3 `Kit_mesh_builder` (`level/kit_mesh_builder.hpp`) holds positions,
   facets, a slot, a texture kind and periods per facet, parameters per
   facet corner and per vertex, hard edges as vertex pairs, smooth ranges
-  and wind data per vertex; `write()` makes the `GEO::Mesh`. It has no
-  call that appends another builder under a transform and none that welds
+  and wind data per vertex; `write()` makes the `GEO::Mesh`, which is the
+  mesh type `erhe::geometry::Geometry` wraps. It has no call that welds
   by position.
 - G4 The solids are shared building blocks that state their own texture
   coordinates and hard edges (`doc/editor/level_kit_shapes.md` "Building
@@ -93,149 +95,138 @@ Read on 2026-12-22, beside F1 - F14 of the overview.
   (`set_wall_run_flow()`); `basic.cylinder` one `add_prism()`;
   `traversal.ladder` boxes for two leaning rails and a loop of rungs, a
   triangle mesh body; `architecture.pillar` one `add_lathe()` of 13 or 15
-  rings, collision and seam sides per values. All six list handles.
+  rings, collision and seam sides per values. All six list handles, and
+  no shape has more than 13 parameters with `seed`, `shading` and
+  `detail`.
+- G9 Group definitions, files and edits (`doc/editor/geometry_nodes.md`
+  "Groups", "Group files", "Undo of group edits"): a group file is
+  entered and edited live in the Geometry Graph window; the other
+  instances follow at the save (`save_geometry_group_file()`); each
+  recorded edit is a `Group_edit_operation` holding the `Group_content`
+  before and after; a reload follows pins by name and type.
 
-## Graph type
+## Why the geometry graph
 
-The request asks to compare extending the geometry graph with a graph
-type of its own. Both directions, from the code (overview F6):
-
-For the geometry graph:
-
-- Its groups fit a shape's interface: typed inputs with instance values
-  (a shape's parameters), several typed outputs, embedded definitions,
-  and an editor that enters and edits them with undo, MCP and previews.
-- Its value and math nodes exist, its join keeps every attribute, its
-  primitives author texture coordinates, and its bakes are keyed, cached
-  and timed.
-- The author would learn one graph language, and a kit shape could use
-  subdivision, booleans and point instancing.
-
-Against it:
-
-- One product per asset. A `Graph_mesh` publishes one mesh; a shape needs
-  one per set of parameter values, made inside `get_brush()` at a drag
-  step and on thumbnail workers (G2, F12). The node objects hold their
-  payloads, so each value set needs a graph instance of its own or a
-  serialized run; either is a second evaluation path beside the engine.
-- The payload. A kit mesh is built by blocks that write facet slots,
-  parametric texture coordinates with kinds and periods, hard edges,
-  smooth ranges and wind data into a `Kit_mesh_builder` (G3, G4). A
-  geometry payload is an `erhe::geometry::Geometry` that every node
-  processes for connectivity; the transform node keeps a fixed attribute
-  list, and no node knows a slot. The match of GS8 needs the same block
-  calls, not a look-alike primitive.
-- Dependencies. The node classes are `Graph_editor_node`s with ImGui in
-  their header and no unit test (F6); the shape code and its checks build
-  and run in `editor_level_tests` without the editor (F12).
-- The rest of a definition (connectors, supply, checks, collision per
-  values, handles, G1) has no place in a group's interface.
-
-Recommended: the shape graph is a kit graph (overview "The kit graph").
-What decides it is the evaluation per value set on any thread and the
-builder payload; what is given up is the geometry graph's operators and
-its group editor. From the existing graphs it takes the shared layer
-(window base, serializer, undo operations, row pins) and the descriptor
-pattern of the texture graph. Shape subgraphs can use the shared
-`Embedded_group_table` when a shape needs an assembly ("Later"), and a
-node that brings a geometry graph's baked mesh into a shape is "Later".
-The choice is OB1, and it is open:
-[level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
-scopes the best form of the geometry graph extension, sets it beside this
-plan and gives the experiment that settles the largest uncertainty. The
-study finds answers to the first two objections above and recommends the
-extension if its experiment passes. This plan stays written for the kit
-graph until the user rules.
+By U7 a kit shape is a geometry graph group. It gives the author the
+Geometry Graph window with previews and timings per node, group editing,
+the existing MCP tools, the geometry operators, and one family of value
+and math nodes for shapes, schematics and meshes. It gives up shape
+evaluation as a pure function that is tested without editor sources, an
+evaluator that allocates nothing per run, and a shape file format of the
+kit's own.
 
 ## Design
 
-### D1 Value types and the shape program
+### D1 Evaluation per set of parameter values
 
-Plan B adds to `Kit_graph_value`:
+- A shape is a group definition (D6). `Kit_shape_instances`
+  (`level/kit_shape_instances.*`) holds, per graph shape, detached
+  `Group_node`s built from the definition on the main thread: one for the
+  main thread and one per thumbnail worker
+  (`Kit_thumbnail_builds::num_workers()`), built when the shape is
+  registered or its definition changes.
+- A callback of the definition takes a free instance under the pool's
+  mutex, gives the parameter values to the `Group_input_node`s, runs the
+  subgraph's `Geometry_graph::evaluate()` on its own thread (overview
+  F15), reads the result and gives the instance back. A callback that
+  finds no free instance waits for one; the pool is sized so that none
+  does.
+- An instance keeps its payloads between runs, so a drag of one parameter
+  runs only the nodes that depend on it, and a callback asked for the
+  values an instance last ran reads them without a run. One run serves
+  every callback of G1.
+- The async engine is untouched: instances are no `Graph_mesh` and never
+  enter its scheduler. Stored mesh bakes are not used; the kit brush
+  cache holds one brush per mesh key.
+- Thread safety rests on "B1 results": the table of the state reachable
+  from a node's `evaluate()` that two instances share. A node type is
+  allowed in a shape only when the table marks it safe in two instances
+  at once; `is_kit_shape_node_type()` is that list, and a definition with
+  another node type is refused when it is registered, naming the node.
+  Shared state the table finds in an allowed type is removed at its
+  cause, not locked around.
+- A shape graph is scene free: `material`, `brush`, `scene_mesh`,
+  `transform_from_node`, `lattice` and the publishing nodes are outside
+  the list.
 
-- frame: a `Kit_frame` (origin and three axes, also sheared and scaled);
-- frames: a list of frames (a repeat);
-- profile: a list of `glm::vec2` rows (a lathe's rings, a section);
-- part: an emission, not data. A part node, pulled under a frame, calls
-  its building block on the one `Kit_mesh_builder` of the run. The
-  `shape` node's `mesh` input takes several links and pulls them in link
-  order, so facets and vertices come in the order a C++ generator makes
-  them, and nothing is appended, copied or remapped afterwards (G3).
+### D2 The part payload
 
-`compile_kit_shape(const Kit_graph_description&, Kit_shape_program&) ->
-std::string` (`level/graph/kit_shape_program.*`) checks the graph (exactly
-one `shape` node, unique parameter, connector and slot names, `seed` last)
-and makes the program with one node slice per callback of G1: the mesh
-slice holds the part nodes, the others only value nodes, so
-`get_connectors` runs no block. `make_kit_shape_definition(
-std::shared_ptr<const Kit_shape_program>) -> Kit_shape_definition` fills
-the data members and the callbacks; each evaluation uses a `thread_local`
-`Kit_graph_scratch` (with its builder), never live across a nested
-evaluation. The definition owns its strings.
+A new pin type `part` (`Geometry_pin_key::part`) carries a shared,
+immutable list of building block calls (`Kit_part_list`,
+`level/kit_part_list.*`: per entry the block's class and its `Kit_frame`
+and slot). Nothing touches a mesh until a sink.
 
-### D2 Nodes of a shape graph
+- Lists concatenate in link order on a pin that takes several links
+  (`Geometry_payload::operator+=`); `transform` and `repeat` rewrite the
+  frames of a list.
+- `run_kit_part_list(list, builder)` calls the blocks in order on one
+  `Kit_mesh_builder`, so vertices, facets, texture coordinates and hard
+  edges come as a C++ generator makes them, with one `write()`.
+- `shape_output` runs its list when the generator asks for the mesh;
+  `part_to_geometry` does the same for use with other geometry nodes and
+  for a node preview.
+- A `geometry` output of any node enters a shape through `geometry_part`
+  (D4), so a shape can use booleans, subdivision, Conway operators and
+  instancing where the kit's checks pass.
 
-Beside the value nodes of the overview:
+### D3 Parameters, the sink and the other members
 
-| Node | Role |
-|---|---|
-| `parameter` | One shape parameter: every field of `Kit_parameter`. Output: its value (`float` or `int`; an enum's index). `seed`, `shading` and `detail` are parameters every shape has and are named without being declared |
-| `shape` | The one sink: the data members of D3, the `mesh` part input, and the value inputs of D3 |
-| `connector` | Name, accepted types, rail end; inputs `position`, `outward`, `up`; a field for its place in the shape's connector order |
-| `supply` | Connector name, standard property, priority; a length input or a slot name (`Kit_supply_function`) |
-| `handle` | One `Kit_parameter_handle`: the parameter's name, kind, side, span, place, start parameter and condition (D7) |
-| `light_frame` | One `Kit_light_frame` |
-| `check` | A `bool` input and a message with the values it names; kind `combination` or `walkability` |
-| part nodes | D4 |
-| `repeat`, `random`, `switch` | D5 |
-
-A shape's connectors and handles are the same list at every value:
-`connector` and `handle` nodes are unconditional, and the compile refuses
-one behind a `switch` (a handle's `condition` field covers forms).
-
-### D3 Where each member of `Kit_shape_definition` comes from
+- Parameters are `group_input` nodes of type `float` or `int`, in their
+  `order`, with added optional fields for what `Kit_parameter` has beyond
+  a group pin: unit, range, default scale, derive rule, enum labels, text
+  presence. Range and unit also serve the instance value rows of every
+  group. `seed`, `shading` and `detail` are inputs every shape declares
+  last, in that order.
+- Pins: a group has at most 16 inputs (overview F2), and no shape has
+  more than 13 parameters (G8). A definition with more than 16 inputs is
+  refused when it is registered, with the count; raising
+  `erhe::graph::max_pin_count` is "Later". `shape_output` has 9 inputs:
+  `mesh` (part, several links), `collision` (int, the kind), `ceiling
+  scale` (float) and six seam side bools; unlinked, each is the constant
+  of the node's field. It has no output.
+- `shape_output` holds the data members as fields, and the other nodes
+  are collected from the instance after a run:
 
 | Member | Source |
 |---|---|
-| `id`, `kit`, `display_name`, `description`, `tags` | fields of `shape` |
-| `parameters` | the `parameter` nodes, in the order `shape` lists |
-| `material_slots` | field of `shape`; a part node names its slot by index |
-| `normal_style`, `hard_edge_angle_degrees`, `default_shading` | fields of `shape` |
-| `triangle_budget` | computed at compile: the triangles at the default values |
-| `get_ceiling_scale` | `shape` input `ceiling_scale` |
-| `collision`, `get_collision` | `shape` input `collision`: unlinked a constant, linked the kind at the values |
-| `mesh_kind`, `origin_rule`, `mirror_planes`, `randomness` | fields of `shape`; `randomness` is `seeded` when the mesh slice holds a `random` node |
-| `get_connectors` | the `connector` nodes |
-| `handles` | the `handle` nodes, in the order `shape` lists |
+| `id`, `kit`, `display_name`, `description`, `tags` | fields of `shape_output` |
+| `parameters` | the `group_input` nodes |
+| `material_slots` | field of `shape_output`; a part node names its slot by index |
+| `normal_style`, `hard_edge_angle_degrees`, `default_shading` | fields of `shape_output` |
+| `triangle_budget` | computed at registration: the triangles at the default values |
+| `get_ceiling_scale`, `collision` and `get_collision`, `get_seam_sides` | inputs of `shape_output` |
+| `mesh_kind`, `origin_rule`, `mirror_planes`, `randomness` | fields of `shape_output`; `randomness` is `seeded` when the graph holds a `random` node |
+| `generator` | input `mesh` of `shape_output` |
+| `get_connectors` | the `connector` nodes: name, accepted types, rail end, a place in the order; inputs `position`, `outward`, `up` |
+| `handles` | the `handle` nodes (D7), in their stated order |
 | `get_light_frames` | the `light_frame` nodes |
-| `generator` | `shape` input `mesh` |
-| `check_combination`, `check_walkability` | the `check` nodes |
-| `get_seam_sides` | six `bool` inputs of `shape` |
-| `property_mappings` | field of `shape` (property to parameter or slot) |
-| `get_supply` | the `supply` nodes |
-| `foliage_radius`, `wind` | fields of `shape`; wind data per vertex is "Later" |
-| `detail_counts`, `detail_response` | field of `shape`; `finish_kit_shape_definition()`, factored out of the library's constructor (F12), adds `shading`, `detail` and the detail wrappers to C++ and graph shapes alike |
+| `check_combination`, `check_walkability` | the `check` nodes: a bool input and a message |
+| `property_mappings` | field of `shape_output` |
+| `get_supply` | the `supply` nodes: connector, standard property, priority, a length input or a slot name |
+| `foliage_radius`, `wind` | fields of `shape_output`; wind data per vertex is "Later" |
+| `detail_counts`, `detail_response` | field of `shape_output`; `finish_kit_shape_definition()`, factored out of the library's constructor (overview F12), adds `shading`, `detail` and the detail wrappers to C++ and graph shapes alike |
+
+A shape's connectors and handles are the same list at every value: the
+registration refuses a `connector` or `handle` node whose inputs depend
+on a `switch` that changes which nodes exist; values may change, the
+list may not.
 
 ### D4 Part nodes, texture coordinates and shared points
 
 A part node is one building block of G4: the block's class is the node's
-parameter set, its frame and its lengths are inputs. A single vertex or
-facet is below the node level; an assembly (a baluster, a table leg) is
-above it and is a subgraph ("Later").
+parameter set, its frame and its lengths are inputs, its output a `part`.
+A single vertex or facet is below the node level; an assembly (a
+baluster, a table leg) is a group.
 
 - First set, as the shapes of D10 need them: `box` (`add_box(frame, lo,
   hi, map)` with the `Kit_box_map` fields), `prism` (`add_prism()`),
-  `lathe` (`add_lathe()` with the `Kit_lathe` fields and a profile input),
-  `frame` (origin and axes, and the makers `make_kit_frame_turned()`,
-  `_leaning()`, `_sloping()`, `_rising()`, `_along()` as its forms),
-  `profile` (rows of two values each, linked or typed), `transform` (a
-  part pulled under a frame multiplied onto the outer one).
-- Each part node takes a `slot` and sets it on the builder around its
-  block call, as generators do.
+  `lathe` (`add_lathe()` with the `Kit_lathe` fields and a `profile`
+  input), `profile` (rows of two values each, linked or typed). Frames
+  are the `mat4` of the general `frame` node (overview S4).
 - Texture coordinates, tangents and hard edges are the block's: a part
   node adds no mapping of its own, so a graph shape passes the checks
   K1 - K7 and the hard edge rules exactly where its blocks do, and the
-  library's tests over every shape cover it (G5). Tangents are made from
+  library's tests over every shape cover it. Tangents are made from
   texture coordinate 0 by the brush as for every shape.
 - Shared points. The first set has no weld: every block makes its own
   vertices, as in the C++ shapes of D10. `check_kit_mesh()` gains a near
@@ -245,67 +236,71 @@ above it and is a subgraph ("Later").
   meet and differ in the last bits fail instead of passing unwelded
   (G5). It runs over the whole library; a C++ shape that fails it is
   listed in `doc/plans/open_items/level_kit.md` and left out by name.
-- A `weld` part node is built with the first shape that needs two blocks
-  to share a join: it pulls its inputs, then merges the vertices added by
-  them that lie within the near miss distance to the first of each
-  cluster, rewrites facets and hard edge pairs, and drops facets that
-  collapse. Corner parameters are stored per facet corner (G3), so a
-  texture seam at a merged vertex keeps both coordinates.
+- A `weld` node on parts is built with the first shape that needs two
+  blocks to share a join: it merges the vertices its inputs add that lie
+  within the near miss distance, rewrites facets and hard edge pairs and
+  drops facets that collapse. Corner parameters are per facet corner
+  (G3), so a texture seam at a merged vertex keeps both coordinates.
+- `geometry_part` brings a `geometry` into a shape through
+  `Kit_mesh_builder::add_mesh()`, which today splits quads, uses the
+  current slot only and reads no hard edges or normals (overview F16).
+  B13 extends it: polygons kept, a slot per facet from a facet attribute
+  or the node's field, corner normals taken as given. `kit_map` gives such
+  facets metric texture coordinates through `map_planar()` and
+  `map_projected()`. Whether an operator's mesh is a valid kit mesh
+  (closed, planar facets, no doubled position, K1 - K7, the triangle
+  ceiling) is for the checks to say, shape by shape.
 
 ### D5 Repeats, random values and conditionals
 
-- `repeat`: inputs a part, `count` (int) and a frame step; it pulls the
-  part once per instance under the step applied i times. A `frames` form
-  outputs the list for a part's frame input. Instances that differ in
-  more than place need a subgraph with an `index` input ("Later").
-- `random`: fields stream name, minimum, maximum; input `index` (int);
-  output `float` (an `int` form too). It draws from `Kit_random(seed,
-  stream name)` advanced to the index, so a draw depends on the seed, the
-  name and the index alone, as a derived parameter does. It does not
-  reproduce a sequential stream (G7, OB4).
-- `switch`: selects one of its inputs by an `int` or `bool` (an enum
-  parameter's index); forms for `float`, `int`, `vec3`, frame, profile
-  and part. The evaluator pulls from the sink, so the inputs a switch
-  does not select are not evaluated.
-- Counts from lengths (a ladder's rungs) are `math` nodes with `ceil` and
-  `floor`; an `expression` node only by U4.
+The nodes are the general ones of the overview's S4, usable in every
+geometry graph: `repeat` (on parts: the list once per instance under the
+step applied i times), `random` (a draw from `Kit_random(seed, stream
+name)` advanced to the index, so it depends on the seed, the name and the
+index alone and does not reproduce a sequential stream, G7, OB4),
+`switch` (also on `part` and `profile`, B2 and B12), `compare`. Counts
+from lengths (a ladder's rungs) are `math` nodes with `ceil` and `floor`;
+the `expression` node only by U4.
 
 ### D6 Graph shapes in the library
 
-- File form: a shape graph is one JSON file in the shared graph format
-  (C4), so the file the window saves is the file the library loads.
-  `read_kit_shape_file(text, description) -> std::string`
-  (`level/graph/kit_shape_file.*`; `editor_level_tests` links
-  nlohmann_json).
-- Shipped shapes: `Kit_shape_library` loads `res/editor/kit_shapes/*.json`
-  when it is built and adds each as a shape.
+- File form: a shape is a geometry graph group file (G9) that holds one
+  `shape_output` node. The file the window saves is the file the library
+  loads.
+- Shipped shapes: `Level_kits` registers `res/editor/kit_shapes/*.json`
+  at startup through `Kit_shape_library::add_graph_shape()`, which keeps
+  graph shapes in storage whose definition objects never move (overview
+  F12); `Kit_thumbnails` takes a shape added later as a new layer
+  request.
 - No fallback (GS11). While a converted shape's C++ definition still
-  exists, the library registers the file's definition under the id and
-  keeps the C++ one out of the table, reachable only as
+  exists (U6), the library registers the file's definition under the id
+  and keeps the C++ one out of the table, reachable only as
   `get_reference_shape(id)` for the comparison of D8. A file that does
-  not parse or compile registers the id as a failed shape: it has its
-  message, no generator and no thumbnail, the Level Kit window lists it
-  in red with the message and does not place it, `level_get_kits` reports
-  it, the `editor.scene` log has one error line, and a piece of it keeps
-  its loaded mesh and is reported as G6 reports an unknown shape. The
-  test `Kit_shape_files.every_file_compiles` fails the build's tests for
-  a shipped file.
-- `Kit_shape_graph` (`src/editor/kit_graph/kit_shape_graph.*`) is the
-  editable asset, a `Graph_asset` over the kit graph, edited in
-  `Kit_shape_graph_window`, with a file row (new, open, save, save as).
-  Where a user's shape graphs live is OB5.
-- Shapes after construction (F12): the library keeps graph shapes in
-  storage whose definition objects never move
-  (`add_graph_shape(description) -> std::string`), and `Kit_thumbnails`
-  takes a new shape as a new layer request.
-- Live registration (GS10): `Kit_shape_library::set_graph_program(id,
-  program)` swaps a graph shape's program under a mutex and raises its
-  mesh revision, which `Level_kits::get_mesh_key()` appends to the key of
-  a graph shape. `Kit_shape_changed_message` makes `Level_kits` give
-  every piece of the shape in every open scene the brush of the new key
-  through the refresh queue (`refresh_scene()`), and the thumbnail is
-  made again. A drag step of a graph value does the same without an undo
-  entry and with preview tangents.
+  not read, holds a refused node (D1) or fails a registration check
+  registers the id as a failed shape: it has its message, no generator
+  and no thumbnail, the Level Kit window lists it in red with the message
+  and does not place it, `level_get_kits` reports it, the `editor.scene`
+  log has one error line, and a piece of it keeps its loaded mesh and is
+  reported as G6 reports an unknown shape. The test
+  `Kit_shape_files.every_file_registers` fails for a shipped file.
+- Editing: the Level Kit window's Edit Shape opens the Geometry Graph
+  window on a scratch graph that holds one instance of the shape's file
+  and enters it. The author edits as in any entered group; the instance
+  value rows are the parameter rows.
+- Live registration (GS10): the record hook that turns each edit of an
+  entered group into a `Group_edit_operation` (G9) also hands the shape's
+  `Group_content` after the step to `Level_kits`, on execute, undo and
+  redo. `Level_kits` builds the definition and the pool again, raises the
+  shape's mesh revision, which `get_mesh_key()` appends to the key of a
+  graph shape, and gives every piece of the shape in every open scene the
+  brush of the new key through the refresh queue (`refresh_scene()`); the
+  thumbnail is made again. A drag step of a node's value gives the same
+  parameters to that node of each pool instance, without an undo entry
+  and with preview tangents. Save writes the file; a discard registers
+  the file's content again.
+- A step that leaves the graph unregistrable (D1, D3) keeps the last
+  registered definition; the window shows the message on the node it
+  names. This is the author's graph in work, not the load of GS11.
 - An edit that changes the shape's interface while pieces of it are
   placed (a parameter added, removed or retyped, a slot or a connector
   renamed) is live editing: it registers a new definition object and
@@ -314,34 +309,30 @@ above it and is a subgraph ("Later").
   edit (OB6). Definitions an edit replaced stay allocated until the
   editor closes, since values and operations of the undo history point at
   them.
-- A graph that stops compiling during an edit keeps its last program; the
-  window shows the message on the node it names, and
-  `get_kit_shape_graph` reports it. This is the author's graph in work,
-  not the load of GS11.
+- A shape group is also an ordinary group: an instance of it in any
+  geometry graph, with a `part_to_geometry` and a `group_output` inside,
+  gives the shape's mesh to that graph.
 
 ### D7 Handles
 
-A `handle` node is a `Kit_parameter_handle` (overview F8): it names a
-float parameter in meters of its graph and has the entry's fields. The
-compile checks what `add_face_handles()` and the other builders of
-`kit_shapes.hpp` guarantee (the parameter exists, a `centered` face has
-both sides, a condition names an enum parameter), and the entries become
-`Kit_shape_definition::handles`. Nothing else is new:
-`Kit_piece_handle_tool` shows them for the selected piece, a drag is a
-"Handle drags" drag, and the library tests `faces_follow_bounds`,
-`grips_are_at_the_mesh` and `grips_are_apart` hold a graph shape to its
-handles as they hold a C++ shape.
-
-The schematic's handle nodes (plan A D8) are value sources of a scene's
-graph; a shape graph does not hold them, because a shape's value is per
-piece and the piece's parameter is its store (U5).
+A `handle` node is a `Kit_parameter_handle` (overview F8, U5): it names a
+float parameter in meters of its graph and has the entry's fields (kind,
+side, span, place, start parameter, condition). The registration checks
+what `add_face_handles()` and the other builders of `kit_shapes.hpp`
+guarantee, and the entries become `Kit_shape_definition::handles`.
+Nothing else is new: `Kit_piece_handle_tool` shows them for the selected
+piece, a drag is a "Handle drags" drag, and the library tests
+`faces_follow_bounds`, `grips_are_at_the_mesh` and `grips_are_apart` hold
+a graph shape to its handles as they hold a C++ shape. The schematic's
+handle nodes (plan A D8) are value sources of a scene's graph and are not
+in a shape's node list.
 
 ### D8 What "matches" means
 
 `compare_kit_shapes(reference, converted, values) -> std::string`
 (`level/test/kit_shape_compare.*`) returns the first difference:
 
-- the same vertices and facets in the same order (D1), positions within
+- the same vertices and facets in the same order (D2), positions within
   1e-5 m (OB3), the same slot, texture kind and periods per facet;
 - the same texture coordinate 0 per corner (within 1e-5 of a tile) and
   the same corner normals at hard edges (within 1e-4);
@@ -362,9 +353,15 @@ values in the same build, and at most 5 ms in a Debug build for a shape
 within the kit triangle ceiling. The numbers are measured and written
 into the current document at R5 and in the final pass; no script gates on
 a time (`doc/agents/orchestration_harness.md` "Brief contents", item 6).
-What the tests gate is the cause: a second evaluation of a program at
-other values grows no container of its scratch (capacity counters of
-`Kit_graph_scratch`).
+
+Estimate until then, from what the documents record: the builder work is
+the generator's; the graph adds input pulls, a payload and a timer per
+node that runs, about 5 to 20 us per node in a Debug build, so a shape of
+30 nodes adds under 1 ms and a drag that reaches a few nodes less; a
+geometry operator node adds its own `process_for_graph()`, about 0.5 to
+1 ms at the stairs' size. "B1 results" replaces the per-node figure.
+Running independent nodes of one graph at the same time is "Later",
+taken up only if a measured step exceeds the limit.
 
 ### D10 The first shapes
 
@@ -376,78 +373,99 @@ with, each adding little to the one before:
 | 1 | `basic.block` (`kit_shapes_basic.cpp`) | parameters, `math`, `frame`, `box`, one slot, six generic connectors, face handles, `box` collision, constant seam sides, mirror planes |
 | 2 | `architecture.wall` (`kit_shapes_architecture.cpp`) | typed connectors and the rail host end, property mappings and `supply` (`set_wall_run_flow()`); the mesh is a box |
 | 3 | `basic.cylinder` | `prism` with an int count, a line handle, detail counts, the smooth normal style with its hard edge angle |
-| 4 | `traversal.ladder` (`kit_shapes_extra_01_08.cpp`) | `repeat`, leaning frames, a count from lengths, `triangle_mesh` collision |
+| 4 | `traversal.ladder` (`kit_shapes_extra_01_08.cpp`) | `repeat` on parts, leaning frames, a count from lengths, `triangle_mesh` collision |
 | 5 | `architecture.pillar` | an enum parameter, `switch` on profiles and values, `profile` and `lathe`, `expression` (S5) for the ring rows, a conditional handle, collision and seam sides per values |
 
 Next by rank, each for one feature the five lack: `basic.floor_slab` (a
 `check` node of kind walkability on a box), `basic.wedge` (a part from an
 outline, `add_extrusion()`), a light shape (light frames),
 `traversal.trestle` and `industrial.truss` (more of `repeat`),
-`prop.signpost` (`random`, after OB4). The pillar is the one shape of the five that needs the
-`expression` node: its 13 or 15 ring rows are formulas of the width and
-the height with limits, about four `math` nodes per coordinate without it.
-B10 therefore builds S5 (U4), or R5 picks a fifth shape that needs none.
-The pillar is also the test of readability: if its graph needs more than about 40 nodes, R5 picks
-another fifth shape and records why. The seeded shapes, the shapes with
-wind and every nature shape wait for OB4 and for wind data.
+`prop.signpost` (`random`, after OB4). The pillar is the one shape of the
+five that needs the `expression` node: its 13 or 15 ring rows are
+formulas of the width and the height with limits, about four `math` nodes
+per coordinate without it. B12 therefore builds S5 (U4), or R5 picks a
+fifth shape that needs none. The pillar is also the test of readability:
+if its graph needs more than about 40 nodes, R5 picks another fifth shape
+and records why. The seeded shapes, the shapes with wind and every nature
+shape wait for OB4 and for wind data.
+
+## B1 results
+
+To be written when B1 is done: whether the node sources build deviceless
+and what they needed; the table of shared state reachable from
+`evaluate()`, per node type, with the verdict "safe in two instances at
+once" (D1's list); the measured time of one evaluation of a 30 node
+instance after a change of one input, Debug.
 
 ## Units
 
-Sizes and the unit of work: overview "Shared units"; rules: overview
-"Harness". Tests are cases of `editor_level_tests` run by filter; editor
-checks are groups of `scripts/kit_shape_graph_verify.py` (made by B5).
+Sizes and the unit of work: overview "Shared units"; what each unit
+produces, consumes and writes, and the waves: overview "Data flow of the
+units" and "Order". Tests are cases of `editor_geometry_graph_tests`
+(graph shapes) and `editor_level_tests` (the pure kit code) run by
+filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
+(made by B7).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| B1 | D1's types and the part emission, descriptors `frame`, `box`, `transform`, `parameter`, `shape` with its mesh input, `compile_kit_shape()` for the mesh slice; test: a block description made in the test writes the mesh `basic.block` writes | M | opus | S3, OB1 |
-| B2 | `connector`, `handle` (D7), the other members of D3 that a block and a wall need, `make_kit_shape_definition()`, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the description matches `basic.block` | M | opus | B1 |
-| B3 | `read_kit_shape_file()`, the library's load of `res/editor/kit_shapes/`, `add_graph_shape()`, the failed shape and `get_reference_shape()` (D6), the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B2 |
-| B4 | `basic.block` as a file; its D8 test; `level_tools_verify.py` groups that place a block | S | sonnet | B3 |
-| B5 | `Kit_shape_graph`, `Kit_shape_graph_window`, the file row, the kit graph tools with the prefix `kit_shape_graph`, compile messages, `level_get_kits` reports a shape's source and failure; group `edit` | M | opus | S4, B3 |
-| B6 | Live registration and the interface edit (D6): the program swap, the mesh revision, the piece refresh, the thumbnail, the carry; groups `live`, `interface` read mid-drag and after undo | L | opus | B5, OB6 |
-| B7 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B4 |
-| B8 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B4 |
-| B9 | `traversal.ladder`: `repeat`, the leaning form of `frame`; D8 test | M | opus | B8 |
-| B10 | `architecture.pillar`: `profile`, `lathe`, `switch`, collision and seam sides per values; D8 test | M | opus | B9, S5 (built here, U4) |
-| B11 | The home of user shape graphs by ruling OB5, the Level Kit window's entries (new, edit), thumbnails of shapes added at run time; group `home` | M | opus | B6, OB5 |
-| B12 | By U6: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | B10 |
-| B13 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
+| B1 | `editor_geometry_graph_tests`: a deviceless executable that compiles the geometry node sources it needs, as `editor_texture_graph_tests` does, with an `App_context` of null members. A group definition of about 30 value, math and join nodes in two detached `Group_node`s, evaluated on two threads at once in a ThreadSanitizer tree (`doc/agents/linux.md` "ThreadSanitizer"); the shared state table of D1; the timing of D9. A problem it shows is solved in this unit or named as a unit of its own | M | opus | - |
+| B2 | The `part` pin and payload (D2), `Kit_part_list` and `run_kit_part_list()`, `box`, part forms of `transform`, `repeat` and `switch`, `part_to_geometry`; test: the part list of a block writes the mesh `basic.block` writes | M | opus | B1, S4 |
+| B3 | The parameter fields of `group_input` (D3), `shape_output` with its nine inputs, `Kit_shape_instances` and `is_kit_shape_node_type()` (D1), the generator of `make_kit_shape_definition()`; tests: a block group's mesh from the definition, from two threads at once, and the refusals (a node outside the list, 17 inputs) | M | opus | B2 |
+| B4 | `connector`, `handle` (D7) and the other members of D3 that a block and a wall need, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the block group matches `basic.block` | M | opus | B3 |
+| B5 | Shape files in the library (D6): `add_graph_shape()`, the load of `res/editor/kit_shapes/`, the failed shape, `get_reference_shape()`, thumbnails of shapes added after construction, `level_get_kits` reports a shape's source and failure; the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B4 |
+| B6 | `basic.block` as a file; its D8 test; the `level_tools_verify.py` groups that place and drag a block | S | sonnet | B5 |
+| B7 | Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
+| B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7, OB6 |
+| B9 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B6 |
+| B10 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B6 |
+| B11 | `traversal.ladder`: `repeat` on parts with leaning frames; D8 test | M | opus | B10 |
+| B12 | `architecture.pillar`: S5 first (U4), then `profile`, `lathe`, `switch` on profiles, collision and seam sides per values; D8 test | M | opus | B11 |
+| B13 | `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
+| B14 | The home of user shapes by ruling OB5, the Level Kit window's entries (new, edit); group `home` | M | opus | B8, OB5 |
+| B15 | By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
+| B16 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
 
-B5 and B6 are the first usable step: a shape graph edited in a window
-changes the placed pieces live. B1 - B4 come before it because they are
-testable without the editor and settle the evaluator; B1 - B4 and
-B7 - B10 touch `src/editor/level/` and `res/` only.
+B7 is the first usable step: a shape edited in the Geometry Graph window
+changes the placed pieces at each save, and B8 at each edit. B1 - B6 come
+before it because they settle the pool and the payload under tests.
 
 ## Harness
 
 The roles, the brief rules, the build trees and the final pass are the
-overview's "Harness". Coding models: the "Coder" column above. B4, B8 and
-B12 are `sonnet` units: a file written against an existing test recipe, a
-shape whose one new part node wraps one block, and a removal. The others
-decide the evaluator, the library's storage or a node's form.
+overview's "Harness". Coding models: the "Coder" column above. B6, B10
+and B15 are `sonnet` units: a file written against an existing test
+recipe, a shape whose one new part node wraps one block, and a removal.
+The others decide threading, the payload, the library's storage or a
+node's form.
 
 Reviews (Fable, medium effort):
 
-- R4 after B4: the core's reentrancy and allocation, the emission order,
-  D8's comparison, the failed shape, the near miss check.
-- R5 after B10: the editor side, live registration and its undo, the five
+- R0 (overview) reads B1's table.
+- R4 after B6: the pool against "B1 results", the part payload and its
+  order, D8's comparison, the failed shape, the near miss check.
+- R5 after B12: editing and live registration with its undo, the five
   conversions, D9's measurements, the pillar's readability (D10).
-- R6 after B12: the home, the removal, the document.
+- R6 after B14: `geometry_part`, the home, the removals, the document.
 
 Documents: B5 creates the current document (`Stability: experimental`)
-and its index line; each conversion moves its shape's section of
+and its index line; B1 - B4 and S3 - S5 add to
+`doc/editor/geometry_nodes.md` (node types, "Groups: reference" for the
+`group_input` fields, "Verification" for the test executable) and
+`doc/testing.md`; each conversion moves its shape's section of
 `doc/editor/level_kit_shapes.md` to "built from
-`res/editor/kit_shapes/<file>`" and keeps the description; B3 and B6 add
+`res/editor/kit_shapes/<file>`" and keeps the description; B5 and B8 add
 to `doc/editor/level_tools.md` "Shapes", "Kit brushes" and "Shape
 thumbnails".
 
 ## Verification
 
-- Unit tests: `Kit_graph*`, `Kit_shape_program*`, `Kit_shape_files*`,
-  `Kit_mesh_check.near_miss*`, and one `Kit_shape_match.<shape>` case per
-  converted shape (D8). The library's tests over every shape (rows,
-  collision, connectors, detail, the texture checks K1 - K7, the handle
-  tests) run for the converted shapes through the same definitions; a
+- Unit tests: the pool and the part payload in
+  `editor_geometry_graph_tests` (`Kit_shape_instances*`, `Kit_part*`,
+  `Kit_shape_files*`, one `Kit_shape_match.<shape>` case per converted
+  shape, D8), `Kit_mesh_check.near_miss*` in `editor_level_tests`. The
+  library's tests over every shape (rows, collision, connectors, detail,
+  the texture checks K1 - K7, the handle tests) run in
+  `editor_geometry_graph_tests` too, with the graph shapes registered; a
   unit runs the cases of its shape (`--gtest_filter=*<shape name>*`).
 - `scripts/kit_shape_graph_verify.py` groups as the table names; `live`
   reads the pieces while the drag is held. `flow` and one placement and
@@ -460,7 +478,7 @@ thumbnails".
 - Save and load: a scene with pieces of a graph shape saves, loads and
   follows the kit (`level_get_pieces`), and a scene with a piece of a
   failed shape reports it.
-- D9's numbers at R5 and B13.
+- D9's numbers at R5 and B16.
 
 ## Non-goals
 
@@ -470,18 +488,27 @@ thumbnails".
 - Changing a shape's look: a conversion is exact by D8.
 - A graph language for kit layouts
   (`doc/plans/kit_layout_composition.md`).
-- Extending the geometry graph ("Graph type").
+- A change of the async evaluation engine, and stored bakes of shapes.
 
 ## Open decisions
 
-OB2 and OB7 are ruled (overview U5, U6). To rule first, each before the
-unit it names.
+OB1, OB2 and OB7 are ruled (overview U7, U5, U6). To rule first, each
+before the unit it names.
 
-- OB1 (B1, and A2 of plan A) The graph type: a kit graph of its own, or
-  the geometry graph extended. Not ruled; the user asked what the
-  extension takes, and
-  [level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
-  answers with its design, units, a side-by-side and a recommendation.
+- OB5 (B14) Where a user's shape lives. A shape is a group definition,
+  and a definition is a file or an embedded entry of a `Graph_mesh` (G9).
+  Recommended: group files in a kit shape directory (a setting, beside
+  the shipped `res/editor/kit_shapes/`), registered at startup and at a
+  save. The library is application wide, Save As writes such a file
+  already, and a scene opened without a shape's file keeps its pieces'
+  meshes (G6). Alternative: an embedded entry of a `Graph_mesh` of the
+  scene, saved in the scene file; the scene is then self-contained, the
+  shape exists only while that scene is open, and shape lookup takes the
+  scene at each of the library's call sites.
+- OB6 (B8) An interface edit carries the placed pieces' values by name
+  (D6), as a group's reload carries links by pin name and type. The
+  alternative leaves them on their mesh as G6 does for a record that does
+  not fit. Recommended: carry.
 - OB3 D8's tolerances (1e-5 m, 1e-5 tile). Graph math and C++ arithmetic
   can round differently, so bit equality is not reachable for every
   shape. Recommended as stated; with U2 the tolerance guards the
@@ -493,29 +520,20 @@ unit it names.
   draws to the keyed form, then D8 holds exactly. The alternative loosens
   D8 for seeded shapes to topology, slots, bounds and the checks. Decided
   when the first seeded shape is picked.
-- OB5 (B11) Where a user's shape graphs live. Recommended: files in a kit
-  shape directory (a setting, beside the shipped
-  `res/editor/kit_shapes/`), read into the one library at startup and
-  when the window saves. The library is application wide, and a scene
-  opened without a shape's file keeps its pieces' meshes (G6).
-  Alternative: a content library asset of the scene, saved in the scene
-  file like a `Graph_mesh`; the scene is then self-contained, and shape
-  lookup takes the scene at each of the library's call sites.
-- OB6 (B6) An interface edit carries the placed pieces' values by name
-  (D6). The alternative leaves them on their mesh as G6 does for a record
-  that does not fit. Recommended: carry, since authoring a graph changes
-  its parameters often and the author watches the pieces.
 - OB8 D9's numbers (twice the original, 5 ms Debug).
 - OB9 While a graph value is dragged, every piece of the shape updates at
   each step (GS10). With many distinct parameter sets a step regenerates
   that many brushes; recommended: all of them, through the refresh queue,
   so a large scene follows a few frames behind the pointer.
+- OB10 A planner's choice: a shape with more than 16 parameters is
+  refused (D3). No shape has more than 13; the alternative raises the pin
+  limit of `erhe::graph` for every graph.
 
 ## Later
 
-- Shape subgraphs on the shared `Embedded_group_table` (assemblies, a
-  repeat whose instances differ), `weld` (D4), `check`, `light_frame` and
-  `random` with their first shapes (D10's next list), part nodes for
-  `add_loft()`, `add_extrusion()` and `add_sweep()`.
+- `weld` (D4), `check`, `light_frame` and `random` with their first
+  shapes (D10's next list), part nodes for `add_loft()`,
+  `add_extrusion()` and `add_sweep()`.
 - Wind data per vertex; foliage shapes.
-- A node that takes a geometry graph's baked mesh as a part.
+- Independent nodes of one graph evaluated at the same time (D9).
+- A higher pin limit (OB10).
