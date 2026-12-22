@@ -10,6 +10,7 @@
 #include "texture_graph/texture_renderer.hpp"
 
 #include "app_context.hpp"
+#include "preview/preview_texture_pool.hpp"
 #include "editor_log.hpp"
 #include "scene/generated/graph_evaluation.hpp"
 
@@ -122,6 +123,11 @@ auto Texture_buffer_node::preview_output_index() const -> int
     return passes_input() ? ((input_index >= 0) ? input_index : 2) : -1;
 }
 
+auto Texture_buffer_node::has_buffered_image() const -> bool
+{
+    return m_preview_texture && !Preview_texture_pool::is_pool_texture(m_preview_texture);
+}
+
 auto Texture_buffer_node::render_target_size() const -> int
 {
     return m_target_size.get_size();
@@ -183,7 +189,7 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
         Texture_graph_node::render_products(context, renderer);
         return;
     }
-    if (m_pause && get_preview_texture()) {
+    if (m_pause && has_buffered_image()) {
         m_shows_held_image = true;
         return; // paused - keep the last rendered texture
     }
@@ -213,7 +219,7 @@ auto Texture_buffer_node::make_sampled_key(Bake_key_builder& builder) const -> s
 
 auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Texture_program_state
 {
-    if (passes_input() || (m_pause && get_preview_texture())) {
+    if (passes_input() || (m_pause && has_buffered_image())) {
         return Texture_program_state::ready; // renders nothing that is sampled
     }
     const int           input_index = connected_input_index();

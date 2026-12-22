@@ -1240,7 +1240,7 @@ void Texture_group_node::render_inner_targets(App_context& context, Texture_rend
     // Topological order (the subgraph is sorted by its evaluation): sampled targets render before their consumers.
     for (erhe::graph::Node* graph_node : m_subgraph->graph().get_nodes()) {
         Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
-        if ((node == nullptr) || !node->preview_render_pending()) {
+        if ((node == nullptr) || !node->preview_needs_render()) {
             continue;
         }
         node->clear_preview_needs_render();
@@ -1261,7 +1261,7 @@ auto Texture_group_node::request_inner_programs(Texture_renderer& renderer) -> T
     // The nodes render_inner_targets() renders; every request is made, so their compiles run together.
     for (erhe::graph::Node* graph_node : m_subgraph->graph().get_nodes()) {
         Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
-        if ((node == nullptr) || !node->preview_render_pending()) {
+        if ((node == nullptr) || !node->preview_needs_render()) {
             continue;
         }
         if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
@@ -1299,7 +1299,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
         m_preview_texture.reset();
         return;
     }
-    static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
+    render_preview_dag(context, renderer, dag);
 }
 
 void Texture_group_node::release_intermediates()

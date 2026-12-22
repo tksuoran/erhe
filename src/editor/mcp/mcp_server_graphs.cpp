@@ -509,6 +509,36 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     return make_json_content(result).dump();
 }
 
+namespace {
+
+[[nodiscard]] auto preview_pool_json(Preview_texture_pool& pool) -> json
+{
+    const Preview_texture_pool_statistics statistics = pool.get_statistics();
+    return json{
+        {"used_count",      statistics.used_count},
+        {"used_bytes",      statistics.used_byte_count},
+        {"free_count",      statistics.free_count},
+        {"free_bytes",      statistics.free_byte_count},
+        {"free_byte_limit", pool.get_free_byte_limit()},
+        {"created_count",   statistics.created_count}
+    };
+}
+
+// Of a node of either graph editor.
+template <typename Node>
+[[nodiscard]] auto preview_json(const Node& node) -> json
+{
+    return json{
+        {"node_id",        node.get_id()},
+        {"displayed_size", node.get_preview_draw().display_size},
+        {"requested_size", node.get_preview_desired_texture_size()},
+        {"texture_size",   node.get_preview_texture() ? node.get_preview_texture()->get_width() : 0},
+        {"visible",        node.get_preview_draw().visibility == Preview_visibility::visible}
+    };
+}
+
+} // anonymous namespace
+
 auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
 {
     static_cast<void>(args);
@@ -555,13 +585,7 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 preview_count         += node.has_preview() ? 1 : 0;
                 preview_texture_count += node.get_preview_texture() ? 1 : 0;
                 if (is_shown && node.has_preview() && (node.get_preview_draw().display_size > 0.0f)) {
-                    previews.push_back(json{
-                        {"node_id",        node.get_id()},
-                        {"displayed_size", node.get_preview_draw().display_size},
-                        {"requested_size", node.get_preview_desired_texture_size()},
-                        {"texture_size",   node.get_preview_texture() ? node.get_preview_texture()->get_width() : 0},
-                        {"visible",        node.get_preview_draw().visibility == Preview_visibility::visible}
-                    });
+                    previews.push_back(preview_json(node));
                 }
             });
             graphs.push_back(json{
@@ -582,17 +606,9 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
             });
         }
     }
-    const Preview_texture_pool_statistics pool = m_context.preview_texture_pool->get_statistics();
     json result;
     result["graphs"]       = graphs;
-    result["preview_pool"] = json{
-        {"used_count",      pool.used_count},
-        {"used_bytes",      pool.used_byte_count},
-        {"free_count",      pool.free_count},
-        {"free_bytes",      pool.free_byte_count},
-        {"free_byte_limit", m_context.preview_texture_pool->get_free_byte_limit()},
-        {"created_count",   pool.created_count}
-    };
+    result["preview_pool"] = preview_pool_json(*m_context.preview_texture_pool);
     return make_json_content(result).dump();
 }
 
@@ -3029,6 +3045,14 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
             {"intermediate_count", entry.intermediate_count},
             {"intermediate_bytes", entry.intermediate_bytes}
         };
+        json previews = json::array();
+        for (const std::shared_ptr<Texture_graph_node>& node : entry.graph_texture->nodes()) {
+            const bool is_drawn = (entry.residency == Graph_residency::shown) && (node->get_preview_draw().display_size > 0.0f);
+            if (is_drawn && node->uses_display_scaled_preview()) {
+                previews.push_back(preview_json(*node));
+            }
+        }
+        graph["previews"] = std::move(previews);
         if (with_bake_keys) {
             entry.graph_texture->graph().evaluate_if_dirty();
             json                   bake_keys = json::array();
@@ -3070,6 +3094,8 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
         {"gpu_block_encoder",  m_context.texture_graph_baker->has_gpu_block_encoder()},
         {"final_bytes",        final_bytes},
         {"intermediate_bytes", intermediate_bytes},
+        {"preview_pool",       preview_pool_json(*m_context.preview_texture_pool)},
+        {"render_count",       (renderer != nullptr) ? renderer->get_render_count() : 0},
         {"peak_released_intermediate_bytes", m_context.texture_graph_baker->get_peak_released_bytes()}
     }).dump();
 }

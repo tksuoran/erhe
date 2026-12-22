@@ -58,6 +58,9 @@ public:
     // A mipmapped render target that returns to the pool when its last reference drops; its content is undefined.
     [[nodiscard]] auto acquire(const Preview_texture_key& key) -> std::shared_ptr<erhe::graphics::Texture>;
 
+    // Whether acquire() made the reference: such a texture never becomes a target of another pool or owner.
+    [[nodiscard]] static auto is_pool_texture(const std::shared_ptr<erhe::graphics::Texture>& texture) -> bool;
+
     // No free texture is kept while no user shows a graph.
     void set_graph_state(Preview_texture_user user, Preview_graph_state state);
 
@@ -69,11 +72,12 @@ public:
 
 private:
     class Returned_textures;
+    class Give_back;
 
     void take_returned();
     void trim();
 
-    static constexpr std::size_t c_free_byte_limit = 64u * 1024u * 1024u; // one 2048 texture beside the smaller sizes
+    static constexpr std::size_t c_free_byte_limit = 64u * 1024u * 1024u; // three 2048 textures of RGBA8
 
     erhe::graphics::Device&                               m_graphics_device;
     std::shared_ptr<Returned_textures>                    m_returned; // shared with the deleters of the textures handed out

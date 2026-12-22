@@ -4,6 +4,7 @@
 #include "assets/graph_program_item.hpp"
 #include "assets/prepared_asset.hpp"
 #include "editor_log.hpp"
+#include "preview/preview_texture_pool.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -202,10 +203,11 @@ auto is_red_target_format(const Texture_target_format format) -> bool
     return (format == Texture_target_format::unorm8_red) || (format == Texture_target_format::float16_red) || (format == Texture_target_format::float32_red);
 }
 
-Texture_renderer::Texture_renderer(erhe::graphics::Device& device, tf::Executor* const executor)
-    : m_device       {device}
-    , m_vertex_source{make_vertex_source(device)}
-    , m_executor     {executor}
+Texture_renderer::Texture_renderer(erhe::graphics::Device& device, tf::Executor* const executor, Preview_texture_pool& preview_texture_pool)
+    : m_device              {device}
+    , m_preview_texture_pool{preview_texture_pool}
+    , m_vertex_source       {make_vertex_source(device)}
+    , m_executor            {executor}
 {
     m_empty_layout = std::make_unique<erhe::graphics::Bind_group_layout>(
         device,
@@ -953,7 +955,8 @@ auto Texture_renderer::render_into(
     const std::vector<erhe::texgen::Uniform>&         uniforms,
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
     const std::vector<Texture_sample_binding>&        sampler_bindings,
-    const Texture_target_options&                     target_options
+    const Texture_target_options&                     target_options,
+    const Texture_target_owner                        target_owner
 ) -> bool
 {
     if (!command_buffer.is_recording()) {
@@ -991,8 +994,11 @@ auto Texture_renderer::render_into(
     const int  clamped_width  = std::max(1, width);
     const int  clamped_height = std::max(1, height);
     const bool use_mipmaps    = (options.mipmap == Texture_target_mipmap::generated);
+    const bool is_preview     = (target_owner == Texture_target_owner::preview_pool);
+    std::shared_ptr<erhe::graphics::Texture> next_preview; // target keeps the old picture until this one is recorded
     if (
         !target ||
+        (Preview_texture_pool::is_pool_texture(target) != is_preview) ||
         (target->get_width      () != clamped_width ) ||
         (target->get_height     () != clamped_height) ||
         (target->get_pixelformat() != to_dataformat(options.format)) ||
@@ -1008,22 +1014,29 @@ auto Texture_renderer::render_into(
                 use_mipmaps ? " and mipmaps" : ", no mipmaps"
             );
         }
-        // The old target is released here; the backend frees it once the frames using it complete.
-        const Texture_target_shape shape = get_target_shape(clamped_width, clamped_height, options);
-        if (m_target_pool != nullptr) {
-            m_target_pool->recycle(std::move(target));
-            target = m_target_pool->take(shape);
-        }
-        if ((m_target_pool == nullptr) || !target) {
-            target = make_target(clamped_width, clamped_height, options);
-            // Move the fresh texture out of UNDEFINED so the render pass can declare
-            // layout_before = shader_read_only_optimal uniformly.
-            command_buffer.transition_texture_layout(*target, erhe::graphics::Image_layout::shader_read_only_optimal);
+        if (is_preview) {
+            ERHE_VERIFY(use_mipmaps && (clamped_width == clamped_height)); // the shape of the pool's textures
+            next_preview = m_preview_texture_pool.acquire(Preview_texture_key{.size = clamped_width, .pixelformat = to_dataformat(options.format)});
+            command_buffer.transition_texture_layout(*next_preview, erhe::graphics::Image_layout::shader_read_only_optimal);
+        } else {
+            // The old target is released here; the backend frees it once the frames using it complete.
+            const Texture_target_shape shape = get_target_shape(clamped_width, clamped_height, options);
             if (m_target_pool != nullptr) {
-                m_target_pool->note_lent(*target, shape);
+                m_target_pool->recycle(std::move(target));
+                target = m_target_pool->take(shape);
+            }
+            if ((m_target_pool == nullptr) || !target) {
+                target = make_target(clamped_width, clamped_height, options);
+                // Move the fresh texture out of UNDEFINED so the render pass can declare
+                // layout_before = shader_read_only_optimal uniformly.
+                command_buffer.transition_texture_layout(*target, erhe::graphics::Image_layout::shader_read_only_optimal);
+                if (m_target_pool != nullptr) {
+                    m_target_pool->note_lent(*target, shape);
+                }
             }
         }
     }
+    erhe::graphics::Texture* const color_texture = next_preview ? next_preview.get() : target.get();
 
     const erhe::graphics::Bind_group_layout& layout = *compiled->layout;
 
@@ -1064,7 +1077,7 @@ auto Texture_renderer::render_into(
     }
 
     erhe::graphics::Render_pass_descriptor descriptor{};
-    descriptor.color_attachments[0].texture       = target.get();
+    descriptor.color_attachments[0].texture       = color_texture;
     descriptor.color_attachments[0].clear_value   = std::array<double, 4>{0.0, 0.0, 0.0, 1.0};
     descriptor.color_attachments[0].load_action   = erhe::graphics::Load_action::Clear;
     descriptor.color_attachments[0].store_action  = erhe::graphics::Store_action::Store;
@@ -1106,9 +1119,18 @@ auto Texture_renderer::render_into(
     if (use_mipmaps) {
         // Leaves every level in shader_read_only layout.
         erhe::graphics::Blit_command_encoder blit_encoder = m_device.make_blit_command_encoder(command_buffer);
-        blit_encoder.generate_mipmaps(target.get());
+        blit_encoder.generate_mipmaps(color_texture);
     }
+    if (next_preview) {
+        target = std::move(next_preview);
+    }
+    ++m_render_count;
     return true;
+}
+
+auto Texture_renderer::get_render_count() const -> std::uint64_t
+{
+    return m_render_count;
 }
 
 auto Texture_renderer::render_and_read(

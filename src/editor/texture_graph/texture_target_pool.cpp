@@ -1,4 +1,5 @@
 #include "texture_graph/texture_target_pool.hpp"
+#include "preview/preview_texture_pool.hpp"
 
 #include "erhe_graphics/texture.hpp"
 
@@ -33,8 +34,8 @@ void Texture_target_pool::note_lent(const erhe::graphics::Texture& texture, cons
 void Texture_target_pool::recycle(std::shared_ptr<erhe::graphics::Texture>&& texture)
 {
     const std::shared_ptr<erhe::graphics::Texture> taken = std::move(texture);
-    if (!taken || (taken.use_count() > 1)) {
-        return; // the last holder gives it back
+    if (!taken || (taken.use_count() > 1) || Preview_texture_pool::is_pool_texture(taken)) {
+        return; // the last holder gives it back; a node preview returns to its own pool
     }
     const std::vector<Lent>::iterator i = std::find_if(m_lent.begin(), m_lent.end(), [&taken](const Lent& entry) -> bool { return entry.texture == taken.get(); });
     if (i == m_lent.end()) {

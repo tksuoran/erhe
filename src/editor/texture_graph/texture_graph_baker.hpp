@@ -161,6 +161,21 @@ private:
         int                              idle_updates{0};
     };
 
+    // The order in which render_preview_resizes() spends its budget.
+    enum class Preview_resize_order : unsigned int
+    {
+        hovered = 0,
+        grow    = 1, // the most stretched first
+        shrink  = 2
+    };
+    class Preview_resize
+    {
+    public:
+        Texture_graph_node*  node{nullptr};
+        Preview_resize_order order{Preview_resize_order::shrink};
+        float                stretch{0.0f};
+    };
+
     enum class Stored_bake_result : unsigned int
     {
         wait      = 0, // looked up in a later update: nothing renders yet
@@ -170,8 +185,11 @@ private:
 
     void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
     [[nodiscard]] auto is_held(const Graph_texture& graph_texture) const -> bool;
-    // Every node a window shows renders its texture; true when one rendered.
+    // Every node a window shows whose picture changed renders its texture; true when one rendered. Collects the resizes.
     [[nodiscard]] auto render_shown_graph(Graph_texture& graph_texture, bool& out_baked) -> bool;
+    void render_node(Texture_graph_node& node);
+    // A few of the shown previews whose size alone changed, over all shown graphs.
+    void render_preview_resizes();
     void release_finished_graphs();
     // One released graph bakes at a time (doc/editor/graph_texture.md "Bake schedule"), and the next one starts once
     // the former ones' uncompressed bakes have left the GPU, where their format lets them.
@@ -216,6 +234,7 @@ private:
     std::size_t                       m_bake_run_count{0};
     std::vector<Shown_graph>          m_shown_graphs;
     std::vector<Readback_hold>        m_readback_holds;
+    std::vector<Preview_resize>       m_preview_resizes; // scratch of update()
     // The shown graphs that rendered since their intermediates were last released.
     std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
     std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates

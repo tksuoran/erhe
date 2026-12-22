@@ -93,7 +93,15 @@ public:
     [[nodiscard]] auto get_byte_count() const -> std::size_t;
 };
 
+// Who the target of a render belongs to.
+enum class Texture_target_owner : unsigned int
+{
+    node         = 0, // a bake, buffer or iteration target
+    preview_pool = 1  // a display-scaled preview: a mipmapped texture of Preview_texture_pool
+};
+
 class Prepared_asset;
+class Preview_texture_pool;
 class Texture_target_pool;
 
 // Whether a composition's program (its stages and the pipeline of one target format) can draw.
@@ -147,7 +155,7 @@ public:
 class Texture_renderer
 {
 public:
-    Texture_renderer(erhe::graphics::Device& device, tf::Executor* executor);
+    Texture_renderer(erhe::graphics::Device& device, tf::Executor* executor, Preview_texture_pool& preview_texture_pool);
     // Waits for the compile tasks still running; their programs are destroyed undrained.
     ~Texture_renderer() noexcept;
 
@@ -202,6 +210,8 @@ public:
     // in shader_read_only layout. Returns false on shader compile failure and
     // while the program is pending, leaving target unchanged (the caller keeps
     // the previous good texture). target is the requester of the program.
+    // A target of another owner than target_owner is replaced; one of the preview
+    // pool is assigned once its picture is recorded.
     [[nodiscard]] auto render_into(
         erhe::graphics::Command_buffer&                   command_buffer,
         std::shared_ptr<erhe::graphics::Texture>&         target,
@@ -211,8 +221,11 @@ public:
         const std::vector<erhe::texgen::Uniform>&         uniforms,
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {},
         const std::vector<Texture_sample_binding>&        sampler_bindings = {},
-        const Texture_target_options&                     target_options = {}
+        const Texture_target_options&                     target_options = {},
+        Texture_target_owner                              target_owner = Texture_target_owner::node
     ) -> bool;
+    // The renders render_into() recorded; main thread.
+    [[nodiscard]] auto get_render_count() const -> std::uint64_t;
 
     // Renders the assembled fragment into a width x height texture and reads it
     // back to host memory as tightly packed texels of to_dataformat(format), using
@@ -407,6 +420,7 @@ private:
     static constexpr std::size_t s_frame_ring = 4; // safely more than frames in flight
 
     erhe::graphics::Device&                                          m_device;
+    Preview_texture_pool&                                           m_preview_texture_pool;
     // Fullscreen-triangle vertex shader, built once from the device's
     // texture-origin convention (see make_vertex_source).
     std::string                                                      m_vertex_source;
@@ -432,6 +446,7 @@ private:
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;
     std::size_t                                                     m_current_slot{0};
     Texture_target_pool*                                            m_target_pool{nullptr}; // Scoped_target_pool
+    std::uint64_t                                                   m_render_count{0};
     std::shared_ptr<const Prepared_asset>                           m_prepared_asset;
     std::size_t                                                     m_prepared_program_count{0};
     std::vector<erhe::graphics::Portable_program_source>*           m_collected_programs{nullptr}; // Scoped_program_collection

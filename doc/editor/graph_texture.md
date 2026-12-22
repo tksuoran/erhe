@@ -115,7 +115,8 @@ The render targets of a graph live as long as something needs them (user,
 GPU resources in memory."):
 
 - A graph a Texture Graph window draws is **shown**: every node keeps its
-  texture (thumbnail, buffer, iteration and group targets). The window
+  texture (thumbnail, buffer, iteration and group targets; the thumbnails
+  come from a pool, `doc/editor/texture_graph.md` "Preview textures"). The window
   reports the graph it draws with `Texture_graph_baker::set_shown_graph()`
   when that changes: drawn, hidden (also behind another dock tab), another
   target, closed.
@@ -136,7 +137,8 @@ GPU resources in memory."):
   bakes and keeps them until a few frames after the last call.
 
 MCP `get_texture_graph_memory` reports the final and intermediate bytes per
-graph and the peak of the released ones; `get_async_status` counts the released graphs whose bake runs as
+graph, the thumbnail sizes of a shown graph, the state of the thumbnail pool,
+the number of renders and the peak of the released graphs; `get_async_status` counts the released graphs whose bake runs as
 `texture_bakes`.
 
 ## Bake schedule

@@ -268,8 +268,10 @@ void Texture_image_node::render_products(App_context& context, Texture_renderer&
     if ((context.current_command_buffer == nullptr) || !render_codes(context, renderer)) {
         return; // the copy's program is pending; the window renders the node again when it is ready
     }
-    const Texture_compose_dag dag = build_texture_compose_dag(*this, 0);
-    static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
+    if (get_enclosing_group() != nullptr) {
+        return; // no window draws a node inside a group
+    }
+    render_preview_dag(context, renderer, build_texture_compose_dag(*this, 0));
 }
 
 void Texture_image_node::imgui()

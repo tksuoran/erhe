@@ -43,6 +43,18 @@ private:
     bool                                                  m_is_open{true};
 };
 
+// The deleter of the textures handed out; its type tells them from every other texture.
+class Preview_texture_pool::Give_back
+{
+public:
+    void operator()(erhe::graphics::Texture* const unreferenced) const
+    {
+        returned->give_back(std::unique_ptr<erhe::graphics::Texture>{unreferenced});
+    }
+
+    std::shared_ptr<Returned_textures> returned;
+};
+
 Preview_texture_pool::Preview_texture_pool(erhe::graphics::Device& graphics_device)
     : m_graphics_device{graphics_device}
     , m_returned       {std::make_shared<Returned_textures>()}
@@ -96,12 +108,12 @@ auto Preview_texture_pool::acquire(const Preview_texture_key& key) -> std::share
     }
     ++m_statistics.used_count;
     m_statistics.used_byte_count += texture->get_estimated_byte_count();
-    return std::shared_ptr<erhe::graphics::Texture>{
-        texture.release(),
-        [returned = m_returned](erhe::graphics::Texture* const unreferenced) -> void {
-            returned->give_back(std::unique_ptr<erhe::graphics::Texture>{unreferenced});
-        }
-    };
+    return std::shared_ptr<erhe::graphics::Texture>{texture.release(), Give_back{.returned = m_returned}};
+}
+
+auto Preview_texture_pool::is_pool_texture(const std::shared_ptr<erhe::graphics::Texture>& texture) -> bool
+{
+    return std::get_deleter<Give_back>(texture) != nullptr;
 }
 
 void Preview_texture_pool::set_graph_state(const Preview_texture_user user, const Preview_graph_state state)

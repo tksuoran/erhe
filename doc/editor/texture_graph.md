@@ -1475,6 +1475,50 @@ Material Maker adds to an unlocked inner seed, has no erhe counterpart, so
 an instance cannot be reseeded. A missing kind (a switch of several outputs, a linked parameter whose every
 target needs a map and no stated kind fits them) is a `lacks` line.
 
+### Preview textures
+
+A node whose preview is only a picture for the canvas
+(`uses_display_scaled_preview()`: every node with a descriptor, an image, a
+group, and a buffer that passes its input) shows it in a texture of
+`Preview_texture_pool`, which both graph editors share. The size rule, the
+pool and its reuse are those of `doc/editor/geometry_nodes.md` "Node
+previews". A buffer, an iteration zone and the output nodes show the texture
+they render for others, at its configured size, so what a downstream node
+samples never depends on the zoom.
+
+- `render_preview_dag()` renders with `Texture_target_owner::preview_pool`:
+  `Texture_renderer::render_into()` takes a texture from the pool once the
+  program and the sampled textures are there, renders into it, generates its
+  mip levels and only then assigns it to the node, so the node shows its old
+  picture until the new one is recorded. A target of the right size is
+  rendered into again, so a node that renders in every frame takes no texture.
+- The two pools stay apart: `Preview_texture_pool::is_pool_texture()` tells
+  its textures by their deleter. `render_into()` replaces a target of the other
+  owner (a buffer that starts or stops passing its input), and
+  `Texture_target_pool::recycle()` only lets a pool texture go. A paused buffer
+  holds an image it rendered itself, never its preview.
+- Every such preview is RGBA8, the format of the geometry graph's previews, so
+  the graphs reuse each other's textures. A 2048 one with its mip levels has
+  21 MiB, so the 64 MiB limit of free textures keeps up to three; a float
+  preview would exceed or nearly fill it, and none exists.
+- A changed composition renders in the same frame, in topological order. A
+  preview whose size alone is out of date keeps its picture meanwhile:
+  `Texture_graph_baker::render_preview_resizes()` renders two per frame over
+  all shown graphs, the hovered node first, then those that grow (the most
+  stretched first), then those that shrink. One whose render fails keeps the
+  old size until its composition changes.
+- The baker reports to the pool whether a window shows a graph
+  (`set_shown_graph()`). A graph that is hidden gives up its previews at once
+  (`doc/editor/graph_texture.md` "Residency"), and so does a node that leaves its graph.
+  The nodes inside a group have no preview: no window draws them (a group
+  asset opens as a graph of its own).
+- The canvas samples a preview with its mip levels, and a buffer's or bake's
+  texture too when it has them.
+
+`get_texture_graph_memory` reports the displayed, requested and actual size
+of each such preview (`previews`), the pool (`preview_pool`) and the number
+of renders (`render_count`), which stands still while nothing changes.
+
 ### Program compilation
 
 `Texture_renderer` (`texture_graph/texture_renderer.{hpp,cpp}`) keeps one

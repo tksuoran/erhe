@@ -74,6 +74,8 @@ private:
     [[nodiscard]] auto connected_input_index() const -> int;
     [[nodiscard]] auto is_exact             () const -> bool;
     [[nodiscard]] auto passes_input         () const -> bool;
+    // Whether the node's texture is one the buffer rendered, not its preview while it passed its input.
+    [[nodiscard]] auto has_buffered_image   () const -> bool;
 
     Target_size           m_target_size;
     bool                  m_pause     {false};

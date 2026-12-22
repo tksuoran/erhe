@@ -18,6 +18,7 @@
 #include "assets/item_keys.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
+#include "preview/preview_texture_pool.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/generated/graph_bake_block_family.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
@@ -44,6 +45,9 @@ namespace {
 
 // A deferred MCP readback runs again in every frame; the margin covers a frame without a recording command buffer.
 constexpr int c_readback_hold_updates = 8;
+
+// Of the previews whose size alone changed; the old picture shows meanwhile.
+constexpr std::size_t c_preview_resizes_per_frame = 2;
 
 // Graphs whose uncompressed bakes wait for their compression or their store while the next one bakes.
 constexpr std::size_t c_unfinished_format_limit = 1;
@@ -92,6 +96,7 @@ void Texture_graph_baker::update()
         m_renderer->begin_frame();
     }
     m_running_graphs.clear();
+    m_preview_resizes.clear();
     m_looked_up_stored_bakes = false;
     m_visited_bake_run_graph = false;
     m_frame_state.reset();
@@ -131,6 +136,7 @@ void Texture_graph_baker::update()
     if (const std::shared_ptr<Texture_group_document>& document = m_app_context.texture_graph_window->get_group_document(); document) {
         evaluate_and_render(*document->graph, wake);
     }
+    render_preview_resizes();
     // Only a frame that rendered tells which runs continue; another keeps the last count.
     if (m_renderer && (command_buffer != nullptr) && command_buffer->is_recording()) {
         m_iteration_run_count = m_renderer->take_continuing_iteration_runs();
@@ -215,6 +221,10 @@ void Texture_graph_baker::set_shown_graph(const Texture_graph_window& window, co
         request_format_update(graph_texture);
         m_shown_graphs.push_back(Shown_graph{.window = &window, .graph_texture = graph_texture});
     }
+    m_app_context.preview_texture_pool->set_graph_state(
+        Preview_texture_user::texture_graph,
+        m_shown_graphs.empty() ? Preview_graph_state::hidden : Preview_graph_state::shown
+    );
 }
 
 auto Texture_graph_baker::get_residency(const Graph_texture& graph_texture) const -> Graph_residency
@@ -779,22 +789,59 @@ auto Texture_graph_baker::render_shown_graph(Graph_texture& graph_texture, bool&
     // samples it - including a buffer feeding another buffer.
     for (erhe::graph::Node* graph_node : graph_texture.graph().get_nodes()) {
         Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
-        // preview_render_pending: composition changed, or (display-scaled
-        // thumbnails) the on-canvas display size outgrew the texture (zoom).
-        if ((node == nullptr) || !node->preview_render_pending()) {
+        if (node == nullptr) {
             continue;
         }
-        // Cleared first: a render that requests another one (a group's inner zone) keeps the request for the next frame.
-        node->clear_preview_needs_render();
-        const std::uint64_t deferred_before = m_renderer->get_deferred_render_count();
-        node->render_products(m_app_context, *m_renderer);
-        if (m_renderer->get_deferred_render_count() != deferred_before) {
-            node->mark_program_wait();
+        if (node->preview_needs_render()) {
+            render_node(*node);
+            rendered  = true;
+            out_baked = out_baked || node->is_bake_output();
+        } else if (node->preview_size_pending()) {
+            const int   current_size = node->get_preview_texture()->get_width();
+            const bool  grows        = node->get_preview_desired_texture_size() > current_size;
+            const float stretch      = node->get_preview_draw().display_size / static_cast<float>(current_size);
+            m_preview_resizes.push_back(
+                Preview_resize{
+                    .node    = node,
+                    .order   = node->is_hovered_in_editor() ? Preview_resize_order::hovered : grows ? Preview_resize_order::grow : Preview_resize_order::shrink,
+                    .stretch = stretch
+                }
+            );
         }
-        rendered  = true;
-        out_baked = out_baked || node->is_bake_output();
     }
     return rendered;
+}
+
+void Texture_graph_baker::render_node(Texture_graph_node& node)
+{
+    // Cleared first: a render that requests another one (a group's inner zone) keeps the request for the next frame.
+    node.clear_preview_needs_render();
+    const std::uint64_t deferred_before = m_renderer->get_deferred_render_count();
+    node.render_products(m_app_context, *m_renderer);
+    if (m_renderer->get_deferred_render_count() != deferred_before) {
+        node.mark_program_wait();
+    }
+}
+
+void Texture_graph_baker::render_preview_resizes()
+{
+    // The nodes are alive: nothing leaves a graph between render_shown_graph() and here.
+    const std::size_t count = std::min(c_preview_resizes_per_frame, m_preview_resizes.size());
+    std::partial_sort(
+        m_preview_resizes.begin(),
+        m_preview_resizes.begin() + static_cast<std::ptrdiff_t>(count),
+        m_preview_resizes.end(),
+        [](const Preview_resize& lhs, const Preview_resize& rhs) -> bool {
+            return (lhs.order != rhs.order) ? (lhs.order < rhs.order) : (lhs.stretch > rhs.stretch);
+        }
+    );
+    for (std::size_t i = 0; i < count; ++i) {
+        Texture_graph_node& node = *m_preview_resizes[i].node;
+        render_node(node);
+        if (node.preview_size_pending()) {
+            node.refuse_preview_size(); // or a failing node would take the budget of every frame
+        }
+    }
 }
 
 void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, const Texture_program_wake wake)
@@ -869,7 +916,7 @@ auto Texture_graph_baker::get_renderer() -> Texture_renderer*
 {
     // Created on first use: the graphics device does not exist during part construction.
     if (!m_renderer && (m_app_context.graphics_device != nullptr)) {
-        m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device, m_app_context.foreground_executor);
+        m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device, m_app_context.foreground_executor, *m_app_context.preview_texture_pool);
     }
     return m_renderer.get();
 }

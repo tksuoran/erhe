@@ -277,6 +277,7 @@ auto Texture_graph_node::preview_needs_render() const -> bool
 void Texture_graph_node::clear_preview_needs_render()
 {
     m_preview_needs_render = false;
+    m_preview_size_refused = false;
     m_reads_time           = false; // the render that follows notes it again
 }
 
@@ -518,18 +519,22 @@ auto Texture_graph_node::get_preview_desired_texture_size() const -> int
     return m_preview_draw_state.choose_texture_size(m_preview_texture ? m_preview_texture->get_width() : 0);
 }
 
-auto Texture_graph_node::preview_render_pending() const -> bool
+auto Texture_graph_node::get_preview_draw() const -> const Preview_draw&
 {
-    if (m_preview_needs_render) {
-        return true;
-    }
-    if (m_program_wait) {
-        return false; // the window wakes the node when a program arrives
-    }
-    if (!uses_display_scaled_preview() || !m_preview_texture) {
-        return false;
+    return m_preview_draw_state.get_draw();
+}
+
+auto Texture_graph_node::preview_size_pending() const -> bool
+{
+    if (m_preview_needs_render || m_program_wait || m_preview_size_refused || !m_preview_texture || !uses_display_scaled_preview()) {
+        return false; // the baker wakes a node that waits for a program with a render request
     }
     return m_preview_texture->get_width() != get_preview_desired_texture_size();
+}
+
+void Texture_graph_node::refuse_preview_size()
+{
+    m_preview_size_refused = true;
 }
 
 auto Texture_graph_node::render_dag(
@@ -538,7 +543,8 @@ auto Texture_graph_node::render_dag(
     const Texture_compose_dag&                dag,
     std::shared_ptr<erhe::graphics::Texture>& target,
     const int                                 size,
-    const Texture_target_options&             target_options
+    const Texture_target_options&             target_options,
+    const Texture_target_owner                target_owner
 ) -> bool
 {
     if (!dag.ok || (dag.sink == nullptr) || (context.current_command_buffer == nullptr)) {
@@ -578,7 +584,8 @@ auto Texture_graph_node::render_dag(
         shader_code.get_uniforms(),
         shader_code.get_samplers(),
         sampler_bindings,
-        target_options
+        target_options,
+        target_owner
     );
     if (rendered) {
         m_render_error.clear();
@@ -589,6 +596,14 @@ auto Texture_graph_node::render_dag(
     const std::string compile_error = renderer.get_compile_error(fragment, shader_code.get_uniforms(), shader_code.get_samplers());
     m_render_error = compile_error.empty() ? describe_missing_sampled_texture(dag) : ("shader compile failed: " + compile_error);
     return false;
+}
+
+void Texture_graph_node::render_preview_dag(App_context& context, Texture_renderer& renderer, const Texture_compose_dag& dag)
+{
+    constexpr Texture_target_options preview_options{.mipmap = Texture_target_mipmap::generated};
+    static_cast<void>(
+        render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size(), preview_options, Texture_target_owner::preview_pool)
+    );
 }
 
 void Texture_graph_node::note_dag_inputs(const Texture_compose_dag& dag)
@@ -717,10 +732,11 @@ void Texture_graph_node::render_products(App_context& context, Texture_renderer&
         return;
     }
     const Texture_compose_dag dag = build_texture_compose_dag(*this, static_cast<std::size_t>(output_index));
-    // Thumbnail previews render at the resolution their on-canvas display
-    // size asks for (render_into recreates the target on size change).
-    const int size = uses_display_scaled_preview() ? get_preview_desired_texture_size() : render_target_size();
-    static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, size));
+    if (uses_display_scaled_preview()) {
+        render_preview_dag(context, renderer, dag);
+    } else {
+        static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, render_target_size()));
+    }
 }
 
 auto Texture_graph_node::is_sampler_source() const -> bool
@@ -769,6 +785,8 @@ void Texture_graph_node::build_pins_from_descriptor(const erhe::texgen::Node_des
 
 void Texture_graph_node::on_removed_from_graph()
 {
+    // A removed node waits in the undo history; an undo re-inserts it dirty, so it renders again.
+    m_preview_texture.reset();
 }
 
 void Texture_graph_node::release_intermediates()
@@ -938,11 +956,9 @@ void Texture_graph_node::draw_preview(App_context& app_context)
     // widget) laid out in the zoomed node content, so its on-screen size scales
     // with the view, fitted to the node's available content space
     // (center-column width, remaining height when the node has a requested
-    // Size). For display-scaled previews the render-target resolution follows
-    // it too (quantized; recorded here, consumed by preview_render_pending /
-    // render_products), so a zoomed-in or enlarged node is not upscaled from
-    // a low-resolution render. Bake / buffer textures keep their configured
-    // resolution (uses_display_scaled_preview() == false).
+    // Size). The texture of a display-scaled preview follows the draw noted here
+    // (preview_size_pending()); bake / buffer textures keep their configured
+    // resolution.
     const float  canvas_size = graph_fit_square();
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
@@ -966,7 +982,7 @@ void Texture_graph_node::draw_preview(App_context& app_context)
             .uv0               = app_context.imgui_renderer->get_rtt_uv0(),
             .uv1               = app_context.imgui_renderer->get_rtt_uv1(),
             .filter            = erhe::graphics::Filter::linear,
-            .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
+            .mipmap_mode       = (m_preview_texture->get_level_count() > 1) ? erhe::graphics::Sampler_mipmap_mode::linear : erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
             .texel_transfer    = erhe::imgui::Texel_transfer::srgb, // graph values are display-encoded, as in Material Maker
             .texel_channels    = (erhe::dataformat::get_component_count(m_preview_texture->get_pixelformat()) == 1) ? erhe::imgui::Texel_channels::red : erhe::imgui::Texel_channels::rgba,
             .debug_label       = "Texture_graph_node preview"

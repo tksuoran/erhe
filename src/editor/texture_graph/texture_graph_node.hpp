@@ -164,22 +164,21 @@ public:
     // evaluation of the outermost graph holding this node resolves them.
     void request_target_sizes();
 
-    // Whether the preview texture resolution follows the thumbnail's actual
-    // on-canvas display size (zoom-scaled, quantized to powers of two in
-    // [64, 512]) so a zoomed-in node is not upscaled from a low-resolution
-    // render. True for plain thumbnail previews; overridden false where the
+    // Whether the preview texture follows the thumbnail's on-canvas display size and
+    // comes from Preview_texture_pool (doc/editor/texture_graph.md "Preview textures").
+    // True for plain thumbnail previews; overridden false where the
     // texture is content with a configured resolution (buffer / output /
     // material output nodes, whose "size" is a serialized parameter).
     [[nodiscard]] virtual auto uses_display_scaled_preview() const -> bool;
 
-    // The quantized resolution matching the display size draw_preview()
-    // recorded last (screen pixels, zoom-scaled).
+    // The texture size that fits the draws of the last frame that drew the node.
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
+    [[nodiscard]] auto get_preview_draw() const -> const Preview_draw&; // sizes 0 before the first draw
 
-    // Whether render_products() should run this frame: the composition
-    // changed (preview_needs_render), or - display-scaled previews only -
-    // the on-canvas display size no longer matches the texture resolution.
-    [[nodiscard]] auto preview_render_pending() const -> bool;
+    // Whether only the size of a display-scaled preview is out of date: its picture is current.
+    [[nodiscard]] auto preview_size_pending() const -> bool;
+    // A render at the desired size failed: the old picture stays until the composition changes.
+    void refuse_preview_size();
 
     // Recomposes this node's subtree and (re)renders its products: the base
     // renders the primary output into the preview thumbnail; sink nodes (the
@@ -339,8 +338,12 @@ protected:
         const Texture_compose_dag&                dag,
         std::shared_ptr<erhe::graphics::Texture>& target,
         int                                       size,
-        const Texture_target_options&             target_options = {}
+        const Texture_target_options&             target_options = {},
+        Texture_target_owner                      target_owner = Texture_target_owner::node
     ) -> bool;
+
+    // render_dag() into the display-scaled preview, at the size its draws ask for.
+    void render_preview_dag(App_context& context, Texture_renderer& renderer, const Texture_compose_dag& dag);
 
     // What render_dag() notes of a composition (its $time, a held image it samples), for one that is not rendered.
     void note_dag_inputs(const Texture_compose_dag& dag);
@@ -399,6 +402,7 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     bool                                     m_program_wait{false};
+    bool                                     m_preview_size_refused{false};
     bool                                     m_reads_time{false};
     bool                                     m_shows_held_image{false};
     Preview_draw_state                       m_preview_draw_state; // of display-scaled previews
