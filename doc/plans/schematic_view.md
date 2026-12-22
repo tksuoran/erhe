@@ -1,6 +1,6 @@
 # Schematic view
 
-Status: proposed
+Status: in progress
 
 A graph editor window over the nodes of the current scene: kit pieces are
 graph nodes, their shape parameters are pins, and value, math and handle

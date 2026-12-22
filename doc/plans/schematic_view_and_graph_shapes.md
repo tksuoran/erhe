@@ -1,6 +1,6 @@
 # Schematic view and graph-defined kit shapes: shared parts and order
 
-Status: proposed
+Status: in progress
 
 Two plans extend the geometry graph:
 
@@ -14,8 +14,7 @@ Two plans extend the geometry graph:
 This document owns what both use: the rulings, the source facts, the
 shared units S0 - S5, the data flow of all units with the order it gives,
 and the harness. It extends `doc/editor/graph_editor.md` and
-`doc/editor/geometry_nodes.md` and extends
-`doc/plans/graph_editor.md`. Nothing of it is built.
+`doc/editor/geometry_nodes.md`. A unit's row says when it is built.
 
 ## Rulings
 

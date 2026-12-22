@@ -1,6 +1,6 @@
 # Level kit shape types as graphs
 
-Status: proposed
+Status: in progress
 
 A level kit shape type can be defined by a geometry graph group in place
 of a C++ generator, and such a shape appears in the Level Kit window and
