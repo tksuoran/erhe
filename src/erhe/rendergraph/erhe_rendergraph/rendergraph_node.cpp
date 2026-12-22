@@ -18,9 +18,8 @@ void Rendergraph_node_deleter::operator()(Rendergraph_node* node) const
         return;
     }
     node->on_released();
-    // m_is_registered is false here only when the rendergraph was destroyed
-    // first (Rendergraph::~Rendergraph()): no frame can render the node.
-    if (!node->m_is_registered) {
+    // The rendergraph was destroyed first: no frame can render the node.
+    if (!node->m_has_rendergraph) {
         delete node;
         return;
     }
@@ -47,7 +46,7 @@ Rendergraph_node::~Rendergraph_node() noexcept
 {
     log_tail->trace("~Rendergraph_node() {}", get_debug_label().string_view());
     // Destroyed only through Rendergraph_node_deleter: after its rendergraph
-    // unregistered it (Rendergraph::release_node()), or after the rendergraph
+    // unregistered it (remove_node(), release_node()), or after the rendergraph
     // itself was destroyed (Rendergraph::~Rendergraph() clears the flag). A
     // registered node here was not created by make_rendergraph_node().
     ERHE_VERIFY(!m_is_registered);

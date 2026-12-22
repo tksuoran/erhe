@@ -32,6 +32,7 @@ Rendergraph::Rendergraph(erhe::graphics::Device& graphics_device)
         slot.nodes.reserve(128);
     }
     m_retired_nodes.reserve(16);
+    m_removed_nodes.reserve(16);
     m_destroy_scratch.reserve(16);
 }
 
@@ -41,9 +42,14 @@ Rendergraph::~Rendergraph() noexcept
     // their owners release them) destroy them at once without touching this
     // destroyed Rendergraph.
     for (Rendergraph_node* node : m_nodes) {
-        node->m_is_registered = false;
+        node->m_is_registered   = false;
+        node->m_has_rendergraph = false;
+    }
+    for (Rendergraph_node* node : m_removed_nodes) {
+        node->m_has_rendergraph = false;
     }
     m_nodes.clear();
+    m_removed_nodes.clear();
     for (Frame_slot& slot : m_frame_slots) {
         slot.nodes.clear();
     }
@@ -291,12 +297,28 @@ auto Rendergraph::is_rendered_locked(const uint64_t frame_index) const -> bool
     return m_rendering_ended || (m_has_rendered_frame && (frame_index <= m_rendered_frame));
 }
 
+void Rendergraph::remove_node(Rendergraph_node& node)
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!node.m_is_registered) {
+        return;
+    }
+    unregister_node_locked(&node);
+    m_removed_nodes.push_back(&node);
+}
+
 void Rendergraph::release_node(Rendergraph_node* node)
 {
     bool retired = false;
     {
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-        unregister_node_locked(node);
+        if (node->m_is_registered) {
+            unregister_node_locked(node);
+        } else {
+            const std::size_t erased_count = std::erase(m_removed_nodes, node);
+            ERHE_VERIFY(erased_count == 1);
+        }
 
         // The latest frame whose slot names the node.
         bool     named      = false;

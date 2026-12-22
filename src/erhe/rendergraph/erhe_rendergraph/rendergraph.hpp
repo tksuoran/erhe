@@ -66,6 +66,9 @@ public:
     // a node released later is destroyed at once.
     void end_rendering  ();
     void register_node  (Rendergraph_node* node);
+    // Main thread: no frame prepared from now on names the node, whoever still
+    // holds it ("Node lifetime" in doc/erhe/rendergraph.md). A second call does nothing.
+    void remove_node    (Rendergraph_node& node);
     auto connect        (int key, Rendergraph_node* source_node, Rendergraph_node* sink_node) -> bool;
     auto disconnect     (int key, Rendergraph_node* source_node, Rendergraph_node* sink_node) -> bool;
 
@@ -104,7 +107,7 @@ private:
     };
 
     // Rendergraph_node_deleter, the last owner of node released it (any
-    // thread): unregisters it at once, then destroys it, or retires it when
+    // thread): unregisters it unless remove_node() did, then destroys it, or retires it when
     // a frame not yet rendered names it.
     void release_node                 (Rendergraph_node* node);
     // Under m_mutex.
@@ -134,6 +137,7 @@ private:
     // count; sized once, node vectors cleared and refilled.
     std::vector<Frame_slot>        m_frame_slots;
     std::vector<Retired_node>      m_retired_nodes;
+    std::vector<Rendergraph_node*> m_removed_nodes;   // remove_node(), until their last owner releases them
     std::vector<Rendergraph_node*> m_destroy_scratch; // destroy_released_retired_nodes()
 
     // The latest frame whose execute() returned; written by the render

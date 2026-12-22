@@ -19,6 +19,7 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -162,6 +163,43 @@ TEST_F(Rendergraph_pre_execute_test, execute_without_callback_runs_hooks_then_ex
         EXPECT_EQ(log[4].rfind("post_execute ", 0), 0u);
         EXPECT_EQ(log[5].rfind("post_execute ", 0), 0u);
     }
+}
+
+TEST_F(Rendergraph_pre_execute_test, a_removed_node_runs_in_no_later_frame_while_it_is_still_held)
+{
+    std::vector<std::string> log;
+    std::shared_ptr<Recording_node> outlives_rendergraph;
+    {
+        Rendergraph rendergraph{device()};
+        std::shared_ptr<Recording_node> held = make_rendergraph_node<Recording_node>(rendergraph, "held", log);
+        const std::shared_ptr<Recording_node> kept = make_rendergraph_node<Recording_node>(rendergraph, "kept", log);
+        outlives_rendergraph = make_rendergraph_node<Recording_node>(rendergraph, "outlives", log);
+
+        // Removed between the prepare phase and the render phase of a frame: that frame still runs it.
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                rendergraph.prepare_frame();
+                rendergraph.remove_node(*held);
+                rendergraph.remove_node(*held);
+                rendergraph.remove_node(*outlives_rendergraph);
+                rendergraph.execute(command_buffer);
+            }
+        );
+        EXPECT_EQ(std::count(log.begin(), log.end(), "execute held"), 1);
+        ASSERT_EQ(rendergraph.get_nodes().size(), 1u);
+        EXPECT_EQ(rendergraph.get_nodes().front(), kept.get());
+
+        log.clear();
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                rendergraph.prepare_frame();
+                rendergraph.execute(command_buffer);
+            }
+        );
+        EXPECT_EQ(log, (std::vector<std::string>{"pre_execute kept", "execute kept", "post_execute kept"}));
+        held.reset();
+    }
+    outlives_rendergraph.reset();
 }
 
 } // namespace erhe::rendergraph::test

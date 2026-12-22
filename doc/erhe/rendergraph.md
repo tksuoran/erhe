@@ -297,6 +297,13 @@ has already released it. Every node is therefore created by
   do not name it). If no slot of a frame not yet rendered names it, it is
   destroyed right there; otherwise it is retired with the latest frame
   that names it.
+- `remove_node()` unregisters a node that others may still hold (the render
+  thread for the length of an execute, ImGui for the frames an image was
+  drawn in). An owner whose node must not run in later frames calls it and
+  does not rely on being the last owner; the release that follows later
+  only destroys or retires the node. Precedent: the editor's
+  `Scene_views::destroy_viewport_scene_view()`, after which nothing
+  prepares the view for a frame.
 - `execute()` records the frame it finished (under a mutex of its own).
   The next `prepare_frame()` destroys the retired nodes whose frame has
   been rendered, outside the graph mutex (a destroyed node may release the
@@ -304,7 +311,7 @@ has already released it. Every node is therefore created by
   prepared later do not name it.
 - `end_rendering()` (shutdown, after the last render phase) destroys every
   retired node and makes later releases destroy at once.
-  `~Rendergraph()` clears the nodes' registered flag, so a node released
+  `~Rendergraph()` clears the nodes' `m_has_rendergraph` flag, so a node released
   after the rendergraph is gone is destroyed directly.
 - Retirement keeps the node object alive, not what its owner held beside
   it: the owner's other members are destroyed with the owner, while the
@@ -356,8 +363,8 @@ current frame.
 the `Rendergraph` is destroyed first, the node's release must not call into
 a freed object.
 
-**Rule:** `Rendergraph::~Rendergraph()` sets `m_is_registered = false` on
-all live nodes and destroys the retired ones. `Rendergraph_node_deleter`
+**Rule:** `Rendergraph::~Rendergraph()` sets `m_has_rendergraph = false` on
+all live and removed nodes and destroys the retired ones. `Rendergraph_node_deleter`
 destroys a node whose flag is cleared directly; otherwise the rendergraph
 unregisters it ("Node lifetime"). `Rendergraph_node::~Rendergraph_node()`
 verifies the node is no longer registered.

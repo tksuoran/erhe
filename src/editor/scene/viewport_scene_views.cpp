@@ -274,6 +274,11 @@ void Scene_views::destroy_viewport_scene_view(
     );
     m_hover_stack.erase(hover_end, m_hover_stack.end());
 
+    // The render thread (Viewport_overlay_node) and ImGui may hold the view and its output node
+    // for a while yet; no later frame prepares the view, so none may name these nodes.
+    erhe::rendergraph::Rendergraph& rendergraph = *m_app_context.rendergraph;
+    rendergraph.remove_node(*viewport_scene_view);
+
     // The shadow node refers to the view: it goes first.
     static_cast<void>(
         m_app_context.app_rendering->destroy_shadow_node(m_app_context.app_rendering->get_shadow_node_for_view(*viewport_scene_view))
@@ -281,6 +286,7 @@ void Scene_views::destroy_viewport_scene_view(
 
     const std::shared_ptr<Post_processing_node> post_processing_node = viewport_scene_view->get_post_processing_node();
     if (post_processing_node) {
+        rendergraph.remove_node(*post_processing_node);
         const auto pp = std::find(m_post_processing_nodes.begin(), m_post_processing_nodes.end(), post_processing_node);
         if (pp != m_post_processing_nodes.end()) {
             m_post_processing_nodes.erase(pp);
@@ -292,8 +298,14 @@ void Scene_views::destroy_viewport_scene_view(
     const auto overlay_end = std::remove_if(
         m_overlay_nodes.begin(),
         m_overlay_nodes.end(),
-        [&viewport_scene_view](const std::shared_ptr<Viewport_overlay_node>& entry) {
-            return !entry || (entry->get_viewport_scene_view() == viewport_scene_view);
+        [&viewport_scene_view, &rendergraph](const std::shared_ptr<Viewport_overlay_node>& entry) {
+            if (entry && (entry->get_viewport_scene_view() != viewport_scene_view)) {
+                return false;
+            }
+            if (entry) {
+                rendergraph.remove_node(*entry);
+            }
+            return true;
         }
     );
     m_overlay_nodes.erase(overlay_end, m_overlay_nodes.end());
@@ -302,8 +314,14 @@ void Scene_views::destroy_viewport_scene_view(
     const auto overdraw_end = std::remove_if(
         m_overdraw_chains.begin(),
         m_overdraw_chains.end(),
-        [&viewport_scene_view](const Overdraw_chain& entry) {
-            return !entry.overdraw_node || (entry.overdraw_node->get_source() == viewport_scene_view);
+        [&viewport_scene_view, &rendergraph](const Overdraw_chain& entry) {
+            if (entry.overdraw_node && (entry.overdraw_node->get_source() != viewport_scene_view)) {
+                return false;
+            }
+            if (entry.overdraw_node) {
+                rendergraph.remove_node(*entry.overdraw_node);
+            }
+            return true;
         }
     );
     m_overdraw_chains.erase(overdraw_end, m_overdraw_chains.end());

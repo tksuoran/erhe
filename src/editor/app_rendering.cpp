@@ -1239,6 +1239,7 @@ auto App_rendering::destroy_shadow_node(const std::shared_ptr<Shadow_render_node
     if (i == m_all_shadow_render_nodes.end()) {
         return false;
     }
+    m_context.rendergraph->remove_node(*shadow_render_node);
     m_all_shadow_render_nodes.erase(i);
     return true;
 }

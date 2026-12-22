@@ -34,7 +34,8 @@ class Rendergraph_node;
 constexpr int rendergraph_max_depth = 10;
 
 // The deleter of every Rendergraph_node (make_rendergraph_node()). Releasing
-// the last owner unregisters the node from its Rendergraph at once, and
+// the last owner unregisters the node from its Rendergraph (unless
+// Rendergraph::remove_node() did), and
 // destroys it once no frame still to be rendered names it (Rendergraph
 // "Node lifetime" in doc/erhe/rendergraph.md).
 class Rendergraph_node_deleter
@@ -163,6 +164,7 @@ protected:
     ERHE_PROFILE_MUTEX(std::mutex,              m_mutex);
     erhe::utility::Debug_label                  m_debug_label;
     bool                                        m_is_registered{false};
+    bool                                        m_has_rendergraph{true}; // cleared by ~Rendergraph()
     bool                                        m_has_deleter  {false}; // created by make_rendergraph_node()
     bool                                        m_enabled      {true};  // live flag, main thread
     bool                                        m_active       {false}; // last prepare_frame() evaluation, main thread
