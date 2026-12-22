@@ -1459,6 +1459,8 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
             type_wall_run_connectors(out_connectors);
         };
         set_wall_run_flow(shape, nullptr);
+        add_face_handles   (shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1499,6 +1501,8 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_ceiling_scale = [](const Kit_parameter_values& values) -> float {
             return static_cast<float>(get_railing_bay_count(values)) / static_cast<float>(railing_ceiling_bays);
         };
+        add_face_handles   (shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1529,6 +1533,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_bamboo;
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1593,6 +1598,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.check_combination = check_spiral_combination;
         shape.check_walkability = check_spiral_walkability;
         shape.get_connectors    = get_spiral_connectors;
+        add_top_face_handle(shape, "rise");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1635,6 +1641,9 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ frame.sides[0].reach, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 0.5f});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "rise", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.85f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

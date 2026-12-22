@@ -1161,6 +1161,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
             Kit_property_mapping{.property = Kit_standard_property::child_length,   .target = "length"},
             Kit_property_mapping{.property = Kit_standard_property::wall_thickness, .target = "thickness"}
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "merlon_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}, .start_parameter = "height"});
+        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.25f, 0.2f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1231,6 +1235,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "right", glm::vec3{ middle, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f,  0.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -middle}, glm::vec3{ 0.0f, 0.0f, -1.0f});
         };
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.15f, 1.0f});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "opening_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
+        add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.6f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

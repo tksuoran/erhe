@@ -212,6 +212,8 @@ void add_japanese_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "opening_front", glm::vec3{0.0f, 0.0f,  half_depth}, glm::vec3{0.0f, 0.0f,  1.0f});
             add_side_connector(out_connectors, "opening_back",  glm::vec3{0.0f, 0.0f, -half_depth}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
+        add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 0.5f});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
         shapes.push_back(std::move(shape));
     }
 }

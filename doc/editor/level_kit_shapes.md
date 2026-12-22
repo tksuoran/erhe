@@ -748,6 +748,12 @@ grows and its `span`:
   is `centered` for a size the outer size does not follow (a door wall's
   opening width): both its sides move and the piece never does.
 
+A parameter whose side or reach the mesh does not show exactly still gets a
+`line` to its nominal reach (the value, or half of it) while that lies within
+about a tenth of the size from the surface it names at the defaults and at
+other seeds and sizes; the entry says "nominal". Where the line would be wrong
+in some form of the shape, or farther off, the parameter has none.
+
 Counts, angles, ratios, enums, the seed and the detail have no handle, nor
 does a length that locates nothing a pointer can grab (a stairs' step rise
 limit); a value derived from a handled one follows the drag.
@@ -973,6 +979,9 @@ stands off the shaft by at most the capital's overhang, 0.06 - 0.11 shaft
 diameters, under the agent's radius at the usual sizes); no
 declared mirror plane (the corinthian leaves have no exact mirror
 triangulation).
+Handles: a face of `height` (+y, the abacus' top) and a nominal line of
+`width` (x, centered, a third of the way up: the shaft's foot, inside the
+wider base and abacus).
 
 - The order sets, in shaft diameters: the base (doric: a low torus; ionic and
   corinthian: a square plinth under an Attic base of two tori and a scotia),
@@ -1011,6 +1020,9 @@ and end (the base's end centers); a triangle mesh body (a hull would fill the
 space under the cornice and before the recessed frieze); mirror planes x and z.
 It is a rider (`doc/editor/level_tools.md` "Riders"): its base accepts `rail`
 and `generic`, and it maps `child.length` to `length`.
+Handles: faces of `length` (x) and `height` (+y) and a nominal line of `depth`
+(z, centered, 0.22 up: the architrave, under the cornice that widens the
+bounds). `cornice` is a trim size.
 
 - The profile, bottom to top: two fasciae and a taenia (the architrave, 0.35
   of the height), the frieze recessed 4 cm behind the architrave's face (0.38),
@@ -1038,6 +1050,10 @@ lean, 0 - 8 degrees), `seed` and `segments` (stations along the lintels, 2 -
 24); slot `wood`; connectors base, opening_front and opening_back (the
 threshold on each face); a triangle mesh body; mirror planes x and z; tags
 `opening` and `japanese`.
+Handles: lines of `width` (x, centered, at the foot: the posts' foot centers)
+and `height` (+y, up the middle to the top lintel's top). Faces fail: the
+lintels overhang the posts and their ends turn up past the height.
+`post_width`, `curve` and `lean` have none.
 
 - Two round posts of horizontal caps (a leaning post's foot lies flat) on
   stone sleeves, a straight tie beam (`Kit_mesh_builder::add_beam()`) through
@@ -1069,6 +1085,11 @@ and `trim` (the dressed stone); connectors base, start and end; a triangle
 mesh body; mirror planes x and z; no seam side, since the band and the
 copings stand out of the faces (bounds along Z: the thickness and twice the
 overhang).
+Handles: faces of `length` (x); on the front face lines of `height` (+y, to
+the sill), `merlon_height` (+y, from the sill to the copings' top) and
+`thickness` (z, centered, 0.2 of the way up the breastwork, whose band and
+copings overhang the faces). `merlon_width` and `crenel_width` are nominal
+(the bay count derives) and have none.
 
 - A closed part per piece of masonry, overlapping. A breastwork (a box flush
   with the wall it stands on) carries a sill band - the crenels' sill stones
@@ -1113,7 +1134,13 @@ top (the top floor's center), opening_front (the surround's front at the
 ground), left, right and back (the sides' wall middles at the base, where
 joined walls end inside the tower's wall); a triangle mesh body; tags
 `walkable`, `opening` and `medieval`; origin rule `base_contains_origin`. The
-tower declares no mirror plane. Closed, overlapping parts:
+tower declares no mirror plane.
+Handles: lines of `height` (+y, up the axis to the top floor), `opening_width`
+(x, inside, 0.15 of the bounds' height up the front, so below the doorway's
+head at the usual sizes) and `opening_height` (+y, up the doorway's middle),
+and a nominal line of `width` (x, centered, 0.6 up where the wall stands
+straight above the batter). `wall`, `batter` and `slit_rows` have none.
+Closed, overlapping parts:
 
 - the wall, an upright shell between an outer and an inner ring from the
   ground to inside the top floor, cut through by the doorway (0.04 m wider on
@@ -1176,6 +1203,10 @@ connectors base, left, right, front and back (on the base plane at the wall
 lines, facing down, their up axes facing out of the room); a triangle mesh
 body; mirror plane x (a shed rises toward -Z); origin rule
 `base_contains_origin`.
+Handles: lines of `width` (x) and `depth` (z), centered, along the base level
+at the wall lines (a quarter across the other axis); faces fail since the
+eaves reach out by `overhang`. `overhang` (measured from the wall line),
+`pitch` and `curve` have none.
 
 - The slab is 0.15 m thick (vertically), its eaves' underside at y = 0. The
   gable and the shed are a section along Z extruded along X over the width
@@ -1215,6 +1246,9 @@ uses one less); slots `wall`, `trim` (the surround) and `wood` (the casing
 and its bars); the wall's six connectors (start, end, base, top, front, back);
 a triangle mesh body; mirror planes x and z; seam sides -x, +x, -y and +y, so
 it joins plain walls end to end and carries what a wall carries.
+Handles: the wall's faces of `length` (x), `thickness` (z) and `height` (+y);
+on the front face lines of `opening_width` (x, inside, at mid height),
+`sill_height` (+y) and `opening_height` (+y, from the sill up to the crown).
 
 - Refused combinations (`check_combination`): an opening that leaves less
   than 0.15 m of wall beside it (`length` against `opening_width`) or above
@@ -1269,6 +1303,8 @@ behind the cornice's bed, 0.1 m, 0.01 - 0.5; at most half of what the depth
 leaves), `dentils` (under each rake, 9, 0 - 16) and `seed` (draws nothing);
 slots `trim` and `wall` (the field); connectors base, start and end (the
 ends of the base); a triangle mesh body; mirror planes x and z; seam side -y.
+Handles: faces of `width` (x) and `depth` (z). `pitch` is an angle and
+`recess` a trim size.
 
 - The outline is the bottom, two upright eave ends and the two rakes to the
   apex over the origin; the apex stands the eave's height plus the half
@@ -1298,6 +1334,9 @@ with nine. Parameters `width`, `depth` (4 modules each), `tiers` (3, 1 - 9),
 connectors base, top (the deck's center), front, back, left and right (the
 centers of the base's edges); a box body for one tier, a triangle mesh body
 for more; mirror planes x and z; seam side -y; tag `walkable`.
+Handles: faces of `width` (x) and `depth` (z) and a line of `tier_rise` (+y,
+up the outer edge to the first tier's top). `tier_inset` has none: it is
+measured inward from the edge, not from the origin plane.
 
 - One closed mesh: per tier a riser, a chamfer round its top edge (0.12 of the
   rise, at most 0.06 m and a quarter of the inset) and the tread to the
@@ -1325,6 +1364,8 @@ Parameters `length` (2 modules, 0.5 - 16 m), `height` (1 wall height, 1 - 8 m),
 connectors (start, end, base, top, front, back; front and back on the posts'
 faces); a triangle mesh body; mirror planes x and z; tags `wall`, `japanese`
 and `tiles`.
+Handles: faces of `length` (x) and `height` (+y). `post_width` has none (its z
+face fails the bounds test).
 
 - The frame is seven boxes: a half post at each end (two bays joined end to
   start make a whole post, as the battlement's half merlons), a top beam of the
@@ -1361,6 +1402,9 @@ Parameters `length` (2 modules, 0.5 - 16 m), `height` (the posts' height, 1 m,
 `balustrade`, `lattice`; default `balustrade`), `infill` (1 - 8, default 5) and
 `seed`; slot `trim`; connectors start, end and base; a triangle mesh body;
 mirror planes x and z; tags `railing`, `fence` and `tiles`.
+Handles: faces of `length` (x) and `height` (+y). `post_width` has none (its z
+face fails the bounds test) and `bay_length` is nominal (the bay count
+derives).
 
 - The bay count is the count (1 - 32) whose bays, `length` / count, are nearest
   to `bay_length`, the smaller count on a tie (`get_kit_repeat_count()`), so a
@@ -1404,6 +1448,10 @@ the agent fixes the least width at every level length), `step_rise_limit`
 edges, 0.9 m, 0.05 - 1.5) and `seed`; slots `stone` and `trim`; connectors
 bottom, top and base; a triangle mesh body; the origin rule is
 `base_contains_origin`; tags `walkable` and `stairs`.
+Handles: none. The footprint is centered per form, so in the landing forms a
+line from the origin plane misses the flight's `width` and its `rise`; the
+side walls widen the bounds past `width`. `wall_height` and `step_rise_limit`
+locate nothing alone.
 
 - Steps follow `basic.stairs`: the step count is the least that keeps a step
   within the limit, the tread depth 1.5 times the step rise. At most 64 steps;
@@ -1444,6 +1492,9 @@ outer edge, 1.25 m, 0.6 - 4; in meters, because the agent fixes the least),
 (the treads); connectors bottom, top and base; a triangle mesh body; the
 origin rule is `base_contains_origin`; tags `walkable`, `stairs` and
 `medieval`.
+Handles: a face of `rise` (+y, the newel's top). `radius` has none: the first
+step's outer edge lies where the turn and its direction put it, on no fixed
+axis of the bounds. `newel_width` and `step_rise_limit` have none.
 
 - The step count is that of `basic.stairs`. The stairs climb 2.4 m in a turn
   at every step rise, so a step turns 2 pi times its rise over 2.4 m (30
@@ -1485,6 +1536,9 @@ the deck, 1 - 16, default 8) and `seed`; slots `stone`, `floor` and `trim`;
 connectors start and end (at the ends of the walking surface, facing -X and +X)
 and base; a triangle mesh body; mirror planes x and z; tags `walkable`,
 `bridge`, `floor` and `tiles`.
+Handles: faces of `length` (x) and `width` (z). `height` has none: it is the
+walking surface only with supports, so a line would be wrong in the form
+without. `thickness` and `parapet_height` sit on it.
 
 - The deck is a slab (slot `trim`, a string course along both faces) under
   paving stones (slot `floor`) whose tops are the walking surface. The courses
@@ -1540,6 +1594,7 @@ its back (z = -depth / 2). Parameters `height` (1 wall height, 1 - 16 m),
 (`weathered`, `gabled`, `pinnacle`; default `gabled`) and `seed`; slots `stone`
 and `trim`; connectors back (on the wall face at the base, facing -Z) and base;
 a convex hull body; mirror plane x; tags `buttress` and `medieval`.
+Handles: faces of `width` (x), `depth` (z) and `height` (+y).
 
 - A plinth with a chamfered front edge fills the width and the depth. On it
   stand `steps` stages, each a profile extruded across the width: every stage
@@ -1572,6 +1627,7 @@ shaft's foot; a shaft with rings at its foot, middle and head; a platform that
 flares to a slab; the light box; a broad cap; and a jewel on a collar. Heights
 are shares of `height`, plan sizes shares of `width`, so the two scale the
 lantern independently.
+Handles: faces of `width` (x) and `height` (+y). `cap_curve` is a ratio.
 
 - Parameters: `height` (meters, default 1.5, 0.6 - 4), `width` (meters,
   default 0.6, 0.3 - 2: the cap's size along X), `cap` (`square`,
@@ -2241,6 +2297,8 @@ upright, 65 degrees, 10 - 85) and `seed`; size and leaves in the default
 mask; slots `foliage`, `bark` (the leaves' dry points, a yucca's trunk and
 dead leaves) and `shoot` (the youngest fifth of the leaves and the bud);
 `shading` ("Shading"); a convex hull body.
+Handles: none. `size` is a rosette's width but a yucca's height, so no one
+line is right in every form.
 
 - A leaf is one closed part: rings of its section along an arc that turns
   from its elevation at the stem to the one at its tip, closed to a point.
@@ -2273,6 +2331,8 @@ lean and arch out, 0.5, 0 - 1) and `seed`; height and blades in the default
 mask; slots `blade` (the blades and the tussock) and `plume` (ears, panicles and plumes; Kit Straw);
 `shading` ("Shading"); no body (`Kit_collision::none`): a walker passes through it and it
 is no navigation input.
+Handles: a nominal line of `height` (+y, up the middle to the tallest stalk;
+the arching puts the tips a little lower).
 
 - A blade is one closed part of three-point rings (its two edges and its
   keel) along an arc, closed on the ground under its foot and to a point at
@@ -2301,6 +2361,8 @@ largest, 0.5, 0 - 1), `form` (`angular`, `worn`, `mixed`; default mixed),
 slot `rock`; `shading` ("Shading", default smooth: the base outline and a
 flat top's outline hard edges ("Hard edges"), so the sides and chamfers
 shade round); a triangle mesh body.
+Handles: none. `radius` is the footprint's, and the boulders lie well inside
+it, so a line would end far from them.
 
 - The largest boulder stands over the origin; the others follow the golden
   angle around it, each smaller than the last, leaning on its flank out to
@@ -2338,6 +2400,9 @@ the outline, 7, 5 - 9) and `seed`; the diameter in the default mask; slot
 `rock`; `shading` as the boulder cluster's (a boulder's base and level top
 hard edges); connectors base and top (the top face's height); a convex
 hull body; tag `walkable`.
+Handles: a face of `thickness` (+y, the level top) and a nominal line of
+`diameter` (x, centered, mid height; the outline varies from it by a few
+percent).
 
 - The boulder's construction with a level top: a convex outline of the
   sides with a chamfer down each corner, undercut at the ground, upright to
@@ -2363,6 +2428,9 @@ modules, 0.1 - 4 m), `lean` (outward lean of the outermost canes, 5 degrees,
 0 - 20; in the default mask), `cane_width` (of the thickest cane at its foot,
 0.1 m, 0.03 - 0.3) and `seed`; slots `cane`, `bark` (the nodes) and
 `leaf`; no connectors; a triangle mesh body; seeded.
+Handles: a nominal line of `height` (+y, up the middle to the tallest cane;
+the lean puts the top up to a tenth off). `radius` has none: the feet stand
+well inside it, so a line ends far from them.
 
 - The tallest cane stands at the origin; the others stand around it on a
   golden-angle spiral out to the radius, 0.55 - 0.95 of the height, leaning
@@ -2402,6 +2470,10 @@ rock over the crown, 1.2 m, 0.4 - 4; in the default mask), `depth` (along Z
 at the crown, 1.6 m, 0.5 - 6), `roughness` (0.6), `seed` and `segments`
 (stations along the arch, 8 - 24, default 14); slot `rock`; connectors start,
 end and base; a triangle mesh body; seeded; tag `opening`.
+Handles: nominal lines of `span` (x, centered, at the ground: the opening's
+feet), `rise` (+y, up the middle to the crown's underside) and `depth` (z,
+centered, 0.85 up near the crown); the roughness and the random sides put the
+rock up to a tenth off them. `thickness` has none.
 
 - The opening's outline is `make_kit_arch_head_points()` ("Shared construction") with the seeded
   jitter, drawn outside the stated half ellipse by the jitter and the chords'
@@ -2448,6 +2520,9 @@ far a stump leans), `stubs` (branch stubs, 0 - 4, default 2), `seed` and
 `sapwood` and `heartwood`; connectors base and top (over the origin: on a lying
 trunk's upper side, at the height of a stump's cut); a convex hull body;
 seeded; tags `decoration` and `wood`.
+Handles: none. `width` differs from the trunk's z extent by 40 to 90 % with
+the seed and the bend, and `length` is a stump's height at 0.4 of it, so a
+line is wrong in some form.
 
 - `log`: a trunk along X of nine rings, a little thicker toward -X, each point
   a little in or out. It is pressed into the ground: its two lowest lines of
@@ -2488,6 +2563,8 @@ scallop's width, a starfish's width, 0.3 m, 0.05 - 2), `ribs` (5 - 12, default
 `seed`; slots `shell` and `coral`; no connectors; no body (`Kit_collision::none`,
 P5 of `doc/plans/level_kit_extra_shapes.md`): a walker passes through it and it is no navigation input; seeded; tags
 `decoration` and `beach`.
+Handles: none. `size` is a conch's length but a scallop's or a starfish's
+width, so no one line is right in every form.
 
 - `conch`: rings of 2 * `ribs` points about an axis along X from the spire's
   point at -X over three stepped whorls with knobs on their shoulders to the
@@ -2538,6 +2615,9 @@ the canopy, 0.6 wall heights, 0.3 - 8 m), `canopy_size` (the canopy's width,
 2 modules, 0.5 - 8 m), `blocks` (canopy blocks, 1 - 4, default 3) and `seed`;
 slots `bark`, `foliage` and `shoot`; no connectors; a triangle mesh body;
 seeded; tags `decoration` and `tree`.
+Handles: a line of `trunk_height` (+y, up the middle to the canopy's base).
+`canopy_size` has none: the drawn canopy's width differs from it by a fifth
+with the seed.
 
 - Every part is a box turned about the upright: 12 triangles. The trunk is
   square, on a wider root block with one smaller root against a side.

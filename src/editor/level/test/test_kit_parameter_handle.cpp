@@ -344,9 +344,17 @@ TEST(Kit_parameter_handle, from_seed_bit)
 
 TEST(Kit_parameter_handle, shape_without_handles)
 {
-    const Kit_shape_definition& column = get_shape("architecture.column");
-    EXPECT_TRUE(column.handles.empty());
-    const Kit_parameter_values values = defaults(column);
+    const Kit_shape_definition* bare = nullptr;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        if (shape.handles.empty()) {
+            bare = &shape;
+            break;
+        }
+    }
+    if (bare == nullptr) {
+        GTEST_SKIP() << "every shape has handles";
+    }
+    const Kit_parameter_values values = defaults(*bare);
     std::vector<Kit_handle_shape> shapes{Kit_handle_shape{}};
     editor::get_kit_handle_shapes(values, editor::get_kit_geometry_bounds(values), shapes);
     EXPECT_TRUE(shapes.empty());

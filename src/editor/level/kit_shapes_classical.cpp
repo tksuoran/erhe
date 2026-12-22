@@ -459,6 +459,9 @@ void add_classical_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors          = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
+        add_top_face_handle(shape, "height");
+        // nominal: the shaft foot, a third of the way up
+        add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.35f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -494,6 +497,9 @@ void add_classical_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         // C10.3: a rider on a wall's top takes the wall's length.
         shape.property_mappings = {Kit_property_mapping{.property = Kit_standard_property::child_length, .target = "length"}};
+        add_face_handles   (shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
+        add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.22f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

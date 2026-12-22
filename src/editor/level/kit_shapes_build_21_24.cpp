@@ -1902,6 +1902,8 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ form.half_l, form.top, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_face_handles(shape, "width", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -1932,6 +1934,9 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "back", glm::vec3{0.0f, 0.0f, -0.5f * values.get_float("depth")}, glm::vec3{0.0f, 0.0f, -1.0f});
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "depth", Kit_axis::z);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -2019,6 +2024,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.collision       = Kit_collision::triangle_mesh;
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_blocky_tree;
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "trunk_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -2059,6 +2065,8 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
                 .start     = Kit_light_start{.color = glm::vec3{1.0f, 0.72f, 0.42f}, .intensity = 12.0f, .range = 6.0f}
             });
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
 }

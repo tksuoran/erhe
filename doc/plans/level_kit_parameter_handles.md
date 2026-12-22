@@ -56,6 +56,10 @@ Which parameters get a handle:
   height is a face), a door wall's `opening_width` (inside, along X, a
   quarter up the front face) and `opening_height` (from the base, along
   Y), an arch's `span`, `rise` and ring `thickness`.
+- Nominal lines: a main size whose face fails the bounds test gets a `line`
+  to its nominal reach (the value, or half of it) when the grip lies within
+  about a tenth of the size from the surface it names at the defaults and
+  at other seeds and sizes, and the line is right in every form of the shape.
 - No handle: counts, angles, ratios, enums, the seed and the detail, and
   lengths that locate nothing a pointer can grab (`step_rise_limit`, a gear's
   `module`). A value derived from a handled one (a stairs' step count)
@@ -89,7 +93,7 @@ parameters of the 104 shapes about 190 carry one of the ten names above;
 step 5 declares the shapes whose parameters pass the test, expected to be
 about two thirds of the length parameters. A parameter the table cannot
 state (a size the bounds do not show and that grows along no axis) keeps its
-row only.
+row only; a main size the bounds show only roughly gets a nominal line.
 
 ### P2 The tool
 
@@ -241,7 +245,7 @@ it changes the behavior of.
 4. Built: the pointer drag (P3, P4) with snap, the Alt anchor and Escape, and
    the readout (`doc/editor/level_tools.md` "Parameter handles").
 5. Handles for the other shapes, one commit per batch, declarations only:
-   a. `kit_shapes_architecture.cpp` (the rest), `_classical`, `_japanese`,
+   a. Built: `kit_shapes_architecture.cpp` (the rest), `_classical`, `_japanese`,
       `_medieval`, `_roof`, `_build_13_16`, `_build_17_20`, `_build_21_24`;
    b. `_extra_01_08` to `_extra_33_36`;
    c. `_machine_01_08`, `_machine_09_18`;
@@ -252,7 +256,7 @@ it changes the behavior of.
    `editor_level_tests --gtest_filter=Kit_parameter_handle.*`; a contact
    sheet of the batch's shapes with their handles for the user (one piece
    per shape placed and selected in turn, `capture_screenshot`). A parameter
-   whose face fails `faces_follow_bounds` becomes a line handle or gets
+   whose face fails `faces_follow_bounds` becomes a line (a nominal one, P1) or gets
    none; the test is never widened to let it pass.
 6. Final pass. The whole `editor_level_tests`, the whole
    `scripts/level_tools_verify.py`, `ctest`, `scripts/check_doc_links.py`;
