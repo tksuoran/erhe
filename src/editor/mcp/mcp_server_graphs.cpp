@@ -4,6 +4,7 @@
 #include "mcp/mcp_server.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "preview/preview_texture_pool.hpp"
+#include "level/kit_part_list.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
@@ -206,6 +207,9 @@ namespace {
     if (std::holds_alternative<std::shared_ptr<erhe::primitive::Material>>(payload.value)) {
         const std::shared_ptr<erhe::primitive::Material> material = payload.get_material();
         return json{{"type", "material"}, {"name", material ? json(material->get_name()) : json(nullptr)}};
+    }
+    if (const std::shared_ptr<const Kit_part_list> part = payload.get_part(); part) {
+        return json{{"type", "part"}, {"part_count", part->get_part_count()}};
     }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};

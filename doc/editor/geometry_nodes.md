@@ -564,6 +564,12 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
+- **Parts**: `box`, `transform_part`, `repeat_part` and `switch_part` pass a
+  `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
+  "Part lists"). Links join in link order, and no mesh is made until
+  `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
+  parts). A mirroring or flattening matrix gives no part and a warning. A
+  part's preview shows the mesh of its list.
 - **Transform** applies its `matrix` input after its own values.
   `transform_mesh()` carries every attribute of the mesh, custom ones too.
 - **Join has a single multi-link input pin.** Multi-link accumulation in

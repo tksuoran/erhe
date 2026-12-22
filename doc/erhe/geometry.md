@@ -85,7 +85,11 @@ coordinate 0. A reflection (a transform with a negative determinant, such
 as `erhe::math::mat4_swap_xy`) mirrors any of these maps, so the editor
 reorients a shape with a rotation. `transform_mesh()` under a reflection
 flips the facets and negates the tangent `w` (vertex, corner and facet
-tangents), so `bitangent = cross(N, T) * w` still holds. `test_shape_texcoords.cpp` asserts all of this.
+tangents), so `bitangent = cross(N, T) * w` still holds.
+`Geometry::merge_with_transform()` appends a mesh and transforms what it
+appended in the same way; the connectivity tables need `process()` afterwards.
+`Geometry::copy_with_transform()` carries the tables of the source, rebuilt
+for the flipped facets under a reflection, the edges keeping their numbers. `test_shape_texcoords.cpp` asserts all of this.
 `scale_mesh_texture_coordinates(mesh, attributes, usage_index, scale)`
 multiplies one texture coordinate set, vertex and corner values, by `scale`;
 a positive scale keeps the directions the tangent frame was built for.

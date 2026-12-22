@@ -356,6 +356,16 @@ after. The builder adds no ring solid or prism of its own: rings are
 `add_loft()` and `add_lathe()` (`add_prism()`), boxes `add_box()` and
 `add_beam()`, the rest `add_strip()`, `add_band()` and `add_mesh()`.
 
+#### Part lists
+
+`Kit_part_list` (`kit_part_list.hpp`) records block calls with their frame and
+slot; `run_kit_part_list()` makes them in order on one `Kit_mesh_builder`.
+Joining, transforming and repeating a list make one entry that refers to the
+lists it is made from, so only the run expands them. A part no transform
+touches keeps its bits. A new block derives from `Kit_part_block`
+(`kit_part_blocks.hpp`). The geometry graph's `part` pins carry these lists
+(`doc/editor/geometry_nodes.md` "Node types").
+
 #### Hand-built faces
 
 Faces a generator adds itself state their texture coordinates by these

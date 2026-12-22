@@ -1213,7 +1213,8 @@ constexpr Usd_save_slot c_usd_save_slots[] = {
         case Geometry_pin_key::points:
         case Geometry_pin_key::instances:
         case Geometry_pin_key::sdf:
-        case Geometry_pin_key::sdf_function: return "token";
+        case Geometry_pin_key::sdf_function:
+        case Geometry_pin_key::part:         return "token";
         default: break;
     }
     log_parsers->warn(

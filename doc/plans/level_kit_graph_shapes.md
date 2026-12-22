@@ -437,7 +437,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | B1 | Built: the test executable, the shared state table and the times ("B1 results") | M | opus | - |
-| B2 | The `part` pin and payload (D2), `Kit_part_list` and `run_kit_part_list()`, `box`, part forms of `transform`, `repeat` and `switch`, `part_to_geometry`; test: the part list of a block writes the mesh `basic.block` writes | M | opus | B1, S4 |
+| B2 | Built: the `part` pin, `Kit_part_list`, `box`, `transform_part`, `repeat_part`, `switch_part`, `part_to_geometry` (`doc/editor/level_kit_shapes.md` "Part lists"). For B10: `output` and the previews render with point normals, not the kit's corner normals | M | opus | B1, S4 |
 | B3 | The parameter fields of `group_input` (D3), `shape_output` with its nine inputs, `Kit_shape_instances` and `is_kit_shape_node_type()` (D1), the generator of `make_kit_shape_definition()`; tests: a block group's mesh from the definition, from two threads at once, and the refusals (a node outside the list, 17 inputs) | M | opus | B2 |
 | B4 | `connector`, `handle` (D7) and the other members of D3 that a block and a wall need, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the block group matches `basic.block` | M | opus | B3 |
 | B5 | Shape files in the library (D6): `add_graph_shape()`, the load of `res/editor/kit_shapes/`, the failed shape, `get_reference_shape()`, thumbnails of shapes added after construction, `level_get_kits` reports a shape's source and failure; the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B4 |
