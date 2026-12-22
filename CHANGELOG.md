@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `Geometry::get_byte_count()` gives the heap bytes of a geometry's mesh, attributes and connectivity lists (`doc/erhe/geometry.md`).
+- `erhe::primitive`: `Buffer_mesh::get_allocated_byte_count()` gives the bytes of the pool allocations of a mesh.
 - `erhe::graph`: `Graph::get_graph_id()` identifies a graph beyond its lifetime, for state kept per graph.
 - `erhe::graph`: `Graph::set_sink_index()` gives a link its place among the links of its sink pin, for an undo that brings it back (`doc/erhe/graph.md`).
 - `erhe::graph`: `Link::set_source()` and `Link::set_sink()` move a link to a rebuilt pin of the same node; it keeps its id, routing and place in the graph.

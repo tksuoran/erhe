@@ -1925,6 +1925,11 @@ def section_residency():
     released = graph_memory()
     check(S, "a hidden graph nobody reads releases its payloads and previews and keeps its bake",
           is_released(released) and not released["resident"] and (released["baked_revision"] == held["baked_revision"]) and current_graph_has_bake(), str(released))
+    check(S, "a held graph reports its bytes, a released one only its products",
+          (held["geometry_bytes"] > 0) and (held["product_bytes"] > 0) and (held["run_peak_bytes"] >= held["geometry_bytes"])
+          and (released["geometry_bytes"] == 0) and (released["preview_geometry_bytes"] == 0) and (released["preview_buffer_bytes"] == 0)
+          and (released["product_bytes"] > 0) and (released["product_bytes"] == released["product_geometry_bytes"] + released["product_gpu_bytes"] + released["product_raytrace_bytes"]),
+          f"{held}, {released}")
 
     mark = log_size()
     after = payloads()
@@ -1965,6 +1970,12 @@ def section_residency():
     wait_frames(2 * RELEASE_FRAMES)
     kept = graph_memory()
     check(S, "and keeps them", (kept["payload_count"] == shown["payload_count"]) and (kept["preview_texture_count"] == len(node_ids)), str(kept))
+    shown_graph = get_graph()
+    check(S, "a shown graph reports its bytes and the time of its nodes",
+          (kept["geometry_bytes"] > 0) and (kept["preview_geometry_bytes"] > 0) and (kept["preview_buffer_bytes"] > 0) and (kept["product_bytes"] > 0)
+          and all(node_by_id(shown_graph, node_id).get("evaluate_ms", 0.0) > 0.0 for node_id in node_ids)
+          and all(node_by_id(shown_graph, node_id).get("preview_ms", 0.0) > 0.0 for node_id in node_ids),
+          f"{kept}, {[(node_by_id(shown_graph, n).get('evaluate_ms'), node_by_id(shown_graph, n).get('preview_ms')) for n in node_ids]}")
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
     hidden = wait_memory(is_released, RELEASE_FRAMES)
     check(S, "hiding the window releases the graph", is_released(hidden) and (hidden["baked_revision"] == shown["baked_revision"]), str(hidden))

@@ -63,7 +63,9 @@
 #include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_math/math_util.hpp"
+#include "erhe_primitive/buffer_mesh.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -78,6 +80,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <unordered_set>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -263,6 +266,13 @@ namespace {
     const std::vector<std::string> warnings = node.get_warnings();
     if (!warnings.empty()) {
         result["warnings"] = warnings;
+    }
+    // Milliseconds of the last evaluation; absent while the node never ran (doc/editor/geometry_nodes.md "Profile").
+    if (node.get_evaluate_ms().has_value()) {
+        result["evaluate_ms"] = node.get_evaluate_ms().value();
+    }
+    if (node.get_preview_ms().has_value()) {
+        result["preview_ms"] = node.get_preview_ms().value();
     }
     // The material each id of the sink shades with (doc/editor/geometry_nodes.md "Viewport preview").
     const Sdf_raymarch_node* raymarch_node = dynamic_cast<const Sdf_raymarch_node*>(&node);
@@ -524,6 +534,35 @@ namespace {
     };
 }
 
+// CPU bytes of the geometry a primitive was built from, once per geometry.
+void add_primitive_geometry_bytes(
+    const erhe::primitive::Primitive&                    primitive,
+    std::unordered_set<const erhe::geometry::Geometry*>& counted,
+    std::size_t&                                         byte_count
+)
+{
+    if (!primitive.render_shape) {
+        return;
+    }
+    const std::shared_ptr<erhe::geometry::Geometry>& geometry = primitive.render_shape->get_geometry_const();
+    if (geometry && counted.insert(geometry.get()).second) {
+        byte_count += geometry->get_byte_count();
+    }
+}
+
+// GPU buffer bytes of the original and the optimized build of a primitive.
+[[nodiscard]] auto get_primitive_gpu_bytes(const erhe::primitive::Primitive& primitive) -> std::size_t
+{
+    std::size_t byte_count = 0;
+    if (primitive.render_shape) {
+        byte_count += primitive.render_shape->get_renderable_mesh().get_allocated_byte_count();
+    }
+    if (primitive.optimized_render_shape) {
+        byte_count += primitive.optimized_render_shape->get_renderable_mesh().get_allocated_byte_count();
+    }
+    return byte_count;
+}
+
 // Of a node of either graph editor.
 template <typename Node>
 [[nodiscard]] auto preview_json(const Node& node) -> json
@@ -569,6 +608,12 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 }
             };
             std::size_t inner_payload_count = 0;
+            std::unordered_set<const erhe::geometry::Geometry*> counted_geometries;
+            std::unordered_set<const erhe::geometry::Geometry*> counted_preview_geometries;
+            std::unordered_set<const erhe::primitive::Primitive*> counted_previews;
+            std::size_t geometry_bytes         = 0;
+            std::size_t preview_geometry_bytes = 0;
+            std::size_t preview_buffer_bytes   = 0;
             const bool  is_shown = m_context.geometry_graph_residency->is_shown(*graph_mesh);
             json        previews = json::array();
             visit_geometry_graph_nodes(graph_mesh->nodes(), [&](const Geometry_graph_node& node) {
@@ -582,12 +627,48 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 if (node.get_enclosing_group() != nullptr) {
                     inner_payload_count += payload_count - count_before;
                 }
+                node.add_payload_bytes(counted_geometries, geometry_bytes);
+                const std::shared_ptr<erhe::primitive::Primitive>& preview_primitive = node.get_preview_primitive();
+                if (preview_primitive && counted_previews.insert(preview_primitive.get()).second) {
+                    add_primitive_geometry_bytes(*preview_primitive, counted_preview_geometries, preview_geometry_bytes);
+                    preview_buffer_bytes += get_primitive_gpu_bytes(*preview_primitive);
+                }
                 preview_count         += node.has_preview() ? 1 : 0;
                 preview_texture_count += node.get_preview_texture() ? 1 : 0;
                 if (is_shown && node.has_preview() && (node.get_preview_draw().display_size > 0.0f)) {
                     previews.push_back(preview_json(node));
                 }
             });
+            // The published products: CPU geometry, GPU buffers, ray tracing. The collision shape is not counted.
+            const Graph_mesh_baked_products& products = graph_mesh->get_baked_products();
+            std::unordered_set<const erhe::geometry::Geometry*>   counted_product_geometries;
+            std::unordered_set<const void*>                       counted_raytrace;
+            erhe::primitive::Shape_memory_statistics              raytrace_statistics;
+            std::size_t                                           product_geometry_bytes = 0;
+            std::size_t                                           product_gpu_bytes      = 0;
+            for (const std::shared_ptr<erhe::geometry::Geometry>& geometry : {products.geometry, products.ghost_geometry}) {
+                if (geometry && counted_product_geometries.insert(geometry.get()).second) {
+                    product_geometry_bytes += geometry->get_byte_count();
+                }
+            }
+            for (const std::shared_ptr<erhe::primitive::Primitive>& primitive : {products.primitive, products.ghost_primitive}) {
+                if (!primitive) {
+                    continue;
+                }
+                add_primitive_geometry_bytes(*primitive, counted_product_geometries, product_geometry_bytes);
+                product_gpu_bytes += get_primitive_gpu_bytes(*primitive);
+                const std::shared_ptr<erhe::primitive::Primitive_shape> raytrace_shape = primitive->get_shape_for_raytrace();
+                if (raytrace_shape) {
+                    raytrace_shape->add_memory_statistics(raytrace_statistics, counted_raytrace);
+                }
+            }
+            const std::size_t product_raytrace_bytes =
+                raytrace_statistics.raytrace_buffer_bytes +
+                raytrace_statistics.raytrace_facet_map_bytes +
+                raytrace_statistics.raytrace_bvh_node_bytes +
+                raytrace_statistics.raytrace_primitive_id_bytes +
+                raytrace_statistics.raytrace_precomputed_triangle_bytes +
+                raytrace_statistics.raytrace_pending_prebuilt_bvh_bytes;
             graphs.push_back(json{
                 {"graph_mesh",            graph_mesh->get_name()},
                 {"graph_mesh_id",         graph_mesh->get_id()},
@@ -600,6 +681,14 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 {"inner_payload_count",   inner_payload_count}, // those of payload_count in the subgraphs of groups
                 {"geometry_count",        geometries.size()},
                 {"vertex_count",          vertex_count},
+                {"geometry_bytes",         geometry_bytes},         // distinct payload geometries
+                {"preview_geometry_bytes", preview_geometry_bytes}, // the CPU copies the previews keep
+                {"preview_buffer_bytes",   preview_buffer_bytes},   // their vertex and index buffers
+                {"product_bytes",          product_geometry_bytes + product_gpu_bytes + product_raytrace_bytes},
+                {"product_geometry_bytes", product_geometry_bytes},
+                {"product_gpu_bytes",      product_gpu_bytes},
+                {"product_raytrace_bytes", product_raytrace_bytes},
+                {"run_peak_bytes",         graph_mesh->get_run_peak_bytes()}, // geometries of the live and shadow graph when the last run ended
                 {"preview_count",         preview_count},
                 {"preview_texture_count", preview_texture_count},
                 {"previews",              previews}

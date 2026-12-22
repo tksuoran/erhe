@@ -211,6 +211,32 @@ it, and how many of the payloads are in subgraphs (`inner_payload_count`). For a
 size and the visibility of each preview (`previews`), and for the pool the used and free textures and bytes and the number of
 textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_test.py --only residency` and `--only preview_textures` (zoom sweeps: no stretched or leaked preview, off-screen limit, pool limits, hide and show, group enter and leave, remove and undo).
 
+**Profile.** Each run measures the time and the bytes of the graph.
+
+- `Geometry_graph::evaluate()` times each evaluated node's `evaluate()` and its `build_preview_primitive()` with the steady clock. The values
+  reach the live node through `adopt_evaluation_state()`, also for the nodes inside groups, and `get_geometry_graph` reports them as
+  `evaluate_ms` and `preview_ms` of the last evaluation (absent while the node never ran; `preview_ms` is absent when the run built no
+  preview). A group's `evaluate_ms` includes its inner nodes.
+- The operations run on the evaluation worker's own thread, so one `Operation_timing` collector (`erhe_geometry/operation/operation_timing.hpp`)
+  installed on that thread for the run (`Run_phase_collector`, `geometry_graph_timing.hpp`) sees all of them. It is installed only when the
+  `editor.graph_editor` log is at trace level. Each evaluated node then writes one trace line, `Geometry_graph: timed node '<name>' <id>:
+  evaluate=<ms> ms preview=<ms> ms phases (ms): <phase>=<ms> ...`, the phases summed per name: the `cc_*`, `interpolate`, `sanitize` and
+  `process` phases of the subdivision, `preview_geometry_copy`, `preview_process` and `preview_renderable_mesh` of the preview, and for the
+  output node `output_geometry_copy`, `output_process`, `output_renderable_mesh`, `output_raytrace`, `output_convex_hull` and
+  `output_ghost_renderable_mesh`. The mesh optimizer runs inside `make_renderable_mesh()` and is not timed apart. Loading a stored mesh bake
+  writes `Geometry_graph: stored mesh bake loaded: read=<ms> ms total=<ms> ms phases (ms): ...` with the output node's phases of the rebuild.
+- `get_geometry_graph_memory` adds per graph `geometry_bytes` (distinct payload geometries, those of groups too), `preview_geometry_bytes`
+  (the CPU copies the previews keep), `preview_buffer_bytes` (their pool allocations), `product_bytes` split into `product_geometry_bytes`,
+  `product_gpu_bytes` and `product_raytrace_bytes`, and `run_peak_bytes`. A geometry or primitive that several nodes hold counts once.
+  `run_peak_bytes` is set when a run finishes, before the hand-over: the distinct geometries of the live and the shadow graph.
+  `Geometry::get_byte_count()` counts the allocated capacity of the Geogram attribute stores of vertices, facets, corners and edges, the
+  corner, edge and facet index arrays (by element count), and the connectivity lists.
+- Not counted: allocator overhead; points, instances and SDF grids; the output node's own render copy during a run; the collision shape
+  of the products; the edge-line sharing of a preview; textures (`preview_pool` has them); debug text and lines; object names.
+- The harness `TimingHarness.DISABLED_GraphSphereSubdivide` (`erhe_geometry_tests --gtest_also_run_disabled_tests`) prints the phases and
+  bytes per level of five Catmull-Clark levels of the sphere of the graph tests.
+- Gates: `scripts/geometry_nodes_smoke_test.py --only residency`.
+
 **While a scene plays.** No run starts and no finished run is published while
 any scene plays, because a run gives the bound nodes new meshes and bodies.
 A graph that a simulated node drives (`transform_from_node`) stays dirty and

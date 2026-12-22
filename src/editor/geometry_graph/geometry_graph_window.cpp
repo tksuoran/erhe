@@ -12,6 +12,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_snapshot.hpp"
+#include "geometry_graph/geometry_graph_timing.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/geometry_node_grouping.hpp"
 #include "geometry_graph/graph_mesh.hpp"
@@ -1665,7 +1666,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             if (run->lookup_store && run->input_key.has_value()) {
                 try {
                     log_graph_editor->trace("Geometry_graph: looking up mesh bake {}", run->input_key->to_hex());
+                    Run_phase_collector phase_collector{log_graph_editor->should_log(spdlog::level::trace) ? Phase_collection::on : Phase_collection::off};
+                    const Node_timer timer;
                     const std::optional<Graph_mesh_bake_geometry> cached = read_graph_mesh_bake(*run->lookup_store, *run->input_key);
+                    const double read_ms = timer.get_milliseconds();
                     if (cached.has_value()) {
                         for (std::size_t i = 0; i < run->shadow_nodes.size(); ++i) {
                             Geometry_output_node* output = dynamic_cast<Geometry_output_node*>(run->shadow_nodes[i].get());
@@ -1674,6 +1678,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
                                 break;
                             }
                         }
+                        log_graph_editor->trace(
+                            "Geometry_graph: stored mesh bake loaded: read={:.3f} ms total={:.3f} ms phases (ms):{}",
+                            read_ms, timer.get_milliseconds(), timer.format_phases()
+                        );
                     }
                 } catch (const std::exception& e) {
                     log_graph_editor->warn("Geometry graph mesh bake {} could not be restored: {}", run->input_key->to_hex(), e.what());
@@ -1705,6 +1713,28 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         evaluate();
     }
 }
+
+namespace {
+
+// A shadow list may hold null entries (no factory); groups hold their nodes in subgraphs.
+void add_run_payload_bytes(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    std::unordered_set<const erhe::geometry::Geometry*>&     counted,
+    std::size_t&                                             byte_count
+)
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        if (!node) {
+            continue;
+        }
+        node->add_payload_bytes(counted, byte_count);
+        if (const Group_node* const group = dynamic_cast<const Group_node*>(node.get()); group != nullptr) {
+            add_run_payload_bytes(group->get_subgraph_nodes(), counted, byte_count);
+        }
+    }
+}
+
+} // anonymous namespace
 
 void Geometry_graph_window::finish_evaluation()
 {
@@ -1750,6 +1780,14 @@ void Geometry_graph_window::finish_evaluation()
         return;
     }
     const std::uint64_t revision_before = run->target->get_baked_revision();
+    {
+        // Before the hand-over: the shadow and the live graph still hold the geometries of both.
+        std::unordered_set<const erhe::geometry::Geometry*> counted;
+        std::size_t                                         byte_count = 0;
+        add_run_payload_bytes(run->shadow_nodes, counted, byte_count);
+        add_run_payload_bytes(live_nodes,        counted, byte_count);
+        run->target->set_run_peak_bytes(byte_count);
+    }
     for (std::size_t i = 0, end = run->shadow_nodes.size(); i < end; ++i) {
         Geometry_graph_node* const shadow_node = run->shadow_nodes[i].get();
         if (shadow_node == nullptr) {

@@ -114,6 +114,9 @@ public:
     [[nodiscard]] auto take_bake_lookup() -> std::shared_ptr<const erhe::asset_store::Asset_store>;
     [[nodiscard]] auto get_baked_products() const -> const Graph_mesh_baked_products&;
     [[nodiscard]] auto get_baked_revision() const -> uint64_t;
+    // Bytes of the distinct geometries alive in the live and the shadow graph when the last run ended (doc/editor/geometry_nodes.md "Profile").
+    void set_run_peak_bytes(std::size_t byte_count) { m_run_peak_bytes = byte_count; }
+    [[nodiscard]] auto get_run_peak_bytes() const -> std::size_t { return m_run_peak_bytes; }
 
     // Residency (doc/editor/geometry_nodes.md "Residency"), main thread. The release keeps the published products.
     void release_intermediates();
@@ -168,6 +171,7 @@ public:
 private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
+    std::size_t                                       m_run_peak_bytes{0};
     std::optional<erhe::asset_store::Key>              m_baked_input_key;
     Mesh_bake_publication                             m_bake_publication{Mesh_bake_publication::evaluated};
     std::shared_ptr<const erhe::asset_store::Asset_store> m_bake_lookup_store;

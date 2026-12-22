@@ -18,6 +18,7 @@ Geogram), and primitive shape generators.
 - `Mesh_info` / `Mesh_serials` -- Statistics and change-tracking for mesh data.
 
 ## Public API
+- `Geometry::get_byte_count()` -- Heap bytes of the mesh, its attributes (allocated capacity of every Geogram attribute store) and the connectivity lists; Geogram's index arrays are counted by element count. Not counted: allocator overhead, the name, debug texts and lines.
 - `Geometry(name)` then `geometry.process(flags)` -- Create and process a mesh.
 - `geometry.get_mesh()` -- Access the underlying `GEO::Mesh`.
 - `geometry.get_attributes()` -- Access typed attribute wrappers.

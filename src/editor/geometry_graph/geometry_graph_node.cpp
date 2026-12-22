@@ -15,6 +15,7 @@
 #include "erhe_asset_store/key.hpp"
 #include "erhe_defer/defer.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -466,18 +467,24 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     std::shared_ptr<erhe::geometry::Geometry> preview_geometry = std::make_shared<erhe::geometry::Geometry>(source->get_name());
     GEO::mat4f identity;
     identity.load_identity();
-    preview_geometry->copy_with_transform(*source.get(), identity);
-    preview_geometry->process(
-        {
-            .flags =
-                erhe::geometry::Geometry::process_flag_connect                            |
-                erhe::geometry::Geometry::process_flag_build_edges                        |
-                erhe::geometry::Geometry::process_flag_compute_facet_centroids            |
-                erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals      |
-                erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates |
-                erhe::geometry::Geometry::process_flag_generate_tangents
-        }
-    );
+    {
+        erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_geometry_copy"};
+        preview_geometry->copy_with_transform(*source.get(), identity);
+    }
+    {
+        erhe::geometry::operation::Scoped_phase_timer process_timer{"preview_process"};
+        preview_geometry->process(
+            {
+                .flags =
+                    erhe::geometry::Geometry::process_flag_connect                            |
+                    erhe::geometry::Geometry::process_flag_build_edges                        |
+                    erhe::geometry::Geometry::process_flag_compute_facet_centroids            |
+                    erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals      |
+                    erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates |
+                    erhe::geometry::Geometry::process_flag_generate_tangents
+            }
+        );
+    }
 
     erhe::primitive::Build_info build_info{
         .primitive_types = {
@@ -491,7 +498,12 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     // The fill must have the exact positions of the edge-line overlay; the optimized variant quantizes them.
     build_info.buffer_info.optimize_meshes = false;
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(preview_geometry);
-    if (primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
+    bool mesh_ok = false;
+    {
+        erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_renderable_mesh"};
+        mesh_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+    }
+    if (mesh_ok) {
         m_preview_primitive = primitive;
     } else {
         log_graph_editor->warn("Geometry_graph_node: failed to build preview mesh for '{}'", get_name());
@@ -507,12 +519,53 @@ void Geometry_graph_node::mark_evaluated()
     m_output_released  = false;
 }
 
+void Geometry_graph_node::add_payload_bytes(std::unordered_set<const erhe::geometry::Geometry*>& counted, std::size_t& byte_count) const
+{
+    const auto add = [&](const Geometry_payload& payload) {
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
+        if (geometry && counted.insert(geometry.get()).second) {
+            byte_count += geometry->get_byte_count();
+        }
+    };
+    for (std::size_t slot = 0, end = get_input_pins().size(); slot < end; ++slot) {
+        add(get_input(slot));
+    }
+    for (std::size_t slot = 0, end = get_output_pins().size(); slot < end; ++slot) {
+        add(get_output(slot));
+    }
+}
+
+void Geometry_graph_node::set_evaluate_ms(const double milliseconds)
+{
+    m_evaluate_ms = milliseconds;
+}
+
+void Geometry_graph_node::set_preview_ms(const double milliseconds)
+{
+    m_preview_ms = milliseconds;
+}
+
+auto Geometry_graph_node::get_evaluate_ms() const -> const std::optional<double>&
+{
+    return m_evaluate_ms;
+}
+
+auto Geometry_graph_node::get_preview_ms() const -> const std::optional<double>&
+{
+    return m_preview_ms;
+}
+
 void Geometry_graph_node::adopt_evaluation_state(Geometry_graph_node& from)
 {
+    if (from.m_evaluated_in_run || from.m_preview_ms.has_value()) {
+        m_preview_ms = from.m_preview_ms; // empty after an evaluation that built no preview
+        from.m_preview_ms.reset();
+    }
     if (!from.m_evaluated_in_run) {
         take_back_dirty_state(from);
         return; // a clean shadow holds default state, not the live node's
     }
+    m_evaluate_ms = from.m_evaluate_ms;
     from.m_evaluated_in_run = false;
     take_evaluation_state(from);
 }

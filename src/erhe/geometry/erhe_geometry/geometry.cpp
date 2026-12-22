@@ -1313,6 +1313,45 @@ void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& tra
     }
 }
 
+namespace {
+
+auto get_attributes_byte_count(const GEO::AttributesManager& attributes) -> std::size_t
+{
+    GEO::vector<std::string> names;
+    attributes.list_attribute_names(names);
+    std::size_t byte_count = 0;
+    for (const std::string& name : names) {
+        const GEO::AttributeStore* const store = attributes.find_attribute_store(name);
+        if (store != nullptr) {
+            byte_count += static_cast<std::size_t>(store->capacity()) * store->element_size() * static_cast<std::size_t>(store->dimension());
+        }
+    }
+    return byte_count;
+}
+
+} // anonymous namespace
+
+auto Geometry::get_byte_count() const -> std::size_t
+{
+    constexpr std::size_t index_size = sizeof(GEO::index_t);
+    std::size_t byte_count = 0;
+    byte_count += get_attributes_byte_count(m_mesh.vertices.attributes());
+    byte_count += get_attributes_byte_count(m_mesh.facets.attributes());
+    byte_count += get_attributes_byte_count(m_mesh.facet_corners.attributes());
+    byte_count += get_attributes_byte_count(m_mesh.edges.attributes());
+    // Geogram keeps the index stores private: counted by element count.
+    byte_count += static_cast<std::size_t>(m_mesh.facet_corners.nb()) * 2 * index_size; // corner vertex, adjacent facet
+    byte_count += static_cast<std::size_t>(m_mesh.edges.nb()) * 2 * index_size;         // edge vertices
+    if (!m_mesh.facets.are_simplices()) {
+        byte_count += (static_cast<std::size_t>(m_mesh.facets.nb()) + 1) * index_size;  // facet start corners
+    }
+    byte_count += m_vertex_to_corners.get_byte_count();
+    byte_count += m_edge_to_facets.get_byte_count();
+    byte_count += m_vertex_to_edges.get_byte_count();
+    byte_count += (m_corner_to_facet.capacity() + m_corner_to_edge.capacity()) * index_size;
+    return byte_count;
+}
+
 auto Geometry::get_name() const -> const std::string&
 {
     return m_name;

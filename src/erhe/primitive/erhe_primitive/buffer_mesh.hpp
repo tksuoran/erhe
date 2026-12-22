@@ -122,6 +122,9 @@ public:
     // its commit). Takes buffer_mesh_allocation_mutex().
     void release_buffer_allocations();
 
+    // Bytes of the pool allocations this mesh holds (vertex streams, indices, edge line and expanded streams).
+    [[nodiscard]] auto get_allocated_byte_count() const -> std::size_t;
+
     erhe::math::Aabb          bounding_box;
     erhe::math::Sphere        bounding_sphere;
 

@@ -69,6 +69,22 @@ void Buffer_mesh::release_buffer_allocations()
     release_allocations(*this);
 }
 
+auto Buffer_mesh::get_allocated_byte_count() const -> std::size_t
+{
+    std::size_t byte_count =
+        index_allocation.get_byte_count() +
+        edge_line_vertex_allocation.get_byte_count() +
+        edge_line_joint_allocation.get_byte_count() +
+        edge_line_wind_allocation.get_byte_count();
+    for (const erhe::buffer::Buffer_allocation& allocation : vertex_allocations) {
+        byte_count += allocation.get_byte_count();
+    }
+    for (const erhe::buffer::Buffer_allocation& allocation : expanded_vertex_allocations) {
+        byte_count += allocation.get_byte_count();
+    }
+    return byte_count;
+}
+
 Buffer_mesh::~Buffer_mesh()
 {
     // Free under the allocation mutex so the frees cannot interleave into

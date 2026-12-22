@@ -11,8 +11,10 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace ax::NodeEditor { class EditorContext; }
@@ -166,6 +168,13 @@ public:
     // Geometry_graph::evaluate() marks the node it evaluated; adopt_evaluation_state() consumes the mark.
     void mark_evaluated();
     void adopt_evaluation_state(Geometry_graph_node& from);
+    // Milliseconds of the last evaluate() and build_preview_primitive() of this node; empty when it never ran (doc/editor/geometry_nodes.md "Profile").
+    void set_evaluate_ms(double milliseconds);
+    void set_preview_ms (double milliseconds);
+    // Adds the geometries of the input and output payloads that are not in `counted` yet, and their bytes (Geometry::get_byte_count()).
+    void add_payload_bytes(std::unordered_set<const erhe::geometry::Geometry*>& counted, std::size_t& byte_count) const;
+    [[nodiscard]] auto get_evaluate_ms() const -> const std::optional<double>&;
+    [[nodiscard]] auto get_preview_ms () const -> const std::optional<double>&;
     // Runs on the LIVE node when the run did not evaluate its shadow, which still holds the dirty state the snapshot took.
     virtual void take_back_dirty_state(const Geometry_graph_node&) {}
     // False when the live node's pins or subgraph are no longer those the shadow was made from.
@@ -278,6 +287,8 @@ protected:
     std::string                   m_content_key;
     std::size_t                   m_log_source_id{0};
     std::uint64_t                 m_output_revision{0};
+    std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()
+    std::optional<double>         m_preview_ms;
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
     std::shared_ptr<erhe::graphics::Texture>    m_preview_texture;
     Sdf_raymarch_source                         m_preview_sdf;

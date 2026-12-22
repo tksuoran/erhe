@@ -1,9 +1,16 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_timing.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
+
+#include <fmt/format.h>
+
+#include <chrono>
+#include <optional>
+#include <string>
 
 namespace editor {
 
@@ -214,6 +221,8 @@ void Geometry_graph::evaluate()
 {
     sort();
     plan_evaluation();
+    // The phases are recorded only when the trace line that lists them is written.
+    Run_phase_collector phase_collector{log_graph_editor->should_log(spdlog::level::trace) ? Phase_collection::on : Phase_collection::off};
 
     // Phase 1: every node except the scene outputs, in topological order.
     // The scene outputs are deferred to phase 2 because the display / ghost
@@ -229,12 +238,15 @@ void Geometry_graph::evaluate()
             continue; // phase 2
         }
         const bool evaluates = geometry_graph_node->is_dirty() || geometry_graph_node->is_restoring();
+        Node_timer timer;
         if (evaluates) {
             log_graph_editor->trace(
                 "Geometry_graph: {} node '{}' {}",
                 geometry_graph_node->is_dirty() ? "evaluating" : "restoring", geometry_graph_node->get_name(), geometry_graph_node->get_log_id()
             );
+            const std::chrono::steady_clock::time_point evaluate_begin = std::chrono::steady_clock::now();
             geometry_graph_node->evaluate(*this);
+            geometry_graph_node->set_evaluate_ms(Node_timer::milliseconds_since(evaluate_begin));
             geometry_graph_node->mark_evaluated();
             geometry_graph_node->clear_dirty();
             geometry_graph_node->set_restoring(false);
@@ -248,8 +260,19 @@ void Geometry_graph::evaluate()
                 geometry_graph_node->mark_preview_missing();
             }
         } else if (evaluates || geometry_graph_node->is_preview_missing()) {
+            const std::chrono::steady_clock::time_point preview_begin = std::chrono::steady_clock::now();
             geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, m_sdf_raymarch_renderer);
+            geometry_graph_node->set_preview_ms(Node_timer::milliseconds_since(preview_begin));
         }
+        if (evaluates) {
+            const std::optional<double>& preview_ms = geometry_graph_node->get_preview_ms();
+            log_graph_editor->trace(
+                "Geometry_graph: timed node '{}' {}: evaluate={:.3f} ms preview={} ms phases (ms):{}",
+                geometry_graph_node->get_name(), geometry_graph_node->get_log_id(), geometry_graph_node->get_evaluate_ms().value_or(0.0),
+                preview_ms.has_value() ? fmt::format("{:.3f}", preview_ms.value()) : std::string{"-"}, timer.format_phases()
+            );
+        }
+        phase_collector.end_node();
     }
 
     // Phase 2: scene-output nodes. Every phase-1 payload is final now, so a
@@ -268,9 +291,17 @@ void Geometry_graph::evaluate()
             continue;
         }
         log_graph_editor->trace("Geometry_graph: evaluating node '{}' {}", geometry_graph_node->get_name(), geometry_graph_node->get_log_id());
+        Node_timer timer;
+        const std::chrono::steady_clock::time_point evaluate_begin = std::chrono::steady_clock::now();
         geometry_graph_node->evaluate(*this);
+        geometry_graph_node->set_evaluate_ms(Node_timer::milliseconds_since(evaluate_begin));
         geometry_graph_node->mark_evaluated();
         geometry_graph_node->clear_dirty();
+        log_graph_editor->trace(
+            "Geometry_graph: timed node '{}' {}: evaluate={:.3f} ms phases (ms):{}",
+            geometry_graph_node->get_name(), geometry_graph_node->get_log_id(), geometry_graph_node->get_evaluate_ms().value_or(0.0), timer.format_phases()
+        );
+        phase_collector.end_node();
     }
 
     m_dirty = false;

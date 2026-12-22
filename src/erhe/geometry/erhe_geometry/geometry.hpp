@@ -949,6 +949,7 @@ public:
     void add        (GEO::index_t key, GEO::index_t value) { m_indices[m_cursors[key]++] = value; }
     void clear      ();
 
+    [[nodiscard]] auto get_byte_count() const -> std::size_t { return (m_offsets.capacity() + m_indices.capacity() + m_cursors.capacity()) * sizeof(GEO::index_t); }
     [[nodiscard]] auto size() const -> std::size_t { return m_offsets.empty() ? 0 : (m_offsets.size() - 1); }
     [[nodiscard]] auto get (GEO::index_t key) const -> std::span<const GEO::index_t>
     {
@@ -972,6 +973,8 @@ public:
     explicit Geometry(std::string_view name);
 
     [[nodiscard]] auto get_name          () const -> const std::string&;
+    // Heap bytes of the mesh, its attributes and the connectivity lists; doc/erhe/geometry.md "Byte count".
+    [[nodiscard]] auto get_byte_count    () const -> std::size_t;
     [[nodiscard]] auto get_mesh          () -> GEO::Mesh&;
     [[nodiscard]] auto get_mesh          () const -> const GEO::Mesh&;
     [[nodiscard]] auto get_vertex_corners(GEO::index_t vertex) const -> std::span<const GEO::index_t>;

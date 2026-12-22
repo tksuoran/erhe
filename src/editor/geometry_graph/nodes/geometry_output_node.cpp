@@ -13,6 +13,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_primitive/material.hpp"
@@ -162,7 +163,11 @@ namespace {
     std::shared_ptr<erhe::geometry::Geometry> render_geometry = std::make_shared<erhe::geometry::Geometry>(source->get_name());
     GEO::mat4f identity;
     identity.load_identity();
-    render_geometry->copy_with_transform(*source.get(), identity);
+    {
+        erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_geometry_copy"};
+        render_geometry->copy_with_transform(*source.get(), identity);
+    }
+    erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_process"};
     render_geometry->process(
         {
             .flags =
@@ -240,16 +245,25 @@ auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& 
             return false;
         }
         const std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(render_geometry);
-        if (!primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
+        bool renderable_mesh_ok = false;
+        { // the mesh optimizer runs inside make_renderable_mesh() and is not timed apart
+            erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_renderable_mesh"};
+            renderable_mesh_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+        }
+        if (!renderable_mesh_ok) {
             log_graph_editor->warn("Geometry_output_node: failed to build renderable mesh for '{}'", render_geometry->get_name());
             return false;
         }
-        if (!primitive->make_raytrace()) {
-            log_graph_editor->warn("Geometry_output_node: failed to build raytrace shape for '{}'", render_geometry->get_name());
+        {
+            erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_raytrace"};
+            if (!primitive->make_raytrace()) {
+                log_graph_editor->warn("Geometry_output_node: failed to build raytrace shape for '{}'", render_geometry->get_name());
+            }
         }
         m_evaluated_geometry  = render_geometry;
         m_evaluated_primitive = primitive;
         if (m_physics_enabled) {
+            erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_convex_hull"};
             GEO::Mesh convex_hull{};
             const bool convex_hull_ok = erhe::geometry::make_convex_hull(render_geometry->get_mesh(), convex_hull);
             if (!convex_hull_ok) {
@@ -279,7 +293,12 @@ auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& 
             return false;
         }
         const std::shared_ptr<erhe::primitive::Primitive> ghost_primitive = std::make_shared<erhe::primitive::Primitive>(ghost_geometry);
-        if (!ghost_primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
+        bool ghost_mesh_ok = false;
+        {
+            erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_ghost_renderable_mesh"};
+            ghost_mesh_ok = ghost_primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+        }
+        if (!ghost_mesh_ok) {
             log_graph_editor->warn("Geometry_output_node: failed to build ghost renderable mesh for '{}'", ghost_geometry->get_name());
             return false;
         }
