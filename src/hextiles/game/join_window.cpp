@@ -39,7 +39,7 @@ constexpr const char* c_own_definitions     = "This game has its own unit and te
     }
 }
 
-void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, const int own_player)
+void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, const int own_player, Game* const host_game)
 {
     const bool is_observed = lobby.host_role == Host_role::observer;
     if (is_observed) {
@@ -60,10 +60,18 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
             const std::string&             name  = lobby.player_styles[static_cast<std::size_t>(player)];
             const std::optional<Bot_style> style = parse_bot_style(name);
             ImGui::SameLine(0.0f, 0.0f);
-            ImGui::Text(", %s", style.has_value() ? get_label(style.value()) : name.c_str());
+            ImGui::Text(", %s", style.has_value() ? get_label(style.value()) : (name == c_style_by_seed) ? "By Seed" : name.c_str());
             if (style.has_value()) {
                 ImGui::SetItemTooltip("%s", get_description(style.value()));
             }
+        }
+        if ((host_game != nullptr) && host_game->can_remove_bot(lobby.player_names[player])) {
+            ImGui::SameLine(0.0f, scaled(16.0f));
+            ImGui::PushID(player);
+            if (ImGui::SmallButton("Remove")) {
+                host_game->request_remove_bot(lobby.player_names[player]);
+            }
+            ImGui::PopID();
         }
         const Seat_state seat_state = lobby.seat_states.empty() ? Seat_state::taken : lobby.seat_states[static_cast<std::size_t>(player)];
         if (seat_state != Seat_state::taken) {

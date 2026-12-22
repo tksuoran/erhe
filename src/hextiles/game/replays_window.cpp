@@ -95,7 +95,9 @@ void Replays_window::refresh()
             if (!row.players.empty()) {
                 row.players += ", ";
             }
-            const std::string style = player.style.empty() ? std::string{} : fmt::format(", {}", get_style_label(player.style));
+            // A style by the seed stays a secret until the game is over
+            const bool        is_secret = (player.style_display == Style_display::by_seed) && !summary.is_finished;
+            const std::string style     = player.style.empty() ? std::string{} : fmt::format(", {}", is_secret ? std::string{"By Seed"} : get_style_label(player.style));
             row.players += fmt::format("{} ({}{})", player.name, get_kind_text(player.kind), style);
         }
         if (summary.recording_status == Recording_status::ok) {

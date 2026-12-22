@@ -327,6 +327,9 @@ private:
         if (player_reader.has("style")) {
             player.style = player_reader.get_style("style");
         }
+        if (player_reader.has("style_display")) {
+            player.style_display = player_reader.get_style_display("style_display");
+        }
         if (!player_reader.is_ok() || !is_valid_player_name(player.name)) {
             return false;
         }
@@ -1043,7 +1046,8 @@ auto Recording_writer::open(
     for (const Recorded_player& player : header.players) {
         Json& json = players.emplace_back(Json{{"name", player.name}, {"kind", static_cast<unsigned int>(player.kind)}});
         if (!player.style.empty()) {
-            json["style"] = player.style;
+            json["style"]         = player.style;
+            json["style_display"] = static_cast<unsigned int>(player.style_display);
         }
     }
     Json tiles = Json::array();

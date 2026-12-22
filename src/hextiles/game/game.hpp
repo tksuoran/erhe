@@ -115,6 +115,7 @@ public:
     void request_join  (const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
     void request_rejoin(const Rejoin_ticket& ticket); // shows the join window, which tells how it goes
     void request_leave (); // closes the session and hides the windows of the game
+    void request_remove_bot(const std::string& name); // from the own lobby
     void request_add_bot(std::optional<Bot_style> style); // to the own lobby; without a style that of the seed
     void request_open_recording(const std::filesystem::path& path); // shown with the windows of observing, with no session
     // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
@@ -131,6 +132,7 @@ public:
     void on_hosted_game_started(); // a host with a seat gets a view, the one that observes is shown the game by the next update()
     [[nodiscard]] auto has_request() const -> bool;
     [[nodiscard]] auto can_add_bot() const -> bool;
+    [[nodiscard]] auto can_remove_bot(const std::string& name) const -> bool; // of this process, in the lobby of a new game
     [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
     [[nodiscard]] auto get_host_port() const -> int; // of the last own lobby
     [[nodiscard]] auto get_public_address() const -> const std::optional<Public_address>&; // of the last own lobby, when its port is forwarded by hand
@@ -223,6 +225,12 @@ private:
         std::optional<Bot_style> style;
     };
 
+    class Remove_bot_request
+    {
+    public:
+        std::string name;
+    };
+
     class Observe_request
     {
     };
@@ -248,7 +256,7 @@ private:
     };
 
     using Session_request = std::variant<
-        Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Observe_request, Open_recording_request, Continue_request, Start_request
+        Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Remove_bot_request, Observe_request, Open_recording_request, Continue_request, Start_request
     >;
 
     void carry_out  (const Host_request&   request);
@@ -256,6 +264,7 @@ private:
     void carry_out  (const Rejoin_request& request);
     void carry_out  (const Leave_request&  request);
     void carry_out  (const Add_bot_request& request);
+    void carry_out  (const Remove_bot_request& request);
     void carry_out  (const Observe_request& request);
     void carry_out  (const Open_recording_request& request);
 
@@ -263,7 +272,8 @@ private:
     void carry_out  (const Start_request& request);
 
     [[nodiscard]] auto open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result; // a new host session
-    void add_bot    (const std::string& name, uint64_t game_seed, std::optional<Bot_style> style);
+    void add_bot    (const std::string& name, uint64_t seed, Bot_style style, Style_display display);
+    [[nodiscard]] auto take_bot_seed(uint64_t game_seed) -> uint64_t;
 
     void show_source(Map_view_source& source, Player_control* control);
     void poll_bots  ();

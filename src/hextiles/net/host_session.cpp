@@ -164,6 +164,7 @@ void Host_session::add_continued_seats()
         seat.kind          = header.players[player].kind;
         seat.recorded_kind = seat.kind;
         seat.style         = header.players[player].style;
+        seat.style_display = header.players[player].style_display;
         seat.is_dropped    = game.state.players[player].eliminated;
         // The limits of a whole game go on, those of a turn start again
         for (const Recorded_note& note : game.recording.notes) {
@@ -259,7 +260,7 @@ auto Host_session::start_game() -> Host_result
     }
     std::vector<Recorded_player> recorded_players;
     for (const Seat& seat : m_seats) {
-        recorded_players.push_back(Recorded_player{.name = seat.name, .kind = seat.kind, .style = seat.style});
+        recorded_players.push_back(Recorded_player{.name = seat.name, .kind = seat.kind, .style = seat.style, .style_display = seat.style_display});
     }
     m_recording = std::make_shared<Game_recording>();
     m_recording->header           = make_recording_header(*get_tiles(), m_map.value(), m_parameters, recorded_players);
@@ -282,6 +283,7 @@ void Host_session::start_continued()
         Recorded_player& recorded = m_recording->header.players[static_cast<std::size_t>(player)];
         recorded.kind  = m_seats[player].kind;
         recorded.style = m_seats[player].style;
+        recorded.style_display = m_seats[player].style_display;
         if (get_seat_state(player) == Seat_state::dropped) {
             m_away_players.push_back(player);
         }
@@ -626,6 +628,7 @@ void Host_session::handle(Peer& peer, const Join_message& message)
     seat.name       = message.name;
     seat.kind       = message.kind;
     seat.style      = message.style;
+    seat.style_display = message.style_display;
     seat.connection = peer.connection;
     seat.token      = make_token();
     log_session->info("{} has joined", seat.name);
@@ -661,7 +664,8 @@ void Host_session::take_seat(Peer& peer, const Join_message& message)
         // The observing gate stays closed for the moves that a human has made or will make
         seat.kind       = (seat.recorded_kind == Seat_kind::human) ? Seat_kind::human : message.kind;
         if (!message.style.empty()) {
-            seat.style = message.style;
+            seat.style         = message.style;
+            seat.style_display = message.style_display;
         }
         log_session->info("{} is back in the game that goes on", seat.name);
         send_definitions(peer.connection, message.definition_hash);
@@ -914,7 +918,7 @@ void Host_session::send_lobby()
     for (int player = 0; player < get_player_count(); ++player) {
         m_lobby.player_names.push_back(m_seats[player].name);
         m_lobby.player_kinds.push_back(m_seats[player].kind);
-        m_lobby.player_styles.push_back(m_seats[player].style);
+        m_lobby.player_styles.push_back((m_seats[player].style_display == Style_display::by_seed) ? std::string{c_style_by_seed} : m_seats[player].style);
         if (m_is_continued) {
             m_lobby.seat_states.push_back(get_seat_state(player));
         }

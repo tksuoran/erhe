@@ -229,15 +229,21 @@ TEST_F(Continue, bots_with_the_shipped_definitions_play_a_game_with_other_ones)
     ASSERT_NO_FATAL_FAILURE(expect_replays_to(next_path, replay.get_state()));
 }
 
-TEST_F(Continue, a_bot_keeps_its_style)
+class Continue_bot : public Continue, public ::testing::WithParamInterface<Style_display>
 {
-    Bot_player bot{get_shared_tiles(), 1, Bot_style::raider};
+};
+
+INSTANTIATE_TEST_SUITE_P(Displays, Continue_bot, ::testing::Values(Style_display::shown, Style_display::by_seed));
+
+TEST_P(Continue_bot, keeps_its_style_and_whether_the_lobby_tells_it)
+{
+    Bot_player bot{get_shared_tiles(), 1, Bot_style::raider, GetParam()};
     const auto join_bot = [this, &bot]() -> void {
         ASSERT_TRUE(bot.connect("127.0.0.1", port, "Robot"));
         ASSERT_TRUE(poll_until([this, &bot]() -> bool { bot.poll(0); return (host.get_lobby().player_kinds.size() == 2) && (host.get_lobby().player_kinds[1] == Seat_kind::bot) && (bot.get_session().get_lobby().player_names.size() == 2); }));
     };
     ASSERT_NO_FATAL_FAILURE(join_bot());
-    const std::vector<std::string> styles{"", "raider"};
+    const std::vector<std::string> styles{"", (GetParam() == Style_display::shown) ? "raider" : c_style_by_seed};
     EXPECT_EQ(host.get_lobby().player_styles,              styles);
     EXPECT_EQ(bot.get_session().get_lobby().player_styles, styles);
     ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), make_random_game_parameters(1, Start::with_city)), Host_result::ok);
@@ -253,6 +259,7 @@ TEST_F(Continue, a_bot_keeps_its_style)
     const std::shared_ptr<const Continued_game> again = load_continued_game(get_shared_tiles(), stop(), error);
     ASSERT_NE(again, nullptr) << error;
     EXPECT_EQ(again->recording.header.players[1].style, "raider");
+    EXPECT_EQ(again->recording.header.players[1].style_display, GetParam());
 }
 
 TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)

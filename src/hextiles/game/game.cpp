@@ -372,6 +372,18 @@ auto Game::get_bot_count() const -> std::size_t
     return m_bots.size();
 }
 
+void Game::request_remove_bot(const std::string& name)
+{
+    m_request = Remove_bot_request{.name = name};
+}
+
+auto Game::can_remove_bot(const std::string& name) const -> bool
+{
+    return
+        (m_host_session != nullptr) && (m_host_session->get_session_state() == Session_state::lobby) && !m_host_session->is_continued() &&
+        std::any_of(m_bots.begin(), m_bots.end(), [&name](const std::unique_ptr<Bot_player>& bot) -> bool { return bot->get_session().get_player_name() == name; });
+}
+
 void Game::request_add_bot(const std::optional<Bot_style> style)
 {
     m_request = Add_bot_request{.style = style};
@@ -511,7 +523,10 @@ void Game::carry_out(const Continue_request& request)
     for (std::size_t player = 0; player < lobby.player_names.size(); ++player) {
         if ((lobby.player_kinds[player] == Seat_kind::bot) && (lobby.seat_states[player] == Seat_state::open)) {
             // A recording from before there were styles has none: then that of the seed, as at the start of the game
-            add_bot(lobby.player_names[player], game->recording.header.parameters.seed, parse_bot_style(lobby.player_styles[player]));
+            const Recorded_player&         recorded = game->recording.header.players[player];
+            const std::optional<Bot_style> style    = parse_bot_style(recorded.style);
+            const uint64_t                 seed     = take_bot_seed(game->recording.header.parameters.seed);
+            add_bot(recorded.name, seed, style.value_or(get_bot_style(seed)), style.has_value() ? recorded.style_display : Style_display::by_seed);
         }
     }
 }
@@ -563,15 +578,26 @@ void Game::carry_out(const Add_bot_request& request)
     for (int number = 1; name.empty() || (std::find(names.begin(), names.end(), name) != names.end()); ++number) {
         name = fmt::format("Bot {}", number);
     }
-    add_bot(name, m_host_window.get_parameters().seed, request.style);
+    const uint64_t seed = take_bot_seed(m_host_window.get_parameters().seed);
+    add_bot(name, seed, request.style.value_or(get_bot_style(seed)), request.style.has_value() ? Style_display::shown : Style_display::by_seed);
 }
 
-void Game::add_bot(const std::string& name, const uint64_t game_seed, const std::optional<Bot_style> chosen_style)
+void Game::carry_out(const Remove_bot_request& request)
 {
-    const uint64_t  seed  = game_seed + static_cast<uint64_t>(++m_bot_count);
-    const Bot_style style = chosen_style.value_or(get_bot_style(seed));
-    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed, style);
-    log_new_game->info("{} plays the style {}", name, c_str(style));
+    if (can_remove_bot(request.name)) {
+        std::erase_if(m_bots, [&request](const std::unique_ptr<Bot_player>& bot) -> bool { return bot->get_session().get_player_name() == request.name; });
+    }
+}
+
+auto Game::take_bot_seed(const uint64_t game_seed) -> uint64_t
+{
+    return game_seed + static_cast<uint64_t>(++m_bot_count);
+}
+
+void Game::add_bot(const std::string& name, const uint64_t seed, const Bot_style style, const Style_display display)
+{
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed, style, display);
+    log_new_game->info("{} plays the style {}", name, (display == Style_display::by_seed) ? c_style_by_seed : c_str(style));
     if (bot->connect(c_bot_address, m_host_port, name, m_host_session->get_key())) {
         m_bots.push_back(std::move(bot));
     }

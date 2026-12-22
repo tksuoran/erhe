@@ -18,6 +18,12 @@ using unit_tile_t    = uint16_t;
 //constexpr unit_t       no_unit          = 0;
 //constexpr unit_shape_t no_
 
+// Whether the players are told the style of a bot
+enum class Style_display : unsigned int {
+    shown = 0,
+    by_seed // only that the seed has decided it; the recording has it
+};
+
 // Who plays a seat, as its client says
 enum class Seat_kind : unsigned int {
     human = 0,

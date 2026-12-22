@@ -549,7 +549,7 @@ void Host_window::players_imgui()
 {
     const Host_session& host = *m_game.get_host_session();
     ImGui::SeparatorText("Players");
-    lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player());
+    lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player(), &m_game);
     ImGui::BeginDisabled(!m_game.can_add_bot());
     if (ImGui::Button("Add Bot", get_button_size())) {
         m_game.request_add_bot(m_bot_style);
@@ -568,7 +568,7 @@ void Host_window::bot_style_imgui()
         if (ImGui::Selectable(by_seed, !m_bot_style.has_value())) {
             m_bot_style.reset();
         }
-        ImGui::SetItemTooltip("Each bot gets another style, which the seed of the game decides");
+        ImGui::SetItemTooltip("Each bot gets another style, which the seed of the game decides and the lobby does not tell");
         for (unsigned int i = 0; i < bot_style_count; ++i) {
             const Bot_style style = static_cast<Bot_style>(i);
             if (ImGui::Selectable(get_label(style), m_bot_style == style)) {

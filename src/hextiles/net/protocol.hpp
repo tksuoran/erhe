@@ -18,10 +18,11 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 19;
+constexpr int         protocol_version        = 20;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
+constexpr const char* c_style_by_seed         = "by_seed"; // in the lobby in place of a style with Style_display::by_seed
 constexpr std::size_t max_style_length        = 24;       // bytes
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
@@ -74,7 +75,7 @@ public:
     Public_parameters        parameters;
     std::vector<Seat_state>  seat_states;         // for each name, in a game that goes on; empty for a new one
     int                      turn            {0}; // where the game goes on; 0 for a new one
-    std::vector<std::string> player_styles;       // for each name, empty texts for those who are no bots; or nothing
+    std::vector<std::string> player_styles;       // for each name, empty texts for those who are no bots, or c_style_by_seed; or nothing
 
     auto operator==(const Lobby_state& other) const -> bool = default;
 };
@@ -89,6 +90,7 @@ public:
     std::string name;
     Seat_kind   kind           {Seat_kind::human};
     std::string style;              // how a bot plays, else empty; see is_valid_style()
+    Style_display style_display {Style_display::shown};
 };
 
 // Instead of a join, to come back to a running game

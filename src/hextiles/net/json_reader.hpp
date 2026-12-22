@@ -167,6 +167,11 @@ public:
         return style;
     }
 
+    [[nodiscard]] auto get_style_display(const char* const key) -> Style_display
+    {
+        return static_cast<Style_display>(get_integer(key, 0, static_cast<int>(Style_display::by_seed)));
+    }
+
     // One for each player name
     [[nodiscard]] auto get_player_kinds(const char* const key, const std::size_t count) -> std::vector<Seat_kind>
     {

@@ -22,8 +22,8 @@ constexpr int default_port = 34567;
 
 [[nodiscard]] auto get_note(Seat_kind kind) -> const char*; // behind a name; empty for a human
 
-// The players of a lobby with their colors and kinds, and whether the host observes
-void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, int own_player);
+// The players of a lobby with their colors and kinds, and whether the host observes. With the game of the host also a button that removes a bot.
+void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, int own_player, Game* host_game = nullptr);
 
 // Says it when the open game has other definitions than this program
 void own_definitions_imgui(const Game& game);

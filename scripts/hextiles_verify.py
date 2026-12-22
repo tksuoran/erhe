@@ -1413,12 +1413,16 @@ def check_bot_styles(host):
     view = host.play(click("Style", "Host Game"), {"wait": {"item": "Air Marshal"}}, click("Air Marshal"), click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}})
     check(view["lobby_styles"] == ["air_marshal"], f"Add Bot adds one of the chosen style: {view['lobby_styles']}")
     view = host.play(click("Style", "Host Game"), {"wait": {"item": "By Seed"}}, click("By Seed"), click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
-    check(view["lobby_styles"][0] == "air_marshal" and view["lobby_styles"][1] in names, f"and one with the style of the seed: {view['lobby_styles']}")
+    check(view["lobby_styles"] == ["air_marshal", "by_seed"], f"of a style by the seed the lobby tells only that: {view['lobby_styles']}")
     host.screenshot("00_bot_styles")
+    view = host.play(click("Remove", "Host Game"), {"wait": {"lobby_players": 1}})
+    check(view["lobby"] == ["Bot 2"] and view["lobby_styles"] == ["by_seed"], f"Remove takes the first bot out: {view['lobby']}")
+    view = host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    check(view["lobby"] == ["Bot 2", "Bot 1"], f"and another one can take its place: {view['lobby']}")
     host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
     with open(os.path.join(host.working_directory, host.view["recording_path"]), encoding="utf-8") as file:
         players = json.loads(file.readline())["players"]
-    check([player["style"] for player in players] == host.view["lobby_styles"], f"the recording has them: {players}")
+    check(all(player["style"] in names for player in players), f"the recording has the true styles: {players}")
     leave_game(host)
 
 

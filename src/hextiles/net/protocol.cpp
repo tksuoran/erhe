@@ -365,7 +365,8 @@ auto encode(const Join_message& message) -> std::string
             {"definition_hash", message.definition_hash},
             {"name",            message.name},
             {"kind",            static_cast<unsigned int>(message.kind)},
-            {"style",           message.style}
+            {"style",           message.style},
+            {"style_display",   static_cast<unsigned int>(message.style_display)}
         }
     );
 }
@@ -536,6 +537,7 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
             message.name            = reader.get_string("name");
             message.kind            = static_cast<Seat_kind>(reader.get_integer("kind", 0, static_cast<int>(Seat_kind::bot)));
             message.style           = reader.get_style("style");
+            message.style_display   = reader.get_style_display("style_display");
         }
         return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }

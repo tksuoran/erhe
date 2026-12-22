@@ -18,10 +18,10 @@ Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, 
     m_session.set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
 }
 
-Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_style style)
+Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_style style, const Style_display display)
     : Bot_player{std::move(tiles), seed, make_style_settings(style)}
 {
-    ERHE_VERIFY(m_session.set_style(c_str(style)));
+    ERHE_VERIFY(m_session.set_style(c_str(style), display));
 }
 
 auto Bot_player::connect(const std::string& address, const int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key) -> bool

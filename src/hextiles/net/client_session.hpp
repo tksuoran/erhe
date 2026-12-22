@@ -52,7 +52,9 @@ public:
     ) -> bool;
 
     // How a bot plays, for the lobby and the recording; before connect(). False when is_valid_style() is false.
-    auto set_style(const std::string& style) -> bool;
+    auto set_style(const std::string& style, Style_display display) -> bool;
+
+    [[nodiscard]] auto get_player_name() const -> const std::string&; // of the last connect()
 
     // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
     // the view tells what they did.
@@ -127,6 +129,7 @@ private:
     std::string           m_player_name;
     Seat_kind             m_kind{Seat_kind::human};
     std::string           m_style;
+    Style_display         m_style_display{Style_display::shown};
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;
