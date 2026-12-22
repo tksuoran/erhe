@@ -75,6 +75,15 @@ target_link_libraries(${_target}
         meshoptimizer
 )
 
+# Mesh building: Primitive::make_renderable_mesh, the builder and the buffer writers.
+erhe_optimize_sources_in_debug(
+    erhe_primitive/buffer_mesh.cpp
+    erhe_primitive/buffer_writer.cpp
+    erhe_primitive/mesh_optimizer.cpp
+    erhe_primitive/primitive.cpp
+    erhe_primitive/primitive_builder.cpp
+    erhe_primitive/triangle_soup.cpp
+)
 erhe_target_settings(${_target} "erhe")
 
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")

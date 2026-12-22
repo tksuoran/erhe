@@ -71,6 +71,7 @@ set_option(ERHE_USE_ASAN                   "Enable AddressSanitizer"            
 set_option(ERHE_USE_UBSAN                  "Enable UndefinedBehaviorSanitizer (Clang / GCC / AppleClang)"               "OFF"      "ON;OFF")
 set_option(ERHE_USE_TSAN                   "Enable ThreadSanitizer (Clang / GCC / AppleClang; not with ASan)"                        "OFF"      "ON;OFF")
 set_option(ERHE_WARNINGS_AS_ERRORS         "Compile erhe targets with warnings as errors (MSVC /WX only)"               "ON"       "ON;OFF")
+set_option(ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG  "Compile the heavy geometry code (Geogram, meshoptimizer, erhe_geometry, mesh building, ray tracing shapes) with -O2 in Debug builds, keeping debug info and asserts. Turn OFF to step through it in a debugger" "ON" "ON;OFF")
 set_option(ERHE_USE_FPNG                   "Build the fpng image writer (fast PNG save), independent of window lib"     "ON"       "ON;OFF")
 set_option(ERHE_BASIS_ENCODER              "Build the Basis Universal encoder (Export's Basis texture items); forced OFF on Android" "ON" "ON;OFF")
 set_option(ERHE_SPIRV                      "Enable SPIR-V"                                                              "OFF"      "ON;OFF")
@@ -103,6 +104,7 @@ message("Compiler = ${CMAKE_CXX_COMPILER_ID}")
 include(${CMAKE_CXX_COMPILER_ID})
 include(common_options)
 include(functions)
+include(optimize_in_debug)
 
 if (WIN32)
     message("Detected Windows platform")
@@ -454,6 +456,11 @@ if (NOT MSVC)
         endif ()
     endforeach ()
 endif ()
+
+# Geogram is the heavy part of geometry evaluation (ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG).
+foreach (geo_target geogram geogram_third_party geogram_num_3rdparty)
+    erhe_optimize_target_in_debug(${geo_target})
+endforeach ()
 
 # Geogram's bundled triangle C code fails under GCC 15's C23 default
 # (https://github.com/BrunoLevy/geogram/issues/257); only geogram gets gnu99.
@@ -1094,6 +1101,8 @@ CPMAddPackage(
         "MESHOPT_BUILD_GLTFPACK OFF"
         "MESHOPT_INSTALL OFF"
 )
+
+erhe_optimize_target_in_debug(meshoptimizer)
 
 CPMAddPackage(
     NAME              wuffs

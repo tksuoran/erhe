@@ -71,6 +71,7 @@ dependencies. The configure options themselves are tabulated in
   arrange branches and perform pushes - never push yourself. Bump the
   `CPMAddPackage` `GIT_TAG` only after the commit is on GitHub.
 - **Encoder sources are optimized in Debug.** The astc-encoder and basis_universal sources compiled into `erhe_graphics` get `-O2` in the Debug config on clang and gcc (astc-encoder at `-O0` is 60 - 100 times slower, which makes Debug editor runs unusable); MSVC keeps its Debug flags, whose `/RTC1` excludes `/O2`.
+- **Heavy geometry code is optimized in Debug.** With `ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG` (default `ON`, `cmake/optimize_in_debug.cmake`) the Geogram targets, meshoptimizer, `erhe_geometry`, the mesh-building sources of `erhe_primitive` and the `bvh` shape sources of `erhe_raytrace` get `-O2` in the Debug config; debug information stays and `NDEBUG` is not defined, so asserts stay. It is not applied with MSVC (`/RTC1`), sanitizer trees or `ERHE_USE_PRECOMPILED_HEADERS`; Xcode optimizes the whole-target ones only. A new heavy source joins with `erhe_optimize_target_in_debug()` or `erhe_optimize_sources_in_debug()`. Turn the option `OFF` to step through that code.
 - Reading third-party sources: CPM fetches every dependency's sources into
   `.cpm_cache/` at configure time; read them there.
 - Geogram's submodules in the CPM cache (`OpenNL`, `amgcl`, `libMeshb`,

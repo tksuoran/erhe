@@ -51,6 +51,13 @@ if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "bvh")
         erhe_raytrace/bvh/bvh_geometry.cpp
         PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-stringop-overflow>"
     )
+    # After the set_source_files_properties() above, which replaces the options of bvh_geometry.cpp.
+    erhe_optimize_sources_in_debug(
+        erhe_raytrace/bvh/bvh_buffer.cpp
+        erhe_raytrace/bvh/bvh_geometry.cpp
+        erhe_raytrace/bvh/bvh_instance.cpp
+        erhe_raytrace/bvh/bvh_scene.cpp
+    )
 endif ()
 if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "none")
     erhe_target_sources_grouped(
