@@ -37,6 +37,9 @@ public:
     bool           (*offers)(std::string_view type_name);
 };
 
+// The type of the piece nodes a schematic makes (Schematic_piece_node); no kind offers it.
+inline constexpr std::string_view c_schematic_piece_type_name{"schematic_piece"};
+
 // The kind of a Graph Mesh; the functions here that name no kind make its nodes.
 [[nodiscard]] auto get_graph_mesh_kind() -> const Geometry_graph_kind&;
 

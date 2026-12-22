@@ -23,6 +23,11 @@ bindings:
   `occlusion`, `emissive`.
 - `node_bindings`: scene nodes whose mesh is controlled by a Graph Mesh:
   `{node (glTF node index), graph_mesh (name)}`.
+- `schematic`: the scene's schematic (`doc/editor/schematic_view.md`), one
+  graph object of the v1 format, absent when it holds nothing to save. A node
+  of type `schematic_piece` names its scene node by uid in `parameters.node`
+  and its shape in `parameters.shape`. An import into another scene ignores
+  it.
 
 Baked products are NOT persisted: a bound node's controlled mesh and
 rigid body are excluded from the export (they would duplicate on every

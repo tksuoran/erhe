@@ -114,6 +114,8 @@ public:
 // what any of them mean.
 constexpr std::string_view c_texture_graph_format          {"erhe_texture_graph"};
 constexpr std::string_view c_geometry_graph_format         {"erhe_geometry_graph"};
+// The schematic of the scene, whose nodes are geometry graph nodes (doc/editor/schematic_view.md).
+constexpr std::string_view c_schematic_format              {"erhe_schematic"};
 
 // The `info:id` namespace prefix the nodes of a graph of each format are
 // written under. A node of a texture graph is `erhe:texture:<type name>` and
@@ -1155,7 +1157,8 @@ public:
 // prim (doc/erhe/usd_node_graphs.md 2.4, section 4). erhe::usd names no
 // editor type (R6), so the caller hands the graph over as a neutral record:
 // `item` is the graph asset prim itself, whose place in the tree decides where
-// the `NodeGraph` prim goes, and the rest is what the prim carries. Being
+// the `NodeGraph` prim goes (an item without a parent becomes a top-level
+// prim), and the rest is what the prim carries. Being
 // named here is what makes the item a graph prim to the writer, so a graph the
 // caller does not list is written as the plain prim its class says it is.
 class Usd_save_node_graph final

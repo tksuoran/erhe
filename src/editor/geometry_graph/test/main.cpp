@@ -8,6 +8,7 @@
 #include "erhe_item/item_log.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_property/property_log.hpp"
+#include "erhe_scene/scene_log.hpp"
 
 #include <geogram/basic/assert.h>
 #include <geogram/basic/command_line.h>
@@ -35,6 +36,7 @@ int main(int argc, char** argv)
     erhe::graph::initialize_logging();
     erhe::item::initialize_logging();
     erhe::property::initialize_logging();
+    erhe::scene::initialize_logging();
     editor::initialize_logging();
 
     testing::InitGoogleTest(&argc, argv);

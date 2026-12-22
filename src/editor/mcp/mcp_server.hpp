@@ -784,6 +784,13 @@ private:
     auto action_geometry_graph_set_link_mid_points(const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_link_curve (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_view       (const nlohmann::json& args) -> std::string;
+    auto query_schematic                      (const nlohmann::json& args) -> std::string;
+    auto action_schematic_add_node            (const nlohmann::json& args) -> std::string;
+    auto action_schematic_remove_node         (const nlohmann::json& args) -> std::string;
+    auto action_schematic_set_parameter       (const nlohmann::json& args) -> std::string;
+    auto action_schematic_connect             (const nlohmann::json& args) -> std::string;
+    auto action_schematic_disconnect          (const nlohmann::json& args) -> std::string;
+    auto action_schematic_set_node_layout     (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_set_view        (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_add_all         (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_select_nodes   (const nlohmann::json& args) -> std::string;

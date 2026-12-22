@@ -120,6 +120,10 @@ void import_gltf_editor_state(
     std::vector<std::shared_ptr<Operation>>& operations
 );
 
+// The `schematic` of ERHE_node_graphs into the scene being opened (doc/editor/schematic_view.md); an import leaves the
+// schematic of its target scene alone. Before the nodes enter the scene.
+void open_gltf_schematic(App_context& context, const erhe::gltf::Gltf_data& gltf_data, Scene_root& scene_root);
+
 // The object-reference local values of a "properties" map that named an
 // item by path and did not resolve during the parse
 // (Gltf_data::unresolved_object_properties): resolved by name in the scene.

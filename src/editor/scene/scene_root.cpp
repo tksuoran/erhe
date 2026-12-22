@@ -64,6 +64,8 @@
 #include "scene/scene_exclusivity.hpp"
 #include "scene/scene_play.hpp"
 #include "level/foliage_system.hpp"
+#include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_piece_rows.hpp"
 #include "schematic/schematic_shown_system.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_payload_release.hpp"
@@ -473,6 +475,10 @@ Scene_root::~Scene_root() noexcept
     }
     m_draw_mode_system.reset();
     m_foliage_system.reset();
+    if (m_schematic) {
+        m_schematic->detach();
+        m_schematic.reset();
+    }
     m_schematic_shown_system.reset();
     m_rig_system.reset();
     m_geometry_graph_mesh_system.reset();
@@ -2641,6 +2647,20 @@ void Scene_root::prepare_ray_trace_scene(const uint64_t frame_index, const std::
 auto Scene_root::get_draw_mode_system() -> Draw_mode_system&
 {
     return *m_draw_mode_system.get();
+}
+
+auto Scene_root::get_schematic(App_context& context) -> Scene_schematic&
+{
+    if (!m_schematic) {
+        m_schematic = std::make_shared<Scene_schematic>(context, std::make_unique<Schematic_level_kits>(context), *m_schematic_shown_system);
+        m_schematic->set_item_host(this);
+    }
+    return *m_schematic;
+}
+
+auto Scene_root::find_schematic() const -> Scene_schematic*
+{
+    return m_schematic.get();
 }
 
 auto Scene_root::get_geometry_graph_mesh_system() -> Geometry_graph_mesh_system&

@@ -1,0 +1,137 @@
+#pragma once
+
+#include "app_message.hpp"
+#include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_owner.hpp"
+#include "graph_editor/graph_asset.hpp"
+#include "graph_editor/graph_operations.hpp"
+#include "level/kit_shape.hpp"
+#include "schematic/schematic_piece_node.hpp"
+#include "schematic/schematic_shown_system.hpp"
+
+#include "erhe_message_bus/message_bus.hpp"
+
+#include <nlohmann/json_fwd.hpp>
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace editor {
+
+class App_context;
+class Geometry_graph_kind;
+
+// The node types a schematic offers; the piece node is made by the schematic alone.
+[[nodiscard]] auto get_schematic_kind() -> const Geometry_graph_kind&;
+
+// The graph of a scene's shown nodes, value nodes and links (doc/editor/schematic_view.md). Main thread, without the
+// scene's item_host_mutex, which update() takes. It is the Window of its own undo operations, so no window is needed.
+class Scene_schematic
+    : public Graph_asset<Scene_schematic, Geometry_graph, Geometry_graph_node>
+    , public IGeometry_graph_owner
+{
+public:
+    Scene_schematic(App_context& context, std::unique_ptr<ISchematic_piece_services> services, Schematic_shown_system& shown_system);
+    ~Scene_schematic() noexcept override;
+
+    static constexpr std::string_view static_type_name{"Scene_schematic"};
+    [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return erhe::Typed::get_static_type(); }
+
+    // Implements IGeometry_graph_owner
+    [[nodiscard]] auto get_owner_item() const -> const erhe::Item_base& override { return *this; }
+    [[nodiscard]] auto make_parameter_operation(
+        const std::shared_ptr<Geometry_graph_node>& node,
+        std::string&&                               before_parameters,
+        std::string&&                               after_parameters
+    ) -> std::shared_ptr<Operation> override;
+
+    // The scene goes while undo entries may still hold the schematic: it follows nothing any more.
+    void detach();
+
+    // Applies what changed in the scene since the last call and evaluates what depends on it; every reader calls it first.
+    void update();
+
+    class Update_statistics
+    {
+    public:
+        std::size_t change_count{0};   // of the last update() that found changes
+        double      apply_ms    {0.0};
+        double      evaluate_ms {0.0};
+    };
+    [[nodiscard]] auto get_update_statistics() const -> const Update_statistics&;
+
+    // The undoable edits, one entry each.
+    [[nodiscard]] auto get_nodes() const -> const std::vector<std::shared_ptr<Geometry_graph_node>>&;
+    auto add_node_of_type(const std::string& type_name, const ImVec2* position, std::string& out_refusal) -> Geometry_graph_node*;
+    void remove_node(const std::shared_ptr<Geometry_graph_node>& node); // no piece node: Schematic.shown hides that
+    auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
+    auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
+
+    // The Window of Schematic_op_traits: the bare changes of the graph.
+    void insert_node(Scene_schematic& schematic, const std::shared_ptr<Geometry_graph_node>& node);
+    void erase_node (Scene_schematic& schematic, const std::shared_ptr<Geometry_graph_node>& node);
+    auto connect_pins   (Scene_schematic& schematic, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    auto disconnect_pins(Scene_schematic& schematic, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    [[nodiscard]] auto get_node_position(const Geometry_graph_node& node) const -> ImVec2;
+    void set_node_position(Geometry_graph_node& node, const ImVec2& position);
+
+    // Clears out and gives it what a save writes: the value nodes, and the piece nodes with a link or a layout edit that
+    // are not dormant. Empty: nothing is written.
+    void collect_saved_nodes(std::vector<std::shared_ptr<Geometry_graph_node>>& out);
+    [[nodiscard]] auto write_graph() -> nlohmann::json; // null when nothing is written
+    // Into a schematic that has not followed its scene yet; its piece nodes find their scene nodes by uid later.
+    auto read_graph(const nlohmann::json& graph) -> bool;
+    [[nodiscard]] auto make_loaded_node(const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>; // null for an unknown type
+    void finish_load(); // after the nodes and links are in the graph
+
+private:
+    using Piece      = std::shared_ptr<Schematic_piece_node>;
+    using Scene_node = std::shared_ptr<erhe::scene::Node>;
+
+    [[nodiscard]] auto is_in_graph(const Geometry_graph_node& node) const -> bool;
+    void apply_change(const Schematic_node_change& change);
+    void show_piece  (const Piece& piece, const Scene_node& node);
+    void refresh_piece(const Piece& piece, const erhe::scene::Node& node);
+    [[nodiscard]] auto take_loaded_piece(const std::string& uid) -> Piece;
+    // The uid index holds the pieces that show in the scene; both keep the ambiguous state right.
+    void add_to_index     (Schematic_piece_node& piece);
+    void remove_from_index(Schematic_piece_node& piece);
+    void drop_gone_pieces();
+    // A link whose end left the graph or lost its pin waits here for both to be back.
+    void park_links(Geometry_graph_node& node);
+    void restore_parked_links();
+
+    App_context&                                                 m_context;
+    std::unique_ptr<ISchematic_piece_services>                   m_services; // outlives the nodes, which m_pieces and undo entries hold
+    Schematic_shown_system*                                      m_shown_system;
+    std::unordered_map<std::size_t, Piece>                       m_pieces;        // by the id of the scene node
+    std::unordered_map<std::string, Piece>                       m_loaded_pieces; // by uid, until the scene node shows
+    std::unordered_multimap<std::string, Schematic_piece_node*>  m_index;         // by uid
+    std::vector<std::size_t>                                     m_absent;        // the pieces to drop once their scene node is gone
+    std::vector<Graph_link_record<Geometry_graph_node>>          m_parked_links;
+    Update_statistics                                            m_statistics;
+    std::vector<Schematic_node_change>                           m_changes; // scratch of update()
+    Kit_parameter_values                                         m_values;  // scratch of refresh_piece()
+    erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
+};
+
+class Schematic_op_traits
+{
+public:
+    using Window = Scene_schematic;
+    using Asset  = Scene_schematic;
+    using Node   = Geometry_graph_node;
+    static constexpr const char* label = "Schematic";
+};
+
+using Schematic_node_insert_remove_operation = Graph_node_insert_remove_operation<Schematic_op_traits>;
+using Schematic_parameter_operation          = Graph_parameter_operation<Schematic_op_traits>;
+using Schematic_link_insert_remove_operation = Graph_link_insert_remove_operation<Schematic_op_traits>;
+
+} // namespace editor

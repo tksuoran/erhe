@@ -913,6 +913,13 @@ erhe_target_sources_grouped(
     rendertarget_mesh.hpp
     rendertarget_view.hpp
     robin_hood.h
+    schematic/scene_schematic.cpp
+    schematic/scene_schematic.hpp
+    schematic/scene_schematic_edits.cpp
+    schematic/schematic_piece_node.cpp
+    schematic/schematic_piece_node.hpp
+    schematic/schematic_piece_rows.cpp
+    schematic/schematic_piece_rows.hpp
     schematic/schematic_properties.cpp
     schematic/schematic_properties.hpp
     schematic/schematic_shown_system.cpp

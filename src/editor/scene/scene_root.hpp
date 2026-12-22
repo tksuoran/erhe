@@ -103,6 +103,7 @@ class Scene_characters;
 class Scene_exclusivity;
 class Scene_play;
 class Foliage_system;
+class Scene_schematic;
 class Schematic_shown_system;
 class Joint_system;
 class Terrain;
@@ -476,6 +477,10 @@ public:
 
     // The scene's foliage index and the node system that feeds it (doc/editor/level_tools.md "Foliage paint").
     [[nodiscard]] auto get_foliage_system() -> Foliage_system&;
+
+    // The scene's schematic (doc/editor/schematic_view.md), made at the first call; find_schematic() makes none. Main thread.
+    [[nodiscard]] auto get_schematic (App_context& context) -> Scene_schematic&;
+    [[nodiscard]] auto find_schematic() const -> Scene_schematic*;
 
     // The scene's navigation seed nodes (doc/editor/navigation.md "Seeds"),
     // kept at node registration, unregistration and on_navigation_seed_changed().
@@ -880,6 +885,7 @@ private:
     std::unique_ptr<Scene_exclusivity>              m_scene_exclusivity;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
     std::unique_ptr<Schematic_shown_system>         m_schematic_shown_system;
+    std::shared_ptr<Scene_schematic>                m_schematic; // undo entries share it; detached before m_schematic_shown_system goes
     std::unique_ptr<Joint_system>                   m_joint_system;
     std::unique_ptr<Terrain_system>                 m_terrain_system;
     // Own mutex: register_node runs on load workers.

@@ -476,4 +476,44 @@ TEST_F(Geometry_graphs_export, a_graph_without_evaluated_geometry_writes_no_resu
     EXPECT_FALSE(has_line_with(bare_lines, "def Mesh \"result\""));
 }
 
+// A schematic is no prim of the scene tree (its item has no parent): a top-level prim that leaves the default prim alone.
+TEST(Schematic_export, a_graph_outside_the_tree_is_a_top_level_prim_and_reads_back)
+{
+    const std::filesystem::path path = temporary_path("schematic.usda");
+    Save_scene                  scene;
+    build_save_scene(erhe::usd::Usd_data{}, path, scene);
+    const std::shared_ptr<erhe::Scope> item = std::make_shared<erhe::Scope>("World"); // a name the tree has taken
+    scene.arguments.node_graphs.push_back(
+        erhe::usd::Usd_save_node_graph{
+            .item   = item,
+            .format = std::string{erhe::usd::c_schematic_format},
+            .nodes  = {
+                erhe::usd::Usd_node_graph_node{
+                    .name       = "wall",
+                    .type_name  = "schematic_piece",
+                    .parameters = {erhe::usd::Usd_node_graph_parameter{.name = "node", .usd_type = "string", .value = "/World"}}
+                }
+            }
+        }
+    );
+    EXPECT_EQ(erhe::usd::plan_usd_prim_paths(scene.arguments).at(item.get()), "/World_1");
+    const erhe::usd::Usd_save_result save = erhe::usd::save_usda(scene.arguments);
+    ASSERT_TRUE(save.error.empty()) << save.error;
+    const std::vector<std::string> lines = read_lines(path);
+    EXPECT_TRUE(has_line_with(lines, "defaultPrim = \"World\""));
+    EXPECT_TRUE(has_line_with(lines, "erhe:geometry:schematic_piece"));
+
+    const erhe::usd::Usd_load_result loaded = erhe::usd::load_usd(
+        erhe::usd::Usd_load_arguments{.path = path, .root_node = std::make_shared<erhe::scene::Xform>("import_root"), .mesh_layer_id = 0}
+    );
+    ASSERT_TRUE(loaded.error.empty()) << loaded.error;
+    const erhe::usd::Usd_node_graph* const graph = find_graph(loaded.data, "/World_1");
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(graph->format, erhe::usd::c_schematic_format);
+    ASSERT_EQ(graph->nodes.size(), 1u);
+    EXPECT_EQ(graph->nodes.front().type_name, "schematic_piece");
+    ASSERT_NE(find_parameter(graph->nodes.front(), "node"), nullptr);
+    EXPECT_EQ(find_parameter(graph->nodes.front(), "node")->value, "/World");
+}
+
 } // namespace

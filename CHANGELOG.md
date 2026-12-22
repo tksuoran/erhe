@@ -28,6 +28,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::net`: `Server::send()` and `disconnect()` for one client, named by its `Connection_id`; connected and disconnected handlers of `Client` and `Server`, with a `Disconnect_reason` (`doc/erhe/net.md`).
 - `erhe::net`: `prepare_socket()` sets up a created or accepted socket, and `ERHE_NET_SEND_FLAGS` holds the flags for `send()` (`doc/erhe/net.md` "Socket setup").
 - `erhe::rendergraph`: `Rendergraph::remove_node()` takes a node out of all later frames while others still hold it (`doc/erhe/rendergraph.md` "Node lifetime").
+- `erhe::usd`: `c_schematic_format` marks the `NodeGraph` prim of a scene's schematic, and `save_usda()` writes a `Usd_save_node_graph` whose item has no parent as a top-level prim (`doc/editor/schematic_view.md`).
 - `erhe::usd`: `Usd_node_graph_node::display_name`, the `erhe:ui:name` attribute: a graph node's own name when the prim name spells another (`doc/erhe/usd_node_graphs.md`); `save_usda()` writes through a temporary file.
 - `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
 - `erhe::geometry`: `Geometry::restore_edge_connectivity()` rebuilds edge lookups from the existing edges and preserves their indices and attributes.

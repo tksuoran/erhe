@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Verification of the schematic of a scene (doc/editor/schematic_view.md) over MCP.
+
+Launches its headless editor through prepared_asset_verify.Editor (doc/testing.md "Verify scripts"). Groups:
+
+  nodes      which scene nodes show (pieces, foliage, layout children, an authored Schematic.shown, a cube), their pins and
+             values, and what a parameter change, a replace, a removal, a reparent, a changed layout and their undo do
+  edits      value nodes, links, parameters and layout through the schematic_* tools, their refusals, undo and redo
+  roundtrip  save and load of the graph, and what a save leaves out
+  scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
+
+Usage: python3 scripts/schematic_verify.py [--editor PATH] [--only-<group>] [--jobs N] [--cwd DIR]
+Exit code 0 = pass.
+"""
+
+import argparse
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
+import prepared_asset_verify as pav  # noqa: E402
+import verify_jobs  # noqa: E402
+from prepared_asset_verify import check  # noqa: E402
+
+SHOWN = "Schematic.shown"
+
+
+def create_scene(editor):
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    deadline = time.monotonic() + 60.0
+    while time.monotonic() < deadline:
+        added = sorted(set(editor.scene_names()) - before)
+        if added:
+            editor.wait_idle()
+            return added[0]
+        editor.wait_frames()
+    raise RuntimeError("create_scene made no scene")
+
+
+def step(editor, tool, arguments=None):
+    """An edit, done when this returns."""
+    result = editor.call(tool, arguments or {}, 600.0)
+    editor.wait_idle()
+    return result
+
+
+def place(editor, scene, *pieces):
+    """(shape, name, position, parameters) each; the node ids."""
+    result = step(editor, "level_place_pieces", {"scene_name": scene, "pieces": [
+        {"shape": shape, "name": name, "position": position, "parameters": parameters} for shape, name, position, parameters in pieces]})
+    return [piece["id"] for piece in result["pieces"]]
+
+
+class Schematic:
+    """One get_schematic reply."""
+
+    def __init__(self, editor, scene):
+        self.reply = editor.call("get_schematic", {"scene_name": scene})
+        self.nodes = self.reply["nodes"]
+        self.links = self.reply["links"]
+
+    def names(self, state="active"):
+        return sorted(node["name"] for node in self.nodes if node.get("state") == state)
+
+    def node(self, name):
+        found = [node for node in self.nodes if node["name"] == name]
+        return found[0] if len(found) == 1 else None
+
+    def values(self, name):
+        node = self.node(name)
+        return {pin["name"]: payload.get("value") for pin, payload in zip(node["outputs"], node["output_payloads"])}
+
+    def graph(self):
+        """What a save keeps, without the ids of the session."""
+        index = {node["id"]: i for i, node in enumerate(self.nodes)}
+        key = [(node["type"], node["name"], str(node.get("position"))) for node in self.nodes]
+        return {
+            "nodes": sorted((k, str(node["parameters"]), str(node["output_payloads"])) for k, node in zip(key, self.nodes)),
+            "links": sorted((key[index[link["source_node_id"]]], link["source_slot"], key[index[link["sink_node_id"]]], link["sink_slot"]) for link in self.links),
+        }
+
+
+def check_names(editor, scene, label, expected, state="active"):
+    names = Schematic(editor, scene).names(state)
+    check(label, names == sorted(expected), f"{names}, expected {sorted(expected)}")
+
+
+def check_undo_redo(editor, scene, label, before, after, state="active"):
+    step(editor, "undo")
+    check_names(editor, scene, f"undo of {label}", before, state)
+    step(editor, "redo")
+    check_names(editor, scene, f"redo of {label}", after, state)
+    step(editor, "undo")
+
+
+def check_nodes(editor, _work):
+    scene = create_scene(editor)
+    check_names(editor, scene, "an empty scene has an empty schematic", [])
+    wall, block = place(editor, scene,
+                        ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}), ("basic.block", "block", [3.0, 0.0, 2.0], {"width": 1.25}))
+    schematic = Schematic(editor, scene)
+    check("placed pieces show", schematic.names() == ["block", "wall"], str(schematic.names()))
+    node = schematic.node("block")
+    parameters = next(shape for shape in editor.call("level_get_kits", {"scene_name": scene, "shapes": ["basic.block"]})["shapes"])["parameters"]
+    names = [parameter["name"] for parameter in parameters]
+    check("a piece has an input and an output pin per parameter", [p["name"] for p in node["inputs"]] == names and [p["name"] for p in node["outputs"]] == names,
+          f"{[p['name'] for p in node['inputs']]}, parameters {names}")
+    keys = {parameter["name"]: 2 if parameter["type"] == "float" else 3 for parameter in parameters}
+    check("float parameters have float pins, the others int pins", all(pin["key"] == keys[pin["name"]] for pin in node["inputs"] + node["outputs"]))
+    check("an output has the parameter's value", schematic.values("block")["width"] == 1.25, str(schematic.values("block")))
+    check("the canvas starts as a plan of the level", node["position"][0] > schematic.node("wall")["position"][0] and node["position"][1] > schematic.node("wall")["position"][1])
+    check("a place the schematic chose is no layout edit", not node["layout_edited"])
+
+    # The parameter writes: an edit, its undo and the steps of a held handle drag.
+    step(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": block, "parameters": {"width": 2.5}})
+    check("a parameter change reaches the output", Schematic(editor, scene).values("block")["width"] == 2.5)
+    step(editor, "undo")
+    check("its undo reaches the output", Schematic(editor, scene).values("block")["width"] == 1.25)
+    handles = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": block})["handles"]
+    index = next(i for i, handle in enumerate(handles) if handle["parameter"] == "width")
+    step(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": block, "index": index, "offset": 0.5, "release": False})
+    held = Schematic(editor, scene).values("block")["width"]
+    step(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "cancel"})
+    cancelled = Schematic(editor, scene).values("block")["width"]
+    check("the output has the value a held drag shows, and the old one after the cancel", held > 1.3 and cancelled == 1.25, f"held {held}, cancelled {cancelled}")
+
+    # A replace: other pins, the same node.
+    step(editor, "level_replace_pieces", {"scene_name": scene, "node_ids": [block], "shape": "basic.cylinder"})
+    replaced = Schematic(editor, scene).node("block")
+    check("a replaced piece keeps its graph node with the pins of the new shape",
+          replaced["id"] == node["id"] and replaced["shape"] == "basic.cylinder" and "radius" in [p["name"] for p in replaced["inputs"]], str([p["name"] for p in replaced["inputs"]]))
+    step(editor, "undo")
+    check("its undo gives the pins and values back", Schematic(editor, scene).values("block") == schematic.values("block"))
+
+    # A removal.
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [block]})
+    check_names(editor, scene, "a removed piece is dormant", ["block"], "absent")
+    step(editor, "undo")
+    check("the undo of a removal brings the same graph node back", (Schematic(editor, scene).node("block") or {}).get("id") == node["id"])
+    check_names(editor, scene, "and nothing is dormant", [], "absent")
+
+    # What does not show by default: foliage, layout children, layouts and other nodes.
+    flags = {"scene_name": scene, "ids": [block], "flags": ["foliage"]}
+    step(editor, "set_item_flags", {**flags, "enabled": True})
+    check_names(editor, scene, "a foliage item does not show", ["wall"])
+    step(editor, "set_item_flags", {**flags, "enabled": False})
+    check_names(editor, scene, "without the flag it does", ["block", "wall"])
+    layout = step(editor, "level_create_layout", {"scene_name": scene, "name": "layout", "position": [10.0, 0.0, 0.0],
+                                                  "items": [{"shape": "basic.block"}], "pattern": {"kind": "line", "count": 3}})
+    layout_id = layout.get("id", layout.get("layout_id"))
+    check_names(editor, scene, "the children of a kit layout do not show", ["block", "wall"])
+
+    # The checks A1 left open: a piece under and out of a layout, and a changed pattern.
+    step(editor, "level_set_layout_lock", {"scene_name": scene, "layout_id": layout_id, "locked": False})
+    step(editor, "reparent_item", {"scene_name": scene, "item_id": wall, "parent_id": layout_id})
+    check_names(editor, scene, "a piece moved under a kit layout does not show", ["block"])
+    check_undo_redo(editor, scene, "the move under the layout", ["block", "wall"], ["block"])
+    step(editor, "reparent_item", {"scene_name": scene, "item_id": wall, "parent_id": layout_id})
+    step(editor, "reparent_item", {"scene_name": scene, "item_id": wall, "parent_id": 0})
+    check_names(editor, scene, "a piece moved out of a kit layout shows", ["block", "wall"])
+    step(editor, "level_set_layout_lock", {"scene_name": scene, "layout_id": layout_id, "locked": True})
+    step(editor, "level_set_layout", {"scene_name": scene, "layout_id": layout_id, "pattern": {"count": 5}})
+    children = [p for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["id"] not in (wall, block)]
+    check("a changed pattern makes its children", len(children) == 5, str(len(children)))
+    check_names(editor, scene, "which do not show", ["block", "wall"])
+    check_undo_redo(editor, scene, "the changed pattern", ["block", "wall"], ["block", "wall"])
+    # An authored value, on a piece and on a cube.
+    step(editor, "set_item_property", {"item_id": block, "property": SHOWN, "value": False})
+    check_names(editor, scene, "an authored false hides a piece", ["wall"])
+    check_undo_redo(editor, scene, "the authored false", ["block", "wall"], ["wall"])
+    check("it is the same graph node again", Schematic(editor, scene).node("block")["id"] == node["id"])
+    step(editor, "create_shape", {"scene_name": scene, "shape": "box", "name": "cube", "position": [0.0, 5.0, 0.0]})
+    check_names(editor, scene, "a cube does not show", ["block", "wall"])
+    cube = next(n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["name"] == "cube")
+    step(editor, "set_item_property", {"item_id": cube, "property": SHOWN, "value": True})
+    shown_cube = Schematic(editor, scene).node("cube")
+    check("a cube set to show does, without pins", shown_cube is not None and not shown_cube["inputs"] and not shown_cube["outputs"] and shown_cube["scene_type"] == "Mesh", str(shown_cube))
+    editor.close(scene)
+
+
+def refused(editor, tool, arguments):
+    try:
+        editor.call(tool, arguments)
+    except RuntimeError as error:
+        return str(error)
+    return ""
+
+
+def add_value(editor, scene, type_name, parameters, position):
+    node_id = step(editor, "schematic_add_node", {"scene_name": scene, "type": type_name})["id"]
+    if parameters:
+        step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": node_id, "parameters": parameters})
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": node_id, "position": position})
+    return node_id
+
+
+def connect(editor, scene, source, sink, sink_slot=0, tool="schematic_connect"):
+    return step(editor, tool, {"scene_name": scene, "source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": sink_slot})
+
+
+def check_edits(editor, _work):
+    scene = create_scene(editor)
+    piece, = place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-600.0, 0.0])
+    math_node = add_value(editor, scene, "math", {}, [-300.0, 0.0])
+    connect(editor, scene, number, math_node)
+    result = Schematic(editor, scene)
+    check("a value feeds a math node", next(n for n in result.nodes if n["id"] == math_node)["output_payloads"][0]["value"] == 2.0)
+    linked = result.graph()
+    step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": 5.0}})
+    check("a changed value reaches the math node", next(n for n in Schematic(editor, scene).nodes if n["id"] == math_node)["output_payloads"][0]["value"] == 5.0)
+    step(editor, "undo")
+    check("undo of the value", Schematic(editor, scene).graph() == linked)
+
+    connect(editor, scene, number, math_node, tool="schematic_disconnect")
+    check("a link goes", not Schematic(editor, scene).links)
+    step(editor, "undo")
+    check("its undo brings it back", Schematic(editor, scene).graph() == linked)
+    step(editor, "schematic_remove_node", {"scene_name": scene, "node_id": number})
+    check("a removed node takes its link along", not Schematic(editor, scene).links)
+    step(editor, "undo")
+    check("undo of the removal brings node, place and link back", Schematic(editor, scene).graph() == linked)
+
+    # A link into a piece survives its removal and a time out of the schematic.
+    wall = Schematic(editor, scene).node("wall")
+    check("a value links to a piece's parameter", connect(editor, scene, math_node, wall["id"]).get("connected") is True)
+    with_piece = Schematic(editor, scene).graph()
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [piece]})
+    step(editor, "undo")
+    check("the link is there after the undo of the piece's removal", Schematic(editor, scene).graph() == with_piece)
+    step(editor, "set_item_property", {"item_id": piece, "property": SHOWN, "value": False})
+    check("a hidden piece has no link", len(Schematic(editor, scene).links) == 1)
+    step(editor, "undo")
+    check("the link is there after the undo of the hiding", Schematic(editor, scene).graph() == with_piece)
+
+    # Refusals leave no entry.
+    depth = len(editor.call("get_undo_redo_stack").get("undo", []))
+    texts = {
+        "a mesh node": (refused(editor, "schematic_add_node", {"scene_name": scene, "type": "mesh_box"}), "takes no 'mesh_box' node"),
+        "a piece node": (refused(editor, "schematic_add_node", {"scene_name": scene, "type": "schematic_piece"}), "takes no 'schematic_piece' node"),
+        "the removal of a piece node": (refused(editor, "schematic_remove_node", {"scene_name": scene, "node_id": wall["id"]}), "Schematic.shown"),
+        "a parameter of a piece node": (refused(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": wall["id"], "parameters": {"node": "x"}}), "values of its scene node"),
+        "a cycle": (refused(editor, "schematic_connect", {"scene_name": scene, "source_node_id": wall["id"], "sink_node_id": math_node, "sink_slot": 1}), "cycle"),
+        "a piece node in a Graph Mesh": (refused_in_graph_mesh(editor, scene), "geometry graph node type"),
+    }
+    for label, (text, expected) in texts.items():
+        check(f"{label} is refused", expected in text, text)
+    check("no refusal made an undo entry", len(editor.call("get_undo_redo_stack").get("undo", [])) == depth + 1)  # + 1: create_graph_mesh
+    editor.close(scene)
+
+
+def refused_in_graph_mesh(editor, scene):
+    step(editor, "create_graph_mesh", {"scene_name": scene, "name": "schematic verify"})
+    return refused(editor, "geometry_graph_add_node", {"type": "schematic_piece"})
+
+
+def load(editor, path):
+    before = set(editor.scene_names())
+    editor.load(path)
+    return next(iter(set(editor.scene_names()) - before))
+
+
+def check_roundtrip(editor, work):
+    scene = create_scene(editor)
+    place(editor, scene, ("architecture.wall", "linked", [0.0, 0.0, 0.0], {}), ("basic.block", "moved", [3.0, 0.0, 0.0], {}),
+          ("basic.block", "untouched", [6.0, 0.0, 0.0], {}))
+    plain_path = os.path.join(work, "schematic_plain.glb")
+    Schematic(editor, scene)
+    editor.save(scene, plain_path)
+    saved = pav.glb_document(plain_path)["extensions"].get("ERHE_node_graphs", {})
+    check("a schematic without value nodes, links and layout edits is not written", "schematic" not in saved, str(saved.get("schematic")))
+
+    number = add_value(editor, scene, "integer", {"value": 3}, [-600.0, 0.0])
+    math_node = add_value(editor, scene, "math", {}, [-300.0, 40.0])
+    connect(editor, scene, number, math_node)
+    connect(editor, scene, math_node, Schematic(editor, scene).node("linked")["id"])
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("moved")["id"], "position": [111.0, 222.0], "width": 300})
+    before = Schematic(editor, scene)
+    path = os.path.join(work, "schematic_full.glb")
+    editor.save(scene, path)
+    saved = pav.glb_document(path)["extensions"]["ERHE_node_graphs"]["schematic"]
+    check("the file has the value nodes, the linked and the moved piece", [n["type"] for n in saved["nodes"]].count("schematic_piece") == 2 and len(saved["nodes"]) == 4,
+          str([n["type"] for n in saved["nodes"]]))
+    editor.close(scene)
+    loaded = load(editor, path)
+    after = Schematic(editor, loaded)
+    check("the loaded schematic is the saved one", after.graph() == before.graph(), f"{after.graph()}\nsaved {before.graph()}")
+    check("every piece found its scene node", after.names() == ["linked", "moved", "untouched"], str(after.names()))
+    second_path = os.path.join(work, "schematic_second.glb")
+    editor.save(loaded, second_path)
+    check("a second save writes the same schematic", pav.glb_document(second_path)["extensions"]["ERHE_node_graphs"]["schematic"] == saved)
+
+    # A dormant node and its links stay out of the file.
+    piece = next(p["id"] for p in editor.call("level_get_pieces", {"scene_name": loaded})["pieces"] if p["name"] == "linked")
+    step(editor, "delete_nodes", {"scene_name": loaded, "ids": [piece]})
+    editor.save(loaded, second_path)
+    saved = pav.glb_document(second_path)["extensions"]["ERHE_node_graphs"]["schematic"]
+    check("a save leaves a dormant node and its link out", [n["type"] for n in saved["nodes"]].count("schematic_piece") == 1 and len(saved["links"]) == 1, str(saved))
+    step(editor, "undo")
+    check("the dormant node was kept in the session", Schematic(editor, loaded).graph() == before.graph())
+    editor.close(loaded)
+
+
+def timed(function):
+    begin = time.monotonic()
+    result = function()
+    return result, 1000.0 * (time.monotonic() - begin)
+
+
+def check_scale(editor, work, count):
+    scene = create_scene(editor)
+
+    def counts():
+        return editor.call("get_schematic", {"scene_name": scene, "include_nodes": False})
+
+    side = int(count ** 0.5) + 1
+    pieces = [("basic.block", f"piece {i}", [3.0 * (i % side), 0.0, 3.0 * (i // side)], {}) for i in range(count)]
+    for first in range(0, count, 500):
+        place(editor, scene, *pieces[first:first + 500])
+
+    def layout_ms(z):
+        """Milliseconds of making a layout of 500 children and of regenerating them."""
+        layout, made = timed(lambda: step(editor, "level_create_layout", {"scene_name": scene, "name": "grid", "position": [0.0, 0.0, z], "items": [{"shape": "basic.block"}],
+                                                                          "pattern": {"kind": "grid", "count_x": 25, "count_z": 20}}))
+        layout_id = layout.get("id", layout.get("layout_id"))
+        _, changed = timed(lambda: step(editor, "level_set_layout", {"scene_name": scene, "layout_id": layout_id, "items": [{"shape": "basic.block", "parameters": {"width": 1.5}}]}))
+        return f"{made:.0f} / {changed:.0f}"
+
+    layout_ms(-500.0)  # makes the brushes
+    before = [layout_ms(-600.0), layout_ms(-700.0)]
+    first, first_ms = timed(counts)
+    check(f"the schematic has the {count} pieces", first["piece_count"] == count, str(first["piece_count"]))
+    print(f"MEASURE: first get_schematic of {count} pieces: {first_ms:.0f} ms with the reply; {first['last_update']}")
+    _, idle_ms = timed(counts)
+    print(f"MEASURE: get_schematic with nothing changed: {idle_ms:.0f} ms with the reply")
+    after = [layout_ms(-800.0), layout_ms(-900.0)]
+    layout_update = counts()["last_update"]
+    check("the children of the layouts made no graph node", counts()["piece_count"] == count)
+    print(f"MEASURE: a kit layout of 500 children, ms made / regenerated, in a scene that grows by one each time: {before} without a "
+          f"schematic, {after} with one that follows; its update then: {layout_update}")
+    piece = editor.call("level_get_pieces", {"scene_name": scene})["pieces"][0]["id"]
+    step(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": piece, "parameters": {"width": 2.25}})
+    print(f"MEASURE: one changed piece: {counts()['last_update']}")
+
+    path = os.path.join(work, "schematic_scale.glb")
+    editor.save(scene, path)
+    add_value(editor, scene, "float", {"value": 1.0}, [-500.0, 0.0])
+    with_schematic = os.path.join(work, "schematic_scale_with.glb")
+    editor.save(scene, with_schematic)
+    editor.close(scene)
+    for label, file_path in (("warm-up", path), ("without a schematic", path), ("with a saved schematic", with_schematic)):
+        scene, load_ms = timed(lambda: load(editor, file_path))
+        if label != "warm-up":
+            reply, first_ms = timed(counts)
+            check(f"the scene loaded {label} has the {count} pieces", reply["piece_count"] == count and reply["dormant_count"] == 0, str(reply["piece_count"]))
+            print(f"MEASURE: load of the scene {label}: {load_ms:.0f} ms, then the first get_schematic {first_ms:.0f} ms; {reply['last_update']}")
+        editor.close(scene)
+
+
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "roundtrip": check_roundtrip}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
+    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale group")
+    for name in (*GROUPS, "scale"):
+        parser.add_argument(f"--only-{name}", action="store_true", help=f"run the {name} group alone")
+    verify_jobs.add_arguments(parser)
+    args = parser.parse_args()
+    if verify_jobs.is_parent(args):
+        return verify_jobs.run_jobs(args, "schematic")
+    verify_jobs.enter_working_directory(args, pav)
+
+    work = tempfile.mkdtemp(prefix="schematic_verify_")
+    chosen = [name for name in GROUPS if getattr(args, f"only_{name}")]
+    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if args.only_scale else GROUPS))]
+    if args.only_scale:
+        groups.append(("scale", check_scale, work, args.pieces))
+    start = time.monotonic()
+    try:
+        editor = pav.Editor(args.editor)
+
+        def run_group(name, function, *arguments):
+            print(f"group {name}", flush=True)
+            function(editor, *arguments)
+
+        verify_jobs.run_groups("schematic", verify_jobs.select_groups(args, groups), run_group, pav.REPO_ROOT)
+    except Exception as error:  # noqa: BLE001 - a failed step is a failed check
+        check("run completed without an error", False, f"{type(error).__name__}: {error}")
+    finally:
+        for launched in pav.LAUNCHED:
+            launched.stop()
+        shutil.rmtree(work, ignore_errors=True)
+    failed = [label for label, ok in pav.RESULTS if not ok]
+    print(f"\n{len(pav.RESULTS) - len(failed)}/{len(pav.RESULTS)} checks passed, {len(failed)} failed in {time.monotonic() - start:.0f} s")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

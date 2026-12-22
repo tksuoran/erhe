@@ -1010,6 +1010,15 @@ public:
         std::vector<Plan_prim>& plan = out_plan.prims;
         Name_scope              top_level_names;
         plan_children(*m_arguments.root_node.get(), glm::mat4{1.0f}, top_level_names, plan);
+        for (const Usd_save_node_graph& entry : m_arguments.node_graphs) {
+            const erhe::Typed* const item = dynamic_cast<const erhe::Typed*>(entry.item.get());
+            if ((item != nullptr) && item->get_parent().expired()) {
+                Plan_prim plan_prim{};
+                plan_prim.item = item;
+                plan_prim.name = top_level_names.make_unique(item->get_name());
+                plan.push_back(std::move(plan_prim));
+            }
+        }
 
         // Several top-level prims are gathered under one Xform that plays the
         // erhe root's part, so the stage still names one defaultPrim. A
@@ -1034,14 +1043,14 @@ public:
         out_plan.planned = true;
     }
 
-    // The one top-level prim that is not a `Scope`, null when the plan holds
-    // no such prim or more than one of them. It is what the stage names as its
+    // The one top-level prim that is neither a `Scope` nor a graph outside the
+    // tree, null when the plan holds no such prim or more than one of them. It is what the stage names as its
     // defaultPrim when no wrapper is written.
-    [[nodiscard]] static auto find_single_non_scope_prim(const std::vector<Plan_prim>& plan) -> const Plan_prim*
+    [[nodiscard]] auto find_single_non_scope_prim(const std::vector<Plan_prim>& plan) const -> const Plan_prim*
     {
         const Plan_prim* found = nullptr;
         for (const Plan_prim& prim : plan) {
-            if (erhe::is<erhe::Scope>(prim.item)) {
+            if (erhe::is<erhe::Scope>(prim.item) || (is_node_graph_prim(*prim.item) && prim.item->get_parent().expired())) {
                 continue;
             }
             if (found != nullptr) {

@@ -1,0 +1,433 @@
+#include "schematic/scene_schematic.hpp"
+#include "app_context.hpp"
+#include "app_message_bus.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "graph_editor/graph_serialization.hpp"
+#include "level/kit_piece.hpp"
+
+#include "erhe_graph/link.hpp"
+#include "erhe_graph/pin.hpp"
+#include "erhe_scene/mesh.hpp"
+#include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
+#include "erhe_scene/scene_host.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <mutex>
+#include <optional>
+#include <utility>
+
+namespace editor {
+
+namespace {
+
+constexpr float c_canvas_units_per_meter = 120.0f; // a 2 m piece beside another leaves room for a node
+
+[[nodiscard]] auto milliseconds_since(const std::chrono::steady_clock::time_point begin) -> double
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+}
+
+} // anonymous namespace
+
+auto get_schematic_kind() -> const Geometry_graph_kind&
+{
+    static constexpr Geometry_graph_kind s_kind{
+        .name   = "schematic",
+        .offers = [](const std::string_view type_name) {
+            constexpr std::array types{
+                std::string_view{"float"},   std::string_view{"integer"},      std::string_view{"vector"},     std::string_view{"bool"},
+                std::string_view{"math"},    std::string_view{"compare"},      std::string_view{"random"},     std::string_view{"frame"},
+                std::string_view{"switch_float"}, std::string_view{"switch_int"}, std::string_view{"switch_vec3"}
+            };
+            return std::ranges::find(types, type_name) != types.end();
+        }
+    };
+    return s_kind;
+}
+
+Scene_schematic::Scene_schematic(App_context& context, std::unique_ptr<ISchematic_piece_services> services, Schematic_shown_system& shown_system)
+    : Graph_asset   {"Schematic"}
+    , m_context     {context}
+    , m_services    {std::move(services)}
+    , m_shown_system{&shown_system}
+{
+    if (context.app_message_bus != nullptr) {
+        // Each step of a parameter preview shows values the record does not have, and its end takes them back.
+        m_mesh_geometry_changed_subscription = context.app_message_bus->mesh_geometry_changed.subscribe(
+            [this](Mesh_geometry_changed_message& message) {
+                if ((m_shown_system != nullptr) && message.mesh && m_pieces.contains(message.mesh->get_id())) {
+                    m_shown_system->note_values_changed(*message.mesh);
+                }
+            }
+        );
+    }
+}
+
+Scene_schematic::~Scene_schematic() noexcept
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+        m_graph.unregister_node(node.get());
+    }
+}
+
+auto Scene_schematic::make_parameter_operation(
+    const std::shared_ptr<Geometry_graph_node>& node,
+    std::string&&                               before_parameters,
+    std::string&&                               after_parameters
+) -> std::shared_ptr<Operation>
+{
+    return std::make_shared<Schematic_parameter_operation>(node, std::move(before_parameters), std::move(after_parameters));
+}
+
+void Scene_schematic::detach()
+{
+    m_shown_system = nullptr;
+    set_item_host(nullptr);
+}
+
+void Scene_schematic::update()
+{
+    if (m_shown_system == nullptr) {
+        return;
+    }
+    m_shown_system->take_changes(m_changes);
+    if (!m_changes.empty()) {
+        const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+        erhe::scene::Scene_host* const host = dynamic_cast<erhe::scene::Scene_host*>(get_item_host());
+        ERHE_VERIFY(host != nullptr);
+        // A new piece node takes its place from the world transform, which a node just placed has not got yet.
+        if (erhe::scene::Scene* const scene = host->get_hosted_scene(); scene != nullptr) {
+            scene->update_node_transforms();
+        }
+        {
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{host->item_host_mutex};
+            for (const Schematic_node_change& change : m_changes) {
+                apply_change(change);
+            }
+        }
+        drop_gone_pieces();
+        restore_parked_links();
+        m_statistics.change_count = m_changes.size();
+        m_statistics.apply_ms     = milliseconds_since(begin);
+    }
+    if (m_graph.is_evaluation_needed()) {
+        const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+        m_graph.evaluate();
+        m_statistics.evaluate_ms = milliseconds_since(begin);
+    }
+}
+
+auto Scene_schematic::get_update_statistics() const -> const Update_statistics&
+{
+    return m_statistics;
+}
+
+void Scene_schematic::apply_change(const Schematic_node_change& change)
+{
+    const Scene_node         node     = change.node.lock();
+    const Schematic_presence presence = node ? change.presence : Schematic_presence::absent;
+    const auto               i        = m_pieces.find(change.node_id);
+    if (presence == Schematic_presence::shown) {
+        Piece piece = (i != m_pieces.end()) ? i->second : take_loaded_piece(node->get_gltf_uid());
+        if (!piece) {
+            piece = std::make_shared<Schematic_piece_node>(*m_services);
+            piece->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+        }
+        if (i == m_pieces.end()) {
+            m_pieces.emplace(change.node_id, piece);
+        }
+        show_piece(piece, node);
+        return;
+    }
+    if (i == m_pieces.end()) {
+        return;
+    }
+    const Piece piece = i->second;
+    remove_from_index(*piece);
+    if (presence == Schematic_presence::hidden) {
+        piece->set_state(Schematic_piece_state::hidden);
+        if (is_in_graph(*piece)) {
+            park_links(*piece);
+            erase_node(*this, piece);
+        }
+        return;
+    }
+    if (is_in_graph(*piece)) {
+        piece->set_state(Schematic_piece_state::absent);
+    }
+    m_absent.push_back(change.node_id);
+}
+
+void Scene_schematic::show_piece(const Piece& piece, const Scene_node& node)
+{
+    const bool was_in_scene = (piece->get_state() == Schematic_piece_state::active) || (piece->get_state() == Schematic_piece_state::ambiguous);
+    piece->set_scene_node(node);
+    if (!piece->has_canvas_position()) {
+        // The canvas starts as a plan of the level.
+        const glm::vec4 position = node->position_in_world();
+        piece->set_canvas_position(position.x * c_canvas_units_per_meter, position.z * c_canvas_units_per_meter);
+        piece->note_layout_built();
+    }
+    if (!is_in_graph(*piece)) {
+        insert_node(*this, piece);
+    }
+    if (!was_in_scene) {
+        piece->set_state(Schematic_piece_state::active);
+        add_to_index(*piece);
+    }
+    refresh_piece(piece, *node);
+}
+
+void Scene_schematic::refresh_piece(const Piece& piece, const erhe::scene::Node& node)
+{
+    const std::optional<Kit_piece_data> record  = read_kit_piece(node);
+    const std::string                   problem = record.has_value() ? m_services->read_shown_values(node, m_values) : std::string{};
+    const Kit_shape_definition* const   shape   = (record.has_value() && problem.empty()) ? m_values.get_shape() : nullptr;
+    if (!piece->has_pins_of(shape)) {
+        park_links(*piece); // those to a parameter of the same name and type come back
+        std::vector<erhe::graph::Link*> links;
+        for (const auto* const pins : {&piece->get_input_pins(), &piece->get_output_pins()}) {
+            for (const erhe::graph::Pin& pin : *pins) {
+                links.insert(links.end(), pin.get_links().begin(), pin.get_links().end());
+            }
+        }
+        for (erhe::graph::Link* const link : links) {
+            static_cast<void>(disconnect_pins(*this, link->get_source(), link->get_sink()));
+        }
+        piece->make_pins(shape);
+        piece->mark_dirty();
+    }
+    const std::string shape_id = record.has_value() ? record.value().shape : std::string{};
+    piece->set_record(shape_id, (shape != nullptr) ? shape->display_name : shape_id, problem);
+    if (shape != nullptr) {
+        piece->set_values(m_values);
+    }
+    piece->mark_rows_dirty();
+}
+
+auto Scene_schematic::take_loaded_piece(const std::string& uid) -> Piece
+{
+    const auto i = m_loaded_pieces.find(uid);
+    if (i == m_loaded_pieces.end()) {
+        return {};
+    }
+    Piece piece = std::move(i->second);
+    m_loaded_pieces.erase(i);
+    return piece;
+}
+
+void Scene_schematic::add_to_index(Schematic_piece_node& piece)
+{
+    m_index.emplace(piece.get_uid(), &piece);
+    const auto [first, last] = m_index.equal_range(piece.get_uid());
+    if (std::next(first) == last) {
+        return;
+    }
+    for (auto i = first; i != last; ++i) {
+        i->second->set_state(Schematic_piece_state::ambiguous);
+    }
+}
+
+void Scene_schematic::remove_from_index(Schematic_piece_node& piece)
+{
+    const auto [first, last] = m_index.equal_range(piece.get_uid());
+    const auto i = std::find_if(first, last, [&piece](const auto& entry) { return entry.second == &piece; });
+    if (i == last) {
+        return;
+    }
+    m_index.erase(i);
+    const auto [rest, rest_end] = m_index.equal_range(piece.get_uid());
+    if ((rest != rest_end) && (std::next(rest) == rest_end)) {
+        rest->second->set_state(Schematic_piece_state::active);
+    }
+}
+
+void Scene_schematic::drop_gone_pieces()
+{
+    std::erase_if(
+        m_absent,
+        [this](const std::size_t node_id) -> bool {
+            const auto i = m_pieces.find(node_id);
+            if (i == m_pieces.end()) {
+                return true;
+            }
+            const Piece piece = i->second;
+            if (!piece->is_scene_node_gone()) {
+                return (piece->get_state() == Schematic_piece_state::active) || (piece->get_state() == Schematic_piece_state::ambiguous);
+            }
+            if (is_in_graph(*piece)) {
+                erase_node(*this, piece);
+            }
+            std::erase_if(
+                m_parked_links,
+                [&piece](const Graph_link_record<Geometry_graph_node>& record) { return (record.source_node == piece) || (record.sink_node == piece); }
+            );
+            m_pieces.erase(i);
+            return true;
+        }
+    );
+}
+
+void Scene_schematic::park_links(Geometry_graph_node& node)
+{
+    for (const auto* const pins : {&node.get_input_pins(), &node.get_output_pins()}) {
+        for (const erhe::graph::Pin& pin : *pins) {
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                m_parked_links.push_back(make_graph_link_record<Geometry_graph_node>(link->get_source(), link->get_sink()));
+            }
+        }
+    }
+}
+
+void Scene_schematic::restore_parked_links()
+{
+    std::erase_if(
+        m_parked_links,
+        [this](const Graph_link_record<Geometry_graph_node>& record) -> bool {
+            if (!is_in_graph(*record.source_node) || !is_in_graph(*record.sink_node)) {
+                return false;
+            }
+            erhe::graph::Pin* const source_pin = resolve_graph_pin_record(record.source_node->get_output_pins(), record.source_pin);
+            erhe::graph::Pin* const sink_pin   = resolve_graph_pin_record(record.sink_node  ->get_input_pins (), record.sink_pin);
+            if ((source_pin == nullptr) || (sink_pin == nullptr)) {
+                return false;
+            }
+            // A link made meanwhile keeps the input.
+            if (sink_pin->get_links().empty() && connect_pins(*this, source_pin, sink_pin)) {
+                set_graph_link_routing(source_pin, sink_pin, record.routing);
+            }
+            return true;
+        }
+    );
+}
+
+auto Scene_schematic::is_in_graph(const Geometry_graph_node& node) const -> bool
+{
+    return node.get_owner().get() == static_cast<const IGeometry_graph_owner*>(this); // erase_node() clears it
+}
+
+void Scene_schematic::insert_node(Scene_schematic&, const std::shared_ptr<Geometry_graph_node>& node)
+{
+    node->set_owner(std::dynamic_pointer_cast<Scene_schematic>(shared_from_this()));
+    m_nodes.push_back(node);
+    m_graph.register_node(node.get());
+    node->mark_dirty();
+}
+
+void Scene_schematic::erase_node(Scene_schematic&, const std::shared_ptr<Geometry_graph_node>& node)
+{
+    for (erhe::graph::Pin& pin : node->get_output_pins()) {
+        for (erhe::graph::Link* const link : pin.get_links()) {
+            static_cast<Geometry_graph_node&>(*link->get_sink()->get_owner_node()).mark_dirty();
+        }
+    }
+    m_graph.unregister_node(node.get());
+    std::erase(m_nodes, node);
+    node->on_removed_from_graph();
+    node->set_owner({}); // an undo entry may keep the node beyond the scene
+}
+
+auto Scene_schematic::connect_pins(Scene_schematic&, erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin) -> bool
+{
+    Geometry_graph_node& sink_node = static_cast<Geometry_graph_node&>(*sink_pin->get_owner_node());
+    if (!is_in_graph(static_cast<const Geometry_graph_node&>(*source_pin->get_owner_node())) || !is_in_graph(sink_node)) {
+        log_graph_editor->warn("Schematic: no link into '{}': one of its nodes is not in the graph", sink_node.get_name());
+        return false;
+    }
+    if (m_graph.connect(source_pin, sink_pin) == nullptr) {
+        return false;
+    }
+    sink_node.mark_dirty();
+    return true;
+}
+
+auto Scene_schematic::disconnect_pins(Scene_schematic&, erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin) -> bool
+{
+    erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
+    if (link == nullptr) {
+        return false;
+    }
+    m_graph.disconnect(link);
+    static_cast<Geometry_graph_node&>(*sink_pin->get_owner_node()).mark_dirty();
+    return true;
+}
+
+auto Scene_schematic::get_node_position(const Geometry_graph_node& node) const -> ImVec2
+{
+    return ImVec2{node.get_canvas_x(), node.get_canvas_y()};
+}
+
+void Scene_schematic::set_node_position(Geometry_graph_node& node, const ImVec2& position)
+{
+    node.set_canvas_position(position.x, position.y);
+}
+
+auto Scene_schematic::get_nodes() const -> const std::vector<std::shared_ptr<Geometry_graph_node>>&
+{
+    return m_nodes;
+}
+
+void Scene_schematic::collect_saved_nodes(std::vector<std::shared_ptr<Geometry_graph_node>>& out)
+{
+    update();
+    out.clear();
+    const auto is_linked = [](const Geometry_graph_node& node) -> bool {
+        const auto has_link = [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); };
+        return std::ranges::any_of(node.get_input_pins(), has_link) || std::ranges::any_of(node.get_output_pins(), has_link);
+    };
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(node.get());
+        if ((piece == nullptr) || (!piece->is_dormant() && (piece->has_layout_edit() || is_linked(*piece)))) {
+            out.push_back(node);
+        }
+    }
+}
+
+auto Scene_schematic::write_graph() -> nlohmann::json
+{
+    std::vector<std::shared_ptr<Geometry_graph_node>> nodes;
+    collect_saved_nodes(nodes);
+    return nodes.empty() ? nlohmann::json{} : write_graph_asset_json(nodes, m_graph);
+}
+
+auto Scene_schematic::make_loaded_node(const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
+{
+    if (type_name == c_schematic_piece_type_name) {
+        return std::make_shared<Schematic_piece_node>(*m_services);
+    }
+    std::string refusal;
+    const std::shared_ptr<Geometry_graph_node> node = make_geometry_graph_node(m_context, get_schematic_kind(), type_name, refusal);
+    if (!node) {
+        log_graph_editor->warn("Schematic load: {}", refusal);
+    }
+    return node;
+}
+
+auto Scene_schematic::read_graph(const nlohmann::json& graph) -> bool
+{
+    ERHE_VERIFY(m_pieces.empty());
+    const bool is_read = read_graph_asset_json<Scene_schematic, Geometry_graph, Geometry_graph_node>(
+        *this, graph, m_context, "Schematic",
+        [this](App_context&, const std::string& type_name, const nlohmann::json&) { return make_loaded_node(type_name); },
+        [](Geometry_graph_node& node, const std::shared_ptr<Scene_schematic>& owner) { node.set_owner(owner); }
+    );
+    finish_load();
+    return is_read;
+}
+
+void Scene_schematic::finish_load()
+{
+    const std::vector<std::shared_ptr<Geometry_graph_node>> nodes = m_nodes; // a copy: erase_node() changes it
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        const Piece piece = std::dynamic_pointer_cast<Schematic_piece_node>(node);
+        if (piece && !m_loaded_pieces.emplace(piece->get_uid(), piece).second) {
+            erase_node(*this, piece);
+        }
+    }
+}
+
+} // namespace editor

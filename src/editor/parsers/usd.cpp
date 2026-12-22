@@ -64,6 +64,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "scene/rig_properties.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "scene/variant_table.hpp"
 
 #include "app_message_bus.hpp"
@@ -1767,6 +1768,8 @@ void resolve_usd_node_graphs(
             mesh_graphs_by_path[usd_item_path_of(record.stage_path)] = graph_mesh;
             asset     = graph_mesh;
             item_type = "graph_mesh";
+        } else if (record.format == erhe::usd::c_schematic_format) {
+            continue; // open_usd_schematic(); an import leaves the schematic of its target scene alone
         } else {
             log_parsers->warn(
                 "USD node graph '{}' is marked '{}', which is no graph kind erhe reads - it becomes no asset",
@@ -1867,7 +1870,7 @@ void resolve_usd_node_graphs(
 }
 
 // One graph asset as the writer's record
-// (doc/erhe/usd_node_graphs.md 2.5): the nodes in the graph's own order,
+// (doc/erhe/usd_node_graphs.md 2.5): the given nodes of the graph in order,
 // each with its parameters as (USD type, text) pairs and its pins with the
 // links into them, and the graph's interface output taken from the `output`
 // sink node's linked input - the value a material slot names (R2). The two
@@ -1876,6 +1879,7 @@ void resolve_usd_node_graphs(
 template <typename AssetT, typename NodeT, typename PinTypeFn>
 [[nodiscard]] auto make_usd_node_graph_record(
     const std::shared_ptr<AssetT>& asset,
+    const std::vector<std::shared_ptr<NodeT>>& nodes,
     const std::string_view         format,
     const Usd_tuple_form           tuple_form,
     const PinTypeFn&               pin_type
@@ -2012,6 +2016,7 @@ void collect_usd_node_graphs(
         written_graphs[static_cast<const erhe::graphics::Texture_reference*>(graph_texture.get())] = graph_texture;
         erhe::usd::Usd_save_node_graph record = make_usd_node_graph_record<Graph_texture, Texture_graph_node>(
             graph_texture,
+            graph_texture->nodes(),
             erhe::usd::c_texture_graph_format,
             Usd_tuple_form::color,
             &usd_texture_pin_type
@@ -2038,6 +2043,7 @@ void collect_usd_node_graphs(
         }
         erhe::usd::Usd_save_node_graph record = make_usd_node_graph_record<Graph_mesh, Geometry_graph_node>(
             graph_mesh,
+            graph_mesh->nodes(),
             erhe::usd::c_geometry_graph_format,
             Usd_tuple_form::vector,
             &usd_geometry_pin_type
@@ -2095,6 +2101,60 @@ void collect_usd_node_graphs(
 {
     const std::map<const erhe::Item_base*, std::string>::const_iterator i = planned_paths.find(&item);
     return (i == planned_paths.end()) ? std::string{} : usd_item_path_of(i->second);
+}
+
+constexpr std::string_view c_schematic_scene_node_parameter{"node"}; // Schematic_piece_node::write_parameters()
+
+// The file's schematic into the scene being opened. A `NodeGraph` prim names a scene node by its prim path, as a USD
+// file holds no node uids; the piece node takes the uid of the node the prim became.
+void open_usd_schematic(App_context& context, const erhe::usd::Usd_data& usd_data, const std::shared_ptr<erhe::scene::Node>& container_node, Scene_root& scene_root)
+{
+    for (const erhe::usd::Usd_node_graph& file_record : usd_data.node_graphs) {
+        if (file_record.format != erhe::usd::c_schematic_format) {
+            continue;
+        }
+        erhe::usd::Usd_node_graph record = file_record;
+        for (erhe::usd::Usd_node_graph_node& node : record.nodes) {
+            for (erhe::usd::Usd_node_graph_parameter& parameter : node.parameters) {
+                if ((node.type_name != c_schematic_piece_type_name) || (parameter.name != c_schematic_scene_node_parameter)) {
+                    continue;
+                }
+                const std::shared_ptr<erhe::Hierarchy> prim = find_prim_hierarchy(container_node, parameter.value);
+                if (!prim) {
+                    log_parsers->warn("USD schematic names '{}', and the file holds no such prim", parameter.value);
+                }
+                parameter.value = prim ? prim->get_gltf_uid() : std::string{};
+            }
+        }
+        const std::shared_ptr<Scene_schematic> schematic = std::dynamic_pointer_cast<Scene_schematic>(scene_root.get_schematic(context).shared_from_this());
+        rebuild_usd_graph_asset<Scene_schematic, Geometry_graph_node>(
+            context, schematic, record,
+            [&schematic](App_context&, const erhe::usd::Usd_node_graph_node& node_record) { return schematic->make_loaded_node(node_record.type_name); },
+            [](Geometry_graph_node& node, const std::shared_ptr<Scene_schematic>& owner) { node.set_owner(owner); }
+        );
+        schematic->finish_load();
+        return;
+    }
+}
+
+// The piece nodes' scene nodes by the paths the write plans for them; nodes are those of the record, in its order.
+void name_usd_schematic_nodes(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    const std::map<const erhe::Item_base*, std::string>&     planned_paths,
+    erhe::usd::Usd_save_node_graph&                          record
+)
+{
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const std::shared_ptr<erhe::scene::Node> node = nodes[i]->get_referenced_scene_node();
+        if (!node) {
+            continue;
+        }
+        for (erhe::usd::Usd_node_graph_parameter& parameter : record.nodes[i].parameters) {
+            if (parameter.name == c_schematic_scene_node_parameter) {
+                parameter.value = planned_item_path(planned_paths, *node);
+            }
+        }
+    }
 }
 
 // The scene's geometry graphs as the scene block carries them: one entry per
@@ -3605,6 +3665,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
         context, content_library, usd_data, scene_state.graph_meshes,
         container_node, path.generic_string(), operations
     );
+    open_usd_schematic(context, usd_data, container_node, *scene_root);
     erhe::log::set_breadcrumb("usd: content library");
     for (const std::shared_ptr<Operation>& operation : operations) {
         operation->execute(context);
@@ -4150,6 +4211,21 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
             save_arguments.material_graph_bindings
         );
     }
+    std::vector<std::shared_ptr<Geometry_graph_node>> schematic_nodes; // those the last record of node_graphs holds
+    if (Scene_schematic* const schematic = scene_root.find_schematic(); schematic != nullptr) {
+        schematic->collect_saved_nodes(schematic_nodes);
+        if (!schematic_nodes.empty()) {
+            save_arguments.node_graphs.push_back(
+                make_usd_node_graph_record<Scene_schematic, Geometry_graph_node>(
+                    std::dynamic_pointer_cast<Scene_schematic>(schematic->shared_from_this()),
+                    schematic_nodes,
+                    erhe::usd::c_schematic_format,
+                    Usd_tuple_form::vector,
+                    &usd_geometry_pin_type
+                )
+            );
+        }
+    }
     std::set<const erhe::graphics::Texture*> slot_textures;
     for (std::size_t material_index = 0, end = save_arguments.materials.size(); material_index < end; ++material_index) {
         const std::shared_ptr<erhe::primitive::Material>& material = save_arguments.materials[material_index];
@@ -4228,6 +4304,9 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
     {
         const std::map<const erhe::Item_base*, std::string> planned_paths =
             erhe::usd::plan_usd_prim_paths(save_arguments);
+        if (!schematic_nodes.empty()) {
+            name_usd_schematic_nodes(schematic_nodes, planned_paths, save_arguments.node_graphs.back());
+        }
         const glm::vec3 ambient_light = scene.get_animation_base_value(erhe::scene::Scene::ambient_light_property);
         nlohmann::json scene_json{
             {"ambient_light",  {ambient_light.x, ambient_light.y, ambient_light.z, 0.0f}},

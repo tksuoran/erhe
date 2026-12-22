@@ -1,0 +1,94 @@
+#include "schematic/schematic_piece_rows.hpp"
+#include "app_context.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
+#include "level/kit_parameter_rows.hpp"
+#include "level/kit_shape_library.hpp"
+#include "level/level_kits.hpp"
+
+#include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_scene/mesh.hpp"
+
+#include <imgui/imgui.h>
+
+namespace editor {
+
+namespace {
+
+class Schematic_piece_rows final : public ISchematic_piece_rows
+{
+public:
+    explicit Schematic_piece_rows(App_context& context)
+        : m_context{context}
+        , m_editor {std::make_shared<Kit_piece_editor>(context)}
+    {
+    }
+
+    // Implements ISchematic_piece_rows
+    void mark_dirty() override
+    {
+        m_editor->mark_dirty();
+    }
+
+    void imgui(const Schematic_piece_node& node) override
+    {
+        const std::shared_ptr<erhe::scene::Node> scene_node = node.get_referenced_scene_node();
+        const std::shared_ptr<erhe::scene::Mesh> piece      = std::dynamic_pointer_cast<erhe::scene::Mesh>(scene_node);
+        graph_text_line();
+        if (!piece || node.get_shape_text().empty()) {
+            ImGui::TextUnformatted(node.get_shape_text().empty() && scene_node ? scene_node->get_type_name().data() : node.get_shape_text().c_str());
+            return;
+        }
+        m_editor->update(piece);
+        ImGui::TextUnformatted(m_editor->get_shape_text().c_str());
+        const Kit_shape_definition* const shape = m_editor->get_shape();
+        if (shape == nullptr) {
+            graph_wrapped_text(ImVec4{1.0f, 0.35f, 0.35f, 1.0f}, m_editor->get_problem().c_str());
+            return;
+        }
+        Kit_row_edit edit = Kit_row_edit::none;
+        for (std::size_t i = 0, end = shape->parameters.size(); i < end; ++i) {
+            graph_parameter_row(shape->parameters[i].name.c_str());
+            if (i < node.get_input_pins().size()) { // the pins follow a record change at the schematic's next update()
+                graph_line_pin(node.get_input_pins ()[i]);
+                graph_line_pin(node.get_output_pins()[i]);
+            }
+            edit = merge(edit, kit_parameter_row(m_editor->get_values(), i, Kit_row_label::recorded, m_editor->get_lengths()));
+        }
+        if (!m_editor->get_message().empty()) {
+            graph_wrapped_text(ImVec4{1.0f, 0.35f, 0.35f, 1.0f}, m_editor->get_message().c_str());
+        }
+        if (edit != Kit_row_edit::none) {
+            m_editor->on_edit(edit);
+            // The queued edit uses the editor, which this node may not live to see run.
+            m_context.imgui_windows->queue([editor = m_editor]() { static_cast<void>(editor); });
+        }
+    }
+
+private:
+    App_context&                      m_context;
+    std::shared_ptr<Kit_piece_editor> m_editor;
+};
+
+} // anonymous namespace
+
+Schematic_level_kits::Schematic_level_kits(App_context& context)
+    : m_context{context}
+{
+}
+
+auto Schematic_level_kits::find_shape(const std::string_view shape_id) const -> const Kit_shape_definition*
+{
+    return m_context.level_kits->get_library().find(shape_id);
+}
+
+auto Schematic_level_kits::read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string
+{
+    return m_context.level_kits->read_shown_values(node, out_values);
+}
+
+auto Schematic_level_kits::make_rows() -> std::unique_ptr<ISchematic_piece_rows>
+{
+    return std::make_unique<Schematic_piece_rows>(m_context);
+}
+
+} // namespace editor

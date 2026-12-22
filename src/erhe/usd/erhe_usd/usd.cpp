@@ -871,7 +871,7 @@ auto node_graph_node_id_prefix(std::string_view format) -> std::string_view
     if (format == c_texture_graph_format) {
         return c_texture_graph_node_id_prefix;
     }
-    if (format == c_geometry_graph_format) {
+    if ((format == c_geometry_graph_format) || (format == c_schematic_format)) {
         return c_geometry_graph_node_id_prefix;
     }
     return std::string_view{};

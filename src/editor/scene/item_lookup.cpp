@@ -10,6 +10,7 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
@@ -170,6 +171,11 @@ auto find_item_in_scene(Scene_root& scene_root, Predicate&& matches) -> std::sha
             if (const std::shared_ptr<erhe::Item_base> node = find_graph_node(graph_mesh->nodes(), matches); node) {
                 return node;
             }
+        }
+    }
+    if (Scene_schematic* const schematic = scene_root.find_schematic(); schematic != nullptr) {
+        if (const std::shared_ptr<erhe::Item_base> node = find_graph_node(schematic->nodes(), matches); node) {
+            return node;
         }
     }
     if (library) {

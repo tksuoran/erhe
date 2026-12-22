@@ -17,6 +17,7 @@
 #include "scene/item_lookup.hpp"
 #include "scene/scene_exclusivity.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 
@@ -1309,6 +1310,19 @@ void import_gltf_editor_state(
     import_node_graphs(context, gltf_data, content_library, gltf_path_str, operations);
     import_material_styles(gltf_data, content_library, operations);
     import_node_styles(gltf_data, content_library, operations);
+}
+
+void open_gltf_schematic(App_context& context, const erhe::gltf::Gltf_data& gltf_data, Scene_root& scene_root)
+{
+    const std::string* const extension_json = find_extension(gltf_data.asset_extensions, "ERHE_node_graphs");
+    if (extension_json == nullptr) {
+        return;
+    }
+    const nlohmann::json payload   = parse_extension_object(*extension_json, "ERHE_node_graphs", "asset");
+    const auto           schematic = payload.find("schematic");
+    if ((schematic != payload.end()) && !scene_root.get_schematic(context).read_graph(*schematic)) {
+        log_parsers->warn("glTF editor state: the schematic of '{}' failed to load", scene_root.get_name());
+    }
 }
 
 void append_unresolved_object_property_operations(

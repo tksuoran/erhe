@@ -382,6 +382,7 @@ flowchart TD
 - [editor/rendering.md](editor/rendering.md) (stable): > This document was mostly written by Claude and may contain inaccuracies
 - [editor/scene.md](editor/scene.md) (mostly stable): Manages 3D scene data for the editor: scene roots (the top-level scene container), scene views (camera + viewport rendering), viewport management, scene commands (create camera/light/rendertarget), physics-scene coupling, raytrace integration, and scene serialization
 - [editor/scene_serialization.md](editor/scene_serialization.md) (stable): erhe glTF scene save / open pipeline and what is persisted
+- [editor/schematic_view.md](editor/schematic_view.md) (experimental): Schematic of a scene: a geometry graph with a node per shown scene node (level kit pieces with their parameters as pins) and value nodes, how it follows the scene, save and load, MCP tools
 - [editor/selection.md](editor/selection.md) (stable): Per-scene selection and active scene
 - [editor/settings_codegen_scene_reference.md](editor/settings_codegen_scene_reference.md) (stable): Reference map for three subsystems that are easy to lose track of: the editor settings model, the `erhe_codegen` struct generator, and scene save / load
 - [editor/style_library.md](editor/style_library.md) (mostly stable): Style items: live property inheritance, assignment, persistence

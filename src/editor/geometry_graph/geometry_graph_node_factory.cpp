@@ -109,6 +109,7 @@ constexpr Node_type c_node_types[] = {
     { "group_input",            &make_context_node<Group_input_node> },
     { "group_output",           &make_node<Group_output_node> },
     { "group",                  &make_context_node<Group_node> },
+    { c_schematic_piece_type_name, nullptr }, // Scene_schematic makes it
     { "sdf_raymarch",           nullptr },
     { "sdf_function_output",    nullptr },
     { "sdf2d_from_curve",       nullptr },  // binds a scene curve
@@ -166,7 +167,7 @@ auto is_geometry_graph_node_type(const std::string_view type_name) -> bool
 
 auto get_graph_mesh_kind() -> const Geometry_graph_kind&
 {
-    static constexpr Geometry_graph_kind s_kind{.name = "geometry graph", .offers = [](std::string_view) { return true; }};
+    static constexpr Geometry_graph_kind s_kind{.name = "geometry graph", .offers = [](const std::string_view type_name) { return type_name != c_schematic_piece_type_name; }};
     return s_kind;
 }
 

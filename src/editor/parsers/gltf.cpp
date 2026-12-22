@@ -2636,6 +2636,7 @@ auto finish_open_scene_gltf(
     append_content_library_attach_operations(context, content_library, gltf_data, path.generic_string(), material_reference_keys, operations);
     import_gltf_physics(context, gltf_data, scene_root, path, operations);
     import_gltf_editor_state(context, gltf_data, scene_root, path, operations);
+    open_gltf_schematic(context, gltf_data, *scene_root);
     for (const std::shared_ptr<Operation>& operation : operations) {
         operation->execute(context);
     }

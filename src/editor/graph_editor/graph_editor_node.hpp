@@ -80,6 +80,9 @@ public:
     void mark_dirty_by_property_write();
     void clear_dirty();
 
+    // The text of the header row.
+    [[nodiscard]] virtual auto get_title() const -> const std::string& { return get_name(); }
+
     // True while this node is the ax::NodeEditor hovered node (updated as
     // the node draws; at most one node per canvas is hovered per frame).
     [[nodiscard]] auto is_hovered_in_editor() const -> bool { return m_is_hovered; }

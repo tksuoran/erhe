@@ -5,6 +5,7 @@
 
 #include "erhe_scene/node.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -33,20 +34,89 @@ void Schematic_shown_system::refresh(erhe::scene::Node& node)
     }
 }
 
+void Schematic_shown_system::note(erhe::scene::Node& node, const Schematic_presence presence)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (presence == Schematic_presence::shown) {
+        m_shown.insert_or_assign(&node, std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()));
+    } else {
+        m_shown.erase(&node);
+    }
+    if (!m_is_followed) {
+        return;
+    }
+    if ((presence == Schematic_presence::shown) || m_given_as_shown.contains(node.get_id())) {
+        m_changes.insert_or_assign(
+            node.get_id(),
+            Schematic_node_change{.node_id = node.get_id(), .node = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()), .presence = presence}
+        );
+    } else {
+        m_changes.erase(node.get_id());
+    }
+}
+
+void Schematic_shown_system::note_values_changed(const erhe::scene::Node& node)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    const auto shown = m_shown.find(&node);
+    if (m_is_followed && (shown != m_shown.end())) {
+        m_changes.insert_or_assign(
+            node.get_id(), Schematic_node_change{.node_id = node.get_id(), .node = shown->second, .presence = Schematic_presence::shown}
+        );
+    }
+}
+
+void Schematic_shown_system::take_changes(std::vector<Schematic_node_change>& out)
+{
+    out.clear();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_is_followed) {
+        m_is_followed = true;
+        for (const auto& [key, weak_node] : m_shown) {
+            const std::shared_ptr<erhe::scene::Node> node = weak_node.lock();
+            if (node) {
+                out.push_back(Schematic_node_change{.node_id = node->get_id(), .node = weak_node, .presence = Schematic_presence::shown});
+            }
+        }
+    } else {
+        for (const auto& [node_id, change] : m_changes) {
+            out.push_back(change);
+        }
+        m_changes.clear();
+    }
+    for (const Schematic_node_change& change : out) {
+        if (change.presence == Schematic_presence::shown) {
+            m_given_as_shown.insert(change.node_id);
+        }
+    }
+    std::ranges::sort(out, {}, &Schematic_node_change::node_id);
+}
+
 void Schematic_shown_system::on_node_registered(erhe::scene::Node& node)
 {
     static_cast<void>(store_default(node, is_shown_in_schematic_by_default(node)));
+    note(node, node.get_value(Schematic::shown_property) ? Schematic_presence::shown : Schematic_presence::hidden);
 }
 
 void Schematic_shown_system::on_node_unregistered(erhe::scene::Node& node)
 {
     static_cast<void>(store_default(node, false));
+    note(node, Schematic_presence::absent);
 }
 
 void Schematic_shown_system::on_values_changed(erhe::scene::Node& node, const erhe::property::Dependency_property& property)
 {
+    if (&property == &Schematic::shown_property.get()) {
+        note(node, node.get_value(Schematic::shown_property) ? Schematic_presence::shown : Schematic_presence::hidden);
+        return;
+    }
+    if (&property == &Kit_piece::parameters_property.get()) {
+        note_values_changed(node);
+        return;
+    }
     if (&property == &Kit_piece::shape_property.get()) {
         refresh(node);
+        note_values_changed(node);
         return;
     }
     if (&property != &Kit_layout::pattern_property.get()) {

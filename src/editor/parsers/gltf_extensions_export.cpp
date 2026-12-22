@@ -18,6 +18,7 @@
 #include "parsers/gltf.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "scene/variant_table.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_system.hpp"
@@ -195,6 +196,7 @@ public:
     std::vector<Brush_record>                                 brushes;
     nlohmann::json                                            graph_textures = nlohmann::json::array();
     nlohmann::json                                            graph_meshes   = nlohmann::json::array();
+    nlohmann::json                                            schematic; // null: none is written
     std::vector<Material_binding_record>                      material_bindings;
     std::vector<Node_binding_record>                          node_bindings;
     // tag -> tagged nodes; std::map keeps collections sorted by name for
@@ -810,6 +812,10 @@ void add_gltf_editor_state(
             );
         }
     }
+    // A Scene item holds what is drawn; the schematic is authoring state.
+    if (Scene_schematic* const schematic = scene_file ? scene_root.find_schematic() : nullptr; schematic != nullptr) {
+        data->schematic = schematic->write_graph();
+    }
     // Materials referenced only through graphs must be exported explicitly:
     // graph-controlled meshes are excluded from export and the exporter's
     // material pass is lazy (only mesh-referenced materials are written), so
@@ -1014,6 +1020,9 @@ void add_gltf_editor_state(
                 }
                 if (!data->graph_meshes.empty()) {
                     node_graphs["graph_meshes"] = data->graph_meshes;
+                }
+                if (!data->schematic.is_null()) {
+                    node_graphs["schematic"] = data->schematic;
                 }
                 nlohmann::json material_bindings = nlohmann::json::array();
                 for (const Material_binding_record& record : data->material_bindings) {

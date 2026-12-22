@@ -526,8 +526,8 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     const ImVec2 header_max    = layout.to_screen(node_editor, ImVec2{layout.width - node_padding.z, header_bottom});
     const ImVec4 title_clip{header_min.x, header_min.y, header_max.x, header_max.y};
     const float  shadow_offset = std::max(1.0f, std::round(1.5f * zoom));
-    add_snapped_text(draw_list, font_size * zoom, ImVec2{title_pos.x + shadow_offset, title_pos.y + shadow_offset}, IM_COL32(0, 0, 0, 200), m_name.c_str(), &title_clip);
-    add_snapped_text(draw_list, font_size * zoom, title_pos, ImGui::GetColorU32(ImGuiCol_Text), m_name.c_str(), &title_clip);
+    add_snapped_text(draw_list, font_size * zoom, ImVec2{title_pos.x + shadow_offset, title_pos.y + shadow_offset}, IM_COL32(0, 0, 0, 200), get_title().c_str(), &title_clip);
+    add_snapped_text(draw_list, font_size * zoom, title_pos, ImGui::GetColorU32(ImGuiCol_Text), get_title().c_str(), &title_clip);
 
     node_editor.EndNode();
 

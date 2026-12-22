@@ -1,0 +1,24 @@
+#pragma once
+
+#include "schematic/schematic_piece_node.hpp"
+
+namespace editor {
+
+class App_context;
+
+// The schematic's view of Level_kits: the shape library, the shown values and the parameter rows of the Properties window.
+class Schematic_level_kits final : public ISchematic_piece_services
+{
+public:
+    explicit Schematic_level_kits(App_context& context);
+
+    // Implements ISchematic_piece_services
+    [[nodiscard]] auto find_shape       (std::string_view shape_id) const -> const Kit_shape_definition* override;
+    [[nodiscard]] auto read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string override;
+    [[nodiscard]] auto make_rows        () -> std::unique_ptr<ISchematic_piece_rows> override;
+
+private:
+    App_context& m_context;
+};
+
+} // namespace editor

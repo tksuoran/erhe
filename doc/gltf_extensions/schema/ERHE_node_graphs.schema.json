@@ -16,6 +16,7 @@
     "properties": {
         "graph_textures": {"type": "array", "items": {"$ref": "#/$defs/graph_asset"}},
         "graph_meshes":   {"type": "array", "items": {"$ref": "#/$defs/graph_asset"}},
+        "schematic":      {"type": "object", "description": "The scene's schematic: editor node-graph JSON, v1 format"},
         "material_bindings": {
             "type": "array",
             "items": {

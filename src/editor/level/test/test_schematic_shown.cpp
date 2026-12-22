@@ -1,8 +1,10 @@
 #include "schematic/schematic_properties.hpp"
 #include "schematic/schematic_shown_system.hpp"
+#include "schematic/test/schematic_test_host.hpp"
 #include "editor_item_bits.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
+#include "level/kit_shape_library.hpp"
 
 #include "erhe_property/attached_group.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -27,112 +29,15 @@ using editor::Editor_item_flags;
 using editor::Kit_layout;
 using editor::Kit_piece;
 using editor::Schematic;
-using editor::Schematic_shown_system;
+using editor::schematic_test::make_layout;
+using editor::schematic_test::make_piece;
+using editor::schematic_test::Report;
+using editor::schematic_test::Schematic_test_host;
 using erhe::property::Dependency_property;
 using erhe::property::Value_source;
 using erhe::scene::Mesh;
 using erhe::scene::Node;
 using erhe::scene::Xform;
-
-// What a system that follows the scene hears, with the effective value of Schematic.shown at that moment.
-class Report
-{
-public:
-    const Node*                node    {nullptr};
-    const Dependency_property* property{nullptr};
-    bool                       shown   {false};
-};
-
-class Recording_system : public erhe::scene::INode_system
-{
-public:
-    void on_node_registered    (Node&) override {}
-    void on_node_unregistered  (Node&) override {}
-    void on_node_active_changed(Node&) override {}
-    void on_values_changed(Node& node, const Dependency_property& property) override
-    {
-        reports.push_back(Report{.node = &node, .property = &property, .shown = node.get_value(Schematic::shown_property)});
-    }
-
-    [[nodiscard]] auto count(const Dependency_property& property) const -> std::size_t
-    {
-        return static_cast<std::size_t>(std::count_if(reports.begin(), reports.end(), [&property](const Report& report) { return report.property == &property; }));
-    }
-
-    std::vector<Report> reports;
-};
-
-// Forwards the foliage flag and a move within the scene as Scene_root does.
-class Schematic_test_host : public erhe::scene::Scene_host
-{
-public:
-    Schematic_test_host()
-        : scene{"schematic test scene", this}
-    {
-        scene.add_node_system(system);
-        scene.add_node_system(recorder);
-    }
-    ~Schematic_test_host() noexcept override
-    {
-        scene.remove_node_system(recorder);
-        scene.remove_node_system(system);
-    }
-
-    auto get_host_name   () const -> const char*         override { return "Schematic_test_host"; }
-    auto get_hosted_scene()       -> erhe::scene::Scene* override { return &scene; }
-
-    void register_node    (const std::shared_ptr<Node>& node)           override { scene.register_node  (node); }
-    void unregister_node  (const std::shared_ptr<Node>& node)           override { scene.unregister_node(node); }
-    void register_camera  (const std::shared_ptr<erhe::scene::Camera>&) override {}
-    void unregister_camera(const std::shared_ptr<erhe::scene::Camera>&) override {}
-    void register_mesh    (const std::shared_ptr<Mesh>&)                override {}
-    void unregister_mesh  (const std::shared_ptr<Mesh>&)                override {}
-    void register_skin    (const std::shared_ptr<erhe::scene::Skin>&)   override {}
-    void unregister_skin  (const std::shared_ptr<erhe::scene::Skin>&)   override {}
-    void register_light   (const std::shared_ptr<erhe::scene::Light>&)  override {}
-    void unregister_light (const std::shared_ptr<erhe::scene::Light>&)  override {}
-
-    void on_prim_moved(erhe::Typed& prim) override
-    {
-        Node* const node = dynamic_cast<Node*>(&prim);
-        if (node != nullptr) {
-            system.refresh(*node);
-        }
-    }
-    void on_mesh_flags_changed(const std::shared_ptr<Mesh>& mesh, const uint64_t old_flag_bits, const uint64_t new_flag_bits) override
-    {
-        if (mesh && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage) != 0)) {
-            system.refresh(*mesh);
-        }
-    }
-    void on_mesh_primitives_changed    (const std::shared_ptr<Mesh>&) override {}
-    void on_mesh_material_changed      (const std::shared_ptr<Mesh>&) override {}
-    void on_mesh_transform_changed     (const std::shared_ptr<Mesh>&) override {}
-    void on_mesh_primitive_data_changed(const std::shared_ptr<Mesh>&) override {}
-    void on_mesh_display_color_changed (const std::shared_ptr<Mesh>&) override {}
-    void on_mesh_lod_changed           (const std::shared_ptr<Mesh>&, const erhe::scene::Lod_data&) override {}
-    void on_mesh_bounds_changed        (const std::shared_ptr<Mesh>&) override {}
-    void on_light_changed              (const std::shared_ptr<erhe::scene::Light>&) override {}
-
-    erhe::scene::Scene     scene;
-    Schematic_shown_system system;
-    Recording_system       recorder;
-};
-
-[[nodiscard]] auto make_piece(const char* name) -> std::shared_ptr<Mesh>
-{
-    std::shared_ptr<Mesh> piece = std::make_shared<Mesh>(name);
-    editor::write_kit_piece(*piece, editor::Kit_piece_data{.shape = "block", .parameters = "{}"});
-    return piece;
-}
-
-[[nodiscard]] auto make_layout(Schematic_test_host& host) -> std::shared_ptr<Xform>
-{
-    std::shared_ptr<Xform> layout = std::make_shared<Xform>("layout");
-    layout->set_value(Kit_layout::pattern_property, std::string{"{}"});
-    layout->set_parent(host.scene.get_root_node());
-    return layout;
-}
 
 [[nodiscard]] auto is_shown(const Node& node) -> bool
 {
@@ -280,4 +185,12 @@ TEST(Schematic_shown, properties_lists_the_row_on_pieces_layouts_and_authored_no
     EXPECT_FALSE(erhe::property::is_attached_property_listed(*piece,  shown));
     cube->set_value(Schematic::shown_property, true);
     EXPECT_TRUE (erhe::property::is_attached_property_listed(*cube,   shown));
+}
+
+TEST(Schematic_shown, every_shape_fits_the_pins_of_a_schematic_node)
+{
+    const editor::Kit_shape_library library;
+    for (const editor::Kit_shape_definition& shape : library.get_shapes()) {
+        EXPECT_LE(shape.parameters.size(), editor::c_schematic_piece_pin_limit) << shape.id;
+    }
 }

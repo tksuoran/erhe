@@ -194,6 +194,12 @@ mapping gives them (`doc/erhe/usd_compatibility.md`, "Geometry node graphs"),
 and a tuple-valued node parameter takes the `float3` / `float4` spelling
 a texture graph's color parameter does not.
 
+The schematic of a scene (`doc/editor/schematic_view.md`) has the same form
+under the format token `erhe_schematic`. It is an asset without a place in the
+tree, so its `NodeGraph` prim is a top-level one, which never becomes the
+stage's `defaultPrim`. A `schematic_piece` node names its scene node by prim
+path in its parameter `node`.
+
 A geometry node names its pins and its parameters for the reader ("x
 size"), and a USD property name is an identifier, so both travel in the
 identifier spelling `sanitize_usd_identifier` gives them and the reload

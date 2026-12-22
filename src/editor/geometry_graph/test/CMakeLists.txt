@@ -7,6 +7,7 @@ add_executable(${_target}
     test_group_instance.cpp
     test_group_threads.cpp
     test_nodes.cpp
+    test_schematic.cpp
     test_timing.cpp
     # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a
     # library). The node types and the editing that need more of the editor are behind IGeometry_graph_services.
@@ -14,12 +15,32 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_widgets.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_layout_operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/floor_polygon.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_connectors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_values.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_mesh_builder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_piece.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/level_repeat.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/stairs_fit.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/stairs_mesh.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/surface_options.cpp
+    # The codegen enums of Surface_options, which the kit records hold.
+    ${_config_out}/surface_snap_rest.cpp
+    ${_config_out}/surface_support.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/scene_schematic.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_piece_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_properties.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_shown_system.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../windows/dragged_item.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph.cpp
@@ -66,6 +87,7 @@ endif ()
 # "geometry_graph/..." is reached relative to the editor source root, "config/generated/..." and "scene/generated/..."
 # relative to its build root.
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_codegen_out}/../..)
+erhe_codegen_source_settings(${_config_out}/surface_snap_rest.cpp ${_config_out}/surface_support.cpp)
 add_dependencies(${_target} editor_config_codegen editor_scene_codegen)
 
 target_link_libraries(${_target}

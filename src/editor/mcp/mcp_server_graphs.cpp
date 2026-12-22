@@ -29,6 +29,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "texture_graph/bake_profile.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/node_bake.hpp"
@@ -355,7 +356,8 @@ namespace {
 // Shared implementation of the *_graph_set_node_layout tools: applies the
 // optional layout arguments (canvas position, ui scale, pin edges) to a
 // graph editor node and reports the resulting layout, one undo entry.
-[[nodiscard]] auto apply_node_layout(App_context& context, Graph_editor_window_base& window, Graph_editor_node& node, const json& args) -> std::string
+template <typename Window, typename Node>
+[[nodiscard]] auto apply_node_layout(App_context& context, Window& window, Node& node, const json& args) -> std::string
 {
     const Graph_node_layout before = get_graph_node_layout(node);
     Graph_node_layout       after  = before;
@@ -414,9 +416,11 @@ namespace {
 }
 
 // The node and link tools of a graph of Geometry_graph_node nodes, one instantiation per owner of such graphs. Tools states:
-//   Window                        a Graph_editor_window_base with the undoable edits these bodies call
+//   Window                        what has the undoable edits these bodies call
 //   prefix                        of the tool names
 //   find_window(context, args, out_error), has_target(window), no_target
+//   refuse_remove(node)           empty: the node may go
+//   on_structure_edited(window)   after a node or a link came or went
 class Geometry_graph_tools
 {
 public:
@@ -432,6 +436,42 @@ public:
         return context.geometry_graph_window;
     }
     [[nodiscard]] static auto has_target(Window& window) -> bool { return static_cast<bool>(window.get_current_graph_mesh()); }
+    [[nodiscard]] static auto refuse_remove(const Geometry_graph_node&) -> std::string { return {}; }
+    // Structural MCP edits schedule the shared DAG auto layout: scripted
+    // graph construction never places nodes, so without this the canvas
+    // ends up a spawn-grid pile. Applied deferred, once the window has
+    // drawn every node with a stable measured size.
+    static void on_structure_edited(Window& window) { window.request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build); }
+};
+
+// The schematic of the scene args name; its edits need no window.
+class Schematic_tools
+{
+public:
+    using Window = Scene_schematic;
+    static constexpr const char* prefix    = "schematic";
+    static constexpr const char* no_target = "";
+
+    [[nodiscard]] static auto find_window(App_context& context, const json& args, std::string& out_error) -> Window*
+    {
+        const std::string scene_name = args.value("scene_name", "");
+        for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+            if (scene_root->get_name() == scene_name) {
+                Scene_schematic& schematic = scene_root->get_schematic(context);
+                schematic.update(); // the ids the arguments name are those of the scene as it is
+                return &schematic;
+            }
+        }
+        out_error = "Scene not found: " + scene_name;
+        return nullptr;
+    }
+    [[nodiscard]] static auto has_target(Window&) -> bool { return true; }
+    [[nodiscard]] static auto refuse_remove(const Geometry_graph_node& node) -> std::string
+    {
+        const bool is_piece = dynamic_cast<const Schematic_piece_node*>(&node) != nullptr;
+        return is_piece ? std::string{"the node of a scene node goes when Schematic.shown of that node is false (set_item_property)"} : std::string{};
+    }
+    static void on_structure_edited(Window&) {}
 };
 
 template <typename Tools>
@@ -451,11 +491,7 @@ template <typename Tools>
     if (node == nullptr) {
         return make_error_content(fmt::format("{}_add_node: refused: {}; nothing was added", Tools::prefix, refusal));
     }
-    // Structural MCP edits schedule the shared DAG auto layout: scripted
-    // graph construction never places nodes, so without this the canvas
-    // ends up a spawn-grid pile. Applied deferred, once the window has
-    // drawn every node with a stable measured size.
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    Tools::on_structure_edited(*window);
     return make_json_content(geometry_graph_node_json(*node)).dump();
 }
 
@@ -472,8 +508,11 @@ template <typename Tools>
     if (node == nullptr) {
         return make_error_content("Node not found");
     }
+    if (const std::string refusal = Tools::refuse_remove(*node); !refusal.empty()) {
+        return make_error_content(fmt::format("{}_remove_node: refused: {}", Tools::prefix, refusal));
+    }
     window->remove_node(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    Tools::on_structure_edited(*window);
 
     json result;
     result["removed"] = true;
@@ -541,7 +580,7 @@ template <typename Tools>
     if (!connected) {
         return make_error_content("Connect failed (pin key mismatch, or the link would create a cycle)");
     }
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    Tools::on_structure_edited(*window);
 
     json result;
     result["connected"] = true;
@@ -570,7 +609,7 @@ template <typename Tools>
         return make_error_content("Pin slot out of range");
     }
     window->disconnect(&source_node->get_output_pins().at(source_slot), &sink_node->get_input_pins().at(sink_slot));
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    Tools::on_structure_edited(*window);
 
     json result;
     result["disconnected"] = true;
@@ -628,6 +667,39 @@ template <typename Tools>
 
 } // anonymous namespace
 
+namespace {
+
+[[nodiscard]] auto geometry_graph_links_json(Geometry_graph& graph) -> json
+{
+    json links = json::array();
+    for (const std::unique_ptr<erhe::graph::Link>& link : graph.get_links()) {
+        json link_json{
+            {"source_node_id", link->get_source()->get_owner_node()->get_id()},
+            {"source_slot",    link->get_source()->get_slot()},
+            {"sink_node_id",   link->get_sink()->get_owner_node()->get_id()},
+            {"sink_slot",      link->get_sink()->get_slot()}
+        };
+        // Wire routing mid points, [x, y] pairs or pen-tool tangent objects
+        // (see geometry_graph_set_link_mid_points / graph_link_routing.hpp).
+        // Read from the MODEL (erhe::graph::Link) - the shared, serialized
+        // authority every window canvas syncs against.
+        json mid_points = link_routing_to_json(*link);
+        if (!mid_points.empty()) {
+            link_json["mid_points"] = std::move(mid_points);
+        }
+        // Per-link curve shape (see geometry_graph_set_link_curve); omitted
+        // at the all-zero default.
+        const erhe::graph::Link_curve_params& curve = link->get_curve_params();
+        if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
+            link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
+        }
+        links.push_back(link_json);
+    }
+    return links;
+}
+
+} // anonymous namespace
+
 auto Mcp_server::query_geometry_graph(const json& args) -> std::string
 {
     static_cast<void>(args);
@@ -664,35 +736,10 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
         nodes.push_back(geometry_graph_node_json(*node.get()));
     }
 
-    json links = json::array();
-    for (const std::unique_ptr<erhe::graph::Link>& link : window->get_level()->graph().get_links()) {
-        json link_json{
-            {"source_node_id", link->get_source()->get_owner_node()->get_id()},
-            {"source_slot",    link->get_source()->get_slot()},
-            {"sink_node_id",   link->get_sink()->get_owner_node()->get_id()},
-            {"sink_slot",      link->get_sink()->get_slot()}
-        };
-        // Wire routing mid points, [x, y] pairs or pen-tool tangent objects
-        // (see geometry_graph_set_link_mid_points / graph_link_routing.hpp).
-        // Read from the MODEL (erhe::graph::Link) - the shared, serialized
-        // authority every window canvas syncs against.
-        json mid_points = link_routing_to_json(*link);
-        if (!mid_points.empty()) {
-            link_json["mid_points"] = std::move(mid_points);
-        }
-        // Per-link curve shape (see geometry_graph_set_link_curve); omitted
-        // at the all-zero default.
-        const erhe::graph::Link_curve_params& curve = link->get_curve_params();
-        if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
-            link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
-        }
-        links.push_back(link_json);
-    }
-
     json result;
     result["selected"]        = true;
     result["nodes"]           = nodes;
-    result["links"]           = links;
+    result["links"]           = geometry_graph_links_json(window->get_level()->graph());
     result["graph_mesh_name"] = graph_mesh->get_name();
     result["graph_mesh_id"]   = graph_mesh->get_id();
     result["level"]           = geometry_graph_level_json(*window);
@@ -1226,6 +1273,84 @@ auto Mcp_server::action_geometry_graph_connect(const json& args) -> std::string
 auto Mcp_server::action_geometry_graph_disconnect(const json& args) -> std::string
 {
     return graph_tool_disconnect<Geometry_graph_tools>(m_context, args);
+}
+
+auto Mcp_server::query_schematic(const json& args) -> std::string
+{
+    std::string error;
+    Scene_schematic* const schematic = Schematic_tools::find_window(m_context, args, error);
+    if (schematic == nullptr) {
+        return make_error_content(error);
+    }
+    std::size_t piece_count   = 0;
+    std::size_t dormant_count = 0;
+    const bool  include_nodes = args.value("include_nodes", true);
+    json        nodes         = json::array();
+    for (const std::shared_ptr<Geometry_graph_node>& node : schematic->get_nodes()) {
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(node.get());
+        if (piece != nullptr) {
+            ++piece_count;
+            dormant_count += piece->is_dormant() ? 1 : 0;
+        }
+        if (!include_nodes) {
+            continue;
+        }
+        json node_json = geometry_graph_node_json(*node);
+        if (piece != nullptr) {
+            const std::shared_ptr<erhe::scene::Node> scene_node = piece->get_referenced_scene_node();
+            node_json["name"]          = piece->get_title();
+            node_json["state"]         = c_str(piece->get_state());
+            node_json["scene_node_id"] = scene_node ? json(scene_node->get_id()) : json(nullptr);
+            node_json["scene_type"]    = scene_node ? json(scene_node->get_type_name()) : json(nullptr);
+            node_json["shape"]         = piece->get_shape_id();
+            node_json["problem"]       = piece->get_problem();
+            node_json["layout_edited"] = piece->has_layout_edit();
+        }
+        nodes.push_back(std::move(node_json));
+    }
+    const Scene_schematic::Update_statistics& statistics = schematic->get_update_statistics();
+    json result{
+        {"scene_name",    args.value("scene_name", "")},
+        {"node_count",    schematic->get_nodes().size()},
+        {"piece_count",   piece_count},
+        {"dormant_count", dormant_count},
+        {"links",         geometry_graph_links_json(schematic->graph())},
+        {"last_update",   {{"change_count", statistics.change_count}, {"apply_ms", statistics.apply_ms}, {"evaluate_ms", statistics.evaluate_ms}}}
+    };
+    if (include_nodes) {
+        result["nodes"] = std::move(nodes);
+    }
+    return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_schematic_add_node(const json& args) -> std::string
+{
+    return graph_tool_add_node<Schematic_tools>(m_context, args);
+}
+
+auto Mcp_server::action_schematic_remove_node(const json& args) -> std::string
+{
+    return graph_tool_remove_node<Schematic_tools>(m_context, args);
+}
+
+auto Mcp_server::action_schematic_set_parameter(const json& args) -> std::string
+{
+    return graph_tool_set_parameter<Schematic_tools>(m_context, args);
+}
+
+auto Mcp_server::action_schematic_connect(const json& args) -> std::string
+{
+    return graph_tool_connect<Schematic_tools>(m_context, args);
+}
+
+auto Mcp_server::action_schematic_disconnect(const json& args) -> std::string
+{
+    return graph_tool_disconnect<Schematic_tools>(m_context, args);
+}
+
+auto Mcp_server::action_schematic_set_node_layout(const json& args) -> std::string
+{
+    return graph_tool_set_node_layout<Schematic_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_set_link_mid_points(const json& args) -> std::string

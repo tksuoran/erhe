@@ -2,9 +2,14 @@
 
 #include "erhe_property/dependency_property.hpp"
 
+#include <cstddef>
+
 namespace erhe::scene { class Xformable; using Node = Xformable; }
 
 namespace editor {
+
+// The most parameters a kit shape may have: a piece's schematic node has an input and an output pin for each.
+inline constexpr std::size_t c_schematic_piece_pin_limit = 16;
 
 // The schematic values of a scene node, attached (doc/erhe/property_system.md section 4.23), qualified Schematic.<name>.
 class Schematic
