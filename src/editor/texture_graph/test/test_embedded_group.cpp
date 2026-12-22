@@ -314,6 +314,53 @@ TEST(Embedded_group, replace_of_an_entry_the_table_no_longer_holds_is_refused)
     EXPECT_NE(replace_embedded_group(after_first, inner, outer_edit, descriptors, replaced, replacements), "");
 }
 
+TEST(Embedded_group, embedded_file_brings_its_entries_under_content_names)
+{
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      table = edit_table(descriptors);
+    // The file's inner_b is another asset than the table's.
+    json file = asset_of("outer_f");
+    file["groups"] = json::array({
+        json{{"name", "outer_f"}, {"asset", asset_of("inner_b")}},
+        json{{"name", "inner_b"}, {"asset", asset_of("perlin")}},
+        json{{"name", "unused"},  {"asset", asset_of("uniform")}}
+    });
+    const std::shared_ptr<const Embedded_group> held_inner = table.find("inner_b");
+    std::shared_ptr<const Embedded_group> entry;
+    ASSERT_EQ(embed_group_asset(table, file, descriptors, entry), "");
+    ASSERT_TRUE(entry);
+    EXPECT_FALSE(entry->asset.contains("groups"));
+    EXPECT_EQ(entry->name, make_embedded_group_name(entry->asset));
+    ASSERT_EQ(entry->groups.size(), 1u);
+    const std::shared_ptr<const Embedded_group> outer = entry->groups[0];
+    EXPECT_EQ(entry->asset["nodes"][0]["type"], outer->name);
+    ASSERT_EQ(outer->groups.size(), 1u);
+    EXPECT_EQ(outer->asset["nodes"][0]["type"], outer->groups[0]->name);
+    EXPECT_EQ(outer->groups[0]->name, make_embedded_group_name(asset_of("perlin")));
+    EXPECT_EQ(table.get_entries().size(), 6u) << "the unused entry stays out";
+    EXPECT_EQ(table.find("inner_b"), held_inner);
+
+    // The same file again is the held entry.
+    std::shared_ptr<const Embedded_group> again;
+    ASSERT_EQ(embed_group_asset(table, file, descriptors, again), "");
+    EXPECT_EQ(again, entry);
+    EXPECT_EQ(table.get_entries().size(), 6u);
+}
+
+TEST(Embedded_group, embed_of_a_file_that_names_an_entry_it_does_not_hold_is_refused)
+{
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      table = edit_table(descriptors);
+    const std::size_t         count = table.get_entries().size();
+    std::shared_ptr<const Embedded_group> entry;
+    EXPECT_NE(embed_group_asset(table, asset_of("inner_b"), descriptors, entry).find("does not hold it"), std::string::npos);
+    json nested = asset_of("outer_f");
+    nested["groups"] = json::array({json{{"name", "outer_f"}, {"asset", asset_of("inner_b")}}});
+    EXPECT_NE(embed_group_asset(table, nested, descriptors, entry).find("does not hold it"), std::string::npos);
+    EXPECT_FALSE(entry);
+    EXPECT_EQ(table.get_entries().size(), count);
+}
+
 // The Graph Texture's time in the graph JSON (doc/editor/texture_graph.md "Graph time").
 TEST(Graph_time_json, round_trips_and_is_absent_at_zero)
 {

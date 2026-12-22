@@ -108,6 +108,16 @@ public:
     std::shared_ptr<const Embedded_group>& out_entry
 ) -> std::string;
 
+// Adds a group asset that carries the entries it nests in "groups" (a group file) to table: the asset without
+// them and each entry it uses, all named by make_embedded_group_name(), the node types following the names.
+// Returns the refusal, else empty; table is unchanged on refusal.
+[[nodiscard]] auto embed_group_asset(
+    Embedded_group_table&                  table,
+    const nlohmann::json&                  asset,
+    const Embedded_group_lookup&           lookup,
+    std::shared_ptr<const Embedded_group>& out_entry
+) -> std::string;
+
 // The table with before replaced by after; every entry nesting before, directly or through others, takes the new
 // names in its asset and is renamed by make_embedded_group_name(). out_replacements lists each replaced entry.
 // Refused when the table no longer holds before (another save replaced it, or a rebuild dropped it as unused).

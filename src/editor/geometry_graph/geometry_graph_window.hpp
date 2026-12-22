@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
@@ -127,6 +128,12 @@ public:
     // Adds an instance of a group asset, as an entry of the graph's group table named name (empty: by its content hash).
     // groups (null: none) is a graph JSON "groups" array holding the entries the asset names. Null with out_refusal.
     auto add_group       (const nlohmann::json& asset, const std::string& name, const nlohmann::json& groups, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>;
+    // Makes a file instance one of an entry of its own graph: the definition it works with, and the entries that
+    // nests, join the graph's table under content names. One undo entry; false with out_refusal.
+    auto embed_group     (const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
+    // Writes a group file and reloads its instances in every open scene (doc/editor/geometry_nodes.md "Group files").
+    // Returns the refusal, else empty; a refusal leaves the file and the instances as they were. No undo entry.
+    [[nodiscard]] auto save_group_file(const std::string& path, const nlohmann::json& asset, std::vector<Geometry_group_reload_result>& out_results) -> std::string;
     void remove_node     (const std::shared_ptr<Geometry_graph_node>& node);
     auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);

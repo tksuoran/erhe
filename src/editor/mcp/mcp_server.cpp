@@ -1537,6 +1537,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "geometry_graph_add_node",        &Mcp_server::action_geometry_graph_add_node       },
         { "geometry_graph_add_group",       &Mcp_server::action_geometry_graph_add_group      },
         { "geometry_graph_clipboard",       &Mcp_server::action_geometry_graph_clipboard      },
+        { "geometry_graph_embed_group",     &Mcp_server::action_geometry_graph_embed_group    },
+        { "geometry_graph_save_group_file", &Mcp_server::action_geometry_graph_save_group_file},
         { "geometry_graph_remove_node",     &Mcp_server::action_geometry_graph_remove_node    },
         { "geometry_graph_set_parameter",   &Mcp_server::action_geometry_graph_set_parameter  },
         { "geometry_graph_set_display_flags", &Mcp_server::action_geometry_graph_set_display_flags },

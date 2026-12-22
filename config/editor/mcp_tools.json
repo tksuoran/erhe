@@ -12524,6 +12524,43 @@
     "name": "geometry_graph_clipboard"
   },
   {
+    "description": "Make a group node of the target graph that is an instance of a group file an instance of an entry of the graph instead, as one undo entry (doc/editor/geometry_nodes.md \"Group files\"). The definition the node works with, and the entries its 'groups' holds, join the graph's group table under content names; a nested group named by path stays one. The node keeps its position, links and values, and later saves of the file do not reach it. Returns the node as get_geometry_graph reports it.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "The group node (see get_geometry_graph)",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_embed_group"
+  },
+  {
+    "description": "Write a geometry group file and reload every instance of it, also those nested in other groups, in every graph of every open scene (doc/editor/geometry_nodes.md \"Group files\"). Links follow their pins by name and type and values stay where the input takes them; an instance with a link on a removed or retyped pin keeps its previous definition and reports 'outdated'. Not an undo entry. Refused, with the file and all instances unchanged, when a load would refuse the asset (malformed, publishing node, too deep, containing itself directly or through the files it names) or the file cannot be written. Returns instances: [{graph_mesh, node_id of the top-level node, nested, reloaded, refusal}].",
+    "inputSchema": {
+      "properties": {
+        "asset": {
+          "description": "The group asset, as geometry_graph_add_group takes it; it may hold a 'groups' array [{name, asset}] of the entries its nodes name",
+          "type": "object"
+        },
+        "path": {
+          "description": "File path, relative to the editor's working directory unless absolute; its directory must exist",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "asset"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_save_group_file"
+  },
+  {
     "description": "Connect an output pin of one geometry graph node to an input pin of another (pins are addressed by node id + pin slot index; pin keys must match). Undoable; the graph re-evaluates in the background (get_geometry_graph waits for completion, get_async_status reports progress).",
     "inputSchema": {
       "properties": {

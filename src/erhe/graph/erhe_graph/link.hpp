@@ -56,6 +56,11 @@ public:
     [[nodiscard]] auto is_connected() const -> bool;
     void disconnect();
 
+    // For a node that rebuilds its pins: the link keeps its id, routing and place in the graph. The caller
+    // moves the link between the link lists of the old and the new pin; both belong to the same node.
+    void set_source(Pin* source);
+    void set_sink  (Pin* sink);
+
     // Wire routing (see Link_mid_point / Link_curve_params above).
     [[nodiscard]] auto get_mid_points  () const -> const std::vector<Link_mid_point>&;
     [[nodiscard]] auto get_curve_params() const -> const Link_curve_params&;

@@ -218,6 +218,7 @@ namespace {
         {"path",      is_entry ? json(nullptr) : json(group.get_path())},
         {"label",     group.get_label().empty() ? json(nullptr) : json(group.get_label())},
         {"interface", std::move(interface_json)},
+        {"outdated",  group.get_outdated_reason().empty() ? json(nullptr) : json(group.get_outdated_reason())},
         {"failed",    !group.get_definition_error().empty()},
         {"error",     error.empty() ? json(nullptr) : json(error)}
     };
@@ -640,6 +641,50 @@ auto Mcp_server::action_geometry_graph_add_group(const json& args) -> std::strin
     }
     window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
     return make_json_content(geometry_graph_node_json(*node)).dump();
+}
+
+auto Mcp_server::action_geometry_graph_embed_group(const json& args) -> std::string
+{
+    Geometry_graph_window* window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), args.value("node_id", std::size_t{0}));
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    std::string refusal;
+    if (!window->embed_group(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()), refusal)) {
+        return make_error_content("geometry_graph_embed_group: refused: " + refusal + "; nothing was changed");
+    }
+    return make_json_content(geometry_graph_node_json(*node)).dump();
+}
+
+auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std::string
+{
+    Geometry_graph_window* window = m_context.geometry_graph_window;
+    if ((window == nullptr) || (m_context.app_scenes == nullptr)) {
+        return make_error_content("Geometry graph window not available");
+    }
+    if (!args.contains("path") || !args["path"].is_string() || !args.contains("asset") || !args["asset"].is_object()) {
+        return make_error_content("geometry_graph_save_group_file: needs 'path' (string) and 'asset' (object); nothing was written");
+    }
+    const std::string                         path = args["path"].get<std::string>();
+    std::vector<Geometry_group_reload_result> results;
+    if (const std::string refusal = window->save_group_file(path, args["asset"], results); !refusal.empty()) {
+        return make_error_content("geometry_graph_save_group_file: refused: " + refusal + "; the file and its instances are unchanged");
+    }
+    json instances = json::array();
+    for (const Geometry_group_reload_result& result : results) {
+        instances.push_back(json{
+            {"graph_mesh", result.graph_mesh},
+            {"node_id",    result.node_id},
+            {"nested",     result.is_nested},
+            {"reloaded",   result.refusal.empty()},
+            {"refusal",    result.refusal.empty() ? json(nullptr) : json(result.refusal)}
+        });
+    }
+    return make_json_content({{"path", path}, {"instances", instances}}).dump();
 }
 
 auto Mcp_server::action_geometry_graph_remove_node(const json& args) -> std::string

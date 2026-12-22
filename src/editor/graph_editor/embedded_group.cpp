@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <span>
 
 namespace editor {
@@ -390,6 +391,99 @@ auto make_embedded_group_entry(
         return refusal;
     }
     out_entry = scratch.find(name);
+    return {};
+}
+
+namespace {
+
+// Collects the entries an asset uses under their content names, the nested ones first.
+class Entry_renamer
+{
+public:
+    explicit Entry_renamer(const std::string_view name_prefix) : m_name_prefix{name_prefix} {}
+
+    // Returns the new name; depth is bounded by embedded_group_max_depth.
+    auto add(json&& asset, const std::vector<std::shared_ptr<const Embedded_group>>& nested_entries) -> std::string
+    {
+        std::map<std::string, std::string> names;
+        for (const std::shared_ptr<const Embedded_group>& nested : nested_entries) {
+            const std::map<const Embedded_group*, std::string>::const_iterator known = m_names.find(nested.get());
+            const std::string name = (known != m_names.end()) ? known->second : add(json(nested->asset), nested->groups);
+            m_names[nested.get()] = name;
+            names[nested->name]   = name;
+        }
+        for (json& node : asset["nodes"]) {
+            const std::map<std::string, std::string>::const_iterator renamed = names.find(node["type"].get<std::string>());
+            if (renamed != names.end()) {
+                node["type"] = renamed->second;
+            }
+        }
+        std::string name = make_embedded_group_name(m_name_prefix, asset);
+        m_entries.push_back(json{{"name", name}, {"asset", std::move(asset)}});
+        return name;
+    }
+
+    [[nodiscard]] auto get_entries() const -> const json& { return m_entries; }
+
+private:
+    std::string_view                             m_name_prefix;
+    std::map<const Embedded_group*, std::string> m_names;
+    json                                         m_entries = json::array();
+};
+
+} // namespace
+
+auto embed_group_asset(
+    Embedded_group_table&                  table,
+    const json&                            asset,
+    const Embedded_group_lookup&           lookup,
+    std::shared_ptr<const Embedded_group>& out_entry
+) -> std::string
+{
+    out_entry.reset();
+    if (!asset.is_object()) {
+        return "the asset is not a JSON object";
+    }
+    Embedded_group_table own_groups;
+    if (asset.contains("groups")) {
+        if (std::string refusal = own_groups.read_json(asset["groups"], lookup); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    json top_asset = asset;
+    top_asset.erase("groups");
+    std::vector<std::string> type_names;
+    if (std::string refusal = asset_type_names(top_asset, lookup, type_names); !refusal.empty()) {
+        return refusal;
+    }
+    std::vector<std::shared_ptr<const Embedded_group>> used;
+    for (const std::string& type_name : type_names) {
+        if (const std::shared_ptr<const Embedded_group> own = own_groups.find(type_name); own) {
+            used.push_back(own);
+        }
+    }
+    Entry_renamer     renamer{lookup.get_group_name_prefix()};
+    const std::string name = renamer.add(std::move(top_asset), used);
+    // A name only the target table knows is another group there than the missing one the asset means.
+    std::set<std::string> added_names;
+    for (const json& entry : renamer.get_entries()) {
+        added_names.insert(entry["name"].get<std::string>());
+    }
+    for (const json& entry : renamer.get_entries()) {
+        std::vector<std::string> entry_type_names;
+        if (std::string refusal = asset_type_names(entry["asset"], lookup, entry_type_names); !refusal.empty()) {
+            return refusal;
+        }
+        for (const std::string& type_name : entry_type_names) {
+            if (!added_names.contains(type_name) && table.find(type_name)) {
+                return fmt::format("the asset names group '{}' and does not hold it; the graph has another of that name", type_name);
+            }
+        }
+    }
+    if (std::string refusal = table.read_json(renamer.get_entries(), lookup); !refusal.empty()) {
+        return refusal;
+    }
+    out_entry = table.find(name);
     return {};
 }
 

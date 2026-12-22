@@ -465,7 +465,7 @@ read:
   (`is_geometry_graph_node_type()`, which also knows the grid SDF types in a
   build without OpenVDB), since the factory resolves an entry first; a table
   that breaks this is refused as a whole;
-- a **file**, named by the `path` of a node of type `group`.
+- a **file**, named by the `path` of a node of type `group` ("Group files").
 
 **Interface.** Each `group_input` / `group_output` node of the definition is
 one pin of the group node: `name`, `type` (`geometry`, `float`, `int`, `bool`,
@@ -486,20 +486,26 @@ graph that is no group a `group_input` outputs its default.
 the saved interface or than the linked node, the node keeps its pins, links
 and values, outputs nothing and shows the error as a warning. An unlinked node
 takes the pins of the definition its path is set to. Setting the path again
-retries. A group whose subgraph holds a failed group node loads, and shows the
-error of that node.
+retries, and so does every save of a group file. A group whose subgraph holds a
+failed or outdated group node loads, and shows the error of that node.
+
+A load compares the interfaces again once the links exist: an instance whose
+linked pins the definition still has, by name and type, follows the definition,
+and only one that would lose a link fails.
 
 **Subgraph.** The live group node owns its subgraph, built on the main thread
-when the definition is set: by an entry, by a graph load, or by setting the
-`path`, which reads the file and those it nests. A parameter change that keeps
-path and interface, undo included, keeps the subgraph. An edited file reaches
-an instance when its path is set again. `Group_node::make_shadow()` gives an
+when the definition is set: by an entry, by a graph load, by setting the
+`path`, which reads the file and those it nests, or by a reload ("Group
+files"). A parameter change that keeps the path, undo included, keeps the
+subgraph. `Group_node::make_shadow()` gives an
 evaluation run its own copy of the subgraph ("Evaluation run"). The results of
 a run return only to the subgraph they were made from: a definition set during
 the run evaluates whole in the next one. When a run does not evaluate a group
 whose subgraph was dirty, because it failed before it got there, the subgraph
 is marked to evaluate whole and stays so until a run evaluates the group
-(`take_back_dirty_state()`).
+(`take_back_dirty_state()`). When the graph has released its payloads in
+between, that run is an edit of the group: it evaluates the nodes after the
+group and publishes (`Group_node::prepare_for_evaluation()`).
 
 The nodes of a subgraph belong to the `Graph_mesh` of the outer graph, so
 `material`, `brush`, `scene_mesh`, `transform_from_node` and `lattice` read the
@@ -526,6 +532,52 @@ source nodes have not evaluated since (`Group_input_source`). The
 A table is refused when it is read, so a graph load, a paste and
 `geometry_graph_add_group` fail as a whole. A file is refused when an instance
 loads it: the outermost group node fails, at whatever level the cause is.
+
+**Group files.** A path is kept as it is typed and is relative to the working
+directory of the editor unless it is absolute, as in the texture graph. Two
+paths that name one file, also through symbolic links, are the same file.
+
+`Geometry_graph_window::save_group_file()` writes a group file and reloads its
+instances. It first builds the asset once, so everything a load refuses
+("Refused definitions", a malformed asset) is refused before the file is
+touched; the old file is replaced only by a completely written one. The save
+then reloads every instance of the file once: in every graph of every open
+scene, shown or not, at top level and nested in entries and other files. A
+file edited outside the editor reaches an instance when its path is set again.
+
+A reload (`Group_node::reload_definition()`) builds the new subgraph beside the
+old one and takes it only when it fits:
+
+- links follow their pins by name and type, in their order and with their
+  routing; pins may be reordered, added and, when unlinked, removed;
+- an instance value stays where the input still takes it, and an added input
+  has the default of the definition;
+- an instance with a link on a removed or retyped pin is **outdated**: it keeps
+  the old subgraph, pins, links and values, evaluates as before and shows a
+  warning. `Lost_link_policy::drop_links` takes the new definition instead and
+  removes those links;
+- the groups around a reloaded instance become dirty and derive their state
+  from the new subgraph.
+
+The next save of the file, or setting the path again, retries an outdated
+instance. A scene file holds the interface, links and values of an outdated
+instance and its path, not the old definition: after a load it is failed.
+Embed keeps the old definition.
+
+A save is no undo entry. Undo and redo of a parameter change apply the values
+and keep the current definition, and link records find pins that moved. A node,
+or a graph, that an undo brings back after its file was saved reloads the file
+before it evaluates.
+
+**Embed.** `Geometry_graph_window::embed_group()` (the Embed button beside the
+path) turns an instance of a file into an instance of an entry, as one undo
+entry. The definition the node works with and the entries of its `groups` join
+the table of the Graph Mesh, all named by content (`embed_group_asset()`), so a
+name the graph uses for another group is no conflict. A nested group named by
+`path` stays one. The node keeps its position, links and values, and its
+default name becomes the label of the group. Undo gives the file instance back,
+with the saved content when the file was saved since. A failed instance and one
+with an outdated group in its subgraph are refused.
 
 **Lifetime.** A group node holds its entry, so an undo record keeps the entry
 of a removed instance. Save and copy write the entries live nodes use and
@@ -652,8 +704,11 @@ each pin's `multi_link` flag and, for a node that shows warnings, a
 `warnings` array;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value). A group node also reports `group`:
-`entry` or `path`, `label`, `interface` with the input defaults, `failed` and
-`error`. `geometry_graph_add_group` adds an instance of a group asset given as
+`entry` or `path`, `label`, `interface` with the input defaults, `failed`,
+`error` and `outdated` (the reason, else null).
+`geometry_graph_save_group_file` {path, asset} saves a group file and lists the
+instances with what each did, and `geometry_graph_embed_group` {node_id} embeds
+one ("Group files", "Embed"). `geometry_graph_add_group` adds an instance of a group asset given as
 JSON, `geometry_graph_add_node` with an entry name a further one, and
 `geometry_graph_clipboard` copies and pastes nodes; `get_graph_meshes` lists
 the entry names as `embedded_groups`.
@@ -678,6 +733,8 @@ depth, publishing nodes),
 embedded groups (`group_entries`: typed pins, instance values, nesting, copy and
 paste, scene round trip, missing definition, refused cycles; `group_incremental`:
 which nodes of a subgraph a change, an edit in flight and a release evaluate;
+`group_file_reload`: saves of a group file, outdated instances, refused saves,
+undo across a save, embed;
 `group_scene_inputs`: scene readers in groups; `group_usd`: the USD
 round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot
@@ -873,7 +930,8 @@ can be shared across node trees via asset libraries.
 
 ```
 src/editor/geometry_graph/
-    geometry_embedded_group.hpp / .cpp    -- Group interface, value types and group files ("Groups")
+    geometry_embedded_group.hpp / .cpp    -- Group interface and value types ("Groups")
+    geometry_group_file.hpp / .cpp        -- Group file content and the record of its saves ("Group files")
     geometry_graph.hpp / .cpp             -- Geometry_graph (extends erhe::graph::Graph, dirty-flag evaluation)
     geometry_graph_mesh.hpp / .cpp        -- Geometry_graph_mesh attached node values (doc/editor/geometry_graph_mesh.md)
     geometry_graph_mesh_system.hpp / .cpp -- Per-scene owner of the mesh / ghost mesh / rigid body a graph controls

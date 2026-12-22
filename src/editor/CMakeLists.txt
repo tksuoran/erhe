@@ -323,6 +323,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_graph_mesh_system.hpp
     geometry_graph/geometry_graph_residency.cpp
     geometry_graph/geometry_graph_residency.hpp
+    geometry_graph/geometry_group_file.cpp
+    geometry_graph/geometry_group_file.hpp
     geometry_graph/geometry_graph_snapshot.cpp
     geometry_graph/geometry_graph_snapshot.hpp
     geometry_graph/graph_mesh.cpp

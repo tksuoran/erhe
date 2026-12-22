@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_operations.hpp"
 
+#include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 
 #include <cstddef>
@@ -11,6 +12,7 @@ namespace editor {
 
 class Geometry_graph_node;
 class Geometry_graph_window;
+class Group_node;
 
 // Binds the shared graph undo / redo operations to the geometry graph. The
 // operation bodies live in graph_editor/graph_operations.hpp; distinct Traits
@@ -68,6 +70,28 @@ private:
     std::size_t                 m_before_ghost_id;
     std::size_t                 m_after_display_id;
     std::size_t                 m_after_ghost_id;
+};
+
+// Undoable change of a group node from an instance of a file to one of an entry of its graph.
+class Geometry_graph_embed_group_operation : public Operation
+{
+public:
+    Geometry_graph_embed_group_operation(
+        const std::shared_ptr<Graph_mesh>&           graph_mesh,
+        const std::shared_ptr<Group_node>&           node,
+        const std::shared_ptr<const Embedded_group>& entry
+    );
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+
+private:
+    std::shared_ptr<Graph_mesh> m_graph_mesh; // keeps the graph the node is in
+    std::shared_ptr<Group_node> m_node;
+    Geometry_group_definition   m_before; // with the content of the file, which may be saved or gone at the undo
+    Geometry_group_definition   m_after;
+    std::string                 m_name_before; // the entry's label replaces the default name
 };
 
 } // namespace editor

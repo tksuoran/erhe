@@ -42,6 +42,7 @@
 #include "windows/item_reference.hpp"
 
 #include "erhe_defer/defer.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/device.hpp"
@@ -66,6 +67,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <unordered_set>
 
 namespace editor {
@@ -567,6 +569,106 @@ auto Geometry_graph_window::add_group(
     return node;
 }
 
+auto Geometry_graph_window::embed_group(const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool
+{
+    const std::shared_ptr<Group_node> group      = std::dynamic_pointer_cast<Group_node>(node);
+    const std::shared_ptr<Graph_mesh> graph_mesh = node ? node->get_owning_graph_mesh() : std::shared_ptr<Graph_mesh>{};
+    if (!group || !graph_mesh || (std::ranges::find(graph_mesh->nodes(), node) == graph_mesh->nodes().end())) {
+        out_refusal = "the node is no group node of a graph";
+        return false;
+    }
+    const std::shared_ptr<const Geometry_group_file> file = group->get_definition().file;
+    if (group->is_entry_instance() || !group->is_loaded() || !file) {
+        out_refusal = group->is_entry_instance() ? "the node is an instance of an entry already" : "the node has no group file loaded";
+        return false;
+    }
+    // The entry is built from the files as they are; a nested instance that keeps older content would lose it.
+    visit_geometry_graph_nodes(group->get_subgraph_nodes(), [&out_refusal](const Geometry_graph_node& inner) {
+        const Group_node* const nested = dynamic_cast<const Group_node*>(&inner);
+        if ((nested != nullptr) && !nested->get_outdated_reason().empty()) {
+            out_refusal = fmt::format("a nested group is outdated: {}", nested->get_outdated_reason());
+        }
+    });
+    if (!out_refusal.empty()) {
+        return false;
+    }
+    Embedded_group_table                  table;
+    std::shared_ptr<const Embedded_group> entry;
+    out_refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::drop, table);
+    if (out_refusal.empty()) {
+        out_refusal = embed_group_asset(table, file->root, get_geometry_group_lookup(), entry);
+    }
+    if (out_refusal.empty()) {
+        out_refusal = check_instantiated_nodes(*graph_mesh, {entry->name}, table);
+    }
+    if (!out_refusal.empty()) {
+        return false;
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_embed_group_operation>(graph_mesh, group, entry);
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        out_refusal = operation->get_error();
+        return false;
+    }
+    graph_mesh->set_embedded_groups(std::move(table));
+    return true;
+}
+
+auto Geometry_graph_window::save_group_file(
+    const std::string&                         path,
+    const nlohmann::json&                      asset,
+    std::vector<Geometry_group_reload_result>& out_results
+) -> std::string
+{
+    out_results.clear();
+    if (path.empty()) {
+        return "the group file has no path";
+    }
+    const std::string                    text = asset.dump(4) + '\n';
+    std::shared_ptr<Geometry_group_file> file = std::make_shared<Geometry_group_file>();
+    std::string                          refusal = parse_geometry_group_file(path, text, *file);
+    if (refusal.empty()) {
+        refusal = refuse_geometry_group_file(m_app_context, path, file); // what a load would refuse, this content standing in for the file
+    }
+    // The key is the resolved path: the write replaces the file a symbolic link names, not the link.
+    if (refusal.empty() && !erhe::file::write_file_via_temp(std::filesystem::path{make_geometry_group_file_key(path)}, text)) {
+        refusal = fmt::format("cannot write '{}'", path);
+    }
+    if (!refusal.empty()) {
+        log_graph_editor->warn("Save of group file '{}' refused: {}", path, refusal);
+        return refusal;
+    }
+    note_geometry_group_file_save(path);
+    file->save_serial = get_geometry_group_save_serial();
+
+    const auto reload_users = [&path, &file, &out_results](const Graph_mesh& graph_mesh) {
+        const std::size_t first = out_results.size();
+        reload_geometry_group_file_users(graph_mesh.nodes(), path, file, out_results);
+        for (std::size_t i = first, end = out_results.size(); i < end; ++i) {
+            out_results[i].graph_mesh = graph_mesh.get_name();
+        }
+    };
+    // A graph no scene hosts reloads when an undo brings it back (Group_node::set_item_host()); the edited one is reloaded now.
+    if (m_graph_mesh && (m_graph_mesh->get_item_host() == nullptr)) {
+        reload_users(*m_graph_mesh);
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        if (!library) {
+            continue;
+        }
+        for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
+            if (graph_mesh->get_item_host() != nullptr) {
+                reload_users(*graph_mesh);
+            }
+        }
+    }
+    const std::ptrdiff_t kept_count = std::ranges::count_if(out_results, [](const Geometry_group_reload_result& result) { return !result.refusal.empty(); });
+    log_graph_editor->info(
+        "Saved group file '{}': {} instances reloaded, {} kept their definition", path, static_cast<std::ptrdiff_t>(out_results.size()) - kept_count, kept_count
+    );
+    return {};
+}
+
 auto Geometry_graph_window::next_node_spawn_position() -> ImVec2
 {
     constexpr float step_x  = 320.0f; // node width is ~290 (70 + 150 + 70 pin/center columns)
@@ -894,8 +996,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     Geometry_graph&                                          live_graph = graph_mesh->graph();
 
     std::shared_ptr<Evaluation_run> run = std::make_shared<Evaluation_run>();
-    run->target    = graph_mesh;
-    run->publishes = live_graph.is_evaluation_needed();
+    run->target = graph_mesh;
     const bool is_resident = m_app_context.geometry_graph_residency->is_resident(*graph_mesh);
     run->shadow_graph.set_evaluation_scope(is_resident ? Evaluation_scope::missing : Evaluation_scope::edits);
     graph_mesh->set_restore_requested(Restore_request::none);
@@ -904,6 +1005,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         node->prepare_for_evaluation(); // may mark it dirty, so before the snapshot
         run->live_node_ids.push_back(node->get_id());
     }
+    run->publishes = live_graph.is_evaluation_needed();
     make_evaluation_snapshot(m_app_context, live_nodes, live_graph, run->shadow_graph, run->shadow_nodes);
     // Display / ghost designation follows the snapshot: shadow nodes carry
     // set_log_source_id(live id), so the live ids resolve unchanged in the

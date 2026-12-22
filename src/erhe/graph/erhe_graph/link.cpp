@@ -49,6 +49,16 @@ void Link::disconnect()
     m_sink   = nullptr;
 }
 
+void Link::set_source(Pin* const source)
+{
+    m_source = source;
+}
+
+void Link::set_sink(Pin* const sink)
+{
+    m_sink = sink;
+}
+
 auto operator==(const Link_mid_point& lhs, const Link_mid_point& rhs) -> bool
 {
     return

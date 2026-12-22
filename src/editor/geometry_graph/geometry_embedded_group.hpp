@@ -3,8 +3,6 @@
 #include "geometry_graph/geometry_payload.hpp"
 #include "graph_editor/embedded_group.hpp"
 
-#include "erhe_asset_store/key.hpp"
-
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
@@ -88,9 +86,6 @@ void sort_geometry_group_pins(std::vector<Geometry_group_pin>& pins);
 
 // Whether saved node parameters are those of an instance of a table entry.
 [[nodiscard]] auto is_saved_geometry_group_entry(const nlohmann::json& parameters) -> bool;
-
-// Reads a group file; out_hash is that of its bytes. Returns the error, else empty.
-[[nodiscard]] auto read_geometry_group_file(const std::string& path, nlohmann::json& out_root, erhe::asset_store::Key& out_hash) -> std::string;
 
 // Adds the names of the materials the graph's nodes, group instances and material inputs hold, its "groups" included.
 void collect_geometry_group_material_names(const nlohmann::json& graph, std::set<std::string>& out_names);

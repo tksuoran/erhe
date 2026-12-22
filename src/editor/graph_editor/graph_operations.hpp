@@ -47,17 +47,27 @@ public:
     return Graph_pin_record{.slot = pin.get_slot(), .key = pin.get_key(), .name = std::string{pin.get_name()}};
 }
 
-// The node's pin the record names, or null when the node no longer has that pin.
+// The node's pin the record names, or null when the node no longer has that pin. A pin that moved to
+// another slot is found by its name and key when no other pin has both.
 [[nodiscard]] inline auto resolve_graph_pin_record(
     etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
     const Graph_pin_record&                                     record
 ) -> erhe::graph::Pin*
 {
-    if (record.slot >= pins.size()) {
-        return nullptr;
+    const auto is_recorded = [&record](const erhe::graph::Pin& pin) { return (pin.get_key() == record.key) && (pin.get_name() == record.name); };
+    if ((record.slot < pins.size()) && is_recorded(pins[record.slot])) {
+        return &pins[record.slot];
     }
-    erhe::graph::Pin& pin = pins[record.slot];
-    return ((pin.get_key() == record.key) && (pin.get_name() == record.name)) ? &pin : nullptr;
+    erhe::graph::Pin* found = nullptr;
+    for (erhe::graph::Pin& pin : pins) {
+        if (is_recorded(pin)) {
+            if (found != nullptr) {
+                return nullptr;
+            }
+            found = &pin;
+        }
+    }
+    return found;
 }
 
 // The shape of a link's wire, saved with the graph.

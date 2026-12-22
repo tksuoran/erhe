@@ -1396,8 +1396,9 @@ more than `texture_graph_max_instantiated_nodes`.
 **Undo across a reload.** A reload rebuilds the pins of an unlinked group,
 outside the undo history. Link records in the undo stack
 (`Graph_link_record` in `graph_editor/graph_operations.hpp`) hold the node
-and the pin's slot, key and name and resolve the pin at each undo and redo;
-a pin that no longer matches is not connected, and the log names the link.
+and the pin's slot, key and name and resolve the pin at each undo and redo.
+A pin that moved to another slot is found by its key and name; a pin
+that no longer matches is not connected, and the log names the link.
 
 ### Library groups
 

@@ -2397,6 +2397,283 @@ def group_scene_round_trip(S):
         close_scenes_except(kept)
 
 
+# SMOKE_BALL with its pins in another order, an added input and a default of its own that shows in the counts.
+SMOKE_BALL_EDITED = group_asset("Ball 2", [
+    ("group_input",  {"name": "slices", "type": "int",   "order": 0, "default": 8}),
+    ("group_input",  {"name": "radius", "type": "float", "order": 1, "default": 0.5}),
+    ("mesh_sphere",  {}),
+    ("subdivide",    {"mode": 0, "iterations": 1}),
+    ("group_output", {"name": "fine", "type": "geometry", "order": 2}),
+    ("group_output", {"name": "body", "type": "geometry", "order": 1}),
+    ("group_output", {"name": "size", "type": "float",    "order": 0}),
+    ("group_input",  {"name": "stacks", "type": "int", "order": 2, "default": 9}),
+], [(1, 0, 2, 0), (0, 0, 2, 1), (7, 0, 2, 2), (2, 0, 3, 0), (3, 0, 4, 0), (2, 0, 5, 0), (1, 0, 6, 0)])
+
+
+def named_links(graph):
+    """The links by node id and pin name, which a reload keeps."""
+    pins = {(node["id"], side, i): pin["name"] for node in graph["nodes"] for side in ("inputs", "outputs") for i, pin in enumerate(node[side])}
+    return sorted((entry["source_node_id"], pins[entry["source_node_id"], "outputs", entry["source_slot"]],
+                   entry["sink_node_id"], pins[entry["sink_node_id"], "inputs", entry["sink_slot"]]) for entry in graph["links"])
+
+
+def save_group_file(path, asset):
+    return call("geometry_graph_save_group_file", {"path": str(path), "asset": asset})["instances"]
+
+
+def group_node_state(node_id):
+    """A node without the group fields that name its definition: what an embed keeps."""
+    node = node_by_id(get_graph(), node_id)
+    return {"position": node.get("position"), "values": node["parameters"]["values"], "interface": node["group"]["interface"],
+            "outputs": node["outputs"], "inputs": node["inputs"], "output_payloads": node["output_payloads"]}
+
+
+def section_group_file_reload():
+    """A save of a group file reaches every instance of it in every open graph once, a refused save reaches none,
+    undo works across a save, and an embedded instance is left alone."""
+    S = "group-file-reload"
+    kept = scene_names()
+    main_scene = scene_name_of_test()
+    with tempfile.TemporaryDirectory(prefix="erhe_group_reload_") as temporary_dir:
+        folder = pathlib.Path(temporary_dir)
+        try:
+            group_reload_and_refusals(S, folder, main_scene)
+            group_outdated_scene(S, folder, kept)
+            group_embed(S, folder)
+        finally:
+            close_scenes_except(kept)
+
+
+def group_reload_and_refusals(S, folder, main_scene):
+    ball_path, wrapper_path = folder / "ball.json", folder / "wrapper.json"
+    save_group_file(ball_path, SMOKE_BALL)
+    wrapper = group_asset("Wrapper", [("group", {"path": str(ball_path), "values": {"slices": 5}}), ("group_output", {"name": "mesh"})], [(0, 0, 1, 0)])
+    save_group_file(wrapper_path, wrapper)
+    check(S, "a save creates the file", json.loads(ball_path.read_text(encoding="utf-8")) == SMOKE_BALL)
+
+    # The other graph: an instance of the wrapper file, and one inside an entry.
+    other_scene = create_scene()
+    mutate("create_graph_mesh", {"name": "Smoke Reload Other", "scene_name": other_scene})
+    in_file = add_node("group")["id"]
+    set_param(in_file, {"path": str(wrapper_path)})
+    in_entry = add_group(wrapper, "smoke_wrapper")["id"]
+    after_nested = add_node("passthrough")["id"]
+    connect(in_file, 0, after_nested, 0)
+    old_nested = geometry_counts(after_nested)
+
+    fresh_graph()
+    main_graph = _current_graph_name
+    def ball(slices, stacks):
+        sphere = add_node("mesh_sphere")["id"]
+        set_param(sphere, {"slices": slices, "stacks": stacks})
+        counts = geometry_counts(sphere)
+        mutate("geometry_graph_remove_node", {"node_id": sphere})
+        return counts
+
+    expected = {(slices, stacks): ball(slices, stacks) for slices in (5, 8, 12, 16) for stacks in (6, 9)}
+
+    number = add_node("float")["id"]
+    set_param(number, {"value": 2.0})
+    linked = add_node("group")["id"]
+    set_param(linked, {"path": str(ball_path)})
+    set_param(linked, {"values": {"slices": 16}})
+    plain = add_node("group")["id"]
+    set_param(plain, {"path": str(ball_path)})
+    join = add_node("join")["id"]
+    connect(number, 0, linked, 0)
+    connect(plain, 1, join, 0)
+    connect(linked, 0, join, 0)
+    connect(linked, 1, join, 0)
+    set_param(plain, {"values": {"slices": 12}})
+
+    check(S, "before the save every instance has the first definition",
+          geometry_counts(linked) == expected[16, 6] and geometry_counts(plain) == expected[12, 6] and old_nested == expected[5, 6])
+    links = named_links(get_graph())
+    depth = undo_depth()
+
+    results = save_group_file(ball_path, SMOKE_BALL_EDITED)
+    found = sorted((entry["graph_mesh"], entry["node_id"], entry["nested"], entry["reloaded"]) for entry in results)
+    check(S, "one save reloads two instances and two nested ones in two graphs",
+          found == sorted([(main_graph, linked, False, True), (main_graph, plain, False, True),
+                           ("Smoke Reload Other", in_file, True, True), ("Smoke Reload Other", in_entry, True, True)]), str(results))
+    check(S, "the save is no undo entry", undo_depth() == depth)
+    graph = get_graph()
+    linked_state, plain_state = node_by_id(graph, linked), node_by_id(graph, plain)
+    check(S, "the pins take the new order", [pin["name"] for pin in linked_state["inputs"]] == ["slices", "radius", "stacks"]
+          and [pin["name"] for pin in linked_state["outputs"]] == ["size", "body", "fine"], str(linked_state))
+    check(S, "the links follow their pins by name", named_links(graph) == links, f"{named_links(graph)} != {links}")
+    check(S, "values stay and the added input takes its default",
+          linked_state["parameters"]["values"] == {"slices": 16} and geometry_counts(linked, 1) == expected[16, 9] and geometry_counts(plain, 1) == expected[12, 9]
+          and out_payload(linked, 0) == {"type": "float", "value": 2.0} and plain_state["group"]["label"] == "Ball 2", str(linked_state))
+
+    # Undo and redo of what came before the save.
+    undo()
+    check(S, "undo of a value across the save", undo_depth() == depth - 1 and geometry_counts(plain, 1) == expected[8, 9] and node_by_id(get_graph(), plain)["parameters"]["values"] == {})
+    redo()
+    check(S, "redo of it", geometry_counts(plain, 1) == expected[12, 9])
+    undo(2)
+    check(S, "undo of a link across the save finds the pin that moved", len(named_links(get_graph())) == len(links) - 1)
+    redo(2)
+    check(S, "redo of it", sorted(named_links(get_graph())) == links, str(named_links(get_graph())))
+
+    mutate("set_geometry_graph_target", {"graph_mesh": "Smoke Reload Other", "scene_name": other_scene})
+    check(S, "the nested instances follow the save, and the node after the group", geometry_counts(after_nested) == expected[5, 9] and geometry_counts(in_entry) == expected[5, 9],
+          f"{geometry_counts(after_nested)}, {geometry_counts(in_entry)}")
+    mutate("set_geometry_graph_target", {"graph_mesh": main_graph, "scene_name": main_scene})
+
+    # A node the undo stack holds while its file is saved.
+    mutate("geometry_graph_remove_node", {"node_id": linked})
+    removed = save_group_file(ball_path, SMOKE_BALL)
+    check(S, "a removed node is no instance", linked not in [entry["node_id"] for entry in removed], str(removed))
+    undo()
+    check(S, "undo brings the node back with the saved definition, its links and values",
+          geometry_counts(linked) == expected[16, 6] and named_links(get_graph()) == links and not node_by_id(get_graph(), linked)["group"]["outdated"],
+          f"{geometry_counts(linked)}, {named_links(get_graph())}")
+
+    # A linked pin that goes.
+    before = node_by_id(get_graph(), linked)
+    renamed = json.loads(json.dumps(SMOKE_BALL_EDITED))
+    renamed["nodes"][1]["parameters"]["name"] = "size"
+    results = save_group_file(ball_path, renamed)
+    refused = [entry for entry in results if not entry["reloaded"]]
+    state = node_by_id(get_graph(), linked)
+    check(S, "an instance linked at a removed pin is reported and the others reload",
+          [entry["node_id"] for entry in refused] == [linked] and "radius" in refused[0]["refusal"] and len(results) == 4, str(results))
+    check(S, "it keeps the old definition, links, values and result, with a warning",
+          state["output_payloads"] == before["output_payloads"] and state["inputs"] == before["inputs"] and state["parameters"] == before["parameters"]
+          and not state["group"]["failed"] and "radius" in (state["group"]["outdated"] or "") and state["warnings"], str(state))
+    check(S, "the other instance has the new definition", geometry_counts(plain, 1) == expected[12, 9])
+    set_param(linked, {"values": {"slices": 8}})
+    check(S, "an outdated instance still evaluates", geometry_counts(linked) == expected[8, 6], str(geometry_counts(linked)))
+    undo()
+    check(S, "and undoes", geometry_counts(linked) == expected[16, 6])
+    save_group_file(ball_path, SMOKE_BALL)
+    state = node_by_id(get_graph(), linked)
+    check(S, "a save with the pin back makes it current", state["group"]["outdated"] is None and not state.get("warnings") and named_links(get_graph()) == links, str(state))
+
+    # Refused saves.
+    text = ball_path.read_bytes()
+    before = group_state()
+    deep = [{"name": f"smoke_deep_{i}", "asset": group_asset("Deep", [(f"smoke_deep_{i + 1}" if i < 8 else "mesh_box", {}), ("group_output", {})], [(0, 0, 1, 0)])} for i in range(9)]
+    cases = [
+        ("no nodes", {"version": 1}, "nodes"),
+        ("another version", {**SMOKE_BALL, "version": 2}, "version 1"),
+        ("an unknown node type", group_asset("Odd", [("smoke_no_such_type", {})], []), "unknown node type"),
+        ("a publishing node", group_asset("Publishes", [("mesh_box", {}), ("output", {})], [(0, 0, 1, 0)]), "output"),
+        ("an entry named as a node type", {**SMOKE_BALL, "groups": [{"name": "mesh_box", "asset": SMOKE_BALL}]}, "name of a node type"),
+        ("groups nested too deep", {**group_asset("Deep", [("smoke_deep_0", {}), ("group_output", {})], [(0, 0, 1, 0)]), "groups": deep}, "deeper than"),
+        ("the file itself", group_asset("Self", [("group", {"path": str(ball_path)}), ("group_output", {})], [(0, 0, 1, 0)]), "contains itself"),
+        ("a file that holds the file", group_asset("Loop", [("group", {"path": str(wrapper_path)}), ("group_output", {})], [(0, 0, 1, 0)]), "contains itself"),
+    ]
+    for label, asset, words in cases:
+        error = call_expect_error("geometry_graph_save_group_file", {"path": str(ball_path), "asset": asset})
+        check(S, f"a save of an asset with {label} is refused", error is not None and words in error, str(error))
+    error = call_expect_error("geometry_graph_save_group_file", {"path": str(folder / "missing" / "ball.json"), "asset": SMOKE_BALL})
+    check(S, "a save that cannot be written is refused", error is not None and "cannot write" in error, str(error))
+    after = group_state()
+    check(S, "refused saves leave the file and the instances", ball_path.read_bytes() == text and after == before and sorted(p.name for p in folder.iterdir()) == ["ball.json", "wrapper.json"],
+          first_difference(after, before))
+
+
+def group_outdated_scene(S, folder, kept):
+    """A scene saved with an outdated instance: the file holds its interface, links and values, not its definition."""
+    path = folder / "scene_ball.json"
+    save_group_file(path, SMOKE_BALL)
+    scene = create_scene()
+    graph_name = "Smoke Outdated"
+    mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene})
+    number = add_node("float")["id"]
+    linked = add_node("group")["id"]
+    set_param(linked, {"path": str(path)})
+    reordered = add_node("group")["id"]
+    set_param(reordered, {"path": str(path), "values": {"slices": 12}})
+    after = add_node("passthrough")["id"]
+    connect(number, 0, linked, 0)
+    connect(reordered, 1, after, 0)
+    renamed = json.loads(json.dumps(SMOKE_BALL_EDITED))
+    renamed["nodes"][1]["parameters"]["name"] = "size"
+    scene_path = folder / "smoke_outdated.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(scene_path)}))
+    saved = group_state()
+    close_scenes_except(kept)
+    path.write_text(json.dumps(renamed), encoding="utf-8")  # while the scene is closed
+
+    load_graph_scene(S, scene_path, graph_name)
+    state = group_state()
+    node, moved = state["nodes"][1], state["nodes"][2]
+    check(S, "a scene whose file lost a linked pin loads a failed instance with its pins, links and values",
+          node["group"]["failed"] and node["parameters"] == saved["nodes"][1]["parameters"] and "radius" in str(node["warnings"]), str(node))
+    names = {entry[1] for entry in named_links(get_graph())}
+    check(S, "an instance whose linked pins only moved follows the file", not moved["group"]["failed"] and moved["parameters"]["values"] == {"slices": 12}
+          and len(get_graph()["links"]) == 2 and "fine" in names, f"{moved}, {names}")
+    save_group_file(path, SMOKE_BALL)
+    node = group_state()["nodes"][1]
+    check(S, "a save that gives the pin back recovers the failed instance", node == saved["nodes"][1], first_difference(node, saved["nodes"][1]))
+
+    save_group_file(path, renamed)
+    again = folder / "smoke_outdated_again.glb"
+    loaded = scene_path.stem
+    outdated = group_state()["nodes"][1]
+    check(S, "the instance is outdated", bool(outdated["group"]["outdated"]) and outdated["output_payloads"] == saved["nodes"][1]["output_payloads"], str(outdated))
+    wait_for_save(call, mutate("save_scene", {"scene_name": loaded, "path": str(again)}))
+    close_scenes_except(kept)
+    load_graph_scene(S, again, graph_name)
+    node = group_state()["nodes"][1]
+    check(S, "an outdated instance comes back failed with its interface and links", node["group"]["failed"] and node["parameters"] == outdated["parameters"]
+          and len(get_graph()["links"]) == 2, str(node))
+    close_scenes_except(kept)
+
+
+def group_embed(S, folder):
+    path = folder / "pair.json"
+    pair = {**SMOKE_PAIR, "groups": [{"name": "smoke_ball", "asset": SMOKE_BALL}]}
+    save_group_file(path, pair)
+    fresh_graph()
+    # The name the file uses is taken by another asset in this graph.
+    add_group(group_asset("Taken", [("mesh_box", {}), ("group_output", {})], [(0, 0, 1, 0)]), "smoke_ball")
+    integer = add_node("integer")["id"]
+    set_param(integer, {"value": 16})
+    embedded = add_node("group")["id"]
+    set_param(embedded, {"path": str(path)})
+    follower = add_node("group")["id"]
+    set_param(follower, {"path": str(path), "values": {"slices": 8}})
+    after = add_node("passthrough")["id"]
+    connect(integer, 0, embedded, 0)
+    connect(embedded, 0, after, 0)
+    before, links = group_node_state(embedded), named_links(get_graph())
+    depth = undo_depth()
+    node = call("geometry_graph_embed_group", {"node_id": embedded})
+    check(S, "embed makes the node an instance of an entry", node["group"]["path"] is None and node["group"]["entry"].startswith("geometry_group_") and not node["group"]["failed"]
+          and node["id"] == embedded and undo_depth() == depth + 1, str(node))
+    check(S, "it keeps position, links, values and result", group_node_state(embedded) == before and named_links(get_graph()) == links, first_difference(group_node_state(embedded), before))
+    entries = lambda: next(g for g in call("get_graph_meshes", {"scene_name": scene_name_of_test()})["graph_meshes"] if g["name"] == _current_graph_name).get("embedded_groups", [])
+    check(S, "the entries it nests come with it beside the taken name", len(entries()) == 3, str(entries()))
+    undo()
+    node = node_by_id(get_graph(), embedded)
+    check(S, "undo of embed gives the file instance back", node["group"]["path"] == str(path) and node["type"] == "group" and group_node_state(embedded) == before, str(node))
+    redo()
+    check(S, "redo of embed", node_by_id(get_graph(), embedded)["group"]["entry"] is not None and group_node_state(embedded) == before)
+
+    single = {**group_asset("Single", [("group_input", {"name": "slices", "type": "int", "default": 12}), ("smoke_ball", {}), ("group_output", {"name": "mesh"})],
+                            [(0, 0, 1, 1), (1, 0, 2, 0)]), "groups": pair["groups"]}
+    results = save_group_file(path, single)
+    check(S, "a save of the file leaves the embedded instance alone", [entry["node_id"] for entry in results] == [follower] and group_node_state(embedded) == before, str(results))
+    ball_8, ball_16 = sphere_counts(8), sphere_counts(16)
+    undo(6)  # the two measured spheres are three entries each; the embed is below them
+    check(S, "the file instance follows the save", geometry_counts(follower) == ball_8, str(geometry_counts(follower)))
+    undo()
+    node = node_by_id(get_graph(), embedded)
+    check(S, "undo of embed after a save gives an instance of the saved file", node["group"]["path"] == str(path) and geometry_counts(embedded) == ball_16
+          and named_links(get_graph()) == links, f"{node}")
+    redo()
+    check(S, "redo gives the embedded definition back", group_node_state(embedded) == before)
+    error = call_expect_error("geometry_graph_embed_group", {"node_id": embedded})
+    check(S, "embed of an entry instance is refused", error is not None and "already" in error, str(error))
+    empty = add_node("group")["id"]
+    error = call_expect_error("geometry_graph_embed_group", {"node_id": empty})
+    check(S, "embed of a node without a file is refused", error is not None and "no group file" in error, str(error))
+
+
 def evaluated_names(mark, word="evaluating"):
     """The names of the nodes a run evaluated (or restored) since mark, in order; get_graph() waited for the run."""
     prefix = f"Geometry_graph: {word} node '"
@@ -2627,18 +2904,24 @@ def group_failed_run(S):
         number = add_node("float")["id"]
         sphere = add_node("mesh_sphere")["id"]
         slow = add_node("subdivide")["id"]
+        after = add_node("passthrough")["id"]
         connect(sphere, 0, slow, 0)
         set_param(slow, {"mode": 0, "iterations": 5})
         group = (add_group(nesting, "smoke_nesting_failed_run", [{"name": "smoke_failed_run", "asset": asset}])
                  if is_nested else add_group(asset, "smoke_failed_run"))["id"]
+        connect(group, 0, after, 0)
+        connect(after, 0, add_node("output")["id"], 0)
         get_graph()
 
-        # The slow run is in flight while both changes land, so one run takes both.
+        def fail_a_run(slices, translation):
+            # The slow run is in flight while both changes land, so one run takes both.
+            set_param(sphere, {"slices": slices})
+            mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": translation})
+            mutate("set_item_property", {"item_id": failing, "property": "voxel_size", "value": "nan"})  # OpenVDB throws
+            get_graph()
+
         mark = log_size()
-        set_param(sphere, {"slices": 24})
-        mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": [1.0, 0, 0]})
-        mutate("set_item_property", {"item_id": failing, "property": "voxel_size", "value": "nan"})  # OpenVDB throws
-        get_graph()
+        fail_a_run(24, [1.0, 0, 0])
         tail = log_tail(mark)
         check(S, f"failed run, {level}: the run with the inner change fails before the group",
               tail.count("Geometry graph evaluation failed") == 1 and "Transform From Node" not in evaluated_names(mark), f"{evaluated_names(mark)}, {tail[-400:]}")
@@ -2651,6 +2934,19 @@ def group_failed_run(S):
         set_param(group, {"values": {"count": 12}})
         get_graph()
         check(S, f"failed run, {level}: the next run of the group evaluates the inner change", "Transform From Node" in evaluated_names(mark), str(evaluated_names(mark)))
+
+        # The same change pending while the graph is released: a read makes it current for the nodes after the group too.
+        fail_a_run(20, [2.0, 0, 0])
+        set_param(failing, {"voxel_size": 0.05})
+        get_graph()
+        wait_memory(is_released, RELEASE_FRAMES + 10)
+        released = graph_memory()
+        mark = log_size()
+        get_graph()
+        evaluated = evaluated_names(mark)
+        check(S, f"failed run, {level}: a restore of the released graph evaluates the inner change and the node after the group",
+              is_released(released) and "Transform From Node" in evaluated and "Passthrough" in evaluated and "Output" in evaluated
+              and graph_memory()["baked_revision"] > released["baked_revision"], f"evaluated {evaluated}, {released}, {graph_memory()}")
 
 
 def section_group_scene_inputs():
@@ -2782,6 +3078,7 @@ def main():
         section_invalid_connects,
         section_group_asset_errors,
         section_group_entries,
+        section_group_file_reload,
         section_group_incremental,
         section_group_scene_inputs,
         section_group_usd,

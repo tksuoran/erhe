@@ -7,11 +7,7 @@
 #include <fmt/ranges.h>
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
 #include <limits>
-#include <span>
-#include <sstream>
 
 namespace editor {
 
@@ -318,26 +314,6 @@ auto has_same_pins(const Geometry_group_interface& lhs, const Geometry_group_int
 auto is_saved_geometry_group_entry(const json& parameters) -> bool
 {
     return parameters.is_object() && parameters.contains("interface") && !parameters.contains("path");
-}
-
-auto read_geometry_group_file(const std::string& path, json& out_root, erhe::asset_store::Key& out_hash) -> std::string
-{
-    std::ifstream stream{std::filesystem::path{path}, std::ios::binary};
-    if (!stream) {
-        return fmt::format("cannot open group asset '{}'", path);
-    }
-    std::stringstream buffer;
-    buffer << stream.rdbuf();
-    const std::string bytes = buffer.str();
-    out_root = json::parse(bytes, nullptr, false);
-    if (out_root.is_discarded() || !out_root.is_object()) {
-        return fmt::format("group asset '{}' is not valid JSON", path);
-    }
-    if (!out_root.contains("version") || (out_root["version"] != 1)) {
-        return fmt::format("group asset '{}' is not a version 1 geometry graph", path);
-    }
-    out_hash = erhe::asset_store::Content_hasher::hash(std::as_bytes(std::span{bytes.data(), bytes.size()}));
-    return {};
 }
 
 void collect_geometry_group_material_names(const json& graph, std::set<std::string>& out_names)

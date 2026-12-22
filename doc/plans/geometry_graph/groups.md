@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S3 are built; the Fable review after S3 is closed; S4 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S4 are built, the Fable review after S3 is closed; S4b, then S5 are next.
 
 ## What exists and the gap
 
@@ -43,7 +43,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - S1: done. `graph_editor/embedded_group.*` holds the table; a graph kind implements `Embedded_group_lookup` (graph kind name, entry name prefix, optional descriptors). The path-file guard `t_loading_assets` stays in `texture_group_node.cpp`.
 - S2: done. The format and node behaviour are in `doc/editor/geometry_nodes.md` "Groups"; smoke sections `group_entries` and `group_usd` (the latter runs in a USD build). The worker takes `Group_node::make_shadow()`, which carries the entry, pins, values and materials.
 - S3: done. Ownership, snapshot and dirty state are in `doc/editor/geometry_nodes.md`; smoke sections `group_incremental`, `group_scene_inputs`, `group_asset_errors`. An edited file reaches an instance only when its path is set again, until S4.
-- S4 (opus): `geometry_graph_save_group_file` (MCP) writes a group file and reloads every user of it, nested ones included, in every open graph; it is the save path S5 uses. A nested reload updates what the enclosing groups derive from their subgraph (live-updated nodes, nested error). `Embed` copies a file's asset and its own `groups` into the table under hash names, so a taken name never blocks it; a nested reference by `path` stays one. A pending subgraph request first served by a residency restore marks the nodes after the group dirty. Check: new smoke section `group_file_reload`.
+- S4: done. Saving, reloading and `Embed` are in `doc/editor/geometry_nodes.md` "Group files"; smoke section `group_file_reload`. For S5: the editor save calls `Geometry_graph_window::save_group_file()`; `Update Interface` calls `reload_definition(Lost_link_policy::drop_links)` after its operation recorded the links; `replace_definition()` also takes entries (entry save, `Make Unique`). An outdated instance whose blocking link is removed by hand stays outdated until the next save or path set; S5 retries it at the disconnect. The `Embed` button is not tested by hand.
 - S4b (orchestrator): measure the main-thread snapshot of a graph with many group instances; skip the snapshot of a group that cannot run only when it shows (what must hold: the group and everything upstream clean, no forced full run, nothing released; a skipped shadow that runs anyway fails loudly).
 - S5 (opus): enter and leave with breadcrumb, save back into the table, rebind by pin name, `Update Interface`, `Make Unique`, Node Properties rows; MCP tool `geometry_graph_group` (enter, leave, save, save_as, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
 - S5 rules from the review: the palette lists `make_live_geometry_groups(keep)`, since the table alone also holds undone entries; no bake key while an entered group differs from its entry; an entered `group_input` shows the payload of its instance; a save renames a hash-named entry, so undo records keep the old one as a second entry.
