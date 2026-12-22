@@ -362,6 +362,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
             add_box_side_connectors(out_connectors, 0.5f * values.get_float("width"), 0.5f * values.get_float("depth"), 0.0f);
         };
+        add_box_handles(shape, "width", "height", "depth");
         shapes.push_back(std::move(shape));
     }
     {
@@ -395,6 +396,9 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_climb_connectors(out_connectors, values.get_float("run"), values.get_float("rise"));
         };
+        add_face_handles   (shape, "width", Kit_axis::x);
+        add_top_face_handle(shape, "rise");
+        add_face_handles   (shape, "run", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -421,6 +425,9 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors          = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
+        // The radius across the top cap from the axis to the rim on +X.
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "radius", .kind = Kit_handle_kind::line, .side = Kit_side::x_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 1.0f, 0.5f}});
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -463,6 +470,8 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_climb_connectors(out_connectors, get_stairs_layout(values).run, values.get_float("rise"));
         };
+        add_face_handles   (shape, "width", Kit_axis::x);
+        add_top_face_handle(shape, "rise");
         shapes.push_back(std::move(shape));
     }
     {
@@ -495,6 +504,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, thickness);
             add_box_side_connectors(out_connectors, 0.5f * values.get_float("width"), 0.5f * values.get_float("depth"), thickness);
         };
+        add_box_handles(shape, "width", "thickness", "depth");
         shapes.push_back(std::move(shape));
     }
 }

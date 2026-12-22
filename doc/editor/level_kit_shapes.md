@@ -725,6 +725,56 @@ level lengths; six shapes (the wedge, stairs, floor slab, arch, land mass
 and shore) scale theirs with the lengths and derive unwalkable values at
 other lengths (`doc/plans/open_items/level_kit.md`).
 
+## Parameter handles
+
+A shape lists the viewport handles of its dimension parameters in
+`Kit_shape_definition::handles` (`Kit_parameter_handle`,
+`level/kit_parameter_handle.hpp`); the tool that draws and drags them is
+described in `doc/plans/level_kit_parameter_handles.md`. An entry names a
+float parameter in meters, its `kind`, the `side` toward which the value
+grows and its `span`:
+
+- `face`: a rectangle on the side of the mesh bounds; the parameter is that
+  bounds extent. `centered` (the whole size across the origin plane, the
+  face at half the value) declares one entry per side; `from_base` (the
+  reach from the origin plane, a height) one on +y. A round pillar's -x
+  face is on the bounds at even segment counts and up to a chord's height
+  outside them at odd ones.
+- `line`: a segment from the origin plane to a grip at the value's reach
+  (half the value when `centered`), crossing the other two axes at `at`
+  (the bounds' 0 - 1 coordinates, default the center). A line with a
+  `start_parameter` starts at that parameter's reach instead (an arch's ring
+  over its rise). Lines carry the dimensions inside the bounds. `inside`
+  is `centered` for a size the outer size does not follow (a door wall's
+  opening width): both its sides move and the piece never does.
+
+Counts, angles, ratios, enums, the seed and the detail have no handle, nor
+does a length that locates nothing a pointer can grab (a stairs' step rise
+limit); a value derived from a handled one follows the drag.
+
+`get_kit_handle_shapes()` gives each handle's local grip, direction, the
+face's half extents or the line's start at the values and the bounds.
+`apply_kit_handle_drag()` maps a drag of an offset along the direction to the
+step's values and the piece's local translation: the value is the start
+value plus the offset, or plus twice the offset for an `inside` handle and a
+`centered` one `about_origin` (`Kit_handle_anchor`); with the opposite side held
+(`opposite_held`, the default) the piece moves half the change along the
+direction. Then the snap (`Kit_handle_snap`: `absolute` lands the value on
+multiples of the step, `relative` changes it in multiples), the clamp to the
+parameter's range (widened to a start value outside it) and, when the value changed, the parameter's from-seed bit
+cleared; values that `validate()` refuses (the stairs' step limit) give
+nothing. The builders `add_face_handles()`, `add_top_face_handle()`,
+`add_box_handles()` and `add_line_handles()` (`kit_shapes.hpp`) write the
+usual entries.
+
+`Kit_parameter_handle.faces_follow_bounds` holds every shape with handles to
+its table at the defaults and the derived values of the seed sweep: a face's
+plane is its bounds side within 0.1 mm; after a drag of d the side has moved
+by d and, with the translation applied, the opposite side stays (held, and
+every `from_base` face) or has moved by d the other way (about the origin);
+a line's grip moves by d. A parameter whose face fails it becomes a line
+handle or has none.
+
 ## Basic kit
 
 `kit_shapes_basic.cpp`. Every basic shape has the slot `stone` (the floor
@@ -739,6 +789,7 @@ on the module grid. Parameters `width`, `height` and `depth` (1 module each,
 centers of the base's edges; a box body; mirror planes x and z; every
 side a seam side; tags `obstacle`, `walkable` and `tiles`. Six quads over
 eight corners, 12 triangles.
+Handles: faces of `width` (x), `depth` (z) and `height` (+y).
 
 ### Wedge
 
@@ -749,6 +800,7 @@ module); connectors bottom (the front edge on the ground, facing +Z), top
 (the high edge, facing -Z) and base; a convex hull body; mirror plane x; tags
 `walkable` and `slope`. The triangular prism, five facets over six corners,
 8 triangles.
+Handles: faces of `width` (x), `run` (z) and `rise` (+y).
 
 ### Cylinder
 
@@ -761,6 +813,8 @@ are one quad per segment, each cap one polygon. The ring's points
 mirror images of each other to the bit (about z = 0 at every segment count,
 about x = 0 at an even one), the points on the axes are exact, and a side edge
 uses one (x, z) at both ends.
+Handles: a line of `radius` across the top cap to +x and a face of `height`
+(+y).
 
 ### Stairs
 
@@ -776,6 +830,8 @@ triangle above it - and the base a strip per step, 12 triangles a step (180
 at the defaults, 1536 at 128 steps). No vertex has more than six facets: the
 riser feet lie on one line, so a side wall without a fan has vertices on the
 base, each costing four triangles.
+Handles: faces of `width` (x) and `rise` (+y); the step count follows the
+rise.
 
 ### Floor slab
 
@@ -785,6 +841,7 @@ each) and `thickness` (0.2 m, 0.01 - 4); slot `floor`; connectors base, top,
 and front, back, left and right at the top's edges; a box body;
 mirror planes x and z; every side a seam side; tags `walkable`, `floor` and
 `tiles`. Six quads over eight corners, 12 triangles.
+Handles: faces of `width` (x), `depth` (z) and `thickness` (+y).
 
 ## Architecture kit
 
@@ -796,6 +853,7 @@ Parameters `length` (4 modules), `height` (1 wall height) and `thickness`
 (0.25 m); slot `wall`; connectors start and end (the ends, types `wall` and `generic`),
 base (type `wall-floor`), top, front and back; a box body; mirror planes x and z; every side a seam side;
 tags `obstacle`, `wall` and `tiles`. 12 triangles.
+Handles: faces of `length` (x), `thickness` (z) and `height` (+y).
 
 ### Door wall
 
@@ -808,6 +866,8 @@ start, end, base, top, opening_front and opening_back; a triangle mesh body;
 mirror planes x and z; seam sides -x, +x and +y; tags `obstacle`, `wall`,
 `opening` and `tiles`. The opening passes the opening check
 (`check_kit_opening()`).
+Handles: the wall's faces, and on the front face lines of `opening_width`
+(x, along the floor) and `opening_height` (+y, up the opening's middle).
 
 - A door frame on both faces: a chamfer from the frame down to the opening's
   edge (the reveal), a flat frame band, and a V groove around the band that
@@ -843,6 +903,8 @@ origin at the center of its base. Parameters `profile` (`square`, `round`),
 and top; a box body for a square pillar, whose plinth and abacus fill its
 bounds, a convex hull body for a round one; mirror plane z; a square pillar's seam sides are
 -y and +y; tags `obstacle` and `pillar`.
+Handles: faces of `width` (x only: a round pillar's z extent is the width at
+segment counts divisible by four alone) and `height` (+y).
 
 - Round: a base (a plinth and a torus), a shaft that tapers from 0.80 to 0.70
   of the radius, and a capital (an astragal, a necking, an echinus and an
@@ -870,6 +932,9 @@ modules), `thickness` (of the ring, 0.3 m) and `segments` (the stones, 12,
 2 - 48); slots `trim` and `stone`; connectors start and end (beyond the
 feet), base and top (at rise + thickness); a triangle mesh body; mirror
 planes x and z; tags `obstacle`, `opening` and `arch`.
+Handles: faces of `depth` (z), and on the front face lines of `span` (x,
+along the base), `rise` (+y, to the crown) and `thickness` (+y, from the
+rise).
 
 - The opening is the half ellipse of the span and the rise, its points on
   the ellipse at equal steps of the angle, at least 32 of them and among them

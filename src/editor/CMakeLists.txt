@@ -485,6 +485,8 @@ erhe_target_sources_grouped(
     level/kit_geometry.hpp
     level/kit_mesh_builder.cpp
     level/kit_mesh_builder.hpp
+    level/kit_parameter_handle.cpp
+    level/kit_parameter_handle.hpp
     level/kit_parameter_rows.cpp
     level/kit_parameter_rows.hpp
     level/kit_piece.cpp

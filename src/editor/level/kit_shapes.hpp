@@ -157,6 +157,13 @@ void type_rider_base_connector(std::vector<Kit_connector>& out_connectors);
 void set_wall_run_flow(Kit_shape_definition& shape, const char* thickness_parameter);
 void add_side_connector         (std::vector<Kit_connector>& out_connectors, const char* name, const glm::vec3& position, const glm::vec3& outward);
 
+// Parameter handle builders (doc/editor/level_kit_shapes.md "Parameter handles"): centered faces on both sides of the
+// axis; a from_base face on +Y; both faces of X and Z and the +Y face; lines (centered or inside) on both sides crossing the other axes at at.
+void add_face_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis);
+void add_top_face_handle(Kit_shape_definition& shape, const char* name);
+void add_box_handles    (Kit_shape_definition& shape, const char* x_name, const char* y_name, const char* z_name);
+void add_line_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, Kit_handle_span span, const glm::vec3& at);
+
 // Derive ranges (D1.8): a float's range and step are in the parameter's default scale; an enum derives over all its values.
 [[nodiscard]] auto derive_float        (Kit_parameter parameter, float min_value, float max_value, float step) -> Kit_parameter;
 [[nodiscard]] auto derive_int          (Kit_parameter parameter, int min_value, int max_value) -> Kit_parameter;

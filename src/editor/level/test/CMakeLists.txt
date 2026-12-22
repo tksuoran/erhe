@@ -40,6 +40,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_geometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_mesh_builder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../kit_parameter_handle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_replace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_shape.cpp
@@ -96,6 +97,7 @@ add_executable(${_target}
     test_kit_layout_values.cpp
     test_kit_light.cpp
     test_kit_mesh_builder_texcoords.cpp
+    test_kit_parameter_handle.cpp
     test_kit_texcoords.cpp
     test_kit_replace.cpp
     test_kit_shapes.cpp

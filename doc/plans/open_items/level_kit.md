@@ -83,7 +83,7 @@ one support carrying 1,000 items.
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
 - **51.** Level kit parameter handles: viewport handles (face rectangles, lines) that edit a
-  selected piece's sizes; nothing is built, rulings U1 - U6 are given. Next: step 1
+  selected piece's sizes; step 1 is built, the next is in the plan's "Steps"
   (`doc/plans/level_kit_parameter_handles.md`).
 - Kit items, further targets and sources (`doc/editor/level_tools.md`
   "Dragging a kit item"): the foliage tool palette accepts a dragged kit item

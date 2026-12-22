@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_parameter_handle.hpp"
 #include "level/kit_standard_property.hpp"
 
 #include "erhe_scene/wind_response.hpp"
@@ -354,6 +355,7 @@ public:
     std::optional<Kit_wind>    wind;                   // set: the pieces sway in the wind (doc/editor/level_tools.md "Wind")
     std::vector<Kit_detail_count> detail_counts;       // count parameters the detail scales; Kit_shape_library makes such a shape scaled
     Kit_detail_response        detail_response        {Kit_detail_response::fixed};
+    std::vector<Kit_parameter_handle> handles;         // viewport handles of dimension parameters (doc/editor/level_kit_shapes.md "Parameter handles")
 
     [[nodiscard]] auto find_parameter(std::string_view name) const -> std::optional<std::size_t>;
     [[nodiscard]] auto has_tag       (std::string_view tag) const -> bool;

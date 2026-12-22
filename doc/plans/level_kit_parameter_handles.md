@@ -8,8 +8,8 @@ opening sizes): a rectangle on a face of the piece that moves that face
 along its normal, and a line with an end grip for a dimension inside the
 piece. Extends [../editor/level_tools.md](../editor/level_tools.md)
 ("Parameter changes", "Parameter rows", "Layout handles") and
-[../editor/level_kit_shapes.md](../editor/level_kit_shapes.md). Nothing of it
-is built.
+[../editor/level_kit_shapes.md](../editor/level_kit_shapes.md). "Steps"
+says what is built.
 
 Read before a step: this plan; of `doc/editor/level_tools.md` the sections
 "Parameter changes", "Parameter rows", "Layout handles", "Attachments",
@@ -32,7 +32,9 @@ A shape lists its handles beside its parameters:
 - `span` (`Kit_handle_span`): `centered` - the value is the whole size
   across the origin plane, the handle is half the value out (width and depth
   of a shape whose origin is its base center, a diameter); `from_base` - the
-  value is the reach from the origin plane (a height, a radius).
+  value is the reach from the origin plane (a height, a radius); `inside` -
+  as `centered`, for a size the outer size does not follow (a door wall's
+  opening width): both its sides move and the piece never does.
 - `at` (a `glm::vec3` in the bounds' normalized coordinates, default the
   center): where a line handle crosses the two axes other than its own.
 
@@ -41,9 +43,9 @@ A `face` handle's rectangle is the side of the mesh bounds at the values
 editor), so its declaration states that the parameter is that bounds extent.
 A `line` handle runs from the origin plane at `at` along `side` to its grip
 at the value's reach. A `centered` face parameter declares one entry per
-side (builders `face_handles(name, axis)` and
-`add_box_handles(shape, x_name, y_name, z_name)` in `kit_shapes.hpp` write
-both).
+side (builders `add_face_handles(shape, name, axis)`,
+`add_top_face_handle()`, `add_box_handles(shape, x_name, y_name, z_name)`
+and `add_line_handles()` in `kit_shapes.hpp`).
 
 Which parameters get a handle:
 
@@ -51,7 +53,7 @@ Which parameters get a handle:
   wedge's run, rise and width, a stairs' rise and width, a pillar's width and
   height.
 - Dimensions inside the bounds get `line` handles: a cylinder's radius (its
-  height is a face), a door wall's `opening_width` (centered, along X, at
+  height is a face), a door wall's `opening_width` (inside, along X, at
   the floor on the front face) and `opening_height` (from the base, along
   Y), an arch's `span`, `rise` and ring `thickness`.
 - No handle: counts, angles, ratios, enums, the seed and the detail, and
@@ -133,8 +135,8 @@ point within 12 px, while a parameter handle has one direction and an area.
   region and the bounding box scale faces do not), as it wins over a layout
   handle. Connector indicators are drawn only and take no pick.
 - Readout: only on the hovered or dragged handle, never on idle ones;
-  beside it the parameter's name and value with its unit; during a drag the value and, in yellow, the change from the start,
-  drawn as the Transform tool's drag readout is (viewports only).
+  beside it the parameter's name and value with its unit; during a drag
+  the value and, in yellow, the change from the start, drawn as the Transform tool's drag readout is (viewports only).
 
 ### P3 The drag
 
@@ -221,17 +223,8 @@ group only (`AGENTS.md` "When to run the slow test suites"); it updates the
 sections of `doc/editor/level_tools.md` and `doc/editor/level_kit_shapes.md`
 it changes the behavior of.
 
-1. Declaration and mapping (P1). Files: `level/kit_shape.hpp` (the member),
-   new `level/kit_parameter_handle.hpp/.cpp`, the builders in
-   `level/kit_shapes.hpp`, the nine starter shapes in
-   `level/kit_shapes_basic.cpp` and `level/kit_shapes_architecture.cpp`, new
-   `level/test/test_kit_parameter_handle.cpp`, the two CMake source lists;
-   `doc/editor/level_kit_shapes.md` gets a "Parameter handles" section and a
-   handles line in the nine shapes' entries. Checks: `editor_level_tests
-   --gtest_filter=Kit_parameter_handle.*` (`faces_follow_bounds`; the
-   mapping of each span and anchor; snap absolute and relative; the range
-   clamp; a refused combination, the stairs' step limit; the from-seed bit;
-   a shape without handles). Done when the nine shapes pass.
+1. Built: declaration and mapping (P1), the nine starter shapes
+   (`doc/editor/level_kit_shapes.md` "Parameter handles").
 2. The change with a move, and the scripted drag (P3 `Level_kits` part, P6).
    Files: `level/level_kits.hpp/.cpp` (the translation in preview, set and
    make, `get_preview_values()`), a scene free drag state beside the mapping
