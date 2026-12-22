@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/kit_handle_view.hpp"
 #include "level/kit_parameter_handle.hpp"
 #include "level/kit_shape.hpp"
 #include "scene/analytic_hover_provider.hpp"
@@ -17,13 +18,8 @@
 #include <string>
 #include <vector>
 
-struct Debug_visualizations_style;
-
 namespace erhe::commands { class Commands; }
-namespace erhe::scene {
-    class Camera;
-    class Mesh;
-}
+namespace erhe::scene    { class Mesh; }
 
 namespace editor {
 
@@ -77,12 +73,8 @@ class Kit_piece_handle_tool
 {
 public:
     static constexpr int   c_priority          {4};
-    static constexpr float c_face_pick_pixels  {12.0f}; // the least width of a face handle's pick area
-    static constexpr float c_line_pick_pixels  {8.0f};  // the reach of the pick around a line handle's bar
-    static constexpr float c_face_size_limit   {0.6f};  // of the side's shorter half; the room from the grip to its edges also limits
-    static constexpr float c_min_direction_sine{0.17f}; // 10 degrees: a handle nearer to the line of sight is not shown
     // 3 degrees: a drag step nearer to the direction's vanishing point is not taken, a pixel there being a large part of the
-    // distance to the piece. Below the limit above, so a handle that is only just shown still drags both ways.
+    // distance to the piece. Below c_kit_handle_min_direction_sine, so a handle that is only just shown still drags both ways.
     static constexpr float c_min_drag_sine     {0.05f};
 
     Kit_piece_handle_tool(
@@ -123,39 +115,6 @@ public:
     void               on_handles_hidden  ();
 
 private:
-    // The eye of a view; every ray of an orthographic one is parallel to back.
-    class View_eye
-    {
-    public:
-        explicit View_eye(const erhe::scene::Camera& camera);
-
-        [[nodiscard]] auto get_to_eye(const glm::vec3& position) const -> glm::vec3; // unit
-
-        glm::vec3 position    {0.0f};
-        glm::vec3 back        {0.0f}; // unit
-        bool      orthographic{false};
-    };
-
-    // A handle in world space, sized for one view; drawing and pick share it.
-    class View_handle
-    {
-    public:
-        std::size_t     index          {0};
-        Kit_handle_kind kind           {Kit_handle_kind::face};
-        glm::vec3       grip           {0.0f};
-        glm::vec3       direction      {0.0f}; // unit
-        glm::vec3       start          {0.0f}; // line
-        glm::vec3       side_u         {0.0f}; // unit: a face rectangle's sides, a line bar's direction
-        glm::vec3       side_v         {0.0f}; // face
-        glm::vec3       face           {0.0f}; // face: the center of the piece's whole side
-        glm::vec3       face_u         {0.0f}; // and its halves
-        glm::vec3       face_v         {0.0f};
-        glm::vec2       half_sizes     {0.0f}; // full, as hovered and picked: along side_u and side_v; a line bar's is x
-        glm::vec2       idle_half_sizes{0.0f};
-        float           world_per_pixel{0.0f}; // at the grip
-        glm::vec3       pull           {0.0f}; // toward the eye: a handle lies on the mesh, its lines are drawn before it
-    };
-
     void update_target     ();
     void on_items_removed  (const Items_removed_message& message);
     void on_close_scene    (const Close_scene_message& message);
@@ -165,10 +124,10 @@ private:
     [[nodiscard]] auto get_target_in_view(Scene_view& scene_view) const -> std::shared_ptr<erhe::scene::Mesh>;
     [[nodiscard]] auto make_view_handle(
         const Scene_view&          scene_view,
-        const View_eye&            eye,
+        const Kit_handle_eye&      eye,
         const glm::mat4&           world_from_node,
         const Kit_handle_shape&    handle_shape
-    ) const -> std::optional<View_handle>;
+    ) const -> std::optional<Kit_view_handle>;
 
     // What a step depends on: the pointer and the modifiers.
     class Pointer_sample
@@ -200,7 +159,7 @@ private:
     [[nodiscard]] auto measure_pointer     (const Pointer_drag& drag) const -> std::optional<float>; // along the direction, from the grab point
     [[nodiscard]] auto get_drag_options    (const Pointer_sample& sample) const -> Kit_handle_drag_options;
     void on_hover_scene_view(Hover_scene_view_message& message);
-    void render_readout     (const Render_context& context, const View_handle& handle);
+    void render_readout     (const Render_context& context, const Kit_view_handle& handle, std::size_t handle_index);
 
     std::weak_ptr<erhe::scene::Mesh> m_target;
     Kit_parameter_values             m_values;        // what the target shows

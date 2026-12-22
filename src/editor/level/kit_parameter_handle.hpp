@@ -1,5 +1,7 @@
 #pragma once
 
+#include "level/kit_handle_kind.hpp"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -15,11 +17,6 @@ namespace editor {
 
 class Kit_parameter_values;
 enum class Kit_side : unsigned int; // kit_shape.hpp
-
-enum class Kit_handle_kind : unsigned int {
-    face = 0, // a rectangle on the side of the bounds the value sets
-    line      // a segment from the origin plane (or a start parameter's reach) to a grip at the value's reach
-};
 
 enum class Kit_handle_span : unsigned int {
     centered = 0, // the value is the whole size across the origin plane, the handle half the value out
@@ -40,7 +37,6 @@ enum class Kit_handle_snap : unsigned int {
     absolute  // the value lands on multiples of the step
 };
 
-[[nodiscard]] auto c_str(Kit_handle_kind kind) -> const char*;
 [[nodiscard]] auto c_str(Kit_handle_span span) -> const char*;
 [[nodiscard]] auto c_str(Kit_handle_anchor anchor) -> const char*;
 

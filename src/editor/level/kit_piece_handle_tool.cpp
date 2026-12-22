@@ -21,7 +21,6 @@
 #include "tools/mesh_component_selection.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
-#include "transform/handle_visualizations.hpp"
 #include "transform/transform_tool.hpp"
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)
@@ -32,8 +31,6 @@
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
-#include "erhe_renderer/primitive_renderer.hpp"
-#include "erhe_renderer/text_renderer.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_utility/bit_helpers.hpp"
@@ -41,44 +38,11 @@
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <iterator>
 #include <limits>
 
 namespace editor {
-
-namespace {
-
-constexpr float c_idle_segment_strength{0.6f};   // an idle line's segment against its bar
-constexpr float c_direction_line_length{1.8f};   // each way through a hovered face handle's grip, in its half sizes
-constexpr float c_eye_pull             {0.003f}; // of the distance
-constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes a handle as a perspective one does at this many pixels
-
-enum class Handle_pass : unsigned int {
-    visible = 0,
-    hidden
-};
-
-// Whether the pointer is on something other than the target in front of a handle hit at handle_t. A handle lies on the
-// target's surface, and so on a surface that touches or shares it: only a hit more than the margin nearer is in front.
-[[nodiscard]] auto is_covered(
-    const Hover_entry&       content,
-    const erhe::scene::Mesh& target,
-    const glm::vec3&         ray_origin,
-    const glm::vec3&         ray_direction,
-    const float              handle_t,
-    const float              margin
-) -> bool
-{
-    if (!content.valid || !content.position.has_value() || (content.scene_mesh_weak.lock().get() == &target)) {
-        return false;
-    }
-    const float content_t = glm::dot(content.position.value() - ray_origin, ray_direction) / glm::dot(ray_direction, ray_direction);
-    return content_t < (handle_t - margin);
-}
-
-} // anonymous namespace
 
 Kit_piece_handle_drag_command::Kit_piece_handle_drag_command(erhe::commands::Commands& commands, App_context& context)
     : Command  {commands, "Kit_piece_handle_tool.drag"}
@@ -137,18 +101,6 @@ Kit_piece_handle_cancel_drag_command::Kit_piece_handle_cancel_drag_command(erhe:
 auto Kit_piece_handle_cancel_drag_command::try_call() -> bool
 {
     return m_context.kit_piece_handle_tool->cancel_pointer_drag();
-}
-
-Kit_piece_handle_tool::View_eye::View_eye(const erhe::scene::Camera& camera)
-    : position    {camera.position_in_world()}
-    , back        {glm::normalize(glm::vec3{camera.world_from_node()[2]})}
-    , orthographic{(camera.projection() != nullptr) && camera.projection()->is_orthographic()}
-{
-}
-
-auto Kit_piece_handle_tool::View_eye::get_to_eye(const glm::vec3& from) const -> glm::vec3
-{
-    return orthographic ? back : glm::normalize(position - from);
 }
 
 Kit_piece_handle_tool::Kit_piece_handle_tool(
@@ -525,63 +477,30 @@ auto Kit_piece_handle_tool::get_target_in_view(Scene_view& scene_view) const -> 
 
 auto Kit_piece_handle_tool::make_view_handle(
     const Scene_view&       scene_view,
-    const View_eye&         eye,
+    const Kit_handle_eye&   eye,
     const glm::mat4&        world_from_node,
     const Kit_handle_shape& handle_shape
-) const -> std::optional<View_handle>
+) const -> std::optional<Kit_view_handle>
 {
-    const glm::vec3 grip      = glm::vec3{world_from_node * glm::vec4{handle_shape.grip, 1.0f}};
-    const glm::mat3 basis     {world_from_node};
-    const glm::vec3 direction = basis * handle_shape.direction;
-    const glm::vec3 axis_u    = basis * handle_shape.axis_u;
-    const glm::vec3 axis_v    = basis * handle_shape.axis_v;
-    const float     scale     = glm::length(direction);
-    const float     scale_u   = glm::length(axis_u);
-    const float     scale_v   = glm::length(axis_v);
-    const float     distance  = glm::distance(eye.position, grip);
-    if (!(scale > 0.0f) || !(scale_u > 0.0f) || !(scale_v > 0.0f) || !(distance > 0.0f)) {
-        return std::nullopt;
-    }
-    const float     world_per_pixel = scene_view.get_projection_scale(distance) / 500.0f; // it is 500 x world units per pixel
-    const float     size_distance   = eye.orthographic ? (c_orthographic_pixels * world_per_pixel) : distance;
-    const glm::vec3 to_eye          = eye.get_to_eye(grip);
-    const Debug_visualizations_style& style = m_context.editor_settings->debug_visualizations_style;
-    View_handle result{
-        .index           = handle_shape.handle_index,
-        .kind            = m_values.get_shape()->handles[handle_shape.handle_index].kind,
-        .grip            = grip,
-        .direction       = direction / scale,
-        .world_per_pixel = world_per_pixel,
-        .pull            = (c_eye_pull * size_distance) * to_eye
-    };
-    // Along the line of sight a drag has no usable motion; a drag that runs keeps its handle.
-    const glm::vec3 across = glm::cross(result.direction, to_eye);
-    const float     sine   = glm::length(across);
-    if ((sine < c_min_direction_sine) && (get_dragged_handle() != result.index)) {
-        return std::nullopt;
-    }
-    const float idle_share = (style.parameter_handle_hover_size > 0.0f)
-        ? std::clamp(style.parameter_handle_idle_size / style.parameter_handle_hover_size, 0.0f, 1.0f)
-        : 0.0f;
-    result.half_sizes = glm::vec2{style.parameter_handle_hover_size * size_distance};
-    if (result.kind == Kit_handle_kind::face) {
-        result.side_u    = axis_u / scale_u;
-        result.side_v    = axis_v / scale_v;
-        result.face      = glm::vec3{world_from_node * glm::vec4{handle_shape.side_center, 1.0f}};
-        result.face_u    = handle_shape.half_extents.x * axis_u;
-        result.face_v    = handle_shape.half_extents.y * axis_v;
-        // The grip stands at the entry's place, not at the side's center: the rectangle stays on the side.
-        const glm::vec3 from_center = handle_shape.grip - handle_shape.side_center;
-        const glm::vec2 across_side = glm::abs(glm::vec2{glm::dot(from_center, handle_shape.axis_u), glm::dot(from_center, handle_shape.axis_v)});
-        const glm::vec2 room        = glm::max(handle_shape.half_extents - across_side, glm::vec2{0.0f}) * glm::vec2{scale_u, scale_v};
-        const float     limit       = c_face_size_limit * std::min(glm::length(result.face_u), glm::length(result.face_v));
-        result.half_sizes = glm::min(glm::min(result.half_sizes, glm::vec2{limit}), room);
-    } else {
-        result.start  = glm::vec3{world_from_node * glm::vec4{handle_shape.start, 1.0f}};
-        result.side_u = (sine > 1.0e-4f) ? (across / sine) : (axis_u / scale_u);
-    }
-    result.idle_half_sizes = idle_share * result.half_sizes;
-    return result;
+    const glm::mat3 basis      {world_from_node};
+    const glm::vec3 from_center{handle_shape.grip - handle_shape.side_center};
+    return make_kit_view_handle(
+        scene_view,
+        eye,
+        m_context.editor_settings->debug_visualizations_style,
+        Kit_world_handle{
+            .kind              = m_values.get_shape()->handles[handle_shape.handle_index].kind,
+            .grip              = glm::vec3{world_from_node * glm::vec4{handle_shape.grip, 1.0f}},
+            .direction         = basis * handle_shape.direction,
+            .axis_u            = basis * handle_shape.axis_u,
+            .axis_v            = basis * handle_shape.axis_v,
+            .start             = glm::vec3{world_from_node * glm::vec4{handle_shape.start, 1.0f}},
+            .side_center       = glm::vec3{world_from_node * glm::vec4{handle_shape.side_center, 1.0f}},
+            .side_half_extents = handle_shape.half_extents,
+            .grip_on_side      = glm::vec2{glm::dot(from_center, handle_shape.axis_u), glm::dot(from_center, handle_shape.axis_v)}
+        },
+        (get_dragged_handle() == handle_shape.handle_index) ? Kit_handle_drag_state::dragged : Kit_handle_drag_state::idle
+    );
 }
 
 void Kit_piece_handle_tool::get_shown_handles(Scene_view& scene_view, std::vector<std::size_t>& out_handles) const
@@ -592,7 +511,7 @@ void Kit_piece_handle_tool::get_shown_handles(Scene_view& scene_view, std::vecto
     if (!target || !camera) {
         return;
     }
-    const View_eye eye{*camera};
+    const Kit_handle_eye eye{*camera};
     for (const Kit_handle_shape& handle_shape : m_handle_shapes) {
         if (make_view_handle(scene_view, eye, target->world_from_node(), handle_shape).has_value()) {
             out_handles.push_back(handle_shape.handle_index);
@@ -643,77 +562,33 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
     if (!target || !camera) {
         return std::nullopt;
     }
-    const View_eye eye{*camera};
-    const glm::mat4 world_from_node = target->world_from_node();
+    const Kit_handle_eye eye{*camera};
+    const glm::mat4      world_from_node = target->world_from_node();
 
-    float                      best_t = std::numeric_limits<float>::max();
+    Kit_handle_hit             best_hit{.t = std::numeric_limits<float>::max()};
     std::optional<std::size_t> best_handle;
-    float                      best_margin{0.0f};
-    const auto pick_segment = [&](const std::size_t index, const glm::vec3& a, const glm::vec3& b, const float reach) {
-        float     t       {0.0f};
-        float     distance{0.0f};
-        glm::vec3 closest {0.0f};
-        if (ray_segment_distance(ray_origin, ray_direction, a, b, t, closest, distance) && (distance <= reach) && (t < best_t)) {
-            best_t      = t;
-            best_handle = index;
-        }
-    };
     for (const Kit_handle_shape& handle_shape : m_handle_shapes) {
-        const std::optional<View_handle> view_handle = make_view_handle(scene_view, eye, world_from_node, handle_shape);
+        const std::optional<Kit_view_handle> view_handle = make_view_handle(scene_view, eye, world_from_node, handle_shape);
         if (!view_handle.has_value()) {
             continue;
         }
-        const View_handle& handle     = view_handle.value();
-        const glm::vec3    u          = handle.half_sizes.x * handle.side_u;
-        const float        previous_t = best_t;
-        const auto keep_margin = [&]() {
-            if (best_t < previous_t) {
-                best_margin = glm::length(handle.pull); // the handle is drawn that much in front of its surface
-            }
-        };
-        if (handle.kind == Kit_handle_kind::line) {
-            pick_segment(handle.index, handle.grip - u, handle.grip + u, c_line_pick_pixels * handle.world_per_pixel);
-            keep_margin();
-            continue;
+        const std::optional<Kit_handle_hit> hit = pick_kit_handle(view_handle.value(), ray_origin, ray_direction, best_hit.t);
+        if (hit.has_value()) {
+            best_hit    = hit.value();
+            best_handle = handle_shape.handle_index;
         }
-        const glm::vec3 v           = handle.half_sizes.y * handle.side_v;
-        const glm::vec3 normal      = glm::cross(handle.side_u, handle.side_v);
-        const float     normal_dot  = glm::dot(normal, normal);
-        const float     denominator = glm::dot(normal, ray_direction);
-        if ((normal_dot > 0.0f) && (std::abs(denominator) > 1.0e-5f)) {
-            const float     t      = glm::dot(handle.grip - ray_origin, normal) / denominator;
-            const glm::vec3 offset = ray_origin + (t * ray_direction) - handle.grip;
-            // The coordinates along the sides, which a sheared piece does not keep perpendicular.
-            const float     a      = glm::dot(glm::cross(offset, handle.side_v), normal) / normal_dot;
-            const float     b      = glm::dot(glm::cross(handle.side_u, offset), normal) / normal_dot;
-            if ((t > 0.0f) && (t < best_t) && (std::abs(a) <= handle.half_sizes.x) && (std::abs(b) <= handle.half_sizes.y)) {
-                best_t      = t;
-                best_handle = handle.index;
-            }
-        }
-        // Seen edge on or from afar the rectangle is thinner than the least pick width: its rim's reach makes up for it.
-        const float longer      = std::max(glm::length(glm::cross(u, ray_direction)), glm::length(glm::cross(v, ray_direction)));
-        const float half_width  = (longer > 0.0f) ? (std::abs(glm::dot(glm::cross(u, v), ray_direction)) / longer) : 0.0f;
-        const float reach       = (0.5f * c_face_pick_pixels * handle.world_per_pixel) - half_width;
-        if (reach > 0.0f) {
-            const std::array<glm::vec3, 4> corners{handle.grip - u - v, handle.grip + u - v, handle.grip + u + v, handle.grip - u + v};
-            for (std::size_t i = 0; i < 4; ++i) {
-                pick_segment(handle.index, corners[i], corners[(i + 1) % 4], reach);
-            }
-        }
-        keep_margin();
     }
     if (!best_handle.has_value()) {
         return std::nullopt;
     }
     // The view's content sources have run (Viewport_scene_view::update_hover()): what stands in front keeps its click.
-    if (is_covered(scene_view.get_hover(Hover_entry::content_slot), *target, ray_origin, ray_direction, best_t, best_margin)) {
+    if (is_kit_handle_covered(scene_view.get_hover(Hover_entry::content_slot), target.get(), ray_origin, ray_direction, best_hit)) {
         return std::nullopt;
     }
     if ((m_context.transform_tool != nullptr) && !m_context.transform_tool->yield_area_hover(scene_view)) {
         return std::nullopt;
     }
-    m_hovered = Hovered{.scene_view = &scene_view, .index = best_handle.value(), .position = ray_origin + (best_t * ray_direction)};
+    m_hovered = Hovered{.scene_view = &scene_view, .index = best_handle.value(), .position = ray_origin + (best_hit.t * ray_direction)};
     return Hover_entry{
         .valid    = true,
         .position = m_hovered.value().position,
@@ -728,83 +603,10 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
     if (!target || (camera == nullptr)) {
         return;
     }
-    const View_eye eye{*camera};
-    const glm::mat4 world_from_node = target->world_from_node();
+    const Kit_handle_eye eye{*camera};
+    const glm::mat4      world_from_node = target->world_from_node();
 
-    // Over the connector indicators and the gizmo rings (2), under the gizmo arrows (4); the fill is under every line. The
-    // x-ray hidden pass draws at full strength, so the alpha carries the hidden strength.
-    const auto get_renderer = [&context](const erhe::graphics::Primitive_type type, const unsigned int stencil_reference, const Handle_pass pass) -> erhe::renderer::Primitive_renderer {
-        const bool hidden = (pass == Handle_pass::hidden);
-        return context.get(
-            erhe::renderer::Debug_renderer_config{
-                .primitive_type    = type,
-                .stencil_reference = stencil_reference,
-                .draw_visible      = !hidden,
-                .draw_hidden       = hidden,
-                .xray              = hidden
-            }
-        );
-    };
-    erhe::renderer::Primitive_renderer visible_lines = get_renderer(erhe::graphics::Primitive_type::line,     3, Handle_pass::visible);
-    erhe::renderer::Primitive_renderer hidden_lines  = get_renderer(erhe::graphics::Primitive_type::line,     3, Handle_pass::hidden);
-    erhe::renderer::Primitive_renderer visible_fill  = get_renderer(erhe::graphics::Primitive_type::triangle, 1, Handle_pass::visible);
-    erhe::renderer::Primitive_renderer hidden_fill   = get_renderer(erhe::graphics::Primitive_type::triangle, 1, Handle_pass::hidden);
-
-    const Debug_visualizations_style& style = m_context.editor_settings->debug_visualizations_style;
-    const float hidden_strength = std::clamp(style.point_hidden_strength, 0.0f, 1.0f);
-    glm::vec3   pull{0.0f}; // of the handle that is drawn
-    const auto  faded  = [](const glm::vec4& color, const float strength) -> glm::vec4 { return glm::vec4{glm::vec3{color}, strength * color.a}; };
-    const auto  add_line = [&](const glm::vec4& color, const float width, const glm::vec3& a, const glm::vec3& b) {
-        visible_lines.add_line(color, width, a + pull, color, width, b + pull);
-        if (hidden_strength > 0.0f) {
-            const glm::vec4 hidden_color = faded(color, hidden_strength);
-            hidden_lines.add_line(hidden_color, width, a + pull, hidden_color, width, b + pull);
-        }
-    };
-    const auto add_rectangle = [&](const glm::vec4& color, const float width, const glm::vec3& center, const glm::vec3& u, const glm::vec3& v) {
-        add_line(color, width, center - u - v, center + u - v);
-        add_line(color, width, center + u - v, center + u + v);
-        add_line(color, width, center + u + v, center - u + v);
-        add_line(color, width, center - u + v, center - u - v);
-    };
-    const auto draw_idle = [&](const View_handle& handle) {
-        pull = handle.pull;
-        const glm::vec4& color = style.parameter_handle_idle_color;
-        const float      width = style.parameter_handle_idle_width;
-        const glm::vec3  u     = handle.idle_half_sizes.x * handle.side_u;
-        if (handle.kind == Kit_handle_kind::face) {
-            add_rectangle(color, width, handle.grip, u, handle.idle_half_sizes.y * handle.side_v);
-            return;
-        }
-        add_line(faded(color, c_idle_segment_strength), width, handle.start, handle.grip);
-        add_line(color, width, handle.grip - u, handle.grip + u);
-    };
-    const auto draw_highlighted = [&](const View_handle& handle) {
-        pull = handle.pull;
-        const glm::vec4& color = style.parameter_handle_hover_color;
-        const float      width = style.parameter_handle_hover_width;
-        const glm::vec3  u     = handle.half_sizes.x * handle.side_u;
-        if (handle.kind == Kit_handle_kind::line) {
-            add_line(color, width, handle.start, handle.grip);
-            add_line(color, width, handle.grip - u, handle.grip + u);
-            return;
-        }
-        const glm::vec3 v = handle.half_sizes.y * handle.side_v;
-        const glm::vec3 d = (c_direction_line_length * std::max(handle.half_sizes.x, handle.half_sizes.y)) * handle.direction;
-        add_rectangle(color, style.parameter_handle_idle_width, handle.face, handle.face_u, handle.face_v);
-        add_rectangle(color, width, handle.grip, u, v);
-        add_line(color, width, handle.grip - d, handle.grip + d);
-        const float fill_strength = std::clamp(style.parameter_handle_fill_strength, 0.0f, 1.0f);
-        if (fill_strength > 0.0f) {
-            const std::array<glm::vec3, 4> corners{pull + handle.grip - u - v, pull + handle.grip + u - v, pull + handle.grip + u + v, pull + handle.grip - u + v};
-            const glm::vec4 fill_color   = faded(color, fill_strength);
-            const glm::vec4 hidden_color = faded(fill_color, hidden_strength);
-            visible_fill.add_triangle(glm::mat4{1.0f}, fill_color,   corners[0], corners[1], corners[2]);
-            visible_fill.add_triangle(glm::mat4{1.0f}, fill_color,   corners[0], corners[2], corners[3]);
-            hidden_fill .add_triangle(glm::mat4{1.0f}, hidden_color, corners[0], corners[1], corners[2]);
-            hidden_fill .add_triangle(glm::mat4{1.0f}, hidden_color, corners[0], corners[2], corners[3]);
-        }
-    };
+    Kit_handle_painter painter{context, m_context.editor_settings->debug_visualizations_style};
 
     const std::optional<std::size_t> dragged = get_dragged_handle();
     std::optional<std::size_t>       hovered;
@@ -812,75 +614,47 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
         hovered = m_hovered.value().index;
     }
     // Lines of one bucket: the last drawn wins a pixel, so the highlighted handles come last.
-    std::optional<View_handle> highlighted_hovered;
-    std::optional<View_handle> highlighted_dragged;
+    std::optional<Kit_view_handle> highlighted_hovered;
+    std::optional<Kit_view_handle> highlighted_dragged;
     for (const Kit_handle_shape& handle_shape : m_handle_shapes) {
-        const std::optional<View_handle> view_handle = make_view_handle(context.scene_view, eye, world_from_node, handle_shape);
+        const std::optional<Kit_view_handle> view_handle = make_view_handle(context.scene_view, eye, world_from_node, handle_shape);
         if (!view_handle.has_value()) {
             continue;
         }
-        if (dragged == view_handle.value().index) {
+        if (dragged == handle_shape.handle_index) {
             highlighted_dragged = view_handle;
-        } else if (hovered == view_handle.value().index) {
+        } else if (hovered == handle_shape.handle_index) {
             highlighted_hovered = view_handle;
         } else {
-            draw_idle(view_handle.value());
+            painter.draw_idle(view_handle.value());
         }
     }
     if (highlighted_hovered.has_value()) {
-        draw_highlighted(highlighted_hovered.value());
+        painter.draw_highlighted(highlighted_hovered.value());
     }
     if (highlighted_dragged.has_value()) {
-        draw_highlighted(highlighted_dragged.value());
+        painter.draw_highlighted(highlighted_dragged.value());
     }
-    const std::optional<View_handle>& read_out = dragged.has_value() ? highlighted_dragged : highlighted_hovered;
+    const std::optional<Kit_view_handle>& read_out = dragged.has_value() ? highlighted_dragged : highlighted_hovered;
     if (read_out.has_value()) {
-        render_readout(context, read_out.value());
+        render_readout(context, read_out.value(), dragged.has_value() ? dragged.value() : hovered.value());
     }
 }
 
-void Kit_piece_handle_tool::render_readout(const Render_context& context, const View_handle& handle)
+void Kit_piece_handle_tool::render_readout(const Render_context& context, const Kit_view_handle& handle, const std::size_t handle_index)
 {
-    erhe::renderer::Text_renderer* const text_renderer       = m_context.text_renderer;
-    const Viewport_scene_view* const     viewport_scene_view = context.viewport_scene_view; // null in XR, which shows no text
-    if ((text_renderer == nullptr) || !text_renderer->config.enabled || (viewport_scene_view == nullptr)) {
+    if ((m_context.text_renderer == nullptr) || !get_readout(m_readout_value, m_readout_change).has_value()) {
         return;
     }
-    if (!get_readout(m_readout_value, m_readout_change).has_value()) {
-        return;
-    }
-    const float     font_size = text_renderer->font_size();
-    const float     line_step = 1.15f * font_size;                // Hover_tool::tool_render()'s, as is the inset
-    const glm::vec2 inset     {3.5f * font_size, 0.0f};
-    const bool      at_pointer = m_hovered.has_value() && (m_hovered.value().scene_view == &context.scene_view) && (m_hovered.value().index == handle.index);
-    const std::optional<glm::vec3> anchor = viewport_scene_view->project_to_viewport(at_pointer ? m_hovered.value().position : handle.grip);
-    if (!anchor.has_value()) {
-        return;
-    }
-    // Below the line where Hover_tool names what is under the pointer.
-    glm::vec2 position = glm::vec2{anchor.value()} + inset + glm::vec2{0.0f, line_step};
-    if (!at_pointer) {
-        const Hover_entry* const entry = context.scene_view.get_nearest_hover(
-            context.scene_view.get_pickable_slot_mask(Hover_entry::content_bit | Hover_entry::grid_bit | Hover_entry::rendertarget_bit)
-        );
-        const std::optional<glm::vec3> pointer = ((entry != nullptr) && entry->position.has_value())
-            ? viewport_scene_view->project_to_viewport(entry->position.value())
-            : std::nullopt;
-        if (pointer.has_value()) {
-            const glm::vec2 name       = glm::vec2{pointer.value()} + inset;
-            const float     name_width = static_cast<float>(text_renderer->measure(entry->get_name()).size().x);
-            const float     width      = static_cast<float>(text_renderer->measure(m_readout_value).size().x);
-            const bool      beside     = (position.x > (name.x + name_width)) || ((position.x + width) < name.x);
-            const bool      above      = (position.y + (2.0f * line_step)) <= name.y;
-            if (!beside && !above && (position.y < (name.y + line_step))) {
-                position.y = name.y + line_step;
-            }
-        }
-    }
-    text_renderer->print(glm::vec3{position, -0.5f}, 0xffffffffu, m_readout_value); // abgr
-    if (!m_readout_change.empty()) {
-        text_renderer->print(glm::vec3{position.x, position.y + line_step, -0.5f}, 0xff00ffffu, m_readout_change);
-    }
+    const bool at_pointer = m_hovered.has_value() && (m_hovered.value().scene_view == &context.scene_view) && (m_hovered.value().index == handle_index);
+    draw_kit_handle_readout(
+        context,
+        *m_context.text_renderer,
+        handle,
+        at_pointer ? std::optional<glm::vec3>{m_hovered.value().position} : std::nullopt,
+        m_readout_value,
+        m_readout_change
+    );
 }
 
 } // namespace editor
