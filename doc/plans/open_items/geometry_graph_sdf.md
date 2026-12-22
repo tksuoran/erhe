@@ -14,9 +14,12 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 - `Imgui_renderer::render_draw_data()` replaces its retained texture references
   only in a frame that draws an image: when a hidden graph window was the only
   one with images, its last preview textures stay in use until an image is drawn.
-- A Boolean of two boxes gives its facets, edges and corners in another order
-  from run to run (same shape, also before the 2026-12-22 changes), so its
-  mesh bytes and what is computed from them differ; cause not looked for.
+- A Boolean gives its facets, edges and corners in another order from run to
+  run (same shape). Likely cause, from reading Geogram's
+  `mesh_surface_intersection.cpp`: threads append under a spinlock in the order
+  they finish: the facet intersections (`:402`, then sorted by `f1` only), the
+  new triangles and vertices (`MIT.commit()`, `:553`) and the coplanar groups
+  (`:2155`). A fix in the fork gathers per item and appends in item order.
 - Material Maker import of geometry-only inline graphs as geometry groups:
   step S7 of `doc/plans/geometry_graph/groups.md`, deferred for its small use (12 library files).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
