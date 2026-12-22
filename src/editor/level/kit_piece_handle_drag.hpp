@@ -15,12 +15,17 @@ enum class Kit_handle_step : unsigned int {
     refused      // the shape refuses the step's values: the shown step stays
 };
 
+enum class Kit_handle_drag_source : unsigned int {
+    pointer = 0, // Kit_piece_handle_tool
+    script       // MCP level_drag_piece_handle
+};
+
 // The state of one drag of a parameter handle, pointer or scripted (doc/editor/level_kit_shapes.md "Parameter handles").
 class Kit_piece_handle_drag
 {
 public:
     // world_scale: the world length of a local meter along the handle. False when the values' shape has no such handle.
-    [[nodiscard]] auto begin(const Kit_parameter_values& start_values, std::size_t handle_index, float world_scale) -> bool;
+    [[nodiscard]] auto begin(const Kit_parameter_values& start_values, std::size_t handle_index, float world_scale, Kit_handle_drag_source source) -> bool;
 
     // world_offset: the whole motion since the begin along the handle's world direction.
     [[nodiscard]] auto step(float world_offset, const Kit_handle_drag_options& options) -> Kit_handle_step;
@@ -28,6 +33,7 @@ public:
     // The last step is the shown one.
     void accept();
 
+    [[nodiscard]] auto get_source          () const -> Kit_handle_drag_source;
     [[nodiscard]] auto get_handle_index    () const -> std::size_t;
     [[nodiscard]] auto get_anchor          () const -> Kit_handle_anchor;           // of the shown step
     [[nodiscard]] auto get_start_values    () const -> const Kit_parameter_values&;
@@ -37,6 +43,7 @@ public:
     [[nodiscard]] auto get_translation     () const -> glm::vec3;                   // shown
 
 private:
+    Kit_handle_drag_source m_source        {Kit_handle_drag_source::pointer};
     std::size_t          m_handle_index    {0};
     float                m_world_scale     {1.0f};
     Kit_parameter_values m_start_values;

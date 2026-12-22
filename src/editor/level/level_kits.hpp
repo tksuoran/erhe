@@ -1113,7 +1113,7 @@ public:
 
     // A drag of one of the piece's parameter handles as a parameter preview (doc/editor/level_tools.md "Handle drags"); what
     // ends the preview ends the drag, cancel_parameter_preview() cancels it. The strings are refusals, empty when done.
-    [[nodiscard]] auto begin_handle_drag  (const std::shared_ptr<erhe::scene::Node>& node, std::size_t handle_index) -> std::string;
+    [[nodiscard]] auto begin_handle_drag  (const std::shared_ptr<erhe::scene::Node>& node, std::size_t handle_index, Kit_handle_drag_source source) -> std::string;
     [[nodiscard]] auto step_handle_drag   (float world_offset, const Kit_handle_drag_options& options) -> std::string; // refused: the last step stays
     [[nodiscard]] auto release_handle_drag() -> Kit_set_parameters_result;
     [[nodiscard]] auto get_handle_drag    () const -> const Kit_piece_handle_drag*; // null when none is live

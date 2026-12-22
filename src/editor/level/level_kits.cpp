@@ -3417,7 +3417,7 @@ auto Level_kits::make_value_edit_follow_operation(Scene_root& scene_root, const 
     );
 }
 
-auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& node, const std::size_t handle_index) -> std::string
+auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& node, const std::size_t handle_index, const Kit_handle_drag_source source) -> std::string
 {
     if (m_parameter_preview.has_value()) {
         return fmt::format("a live parameter drag of '{}' runs", m_parameter_preview.value().mesh->get_name());
@@ -3453,7 +3453,7 @@ auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& nod
         }
     }
     Kit_piece_handle_drag drag;
-    if (!drag.begin(values, handle_index, glm::length(world_from_node * get_kit_side_direction(handles[handle_index].side)))) {
+    if (!drag.begin(values, handle_index, glm::length(world_from_node * get_kit_side_direction(handles[handle_index].side)), source)) {
         return fmt::format("'{}' has no usable scale along the handle", mesh->get_name());
     }
     begin_parameter_preview(mesh, record.value());

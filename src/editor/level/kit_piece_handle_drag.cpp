@@ -5,12 +5,13 @@
 
 namespace editor {
 
-auto Kit_piece_handle_drag::begin(const Kit_parameter_values& start_values, const std::size_t handle_index, const float world_scale) -> bool
+auto Kit_piece_handle_drag::begin(const Kit_parameter_values& start_values, const std::size_t handle_index, const float world_scale, const Kit_handle_drag_source source) -> bool
 {
     const Kit_shape_definition* const shape = start_values.get_shape();
     if ((shape == nullptr) || (handle_index >= shape->handles.size()) || !std::isfinite(world_scale) || !(world_scale > 0.0f)) {
         return false;
     }
+    m_source           = source;
     m_handle_index     = handle_index;
     m_world_scale      = world_scale;
     m_start_values     = start_values;
@@ -41,6 +42,11 @@ void Kit_piece_handle_drag::accept()
     m_values      = m_step_values;
     m_translation = m_step_translation;
     m_anchor      = m_step_anchor;
+}
+
+auto Kit_piece_handle_drag::get_source() const -> Kit_handle_drag_source
+{
+    return m_source;
 }
 
 auto Kit_piece_handle_drag::get_handle_index() const -> std::size_t

@@ -2317,6 +2317,10 @@ auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
         reply["hovered"]  = hovered.has_value() ? json(hovered.value()) : json(nullptr);
         reply["dragging"] = dragged.has_value() ? json(dragged.value()) : json(nullptr);
         reply["anchor"]   = (drag != nullptr) ? json(c_str(drag->get_anchor())) : json(nullptr);
+        std::string value_text;
+        std::string change_text;
+        const bool  has_readout = mesh && tool.get_readout(value_text, change_text).has_value();
+        reply["readout"]  = has_readout ? json{{"value", value_text}, {"change", change_text.empty() ? json(nullptr) : json(change_text)}} : json(nullptr);
         if (!mesh) {
             reply["piece"]      = nullptr;
             reply["previewing"] = false;
@@ -2375,6 +2379,7 @@ auto Mcp_server::action_level_set_piece_handle_visualization(const json& args) -
             continue;
         }
         scene_view->get_debug_visualizations().edit_settings().parameter_handles = show;
+        m_context.kit_piece_handle_tool->on_handles_hidden();
         viewports.push_back(json{{"viewport", viewport_window->get_title()}, {"show", show}});
     }
     if (viewports.empty()) {
@@ -2453,8 +2458,11 @@ auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string
     }
 
     Level_kits& level_kits = *m_context.level_kits;
+    if ((level_kits.get_handle_drag() != nullptr) && (level_kits.get_handle_drag()->get_source() == Kit_handle_drag_source::pointer)) {
+        return make_error_content("level_drag_piece_handle: a pointer drag of a handle of '" + level_kits.get_preview_node()->get_name() + "' runs; nothing was changed");
+    }
     if (begins) {
-        const std::string error = level_kits.begin_handle_drag(node, args.at("index").get<std::size_t>());
+        const std::string error = level_kits.begin_handle_drag(node, args.at("index").get<std::size_t>(), Kit_handle_drag_source::script);
         if (!error.empty()) {
             return make_error_content("level_drag_piece_handle: " + error + "; nothing was changed");
         }

@@ -4203,8 +4203,10 @@ public:
                     *m_tools.get()
                 );
                 m_kit_piece_handle_tool = std::make_unique<Kit_piece_handle_tool>(
+                    *m_commands.get(),
                     m_app_context,
                     *m_app_message_bus.get(),
+                    *m_headset_view.get(),
                     *m_tools.get()
                 );
                 m_draw_mode_renderer = std::make_unique<Draw_mode_renderer>(

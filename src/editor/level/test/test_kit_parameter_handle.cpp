@@ -360,9 +360,10 @@ TEST(Kit_parameter_handle, drag_state)
     const Kit_parameter_values  start = defaults(block);
     const std::size_t           index = static_cast<std::size_t>(&find_handle(block, "width", Kit_side::x_pos) - block.handles.data());
     editor::Kit_piece_handle_drag drag_state;
-    EXPECT_FALSE(drag_state.begin(start, block.handles.size(), 1.0f));
-    EXPECT_FALSE(drag_state.begin(start, index, 0.0f));
-    ASSERT_TRUE(drag_state.begin(start, index, 2.0f));
+    EXPECT_FALSE(drag_state.begin(start, block.handles.size(), 1.0f, editor::Kit_handle_drag_source::pointer));
+    EXPECT_FALSE(drag_state.begin(start, index, 0.0f, editor::Kit_handle_drag_source::pointer));
+    ASSERT_TRUE(drag_state.begin(start, index, 2.0f, editor::Kit_handle_drag_source::pointer));
+    EXPECT_EQ(drag_state.get_source(), editor::Kit_handle_drag_source::pointer);
     EXPECT_TRUE(drag_state.get_values() == start);
     EXPECT_EQ(drag_state.step(0.0f, {}), Kit_handle_step::held);
 
@@ -389,7 +390,7 @@ TEST(Kit_parameter_handle, drag_state)
     Kit_parameter_values stairs_start = defaults(stairs);
     ASSERT_TRUE(stairs_start.set_float("step_rise_limit", 0.05f));
     ASSERT_TRUE(stairs_start.set_float("rise", 0.05f * static_cast<float>(editor::kit_stairs_max_steps)));
-    ASSERT_TRUE(drag_state.begin(stairs_start, static_cast<std::size_t>(&find_handle(stairs, "rise", Kit_side::y_pos) - stairs.handles.data()), 1.0f));
+    ASSERT_TRUE(drag_state.begin(stairs_start, static_cast<std::size_t>(&find_handle(stairs, "rise", Kit_side::y_pos) - stairs.handles.data()), 1.0f, editor::Kit_handle_drag_source::pointer));
     EXPECT_EQ(drag_state.step(-0.1f, {}), Kit_handle_step::changed);
     drag_state.accept();
     const Kit_parameter_values shown = drag_state.get_values();

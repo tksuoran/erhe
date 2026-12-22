@@ -1885,7 +1885,7 @@ or returns why the last one stays; `release_handle_drag()` calls
 
 `Kit_piece_handle_tool` (`level/kit_piece_handle_tool.hpp`), a background tool
 and an `Analytic_hover_provider`, shows the parameter handles of the selected
-kit piece in the viewports and picks them.
+kit piece in the viewports, picks them and drags them.
 
 - Target: the only selected item, when it is a kit piece whose record reads and
   whose shape has handles, outside a reference instance and a locked kit layout.
@@ -1917,6 +1917,28 @@ kit piece in the viewports and picks them.
   arms no click on it. A drawn Transform gizmo handle under the pointer wins; the
   arcball region and the bounding box faces yield
   (`Transform_tool::yield_area_hover()`).
+- Drag: the left button (in XR the trigger or A) pressed on the hovered handle
+  begins a "Handle drags" drag, also with Ctrl or Alt held; it leaves the
+  selection as it is. The motion is the pointer's along the line through the
+  grab point in the handle's direction, both fixed at the press, so the piece's
+  own movement does not enter it. A step runs when the pointer has moved or Ctrl
+  or Alt has changed since the last one; a camera move alone makes none. Where
+  the pointer's ray has no point on the line in front of the eye the last step
+  stays. A press without motion changes and records nothing, snap or not.
+- Snap: with the Move tool's Snap Enable on or Ctrl held, by its Snap Value,
+  absolute or relative as its Snap Absolute says. Anchor: Alt held grows both
+  sides about the origin, otherwise the opposite side is held.
+- End: the release records the last step; it goes on outside the viewport's
+  rectangle. Escape, with any modifiers, cancels, as does whatever ends the
+  preview or hides the handles in the drag's view: a change of the selection,
+  removal, a scene or viewport closing, another shape, undo, the switch, a paint
+  tool, a mesh component mode. The button's release then does nothing. A pointer
+  and a scripted drag exclude each other (`Kit_handle_drag_source`): the one
+  that is live goes on.
+- Readout (viewports only): at the dragged handle, else the hovered one, the
+  parameter's name and value and, during a drag, the change from the start in
+  yellow; idle handles have none. It is below the line where the Hover tool names
+  the item under the pointer.
 
 ## Replace
 
@@ -5303,13 +5325,16 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   `window_position`, as `mouse_drag` takes it, null when it does not project.
   Without `node_id` the state of the handle tool ("Parameter handles"): the
   target as `piece` (null for none), its `handles`, with `viewport` each
-  handle's `shown` there, `hovered` and `dragging` (handle indices or null) and
-  the drag's `anchor`.
+  handle's `shown` there, `hovered` and `dragging` (handle indices or null),
+  the drag's `anchor` and the `readout` (`value` and `change` as the viewport
+  shows them, `change` null outside a drag; null without a hovered or dragged
+  handle).
 - `level_set_piece_handle_visualization {show, viewport}`: a view's Parameter
   Handles switch, every view's without `viewport`.
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor, snap,
   snap_mode, release, action}`: a drag of a handle by `offset` world meters
-  along its direction, with the steps and the release of a pointer drag.
+  along its direction, with the steps and the release of a pointer drag; refused, whatever the
+  `action`, while a pointer drag runs.
   `anchor` is `opposite_held` (default) or `about_origin`; `snap` is a step
   size, `snap_mode` `absolute` (default, the value lands on multiples) or
   `relative` (it changes in multiples). `release` false holds the drag;
@@ -6773,6 +6798,13 @@ Kit window and the MCP tools both call; their scene-free parts are in
   component mode; the picked handle following a held drag, a value change and
   undo; and images of a block, a cylinder and a door wall, idle and hovered
   (`logs/level_tools_piece_handles_*.png`).
+  Then the pointer drag, in a scene of its own: held steps of a turned, a scaled
+  and a joined piece against the motion computed in the script from the pixels,
+  with the readout and the Properties rows; presses without motion; Ctrl and Alt
+  held at the press and changed with the pointer still; every way a drag is
+  cancelled, with the later release; pointer and scripted drags against each
+  other; a stairs' step count; a door wall's opening height to its limit; and
+  images of the readout, hovered and dragged.
   Scatter region handles (`--only-region-handles` runs it alone; after the
   kit layout drawing in a full run), in a scene of its own: the handles of a
   turned rectangle scatter (8, at its corners and edge midpoints) and of a

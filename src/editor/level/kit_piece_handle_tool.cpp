@@ -5,28 +5,45 @@
 #include "app_message_bus.hpp"
 #include "config/generated/debug_visualizations_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
+#include "config/generated/transform_tool_config.hpp"
+#include "editor_log.hpp"
+#include "input_state.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece_handle_drag.hpp"
 #include "level/level_kits.hpp"
 #include "level/level_queries.hpp"
+#include "operations/operation_stack.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
+#include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
 #include "transform/handle_visualizations.hpp"
 #include "transform/transform_tool.hpp"
 
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+#   include "xr/headset_view.hpp"
+#   include "erhe_xr/headset.hpp"
+#   include "erhe_xr/xr_action.hpp"
+#endif
+
+#include "erhe_commands/commands.hpp"
+#include "erhe_commands/input_arguments.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
+#include "erhe_renderer/text_renderer.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_utility/bit_helpers.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace editor {
@@ -40,6 +57,65 @@ constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes 
 
 } // anonymous namespace
 
+Kit_piece_handle_drag_command::Kit_piece_handle_drag_command(erhe::commands::Commands& commands, App_context& context)
+    : Command  {commands, "Kit_piece_handle_tool.drag"}
+    , m_context{context}
+{
+}
+
+void Kit_piece_handle_drag_command::try_ready()
+{
+    if (m_context.kit_piece_handle_tool->on_drag_ready()) {
+        set_ready();
+    }
+}
+
+auto Kit_piece_handle_drag_command::try_call() -> bool
+{
+    return drag(Kit_pointer_motion::moved);
+}
+
+auto Kit_piece_handle_drag_command::try_call_with_input(erhe::commands::Input_arguments& input) -> bool
+{
+    if (get_command_state() == erhe::commands::State::Ready) {
+        return drag(Kit_pointer_motion::still); // the press: the input holds the button, not a motion
+    }
+    // Commands::tick() also calls an active drag once per frame, with no motion.
+    const glm::vec2 motion = input.variant.vector2.relative_value;
+    return drag((motion != glm::vec2{0.0f}) ? Kit_pointer_motion::moved : Kit_pointer_motion::still);
+}
+
+auto Kit_piece_handle_drag_command::drag(const Kit_pointer_motion motion) -> bool
+{
+    if (get_command_state() == erhe::commands::State::Ready) {
+        set_active();
+    }
+    if (get_command_state() != erhe::commands::State::Active) {
+        return false;
+    }
+    const bool still_active = m_context.kit_piece_handle_tool->on_drag(motion);
+    if (!still_active) {
+        set_inactive();
+    }
+    return still_active;
+}
+
+void Kit_piece_handle_drag_command::on_inactive()
+{
+    m_context.kit_piece_handle_tool->on_drag_released();
+}
+
+Kit_piece_handle_cancel_drag_command::Kit_piece_handle_cancel_drag_command(erhe::commands::Commands& commands, App_context& context)
+    : Command  {commands, "Kit_piece_handle_tool.cancel_drag"}
+    , m_context{context}
+{
+}
+
+auto Kit_piece_handle_cancel_drag_command::try_call() -> bool
+{
+    return m_context.kit_piece_handle_tool->cancel_pointer_drag();
+}
+
 Kit_piece_handle_tool::View_eye::View_eye(const erhe::scene::Camera& camera)
     : position    {camera.position_in_world()}
     , back        {glm::normalize(glm::vec3{camera.world_from_node()[2]})}
@@ -52,11 +128,41 @@ auto Kit_piece_handle_tool::View_eye::get_to_eye(const glm::vec3& from) const ->
     return orthographic ? back : glm::normalize(position - from);
 }
 
-Kit_piece_handle_tool::Kit_piece_handle_tool(App_context& context, App_message_bus& app_message_bus, Tools& tools)
-    : Tool{context, tools, Tool_flags::background}
+Kit_piece_handle_tool::Kit_piece_handle_tool(
+    erhe::commands::Commands& commands,
+    App_context&              context,
+    App_message_bus&          app_message_bus,
+    Headset_view&             headset_view,
+    Tools&                    tools
+)
+    : Tool                          {context, tools, Tool_flags::background}
+    , m_drag_command                {commands, context}
+    , m_cancel_drag_command         {commands, context}
+    , m_drag_redirect_update_command{commands, m_drag_command}
+    , m_drag_enable_command         {commands, m_drag_redirect_update_command}
 {
     set_base_priority(c_priority);
     set_description  ("Kit Piece Parameter Handles");
+
+    // Any modifiers: Ctrl (snap) and Alt (anchor) may be held at the press and at Escape.
+    m_drag_command.set_host(this);
+    commands.register_command          (&m_drag_command);
+    commands.bind_command_to_mouse_drag(&m_drag_command, erhe::window::Mouse_button_left, true);
+    m_cancel_drag_command.set_host(this);
+    commands.register_command   (&m_cancel_drag_command);
+    commands.bind_command_to_key(&m_cancel_drag_command, erhe::window::Key_escape, erhe::commands::Button_trigger::Button_pressed);
+
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+    erhe::xr::Headset* const    headset  = headset_view.get_headset();
+    erhe::xr::Xr_actions* const xr_right = (headset != nullptr) ? headset->get_actions_right() : nullptr;
+    if (xr_right != nullptr) {
+        commands.bind_command_to_xr_boolean_action(&m_drag_enable_command, xr_right->trigger_click, erhe::commands::Button_trigger::Any);
+        commands.bind_command_to_xr_boolean_action(&m_drag_enable_command, xr_right->a_click,       erhe::commands::Button_trigger::Any);
+        commands.bind_command_to_update           (&m_drag_redirect_update_command);
+    }
+#else
+    static_cast<void>(headset_view);
+#endif
 
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) {
@@ -87,6 +193,31 @@ Kit_piece_handle_tool::Kit_piece_handle_tool(App_context& context, App_message_b
             on_close_scene(message);
         }
     );
+    m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
+        [this](Hover_scene_view_message& message) {
+            on_hover_scene_view(message);
+        }
+    );
+    // Both decide whether a view shows the handles (get_target_in_view()).
+    m_tool_select_subscription = app_message_bus.tool_select.subscribe(
+        [this](Tool_select_message&) {
+            on_handles_hidden();
+        }
+    );
+    m_mesh_component_mode_changed_subscription = app_message_bus.mesh_component_mode_changed.subscribe(
+        [this](Mesh_component_mode_changed_message&) {
+            on_handles_hidden();
+        }
+    );
+}
+
+void Kit_piece_handle_tool::on_hover_scene_view(Hover_scene_view_message& message)
+{
+    Tool::on_message(message);
+    if ((message.destroyed_scene_view != nullptr) && m_pointer_drag.has_value() && (m_pointer_drag.value().scene_view == message.destroyed_scene_view)) {
+        cancel_pointer_drag();
+        m_pointer_drag.reset();
+    }
 }
 
 void Kit_piece_handle_tool::on_items_removed(const Items_removed_message& message)
@@ -137,6 +268,7 @@ void Kit_piece_handle_tool::update_target()
         m_values.get_shape()->handles.empty()
     ) {
         set_target({});
+        on_handles_hidden();
         return;
     }
     set_target(mesh);
@@ -164,6 +296,172 @@ auto Kit_piece_handle_tool::get_dragged_handle() const -> std::optional<std::siz
         return std::nullopt;
     }
     return drag->get_handle_index();
+}
+
+auto Kit_piece_handle_tool::get_readout(std::string& out_value, std::string& out_change) const -> std::optional<std::size_t>
+{
+    out_value .clear();
+    out_change.clear();
+    const std::optional<std::size_t> dragged = get_dragged_handle();
+    const std::optional<std::size_t> index   = dragged.has_value() ? dragged : get_hovered_handle();
+    if (!index.has_value() || m_target.expired()) {
+        return std::nullopt;
+    }
+    const std::string& parameter = m_values.get_shape()->handles[index.value()].parameter;
+    const float        value     = m_values.get_float(parameter);
+    fmt::format_to(std::back_inserter(out_value), "{} {:.3f} m", parameter, value);
+    if (dragged.has_value()) {
+        const float change = value - m_context.level_kits->get_handle_drag()->get_start_values().get_float(parameter);
+        fmt::format_to(std::back_inserter(out_change), "{:+.3f} m", (std::abs(change) < 0.0005f) ? 0.0f : change);
+    }
+    return index;
+}
+
+auto Kit_piece_handle_tool::is_pointer_drag_live() const -> bool
+{
+    if (!m_pointer_drag.has_value()) {
+        return false;
+    }
+    const Kit_piece_handle_drag* const drag = m_context.level_kits->get_handle_drag();
+    return (drag != nullptr) && (drag->get_source() == Kit_handle_drag_source::pointer);
+}
+
+auto Kit_piece_handle_tool::read_pointer(Scene_view& scene_view) const -> Pointer_sample
+{
+    const Input_state& input_state = *m_context.input_state;
+    Pointer_sample     sample{.control = input_state.control, .alt = input_state.alt};
+    const Viewport_scene_view* const viewport_scene_view = scene_view.as_viewport_scene_view();
+    if (viewport_scene_view != nullptr) {
+        sample.position = glm::vec3{viewport_scene_view->get_position_in_viewport().value_or(glm::vec2{0.0f}), 0.0f};
+    } else {
+        sample.position  = scene_view.get_control_ray_origin_in_world   ().value_or(glm::vec3{0.0f});
+        sample.direction = scene_view.get_control_ray_direction_in_world().value_or(glm::vec3{0.0f});
+    }
+    return sample;
+}
+
+auto Kit_piece_handle_tool::measure_pointer(const Pointer_drag& drag) const -> std::optional<float>
+{
+    // The commands run before the frame's hover update: a viewport's control ray is still that of the previous pointer position.
+    Viewport_scene_view* const viewport_scene_view = drag.scene_view->as_viewport_scene_view();
+    if (viewport_scene_view != nullptr) {
+        viewport_scene_view->update_hover(true);
+    }
+    const std::optional<glm::vec3> ray_origin    = drag.scene_view->get_control_ray_origin_in_world();
+    const std::optional<glm::vec3> ray_direction = drag.scene_view->get_control_ray_direction_in_world();
+    const std::optional<glm::vec3> point         = drag.scene_view->get_closest_point_on_line(drag.grab, drag.grab + drag.direction);
+    // Past the direction's vanishing point the lines meet behind the eye.
+    if (!ray_origin.has_value() || !ray_direction.has_value() || !point.has_value() || !(glm::dot(point.value() - ray_origin.value(), ray_direction.value()) > 0.0f)) {
+        return std::nullopt;
+    }
+    return glm::dot(point.value() - drag.grab, drag.direction);
+}
+
+auto Kit_piece_handle_tool::get_drag_options(const Pointer_sample& sample) const -> Kit_handle_drag_options
+{
+    // The Move tool's snap: its switch, or Ctrl held.
+    const Transform_tool_settings& settings = m_context.transform_tool->shared.settings;
+    Kit_handle_drag_options options{.anchor = sample.alt ? Kit_handle_anchor::about_origin : Kit_handle_anchor::opposite_held};
+    if (settings.translate_snap_enable || sample.control) {
+        options.snap      = m_context.editor_settings->transform_tool.translate_snap_absolute ? Kit_handle_snap::absolute : Kit_handle_snap::relative;
+        options.snap_step = settings.translate_snap;
+    }
+    return options;
+}
+
+auto Kit_piece_handle_tool::on_drag_ready() -> bool
+{
+    Scene_view* const scene_view = get_hover_scene_view();
+    if ((scene_view == nullptr) || !m_hovered.has_value() || (m_hovered.value().scene_view != scene_view)) {
+        return false;
+    }
+    const std::shared_ptr<erhe::scene::Mesh>          target       = get_target_in_view(*scene_view);
+    const std::size_t                                 index        = m_hovered.value().index;
+    const std::vector<Kit_handle_shape>::const_iterator handle_shape = std::find_if(
+        m_handle_shapes.begin(), m_handle_shapes.end(), [index](const Kit_handle_shape& shape) -> bool { return shape.handle_index == index; }
+    );
+    if (!target || (handle_shape == m_handle_shapes.end())) {
+        return false;
+    }
+    if (m_context.operation_stack->refuse_gesture_during_play("Parameter handle drag")) {
+        return false;
+    }
+    const glm::vec3   direction = glm::mat3{target->world_from_node()} * handle_shape->direction;
+    const std::string refusal   = m_context.level_kits->begin_handle_drag(target, index, Kit_handle_drag_source::pointer);
+    if (!refusal.empty()) {
+        log_scene->trace("Kit piece: no drag of a parameter handle of '{}': {}", target->get_name(), refusal);
+        return false;
+    }
+    m_pointer_drag = Pointer_drag{
+        .scene_view = scene_view,
+        .grab       = m_hovered.value().position,
+        .direction  = glm::normalize(direction),
+        .sample     = read_pointer(*scene_view)
+    };
+    m_pointer_drag.value().origin = measure_pointer(m_pointer_drag.value()).value_or(0.0f);
+    m_pointer_drag.value().offset = m_pointer_drag.value().origin;
+    return true;
+}
+
+auto Kit_piece_handle_tool::on_drag(const Kit_pointer_motion motion) -> bool
+{
+    if (!is_pointer_drag_live()) {
+        return false;
+    }
+    // The sample trails the motion events by a frame, so it is compared here rather than read at the event.
+    Pointer_drag&        drag   = m_pointer_drag.value();
+    const Pointer_sample sample = read_pointer(*drag.scene_view);
+    const bool           same   = (sample == drag.sample);
+    drag.sample = sample;
+    if (!drag.moved) {
+        // Until the first motion event a new position is motion from before the press.
+        if (!same) {
+            drag.origin = measure_pointer(drag).value_or(drag.origin);
+            drag.offset = drag.origin;
+        }
+        drag.moved = (motion == Kit_pointer_motion::moved);
+        return true;
+    }
+    if (same) {
+        return true;
+    }
+    drag.offset = measure_pointer(drag).value_or(drag.offset);
+    const std::string refusal = m_context.level_kits->step_handle_drag(drag.offset - drag.origin, get_drag_options(sample));
+    if (!refusal.empty()) {
+        log_scene->trace("Kit piece: a parameter handle drag keeps its last step: {}", refusal);
+    }
+    return is_pointer_drag_live();
+}
+
+void Kit_piece_handle_tool::on_drag_released()
+{
+    if (is_pointer_drag_live()) {
+        if (!m_pointer_drag.value().moved) {
+            cancel_pointer_drag();
+        } else if (on_drag(Kit_pointer_motion::still)) { // to where the pointer is now
+            const Kit_set_parameters_result result = m_context.level_kits->release_handle_drag();
+            if (!result.error.empty()) {
+                log_scene->warn("Kit piece: a parameter handle drag was not recorded: {}", result.error);
+            }
+        }
+    }
+    m_pointer_drag.reset();
+}
+
+auto Kit_piece_handle_tool::cancel_pointer_drag() -> bool
+{
+    if (!is_pointer_drag_live()) {
+        return false;
+    }
+    m_context.level_kits->cancel_parameter_preview();
+    return true;
+}
+
+void Kit_piece_handle_tool::on_handles_hidden()
+{
+    if (is_pointer_drag_live() && !get_target_in_view(*m_pointer_drag.value().scene_view)) {
+        cancel_pointer_drag();
+    }
 }
 
 auto Kit_piece_handle_tool::get_target_in_view(Scene_view& scene_view) const -> std::shared_ptr<erhe::scene::Mesh>
@@ -283,6 +581,18 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
 ) -> std::optional<Hover_entry>
 {
     clear_analytic_hover(scene_view);
+    if (is_pointer_drag_live() && (m_pointer_drag.value().scene_view == &scene_view)) {
+        // The drag owns the pointer of its view, wherever the ray meets the handle.
+        m_context.transform_tool->clear_analytic_hover(scene_view);
+        const glm::vec3 point    = m_pointer_drag.value().grab + (m_pointer_drag.value().offset * m_pointer_drag.value().direction);
+        const glm::vec3 position = ray_origin + (std::max(0.0f, glm::dot(point - ray_origin, ray_direction)) * ray_direction);
+        m_hovered = Hovered{.scene_view = &scene_view, .index = m_context.level_kits->get_handle_drag()->get_handle_index(), .position = position};
+        return Hover_entry{
+            .valid    = true,
+            .position = position,
+            .normal   = -ray_direction
+        };
+    }
     const std::shared_ptr<erhe::scene::Mesh>   target = get_target_in_view(scene_view);
     const std::shared_ptr<erhe::scene::Camera> camera = scene_view.get_camera();
     if (!target || !camera) {
@@ -345,10 +655,10 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
     if ((m_context.transform_tool != nullptr) && !m_context.transform_tool->yield_area_hover(scene_view)) {
         return std::nullopt;
     }
-    m_hovered = Hovered{.scene_view = &scene_view, .index = best_handle.value()};
+    m_hovered = Hovered{.scene_view = &scene_view, .index = best_handle.value(), .position = ray_origin + (best_t * ray_direction)};
     return Hover_entry{
         .valid    = true,
-        .position = ray_origin + (best_t * ray_direction),
+        .position = m_hovered.value().position,
         .normal   = -ray_direction
     };
 }
@@ -463,6 +773,54 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
     }
     if (highlighted_dragged.has_value()) {
         draw_highlighted(highlighted_dragged.value());
+    }
+    const std::optional<View_handle>& read_out = dragged.has_value() ? highlighted_dragged : highlighted_hovered;
+    if (read_out.has_value()) {
+        render_readout(context, read_out.value());
+    }
+}
+
+void Kit_piece_handle_tool::render_readout(const Render_context& context, const View_handle& handle)
+{
+    erhe::renderer::Text_renderer* const text_renderer       = m_context.text_renderer;
+    const Viewport_scene_view* const     viewport_scene_view = context.viewport_scene_view; // null in XR, which shows no text
+    if ((text_renderer == nullptr) || !text_renderer->config.enabled || (viewport_scene_view == nullptr)) {
+        return;
+    }
+    if (!get_readout(m_readout_value, m_readout_change).has_value()) {
+        return;
+    }
+    const float     font_size = text_renderer->font_size();
+    const float     line_step = 1.15f * font_size;                // Hover_tool::tool_render()'s, as is the inset
+    const glm::vec2 inset     {3.5f * font_size, 0.0f};
+    const bool      at_pointer = m_hovered.has_value() && (m_hovered.value().scene_view == &context.scene_view) && (m_hovered.value().index == handle.index);
+    const std::optional<glm::vec3> anchor = viewport_scene_view->project_to_viewport(at_pointer ? m_hovered.value().position : handle.grip);
+    if (!anchor.has_value()) {
+        return;
+    }
+    // Below the line where Hover_tool names what is under the pointer.
+    glm::vec2 position = glm::vec2{anchor.value()} + inset + glm::vec2{0.0f, line_step};
+    if (!at_pointer) {
+        const Hover_entry* const entry = context.scene_view.get_nearest_hover(
+            context.scene_view.get_pickable_slot_mask(Hover_entry::content_bit | Hover_entry::grid_bit | Hover_entry::rendertarget_bit)
+        );
+        const std::optional<glm::vec3> pointer = ((entry != nullptr) && entry->position.has_value())
+            ? viewport_scene_view->project_to_viewport(entry->position.value())
+            : std::nullopt;
+        if (pointer.has_value()) {
+            const glm::vec2 name       = glm::vec2{pointer.value()} + inset;
+            const float     name_width = static_cast<float>(text_renderer->measure(entry->get_name()).size().x);
+            const float     width      = static_cast<float>(text_renderer->measure(m_readout_value).size().x);
+            const bool      beside     = (position.x > (name.x + name_width)) || ((position.x + width) < name.x);
+            const bool      above      = (position.y + (2.0f * line_step)) <= name.y;
+            if (!beside && !above && (position.y < (name.y + line_step))) {
+                position.y = name.y + line_step;
+            }
+        }
+    }
+    text_renderer->print(glm::vec3{position, -0.5f}, 0xffffffffu, m_readout_value); // abgr
+    if (!m_readout_change.empty()) {
+        text_renderer->print(glm::vec3{position.x, position.y + line_step, -0.5f}, 0xff00ffffu, m_readout_change);
     }
 }
 

@@ -146,7 +146,7 @@ point within 12 px, while a parameter handle has one direction and an area.
   the drag command binds as the Transform tool's drag command does): reads
   the piece's values and its scene's lengths, keeps the grab point and the
   node's matrices.
-- Step, on pointer motion only: the grab point's axis line in world space
+- Step, on pointer motion or a change of Ctrl or Alt only: the grab point's axis line in world space
   through `Scene_view::get_closest_point_on_line()` gives the motion along
   the direction, taken into the node's frame (a scaled piece: divided by its
   scale along that axis), then `apply_kit_handle_drag()`. A step whose
@@ -169,7 +169,7 @@ point within 12 px, while a parameter handle has one direction and an area.
   its surface attachments follow the new shape.
 - Release: `Level_kits::set_parameters()` with the last shown values and
   translation, one undo entry, none when they are the start's. Escape (the
-  tool's cancel command, exact mask 0) and MCP cancel:
+  tool's cancel command, with any modifiers, since Ctrl or Alt may be held) and MCP cancel:
   `cancel_parameter_preview()`, nothing recorded. A piece that leaves the
   selection, is removed or whose scene closes cancels the drag through the
   paths that cancel a row drag's preview.
@@ -207,7 +207,7 @@ plain piece and has parameter handles.
   world `corners`, a line's world `start`; with `viewport` each handle's
   `window_position`. Without `node_id`: the tool's target `piece` (null when
   it shows none), its handles (with `viewport` also `shown`), `hovered`,
-  `dragging` and `anchor`.
+  `dragging`, `anchor` and `readout`.
 - `level_set_piece_handle_visualization {show, viewport}`: the per view switch.
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor,
   snap, snap_mode, release, action}`: a drag of `offset` meters along the handle's direction
@@ -235,19 +235,9 @@ it changes the behavior of.
    rows, the verify group `--only-piece-handles`.
 3. Built: `Kit_piece_handle_tool` (P2 without the readout), its style fields,
    the per view switch and the tool state over MCP
-   (`doc/editor/level_tools.md` "Parameter handles", "MCP"). A press on a
-   hovered handle does nothing yet.
-4. The pointer drag (P3, P4, the readout). Files: the tool (drag and cancel
-   commands, snap, the Alt anchor, the readout), `doc/editor/level_tools.md`
-   "Parameter handles" gets the drag and the readout. Checks, added to the group, with
-   `mouse_drag` held, stepped and released: mid-drag the mesh bounds, the
-   node pose, the Properties row and the readout's value match the step
-   (queried between the press and the release); one undo entry; Escape
-   mid-drag restores the start and the release records nothing; Ctrl lands
-   the value on the snap size; Alt changes the anchor mid-drag; a drag of a
-   scaled and turned piece changes the value by the motion over the scale; a
-   stairs' rise drag changes the step count at the steps where it should;
-   the piece deselected mid-drag (MCP) cancels. Done when the group passes.
+   (`doc/editor/level_tools.md` "Parameter handles", "MCP").
+4. Built: the pointer drag (P3, P4) with snap, the Alt anchor and Escape, and
+   the readout (`doc/editor/level_tools.md` "Parameter handles").
 5. Handles for the other shapes, one commit per batch, declarations only:
    a. `kit_shapes_architecture.cpp` (the rest), `_classical`, `_japanese`,
       `_medieval`, `_roof`, `_build_13_16`, `_build_17_20`, `_build_21_24`;

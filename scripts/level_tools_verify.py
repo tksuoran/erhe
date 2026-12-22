@@ -23101,6 +23101,7 @@ GROUP_WINDOWS = {
     "layout transform rows": ["Properties", "Node Properties", "Level Kit"],
     "locked layout selection": ["Scene Hierarchy"],
     "path layouts": ["Properties"],
+    "piece handle pointer drag": ["Properties"],
     "piece handles": ["Properties"],
     "piece lights": ["Properties"],
     "scatter layouts": ["Properties", "Level Kit"],
@@ -23664,24 +23665,30 @@ def check_piece_handle_tool(editor):
     camera = view["camera_world_from_camera"][12:15]
     half = hover_size * math.sqrt(sum((camera[i] - front["position"][i]) ** 2 for i in range(3)))
 
+    def scale_and_depth():
+        piece = piece_by_id(editor, scene, block)
+        return {"scale": editor.call("get_node_details", {"scene_name": scene, "node_id": block})["local_transform"]["scale"], "depth": piece["parameters"]["depth"]}
+
     def face_drag(across, up):
-        """Hover, pieces changed and undo entries of a drag from that place of the front face, in half sizes of the handle."""
+        """Hover, piece changed, undo entries, and which of scale and depth changed, of a drag from that place of the front face, in half sizes of the handle."""
         start = window_point(view, [across * half, front["position"][1] + up * half, front["position"][2]])
         inside = hovered_at(start)
         before, depth = replace_state(editor, scene, block), undo_depth(editor)
+        sizes = scale_and_depth()
         x, y = [round(c) for c in start]
         editor.call("mouse_drag", {"from": [x, y], "to": [x - 40, y + 60], "frames": 6})
         editor.wait_idle()
         entries = undo_depth(editor) - depth
         changed = replace_state(editor, scene, block) != before
+        now = scale_and_depth()
         for _ in range(entries):
             editor.call("undo")
             editor.wait_idle()
-        return [inside, changed, entries]
+        return [inside, changed, entries, [k for k in ("scale", "depth") if now[k] != sizes[k]]]
 
     beside, on_handle = face_drag(2.5, 2.5), face_drag(0.85, 0.85)
-    check("on a bounding box face a drag beside the handle scales the piece; the handle is hovered over that face, and a drag from it does not",
-          (beside == [None, True, 1]) and (on_handle == [front["index"], False, 0]), json.dumps([beside, on_handle]))
+    check("on a bounding box face a drag beside the handle scales the piece; the handle is hovered over that face, and a drag from it changes the depth, not the scale",
+          (beside == [None, True, 1, ["scale"]]) and (on_handle == [front["index"], True, 1, ["depth"]]), json.dumps([beside, on_handle]))
     editor.call("set_gizmo_visibility", gizmo_off)
 
     # What hides the handles: the view's setting, another tool, a mesh component mode.
@@ -23782,6 +23789,402 @@ def check_piece_handle_tool(editor):
           (hovered_at(by_side(state, "+x")["window_position"]) == right["index"]), json.dumps([shown, tool()["hovered"], by_side(state, "+x")["window_position"]]))
 
     close_without_leak(editor, scene, "parameter handles")
+    hide_windows_shown_since(editor, windows)
+
+
+def pixel_ray(viewport, pixel):
+    """window_point()'s inverse: the eye and the direction (not unit) of the ray through an editor window pixel."""
+    m = viewport["camera_world_from_camera"]
+    tan_y = math.tan(0.5 * viewport["camera_fov_y"])
+    tan_x = tan_y * viewport["width"] / viewport["height"]
+    a = (2.0 * (pixel[0] - viewport["x"]) / viewport["width"] - 1.0) * tan_x
+    b = (1.0 - 2.0 * (pixel[1] - viewport["y"]) / viewport["height"]) * tan_y
+    return m[12:15], [a * m[0 + i] + b * m[4 + i] - m[8 + i] for i in range(3)]
+
+
+def pointer_motion_along(viewport, start, end, point, direction):
+    """How far a drag from pixel start to pixel end moves along the unit direction: from where start's ray meets the
+    plane through point across the direction, to the point of that axis line nearest to end's ray."""
+    eye, ray = pixel_ray(viewport, start)
+    t = dot([point[i] - eye[i] for i in range(3)], direction) / dot(ray, direction)
+    grab = [eye[i] + t * ray[i] for i in range(3)]
+    eye, ray = pixel_ray(viewport, end)
+    w = [grab[i] - eye[i] for i in range(3)]
+    b, c, d, e = dot(direction, ray), dot(ray, ray), dot(direction, w), dot(ray, w)
+    return (b * e - c * d) / (c - b * b)
+
+
+@gives_back_tool_settings
+def check_piece_handle_pointer_drag(editor):
+    """The pointer drag of the parameter handles (doc/editor/level_tools.md "Parameter handles"): each step against the
+    motion computed here from the pixels, the readout, the snap and anchor modifiers, and every end of a drag."""
+    import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+    windows = shown_windows(editor, editor.scene_names())
+    tight, loose = 1.0e-4, 0.012  # loose: a pixel is some 5 mm in these views
+    snap = 0.1  # the Move tool's Snap Value of a fresh editor, Snap Absolute on
+    scene = create_scene(editor)
+    editor.call("set_active_scene", {"scene_name": scene})
+    turn = yaw_xyzw(25.0)
+    made = editor.call("level_place_pieces", {"scene_name": scene, "attach": False, "pieces": [
+        {"shape": "basic.block",            "position": [0.0, 0.0, 0.0],  "name": "drag block", "rotation_xyzw": turn, "parameters": {"width": 2.03, "height": 2.0, "depth": 2.0}},
+        {"shape": "basic.block",            "position": [20.0, 0.0, 0.0], "name": "scaled drag block", "rotation_xyzw": turn, "parameters": {"width": 1.0, "height": 2.0, "depth": 2.0}},
+        {"shape": "basic.stairs",           "position": [40.0, 0.0, 0.0], "name": "drag stairs", "parameters": {"rise": 1.5}},
+        {"shape": "architecture.door_wall", "position": [60.0, 0.0, 0.0], "name": "drag door wall"},
+        {"shape": "basic.block",            "position": [80.0, 0.0, 0.0], "name": "drag host", "parameters": {"width": 2.0, "height": 3.0}}]})["pieces"]
+    editor.wait_idle()
+    block, scaled, stairs, door_wall, host = [p["id"] for p in made]
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": scaled, "scale": [2.0, 1.0, 1.0]})
+    editor.wait_idle()
+    corners = [[x, y, z] for x in (-1.3, 1.3) for y in (0.0, 2.2) for z in (-1.3, 1.3)]
+    gizmo_off = {"translate": False, "rotate": False, "scale": False}
+    escape = binding_input(editor, "Kit_piece_handle_tool.cancel_drag", "key")
+    properties = "Properties"
+
+    def tool():
+        return editor.call("level_get_piece_handles", {"scene_name": scene, "viewport": view["title"]})
+
+    def handle_of(node_id, parameter, side):
+        handles = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": node_id, "viewport": view["title"]})["handles"]
+        return next(h for h in handles if (h["parameter"], h["side"]) == (parameter, side))
+
+    def frame(node_id, eye, center, keep):
+        """Selects the piece alone and looks at it, without a gizmo in the way."""
+        select(editor, scene, [node_id])
+        framed = cv.frame_camera(editor, scene, [center[i] + eye[i] for i in range(3)], [center[0], 1.0, center[2]], [[p[i] + center[i] for i in range(3)] for p in keep])
+        editor.call("set_gizmo_visibility", gizmo_off)
+        return framed
+
+    def pull(handle, meters, **more):
+        """Presses on the handle and pulls it along its direction by about the meters, held; the pixels and the motion they are."""
+        start = [round(c) for c in handle["window_position"]]
+        end = [round(c) for c in window_point(view, [handle["position"][i] + meters * handle["direction"][i] for i in range(3)])]
+        editor.call("mouse_drag", dict({"from": start, "to": end, "frames": 8, "hold": True}, **more))
+        editor.wait_idle()
+        return start, end, pointer_motion_along(view, start, end, handle["position"], handle["direction"])
+
+    def move_to(position):
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": round(position[0]), "y": round(position[1]), "frame": 0}]})
+        editor.wait_idle()
+
+    def key(keycode, modifier, pressed):
+        editor.call("inject_input_events", {"events": [
+            {"type": "key", "keycode": keycode, "pressed": pressed, "modifiers": [modifier] if pressed else [], "frame": 0}]})
+        editor.wait_idle()
+
+    def release():
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+
+    def step(name):
+        editor.call(name)
+        editor.wait_idle()
+
+    def selected():
+        return [i["id"] for i in editor.call("get_selection")["items"]]
+
+    def picture(name):
+        path = os.path.join(pav.REPO_ROOT, f"{DEFAULT_PIECE_HANDLES_IMAGE_PREFIX}_{name}.png")
+        editor.call("capture_screenshot", {"path": path})
+        print(f"image: {path}", flush=True)
+
+    # A step: values, bounds, pose and readout are those of the motion; the release is one entry and shows the same.
+    view = frame(block, [3.0, 3.0, 5.0], [0.0, 0.0, 0.0], corners)
+    right, left = handle_of(block, "width", "+x"), handle_of(block, "width", "-x")
+    editor.call("mouse_wheel", {"x": round(right["window_position"][0]), "y": round(right["window_position"][1]), "dy": 0.0})
+    editor.wait_frames()
+    editor.wait_frames()
+    state = tool()
+    check("the pointer on the +X handle: the readout is the parameter's name and value, no change", (state["hovered"] == right["index"]) and (state["readout"] == {"value": "width 2.030 m", "change": None}), json.dumps(state["readout"]))
+    picture("block_hovered_readout")
+    before, depth = replace_state(editor, scene, block), undo_depth(editor)
+    start_position = piece_by_id(editor, scene, block)["position"]
+    start, end, motion = pull(right, 0.6)
+    state, held = tool(), piece_by_id(editor, scene, block)
+    now, other = handle_of(block, "width", "+x"), handle_of(block, "width", "-x")
+    change = now["value"] - 2.03
+    check("a held drag of the +X handle of a turned block, 0.6 m: the value follows the pointer's motion along the handle, the opposite face stays, the origin moves half the change",
+          (abs(motion - 0.6) < 0.05) and (abs(change - motion) < loose) and close(other["position"], left["position"], tight) and
+          close(now["position"], [right["position"][i] + change * right["direction"][i] for i in range(3)], tight) and
+          close(held["position"], [start_position[i] + 0.5 * change * right["direction"][i] for i in range(3)], tight) and (undo_depth(editor) == depth), json.dumps([motion, change, held["position"]]))
+    check("the tool names the dragged handle as dragged and hovered, the anchor, and reads out the step's value and its change from the start",
+          (state["dragging"] == right["index"]) and (state["hovered"] == right["index"]) and (state["anchor"] == "opposite_held") and state["previewing"] and
+          (state["readout"] == {"value": f"width {now['value']:.3f} m", "change": f"{change:+.3f} m"}), json.dumps([state[k] for k in ("dragging", "hovered", "anchor", "readout")]))
+    picture("block_drag_readout")
+    refusals = [call_error(editor, "level_drag_piece_handle", dict({"scene_name": scene, "node_id": block}, **more))
+                for more in ({"index": 0, "offset": 0.1}, {"action": "move", "offset": 0.1}, {"action": "release"}, {"action": "cancel"})]
+    check("level_drag_piece_handle is refused in every form while the pointer drags, and changes nothing", all(r and ("pointer drag" in r) for r in refusals) and (handle_of(block, "width", "+x")["value"] == now["value"]), json.dumps(refusals))
+    # The moved piece does not feed back: a nudge and back is the same step, back at the press the start.
+    move_to([end[0] + 40, end[1] - 25])
+    away = handle_of(block, "width", "+x")["value"]
+    move_to(end)
+    back = handle_of(block, "width", "+x")["value"]
+    check("the pointer moved on and back again gives the same value: the motion is measured from the press", (away != back) and (back == now["value"]), json.dumps([now["value"], away, back]))
+    held_box = piece_by_id(editor, scene, block)["world_aabb"]
+    release()
+    after = replace_state(editor, scene, block)
+    added = undo_depth(editor) - depth
+    step("undo")
+    undone = replace_state(editor, scene, block)
+    step("redo")
+    redone = replace_state(editor, scene, block)
+    check("the release records one entry with the held step's bounds; undo and redo restore value and pose; the selection is the block's still",
+          (added == 1) and (after["world_aabb"] == held_box) and (undone == before) and (redone == after) and (selected() == [block]) and (tool()["dragging"] is None), json.dumps([added, undone == before, redone == after]))
+    step("undo")
+    pull(right, 0.5)
+    move_to(start)
+    release()
+    check("a drag brought back to its press records nothing", (replace_state(editor, scene, block) == before) and (undo_depth(editor) == depth), "")
+    pull(right, 0.3)
+    move_to([view["x"] + view["width"] + 25, end[1]])
+    outside = handle_of(block, "width", "+x")["value"]
+    release()
+    check("a drag goes on when the pointer leaves the viewport, and its release there records it",
+          (outside > now["value"]) and (handle_of(block, "width", "+x")["value"] == outside) and (undo_depth(editor) == depth + 1), json.dumps([outside, now["value"], undo_depth(editor) - depth]))
+    step("undo")
+
+    # A press without motion, the start value off the snap step.
+    x, y = start
+    for modifiers in ([], ["ctrl"], ["menu"], ["ctrl", "menu"]):
+        editor.call("mouse_click", {"x": x, "y": y, "modifiers": modifiers})
+        editor.wait_idle()
+        check(f"a click on the handle with {'+'.join(modifiers) or 'no modifier'} changes and records nothing and keeps the selection",
+              (replace_state(editor, scene, block) == before) and (undo_depth(editor) == depth) and (selected() == [block]), "")
+    editor.call("inject_input_events", {"events": [{"type": "mouse_button", "button": "left", "pressed": True, "pointer_x": x, "pointer_y": y, "frame": 0}]})
+    editor.wait_idle()
+    pressed = tool()
+    key("left_control", "ctrl", True)
+    with_control = replace_state(editor, scene, block)
+    key("left_control", "ctrl", False)
+    release()
+    check("a held press drags its handle with no change shown; Ctrl pressed then snaps nothing, and the release records nothing",
+          (pressed["dragging"] == right["index"]) and (pressed["readout"] == {"value": "width 2.030 m", "change": "+0.000 m"}) and (with_control == before) and
+          (replace_state(editor, scene, block) == before) and (undo_depth(editor) == depth), json.dumps(pressed["readout"]))
+    # The pointer arrives and presses in one frame: the way there is no motion of the drag.
+    editor.call("inject_input_events", {"events": [
+        {"type": "mouse_move", "x": x - 1, "y": y + 12, "frame": 0},
+        {"type": "mouse_move", "x": x, "y": y, "frame": 4},
+        {"type": "mouse_button", "button": "left", "pressed": True, "frame": 4},
+        {"type": "mouse_button", "button": "left", "pressed": False, "frame": 12}]})
+    editor.wait_idle()
+    check("a click in the frame the pointer moves on the handle changes nothing", (replace_state(editor, scene, block) == before) and (undo_depth(editor) == depth) and (selected() == [block]), json.dumps(selected()))
+
+    # Ctrl: the value on the snap size, at the key's edge as well; Alt: the anchor, likewise.
+    def width_state():
+        shown = piece_by_id(editor, scene, block)
+        return handle_of(block, "width", "+x")["value"], shown["position"], tool()["anchor"], handle_of(block, "width", "-x")["position"]
+
+    start, end, motion = pull(right, 0.47, modifiers=["ctrl"])
+    snapped = width_state()
+    key("left_control", "ctrl", False)
+    free = width_state()
+    key("left_control", "ctrl", True)
+    again = width_state()
+    on_step = round((2.03 + motion) / snap) * snap
+    check("a drag with Ctrl from a width of 2.03 m lands the value on a multiple of the snap size with the opposite face held",
+          (abs(snapped[0] - on_step) < tight) and close(snapped[3], left["position"], tight), json.dumps([motion, on_step, snapped]))
+    check("Ctrl let go with the pointer still: the unsnapped value of the same motion; pressed again: the snapped one",
+          (abs(free[0] - 2.03 - motion) < loose) and (abs(free[0] - on_step) > tight) and (again == snapped), json.dumps([free, again]))
+    release()
+    key("left_control", "ctrl", False)
+    check("the snapped drag's release records the snapped value", (abs(handle_of(block, "width", "+x")["value"] - on_step) < tight) and (undo_depth(editor) == depth + 1), "")
+    step("undo")
+    start, end, motion = pull(right, 0.4)
+    held_opposite = width_state()
+    key("left_alt", "menu", True)
+    about_origin = width_state()
+    move_to([end[0] + 1, end[1]])
+    move_to(end)
+    moved_about = width_state()
+    key("left_alt", "menu", False)
+    opposite_again = width_state()
+    check("Alt pressed mid-drag grows both sides about the origin: the origin at its start, the value changed by twice the motion; let go, the opposite side is held again",
+          (held_opposite[2] == "opposite_held") and (about_origin[2] == "about_origin") and close(about_origin[1], start_position, tight) and
+          (abs((about_origin[0] - 2.03) - 2.0 * (held_opposite[0] - 2.03)) < tight) and (moved_about == about_origin) and (opposite_again == held_opposite), json.dumps([held_opposite, about_origin, opposite_again]))
+    release()
+    step("undo")
+    check("the undo gives the block back", replace_state(editor, scene, block) == before, "")
+    start, end, motion = pull(right, 0.3, modifiers=["menu"])
+    pressed_with = width_state()
+    release()
+    check("a press with Alt held starts the drag (no camera move, no selection change), about the origin",
+          (pressed_with[2] == "about_origin") and (abs(pressed_with[0] - 2.03 - 2.0 * motion) < 2.0 * loose) and (selected() == [block]) and
+          close(cv.viewport_of(editor, scene)["camera_world_from_camera"], view["camera_world_from_camera"], tight) and (undo_depth(editor) == depth + 1), json.dumps([motion, pressed_with]))
+    key("left_alt", "menu", False)
+    step("undo")
+
+    # Every other end of a drag gives the piece back; what the button does afterwards changes nothing.
+    def ended(label, end_drag, restore=None, modifiers=None):
+        select(editor, scene, [block])
+        editor.call("set_gizmo_visibility", gizmo_off)
+        at_begin, depth_before = replace_state(editor, scene, block), undo_depth(editor)
+        _, end_pixel, _ = pull(right, 0.5, **({"modifiers": modifiers} if modifiers else {}))
+        shown = tool()["dragging"]
+        dragged_value = handle_of(block, "width", "+x")["value"]
+        end_drag()
+        editor.wait_idle()
+        cancelled = replace_state(editor, scene, block)
+        move_to([end_pixel[0] + 30, end_pixel[1]])
+        moved = replace_state(editor, scene, block)
+        release()
+        released = replace_state(editor, scene, block)
+        check(f"{label} mid-drag cancels it: the start again, more motion and the release change and record nothing",
+              (shown == right["index"]) and (dragged_value > 2.3) and (cancelled == at_begin) and (moved == at_begin) and (released == at_begin) and (undo_depth(editor) == depth_before) and (tool()["dragging"] is None),
+              json.dumps([shown, dragged_value, cancelled == at_begin, moved == at_begin, released == at_begin, undo_depth(editor) - depth_before]))
+        if restore:
+            restore()
+            editor.wait_idle()
+
+    def show_handles(show):
+        editor.call("level_set_piece_handle_visualization", {"show": show, "viewport": view["title"]})
+
+    chosen = active_tool(editor)
+    ended("Escape", lambda: editor.call("key_press", {"key": escape}))
+    ended("Escape with Ctrl held", lambda: editor.call("key_press", {"key": escape, "modifiers": ["ctrl"]}), modifiers=["ctrl"])
+    key("left_control", "ctrl", False)
+    ended("deselecting the piece", lambda: select(editor, scene, []))
+    ended("selecting another piece with it", lambda: select(editor, scene, [block, scaled]))
+    ended("the view's Parameter Handles switched off", lambda: show_handles(False), lambda: show_handles(True))
+    ended("choosing a paint tool", lambda: editor.call("set_active_tool", {"tool": "foliage_paint"}), lambda: editor.call("set_active_tool", {"tool": chosen}))
+    ended("a mesh component mode", lambda: editor.call("set_mesh_component_mode", {"mode": "face"}), lambda: editor.call("set_mesh_component_mode", {"mode": "object"}))
+    select(editor, scene, [block])
+    editor.call("set_gizmo_visibility", gizmo_off)
+    pull(right, 0.5)
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [block]})
+    editor.wait_idle()
+    depth_deleted = undo_depth(editor)
+    release()
+    gone = piece_by_id(editor, scene, block) is None
+    step("undo")
+    check("deleting the piece mid-drag ends the drag, the release records nothing, and the undo gives the piece back as before the drag",
+          gone and (depth_deleted == depth + 1) and (undo_depth(editor) == depth) and (replace_state(editor, scene, block) == before), json.dumps([gone, depth_deleted - depth]))
+    select(editor, scene, [block])
+    pull(right, 0.5)
+    editor.call("level_replace_pieces", {"scene_name": scene, "node_ids": [block], "shape": "basic.cylinder"})
+    editor.wait_idle()
+    replaced, depth_replaced = replace_state(editor, scene, block), undo_depth(editor)
+    release()
+    check("replacing the shape mid-drag ends the drag; the release changes nothing of the new shape",
+          (replaced["shape"] == "basic.cylinder") and (replace_state(editor, scene, block) == replaced) and (undo_depth(editor) == depth_replaced), json.dumps(replaced["shape"]))
+    step("undo")
+    check("its undo gives the block from before the drag", replace_state(editor, scene, block) == before, "")
+
+    # A scripted drag is live: the pointer's press on a handle takes nothing over, during it and after its end.
+    select(editor, scene, [block])
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "index": right["index"], "offset": 0.25, "release": False})
+    editor.wait_idle()
+    held = replace_state(editor, scene, block)
+    pull(handle_of(block, "width", "+x"), 0.5)
+    pulled = replace_state(editor, scene, block)
+    release()
+    still_held = editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "move", "offset": 0.25})["held"]
+    check("a pointer drag on the handle of a held scripted drag does nothing, and its release leaves the scripted one held",
+          (pulled == held) and still_held and (replace_state(editor, scene, block) == held) and (undo_depth(editor) == depth) and (selected() == [block]), "")
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "cancel"})
+    editor.wait_idle()
+    # And the other way round: a scripted drag begun after the pointer's was cancelled is not the button's to release.
+    pull(right, 0.5)
+    editor.call("key_press", {"key": escape})
+    begun = editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "index": right["index"], "offset": 0.25, "release": False})
+    release()
+    check("a scripted drag begun after an Escape stays held through the button's release", begun["held"] and tool()["previewing"] and (undo_depth(editor) == depth), "")
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "cancel"})
+    editor.wait_idle()
+
+    # A turned block of scale 2 along the handle: the value changes by half the motion.
+    view = frame(scaled, [3.0, 3.0, 5.0], [20.0, 0.0, 0.0], corners)
+    depth = undo_depth(editor)
+    side, far_side = handle_of(scaled, "width", "+x"), handle_of(scaled, "width", "-x")
+    _, _, motion = pull(side, 0.6)
+    now = handle_of(scaled, "width", "+x")
+    check("a held drag of a turned block scaled 2 along the handle: the face follows the pointer, the value changes by half the motion, the opposite face stays",
+          (abs((now["value"] - 1.0) - 0.5 * motion) < loose) and close(now["position"], [side["position"][i] + 2.0 * (now["value"] - 1.0) * side["direction"][i] for i in range(3)], tight) and
+          close(handle_of(scaled, "width", "-x")["position"], far_side["position"], tight), json.dumps([motion, now["value"]]))
+    release()
+    check("its release records one entry", undo_depth(editor) == depth + 1, "")
+
+    # Stairs: the step count follows the rise, in the mesh and in the Properties rows.
+    view = frame(stairs, [4.0, 3.0, 5.0], [40.0, 0.0, 0.0], [[-1.0, 0.0, -2.0], [1.0, 0.0, 2.0], [0.0, 2.4, 0.0]])
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    for name in editor.scene_names():
+        if name != scene:
+            editor.call("select_items", {"scene_name": name, "ids": []})
+    select(editor, scene, [stairs])
+    open_property_groups(editor, ["Kit Piece"])
+
+    def steps_line():
+        items = editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "tread depth"}).get("items", [])
+        return next((i["display_label"] for i in items), "").removeprefix("Layout.")
+
+    limit = piece_by_id(editor, scene, stairs)["parameters"]["step_rise_limit"]
+    depth = undo_depth(editor)
+    top = handle_of(stairs, "rise", "+y")
+    pull(top, 0.1, modifiers=["ctrl"])
+    seen, fine = [], True
+    for tenth in range(1, 8):
+        move_to(window_point(view, [top["position"][0], top["position"][1] + 0.1 * tenth, top["position"][2]]))
+        rise, line = handle_of(stairs, "rise", "+y")["value"], steps_line()
+        facets = editor.call("get_mesh_geometry_info", {"scene_name": scene, "node_id": stairs})["counts"]["facets"]
+        count = math.ceil((rise / limit) - 1.0e-4)
+        fine = fine and (abs(rise - 1.5 - 0.1 * tenth) < tight) and line.startswith(f"{count} steps, step rise {rise / count:.3f} m")
+        seen.append([round(rise, 4), count, line, facets])
+    grows = all(((a[1] < b[1]) == (a[3] < b[3])) for a, b in zip(seen, seen[1:]))
+    check("a held Ctrl drag of the stairs' rise in steps of 0.1 m: the Properties rows show each step's rise, and the step count of rows and mesh changes where rise / limit passes a whole number",
+          fine and grows and (len({s[1] for s in seen}) > 2) and (undo_depth(editor) == depth), json.dumps(seen))
+    release()
+    key("left_control", "ctrl", False)
+    check("the stairs' release records one entry", (undo_depth(editor) == depth + 1) and (abs(piece_by_id(editor, scene, stairs)["parameters"]["rise"] - 2.2) < tight), "")
+
+    # A line handle: the door wall's opening height, with images; the other sizes stay.
+    view = frame(door_wall, [2.0, 1.5, 6.0], [60.0, 0.0, 0.0], [[-2.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 3.2, 0.0]])
+    opening = handle_of(door_wall, "opening_height", "+y")
+    before_wall, depth = piece_by_id(editor, scene, door_wall), undo_depth(editor)
+    editor.call("mouse_wheel", {"x": round(opening["window_position"][0]), "y": round(opening["window_position"][1]), "dy": 0.0})
+    editor.wait_frames()
+    editor.wait_frames()
+    hovered = tool()
+    picture("door_wall_hovered_readout")
+    pull(opening, 0.35)
+    at_limit = handle_of(door_wall, "opening_height", "+y")["value"]
+    move_to(window_point(view, [opening["position"][0], opening["position"][1] - 0.35, opening["position"][2]]))
+    state, now = tool(), handle_of(door_wall, "opening_height", "+y")
+    picture("door_wall_drag_readout")
+    release()
+    after_wall = piece_by_id(editor, scene, door_wall)
+    changed = {k for k, v in after_wall["parameters"].items() if v != before_wall["parameters"].get(k)}
+    check("the door wall's opening height handle hovered and dragged 0.35 m up, to its declared limit 2.4 m, then 0.35 m below the start: the readout names it, only that value changes, the wall stays, one entry",
+          (hovered["readout"] == {"value": f"opening_height {opening['value']:.3f} m", "change": None}) and (abs(at_limit - 2.4) < tight) and (abs(now["value"] - opening["value"] + 0.35) < loose) and
+          (state["readout"] == {"value": f"opening_height {now['value']:.3f} m", "change": f"{now['value'] - opening['value']:+.3f} m"}) and
+          (changed == {"opening_height"}) and (after_wall["world_aabb"] == before_wall["world_aabb"]) and (undo_depth(editor) == depth + 1), json.dumps([hovered["readout"], at_limit, state["readout"], sorted(changed)]))
+
+    # A joined piece: the join wins over the anchor, and the drag goes on through the steps' flow.
+    joined = editor.call("level_place_pieces", {"scene_name": scene, "attach": False, "pieces": [
+        {"shape": "architecture.wall", "name": "drag joined wall", "connect": {"connector": "start", "to_piece_id": host, "to_connector": "right"}}]})["pieces"][0]["id"]
+    editor.wait_idle()
+    ends = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+    center = [0.5 * (ends["start"][i] + ends["end"][i]) for i in range(3)]
+    view = frame(joined, [5.0, 4.0, 5.0], [center[0], 0.0, center[2]], [[ends[e][i] - (center[i] if i != 1 else 0.0) for i in range(3)] for e in ("start", "end")])
+    depth = undo_depth(editor)
+    free_end = handle_of(joined, "length", "+x")
+    _, _, motion = pull(free_end, 0.5)
+    held = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+    release()
+    now = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+    grown = [ends["end"][i] + motion * free_end["direction"][i] for i in range(3)]
+    check("the free end of a wall joined to a block, dragged by the pointer: the joined end stays, the free end follows, the release as the held step, one entry",
+          close(now["start"], ends["start"], tight) and close(now["end"], grown, loose) and close(held["end"], now["end"], tight) and (undo_depth(editor) == depth + 1), json.dumps([motion, ends, now]))
+
+    # The scene closing under a held drag.
+    pull(handle_of(joined, "length", "+x"), 0.3)
+    dragging = tool()["dragging"]
+    close_without_leak(editor, scene, "parameter handle drags")
+    release()
+    other = create_scene(editor)
+    fresh = editor.call("level_place_pieces", {"scene_name": other, "pieces": [{"shape": "basic.block", "name": "fresh block", "position": [0.0, 0.0, 0.0]}]})["pieces"][0]["id"]
+    editor.wait_idle()
+    reply = editor.call("level_drag_piece_handle", {"scene_name": other, "node_id": fresh, "index": 0, "offset": 0.25})
+    editor.wait_idle()
+    check("closing the scene mid-drag ends the drag; after the release another scene's piece can be dragged", (dragging is not None) and reply["changed"] and (not reply["held"]), json.dumps(reply)[:300])
+    editor.close(other)
     hide_windows_shown_since(editor, windows)
 
 
@@ -24092,7 +24495,7 @@ def main():
         elif args.only_piece_lights:
             groups = [("piece lights", check_piece_lights, work, args.piece_lights_shape)]
         elif args.only_piece_handles:
-            groups = [("piece handles", check_piece_handles), ("piece handle tool", check_piece_handle_tool)]
+            groups = [("piece handles", check_piece_handles), ("piece handle tool", check_piece_handle_tool), ("piece handle pointer drag", check_piece_handle_pointer_drag)]
         elif args.only_region_handles:
             groups = [("region handles", check_region_handles)]
         elif args.only_layout_handles:
@@ -24153,6 +24556,7 @@ def main():
                 ("layout indicators", check_layout_indicators),
                 ("piece handles", check_piece_handles),
                 ("piece handle tool", check_piece_handle_tool),
+                ("piece handle pointer drag", check_piece_handle_pointer_drag),
                 ("region handles", check_region_handles),
                 ("layout handles", check_layout_handles),
                 ("segment handles", check_segment_handles, segment_handles_image_path),

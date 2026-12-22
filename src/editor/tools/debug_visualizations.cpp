@@ -36,6 +36,7 @@
 #include "level/kit_connector_indicators.hpp"
 #include "level/kit_layout_outline.hpp"
 #include "level/kit_connector_snap.hpp"
+#include "level/kit_piece_handle_tool.hpp"
 #include "level/level_kits.hpp"
 #include "transform/transform_tool.hpp"
 #include "windows/pvs_window.hpp"
@@ -3345,8 +3346,11 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
             ImGui::SetTooltip("Kit layout nodes: the line, grid, ring or scatter region outline with a tick per element;\na selected scatter also shows a footprint and a spacing circle per piece.");
         }
     });
-    p.add_entry(Property_row_id::debug_parameter_handles, "Parameter Handles", [this](){
-        ImGui::Checkbox("##", &m_settings.parameter_handles);
+    p.add_entry(Property_row_id::debug_parameter_handles, "Parameter Handles", [this, &app_context](){
+        if (ImGui::Checkbox("##", &m_settings.parameter_handles)) {
+            // In the next frame's prepare phase: the end of a drag changes the scene.
+            app_context.imgui_windows->queue([&app_context]() { app_context.kit_piece_handle_tool->on_handles_hidden(); });
+        }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Handles of the selected kit piece's dimension parameters (width, height, radius, ...):\nsmall and dim until the pointer is on one.");
         }
