@@ -348,16 +348,15 @@ agree with it, so an operation writes the graph alone.
   step runs, so they are part of it.
 - `is_layout_pending()`, `layout_pending` in `get_geometry_graph` and
   `get_texture_graph`, tells a script when an automatic layout is applied.
+- A layout change calls `Graph_editor_node::note_layout_changed()` on the node,
+  or on the sink node of a link; a position the canvas chose itself calls
+  `note_layout_built()`. The geometry graph uses the pair to tell the edits of an
+  entered group from the layout of a group that never had one
+  ([geometry_nodes.md](geometry_nodes.md) "Entered groups").
 
 The rendergraph viewer's layout is not saved and records nothing.
 
 ---
-
-A layout change calls `Graph_editor_node::note_layout_changed()` on the node,
-or on the sink node of a link. A position the canvas chose itself calls
-`note_layout_built()` instead. The geometry graph uses the pair to tell the
-edits of an entered group from the layout of a group that never had one
-([geometry_nodes.md](geometry_nodes.md) "Entered groups").
 
 ## Recording a step as another
 
@@ -382,6 +381,8 @@ where it is.
 | `graph_asset.hpp` | `Graph_asset<Self, GraphT, NodeT>` - CRTP base for the content-library graph assets. Holds the graph + node vector + accessors + constructors + Item identity. |
 | `graph_serialization.hpp` (**C4**) | `write_graph_asset_json` / `read_graph_asset_json` function templates - the v1 node/link JSON format with graceful degradation, shared by both assets' serializers. |
 | `graph_operations.hpp` (**C5**) | Templated undo operations (`Graph_node_insert_remove_operation`, `Graph_parameter_operation`, `Graph_link_insert_remove_operation`) + link record, parameterized on a per-editor `Traits`. |
+| `embedded_group.{hpp,cpp}` | `Embedded_group_table` - the entries (name and asset) a graph owns, their nesting guard and limits; a graph kind passes an `Embedded_group_lookup` (`doc/editor/geometry_nodes.md` "Groups: reference", `doc/editor/texture_graph.md` "Embedded groups"). |
+| `group_boundary.{hpp,cpp}` | `find_group_boundary()` - the interface pins a selection would get as a group, as plain data (`doc/editor/geometry_nodes.md` "Group Selected and Ungroup"). |
 | `graph_editor_node.{hpp,cpp}` | `Graph_editor_node : erhe::graph::Node` - the payload-agnostic node base: canvas rendering (`node_editor` / `show_pins`), dirty flag, factory type name, parameter (de)serialization + undo-commit plumbing. |
 | `graph_editor_window_base.{hpp,cpp}` (**C7**) | `Graph_editor_window_base : erhe::imgui::Imgui_window` - the window base: the node palette, the canvas "Add node" context menu, and the `controls_imgui` seam the palette window forwards to. The canvas / link / target machinery stays in the concrete windows; see [Future work](#future-work). |
 | `graph_editor_palette_window.{hpp,cpp}` | `Graph_editor_palette_window` - one companion palette window that forwards `imgui()` to a `Graph_editor_window_base&`'s `controls_imgui()`. |
