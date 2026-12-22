@@ -220,8 +220,10 @@ A message to one player is seen by the two, and by who observes the game or open
 
 ### Bots
 
-Add Bot in the lobby of the host adds a computer player, also to a game with humans. Bots are slow to cross water, so a game of bots
-on islands can last long; One Land Mass suits them. Seconds for a Turn limits the turns of bots and AI agents ("Turn time limit").
+Add Bot in the lobby of the host adds a computer player, also to a game with humans. Each bot has a style that follows from the seed of the game and
+the order in which the bots were added, such as fast or slow expansion, early attacks, defence, aircraft, tanks, siege guns or ships ("Bot", styles);
+`logs/log.txt` names the style of each bot, the game does not show it, and a continued game chooses the styles anew. Bots are slow to cross water, so
+a game of bots on islands can last long; One Land Mass suits them. Seconds for a Turn limits the turns of bots and AI agents ("Turn time limit").
 
 `Game` owns the bots of its process. Each is a `Bot_player` that joins through 127.0.0.1 like any other player and is polled once per frame
 after the host session, so it plays at most one command in a frame. Leaving the game, closing the lobby and the end of the program close the
@@ -786,7 +788,7 @@ type that attacks and carries nothing), which keeps it for the game. An escort g
 way and stays next to it; attacks and shots are its own as for every unit.
 
 Styles (`play/bot_style.hpp`): `Bot_style` names a leaning, `make_style_settings()` gives its `Bot_settings`, and `get_bot_style(seed)` the style of
-the bot with a seed, so that seeds in a row go through all styles.
+the bot with a seed, so that seeds in a row go through all styles. `Game::add_bot()` gives each bot of a hosted game the style of its seed and logs it;
 `Bot` and `Bot_player` without settings are the balanced bot. The values that only styles change, each off or neutral in `Bot_settings{}`:
 
 - `explorers`: while land that units of an own city walk to lies beside unknown hexes, the cities make capturers until so many have no city to take

@@ -1,8 +1,10 @@
 #include "game/game.hpp"
 
+#include "bot_style.hpp"
 #include "continued_game.hpp"
 #include "definition_hash.hpp"
 #include "game_recording.hpp"
+#include "hextiles_log.hpp"
 #include "map_window.hpp"
 #include "protocol.hpp"
 #include "tiles.hpp"
@@ -565,8 +567,10 @@ void Game::carry_out(const Add_bot_request&)
 
 void Game::add_bot(const std::string& name)
 {
-    const uint64_t seed = m_host_window.get_parameters().seed + static_cast<uint64_t>(++m_bot_count);
-    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed);
+    const uint64_t  seed  = m_host_window.get_parameters().seed + static_cast<uint64_t>(++m_bot_count);
+    const Bot_style style = get_bot_style(seed);
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed, make_style_settings(style));
+    log_new_game->info("{} plays the style {}", name, c_str(style));
     if (bot->connect(c_bot_address, m_host_port, name, m_host_session->get_key())) {
         m_bots.push_back(std::move(bot));
     }
