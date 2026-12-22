@@ -31,7 +31,7 @@ them, so a session loads this page, one topic file and that topic's documents.
   that plan. An item picked up moves into its subsystem's plan or is fixed, and
   its entry is removed in the same commit.
 - A numbered task keeps its number when it moves; a new one takes the next
-  unused number (51).
+  unused number (52).
 
 ## Work order
 
@@ -42,7 +42,7 @@ work.
 |---|---|---|
 | `verify_scripts.md` | | |
 | `geometry_graph_sdf.md` | 45 | 35 |
-| `level_kit.md` | 21, 25 | 15, 16, 17, 18, 20, 24, 26, 28, 43 |
+| `level_kit.md` | 21, 25, 51 | 15, 16, 17, 18, 20, 24, 26, 28, 43 |
 | `rendering.md` | 2, 23 | 4, 9, 22, 27, 34 |
 | `assets_io.md` | 12 | |
 | `terrain_navigation.md` | 14 | 29, 30, 31, 32, 33 |

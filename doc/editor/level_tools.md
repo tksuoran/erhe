@@ -7163,6 +7163,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
 - [Level kit connections: implementation steps](../plans/level_kit_connections_implementation.md)
 - [Kit layout composition: plan](../plans/kit_layout_composition.md)
 - [Level kit surface attachments: plan](../plans/level_kit_surface_attachment.md)
+- [Level kit parameter handles: plan](../plans/level_kit_parameter_handles.md)
 - [Foliage paint tool: requirements](../plans/foliage_paint_tool.md)
 - [Foliage paint tool: design](../plans/foliage_paint_tool_design.md)
 - [Foliage paint tool: implementation steps](../plans/foliage_paint_tool_implementation.md)
