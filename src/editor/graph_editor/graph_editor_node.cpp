@@ -477,19 +477,12 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         m_parameter_edit_in_progress = true; // a widget changed a parameter this frame
     }
     after_node_content(app_context);
+    const Pin_layout pin_layout = layout_pins(layout);
     const float content_bottom = layout.position.y + layout.body_top + graph_content_end();
     ImGui::EndTable();
 
-    // Pins: each edge holds its pin sets in rows from the body top.
-    const auto edge_pin_count = [&](const int edge) -> std::size_t {
-        return ((m_input_pin_edge  == edge) ? get_input_pins().size()  : 0) +
-               ((m_output_pin_edge == edge) ? get_output_pins().size() : 0);
-    };
-    const std::size_t pin_rows   = std::max(edge_pin_count(Node_edge::left), edge_pin_count(Node_edge::right));
-    const float       pins_bottom = layout.body_top + (static_cast<float>(pin_rows) * layout.pin_pitch);
-
     // Node height: content or pins, whichever is taller, at least the request.
-    float height = std::max(pins_bottom, content_bottom - layout.position.y) + node_padding.w;
+    float height = std::max(pin_layout.bottom, content_bottom - layout.position.y) + node_padding.w;
     height = std::ceil(std::max(height, m_ui_height));
     node_editor.NodeLayoutSize(ImVec2{layout.width, height});
 
@@ -509,21 +502,19 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     for (const int edge : {Node_edge::left, Node_edge::right}) {
         const Pin_label_display label_display = edge_label_display(edge);
         const bool left = (edge == Node_edge::left);
-        std::size_t row = 0;
         if (m_input_pin_edge == edge) {
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{left ?  1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{left ? -1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PivotAlignment,  ImVec2{left ? -0.75f : 1.75f, 0.5f});
-            show_pins(node_editor, draw_list, layout, get_input_pins(), row, edge, label_display);
+            show_pins(node_editor, draw_list, layout, get_input_pins(), pin_layout.input, edge, label_display);
             node_editor.PopStyleVar(3);
-            row += get_input_pins().size();
         }
         if (m_output_pin_edge == edge) {
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{left ? -1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{left ?  1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowSize,  0.0f);
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowWidth, 0.0f);
-            show_pins(node_editor, draw_list, layout, get_output_pins(), row, edge, label_display);
+            show_pins(node_editor, draw_list, layout, get_output_pins(), pin_layout.output, edge, label_display);
             node_editor.PopStyleVar(4);
         }
     }
@@ -565,12 +556,61 @@ auto Graph_editor_node::Node_layout::to_screen(ax::NodeEditor::EditorContext& no
     return node_editor.CanvasToScreen(ImVec2{position.x + offset.x, position.y + offset.y});
 }
 
+auto Graph_editor_node::layout_pins(const Node_layout& layout) const -> Pin_layout
+{
+    Pin_layout result{.bottom = layout.body_top};
+    for (const int edge : {Node_edge::left, Node_edge::right}) {
+        std::array<const erhe::graph::Pin*, 2 * erhe::graph::max_pin_count> free_pins{};
+        std::size_t free_count = 0;
+        float       free_top   = layout.body_top;
+
+        const auto place = [&](const erhe::graph::Pin& pin, const float center_y) {
+            Pin_heights& heights = pin.is_source() ? result.output : result.input;
+            heights[pin.get_slot()] = center_y;
+        };
+        // Pins beside a content line; the edge has one place per line, so an output finds it taken by an input there.
+        const auto place_beside_lines = [&](const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins, const bool shares_edge) {
+            for (const erhe::graph::Pin& pin : pins) {
+                const std::optional<float> line = graph_find_line_pin(pin);
+                bool taken = false;
+                if (line.has_value() && shares_edge) {
+                    for (const erhe::graph::Pin& input : get_input_pins()) {
+                        taken = taken || (graph_find_line_pin(input) == line);
+                    }
+                }
+                if (!line.has_value() || taken) {
+                    free_pins[free_count++] = &pin;
+                    continue;
+                }
+                const float center_y = layout.body_top + line.value();
+                place(pin, center_y);
+                free_top = std::max(free_top, center_y + layout.pin_pitch - (0.5f * layout.pin_font_size));
+            }
+        };
+        if (m_input_pin_edge == edge) {
+            place_beside_lines(get_input_pins(), false);
+        }
+        if (m_output_pin_edge == edge) {
+            place_beside_lines(get_output_pins(), m_input_pin_edge == edge);
+        }
+
+        // The other pins, in rows below them.
+        for (std::size_t row = 0; row < free_count; ++row) {
+            place(*free_pins[row], free_top + (static_cast<float>(row) * layout.pin_pitch) + (0.5f * layout.pin_font_size));
+        }
+        if (free_count > 0) {
+            result.bottom = std::max(result.bottom, free_top + (static_cast<float>(free_count) * layout.pin_pitch));
+        }
+    }
+    return result;
+}
+
 void Graph_editor_node::show_pins(
     ax::NodeEditor::EditorContext&                                  node_editor,
     ImDrawList&                                                     draw_list,
     const Node_layout&                                              layout,
     const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
-    const std::size_t                                               first_row,
+    const Pin_heights&                                              heights,
     const int                                                       edge,
     const Pin_label_display                                         label_display
 )
@@ -588,12 +628,10 @@ void Graph_editor_node::show_pins(
     ImVec2 canvas_max{};
     node_editor.GetCanvasScreenRect(canvas_min, canvas_max);
 
-    std::size_t row = first_row;
     for (const erhe::graph::Pin& pin : pins) {
         const char* const name     = pin.get_name().data();
-        const float       center_y = layout.body_top + (static_cast<float>(row) * layout.pin_pitch) + (0.5f * layout.pin_font_size);
+        const float       center_y = heights[pin.get_slot()];
         const float       center_x = right_edge ? (layout.width + pin_offset) : -pin_offset;
-        ++row;
 
         node_editor.BeginPin(ax::NodeEditor::PinId{&pin}, pin.is_source() ? ax::NodeEditor::PinKind::Output : ax::NodeEditor::PinKind::Input);
         node_editor.PinRect(

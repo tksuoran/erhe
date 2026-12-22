@@ -85,6 +85,7 @@ void Float_value_node::evaluate(Geometry_graph&)
 void Float_value_node::imgui()
 {
     graph_parameter_row("Value");
+    graph_line_pin(get_output_pins()[0]);
     if (ImGui::DragFloat("##value", &m_value, 0.01f)) { mark_dirty(); }
 }
 

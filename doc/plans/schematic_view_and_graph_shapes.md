@@ -91,9 +91,9 @@ Read in the source and the documents at the head of `hextiles` on
   canvas units; the content is placed by the graph content layout, one call
   per line (`graph_parameter_row()`, `graph_line()`, `graph_text_line()`,
   `graph_box()`), and the node height is the layout's
-  (`doc/editor/graph_editor.md` "Node layout"). Pin rows and content lines
-  start at the body top with different pitches, so pin i is not beside
-  line i, and no node places a pin beside a parameter row.
+  (`doc/editor/graph_editor.md` "Node layout"). A pin sits
+  beside a content line when the node states it with `graph_line_pin()`,
+  which takes an `erhe::graph` pin.
 - F5 The geometry graph's value and math nodes (`Float_value_node`,
   `Integer_value_node`, `Vector_value_node`, `Math_node`,
   `src/editor/geometry_graph/nodes/`) derive from `Geometry_graph_node` and
@@ -209,7 +209,7 @@ above.
 |---|---|---|---|
 | S0 | Preparation, repeated before each wave that adds files: the empty source files of the wave's units are created and listed in `src/editor/CMakeLists.txt` and the test CMake files, so parallel units do not edit the lists (`doc/agents/orchestration_harness.md` "Parallel coders") | S | orchestrator |
 | S1 | Built: the canvas loop, link create and delete, the hover highlight and the node editor context are in `Graph_editor_window_base` (`doc/editor/graph_editor.md` "The canvas loop"). For A8: Delete collects graph links only, so links that are no graph links need `collect_selected_links()` or `delete_selected_items()` opened | M | opus |
-| S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (the coder picks the call's form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. `Float_value_node` uses it as the proof (its output beside its value row) | M | opus |
+| S2 | Built: `graph_line_pin()` puts a pin beside a content line, placed in the same frame (`doc/editor/graph_editor.md` "Node layout"). For A8: the canvas-only connector pins need a sibling of it, since it takes an `erhe::graph` pin; the layout keeps the line's center | M | opus |
 | S3 | Geometry nodes in another asset (F15): the undo traits take the asset and window of the node's graph, and so does a node's parameter record (`IGeometry_graph_services::record_parameters()`); `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
 | S4 | General nodes: `bool` value, `compare`, `switch` (float, int, vec3, geometry), `random` (seed, stream name, index), `frame` (origin and axes to `mat4`, with the forms of the kit's frame makers), `repeat` (a count and a step to instances), `floor`, `ceil` and `round` appended to `Math_node::Math_operation` (saved by index, so after the last one); the transform node carries every attribute as the join does. Tests in `editor_geometry_graph_tests` and smoke test sections | M | sonnet |
 | S5 | Built only when a unit needs it (U4; plan B's pillar is the first). The geometry graph's `expression` node: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line) | M | opus |

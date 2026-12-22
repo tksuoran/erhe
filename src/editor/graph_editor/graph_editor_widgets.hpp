@@ -9,10 +9,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
+
+namespace erhe::graph { class Pin; }
 
 namespace editor {
 
@@ -60,6 +63,10 @@ void graph_content_begin(const Graph_content_frame& frame);
 void graph_line(float height = 0.0f);
 // A line of text height.
 void graph_text_line();
+// States that pin sits beside the line placed last (a line a call above or graph_parameter_row() placed), on the pin's node edge.
+void graph_line_pin(const erhe::graph::Pin& pin);
+// Center of the line pin sits beside, in canvas units from the content top; none when no line states it.
+[[nodiscard]] auto graph_find_line_pin(const erhe::graph::Pin& pin) -> std::optional<float>;
 // Text wrapped to the content width, placed and drawn.
 void graph_wrapped_text(const ImVec4& color, const char* text);
 // A box of a canvas-unit size at the start of a line; returns its snapped

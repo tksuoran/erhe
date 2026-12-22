@@ -8,6 +8,7 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json_fwd.hpp>
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -196,15 +197,27 @@ protected:
         float  pin_column_width{0.0f};
         float  pin_font_size   {0.0f};
         float  pin_pitch       {0.0f};
-        float  body_top        {0.0f}; // top of the content area and the first pin row
+        float  body_top        {0.0f}; // top of the content area and of the first pin row
     };
+
+    // Pin center heights in canvas units from the node top, by pin slot.
+    using Pin_heights = std::array<float, erhe::graph::max_pin_count>;
+    class Pin_layout
+    {
+    public:
+        Pin_heights input {};
+        Pin_heights output{};
+        float       bottom{0.0f}; // of the pin rows
+    };
+    // Reads the lines imgui() put pins beside, so it runs before graph_content_end().
+    [[nodiscard]] auto layout_pins(const Node_layout& layout) const -> Pin_layout;
 
     void show_pins(
         ax::NodeEditor::EditorContext&                                  node_editor,
         ImDrawList&                                                     draw_list,
         const Node_layout&                                              layout,
         const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
-        std::size_t                                                     first_row,
+        const Pin_heights&                                              heights,
         int                                                             edge,
         Pin_label_display                                               label_display
     );

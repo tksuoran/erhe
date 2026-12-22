@@ -1,10 +1,14 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/preview_texture_size.hpp"
 
+#include "erhe_graph/node.hpp"
+#include "erhe_verify/verify.hpp"
+
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cfloat>
 #include <cstddef>
@@ -35,6 +39,14 @@ public:
 };
 Parameter_rows s_parameter_rows{};
 
+// A pin beside a content line.
+class Line_pin
+{
+public:
+    const erhe::graph::Pin* pin     {nullptr};
+    float                   center_y{0.0f}; // canvas units from the content top
+};
+
 // The node content being laid out on the canvas; inactive in the properties panel.
 class Content_layout
 {
@@ -51,6 +63,11 @@ public:
     float  spacing_y    {0.0f};
     ImVec2 canvas_min   {0.0f, 0.0f};
     ImVec2 canvas_max   {0.0f, 0.0f};
+    bool   has_line     {false};
+    float  line_center_y{0.0f};       // of the line placed last
+
+    std::array<Line_pin, 2 * erhe::graph::max_pin_count> line_pins{};
+    std::size_t                                          line_pin_count{0};
 };
 Content_layout s_content_layout{};
 
@@ -69,6 +86,8 @@ auto place_line(const float height) -> ImVec2
     }
     const ImVec2 position{snap(layout.origin.x), snap(layout.origin.y + (layout.cursor_y * layout.zoom))};
     ImGui::SetCursorScreenPos(position);
+    layout.has_line      = true;
+    layout.line_center_y = layout.cursor_y + (0.5f * height);
     layout.cursor_y += height + layout.spacing_y;
     return position;
 }
@@ -109,6 +128,30 @@ void graph_line(const float height)
 void graph_text_line()
 {
     place_line(s_content_layout.font_size);
+}
+
+void graph_line_pin(const erhe::graph::Pin& pin)
+{
+    Content_layout& layout = s_content_layout;
+    if (!layout.active) {
+        return;
+    }
+    ERHE_VERIFY(layout.has_line);
+    ERHE_VERIFY(!graph_find_line_pin(pin).has_value());
+    ERHE_VERIFY(layout.line_pin_count < layout.line_pins.size());
+    layout.line_pins[layout.line_pin_count] = Line_pin{.pin = &pin, .center_y = layout.line_center_y};
+    ++layout.line_pin_count;
+}
+
+auto graph_find_line_pin(const erhe::graph::Pin& pin) -> std::optional<float>
+{
+    const Content_layout& layout = s_content_layout;
+    for (std::size_t i = 0; i < layout.line_pin_count; ++i) {
+        if (layout.line_pins[i].pin == &pin) {
+            return layout.line_pins[i].center_y;
+        }
+    }
+    return {};
 }
 
 void graph_wrapped_text(const ImVec4& color, const char* text)

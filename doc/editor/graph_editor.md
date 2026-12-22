@@ -262,6 +262,10 @@ exactly with the zoom:
 - Body: starts one item spacing below the title. Pin rows sit on each edge
   from the body top, one per pin (inputs then outputs when both sets are on
   one edge), pitch = pin label font size (0.85 of the base) + item spacing.
+  A pin the content states with `graph_line_pin()` sits at the center of its
+  line instead; the other pins of that edge take the rows below the lowest
+  such pin. With both pin sets on one edge, a line holds its input and the
+  output takes a row below.
 - Height: the taller of the pin rows and the content, plus the bottom
   padding, at least the requested "Size" height, ceiled to whole canvas
   units; handed to the node editor with `EditorContext::NodeLayoutSize`, which
@@ -283,7 +287,11 @@ float cursor in canvas units that every line of node content advances. Node
 - `graph_wrapped_text(color, text)` - text wrapped to the content width,
   measured in canvas units, placed and drawn;
 - `graph_box(size)` - a box of a canvas-unit size (previews, the gradient /
-  curve / point editors), returned as its snapped screen rect.
+  curve / point editors), returned as its snapped screen rect;
+- `graph_line_pin(pin)` - puts a pin beside the line placed last, once per pin
+  and frame. Pins are placed after the content in the same frame, so they
+  follow rows that appear, disappear or move; a pin whose line is not drawn
+  takes a row below.
 
 Each call sets the ImGui cursor to the line's position, snapped to a pixel,
 and ImGui places the items within the line only (`SameLine` continues it).
