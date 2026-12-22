@@ -14,10 +14,8 @@ namespace erhe::voxel     { class Grid; }
 
 namespace editor {
 
-// Pin keys used by the geometry graph. erhe::graph::Graph::connect() rejects
-// links between pins whose keys differ, so giving each payload type its own
-// key makes connections type safe (geometry pins only connect to geometry
-// pins, float pins only to float pins, and so on).
+// Pin keys used by the geometry graph, one per payload type. Geometry_graph
+// refuses a link whose types are_geometry_pin_keys_compatible() does not take.
 class Geometry_pin_key
 {
 public:
@@ -116,5 +114,11 @@ public:
 
     Variant value{};
 };
+
+// Whether an output of the one type feeds an input of the other: the same type, int to float, and bool to int.
+[[nodiscard]] auto are_geometry_pin_keys_compatible(std::size_t source_key, std::size_t sink_key) -> bool;
+
+// What an input pin of the type reads from a linked output of a compatible type (Geometry_graph_node::accumulate_input_from_links()).
+[[nodiscard]] auto convert_geometry_payload(const Geometry_payload& payload, std::size_t sink_key) -> Geometry_payload;
 
 }

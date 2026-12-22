@@ -150,7 +150,7 @@ public:
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
-    void set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh) override;
+    void set_owner(const std::shared_ptr<IGeometry_graph_owner>& owner) override;
     void set_item_host        (erhe::Item_host* item_host) override;
     void prepare_for_evaluation() override;
     void update_live           () override;

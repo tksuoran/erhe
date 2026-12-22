@@ -432,6 +432,27 @@ use the dropdowns of `graph_editor/graph_editor_widgets.hpp`
 (`imgui_enum_combo`, `imgui_item_combo`; `doc/editor/graph_editor.md`
 "Parameter widgets").
 
+### Graph owners
+
+A node asks the asset that holds its graph through `IGeometry_graph_owner`
+(`geometry_graph_owner.hpp`): the item whose host the nodes share, and the
+undo entry of a parameter change. `Graph_mesh` is one owner; under any other
+`get_owning_graph_mesh()` is null, so previews, residency and publishing are
+off. A `Geometry_graph_kind` states which node types a kind of graph offers,
+and the factory refuses the others by name. The MCP node and link tools are
+templates over the window and the tool name prefix
+(`mcp_server_graphs.cpp`, `Geometry_graph_tools`).
+
+### Link types
+
+An output feeds an input of its own type; an int output also feeds a float
+input, and a bool output an int input as 0 or 1
+(`are_geometry_pin_keys_compatible()`). The value converts where the input
+reads it; an output keeps its type. A group pin converts on either side and
+keeps its own type, and its identity is its name and type. Group Selected
+gives an input the type of its outer source. Ungroup refuses when one link
+would have to convert bool to float.
+
 ## Node types
 
 The palette and canvas create menu share the same categories. **Mesh
@@ -1306,6 +1327,7 @@ src/editor/geometry_graph/
     geometry_group_edit.hpp / .cpp        -- Saving, undo and record hook of entered groups ("Entered groups")
     geometry_group_file.hpp / .cpp        -- Group file content and the record of its saves ("Group files")
     geometry_graph.hpp / .cpp             -- Geometry_graph (extends erhe::graph::Graph, dirty-flag evaluation)
+    geometry_graph_owner.hpp              -- IGeometry_graph_owner: what nodes ask of the asset that holds their graph
     geometry_graph_services.hpp / .cpp    -- IGeometry_graph_services: what nodes ask of the editor
     geometry_graph_mesh.hpp / .cpp        -- Geometry_graph_mesh attached node values (doc/editor/geometry_graph_mesh.md)
     geometry_graph_mesh_system.hpp / .cpp -- Per-scene owner of the mesh / ghost mesh / rigid body a graph controls

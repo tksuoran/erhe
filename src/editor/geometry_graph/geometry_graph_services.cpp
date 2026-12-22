@@ -4,6 +4,7 @@
 #include "content_library/content_library.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
+#include "geometry_graph/geometry_graph_owner.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
@@ -30,7 +31,8 @@ namespace editor {
 // Here and not beside the node's other members: the callers are nodes of the scene.
 auto Geometry_graph_node::get_owning_scene_root() const -> std::shared_ptr<Scene_root>
 {
-    return get_hosting_scene_root(get_owning_graph_mesh().get());
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
+    return owner ? get_hosting_scene_root(&owner->get_owner_item()) : std::shared_ptr<Scene_root>{};
 }
 
 Geometry_graph_services::Geometry_graph_services(App_context& context)
@@ -67,15 +69,13 @@ auto Geometry_graph_services::is_shown(const Graph_mesh& graph_mesh) -> bool
     return m_context.geometry_graph_residency->is_shown(graph_mesh);
 }
 
-void Geometry_graph_services::record_parameters(const std::shared_ptr<Geometry_graph_node>& node, std::string&& before_parameters, std::string&& after_parameters)
+auto Geometry_graph_services::record_applied(const std::shared_ptr<Operation>& operation) -> Operation_outcome
 {
-    const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_parameter_operation>(
-        *m_context.geometry_graph_window, node, std::move(before_parameters), std::move(after_parameters)
-    );
-    // The values are live already; a refused record (a live edit is open) applies the committed ones back (its undo).
-    if (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
         operation->undo(m_context);
     }
+    return outcome;
 }
 
 void Geometry_graph_services::record_designation(const Geometry_graph_node& node, const std::size_t display_id, const std::size_t ghost_id)

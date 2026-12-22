@@ -14,7 +14,9 @@ class App_context;
 class Geometry_graph_node;
 class Graph_mesh;
 class Group_node;
+class Operation;
 enum class Geometry_group_action : unsigned int;
+enum class Operation_outcome : unsigned int;
 
 // What the nodes of a geometry graph ask of the editor around them. Null in App_context where there is no editor:
 // a graph is built and evaluated without one.
@@ -29,7 +31,8 @@ public:
     [[nodiscard]] virtual auto get_materials(const Geometry_graph_node& node) -> const std::vector<std::shared_ptr<erhe::primitive::Material>>* = 0;
     [[nodiscard]] virtual auto is_shown(const Graph_mesh& graph_mesh) -> bool = 0;
 
-    virtual void record_parameters (const std::shared_ptr<Geometry_graph_node>& node, std::string&& before_parameters, std::string&& after_parameters) = 0;
+    // Puts an operation whose change is made already on the undo stack; a refused one (a live edit is open) is undone.
+    virtual auto record_applied    (const std::shared_ptr<Operation>& operation) -> Operation_outcome = 0;
     // Of the Graph Mesh that owns the node.
     virtual void record_designation(const Geometry_graph_node& node, std::size_t display_id, std::size_t ghost_id) = 0;
 
@@ -47,7 +50,7 @@ public:
     [[nodiscard]] auto make_node    (std::string_view type_name) -> std::shared_ptr<Geometry_graph_node> override;
     [[nodiscard]] auto get_materials(const Geometry_graph_node& node) -> const std::vector<std::shared_ptr<erhe::primitive::Material>>* override;
     [[nodiscard]] auto is_shown     (const Graph_mesh& graph_mesh) -> bool override;
-    void record_parameters  (const std::shared_ptr<Geometry_graph_node>& node, std::string&& before_parameters, std::string&& after_parameters) override;
+    auto record_applied     (const std::shared_ptr<Operation>& operation) -> Operation_outcome override;
     void record_designation (const Geometry_graph_node& node, std::size_t display_id, std::size_t ghost_id) override;
     void run_group_action   (const std::shared_ptr<Group_node>& node, Geometry_group_action action) override;
     void close_group        (Group_node& node) override;

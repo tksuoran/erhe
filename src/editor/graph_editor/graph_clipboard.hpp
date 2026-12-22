@@ -26,7 +26,7 @@
 
 namespace editor {
 
-// Clipboard paste and multi-node removal shared by the graph editors,
+// Clipboard paste, multi-node removal and connect shared by the graph editors,
 // parameterized on the same Traits classes as graph_operations.hpp. The
 // clipboard JSON is produced by Graph_editor_window_base::copy_nodes() (nodes
 // with factory type + parameters + layout + canvas position, plus the links
@@ -105,7 +105,7 @@ auto paste_graph_nodes(
             log_graph_editor->warn("{} paste: link pin slot out of range", Traits::label);
             return {};
         }
-        if (source->get_output_pins().at(source_slot).get_key() != sink->get_input_pins().at(sink_slot).get_key()) {
+        if (!asset->graph().are_keys_compatible(source->get_output_pins().at(source_slot).get_key(), sink->get_input_pins().at(sink_slot).get_key())) {
             log_graph_editor->warn("{} paste: link pin key mismatch", Traits::label);
             return {};
         }
@@ -194,6 +194,42 @@ void remove_graph_nodes(
         return;
     }
     context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));
+}
+
+// Links two pins as ONE undo step, in which a single-link sink pin loses the link it has. False when the pin types,
+// a cycle or the operation stack refuse it.
+template <typename Traits>
+[[nodiscard]] auto connect_graph_pins(
+    typename Traits::Window&                       window,
+    App_context&                                   context,
+    const std::shared_ptr<typename Traits::Asset>& asset,
+    erhe::graph::Pin* const                        source_pin,
+    erhe::graph::Pin* const                        sink_pin
+) -> bool
+{
+    using Link_op = Graph_link_insert_remove_operation<Traits>;
+    if (!asset->graph().are_keys_compatible(source_pin->get_key(), sink_pin->get_key())) {
+        return false;
+    }
+    // Tested before there is an operation: a refused link leaves no entry on the undo stack.
+    if (asset->graph().would_create_cycle(source_pin, sink_pin)) {
+        log_graph_editor->warn(
+            "{}: connecting '{}' to '{}' would create a cycle - refusing",
+            Traits::label, source_pin->get_owner_node()->get_name(), sink_pin->get_owner_node()->get_name()
+        );
+        return false;
+    }
+    const std::shared_ptr<Operation>       insert         = std::make_shared<Link_op>(window, asset, source_pin, sink_pin, Link_op::Mode::insert);
+    const std::vector<erhe::graph::Link*>& existing_links = sink_pin->get_links();
+    if (sink_pin->allows_multiple_links() || existing_links.empty()) {
+        return context.operation_stack->execute_now(insert) != Operation_outcome::refused;
+    }
+    Compound_operation::Parameters parameters;
+    for (erhe::graph::Link* const link : existing_links) {
+        parameters.operations.push_back(std::make_shared<Link_op>(window, asset, link->get_source(), link->get_sink(), Link_op::Mode::remove));
+    }
+    parameters.operations.push_back(insert);
+    return context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters))) != Operation_outcome::refused;
 }
 
 } // namespace editor

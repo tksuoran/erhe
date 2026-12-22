@@ -4,11 +4,37 @@
 #include "app_message_bus.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 
 #include <algorithm>
 
 namespace editor {
+
+auto edit_geometry_graph_node_parameters(
+    App_context&                                context,
+    const std::shared_ptr<Geometry_graph_node>& node,
+    const nlohmann::json&                       parameters,
+    std::string&                                out_refusal
+) -> Operation_outcome
+{
+    if (!node) {
+        out_refusal = "no node";
+        return Operation_outcome::refused;
+    }
+    out_refusal = node->refuse_parameters(parameters);
+    if (!out_refusal.empty()) {
+        return Operation_outcome::refused;
+    }
+    std::string before_parameters = node->dump_parameters();
+    node->read_parameters(parameters); // marks the node dirty
+    const std::shared_ptr<Operation> operation = node->make_parameter_operation(std::move(before_parameters), node->dump_parameters());
+    const Operation_outcome          outcome   = context.geometry_graph_services->record_applied(operation);
+    if (outcome == Operation_outcome::refused) {
+        out_refusal = operation->get_error();
+    }
+    return outcome;
+}
 
 void Geometry_graph_display_designation_operation::apply(App_context& context, const std::size_t display_id, const std::size_t ghost_id)
 {

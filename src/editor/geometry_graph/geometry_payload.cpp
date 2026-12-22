@@ -97,6 +97,25 @@ auto Geometry_payload::get_sdf_function() const -> std::shared_ptr<const erhe::s
     return (function != nullptr) ? *function : std::shared_ptr<const erhe::sdf::Sdf_function>{};
 }
 
+auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
+{
+    return
+        (source_key == sink_key) ||
+        ((source_key == Geometry_pin_key::int_value ) && (sink_key == Geometry_pin_key::float_value)) ||
+        ((source_key == Geometry_pin_key::bool_value) && (sink_key == Geometry_pin_key::int_value  ));
+}
+
+auto convert_geometry_payload(const Geometry_payload& payload, const std::size_t sink_key) -> Geometry_payload
+{
+    if (const int* const int_value = std::get_if<int>(&payload.value); (int_value != nullptr) && (sink_key == Geometry_pin_key::float_value)) {
+        return Geometry_payload{.value = static_cast<float>(*int_value)};
+    }
+    if (const bool* const bool_value = std::get_if<bool>(&payload.value); (bool_value != nullptr) && (sink_key == Geometry_pin_key::int_value)) {
+        return Geometry_payload{.value = *bool_value ? 1 : 0};
+    }
+    return payload; // of the pin's type, or no value yet
+}
+
 namespace {
 
 // Union of two function trees: the sdf3d_boolean descriptor with op Union (index 0).

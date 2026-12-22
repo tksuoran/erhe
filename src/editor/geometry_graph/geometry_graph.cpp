@@ -14,6 +14,11 @@
 
 namespace editor {
 
+auto Geometry_graph::are_keys_compatible(const std::size_t source_key, const std::size_t sink_key) const -> bool
+{
+    return are_geometry_pin_keys_compatible(source_key, sink_key);
+}
+
 void Geometry_graph::mark_dirty()
 {
     m_dirty = true;

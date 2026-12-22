@@ -3,6 +3,7 @@ add_executable(${_target}
     group_instance.cpp
     group_instance.hpp
     main.cpp
+    test_graph_owner.cpp
     test_group_instance.cpp
     test_group_threads.cpp
     test_nodes.cpp
@@ -15,6 +16,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_widgets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp

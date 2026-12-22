@@ -287,21 +287,17 @@ template <typename Traits>
 class Graph_parameter_operation : public Operation
 {
 public:
-    using Window = typename Traits::Window;
-    using Node   = typename Traits::Node;
+    using Node = typename Traits::Node;
 
     Graph_parameter_operation(
-        Window&                            window,
         const std::shared_ptr<Node>&       node,
         std::string&&                      before_parameters,
         std::string&&                      after_parameters
     )
-        : m_window           {window}
-        , m_node             {node}
+        : m_node             {node}
         , m_before_parameters{std::move(before_parameters)}
         , m_after_parameters {std::move(after_parameters)}
     {
-        static_cast<void>(m_window); // kept for API parity; the apply path needs only the node
         set_description(fmt::format("{} edit parameters of '{}'", Traits::label, node->get_name()));
     }
 
@@ -338,7 +334,6 @@ private:
         }
     }
 
-    Window&               m_window;
     std::shared_ptr<Node> m_node;
     std::string           m_before_parameters;
     std::string           m_after_parameters;

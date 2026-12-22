@@ -210,7 +210,7 @@ above.
 | S0 | Preparation, repeated before each wave that adds files: the empty source files of the wave's units are created and listed in `src/editor/CMakeLists.txt` and the test CMake files, so parallel units do not edit the lists (`doc/agents/orchestration_harness.md` "Parallel coders") | S | orchestrator |
 | S1 | Built: the canvas loop, link create and delete, the hover highlight and the node editor context are in `Graph_editor_window_base` (`doc/editor/graph_editor.md` "The canvas loop"). For A8: Delete collects graph links only, so links that are no graph links need `collect_selected_links()` or `delete_selected_items()` opened | M | opus |
 | S2 | Built: `graph_line_pin()` puts a pin beside a content line, placed in the same frame (`doc/editor/graph_editor.md` "Node layout"). For A8: the canvas-only connector pins need a sibling of it, since it takes an `erhe::graph` pin; the layout keeps the line's center | M | opus |
-| S3 | Geometry nodes in another asset (F15): the undo traits take the asset and window of the node's graph, and so does a node's parameter record (`IGeometry_graph_services::record_parameters()`); `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
+| S3 | Built: `IGeometry_graph_owner`, `Geometry_graph_kind`, the link types int to float and bool to int, `connect_graph_pins()` and the MCP templates (`doc/editor/geometry_nodes.md` "Graph owners", "Link types"). A2 implements such an owner; `test/test_graph_owner.cpp` is a compact example. Its kind offers no `group`, source or output node, and `get_graph_mesh_kind()` stops offering the piece node | M | opus |
 | S4 | Built: `bool`, `compare`, `switch_*`, `random`, `frame`, `repeat`, the matrix input of `transform`, `floor` / `ceil` / `round`, and `transform_mesh()` carrying every attribute (`doc/editor/geometry_nodes.md` "Node types"). For B2: `kit_blocks.cpp` needs `get_kit_circle_point()` of `kit_shapes_basic.cpp` to link | M | opus |
 | S5 | Built only when a unit needs it (U4; plan B's pillar is the first). The geometry graph's `expression` node: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line) | M | opus |
 
@@ -371,8 +371,8 @@ each before it builds on it.
   prims are.
 - A4: a schematic node can refuse an expression on its parameter
   (plan A D9).
-- S4: `transform_mesh()` of `erhe::geometry` can carry every attribute
-  without a change of its public interface.
+- S3: a converting link round-trips through USD (section `group_usd` of the
+  geometry sweep, in a build tree with USD).
 - B8: `Group_content` gives the definition after each recorded edit
   (`doc/editor/geometry_nodes.md` "Undo of group edits").
 - Plan B D10, the list after the first five (`basic.wedge`,

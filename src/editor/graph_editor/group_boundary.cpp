@@ -146,8 +146,10 @@ auto find_group_boundary(
         if (!pin.has_value()) {
             pin = out_boundary.inputs.size();
             const Group_boundary_pin& inner_pin = nodes[link.sink_node].inputs.at(link.sink_slot);
+            const Group_boundary_pin& outer_pin = nodes[link.source_node].outputs.at(link.source_slot);
+            // The source's type: it feeds every pin that shares the input, whatever each converts it to.
             out_boundary.inputs.push_back(Group_interface_pin{
-                .name = make_pin_name(inner_pin.name, "in", out_boundary.inputs), .key = inner_pin.key, .node = link.source_node, .slot = link.source_slot, .links = {}
+                .name = make_pin_name(inner_pin.name, "in", out_boundary.inputs), .key = outer_pin.key, .node = link.source_node, .slot = link.source_slot, .links = {}
             });
         }
         out_boundary.inputs[pin.value()].links.push_back(i);

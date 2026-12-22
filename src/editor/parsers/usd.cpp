@@ -1751,7 +1751,7 @@ void resolve_usd_node_graphs(
                     return make_saved_geometry_graph_node(node_context, graph_mesh->get_embedded_groups(), node_record.type_name, parameter_names);
                 },
                 [](Geometry_graph_node& node, const std::shared_ptr<Graph_mesh>& owner) {
-                    node.set_owning_graph_mesh(owner);
+                    node.set_owner(owner);
                 }
             );
             // A graph the file carried no node for keeps the geometry its

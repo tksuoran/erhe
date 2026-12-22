@@ -33,6 +33,9 @@ enum class Evaluation_scope : unsigned int {
 class Geometry_graph : public erhe::graph::Graph
 {
 public:
+    // Implements erhe::graph::Graph
+    [[nodiscard]] auto are_keys_compatible(std::size_t source_key, std::size_t sink_key) const -> bool override;
+
     // Re-evaluates dirty nodes and their downstream dependents if any
     // node is dirty. Geometry operations are too expensive to run every
     // frame, so unlike Shader_graph this must only do work when

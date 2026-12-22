@@ -301,47 +301,7 @@ auto Texture_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::Pi
     if (!graph_texture) {
         return false; // empty state - no asset selected
     }
-    if (!graph_texture->graph().are_keys_compatible(source_pin->get_key(), sink_pin->get_key())) {
-        return false;
-    }
-    // Validate before creating the operation: a refused link must not leave a
-    // no-op entry on the undo stack. (The cycle test is unaffected by the sink
-    // pin's existing input links, so it can run before the replace handling.)
-    if (graph_texture->graph().would_create_cycle(source_pin, sink_pin)) {
-        log_graph_editor->warn(
-            "Texture graph: connecting '{}' to '{}' would create a cycle - refusing",
-            source_pin->get_owner_node()->get_name(),
-            sink_pin  ->get_owner_node()->get_name()
-        );
-        return false;
-    }
-    // Connecting to a single-link input pin that already has a link replaces
-    // it: the old link(s) are disconnected in the same undo step (Compound),
-    // so one undo restores the previous wiring (mirrors the geometry graph).
-    // No texture node marks its pins multi-link today, but honor the flag.
-    const std::vector<erhe::graph::Link*>& existing_links = sink_pin->get_links();
-    if (!sink_pin->allows_multiple_links() && !existing_links.empty()) {
-        Compound_operation::Parameters parameters;
-        for (erhe::graph::Link* link : existing_links) {
-            parameters.operations.push_back(
-                std::make_shared<Texture_graph_link_insert_remove_operation>(
-                    *this, graph_texture, link->get_source(), link->get_sink(), Texture_graph_link_insert_remove_operation::Mode::remove
-                )
-            );
-        }
-        parameters.operations.push_back(
-            std::make_shared<Texture_graph_link_insert_remove_operation>(
-                *this, graph_texture, source_pin, sink_pin, Texture_graph_link_insert_remove_operation::Mode::insert
-            )
-        );
-        // Refused while a live edit is open (logged by the stack): not connected.
-        return m_app_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters))) != Operation_outcome::refused;
-    }
-    return m_app_context.operation_stack->execute_now(
-        std::make_shared<Texture_graph_link_insert_remove_operation>(
-            *this, graph_texture, source_pin, sink_pin, Texture_graph_link_insert_remove_operation::Mode::insert
-        )
-    ) != Operation_outcome::refused;
+    return connect_graph_pins<Texture_graph_op_traits>(*this, m_app_context, graph_texture, source_pin, sink_pin);
 }
 
 void Texture_graph_window::disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin)
@@ -372,7 +332,7 @@ auto Texture_graph_window::set_node_parameters(const std::shared_ptr<Texture_gra
     node->read_parameters(parameters); // marks the node dirty
     std::string after_parameters = node->dump_parameters();
     const std::shared_ptr<Operation> operation = std::make_shared<Texture_graph_parameter_operation>(
-        *this, node, std::move(before_parameters), std::move(after_parameters)
+        node, std::move(before_parameters), std::move(after_parameters)
     );
     // The values are live already; a refused record (a live edit is open) applies the committed ones back (its undo).
     const Operation_outcome outcome = m_app_context.operation_stack->execute_now(operation);

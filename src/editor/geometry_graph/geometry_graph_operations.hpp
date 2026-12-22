@@ -36,6 +36,15 @@ using Geometry_graph_node_insert_remove_operation = Graph_node_insert_remove_ope
 using Geometry_graph_parameter_operation          = Graph_parameter_operation<Geometry_graph_op_traits>;
 using Geometry_graph_link_insert_remove_operation = Graph_link_insert_remove_operation<Geometry_graph_op_traits>;
 
+// Applies the (possibly partial) parameters to the live node as one undo entry of the node's owner. A refused change
+// is applied back; out_refusal names the reason.
+[[nodiscard]] auto edit_geometry_graph_node_parameters(
+    App_context&                                context,
+    const std::shared_ptr<Geometry_graph_node>& node,
+    const nlohmann::json&                       parameters,
+    std::string&                                out_refusal
+) -> Operation_outcome;
+
 // Undoable change of the graph's display / ghost node designation (Houdini
 // display / template flags; see Geometry_graph::set_display_node_id). One
 // operation captures both ids before / after, so moving a badge from node A

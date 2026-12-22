@@ -30,6 +30,8 @@ class App_context;
 class Geometry_graph;
 class Graph_mesh;
 class Graph_mesh_bake_inputs;
+class IGeometry_graph_owner;
+class Operation;
 class Render_geometries;
 class Scene_root;
 
@@ -188,16 +190,15 @@ public:
     [[nodiscard]] auto get_log_id() const -> std::size_t;
     void set_log_source_id(std::size_t id);
 
-    // The Graph_mesh ASSET this node belongs to; null for nodes of the
-    // window's scratch graph (set by Geometry_graph_window::insert_node
-    // for asset graphs only) and for shadow clones; the live nodes of a
-    // group have that of the group. The output node uses it to publish
-    // its evaluated products to the asset instead of creating a
-    // self-owned scene node.
+    // The asset that holds the node's graph; null for shadow clones. The live nodes of a group have that of the group.
+    [[nodiscard]] auto get_owner() const -> std::shared_ptr<IGeometry_graph_owner>;
+    virtual void set_owner(const std::shared_ptr<IGeometry_graph_owner>& owner);
+    // The owner when it is a Graph Mesh, whose products the output nodes publish; null for another owner.
     [[nodiscard]] auto get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>;
-    // The scene of the owning Graph Mesh; null while neither is there.
+    // The scene of the owner; null while neither is there.
     [[nodiscard]] auto get_owning_scene_root() const -> std::shared_ptr<Scene_root>;
-    virtual void set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh);
+    // The undo entry, made by the owner, of a parameter change the live node has already.
+    [[nodiscard]] auto make_parameter_operation(std::string&& before_parameters, std::string&& after_parameters) -> std::shared_ptr<Operation>;
     // The live group node whose subgraph holds this live node; null at top level and for shadow clones.
     [[nodiscard]] auto get_enclosing_group() const -> Geometry_graph_node*;
     void set_enclosing_group(Geometry_graph_node* group);
@@ -283,7 +284,7 @@ protected:
 
     std::vector<Geometry_payload> m_input_payloads;
     std::vector<Geometry_payload> m_output_payloads;
-    std::weak_ptr<Graph_mesh>     m_owning_graph_mesh;
+    std::weak_ptr<IGeometry_graph_owner> m_owner;
     Geometry_graph_node*          m_enclosing_group{nullptr}; // owns this node
     std::shared_ptr<Group_edit_scope> m_edit_scope;
     std::string                   m_content_key;

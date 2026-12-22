@@ -317,22 +317,16 @@ void Lattice_tool::commit_point_edit()
     }
     m_edit.active = false;
     const std::shared_ptr<Lattice_node> lattice = m_edit.lattice.lock();
-    if (!lattice || (m_context.geometry_graph_window == nullptr) || (m_context.operation_stack == nullptr)) {
+    if (!lattice || !lattice->get_owner() || (m_context.operation_stack == nullptr)) {
         return;
     }
     std::string after_parameters = lattice->dump_parameters();
     if (after_parameters == m_edit.before_parameters) {
         return;
     }
-    const std::shared_ptr<Geometry_graph_node> node = std::dynamic_pointer_cast<Geometry_graph_node>(lattice->node_from_this());
     // The offset is live already; a refused record (a live edit is open) puts the offset from before the drag back.
     if (m_context.operation_stack->execute_now(
-        std::make_shared<Geometry_graph_parameter_operation>(
-            *m_context.geometry_graph_window,
-            node,
-            std::move(m_edit.before_parameters),
-            std::move(after_parameters)
-        )
+        lattice->make_parameter_operation(std::move(m_edit.before_parameters), std::move(after_parameters))
     ) == Operation_outcome::refused) {
         restore_point_edit(*lattice);
     }

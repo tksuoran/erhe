@@ -5489,6 +5489,9 @@ def section_group_usd():
     disconnect(second, 1, join, 0)
     passthrough = add_node("passthrough")["id"]
     connect(second, 1, passthrough, 0)
+    whole = add_node("integer")["id"]
+    set_param(whole, {"value": 2})
+    connect(whole, 0, second, 0)  # int to float
     before = group_state()
     with tempfile.TemporaryDirectory(prefix="erhe_group_usd_") as temporary_dir:
         path = pathlib.Path(temporary_dir) / "smoke_groups.usda"
@@ -5500,6 +5503,120 @@ def section_group_usd():
         load_graph_scene(S, path, graph_name)
         after = group_state()
         check(S, "a reload keeps the groups, values, links and output geometry", after == before, first_difference(after, before))
+        close_scenes_except(kept)
+
+
+# One input that a bool may feed, shared by an int and a float sink; the nested ball takes the int as its slices.
+SMOKE_WIDEN = group_asset("Widen", [
+    ("group_input",  {"name": "count", "type": "int", "order": 0, "default": 3}),
+    ("math",         {"operation": 2, "b": 0.5}),
+    ("smoke_ball",   {"values": {"radius": 0.25}}),
+    ("group_output", {"name": "half",  "type": "float",    "order": 0}),
+    ("group_output", {"name": "count", "type": "float",    "order": 1}),
+    ("group_output", {"name": "ball",  "type": "geometry", "order": 2}),
+], [(0, 0, 1, 0), (0, 0, 2, 1), (1, 0, 3, 0), (0, 0, 4, 0), (2, 0, 5, 0)])
+
+
+def section_link_types():
+    """An int output feeds a float input and a bool output an int input: values, undo, copy and paste, groups, save and
+    load; the types that do not link, and node types nothing makes, by name."""
+    S = "link-types"
+
+    def value(node_id, slot=0):
+        return (out_payload(node_id, slot) or {}).get("value")
+
+    kept = scene_names()
+    scene = create_scene()
+    graph_name = "Smoke Link Types"
+    mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene})
+    count, half, limit, choice = (add_node(name)["id"] for name in ("integer", "math", "compare", "switch_float"))
+    set_param(count, {"value": 7})
+    set_param(half, {"operation": 2, "a": 1.0, "b": 0.5})
+    connect(count, 0, half, 0)
+    check(S, "an int feeds a float input", value(half) == 3.5 and out_payload(count) == {"type": "int", "value": 7}, f"{out_payload(half)}, {out_payload(count)}")
+    undo()
+    check(S, "undo takes the link and its value back", value(half) == 0.5 and get_graph()["links"] == [], str(get_graph()["links"]))
+    redo()
+    check(S, "redo gives them again", value(half) == 3.5)
+    set_param(limit, {"operation": 2, "a": 1.0, "b": 2.0})
+    connect(limit, 0, choice, 0)
+    connect(count, 0, choice, 1)
+    connect(half, 0, choice, 2)
+    check(S, "a compare that is false selects option 0", value(choice) == 7.0, str(out_payload(choice)))
+    set_param(limit, {"a": 3.0})
+    check(S, "a compare that is true selects option 1", value(choice) == 3.5, str(out_payload(choice)))
+
+    flag, vector, whole = (add_node(name)["id"] for name in ("bool", "vector", "switch_int"))
+    depth, links = undo_depth(), len(get_graph()["links"])
+    for label, source, sink, slot in (("float -> int", half, whole, 0), ("bool -> float", flag, half, 1), ("vec3 -> float", vector, half, 1)):
+        error = connect_expect_error(source, 0, sink, slot)
+        check(S, f"{label} is refused", error is not None and "pin key mismatch" in error, str(error))
+    check(S, "a refused link leaves no entry", undo_depth() == depth and len(get_graph()["links"]) == links)
+    error = call_expect_error("geometry_graph_add_node", {"type": "no_such_node"})
+    check(S, "an unknown node type is refused by name", error is not None and "no_such_node" in error and undo_depth() == depth, str(error))
+
+    call("geometry_graph_clipboard", {"action": "copy", "node_ids": [count, half, limit, choice]})
+    pasted = call("geometry_graph_clipboard", {"action": "paste", "position": [50.0, 900.0]})["node_ids"]
+    copies = {node_by_id(get_graph(), node_id)["type"]: node_id for node_id in pasted}
+    check(S, "a paste keeps the links", len(get_graph()["links"]) == 2 * links and value(copies.get("switch_float", 0)) == 3.5, str(get_graph()["links"]))
+    undo()
+
+    # Group Selected: the new pins have the types of the outer sources, which feed sinks of two types.
+    set_param(whole, {"index": 0})
+    connect(count, 0, whole, 1)
+    wait_layout()
+    before = graph_shape()
+    instance = group_selected([half, whole, choice])
+    pins = [(pin["name"], pin["key"]) for pin in instance["inputs"]]
+    check(S, "a grouped selection has an int and a bool pin", sorted(key for _, key in pins) == [3, 4], str(pins))
+    check(S, "and no output, since nothing outside reads one", instance["outputs"] == [], str(instance["outputs"]))
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
+
+    # A group whose int pin a bool feeds and whose inner sinks are float.
+    widen = add_group(SMOKE_WIDEN, "smoke_widen", [{"name": "smoke_ball", "asset": SMOKE_BALL}])["id"]
+    check(S, "a group's int pin feeds float pins in it", (value(widen, 0), value(widen, 1)) == (1.5, 3.0), str(node_by_id(get_graph(), widen)["output_payloads"]))
+    connect(count, 0, widen, 0)
+    check(S, "a linked int does so too", (value(widen, 0), value(widen, 1)) == (3.5, 7.0))
+    ungroup(widen)
+    check(S, "Ungroup links the int to the float", [count, 0] in [[e["source_node_id"], e["source_slot"]] for e in get_graph()["links"]
+          if node_by_id(get_graph(), e["sink_node_id"])["type"] == "math" and e["sink_node_id"] != half], str(get_graph()["links"]))
+    undo()
+    connect(flag, 0, widen, 0)
+    set_param(flag, {"value": True})
+    check(S, "a linked bool is 1", (value(widen, 0), value(widen, 1)) == (0.5, 1.0), str(node_by_id(get_graph(), widen)["output_payloads"]))
+    depth, before = undo_depth(), graph_shape()
+    error = call_expect_error("geometry_graph_ungroup", {"node_id": widen})
+    check(S, "Ungroup that would link the bool to a float is refused", error is not None and "bool" in error and "float" in error and undo_depth() == depth
+          and graph_shape() == before, str(error))
+
+    # A bool value of an instance becomes the int value of the nested one.
+    outer = group_asset("Flagged", [("group_input", {"name": "flag", "type": "bool", "default": True}), ("smoke_widen", {}), ("group_output", {"type": "float"})],
+                        [(0, 0, 1, 0), (1, 1, 2, 0)])
+    flagged = add_group(outer, "smoke_flagged", [{"name": "smoke_ball", "asset": SMOKE_BALL}, {"name": "smoke_widen", "asset": SMOKE_WIDEN}])["id"]
+    check(S, "a bool value of an instance feeds a nested int pin", value(flagged) == 1.0, str(out_payload(flagged)))
+    added = ungroup(flagged)
+    check(S, "Ungroup hands it to the nested instance as 1", len(added) == 1 and node_by_id(get_graph(), added[0])["parameters"]["values"] == {"count": 1},
+          str([node_by_id(get_graph(), node_id)["parameters"] for node_id in added]))
+    undo()
+
+    before = group_state()
+    with tempfile.TemporaryDirectory(prefix="erhe_link_types_") as temporary_dir:
+        path = pathlib.Path(temporary_dir) / "smoke_link_types.glb"
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(path)}))
+        close_scenes_except(kept)
+        load_graph_scene(S, path, graph_name)
+        after = group_state()
+        check(S, "a reload keeps the converting links and their values", after == before, first_difference(after, before))
+        close_scenes_except(kept)
+
+        def rename_type(document):
+            saved_graph(document, graph_name)["nodes"][0]["type"] = "no_such_node"
+        broken = pathlib.Path(temporary_dir) / "smoke_link_types_unknown.glb"
+        write_glb_json(path, broken, rename_type)
+        mark = log_size()
+        load_graph_scene(S, broken, graph_name)
+        check(S, "a file with an unknown node type is refused by name", get_graph()["nodes"] == [] and "unknown node type 'no_such_node'" in log_tail(mark))
         close_scenes_except(kept)
 
 
@@ -5522,6 +5639,7 @@ def main():
         section_output_edge_cases,
         section_multilink_partial_disconnect,
         section_invalid_connects,
+        section_link_types,
         section_group_asset_errors,
         section_group_entries,
         section_group_file_reload,

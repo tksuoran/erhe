@@ -413,6 +413,186 @@ namespace {
     return make_json_content(result).dump();
 }
 
+// The node and link tools of a graph of Geometry_graph_node nodes, one instantiation per owner of such graphs. Tools states:
+//   Window                        a Graph_editor_window_base with the undoable edits these bodies call
+//   prefix                        of the tool names
+//   find_window(context, args, out_error), has_target(window), no_target
+class Geometry_graph_tools
+{
+public:
+    using Window = Geometry_graph_window;
+    static constexpr const char* prefix    = "geometry_graph";
+    static constexpr const char* no_target = "No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first";
+
+    [[nodiscard]] static auto find_window(App_context& context, const json&, std::string& out_error) -> Window*
+    {
+        if (context.geometry_graph_window == nullptr) {
+            out_error = "Geometry graph window not available";
+        }
+        return context.geometry_graph_window;
+    }
+    [[nodiscard]] static auto has_target(Window& window) -> bool { return static_cast<bool>(window.get_current_graph_mesh()); }
+};
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_add_node(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    if (!Tools::has_target(*window)) {
+        return make_error_content(Tools::no_target);
+    }
+    const std::string type_name = args.value("type", "");
+    std::string refusal;
+    Geometry_graph_node* node = window->add_node_of_type(type_name, nullptr, refusal);
+    if (node == nullptr) {
+        return make_error_content(fmt::format("{}_add_node: refused: {}; nothing was added", Tools::prefix, refusal));
+    }
+    // Structural MCP edits schedule the shared DAG auto layout: scripted
+    // graph construction never places nodes, so without this the canvas
+    // ends up a spawn-grid pile. Applied deferred, once the window has
+    // drawn every node with a stable measured size.
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    return make_json_content(geometry_graph_node_json(*node)).dump();
+}
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_remove_node(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    window->remove_node(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+
+    json result;
+    result["removed"] = true;
+    return make_json_content(result).dump();
+}
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_set_parameter(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    if (!args.contains("parameters") || !args["parameters"].is_object()) {
+        return make_error_content("Missing 'parameters' object");
+    }
+    std::string refusal;
+    const Operation_outcome outcome = window->set_node_parameters(
+        std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()),
+        args["parameters"],
+        refusal
+    );
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content(fmt::format("{}_set_parameter: refused: {}; nothing was changed", Tools::prefix, refusal));
+    }
+    return make_json_content(geometry_graph_node_json(*node)).dump();
+}
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_connect(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
+    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+
+    Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
+    Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
+    if (source_node == nullptr) {
+        return make_error_content("Source node not found");
+    }
+    if (sink_node == nullptr) {
+        return make_error_content("Sink node not found");
+    }
+    if (source_slot >= source_node->get_output_pins().size()) {
+        return make_error_content("Source slot out of range");
+    }
+    if (sink_slot >= sink_node->get_input_pins().size()) {
+        return make_error_content("Sink slot out of range");
+    }
+    erhe::graph::Pin* source_pin = &source_node->get_output_pins().at(source_slot);
+    erhe::graph::Pin* sink_pin   = &sink_node->get_input_pins().at(sink_slot);
+    const bool connected = window->connect(source_pin, sink_pin);
+    if (!connected) {
+        return make_error_content("Connect failed (pin key mismatch, or the link would create a cycle)");
+    }
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+
+    json result;
+    result["connected"] = true;
+    return make_json_content(result).dump();
+}
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_disconnect(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
+    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+
+    Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
+    Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
+    if ((source_node == nullptr) || (sink_node == nullptr)) {
+        return make_error_content("Node not found");
+    }
+    if ((source_slot >= source_node->get_output_pins().size()) || (sink_slot >= sink_node->get_input_pins().size())) {
+        return make_error_content("Pin slot out of range");
+    }
+    window->disconnect(&source_node->get_output_pins().at(source_slot), &sink_node->get_input_pins().at(sink_slot));
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+
+    json result;
+    result["disconnected"] = true;
+    return make_json_content(result).dump();
+}
+
+template <typename Tools>
+[[nodiscard]] auto graph_tool_set_node_layout(App_context& context, const json& args) -> std::string
+{
+    std::string error;
+    typename Tools::Window* const window = Tools::find_window(context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    return apply_node_layout(context, *window, *node, args);
+}
+
 [[nodiscard]] auto geometry_group_reload_json(const std::vector<Geometry_group_reload_result>& results) -> json
 {
     json instances = json::array();
@@ -776,25 +956,7 @@ auto Mcp_server::action_set_geometry_graph_target(const json& args) -> std::stri
 
 auto Mcp_server::action_geometry_graph_add_node(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    if (!window->get_current_graph_mesh()) {
-        return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
-    }
-    const std::string type_name = args.value("type", "");
-    std::string refusal;
-    Geometry_graph_node* node = window->add_node_of_type(type_name, nullptr, refusal);
-    if (node == nullptr) {
-        return make_error_content("geometry_graph_add_node: refused: " + refusal + "; nothing was added");
-    }
-    // Structural MCP edits schedule the shared DAG auto layout: scripted
-    // graph construction never places nodes, so without this the canvas
-    // ends up a spawn-grid pile. Applied deferred, once the window has
-    // drawn every node with a stable measured size.
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
-    return make_json_content(geometry_graph_node_json(*node)).dump();
+    return graph_tool_add_node<Geometry_graph_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_add_group(const json& args) -> std::string
@@ -979,47 +1141,12 @@ auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std:
 
 auto Mcp_server::action_geometry_graph_remove_node(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
-    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
-    if (node == nullptr) {
-        return make_error_content("Node not found");
-    }
-    window->remove_node(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
-
-    json result;
-    result["removed"] = true;
-    return make_json_content(result).dump();
+    return graph_tool_remove_node<Geometry_graph_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_set_parameter(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
-    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
-    if (node == nullptr) {
-        return make_error_content("Node not found");
-    }
-    if (!args.contains("parameters") || !args["parameters"].is_object()) {
-        return make_error_content("Missing 'parameters' object");
-    }
-    std::string refusal;
-    const Operation_outcome outcome = window->set_node_parameters(
-        std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()),
-        args["parameters"],
-        refusal
-    );
-    if (outcome == Operation_outcome::refused) {
-        return make_error_content("geometry_graph_set_parameter: refused: " + refusal + "; nothing was changed");
-    }
-    return make_json_content(geometry_graph_node_json(*node)).dump();
+    return graph_tool_set_parameter<Geometry_graph_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_set_display_flags(const json& args) -> std::string
@@ -1093,67 +1220,12 @@ auto Mcp_server::action_geometry_graph_set_node_previews(const json& args) -> st
 
 auto Mcp_server::action_geometry_graph_connect(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
-
-    Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
-    Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
-    if (source_node == nullptr) {
-        return make_error_content("Source node not found");
-    }
-    if (sink_node == nullptr) {
-        return make_error_content("Sink node not found");
-    }
-    if (source_slot >= source_node->get_output_pins().size()) {
-        return make_error_content("Source slot out of range");
-    }
-    if (sink_slot >= sink_node->get_input_pins().size()) {
-        return make_error_content("Sink slot out of range");
-    }
-    erhe::graph::Pin* source_pin = &source_node->get_output_pins().at(source_slot);
-    erhe::graph::Pin* sink_pin   = &sink_node->get_input_pins().at(sink_slot);
-    const bool connected = window->connect(source_pin, sink_pin);
-    if (!connected) {
-        return make_error_content("Connect failed (pin key mismatch, or the link would create a cycle)");
-    }
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
-
-    json result;
-    result["connected"] = true;
-    return make_json_content(result).dump();
+    return graph_tool_connect<Geometry_graph_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_disconnect(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
-
-    Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
-    Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
-    if ((source_node == nullptr) || (sink_node == nullptr)) {
-        return make_error_content("Node not found");
-    }
-    if ((source_slot >= source_node->get_output_pins().size()) || (sink_slot >= sink_node->get_input_pins().size())) {
-        return make_error_content("Pin slot out of range");
-    }
-    window->disconnect(&source_node->get_output_pins().at(source_slot), &sink_node->get_input_pins().at(sink_slot));
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
-
-    json result;
-    result["disconnected"] = true;
-    return make_json_content(result).dump();
+    return graph_tool_disconnect<Geometry_graph_tools>(m_context, args);
 }
 
 auto Mcp_server::action_geometry_graph_set_link_mid_points(const json& args) -> std::string
@@ -1396,16 +1468,7 @@ auto Mcp_server::action_geometry_graph_select_nodes(const json& args) -> std::st
 
 auto Mcp_server::action_geometry_graph_set_node_layout(const json& args) -> std::string
 {
-    Geometry_graph_window* window = m_context.geometry_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Geometry graph window not available");
-    }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
-    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
-    if (node == nullptr) {
-        return make_error_content("Node not found");
-    }
-    return apply_node_layout(m_context, *window, *node, args);
+    return graph_tool_set_node_layout<Geometry_graph_tools>(m_context, args);
 }
 
 namespace {

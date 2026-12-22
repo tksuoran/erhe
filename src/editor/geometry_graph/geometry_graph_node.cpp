@@ -1,5 +1,6 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_graph_owner.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/render_geometries.hpp"
@@ -7,6 +8,7 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "operations/operation.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "time.hpp"
 
@@ -36,9 +38,7 @@
 
 namespace editor {
 
-// Pin fill color per Geometry_pin_key payload type. Pins only accept links
-// from pins with the same key, so matching colors show which connections
-// are legal before a drag gets rejected.
+// Pin fill color per Geometry_pin_key payload type; are_geometry_pin_keys_compatible() tells which types link.
 auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 {
     switch (key) {
@@ -60,7 +60,16 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 
 void Geometry_graph_node::commit_parameter_operation(App_context& app_context, std::string&& before_parameters, std::string&& after_parameters)
 {
-    app_context.geometry_graph_services->record_parameters(
+    static_cast<void>(
+        app_context.geometry_graph_services->record_applied(make_parameter_operation(std::move(before_parameters), std::move(after_parameters)))
+    );
+}
+
+auto Geometry_graph_node::make_parameter_operation(std::string&& before_parameters, std::string&& after_parameters) -> std::shared_ptr<Operation>
+{
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
+    ERHE_VERIFY(owner); // a node in no graph is not edited
+    return owner->make_parameter_operation(
         std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()), std::move(before_parameters), std::move(after_parameters)
     );
 }
@@ -139,7 +148,12 @@ auto Geometry_graph_node::accumulate_input_from_links(const std::size_t i) const
         erhe::graph::Node*   source_node = source_pin->get_owner_node();
         Geometry_graph_node* source_geometry_graph_node = dynamic_cast<Geometry_graph_node*>(source_node);
         if (source_geometry_graph_node != nullptr) {
-            accumulated += source_geometry_graph_node->get_output(slot);
+            const Geometry_payload& output = source_geometry_graph_node->get_output(slot);
+            if (source_pin->get_key() == input_pin.get_key()) {
+                accumulated += output;
+            } else {
+                accumulated += convert_geometry_payload(output, input_pin.get_key());
+            }
         }
     }
     return accumulated;
@@ -800,17 +814,22 @@ void Geometry_graph_node::set_enclosing_group(Geometry_graph_node* const group)
     m_enclosing_group = group;
 }
 
-auto Geometry_graph_node::get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>
+auto Geometry_graph_node::get_owner() const -> std::shared_ptr<IGeometry_graph_owner>
 {
-    return m_owning_graph_mesh.lock();
+    return m_owner.lock();
 }
 
-void Geometry_graph_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)
+auto Geometry_graph_node::get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>
 {
-    m_owning_graph_mesh = graph_mesh;
+    return std::dynamic_pointer_cast<Graph_mesh>(get_owner());
+}
+
+void Geometry_graph_node::set_owner(const std::shared_ptr<IGeometry_graph_owner>& owner)
+{
+    m_owner = owner;
     // The node shares the asset's host (see Graph_asset::set_item_host);
     // this covers a node added after the asset was hosted.
-    set_item_host(graph_mesh ? graph_mesh->get_item_host() : nullptr);
+    set_item_host(owner ? owner->get_owner_item().get_item_host() : nullptr);
 }
 
 }

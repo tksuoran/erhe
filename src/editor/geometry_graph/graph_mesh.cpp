@@ -1,5 +1,6 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_operations.hpp"
 #include "app_message_bus.hpp"
 
 #include "erhe_graph/link.hpp"
@@ -21,6 +22,20 @@ Graph_mesh::Graph_mesh(const std::string_view name)
 }
 
 Graph_mesh::~Graph_mesh() noexcept = default;
+
+auto Graph_mesh::get_owner_item() const -> const erhe::Item_base&
+{
+    return *this;
+}
+
+auto Graph_mesh::make_parameter_operation(
+    const std::shared_ptr<Geometry_graph_node>& node,
+    std::string&&                               before_parameters,
+    std::string&&                               after_parameters
+) -> std::shared_ptr<Operation>
+{
+    return std::make_shared<Geometry_graph_parameter_operation>(node, std::move(before_parameters), std::move(after_parameters));
+}
 
 void Graph_mesh::set_baked_products(
     const Graph_mesh_baked_products& products,

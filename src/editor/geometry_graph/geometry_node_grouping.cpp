@@ -284,6 +284,9 @@ auto plan_group_selected(
                 default_value = get_payload_value(pins[i].key, nodes[first.source_node]->get_output(first.source_slot));
                 if (!default_value.has_value()) {
                     default_value = get_parameter_value(*nodes[first.sink_node], first.sink_slot);
+                    if (default_value.has_value() && !is_geometry_group_value(pins[i].key, default_value.value())) {
+                        default_value.reset(); // the value of a sink of another type
+                    }
                 }
             }
             asset["nodes"].push_back(make_interface_node_json(direction, pins[i], i, bounds.is_empty ? std::optional<ImVec2>{} : ImVec2{x, y}, default_value));
@@ -464,18 +467,32 @@ private:
         }
     }
 
+    // Two links that become one may convert twice, which one link does not: bool to int to float.
+    void add_link(erhe::graph::Pin& source, erhe::graph::Pin& sink, const Graph_link_routing& routing)
+    {
+        if (!are_geometry_pin_keys_compatible(source.get_key(), sink.get_key())) {
+            m_refusal = fmt::format(
+                "without the group, the {} output '{}' of '{}' would feed the {} input '{}' of '{}'; those types do not link",
+                geometry_pin_type_name(source.get_key()), source.get_name(), source.get_owner_node()->get_name(),
+                geometry_pin_type_name(sink  .get_key()), sink  .get_name(), sink  .get_owner_node()->get_name()
+            );
+            return;
+        }
+        m_replacement.links.push_back(make_link(source, sink, Graph_link_routing{routing}));
+    }
+
     // Links sink to what the source of an inner link stands for; routing is that of the wire at the sink.
     void connect(const Inner_link& link, erhe::graph::Pin& sink, const Graph_link_routing& routing)
     {
         const auto choose = [&routing](const Graph_link_routing& other) { return (routing == Graph_link_routing{}) ? other : routing; };
         if (const std::shared_ptr<Geometry_graph_node>& source = m_nodes[link.source_node]; source) {
-            m_replacement.links.push_back(make_link(source->get_output_pins().at(link.source_slot), sink, choose(link.routing)));
+            add_link(source->get_output_pins().at(link.source_slot), sink, choose(link.routing));
             return;
         }
         const std::size_t slot = m_slots[link.source_node];
         const std::vector<erhe::graph::Link*>& outer_links = m_group->get_input_pins().at(slot).get_links();
         for (const erhe::graph::Link* const outer_link : outer_links) {
-            m_replacement.links.push_back(make_link(*outer_link->get_source(), sink, choose(get_graph_link_routing(*outer_link))));
+            add_link(*outer_link->get_source(), sink, choose(get_graph_link_routing(*outer_link)));
         }
         const Geometry_group_pin& input = m_group->get_group_pins().inputs.at(slot);
         if (!outer_links.empty() || !is_geometry_group_value_type(input.key)) {
@@ -485,11 +502,13 @@ private:
         const json&                                value     = m_group->get_input_value(input);
         const std::shared_ptr<Geometry_graph_node> sink_node = get_shared(sink);
         if (const std::shared_ptr<Group_node> nested = as_group(sink_node); nested && (std::ranges::find(m_nodes, sink_node) != m_nodes.end())) {
-            m_values[nested][nested->get_group_pins().inputs.at(sink.get_slot()).name] = value;
+            const Geometry_group_pin& nested_input = nested->get_group_pins().inputs.at(sink.get_slot());
+            const bool                is_converted = value.is_boolean() && (nested_input.key == Geometry_pin_key::int_value);
+            m_values[nested][nested_input.name] = is_converted ? json(value.get<bool>() ? 1 : 0) : value;
             return;
         }
         if (const std::shared_ptr<Geometry_graph_node> constant = get_constant(link.source_node, input, value); constant) {
-            m_replacement.links.push_back(make_link(constant->get_output_pins().front(), sink, choose({})));
+            add_link(constant->get_output_pins().front(), sink, choose({}));
         }
     }
 

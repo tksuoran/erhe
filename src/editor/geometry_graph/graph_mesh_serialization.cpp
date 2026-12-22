@@ -307,7 +307,7 @@ auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, A
             return make_saved_geometry_graph_node(node_context, groups, type_name, parameters);
         },
         [](Geometry_graph_node& node, const std::shared_ptr<Graph_mesh>& owning) {
-            node.set_owning_graph_mesh(owning);
+            node.set_owner(owning);
         }
     );
     if (!ok) {

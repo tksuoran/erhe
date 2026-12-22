@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/compare_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
@@ -579,4 +580,74 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         test.add(type, parameters).write_parameters(written);
         EXPECT_EQ(written, parameters) << type;
     }
+}
+
+TEST(Geometry_graph_nodes, an_int_output_feeds_a_float_input)
+{
+    Test_graph           test;
+    Geometry_graph_node& count = test.add("integer", {{"value", -3}});
+    Geometry_graph_node& math  = test.add("math",    {{"operation", static_cast<int>(Math_node::Math_operation::multiply)}, {"b", 0.5f}});
+    test.connect(count, math, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(count.get_output(0), (editor::Geometry_payload{.value = -3}));    // the output keeps its type
+    EXPECT_EQ(math .get_input (0), (editor::Geometry_payload{.value = -3.0f})); // converted where it is read
+    EXPECT_EQ(math .get_output(0).get_float(), -1.5f);
+}
+
+TEST(Geometry_graph_nodes, a_bool_output_feeds_an_int_input)
+{
+    for (const float a : {0.0f, 2.0f}) {
+        Test_graph           test;
+        Geometry_graph_node& limit  = test.add("compare", {{"operation", static_cast<int>(editor::Compare_node::Compare_operation::greater)}, {"a", a}, {"b", 1.0f}});
+        Geometry_graph_node& low    = test.add("float",   {{"value", 10.0f}});
+        Geometry_graph_node& high   = test.add("float",   {{"value", 20.0f}});
+        Geometry_graph_node& choice = test.add("switch_float");
+        test.connect(limit, choice, 0);
+        test.connect(low,   choice, 1);
+        test.connect(high,  choice, 2);
+        test.graph.evaluate();
+        EXPECT_EQ(choice.get_input (0), (editor::Geometry_payload{.value = (a > 1.0f) ? 1 : 0}));
+        EXPECT_EQ(choice.get_output(0).get_float(), (a > 1.0f) ? 20.0f : 10.0f);
+    }
+}
+
+TEST(Geometry_graph_nodes, other_types_do_not_link)
+{
+    using Key = editor::Geometry_pin_key;
+    const Geometry_graph graph;
+    for (std::size_t source = Key::geometry; source <= Key::sdf_function; ++source) {
+        for (std::size_t sink = Key::geometry; sink <= Key::sdf_function; ++sink) {
+            const bool is_converted = ((source == Key::int_value) && (sink == Key::float_value)) || ((source == Key::bool_value) && (sink == Key::int_value));
+            EXPECT_EQ(graph.are_keys_compatible(source, sink), (source == sink) || is_converted) << source << " -> " << sink;
+        }
+    }
+    Test_graph           test;
+    Geometry_graph_node& number = test.add("float");
+    Geometry_graph_node& choice = test.add("switch_int");
+    EXPECT_EQ(test.graph.connect(&number.get_output_pins()[0], &choice.get_input_pins()[0]), nullptr);
+}
+
+TEST(Geometry_graph_nodes, a_group_pin_converts_on_either_side)
+{
+    // A bool feeds the group's int input, which feeds a float; the int feeds a float output.
+    editor::test::Group_builder builder;
+    const std::size_t input = builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 0}, {"default", 4}});
+    const std::size_t half  = builder.add_node("math", {{"operation", static_cast<int>(Math_node::Math_operation::multiply)}, {"b", 0.5f}});
+    builder.add_link(input, half, 0);
+    static_cast<void>(builder.add_output("half",  "float", half));
+    static_cast<void>(builder.add_output("count", "float", input));
+    editor::test::Group_instance instance{builder.make("convert")};
+    instance.evaluate();
+    EXPECT_EQ(instance.get_result().numbers, (std::vector<float>{2.0f, 4.0f})); // the default of the pin
+
+    Geometry_graph                             graph;
+    const std::shared_ptr<Geometry_graph_node> flag = editor::make_geometry_graph_node(editor::test::get_empty_context(), "bool");
+    flag->read_parameters({{"value", true}});
+    graph.register_node(flag.get());
+    graph.register_node(&instance.get_node());
+    ASSERT_NE(graph.connect(&flag->get_output_pins()[0], &instance.get_node().get_input_pins()[0]), nullptr);
+    graph.evaluate();
+    EXPECT_EQ(instance.get_result().numbers, (std::vector<float>{0.5f, 1.0f}));
+    graph.unregister_node(&instance.get_node());
+    graph.unregister_node(flag.get());
 }

@@ -946,12 +946,12 @@ auto Group_node::get_input_value(const Geometry_group_pin& pin) const -> const n
     return (value != m_values.end()) ? *value : pin.default_value;
 }
 
-void Group_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)
+void Group_node::set_owner(const std::shared_ptr<IGeometry_graph_owner>& owner)
 {
-    Geometry_graph_node::set_owning_graph_mesh(graph_mesh);
+    Geometry_graph_node::set_owner(owner);
     note_groups_changed();
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
-        node->set_owning_graph_mesh(graph_mesh);
+        node->set_owner(owner);
     }
 }
 
@@ -1101,12 +1101,12 @@ auto Group_node::build_subgraph(
         }
     }
 
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_owning_graph_mesh();
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
     for (std::size_t i = 0, end = out_subgraph.nodes.size(); i < end; ++i) {
         Geometry_graph_node& node = *out_subgraph.nodes[i];
         node.set_enclosing_group(this);
         node.set_edit_scope(out_subgraph.edit_scope);
-        node.set_owning_graph_mesh(graph_mesh);
+        node.set_owner(owner);
         if (Group_node* const group = as_group(&node); (group != nullptr) && group->m_reload_pending) {
             static_cast<void>(group->reload_definition(Lost_link_policy::keep_definition)); // its links are there now
             if (!t_loading.refusal.empty()) {

@@ -86,8 +86,8 @@ Common to both the geometry and texture graph windows:
   node imported from Material Maker its source node
   (`doc/editor/texture_graph.md` "Parity export"), e.g.
   `texture graph: scene 'Default Scene' / Graph Texture 'Textures/Graph Textures/clay' (id 3198) / node 3199 'FBM Noise' (fbm)`.
-- **Type-safe, color-coded pins.** Every pin has a *key*; pins only connect to
-  pins with the same key, and each key has a fill color so legal connections are
+- **Type-safe, color-coded pins.** Every pin has a *key*; the graph's
+  `are_keys_compatible()` decides which keys link, and each key has a fill color so legal connections are
   visible before a drag is even attempted. A pin shows as a filled disc of
   its key color straddling the node border; its hit rect is the larger square
   around the disc. A link that would create a cycle is
@@ -433,6 +433,9 @@ Design notes:
   aliases naming the concrete operations. The `Window` type supplies
   `insert_node` / `erase_node` / `connect_pins` / `disconnect_pins` /
   `get_node_position` / `set_node_position`, each taking `(Asset&, ...)`.
+  `connect_graph_pins<Traits>()` (`graph_clipboard.hpp`) is the undoable connect
+  of both windows: it refuses types and cycles and replaces the link of a
+  single-link input in one undo step.
 
 ### The canvas loop
 

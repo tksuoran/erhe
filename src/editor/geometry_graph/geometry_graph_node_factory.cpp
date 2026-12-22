@@ -164,8 +164,29 @@ auto is_geometry_graph_node_type(const std::string_view type_name) -> bool
         (erhe::sdf::find_sdf_function_descriptor(type_name) != nullptr);
 }
 
+auto get_graph_mesh_kind() -> const Geometry_graph_kind&
+{
+    static constexpr Geometry_graph_kind s_kind{.name = "geometry graph", .offers = [](std::string_view) { return true; }};
+    return s_kind;
+}
+
 auto make_geometry_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
 {
+    std::string refusal;
+    return make_geometry_graph_node(context, get_graph_mesh_kind(), type_name, refusal);
+}
+
+auto make_geometry_graph_node(
+    App_context&               context,
+    const Geometry_graph_kind& kind,
+    const std::string&         type_name,
+    std::string&               out_refusal
+) -> std::shared_ptr<Geometry_graph_node>
+{
+    if (is_geometry_graph_node_type(type_name) && !kind.offers(type_name)) {
+        out_refusal = fmt::format("a {} takes no '{}' node", kind.name, type_name);
+        return {};
+    }
     std::shared_ptr<Geometry_graph_node> node{};
     if (const Node_type* const type = find_node_type(type_name); type != nullptr) {
         if (type->make != nullptr) {
@@ -182,6 +203,8 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     }
     if (node) {
         node->set_factory_type_name(type_name); // used by graph serialization to recreate the node
+    } else {
+        out_refusal = fmt::format("Unknown {} node type: {}", kind.name, type_name);
     }
     return node;
 }

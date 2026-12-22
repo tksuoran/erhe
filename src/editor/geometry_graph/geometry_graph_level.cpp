@@ -61,7 +61,7 @@ void Geometry_graph_level::insert_node(const std::shared_ptr<Geometry_graph_node
         node->set_enclosing_group(m_group.get());
     }
     node->set_edit_scope(m_group ? m_group->get_subgraph().edit_scope : std::shared_ptr<Group_edit_scope>{});
-    node->set_owning_graph_mesh(m_graph_mesh);
+    node->set_owner(m_graph_mesh);
     if (m_group && node->get_content_key().empty()) {
         node->set_content_key(fmt::format("n{}", node->get_id()));
     }

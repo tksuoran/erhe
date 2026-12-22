@@ -6,6 +6,7 @@
 // Complete type needed: Graph_asset::set_item_host (a virtual, instantiated
 // with the class) forwards the host to the nodes.
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_owner.hpp"
 #include "graph_editor/embedded_group.hpp"
 #include "graph_editor/graph_asset.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
@@ -83,6 +84,7 @@ public:
 // factory's App_context; graph duplication goes through serialization.
 class Graph_mesh
     : public Graph_asset<Graph_mesh, Geometry_graph, Geometry_graph_node>
+    , public IGeometry_graph_owner
 {
 public:
     Graph_mesh();
@@ -97,6 +99,14 @@ public:
     // for this kind, so the token is the erhe class name, written as a custom
     // typeName (doc/erhe/usd_compatibility.md).
     [[nodiscard]] auto get_class_type_name() const -> std::string_view override { return "Graph_mesh"; }
+
+    // Implements IGeometry_graph_owner
+    [[nodiscard]] auto get_owner_item() const -> const erhe::Item_base& override;
+    [[nodiscard]] auto make_parameter_operation(
+        const std::shared_ptr<Geometry_graph_node>& node,
+        std::string&&                               before_parameters,
+        std::string&&                               after_parameters
+    ) -> std::shared_ptr<Operation> override;
 
     // Published by the asset-owned Geometry_output_node from
     // apply_evaluated_to_scene() (main thread); consumed by the bound
