@@ -3212,8 +3212,13 @@ def outside_map(player, name):
 
 def check_tileset_window_images(classic, enlarged):
     """The terrain images of the windows, here of the Terrain Palette: those of 28 x 24 pixels come from scale 2 of the enlarged set, the same pixels."""
+    toggle_generator = (click("Window"), {"wait": {"item": "Close All"}}, click("Map Generator", "Window"), {"key": "escape"})  # its Location is another one in each process
+    classic.play(*toggle_generator)
+    enlarged.play(*toggle_generator)
     reference = outside_map(classic, "windows_classic")
     image = outside_map(enlarged, "windows_enlarged")
+    classic.play(*toggle_generator)
+    enlarged.play(*toggle_generator)
     largest = largest_difference(reference, image)
     check(largest <= 1, f"the terrain images of the windows of the enlarged set are those of classic, largest difference {largest} of 255")
 
@@ -3340,7 +3345,8 @@ def check_tileset_settings(classic):
                         {"wait": {"item": "Tile Set"}})
     classic.screenshot("tile_set_combo")
     check(view["tile_set"] == TILESET_NAME and stored() == TILESET_NAME, f"Tile Set switches to the enlarged set and stores it: {view['tile_set']}, {stored()}")
-    view = classic.play(click("Tile Set", "Settings"), {"wait": {"item": "Classic"}}, click("Classic"), {"wait": {"item": "Tile Set"}}, click("Settings", "Menu"))
+    view = classic.play(click("Tile Set", "Settings"), {"wait": {"item": "Classic"}}, click("Classic"), {"wait": {"item": "Tile Set"}},
+                        click("Window"), {"wait": {"item": "Close All"}}, click("Settings", "Window"), {"key": "escape"})
     check(view["tile_set"] == "classic" and stored() == "classic", f"and back to classic: {view['tile_set']}, {stored()}")
     view = classic.play({"tile_set": "no_such_set"})
     check(view["tile_set"] == "classic" and stored() == "classic", f"an unknown set gives classic, which the view says and the file keeps: {view['tile_set']}, {stored()}")
@@ -3419,7 +3425,9 @@ def zoom_map(host, client, players):
 AGENT_NAMES = ("Ann", "Bob")
 AGENT_TURN_LIMIT = 70
 AGENT_ATTACKER_COUNT = 5
-CAPTURE_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=15, land_city_count=3)  # a free city three hexes from one of the players
+# The maps are those of the seeds (One Land Mass, 64x36); "cities" and "start_cities" of host_map show where the cities are
+AGENT_GAME_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=526858305382712440)  # each player sees the city of the other
+CAPTURE_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=7921654783906243915, land_city_count=3)  # a free city three hexes from one of the players
 AGENT_STATE_SECTIONS = {"PLAYERS": "players", "YOUR CITIES": "cities", "YOUR UNITS": "units", "ENEMIES IN SIGHT": "enemies", "CITIES TO TAKE": "takes"}
 
 
@@ -3839,7 +3847,7 @@ def play_agent_games(host, players):
         ann = start_agent(host, "Ann", port, "g1")
         agents.append(ann)
         check_agent_protocol(ann, port, host)
-        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": AGENT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
         check("You are in the lobby of" in wait_for_text(ann, "lobby of"), "Ann joins the lobby by itself")  # as the first player: the hooks of the game count on it
         bob = start_agent(host, "Bob", proxy.port, "g1")  # through a proxy that can break its connection
         agents.append(bob)

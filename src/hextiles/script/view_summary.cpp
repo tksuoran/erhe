@@ -305,6 +305,11 @@ auto make_view_summary(Game& game) -> nlohmann::json
             {"water_share", host_window.get_water_share()}, // of the generated maps
             {"placed_cities", {host_window.get_layout().coastal_city_count, host_window.get_layout().land_city_count}}
         };
+        summary["host_map"]["cities"]       = nlohmann::json::array();
+        summary["host_map"]["start_cities"] = host_window.get_layout().start_cities;
+        for (const Tile_coordinate city : host_window.get_layout().cities) {
+            summary["host_map"]["cities"].push_back(to_json(city));
+        }
     }
     summary["is_own_turn"] = control.is_own_turn();
     summary["message"]     = control.get_message();
