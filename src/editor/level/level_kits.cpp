@@ -3206,7 +3206,7 @@ void Level_kits::cancel_parameter_preview()
         return;
     }
     ERHE_VERIFY(!m_parameter_step_runs); // the step holds the preview
-    Parameter_preview preview = std::move(m_parameter_preview.value());
+    Kit_parameter_preview preview = std::move(m_parameter_preview.value());
     m_parameter_preview.reset();
     if (!preview.stepped) {
         return; // a press without a step
@@ -3216,7 +3216,7 @@ void Level_kits::cancel_parameter_preview()
     restore_preview_lights(*preview.mesh);
 }
 
-void Level_kits::undo_parameter_preview_run(Parameter_preview& preview)
+void Level_kits::undo_parameter_preview_run(Kit_parameter_preview& preview)
 {
     if (preview.run.empty()) {
         return;
@@ -3344,7 +3344,7 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
         return part_count_problem(*mesh, *scaled);
     }
     begin_parameter_preview(mesh, record);
-    Parameter_preview& preview = m_parameter_preview.value();
+    Kit_parameter_preview& preview = m_parameter_preview.value();
     const std::shared_ptr<Brush> shown_brush       = preview.brush;
     const Kit_parameter_values   shown_values      = preview.values;
     const glm::vec3              shown_translation = preview.translation;
@@ -3372,7 +3372,7 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
     return {};
 }
 
-auto Level_kits::show_parameter_step(Parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string
+auto Level_kits::show_parameter_step(Kit_parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string
 {
     const std::shared_ptr<erhe::scene::Mesh>& mesh = preview.mesh;
     // Each step runs from the state before the drag, as the release does.
@@ -3552,7 +3552,7 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     bool                 refresh = true;
     if (is_previewing(*mesh)) {
         // The entry's moves (the piece's, its lights' and the followers') are recorded from the poses before the drag.
-        Parameter_preview preview = std::move(m_parameter_preview.value());
+        Kit_parameter_preview preview = std::move(m_parameter_preview.value());
         m_parameter_preview.reset();
         undo_parameter_preview_run(preview);
         restore_preview_lights(*mesh);

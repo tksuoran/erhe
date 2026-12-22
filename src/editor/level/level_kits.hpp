@@ -618,6 +618,22 @@ public:
     std::optional<Kit_flow_preview_pair> snap{};     // the snap pair of the run shown
 };
 
+// The live parameter drag (D3.6): the piece, its state from before the drag and the step shown.
+class Kit_parameter_preview
+{
+public:
+    std::shared_ptr<erhe::scene::Mesh>      mesh;
+    Kit_piece_mesh_state                    before;
+    bool                                    selected_at_begin{false};
+    bool                                    stepped{false}; // a step has touched the piece, a refused one included
+    std::shared_ptr<Brush>                  brush;       // null until a step is shown
+    Kit_parameter_values                    values;
+    std::string                             parameters;  // the canonical text of values
+    glm::vec3                               translation{0.0f};
+    std::vector<std::shared_ptr<Operation>> run;         // the piece's move and the follow operation, applied
+    std::optional<Kit_piece_handle_drag>    handle_drag; // set while a parameter handle drives the preview
+};
+
 class Level_kits
 {
 public:
@@ -1577,28 +1593,13 @@ private:
     std::uint64_t                                                     m_dragged_kit_item_token{0}; // 0: no drag
     std::uint64_t                                                     m_last_kit_item_token   {0};
 
-    // The live parameter drag (D3.6): the piece, its state from before the drag and the step shown.
-    class Parameter_preview
-    {
-    public:
-        std::shared_ptr<erhe::scene::Mesh>      mesh;
-        Kit_piece_mesh_state                    before;
-        bool                                    selected_at_begin{false};
-        bool                                    stepped{false}; // a step has touched the piece, a refused one included
-        std::shared_ptr<Brush>                  brush;       // null until a step is shown
-        Kit_parameter_values                    values;
-        std::string                             parameters;  // the canonical text of values
-        glm::vec3                               translation{0.0f};
-        std::vector<std::shared_ptr<Operation>> run;         // the piece's move and the follow operation, applied
-        std::optional<Kit_piece_handle_drag>    handle_drag; // set while a parameter handle drives the preview
-    };
-    std::optional<Parameter_preview> m_parameter_preview;
-    bool                             m_parameter_step_runs{false}; // a step sends messages while it holds the preview: nothing may end it there
+    std::optional<Kit_parameter_preview> m_parameter_preview;
+    bool                                 m_parameter_step_runs{false}; // a step sends messages while it holds the preview: nothing may end it there
     void begin_parameter_preview(const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record);
     // Undoes the applied run; the piece and its followers stand where they stood before the drag.
-    void undo_parameter_preview_run(Parameter_preview& preview);
+    void undo_parameter_preview_run(Kit_parameter_preview& preview);
     // Shows one step; a refusal of its flow leaves the step's mesh and move for the caller to replace.
-    [[nodiscard]] auto show_parameter_step(Parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string;
+    [[nodiscard]] auto show_parameter_step(Kit_parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string;
     // The follow operation that ends a value edit of the piece; null when there is nothing to follow.
     [[nodiscard]] auto make_value_edit_follow_operation(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, Kit_value_edit_move move) -> std::shared_ptr<Operation>;
     // The piece's record with the values it shows: the step's while a preview of it is live.
