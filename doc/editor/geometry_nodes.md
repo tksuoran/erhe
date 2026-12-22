@@ -519,9 +519,10 @@ links with the routing, and the order of the links on a pin that takes several.
 - **Enter**: a double click on a loaded group node, or Enter Group in its
   context menu, opens the live subgraph of that instance on the same canvas with
   the same tools; nested groups enter the same way. A row above the canvas shows
-  the path (graph > group > nested group). Each part leaves to its level, a `*`
-  marks a group with unsaved edits, and each level returns to the canvas
-  position and zoom it was left with. The row shows why an enter, save, leave or
+  the path (graph > group > nested group). Back in that row and Leave Group in
+  the context menus return to where the group was entered, a part of the path to
+  its level. Each level returns with the canvas position and zoom it had, and
+  the group that was left is selected. A `*` marks a group with unsaved edits. The row shows why an enter, save, leave or
   discard was refused, until the next one that works or Dismiss.
 - **Edit** as at top level: the scene follows during a drag, an entered
   `group_input` shows the payload its instance hands in, and the nodes have

@@ -308,6 +308,7 @@ auto Geometry_graph_window::leave_groups(const std::size_t depth) -> std::string
         }
         pop_level();
         resolve_levels();
+        select_when_drawn({group->get_id()}); // shows where the user comes from
     }
     return {};
 }
@@ -338,11 +339,13 @@ auto Geometry_graph_window::discard_group() -> std::string
     if (m_entered_levels.empty()) {
         return "no group is entered";
     }
-    if (const std::string refusal = discard_geometry_group_edits(m_app_context, *m_level->get_group()); !refusal.empty()) {
+    const std::shared_ptr<Group_node> group = m_level->get_group();
+    if (const std::string refusal = discard_geometry_group_edits(m_app_context, *group); !refusal.empty()) {
         return note_refusal("Not discarded", refusal);
     }
     pop_level();
     resolve_levels();
+    select_when_drawn({group->get_id()});
     return {};
 }
 
@@ -1210,16 +1213,30 @@ void Geometry_graph_window::group_selected_menu_item()
     }
 }
 
+void Geometry_graph_window::leave_group_menu_item()
+{
+    if (!m_entered_levels.empty() && ImGui::MenuItem("Leave Group")) {
+        queue_leave_group();
+    }
+}
+
+void Geometry_graph_window::queue_leave_group()
+{
+    m_imgui_windows.queue([this, depth = m_entered_levels.size() - 1]() { static_cast<void>(leave_groups(depth)); }); // next frame: this one still draws the level
+}
+
 void Geometry_graph_window::background_context_menu_extra_items()
 {
     ImGui::Separator();
     group_selected_menu_item();
+    leave_group_menu_item();
 }
 
 void Geometry_graph_window::node_context_menu_extra_items(const std::size_t node_id)
 {
     ImGui::Separator();
     group_selected_menu_item();
+    leave_group_menu_item();
     const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(find_graph_editor_node(node_id));
     if (!group) {
         return;
@@ -2210,6 +2227,11 @@ void Geometry_graph_window::breadcrumb_imgui()
         ImGui::EndDisabled();
         ImGui::PopID();
     };
+    if (ImGui::Button("< Back")) {
+        queue_leave_group();
+    }
+    ImGui::SetItemTooltip("%s", "Saves the edits and returns to where the group was entered");
+    ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     part(m_graph_mesh->get_name(), 0);
     for (std::size_t i = 0, end = m_entered_levels.size(); i < end; ++i) {

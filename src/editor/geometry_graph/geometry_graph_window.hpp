@@ -322,6 +322,8 @@ private:
     void target_selector_imgui();
     // The path to the shown level: each part leaves to its level.
     void breadcrumb_imgui();
+    void leave_group_menu_item();
+    void queue_leave_group();
     void handle_enter(); // a double-clicked group node
     void handle_link_create();
     void handle_deletions();
