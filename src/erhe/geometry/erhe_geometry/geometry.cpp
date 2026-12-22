@@ -1,5 +1,6 @@
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
+#include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_geometry/operation/make_atlas.hpp"
 #include "erhe_log/log.hpp"
 
@@ -1707,41 +1708,41 @@ void Geometry::process(const Geometry_process_parameters& parameters)
     erhe::log::set_breadcrumb("geometry: process");
 
     if (flags & process_flag_connect) {
-        erhe::log::set_breadcrumb("geometry: facets.connect");
+        const operation::Scoped_phase_timer phase_timer{"process_connect"};
         ERHE_PROFILE_SCOPE("process: facets.connect");
         m_mesh.facets.connect();
     }
 
     if (flags & process_flag_merge_coplanar_neighbors) {
-        erhe::log::set_breadcrumb("geometry: merge_coplanar + update_connectivity");
+        const operation::Scoped_phase_timer phase_timer{"process_merge_coplanar"};
         ERHE_PROFILE_SCOPE("process: merge_coplanar + update_connectivity");
         merge_coplanar_neighbors();
         update_connectivity();
         build_edges();
     } else if (flags & process_flag_build_edges) {
-        erhe::log::set_breadcrumb("geometry: update_connectivity + build_edges");
+        const operation::Scoped_phase_timer phase_timer{"process_edges"};
         ERHE_PROFILE_SCOPE("process: update_connectivity + build_edges");
         update_connectivity();
         build_edges();
     }
 
     if (flags & process_flag_compute_smooth_vertex_normals) {
-        erhe::log::set_breadcrumb("geometry: compute_smooth_vertex_normals");
+        const operation::Scoped_phase_timer phase_timer{"process_smooth_normals"};
         ERHE_PROFILE_SCOPE("process: compute_smooth_vertex_normals");
         compute_mesh_vertex_normal_smooth(m_mesh, m_attributes);
     }
     if (flags & process_flag_compute_facet_centroids) {
-        erhe::log::set_breadcrumb("geometry: compute_facet_centroids");
+        const operation::Scoped_phase_timer phase_timer{"process_facet_centroids"};
         ERHE_PROFILE_SCOPE("process: compute_facet_centroids");
         compute_facet_centroids(m_mesh, m_attributes);
     }
     if (flags & process_flag_generate_facet_texture_coordinates) {
-        erhe::log::set_breadcrumb("geometry: generate_facet_texture_coordinates");
+        const operation::Scoped_phase_timer phase_timer{"process_facet_texcoords"};
         ERHE_PROFILE_SCOPE("process: generate_facet_texture_coordinates");
         generate_mesh_facet_texture_coordinates(parameters.facet_texcoord_usage_index);
     }
     if (flags & process_flag_generate_atlas_texture_coordinates) {
-        erhe::log::set_breadcrumb("geometry: generate_atlas_texture_coordinates");
+        const operation::Scoped_phase_timer phase_timer{"process_atlas"};
         ERHE_PROFILE_SCOPE("process: generate_atlas_texture_coordinates");
         // mesh_make_atlas() mutates attribute stores, so m_attributes must be
         // unbound across the call; the core rebinds before writing UVs back.
@@ -1757,12 +1758,12 @@ void Geometry::process(const Geometry_process_parameters& parameters)
         );
     }
     if (flags & process_flag_generate_tangents_ortho) {
-        erhe::log::set_breadcrumb("geometry: compute_mesh_tangents (ortho)");
+        const operation::Scoped_phase_timer phase_timer{"process_tangents"};
         ERHE_PROFILE_SCOPE("process: compute_mesh_tangents (ortho)");
         compute_mesh_tangents(m_mesh, {.orthonormalize = true, .make_facets_flat = false, .texcoord_usage_index = parameters.tangent_texcoord_usage_index});
     } else
     if (flags & process_flag_generate_tangents) {
-        erhe::log::set_breadcrumb("geometry: compute_mesh_tangents");
+        const operation::Scoped_phase_timer phase_timer{"process_tangents"};
         ERHE_PROFILE_SCOPE("process: compute_mesh_tangents");
         compute_mesh_tangents(m_mesh, {.orthonormalize = false, .make_facets_flat = false, .texcoord_usage_index = parameters.tangent_texcoord_usage_index});
     }

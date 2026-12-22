@@ -156,6 +156,8 @@ re-instrumenting.
   in `catmull_clark_subdivision.cpp` (`cc_classify`, `cc_initial_points`,
   `cc_edge_midpoints`, `cc_facet_centroids`, `cc_quads`) and
   `Geometry_operation::post_processing` (`interpolate`, `sanitize`, `process`).
+  The steps of `Geometry::process()` have their own markers inside that
+  (`process_connect`, `process_edges`, `process_tangents`, ...).
 - **Harness test**: `src/erhe/geometry/test/test_timing_harness.cpp`,
   `TimingHarness.DISABLED_CatmullClarkChain` - 7 whole-mesh CC iterations from a
   processed cube (last level: 24576 -> 98304 facets, the editor's

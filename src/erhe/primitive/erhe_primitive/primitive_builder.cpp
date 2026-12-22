@@ -12,6 +12,7 @@
 #include "erhe_primitive/wind_vertex_encoding.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -24,7 +25,6 @@
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 using erhe::geometry::get_mesh_info;
@@ -36,6 +36,8 @@ using erhe::geometry::to_glm_vec4;
 using erhe::geometry::vec3_from_index;
 
 namespace erhe::primitive {
+
+using erhe::geometry::operation::Scoped_phase_timer;
 
 namespace {
 
@@ -669,6 +671,7 @@ auto Primitive_builder::build() -> bool
     // degenerate / non-manifold geometry). See doc/erhe/geogram.md.
     const Primitive_types& primitive_types = m_build_info.primitive_types;
     if (primitive_types.fill_triangles) {
+        Scoped_phase_timer phase_timer{"mesh_polygon_fill"}; // before the breadcrumb below, which names the counts too
         // Include mesh counts so the watchdog dump reveals whether the mesh is
         // corrupt/absurdly sized (the build_polygon_fill spin walks these).
         erhe::log::set_breadcrumb(
@@ -681,24 +684,24 @@ auto Primitive_builder::build() -> bool
     }
 
     if (primitive_types.fill_triangles_expanded) {
-        erhe::log::set_breadcrumb("primitive: build_expanded_polygon_fill");
+        Scoped_phase_timer phase_timer{"mesh_expanded_fill"};
         build_context.build_expanded_polygon_fill();
     }
 
     if (primitive_types.edge_lines) {
-        erhe::log::set_breadcrumb("primitive: build_edge_lines");
+        Scoped_phase_timer phase_timer{"mesh_edge_lines"};
         build_context.build_edge_lines();
     }
 
     if (primitive_types.centroid_points) {
-        erhe::log::set_breadcrumb("primitive: build_centroid_points");
+        Scoped_phase_timer phase_timer{"mesh_centroid_points"};
         build_context.build_centroid_points();
     }
 
     // Snapshot BEFORE the writers are bound and flushed: this is the last point
     // at which the staged bytes are still here to be read.
     if (m_build_optimized_variant && m_build_info.buffer_info.optimize_meshes) {
-        erhe::log::set_breadcrumb("primitive: take_optimizable_snapshot");
+        Scoped_phase_timer phase_timer{"mesh_optimize_snapshot"};
         static_cast<void>(
             build_context.take_optimizable_snapshot(
                 optimize_streams,
@@ -720,7 +723,7 @@ auto Primitive_builder::build() -> bool
     } // build_context flushes here
 
     if (!optimize_streams.empty()) {
-        erhe::log::set_breadcrumb("primitive: optimized variant");
+        Scoped_phase_timer phase_timer{"mesh_optimize"};
         m_optimized_render_shape = make_optimized_render_shape_from_staged_build(
             std::move(optimize_streams),
             std::move(optimize_fill_indices),
@@ -815,7 +818,10 @@ Build_context::Build_context(
         }
     }
 
-    root.calculate_bounding_volume();
+    {
+        Scoped_phase_timer phase_timer{"mesh_bounding_volume"};
+        root.calculate_bounding_volume();
+    }
     root.calculate_joint_bounding_volumes(mesh_attributes);
     root.calculate_wind_extent();
 
@@ -1807,92 +1813,41 @@ void Build_context::build_expanded_polygon_fill()
         return;
     }
 
-    using namespace erhe::dataformat;
-
-    // The packed wireframe attribute lives only in the expanded format.
-    const Vertex_attribute_info wireframe_info{*expanded_format, Vertex_attribute_usage::custom, custom_attribute_wireframe};
-
-    std::vector<std::unique_ptr<Vertex_buffer_writer>>& expanded_writers = expanded_vertex_writers;
-
-    const auto expanded_writer_for = [&](Vertex_attribute_usage usage, std::size_t index) -> Vertex_buffer_writer* {
-        const Attribute_stream as = expanded_format->find_attribute(usage, index);
-        if (as.attribute == nullptr) {
-            return nullptr;
-        }
-        const std::size_t stream_index = static_cast<std::size_t>(as.stream - expanded_format->streams.data());
-        return expanded_writers.at(stream_index).get();
+    // An expanded vertex is its corner's fill vertex, which build_polygon_fill() has written, plus the wireframe
+    // stream: the format repeats the fill streams and appends that one.
+    const std::size_t fill_stream_count = vertex_writers.size();
+    ERHE_VERIFY(root.build_info.primitive_types.fill_triangles);
+    ERHE_VERIFY(expanded_vertex_writers.size() == (fill_stream_count + 1));
+    for (std::size_t stream = 0; stream < fill_stream_count; ++stream) {
+        ERHE_VERIFY(expanded_format->streams[stream].attributes == root.vertex_format.streams[stream].attributes);
+        ERHE_VERIFY(expanded_format->streams[stream].stride     == root.vertex_format.streams[stream].stride);
+    }
+    Vertex_attribute_info wireframe_info{
+        *expanded_format, erhe::dataformat::Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wireframe
     };
+    ERHE_VERIFY(wireframe_info.is_valid());
+    Vertex_buffer_writer& wireframe_writer = *expanded_vertex_writers.back();
 
-    Vertex_buffer_writer* wireframe_writer = expanded_writer_for(Vertex_attribute_usage::custom, custom_attribute_wireframe);
-
-    // Redirect the build_vertex_* helpers' writers to the expanded streams for
-    // the duration of this pass; the per-attribute offsets in
-    // root.vertex_attributes are valid because the expanded format mirrors the
-    // shared fill streams (the wireframe attribute is in a separate stream).
-    const Vertex_writers saved_attribute_writers = attribute_writers;
-    attribute_writers.position           = expanded_writer_for(Vertex_attribute_usage::position,      0);
-    attribute_writers.normal             = expanded_writer_for(Vertex_attribute_usage::normal,        normal_attribute);
-    attribute_writers.normal_smooth      = expanded_writer_for(Vertex_attribute_usage::normal,        normal_attribute_smooth);
-    attribute_writers.tangent            = expanded_writer_for(Vertex_attribute_usage::tangent,       0);
-    attribute_writers.bitangent          = expanded_writer_for(Vertex_attribute_usage::bitangent,     0);
-    attribute_writers.color_0            = expanded_writer_for(Vertex_attribute_usage::color,         0);
-    attribute_writers.texcoord_0         = expanded_writer_for(Vertex_attribute_usage::tex_coord,     0);
-    attribute_writers.joint_indices_0    = expanded_writer_for(Vertex_attribute_usage::joint_indices, 0);
-    attribute_writers.joint_weights_0    = expanded_writer_for(Vertex_attribute_usage::joint_weights, 0);
-    attribute_writers.id                 = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_id);
-    attribute_writers.aniso_control      = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_aniso_control);
-    attribute_writers.valency_edge_count = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_valency_edge_count);
-    attribute_writers.wind_branch_origin = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_branch_origin);
-    attribute_writers.wind_branch_axis   = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_branch_axis);
-    attribute_writers.wind_leaf          = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_leaf);
-
-    const bool do_polygon_id           = (attribute_writers.id              != nullptr) && root.vertex_attributes.id_vec4.is_valid();
-    const bool do_vertex_position      = (attribute_writers.position        != nullptr);
-    const bool do_vertex_normal        = (attribute_writers.normal          != nullptr) && root.vertex_attributes.normal.is_valid();
-    const bool do_vertex_normal_smooth = (attribute_writers.normal_smooth   != nullptr) && root.vertex_attributes.normal_smooth.is_valid();
-    const bool do_vertex_normal_either = do_vertex_normal || do_vertex_normal_smooth;
-    const bool do_vertex_tangent       = (attribute_writers.tangent         != nullptr) && root.vertex_attributes.tangent.is_valid();
-    const bool do_vertex_bitangent     = (attribute_writers.bitangent       != nullptr) && root.vertex_attributes.bitangent.is_valid();
-    const bool do_vertex_texcoord_0    = (attribute_writers.texcoord_0      != nullptr) && root.vertex_attributes.texcoord[0].is_valid();
-    const bool do_vertex_texcoord_1    = (attribute_writers.texcoord_0      != nullptr) && root.vertex_attributes.texcoord[1].is_valid();
-    const bool do_vertex_texcoord_2    = (attribute_writers.texcoord_0      != nullptr) && root.vertex_attributes.texcoord[2].is_valid();
-    const bool do_vertex_color_0       = (attribute_writers.color_0         != nullptr) && root.vertex_attributes.color[0].is_valid();
-    const bool do_vertex_color_1       = (attribute_writers.color_0         != nullptr) && root.vertex_attributes.color[1].is_valid();
-    const bool do_aniso_control        = (attribute_writers.aniso_control   != nullptr) && root.vertex_attributes.aniso_control.is_valid();
-    const bool do_joint_indices_0      = (attribute_writers.joint_indices_0 != nullptr) && root.vertex_attributes.joint_indices[0].is_valid();
-    const bool do_joint_weights_0      = (attribute_writers.joint_weights_0 != nullptr) && root.vertex_attributes.joint_weights[0].is_valid();
-    const bool do_wind                 = (attribute_writers.wind_branch_origin != nullptr) && (attribute_writers.wind_branch_axis != nullptr) && (attribute_writers.wind_leaf != nullptr) &&
-                                         root.vertex_attributes.wind_branch_origin.is_valid();
-    const bool do_tangent_frame        = do_vertex_normal_either || do_vertex_tangent || do_vertex_bitangent;
-
-    // Per-facet boundary-edge set: an expanded-triangle edge is a real polygon
-    // edge (drawn) only if it is a consecutive-corner pair of its facet; fan
-    // diagonals are not, and are masked off in the shader.
-    std::unordered_set<uint64_t> facet_boundary_edges;
-    const auto edge_key = [](GEO::index_t a, GEO::index_t b) -> uint64_t {
-        const GEO::index_t lo = (a < b) ? a : b;
-        const GEO::index_t hi = (a < b) ? b : a;
-        return (static_cast<uint64_t>(lo) << 32) | static_cast<uint64_t>(hi);
-    };
-
+    // An expanded-triangle edge is a real polygon edge (drawn) only if it is a consecutive-corner pair of its facet;
+    // fan diagonals are not, and are masked off in the shader.
     uint32_t expanded_vertex_index = 0;
     for (GEO::index_t facet : root.mesh.facets) {
-        mesh_facet = facet;
         const GEO::index_t facet_corner_count = root.mesh.facets.nb_corners(facet);
         if (facet_corner_count < 3) {
             continue;
         }
 
-        facet_boundary_edges.clear();
-        for (GEO::index_t local = 0; local < facet_corner_count; ++local) {
-            const GEO::index_t corner      = root.mesh.facets.corner(facet, local);
-            const GEO::index_t next_corner = root.mesh.facets.corner(facet, (local + 1) % facet_corner_count);
-            facet_boundary_edges.insert(
-                edge_key(root.mesh.facet_corners.vertex(corner), root.mesh.facet_corners.vertex(next_corner))
-            );
-        }
-        const auto is_boundary = [&](GEO::index_t a, GEO::index_t b) -> bool {
-            return facet_boundary_edges.find(edge_key(a, b)) != facet_boundary_edges.end();
+        // A diagonal still joins consecutive corners in a facet that visits a vertex twice.
+        const auto is_boundary = [&](const GEO::index_t a, const GEO::index_t b) -> bool {
+            GEO::index_t previous = root.mesh.facets.vertex(facet, facet_corner_count - 1);
+            for (GEO::index_t local = 0; local < facet_corner_count; ++local) {
+                const GEO::index_t current = root.mesh.facets.vertex(facet, local);
+                if (((previous == a) && (current == b)) || ((previous == b) && (current == a))) {
+                    return true;
+                }
+                previous = current;
+            }
+            return false;
         };
 
         const GEO::index_t corner0 = root.mesh.facets.corner(facet, 0);
@@ -1908,51 +1863,32 @@ void Build_context::build_expanded_polygon_fill()
             // Bit b gates barycentric component b (b ~ 0 on the edge OPPOSITE
             // triangle vertex b): bit0 edge (v1,v2), bit1 edge (v2,v0), bit2 edge (v0,v1).
             const uint32_t edge_mask =
-                (is_boundary(vertex1, vertex2) ? 0x1u : 0u) |
-                (is_boundary(vertex2, vertex0) ? 0x2u : 0u) |
-                (is_boundary(vertex0, vertex1) ? 0x4u : 0u);
+                0x1u |
+                (((k + 1) == facet_corner_count) || is_boundary(vertex2, vertex0) ? 0x2u : 0u) |
+                ((k == 2)                        || is_boundary(vertex0, vertex1) ? 0x4u : 0u);
 
-            const GEO::index_t tri_corners [3] = { corner0, corner1, corner2 };
-            const GEO::index_t tri_vertices[3] = { vertex0, vertex1, vertex2 };
+            const GEO::index_t tri_corners[3] = { corner0, corner1, corner2 };
 
             const uint32_t base = expanded_vertex_index;
             index_writer.write_expanded_triangle(base + 0u, base + 1u, base + 2u);
 
             for (uint32_t j = 0; j < 3u; ++j) {
-                mesh_corner = tri_corners[j];
-                mesh_vertex = tri_vertices[j];
-
-                if (do_polygon_id)           build_polygon_id          ();
-                if (do_tangent_frame)        build_tangent_frame       ();
-                if (do_vertex_position)      build_vertex_position     ();
-                if (do_vertex_normal_either) build_vertex_normal       (do_vertex_normal, do_vertex_normal_smooth);
-                if (do_vertex_tangent)       build_vertex_tangent      ();
-                if (do_vertex_bitangent)     build_vertex_bitangent    ();
-                if (do_vertex_texcoord_0)    build_vertex_texcoord     (0);
-                if (do_vertex_texcoord_1)    build_vertex_texcoord     (1);
-                if (do_vertex_texcoord_2)    build_vertex_texcoord     (2);
-                if (do_vertex_color_0)       build_vertex_color        (0);
-                if (do_vertex_color_1)       build_vertex_color        (1);
-                if (do_aniso_control)        build_vertex_aniso_control();
-                if (do_joint_indices_0)      build_vertex_joint_indices(0);
-                if (do_joint_weights_0)      build_vertex_joint_weights(0);
-                if (do_wind)                 build_vertex_wind         ();
-
-                if (wireframe_writer != nullptr) {
-                    const uint32_t packed = j | (edge_mask << 2);
-                    wireframe_writer->write(wireframe_info, packed);
+                const std::size_t fill_vertex = root.element_mappings.mesh_corner_to_vertex_buffer_index[tri_corners[j]];
+                for (std::size_t stream = 0; stream < fill_stream_count; ++stream) {
+                    const Vertex_buffer_writer& from = *vertex_writers[stream];
+                    Vertex_buffer_writer&       to   = *expanded_vertex_writers[stream];
+                    memcpy(to.vertex_data.data() + to.vertex_write_offset, from.vertex_data.data() + (fill_vertex * from.stride), from.stride);
                 }
+                const uint32_t packed = j | (edge_mask << 2);
+                wireframe_writer.write(wireframe_info, packed);
 
-                for (std::unique_ptr<Vertex_buffer_writer>& w : expanded_writers) {
+                for (const std::unique_ptr<Vertex_buffer_writer>& w : expanded_vertex_writers) {
                     w->next_vertex();
                 }
                 ++expanded_vertex_index;
             }
         }
     }
-
-    // Restore the shared-fill attribute writers; expanded_writers flush on scope exit.
-    attribute_writers = saved_attribute_writers;
 }
 
 void Build_context::build_edge_lines()

@@ -226,7 +226,7 @@ auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& 
         }
         const std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(render_geometry);
         bool renderable_mesh_ok = false;
-        { // the mesh optimizer runs inside make_renderable_mesh() and is not timed apart
+        {
             erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_renderable_mesh"};
             renderable_mesh_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
         }

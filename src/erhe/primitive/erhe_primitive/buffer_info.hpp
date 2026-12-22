@@ -46,7 +46,7 @@ public:
     const erhe::dataformat::Vertex_stream* indexed_edge_line_stream{nullptr};
 
     // Optional vertex format for the expanded solid-wireframe fill mesh
-    // (same attributes as vertex_format plus custom_attribute_wireframe).
+    // (the streams of vertex_format, then one with custom_attribute_wireframe).
     // Primitive_builder allocates Buffer_mesh::expanded_vertex_buffer_ranges
     // from this format only when Primitive_types::fill_triangles_expanded is
     // set AND this is non-null. expanded_vertex_input_key is stored on the

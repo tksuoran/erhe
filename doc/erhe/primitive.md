@@ -651,6 +651,26 @@ texture or not (`doc/erhe/shader_variants.md` "Layer materials"). The editor's
 terrain lists its palette as its material's layer materials and chooses that
 mode (`doc/editor/terrain.md` "Surface materials").
 
+## Expanded fill
+
+The expanded solid-wireframe fill (`Primitive_types::fill_triangles_expanded`) has three vertices per fill triangle.
+`Buffer_info::expanded_vertex_format` is the streams of `vertex_format` in the same layout plus one last stream with
+`custom_attribute_wireframe`, so `build_expanded_polygon_fill()` copies the bytes of each corner's fill vertex and writes
+only the wireframe stream. It needs `fill_triangles` in the same build.
+
+## Build timing
+
+The steps of a geometry build are `Scoped_phase_timer` phases (`doc/erhe/catmull_clark.md` "Timing harness"):
+`mesh_bounding_volume`, `mesh_polygon_fill`, `mesh_expanded_fill`, `mesh_edge_lines`, `mesh_centroid_points`,
+`mesh_optimize_snapshot` and `mesh_optimize`. Two disabled cases of `erhe_primitive_tests` use the editor's vertex formats
+(run with `--gtest_also_run_disabled_tests --gtest_filter=BuildTiming.*`):
+
+- `DISABLED_GraphSphere` prints the smallest time of each phase for the 135168 quads of the geometry graph tests: copy, full
+  `process()`, the graph output's mesh and a preview's mesh.
+- `DISABLED_Fingerprints` prints one hash per mesh over every attribute, connectivity table, vertex and index buffer byte,
+  for closed, open and non-manifold meshes with and without skinning, wind, creases and selections. A change that must keep
+  results bit-identical prints the same lines before and after, with the same compiler.
+
 ## Dependencies
 - `erhe::geometry` -- source `Geometry` type
 - `erhe::dataformat` -- `Vertex_format`, `Format` enums

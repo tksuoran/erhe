@@ -243,7 +243,8 @@ textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_t
   evaluate=<ms> ms preview=<ms> ms phases (ms): <phase>=<ms> ...`, the phases summed per name: the `cc_*`, `interpolate`, `sanitize` and
   `process` phases of the subdivision, `render_geometry_copy` and `render_geometry_process` of the node that first needs a render geometry,
   `preview_renderable_mesh` of the preview, and for the output node `output_renderable_mesh`, `output_raytrace`, `output_convex_hull` and
-  `output_ghost_renderable_mesh`. The mesh optimizer runs inside `make_renderable_mesh()` and is not timed apart. Loading a stored mesh bake
+  `output_ghost_renderable_mesh`. Phases nest: the `process_*` steps are also part of `process` or `render_geometry_process`, and the
+  `mesh_*` steps (`doc/erhe/primitive.md` "Build timing") of the renderable mesh phases. Loading a stored mesh bake
   writes `Geometry_graph: stored mesh bake loaded: read=<ms> ms total=<ms> ms phases (ms): ...` with the output node's phases of the rebuild.
 - `get_geometry_graph_memory` adds per graph `geometry_bytes` (distinct payload geometries, those of groups too), `preview_geometry_bytes`
   (0: a preview keeps no geometry), `preview_buffer_bytes` (their pool allocations), `product_bytes` split into `product_geometry_bytes`,
