@@ -25,12 +25,23 @@ graph, the shared units S1 - S5, the order and the harness. It extends
   made before this work need not load or look the same after it. Content
   made with the new code round-trips through save and load, and undo works
   within a session.
+- U3 (user, 2026-12-22, on OA1) Whether a node shows in the schematic is
+  the attached bool property `Schematic.shown` with a computed default,
+  not an item flag.
+- U4 (user, 2026-12-22, on OA2) "graph link - we could add tinyexpr based
+  expression node types if needed". Links are graph links. The
+  `expression` node (S5) is no standing unit: it is built when a unit
+  shows that it needs one.
+- U5 (user, 2026-12-22, on OB2) A handle node of a shape graph declares a
+  built per-piece parameter handle.
+- U6 (user, 2026-12-22, on OB7) A converted shape's C++ original is
+  removed at the review after its conversion.
 
 How U1 meets what is built: a placed piece already shows viewport handles
 for its dimension parameters when it is the only selected item, and a drag
 sets that piece's own parameter (F8). Plan A adds handle nodes that are
 value sources of the scene's graph; plan B lets a shape graph declare the
-built per-piece handles (OB2 of plan B).
+built per-piece handles (U5).
 
 ## Source facts
 
@@ -205,7 +216,7 @@ above.
 | S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (an argument of `graph_parameter_row()` or a call after it; the coder picks the form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. One geometry node kind uses it as the proof (a value node's output beside its value row) | M | opus | S1 |
 | S3 | The kit graph core ("The kit graph", core) with its descriptors, `graph_math.hpp`, `Math_node` on the shared table (new operations appended after the last index, F5); tests `Kit_graph*` in `editor_level_tests` | M | opus | - |
 | S4 | The kit graph editor layer ("The kit graph", editor layer): `Kit_descriptor_node` with its canvas widgets on the content layout, the palette, the MCP tool templates; tested by a unit test that builds a graph, converts and evaluates it | M | opus | S1, S3, A2 |
-| S5 | The `expression` descriptor: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line); a program holds the text, each scratch its compiled copy. Tests beside `test_expressions.cpp` and `Kit_graph.expression*` | M | opus | S3 |
+| S5 | Built only when a unit needs it (U4). The `expression` descriptor: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line); a program holds the text, each scratch its compiled copy. Tests beside `test_expressions.cpp` and `Kit_graph.expression*` | M | opus | S3 |
 
 The geometry and texture MCP tool twins (F14, C8) are not part of this
 work: the kit graph writes its tools once for its two assets, and C8 stays
@@ -236,11 +247,11 @@ Checks:
    A1 - A3; `doc/agents/orchestration_harness.md` "Parallel coders"), then
    S4.
 3. Review R0, then plan A from A4 on with its reviews.
-4. S5, then plan B. B1 - B4 touch `src/editor/level/` and `res/` only and
+4. Plan B; S5 when a unit needs it (U4; B10 is the first that does). B1 - B4 touch `src/editor/level/` and `res/` only and
    can run beside plan A from A4 on in the second worktree; from B5 on
    both plans edit `level_kits*.cpp` and run one at a time.
 
-Plan A needs no unit of plan B. Plan B needs S3 - S5; its handles are the
+Plan A needs no unit of plan B. Plan B needs S3 and S4, and S5 by U4; its handles are the
 built ones (F8) and need no unit of plan A.
 
 ## Harness
@@ -306,6 +317,7 @@ each before it builds on it.
 
 ## Open decisions
 
-Each plan lists its own. Blocking: OA1 (plan A, before A1). To confirm
-before their units: OA2 (A4), OB1 (B1), OB2 (B2), OB6 (B6), OB5 (B11),
-OB7 (B12).
+Each plan lists its own. To rule before their units: OB1 (B1, and A2:
+[level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
+scopes the other answer), OB6 (B6), OB5 (B11). S1, S2, A1 and A10 depend
+on none of them.

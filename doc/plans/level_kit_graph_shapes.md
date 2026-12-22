@@ -34,7 +34,7 @@ is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
 - GS6 Connectors are node types. A handle node inside a shape graph
   declares a parameter handle of the shape: a placed piece of the shape
   shows it as every piece shows its handles, and a drag sets that piece's
-  own parameter (overview F8, OB2).
+  own parameter (overview F8, U5).
 - GS7 C++ shapes and graph shapes coexist in one library.
 - GS8 A converted shape matches its C++ original over its parameter range
   (D8): mesh with texture coordinates, material slots, connectors,
@@ -139,7 +139,13 @@ its group editor. From the existing graphs it takes the shared layer
 pattern of the texture graph. Shape subgraphs can use the shared
 `Embedded_group_table` when a shape needs an assembly ("Later"), and a
 node that brings a geometry graph's baked mesh into a shape is "Later".
-The choice is OB1.
+The choice is OB1, and it is open:
+[level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
+scopes the best form of the geometry graph extension, sets it beside this
+plan and gives the experiment that settles the largest uncertainty. The
+study finds answers to the first two objections above and recommends the
+extension if its experiment passes. This plan stays written for the kit
+graph until the user rules.
 
 ## Design
 
@@ -262,7 +268,7 @@ above it and is a subgraph ("Later").
   and part. The evaluator pulls from the sink, so the inputs a switch
   does not select are not evaluated.
 - Counts from lengths (a ladder's rungs) are `math` nodes with `ceil` and
-  `floor`, or one `expression` node (S5).
+  `floor`; an `expression` node only by U4.
 
 ### D6 Graph shapes in the library
 
@@ -328,7 +334,7 @@ handles as they hold a C++ shape.
 
 The schematic's handle nodes (plan A D8) are value sources of a scene's
 graph; a shape graph does not hold them, because a shape's value is per
-piece and the piece's parameter is its store (OB2).
+piece and the piece's parameter is its store (U5).
 
 ### D8 What "matches" means
 
@@ -377,8 +383,11 @@ Next by rank, each for one feature the five lack: `basic.floor_slab` (a
 `check` node of kind walkability on a box), `basic.wedge` (a part from an
 outline, `add_extrusion()`), a light shape (light frames),
 `traversal.trestle` and `industrial.truss` (more of `repeat`),
-`prop.signpost` (`random`, after OB4). The pillar is the test of
-readability: if its graph needs more than about 40 nodes, R5 picks
+`prop.signpost` (`random`, after OB4). The pillar is the one shape of the five that needs the
+`expression` node: its 13 or 15 ring rows are formulas of the width and
+the height with limits, about four `math` nodes per coordinate without it.
+B10 therefore builds S5 (U4), or R5 picks a fifth shape that needs none.
+The pillar is also the test of readability: if its graph needs more than about 40 nodes, R5 picks
 another fifth shape and records why. The seeded shapes, the shapes with
 wind and every nature shape wait for OB4 and for wind data.
 
@@ -391,7 +400,7 @@ checks are groups of `scripts/kit_shape_graph_verify.py` (made by B5).
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | B1 | D1's types and the part emission, descriptors `frame`, `box`, `transform`, `parameter`, `shape` with its mesh input, `compile_kit_shape()` for the mesh slice; test: a block description made in the test writes the mesh `basic.block` writes | M | opus | S3, OB1 |
-| B2 | `connector`, `handle` (D7), the other members of D3 that a block and a wall need, `make_kit_shape_definition()`, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the description matches `basic.block` | M | opus | B1, OB2 |
+| B2 | `connector`, `handle` (D7), the other members of D3 that a block and a wall need, `make_kit_shape_definition()`, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the description matches `basic.block` | M | opus | B1 |
 | B3 | `read_kit_shape_file()`, the library's load of `res/editor/kit_shapes/`, `add_graph_shape()`, the failed shape and `get_reference_shape()` (D6), the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B2 |
 | B4 | `basic.block` as a file; its D8 test; `level_tools_verify.py` groups that place a block | S | sonnet | B3 |
 | B5 | `Kit_shape_graph`, `Kit_shape_graph_window`, the file row, the kit graph tools with the prefix `kit_shape_graph`, compile messages, `level_get_kits` reports a shape's source and failure; group `edit` | M | opus | S4, B3 |
@@ -399,9 +408,9 @@ checks are groups of `scripts/kit_shape_graph_verify.py` (made by B5).
 | B7 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B4 |
 | B8 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B4 |
 | B9 | `traversal.ladder`: `repeat`, the leaning form of `frame`; D8 test | M | opus | B8 |
-| B10 | `architecture.pillar`: `profile`, `lathe`, `switch`, collision and seam sides per values; D8 test | M | opus | B9, S5 |
+| B10 | `architecture.pillar`: `profile`, `lathe`, `switch`, collision and seam sides per values; D8 test | M | opus | B9, S5 (built here, U4) |
 | B11 | The home of user shape graphs by ruling OB5, the Level Kit window's entries (new, edit), thumbnails of shapes added at run time; group `home` | M | opus | B6, OB5 |
-| B12 | By ruling OB7: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | B10, OB7 |
+| B12 | By U6: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | B10 |
 | B13 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
 
 B5 and B6 are the first usable step: a shape graph edited in a window
@@ -465,21 +474,14 @@ thumbnails".
 
 ## Open decisions
 
-To confirm first, each before the unit it names; none blocks plan A.
+OB2 and OB7 are ruled (overview U5, U6). To rule first, each before the
+unit it names.
 
-- OB1 (B1) The graph type: a kit graph of its own, not the geometry graph
-  ("Graph type"). Recommended as argued there.
-- OB2 (B2) Handles in a shape graph. The request asks for the schematic's
-  handle node type inside the shape graph. Per-piece handles are built as
-  declared `Kit_parameter_handle` entries with their tool, drag mapping,
-  snap, tests and MCP (overview F8), so the recommended `handle` node
-  declares such an entry (D7), and the schematic's value handles stay
-  scene nodes of plan A; the two share the drawing and picking code
-  (plan A A10). Built behavior also differs from the request in one
-  point: the handles show on the selected piece, not on every placed
-  piece at once. The alternative, value handle nodes in shape graphs
-  with an origin and an axis, is a second per-piece handle system beside
-  the built one.
+- OB1 (B1, and A2 of plan A) The graph type: a kit graph of its own, or
+  the geometry graph extended. Not ruled; the user asked what the
+  extension takes, and
+  [level_kit_graph_shapes_geometry_graph.md](level_kit_graph_shapes_geometry_graph.md)
+  answers with its design, units, a side-by-side and a recommendation.
 - OB3 D8's tolerances (1e-5 m, 1e-5 tile). Graph math and C++ arithmetic
   can round differently, so bit equality is not reachable for every
   shape. Recommended as stated; with U2 the tolerance guards the
@@ -503,10 +505,6 @@ To confirm first, each before the unit it names; none blocks plan A.
   (D6). The alternative leaves them on their mesh as G6 does for a record
   that does not fit. Recommended: carry, since authoring a graph changes
   its parameters often and the author watches the pieces.
-- OB7 (B12) When a converted shape's C++ original goes. Recommended: at
-  the review that follows its conversion; until then it is the reference
-  of D8 and nothing else (D6). The alternative keeps the originals as
-  test references for good.
 - OB8 D9's numbers (twice the original, 5 ms Debug).
 - OB9 While a graph value is dragged, every piece of the shape updates at
   each step (GS10). With many distinct parameter sets a step regenerates

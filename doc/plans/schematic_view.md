@@ -46,7 +46,7 @@ is `schematic_view.md` under `doc/editor/`, created by A2.
   schematic adds no connection record of its own.
 - SV9 A per-node setting says whether a node shows in the view: on by
   default for kit pieces, off for every other node; the user sets it per
-  node (OA1 decides its carrier).
+  node. Its carrier is a property (U3).
 - SV10 A link refuses a cycle, a type mismatch and a second link into one
   input, each with a message.
 - SV11 Every action has an MCP tool, and every check runs headless.
@@ -74,7 +74,7 @@ is `schematic_view.md` under `doc/editor/`, created by A2.
 
 ### D2 Which nodes show
 
-- The setting of SV9 is the bool `Schematic.shown` of a node (OA1), with
+- The setting of SV9 is the bool `Schematic.shown` of a node (U3), with
   the computed default "the node carries `Kit_piece`, is no foliage item
   (`Editor_item_flags::foliage`) and is no generated child of a kit layout
   node". Properties shows its row, and `set_item_property` writes it; both
@@ -124,7 +124,7 @@ sharing the code and the `Imgui_windows::queue()` path they use.
 
 ### D4 Links are graph links, evaluated by `Schematic_driver`
 
-Subject to OA2. A link is an `erhe::graph` link of the schematic, stored
+By U4 a link is an `erhe::graph` link of the schematic, stored
 and undone by the shared layer. `Schematic_driver`
 (`src/editor/schematic/schematic_driver.*`) owns the compiled
 `Kit_graph_program` of the schematic (compiled again by each structural
@@ -299,10 +299,10 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| A1 | `Schematic.shown` with its computed default (D2) by ruling OA1; test `Schematic_shown*` | S | opus | OA1 |
-| A2 | `src/editor/kit_graph/`: `Kit_graph`, pin keys, `Kit_graph_node`, the undo traits. `Scene_schematic` (D1), `Schematic_piece_node` without links (D3), the sync of D2, save and load, `get_schematic`; groups `nodes`, `roundtrip` | M | opus | S1, S2, A1 |
+| A1 | `Schematic.shown` with its computed default (D2, U3); test `Schematic_shown*` | S | opus | - |
+| A2 | `src/editor/kit_graph/`: `Kit_graph`, pin keys, `Kit_graph_node`, the undo traits. `Scene_schematic` (D1), `Schematic_piece_node` without links (D3), the sync of D2, save and load, `get_schematic`; groups `nodes`, `roundtrip` | M | opus | S1, S2, A1, OB1 |
 | A3 | `Schematic_window` on the window base: canvas, inline rows (SV2), selection, Delete and the clipboard rules (D2), the hierarchy's Show in Schematic entry, the window's Show All Kit Pieces command, the play gate (D9); group `inline-edit` with a mid-drag read | M | opus | A2 |
-| A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; group `links` | M | opus | S4, OA2 |
+| A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; group `links` | M | opus | S4 |
 | A5 | The value preview (D5, third item) for value node widgets; group `live`, read with the button held and after Escape | M | opus | A4 |
 | A6 | Output pins and piece to piece links, the driver inside the follow rounds (D5, second item), cycle messages; group `piece-links` with a row drag and a piece handle drag of the source read mid-drag | M | opus | A5 |
 | A7 | D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
@@ -366,7 +366,7 @@ shrink `doc/plans/graph_editor.md`.
 - Value pins on nodes that are no kit pieces (transforms, lights, kit
   layout values): "Later".
 - Links stored as `erhe::property` expressions, and expressions on kit
-  parameters in the Properties rows (OA2).
+  parameters in the Properties rows (U4).
 - Animation of kit parameters and of value nodes (D9).
 - Driving material slots, connector switches or transforms.
 - A second schematic per scene, schematic assets shared between scenes,
@@ -377,40 +377,10 @@ shrink `doc/plans/graph_editor.md`.
 
 ## Open decisions
 
-Blocking ones first. Each answer is recorded in the overview's "Rulings"
-before the units it names start.
+OA1 and OA2 are ruled (overview U3, U4). None of the following blocks a
+unit; each is built as recommended unless the user rules otherwise. OB1 of
+plan B decides the graph class A2 builds on.
 
-- OA1 (blocks A1, and with it all of plan A) The carrier of SV9. The
-  request asks for an item flag. Three carriers:
-  - An attached bool property `Schematic.shown` with a computed default
-    (D2). Its Properties row, undo, `set_item_property`, save and change
-    notification exist (`doc/erhe/property_system.md` section 4.23, the
-    node-system change sites), and the default needs no write at a
-    placement. It is no bit, so an `Item_filter` cannot test it; the
-    schematic keeps its own node list and needs none.
-  - `Editor_item_flags::show_in_schematic` in the bit of
-    `render_bounding_volume`, which is registered and read nowhere (F1).
-    `place()` sets it on new pieces and the window's Show All Kit Pieces
-    command on the others; a flag change needs a new route from
-    `handle_flag_bits_update()` to the schematic, and `set_item_flags`
-    stays without undo.
-  - Bit 31 (F1): `application_first_bit` goes from 32 to 31. It spends the
-    library's only spare bit for an editor concept and changes
-    `erhe::item` (`CHANGELOG.md`); the rest is as the second carrier.
-  Recommended: the property. If the user keeps the flag: the bit of
-  `render_bounding_volume`.
-- OA2 (blocks A4 on) Links as schematic graph links evaluated by
-  `Schematic_driver` (D4), not as `erhe::property` expressions.
-  Recommended: graph links. What speaks for expressions: they are the
-  editor's own mechanism, push driven, with cycle checks, rows and MCP
-  (D22). What stops them here (F10): a piece's parameters are one string,
-  which is no source and no target, so each shape's parameters would
-  first become registered properties; an expression result is delivered
-  outside an operation, while a kit change is an undo entry with its
-  follow operation (flow, fits, followers); a reference names its source
-  by name or path, not by identity; and an expression on a scene item is
-  not saved. If the user prefers expressions, A4 - A7 are planned again
-  around per-parameter properties.
 - OA3 A write to a driven parameter by another writer is refused (D6). The
   alternative follows D22, where a value write replaces the formula: the
   write removes the link. Recommended: refuse; the row and the MCP reply
