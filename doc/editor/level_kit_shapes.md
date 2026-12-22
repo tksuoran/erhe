@@ -481,6 +481,9 @@ The shapes with detail counts scale their `segments`: `basic.cylinder`,
 `harbour.mooring`, `harbour.buoy`, `harbour.lighthouse`, `light.lamp_post`,
 `industrial.pipe`, `industrial.tank`, `ruin.broken_pillar` and
 `ruin.broken_arch`. The vegetation scales counts of its own:
+Handles: none. `radius` is the foot's before its lobes and `height` the
+crest's, while the rocks cropping out stand over the crest: the bounds' top is
+9 - 27 % over `height`.
 
 - `nature.palm` and `nature.palm_clump` (and the trunk sides, `segments`,
   of the palm): a feather frond's steps follow the factor; from 5/3 of the
@@ -1723,6 +1726,8 @@ wide, one ledge, `layered`: ledges and overhangs, a third of the sides
 sheer), `size` (the largest piece's width, 1 module), `roughness` (irregular
 sides, dip, lean, tilt), `pieces` (1 - 4, default 3) and `seed`; slot `rock`;
 a convex hull body; tags `obstacle` and `decoration`.
+Handles: none. `size` is the largest piece's width before roughness, and the
+pieces and the roughness move the bounds by 15 - 40 % from it.
 
 - A piece is a stack of convex rings on a flat base. Every ring has the same
   edge directions, so each side face between two rings is a planar trapezoid
@@ -1751,6 +1756,9 @@ the gullies and roughness of the cliff, 0 - 1), `seed` and `segments`
 (columns around the axis, 8 - 48, default 20); slots `grass` (top, rim,
 benches), `earth` (soil band, talus, base) and `rock` (cliff); connectors
 base and top; a triangle mesh body; tags `walkable` and `ground`.
+Handles: a face of `height` (+y, the flat top: the rim overhangs the cliff but
+stays at the height). `footprint` has none: the lobes put the outline at 68 -
+100 % of half of it (the bounds' x at 82 % of it at the defaults).
 
 - Seven rings of `segments` columns from the ground up: a talus foot, a cliff
   with gullies down the columns, a bench of turf over two windows of the
@@ -1805,6 +1813,9 @@ convex hull body; tags `walkable` and `ground`.
 (the canopy's base, 0.6 wall heights), `canopy_size` (its diameter, 2
 modules), `species` (`broadleaf`, `conifer`, `bare`) and `seed`; slots `bark`
 and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
+Handles: none. The limbs reach to one side, so the bounds' x extent is 77 - 86
+% of `canopy_size`; `trunk_height` is where the canopy begins, which the
+species put at other heights.
 
 - A trunk of five rings with a lobed root flare, a bend and a taper, its base
   a fan about a vertex on the origin (slot `bark`), and by species:
@@ -1832,6 +1843,9 @@ lower clumps standing on the ground about it and two small clumps on top
 Parameters `size` (its diameter, 1 module), `twigs` (1 - 6, default 3) and
 `seed`; a convex hull body; tags `obstacle` and `decoration`. The clumps and
 twigs map as the tree's. 408 triangles at the defaults.
+Handles: none. `size` is the diameter of the clumps, and the twigs and the
+lower clumps put the bounds' x at 1.1 times it at the default, off the origin
+by up to 0.1 m.
 
 ### Nature construction
 
@@ -1861,6 +1875,10 @@ ends, back and base; Kit Dark Rock) and `grass` (the top); connectors start
 and end (the base's end centers), base and top (the center of the walkable
 top, between the back and the rim's nominal line); a triangle mesh body; seam
 side -z (the flat back, for placing against a hill).
+Handles: faces of `length` (x) and a face of `height` (+y, the flat top).
+`depth` has none: the back stands at z = -depth / 2 but the face leans by
+`overhang` and the battered base reaches 1 m past the plane at the defaults,
+so no line ends on the plane at every height.
 
 - Rows (`Cliff_row`, `Cliff_profile`) depend on the values alone: base rows
   about every 0.4 m, and a shelf - a row 0.06 m above another - at each ledge
@@ -1905,6 +1923,9 @@ height above the lip, fixed: walkability depends on it), `undulation`, `berm`
 (the flat share of the run) and `seed`; slot `sand`; connectors start, end,
 top (the back edge's center at the berm's height, facing -Z) and base; a
 triangle mesh body; seam side -y; smooth shading.
+Handles: faces of `length` (x) and `run` (z). `rise` has none: the bounds' top
+is the lip's 0.1 m over it (9 % of the size at the default, 50 % at the
+least).
 
 - The sand is a height grid, a sample about every 0.5 m (2 - 32 per side),
   two triangles per cell. Its nominal profile is flat over the berm, then an
@@ -1940,6 +1961,7 @@ surface or support (`doc/editor/level_tools.md` "Surface placement"): what is sn
 through it to the sand below. It is placed at the water level and other
 pieces pass through it (U20): a shore slopes down under it, the shoreline
 being where they meet, and a cliff stands in it.
+Handles: faces of `width` (x) and `depth` (z), the surface's edges.
 
 ### Palm
 
@@ -1954,6 +1976,9 @@ dead leaf reaches the ground and no frond is too small for the mesh checks),
 crownshaft); normals smooth with hard edges at 75 degrees (above the turn of
 a trunk of five sides, below the caps' right angles), the leaves' folds and
 rims hard edges; a triangle mesh body.
+Handles: none. `height` is the crown's above the base: the bounds' top is
+about 20 % over it, and `bend` puts the crown off the axis by up to half the
+height.
 
 - The species sets the trunk's radius per meter of height, how much of the
   bend the trunk takes, the trunk's taper and rings (every second station
@@ -2052,6 +2077,9 @@ connectors; no body (`Kit_collision::none`,
 P5 of `doc/plans/level_kit_extra_shapes.md`: soft dressing a walker passes
 through; its pieces carry `pass_through`). It shares its parts with the palm
 shrub ("Plant parts"). By form:
+Handles: none. `height` is the plant's: the bounds' top is 0.91 of it for
+`banana` and 0.98 for `strelitzia`, but 0.68, 0.49 and 0.78 for `taro`, `fern`
+and `tree_fern`; step 5e takes it for the first two (nominal).
 
 - `banana`: a tapering stem, broad oblong blades with a V fold at the base
   that arch over and twist, a rolled new leaf standing in the crown (slot
@@ -2124,6 +2152,10 @@ flat base at its origin. Parameters `form` (`pinnacle`, `stack`, `hoodoo`,
 `seed` and `segments` (columns, 6 - 20); height, radius and lean in the
 default mask; slots `rock` and `grass` (the ledge tops and a flat top);
 connector base; a triangle mesh body.
+Handles: none. The bounds' top is 16 % over `height` for `pinnacle` and within
+3 % for the other forms; step 5e takes it for `stack`, `hoodoo` and `mesa`
+(nominal). `radius` is the base's before its lobes: the bounds' x is 7 % over
+it at -x and 13 % under it at +x.
 
 - One grid of columns and rows from a flaring foot to the top, two triangles
   a cell with the diagonal by an integer draw. The rows are the foot, the
@@ -2177,6 +2209,9 @@ lowest tops stand below it, 0 - 0.9), `step` (the height quantum, 0.3 m;
 fixed: walkability depends on it) and `seed`; radius and height spread in
 the default mask; slot `rock`; connector base; a triangle mesh body; tags
 `walkable` and `rock`.
+Handles: none. `radius` puts the outer columns 20 % inside it at 1.5 m and 6 %
+at 3 m, and `height` is the highest column's, which one line does not stand
+on, with `step` quantizing the tops up to 10 % lower.
 
 - The columns stand on a hexagonal lattice inside the footprint (the center
   cell always), each 2 - 5 cm in from its cell (joints, so neighbours share
@@ -2203,6 +2238,8 @@ leaves; `nipa`: long erect fronds from short stems at the ground), `stems`
 (how far the outer stems lean out), `fronds` (per stem, 2 - 10) and `seed`;
 stems and height in the default mask; slots `bark` and `leaf`; normals as
 the palm's; a triangle mesh body.
+Handles: none. `height` is the tallest crown's and the bounds' top is 24 %
+over it, with the stems leaning out by the spread.
 
 - Each stem is the palm's trunk and crown (`add_palm_tree()`, shared with
   `nature.palm`) with a lighter crown: five trunk sides, three stations per
@@ -2220,6 +2257,8 @@ fronds in the default mask; slots `bark` (the stem and dead leaves),
 `leaf` and `young_leaf` (the youngest leaves); normals as the leaf plant's;
 a convex hull body. It shares
 its parts with the leaf plant ("Plant parts"). By species:
+Handles: none. `size` is the crown's, and the bounds are 1.3 - 1.45 times it
+across and 0.75 times it high.
 
 - `palmetto`: pleated fans of eight pointed fingers on long stalks, the young
   ones standing and the old ones low and drooping, a spear leaf in the middle
@@ -2250,6 +2289,10 @@ the width (the derive ranges keep to it; a Replace whose carried values give
 one is refused); slot `sand`;
 smooth shading with hard edges above 30 degrees (the brink stays sharp); a
 convex hull body; tag `walkable`.
+Handles: nominal lines of `length` (x, centered) and `width` (z, centered),
+half way up the bounds and across, and `height` (+y, up the middle to the
+crest): the ends taper in by up to 7 % and the crest lies toward +z by
+`asymmetry`, so no face.
 
 - Nine rings from the rim to a narrow flat crest, each a stadium: straight
   sides of the length less the width between half
@@ -2275,6 +2318,9 @@ at most the agent's climb; fixed), `irregularity` (0 - 0.6), `dome` (0 - 0.1
 of the size), `seed` and `segments` (24); size and irregularity in the
 default mask; slot `earth` (Kit Sand and Kit Grass among its alternatives);
 smooth shading; a convex hull body; tag `walkable`.
+Handles: a nominal line of `size` (x, centered, along the middle: the
+irregular outline lies within a tenth of it). `thickness` has none: the edge
+stands at an irregular height and the dome lifts the bounds' top past it.
 
 - Three rings: the outline at y = 0, a bevelled edge at the thickness (0.97
   of it) and the dome's ring (0.55 of it), then the dome's top. The outline
@@ -3897,6 +3943,11 @@ half the face up, facing +X) and mesh_2 - mesh_4 (the boundary connectors,
 on the pitch circle half the face up, facing out); a triangle mesh body;
 tags `decoration`,
 `obstacle`, `machine` and `gear`.
+Handles: a line of `face_width` (+y, up the rim at 0.84 of the bounds' x, to
+the face's top: the hub stands over it, so no face). `bore` has none: it is
+clamped to 0.3 of the root circle, so at small gears the row is not the bore.
+`module` and `teeth` set the pitch circle and locate nothing a pointer can
+grab.
 
 - The pitch radius is half the teeth times the module, the root circle 1.25
   modules inside it. The bore's radius is at most 0.3 of the root's, the hub
@@ -3923,6 +3974,9 @@ line 1.25 modules from the root line, a quarter pitch beside the middle,
 facing +Z); a triangle mesh body; origin rule `base_contains_origin`;
 mirror plane x; tags `decoration`, `obstacle`, `machine`, `gear` and `rack`.
 Racks chain end to start with their teeth in step. Budget 260 triangles.
+Handles: a face of `face_width` (+y) and a line of `height` (-z, from the root
+line z = 0 back through the bar to its back face: a `from_base` face stands on
++y alone). `module` has none.
 
 ### Bevel gear
 
@@ -3936,6 +3990,9 @@ top), mesh (on the large end's pitch circle at +X, outward across the
 cone, up along it toward the apex) and mesh_2 - mesh_4 (the boundary
 connectors: mesh turned about Y); a triangle mesh body; tags `decoration`,
 `obstacle`, `machine`, `gear` and `bevel`.
+Handles: none. `face_width` runs along the cone, so the bounds' height changes
+by its share (0.06 m for 0.08 m at 45 degrees); `bore` is clamped to half the
+small end.
 
 - The large end's pitch circle stands 0.6 modules, a tenth of the face width
   and 1.1 modules times the sine of the cone over the ground. The body is a
@@ -3961,6 +4018,9 @@ step 0.02), `starts` (threads, 1 - 3; derived 1 - 2), `turns` (of each
 thread, 4, 2 - 6; derived 3 - 5), `teeth` (of the wheel, 24, 16 - 40; derived
 20 - 30) and `seed`; slots `metal` and `steel`; a triangle mesh body; origin
 rule `base_contains_origin`; tags `decoration`, `machine`, `gear` and `worm`.
+Handles: none. `diameter` is the worm's pitch diameter, with the thread 0.027
+m past it, and the wheel's width, so no line is right in both forms; `module`
+locates nothing.
 
 - `worm`: a shaft (slot `steel`) along X under `starts` helical threads (slot
   `metal`), each a wire twelve stretches to a turn whose section is a module
@@ -3998,6 +4058,10 @@ sprocket, 16, 8 - 32; derived 12 - 24), `bore` (0.05 m, 0.01 - 1; derived
 0.04 - 0.08, step 0.01) and `seed`; slot `metal`; connectors base and axis
 (the top); a triangle mesh body; tags `decoration`, `machine`, `pulley` and
 `sprocket`.
+Handles: a face of `width` (+y; the sprocket's hub reaches it as well) and
+lines of `bore` (x, inside, half way up the hub). `diameter` has none now: a
+pulley's x extent is the diameter, a sprocket's 12 % more (its teeth); step 5e
+takes it for `pulley`.
 
 - `pulley`: one lathe of 24 points, the width cut into `grooves` cells, each
   with a V groove 0.35 of the cell deep (at most 0.4 of the rim's depth).
@@ -4021,6 +4085,10 @@ base, seat (under the head, facing the tip) and nut (on the axis one
 diameter up the shank, at most the length, facing the tip); a convex hull
 body; no mirror plane (a helix has no mirror image); tags `decoration`,
 `machine`, `fastener` and `bolt`.
+Handles: a line of `length` (+y, up the axis to under the head, the seat
+connector) and a nominal line of `diameter` (x, centered, 0.3 of the bounds'
+height up the shank: the thread's crest; the head is wider than the shank in
+every head form, so no face).
 
 - The thread covers 0.88 of the threaded length from a chamfered tip (a ring
   of 0.7 of the radius), a ridge to a turn: the root at 0.84 of the radius,
@@ -4054,6 +4122,10 @@ base, top (at the whole nut's top) and bolt (on the bored body's top, the
 height up, facing up; a cap nut's on its base, facing down); a convex hull
 body; mirror planes x and z;
 tags `decoration`, `machine`, `fastener` and `nut`.
+Handles: a nominal line of `diameter` (x, centered, half way up the body: the
+bore, a cap nut's blind hole) and a line of `height` (+y, up the +z flat of
+the body to its top, in every form: the wings and the dome stand over it, so
+no face).
 
 - `hex`: a bored prism of six sides, its corners 0.92 diameters from the
   axis. `square`: four sides, 1.05 diameters. `wing`: a round nut of twelve
@@ -4083,6 +4155,10 @@ the nut's), `thickness` (of a flat washer, 0.01 m, 0.002 - 0.1; derived
 8 - 12) and `seed`; slot `steel`; connectors base and top; a convex hull body;
 origin rule `base_contains_origin`; tags `decoration`, `machine`, `fastener`
 and `washer`.
+Handles: none. `thickness` is the top of the flat and the toothed washer only
+(the lock washer's wire rises to four times it), and `diameter` is the bolt's,
+with the outer size by form; step 5e takes `thickness` for `flat` and
+`toothed`.
 
 - `flat`: a ring of 16 points from 0.55 to 1.1 diameters in radius.
   `toothed`: the ring with `teeth` boxes standing out of it to 1.4
@@ -4106,6 +4182,11 @@ height, 0.4 m, 0.05 - 4, at least its closed height; derived 0.3 - 0.6, step
 0.05) and `seed`; slot `steel`; connectors start and end (its two ends); a
 convex hull body; origin rule `base_contains_origin`; tags `decoration`,
 `machine` and `spring`.
+Handles: none. The extension spring lies along X with its coil in y and z, so
+`diameter` is no one line in every form, and `length` is the height of the
+compression spring alone (the torsion spring's and the extension spring's
+follow their coils); step 5e takes `diameter` and `length` by form. `wire` is
+a thickness.
 
 - `compression`: standing on the origin, its length high; its first coil
   lies flat on the ground and its last flat at the top, the coils between
@@ -4134,6 +4215,8 @@ derived 0.06 - 0.1, step 0.02), `elements` (rolling elements, 10, 6 - 20;
 derived 8 - 14) and `seed`; slots `steel` (the races and the elements) and
 `metal` (the cage); connectors base and axis (the top); a convex hull body;
 mirror plane z; tags `decoration`, `machine` and `bearing`.
+Handles: faces of `diameter` (x) and a face of `width` (+y), and lines of
+`bore` (x, inside, half way up: the inner race's inner surface).
 
 - The inner race fills 0.22 of the space between the bore and the outside
   from the bore, the outer race 0.22 from the outside, both of 16 points; the
@@ -4158,6 +4241,9 @@ slots `metal` and `steel` (the bush and the bolts' heads); connectors base
 and axis (on the axis at the +Z face, facing +Z); a triangle mesh body;
 mirror planes x and z; tags `decoration`, `obstacle`, `machine` and
 `bearing`.
+Handles: faces of `width` (x) and `depth` (z). `height` has none: the axis
+stands 0.095 m (39 % of the size) under the housing's top, and `bore` is a
+circle about that axis, over the origin plane.
 
 - The base is a quarter of the height high; the pedestal stops under the
   bush; the housing is a ring of 16 points around Z, 0.3 heights thick; the
@@ -4176,6 +4262,9 @@ rings, 3, 1 - 4; derived 2 - 4) and `seed`; slots `metal` and `steel` (the
 rings and the wrist pin); connectors base, crown (the top, facing up) and pin
 (the wrist pin's middle, facing down); a convex hull body; mirror planes x
 and z; tags `decoration`, `obstacle`, `machine` and `piston`.
+Handles: a nominal line of `diameter` (x, centered, half way up the skirt: the
+polygon's x extent is up to 2 mm under the diameter, so no face) and a face of
+`height` (+y, the crown).
 
 - One lathe of 16 points (a side across +X): from the hollow's ceiling at
   0.62 of the height down its wall (0.8 of the radius), around the skirt's
@@ -4201,6 +4290,10 @@ crank pin, 0.08 m, 0.02 - 1; derived 0.08 - 0.1, step 0.01), `thickness`
 middles, facing -X and +X along the rod, up along the eye's axis); a triangle
 mesh body; origin rule `base_contains_origin`; mirror plane z; tags
 `decoration`, `machine`, `piston` and `rod`.
+Handles: a nominal line of `length` (x, centered, along the middle: the eyes'
+axes, the eyes' outer sides lie 0.04 - 0.06 m past them) and a face of
+`thickness` (+y). `small_bore` and `big_bore` have none: the eyes stand off
+the origin and a line starts on the origin plane.
 
 - The eyes are rings, the small one of 12 points 1.8 bores wide, the big
   one of 16 points 1.6 bores wide; a bore's flats are its diameter across,
@@ -4224,6 +4317,9 @@ start and end (the shaft's ends on the axis), base and pin (the first
 throw's pin, facing up, up along the shaft); a triangle mesh body; origin
 rule `base_contains_origin`; tags `decoration`, `obstacle`, `machine`,
 `piston` and `crankshaft`.
+Handles: none. The axis stands over the origin plane by a height that follows
+the stroke and the journal, so no line from the plane ends on a throw or a
+journal; `web` is a thickness.
 
 - Main journals 1.5 journals long alternate with throws; a throw is two webs,
   each a box from its counterweight past the axis out to the pin, and a crank
@@ -4245,6 +4341,10 @@ step 0.1), `fins` (cooling fins, 6, 0 - 10; derived 4 - 8), `wall` (0.03 m,
 jacket) and `steel` (the liner); connectors base and top; a triangle mesh
 body; mirror planes x and z; tags `decoration`, `obstacle`, `machine`,
 `piston` and `cylinder`.
+Handles: a line of `bore` (x, centered, half way up: the liner's inner
+surface) and a face of `height` (+y). `wall` has none: a line starts at
+another parameter's reach only for a `from_base` parameter, and the bore is
+centered.
 
 - The liner (a ring of 16 points, 0.6 walls thick, the full height) has a
   bore 1.03 of the piston's diameter, so a piston of the bore slides in it.
@@ -4267,6 +4367,13 @@ plate) and `steel` (the collar); connectors base, axis (the collar's top) and
 follower (where the profile crosses +X, half the plate up, facing +X); a
 triangle mesh body; origin rule `base_contains_origin`; tags `decoration`,
 `machine` and `cam`.
+Handles: a line of `lift` (+x, from `radius`'s reach to the nose: the reach in
+every profile) and a line of `thickness` (+y, at the plate's +z edge, 0.9 of
+the bounds' z). `radius` has none now: the base circle's -x side is the
+bounds' only for `pear`, `eccentric` and `heart` (3 mm off), the `snail` steps
+out to 1.3 times; step 5e takes it for those. `bore` has none: the line
+crosses the axis at the bounds' middle z, which the snail's z extent moves off
+the axis.
 
 - The plate is 32 points around the bore; its reach is the base circle's
   radius plus the lift toward +X. `eccentric`: a circle whose middle stands
@@ -4293,6 +4400,9 @@ fork and the sleeve); connectors base, contact (at the origin, facing down)
 and top (the stem's end); a convex hull body; origin rule
 `base_contains_origin`; mirror planes x and z; tags `decoration`, `machine`,
 `cam` and `follower`.
+Handles: none. The stem is measured from the head, which is 0.11 - 0.19 m high
+by form at the default diameter, and the sleeve or roller is wider than
+`diameter`: no line is right in every form.
 
 - `knife`: a wedge 1.5 diameters high whose edge, a land 0.1 diameters wide,
   lies along Z on the ground. `roller`: a roller of twelve sides twice the
@@ -4317,6 +4427,9 @@ derived 0.05 - 0.08, step 0.01), `step` (degrees between a lobe and the next,
 shaft and the lobes); connectors start and end (the shaft's ends on the
 axis) and base; a triangle mesh body; origin rule `base_contains_origin`;
 tags `decoration`, `machine`, `cam` and `camshaft`.
+Handles: faces of `length` (x, the shaft's ends; the stands lie inside them).
+`radius` and `lift` have none: the axis stands over the origin plane by a
+height that follows the radius, so no line from the plane ends on a lobe.
 
 - The shaft is 0.6 radii thick, its axis 1.3 radii and the lift over the
   ground. The lobes are pear cams of 16 points, each 0.4 of its share of the

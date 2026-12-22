@@ -923,6 +923,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
                 add_side_connector(out_connectors, c_kit_gear_boundary_names[static_cast<std::size_t>(quarter - 1)], (form.pitch * out) + glm::vec3{0.0f, 0.5f * form.width, 0.0f}, out);
             }
         };
+        add_from_base_handle(shape, "face_width", Kit_side::y_pos, glm::vec3{0.84f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -958,6 +959,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
             add_side_connector(out_connectors, "mesh", glm::vec3{form.get_mesh_x(), 0.5f * form.width, form.get_pitch_z()}, kit_z_axis);
         };
+        add_top_face_handle(shape, "face_width");
+        add_from_base_handle(shape, "height", Kit_side::z_neg, glm::vec3{0.25f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -995,6 +998,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "seat", .position = glm::vec3{0.0f, length, 0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
             out_connectors.push_back(Kit_connector{.name = "nut",  .position = glm::vec3{0.0f, nut_y, 0.0f},  .outward = -kit_y_axis, .up = kit_z_axis});
         };
+        add_from_base_handle(shape, "length", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_line_handles(shape, "diameter", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.3f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1031,6 +1036,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
                 out_connectors.push_back(Kit_connector{.name = "bolt", .position = glm::vec3{0.0f, values.get_float("height"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             }
         };
+        add_line_handles(shape, "diameter", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1109,6 +1116,9 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
             out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
+        add_face_handles(shape, "diameter", Kit_axis::x);
+        add_top_face_handle(shape, "width");
+        add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1141,6 +1151,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "crown", .position = glm::vec3{0.0f, height, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             out_connectors.push_back(Kit_connector{.name = "pin", .position = glm::vec3{0.0f, piston_pin * height, 0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
         };
+        add_line_handles(shape, "diameter", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1176,6 +1188,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, cam.get_top(), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             add_side_connector(out_connectors, "follower", glm::vec3{cam.get_reach(0), 0.5f * cam.thickness, 0.0f}, kit_x_axis);
         };
+        add_from_base_handle(shape, "lift", Kit_side::x_pos, glm::vec3{0.5f, 0.5f, 0.5f}, "radius");
+        add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{0.375f, 0.5f, 0.9f});
         shapes.push_back(std::move(shape));
     }
 }

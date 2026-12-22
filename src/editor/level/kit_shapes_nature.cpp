@@ -1366,6 +1366,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {

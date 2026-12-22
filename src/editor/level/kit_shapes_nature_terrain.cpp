@@ -718,6 +718,8 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
             out_connectors.push_back(Kit_connector{.name = "top", .position = glm::vec3{0.0f, values.get_float("height"), cliff_top_center_z(values)}, .outward = glm::vec3{0.0f, 1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -765,6 +767,8 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "top",   glm::vec3{0.0f, shore_lip + values.get_float("rise"), -half_run}, glm::vec3{0.0f, 0.0f, -1.0f});
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_face_handles(shape, "run", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -797,6 +801,8 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "front", glm::vec3{0.0f, 0.0f,  half_depth}, glm::vec3{0.0f, 0.0f,  1.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -half_depth}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "depth", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -840,6 +846,9 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
+        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -882,6 +891,7 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
+        add_line_handles(shape, "size", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

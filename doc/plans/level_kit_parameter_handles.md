@@ -248,15 +248,22 @@ it changes the behavior of.
    a. Built: `kit_shapes_architecture.cpp` (the rest), `_classical`, `_japanese`,
       `_medieval`, `_roof`, `_build_13_16`, `_build_17_20`, `_build_21_24`;
    b. Built: `_extra_01_08` to `_extra_33_36`;
-   c. `_machine_01_08`, `_machine_09_18`;
-   d. `_nature`, `_nature_plants`, `_nature_rocks`, `_nature_terrain`.
-   e. handles that hold for some values of an enum parameter only (`opus`,
-      after d): an entry names the parameter and the values it applies at,
-      `get_kit_handle_shapes()` leaves the others out, the test checks each
-      entry at every value it names. Then the shapes whose main size depends
-      on a form or a pose: barrel and tank (`pose`), buoy, mooring, fire,
-      pipe, succulent, log, shell, pot `width`, stairs with side walls, and
-      what batches c and d leave out for this reason.
+   c. Built: `_machine_01_08`, `_machine_09_18`;
+   d. Built: `_nature`, `_nature_plants`, `_nature_rocks`, `_nature_terrain`.
+   e. the main sizes that a face or a line cannot state (`opus`). Two
+      additions to the declaration:
+      - a condition: an entry names an enum parameter and the values it
+        applies at; at others `get_kit_handle_shapes()` leaves it out (a
+        standing and a lying barrel have their own entries);
+      - a `proportional` span, for a size the mesh only follows (a tree's
+        height, a rock's size): the handle is a rectangle on the bounds side
+        at the present values, and a drag of d changes the value by the
+        factor (reach + d) / reach, the reach being the bounds side's
+        distance from the origin plane at the press; the piece never moves,
+        with either anchor. The side follows the pointer as far as the mesh
+        grows with the value.
+      Then every shape that batches a to d left without a handle for a main
+      size gets one where either addition states it.
    Each batch declares the handles its shapes' parameters allow and gives
    every shape entry of `doc/editor/level_kit_shapes.md` its handles line
    (or "Handles: none" with the reason in a few words). Checks:
