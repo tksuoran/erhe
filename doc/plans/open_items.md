@@ -42,7 +42,7 @@ work.
 |---|---|---|
 | `verify_scripts.md` | | |
 | `geometry_graph_sdf.md` | 45 | 35 |
-| `level_kit.md` | 21, 25, 51 | 15, 16, 17, 18, 20, 24, 26, 28, 43 |
+| `level_kit.md` | 21, 25 | 15, 16, 17, 18, 20, 24, 26, 28, 43, 51 |
 | `rendering.md` | 2, 23 | 4, 9, 22, 27, 34 |
 | `assets_io.md` | 12 | |
 | `terrain_navigation.md` | 14 | 29, 30, 31, 32, 33 |
