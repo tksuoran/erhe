@@ -22,7 +22,7 @@ Extends `doc/editor/geometry_nodes.md` and `doc/editor/geometry_graph_mesh.md` "
 ## Steps
 
 - **T0 Crash first.** Done: `cbbec3157`. The render thread held a viewport while its scene closed; `Rendergraph::remove_node()` takes it out of later frames.
-- **T1 Lighter tests.** Seconds per section, smaller meshes, the stress section only with `--stress`. Risk: a run ends before the next edit; existing checks catch that. (sonnet)
+- **T1 Lighter tests.** Done. Whole script, one editor: 498 s -> 107 s (`group_incremental` 275 -> 17 s, `bake_input_key_in_flight` 48 -> 3 s, `group_ungroup` 42 -> 24 s, now the longest). Seconds per section are in `logs/geometry_nodes_smoke_group_seconds.json`; `--stress` measures five and six subdivisions of a box (2.5 s and 11.4 s before E2).
 - **T2 `--jobs`.** The script's files move out of the shared `res/`. Check: three editors give the same number of checks as one. (sonnet)
 - **E1 Profile of time and bytes.** Time per node and per preview; bytes of node results, previews and output, and the peak of a run. Debug against Release. (sonnet)
 - **E2 `-O2` in Debug** for the geometry sources E1 ranks first. Check: identical meshes. A CMake option, on by default, turns it off for debugging geometry code. (sonnet)

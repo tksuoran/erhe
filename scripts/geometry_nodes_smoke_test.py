@@ -38,9 +38,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
 from erhe_mcp import McpClient, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
+import verify_jobs  # noqa: E402
 
 PORT = 3743
 CLIENT = None
+STRESS = False  # --stress
 LOG_PATH = pathlib.Path(editor_build.log_path())
 RESULTS = []
 
@@ -1046,9 +1048,10 @@ def section_parameter_abuse():
     set_param(sub, {"iterations": -5})
     counts = geometry_counts(sub)
     check(S, "subdivide iterations -5 clamps to 0 (pass-through)", counts == (26, 24), f"counts={counts}")
+    set_param(box, {"subdivisions": [0, 0, 0]})  # 6 facets: six levels stay light
     set_param(sub, {"iterations": 99})
     counts = geometry_counts(sub)
-    check(S, "subdivide iterations 99 clamps to 6", counts is not None and counts[1] == 24 * (4 ** 6),
+    check(S, "subdivide iterations 99 clamps to 6", counts is not None and counts[1] == 6 * (4 ** 6),
           f"counts={counts}")
     set_param(sub, {"iterations": 0})
 
@@ -1179,8 +1182,7 @@ def section_output_physics_edges():
     mutate("set_node_graph_mesh", {"node_name": "Phys Edge Node", "graph_mesh": "", "scene_name": sn})
 
 
-def section_stress():
-    S = "stress"
+def subdivide_measurement(S):
     fresh_graph()
     box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
@@ -1198,6 +1200,12 @@ def section_stress():
     t6 = time.time() - start
     check(S, "subdivide x6 on box", counts_6 is not None and counts_6[1] == 24 * (4 ** 6), f"counts={counts_6} t={t6:.1f}s")
     print(f"  (subdivide timings: x5 {t5:.1f}s, x6 {t6:.1f}s)")
+
+
+def section_stress():
+    S = "stress"
+    if STRESS:
+        subdivide_measurement(S)
 
     # Boolean of two subdivided meshes.
     fresh_graph()
@@ -1473,7 +1481,7 @@ def section_bake_input_key_in_flight():
     call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
     try:
         log_before = log_size()
-        set_param(subdivide, {"iterations": 6})
+        set_param(subdivide, {"iterations": 4})
         started = wait_memory(lambda entry: entry["evaluation_pending"], tries=120)
         if not check(S, "the publishing evaluation is in flight", started["evaluation_pending"], str(started)):
             return
@@ -1679,7 +1687,7 @@ def section_bake_lookup_close():
     mutate("create_graph_mesh", {"scene_name": scene, "name": name})
     box = add_node("mesh_box")["id"]
     subdivide = add_node("subdivide")["id"]
-    set_param(subdivide, {"iterations": 6})
+    set_param(subdivide, {"iterations": 4})
     connect(box, 0, subdivide, 0)
     connect(subdivide, 0, add_node("output")["id"], 0)
     get_graph()
@@ -5020,7 +5028,7 @@ def group_geometry_input(S):
 def group_edit_in_flight(S):
     """An edit, and another definition, that land while a run is in flight are evaluated next."""
     heavy = json.loads(json.dumps(SMOKE_CHAINS))
-    heavy["nodes"][3]["parameters"]["iterations"] = 5
+    heavy["nodes"][3]["parameters"]["iterations"] = 3  # outlasts the next call, which is_superseded() verifies
     other = json.loads(json.dumps(SMOKE_CHAINS))
     other["nodes"][3] = {"type": "passthrough", "parameters": {}}
 
@@ -5095,7 +5103,7 @@ def group_failed_run(S):
         slow = add_node("subdivide")["id"]
         after = add_node("passthrough")["id"]
         connect(sphere, 0, slow, 0)
-        set_param(slow, {"mode": 0, "iterations": 5})
+        set_param(slow, {"mode": 0, "iterations": 3})
         group = (add_group(nesting, "smoke_nesting_failed_run", [{"name": "smoke_failed_run", "asset": asset}])
                  if is_nested else add_group(asset, "smoke_failed_run"))["id"]
         connect(group, 0, after, 0)
@@ -5293,6 +5301,7 @@ def main():
     parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
     parser.add_argument("--cwd", default=REPO_ROOT, help="working directory of the editor, with config/, res/ and logs/")
+    parser.add_argument("--stress", action="store_true", help="also measure box subdivisions of 5 and 6 levels (section stress)")
     args = parser.parse_args()
     if args.only:
         wanted = {f"section_{name}" for name in args.only.split(",")}
@@ -5301,7 +5310,8 @@ def main():
             print(f"unknown sections: {sorted(unknown)}")
             return 2
         sections = [section for section in sections if section.__name__ in wanted]
-    global PORT, CLIENT, LOG_PATH
+    global PORT, CLIENT, LOG_PATH, STRESS
+    STRESS = args.stress
     workdir = os.path.abspath(args.cwd)
     os.chdir(workdir)
     LOG_PATH = pathlib.Path(editor_build.log_path(workdir))
@@ -5313,12 +5323,15 @@ def main():
         CLIENT = editor.client
     PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
-        for section in sections:
-            print(f"\n=== {section.__name__} ===")
+        def run_section(name, section):
+            print(f"\n=== {name} ===")
             try:
                 section()
             except Exception as error:  # keep sweeping; report the wreck
-                check(section.__name__, "section completed without exception", False, repr(error))
+                check(name, "section completed without exception", False, repr(error))
+
+        groups = [(section.__name__.removeprefix("section_"), section) for section in sections]
+        verify_jobs.run_groups("geometry_nodes_smoke", groups, run_section, workdir)
         call("capture_screenshot", {"path": "logs/smoke_final.png"})
     finally:
         if editor is not None:
