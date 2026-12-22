@@ -24,6 +24,11 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   sides, and the shadow projection of a spot light with `range` <= 0.04 or
   `outer_spot_angle` at pi, its UI maximum. Each is reachable from the
   Properties window and by a curve; read in the code, not run.
+- Solid wireframe over an optimized fill: the overlay draws the original
+  variant's exact positions, the fill the quantized optimized ones, with no
+  bias, so parts of the lines can be covered (seen in the geometry graph node
+  previews, which build no optimized variant now). The viewport style and
+  `brush_preview_edge_lines` share the path; read in the code, not run.
 - Shadow robustness review issues 2 and 4 - 11
   (`doc/reference/shadow_robustness_review_2026_09_29.md`); Metal runs and G7
   profiling (`doc/plans/shadow_robustness.md`).

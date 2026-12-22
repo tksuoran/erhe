@@ -476,7 +476,7 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
         }
     );
 
-    const erhe::primitive::Build_info build_info{
+    erhe::primitive::Build_info build_info{
         .primitive_types = {
             .fill_triangles          = true,
             // Expanded fill soup for the preview's solid-wireframe edge-line
@@ -485,6 +485,8 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
         },
         .buffer_info     = mesh_memory.make_primitive_buffer_info()
     };
+    // The fill must have the exact positions of the edge-line overlay; the optimized variant quantizes them.
+    build_info.buffer_info.optimize_meshes = false;
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(preview_geometry);
     if (primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
         m_preview_primitive = primitive;

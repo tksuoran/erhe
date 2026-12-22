@@ -109,7 +109,9 @@ content and tumbles on drag or hover. A node whose output 0 is an
 (`renderers/sdf_raymarch_renderer.{hpp,cpp}`,
 `res/editor/shaders/sdf_raymarch.{vert,frag}`; D11 of
 `doc/plans/geometry_graph/sdf3d.md`); other nodes show their first geometry
-output through `Brush_preview`. The worker emits the function's GLSL
+output through `Brush_preview`, built without the optimized mesh variant: its
+quantized fill would cover parts of the edge-line overlay, which has the exact
+positions. The worker emits the function's GLSL
 (`Sdf_glsl_emitter`) and computes the marched box (its bounds, or [-1, 1]^3
 for an unbounded function) and the step scale 1 / L, L the largest finite
 `get_lipschitz()` bound over the bounding spheres of 4^3 cells of the box
