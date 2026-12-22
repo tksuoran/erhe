@@ -671,7 +671,7 @@ def check_settings(player):
     player.play(click("Settings", "Menu"), {"drag_item": {"item": "UI Font Size", "window": "Settings", "by": 60}})
     player.screenshot("00_settings")
     check(stored() > 16.0, f"a drag makes the font larger: {stored():.1f}")
-    player.play(click("Reset", "Settings"), click("Settings", "Menu"))
+    player.play(click("Reset", "Settings"), click("Window"), {"wait": {"item": "Close All"}}, click("Settings", "Window"), {"key": "escape"})  # it covers the Menu
     check(stored() == 16.0, "Reset brings the size of the font back")
 
 
@@ -793,8 +793,8 @@ def start_short_game(host, client):
     return port
 
 
-def start_short_game_at(host, port, client, *join_steps, lobby_steps=()):
-    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+def start_short_game_at(host, port, client, *join_steps, lobby_steps=(), parameters=SHORT_GAME_PARAMETERS):
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": parameters}}, {"wait": {"state": "lobby"}})
     client.play(*join_steps, {"wait": {"state": "lobby"}})
     host.play({"wait": {"lobby_players": 2}}, *lobby_steps, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
@@ -819,7 +819,8 @@ def check_enemy_health(host, client):
 def play_short_game(host, client):
     """The host takes the only city of the client, so that both see the end of a game."""
     port = find_free_port()
-    start_short_game_at(host, port, client, {"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, lobby_steps=(click("Show Enemy Health", "Host Game"),))
+    start_short_game_at(host, port, client, {"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, lobby_steps=(click("Show Enemy Health", "Host Game"),),
+                        parameters=dict(SHORT_GAME_PARAMETERS, enemy_health=0))
     check(host.view["turn"] == 1 and len(cities(host.view)) == 1, "a second game starts in the same processes")
     check(host.view["enemy_health"] == client.view["enemy_health"] == "shown", "in which the health of enemies is shown, as chosen in the lobby")
     paths = recording_paths(host.working_directory)
@@ -1404,18 +1405,27 @@ def choose_map(host, label):
 
 
 def check_map_seed(host):
-    """One seed makes the generated map: Random and Generate Map take another, the same seed makes the same map again."""
+    """One seed makes the generated map: New Seed takes another, the same seed makes the same map again."""
     land = host.view["host_map"]
     check(land is not None and land["choice"] == "one_land_mass" and land["width"] == 64, f"Host Game shows the map of the seed: {land}")
-    rolled = host.play(click("Random", "Host Game"))["host_map"]
-    check(rolled["seed"] != land["seed"] and rolled["terrain_hash"] != land["terrain_hash"], "Random takes another seed, which makes another map")
-    islands = choose_map(host, "Islands")["host_map"]
-    check(islands["choice"] == "islands" and islands["seed"] == rolled["seed"] and islands["terrain_hash"] != rolled["terrain_hash"], "Islands is another map of the same seed")
-    host.screenshot("00_host_game_islands")
+    check(not has_item(host, "Generate Map", "Host Game"), "Generate Map is not there for a map of the seed")
+    rolled = host.play(click("New Seed", "Host Game"))["host_map"]
+    check(rolled["seed"] != land["seed"] and rolled["terrain_hash"] != land["terrain_hash"], "New Seed takes another seed, which makes another map")
+    free = choose_map(host, "Free Form")["host_map"]
+    check(free["choice"] == "free_form" and free["seed"] == rolled["seed"] and free["terrain_hash"] != rolled["terrain_hash"], "Free Form is another map of the same seed")
+    check(0.25 <= free["water_share"] <= 0.6, f"the seed decides how much water it has: {free['water_share']}")
+    host.screenshot("00_host_game_free_form")
+    wet = host.play(click("Water", "Host Game"), {"wait": {"item": "55 %"}}, click("55 %"))["host_map"]
+    check(abs(wet["water_share"] - 0.55) < 0.001 and wet["seed"] == free["seed"] and wet["terrain_hash"] != free["terrain_hash"], "Water changes the map and not the seed")
+    editor = choose_map(host, "Map of the Map Editor")["host_map"]
+    generated = host.play({"wait": {"item": {"item": "Generate Map", "window": "Host Game"}}}, click("Generate Map", "Host Game"))["host_map"]
+    check(generated["seed"] == editor["seed"] and generated["terrain_hash"] != editor["terrain_hash"], "Generate Map makes the map of the map editor from the same seed")
+    reseeded = host.play(click("New Seed", "Host Game"))["host_map"]
+    check(reseeded["seed"] != generated["seed"] and reseeded["terrain_hash"] == generated["terrain_hash"], "New Seed leaves the map of the map editor")
+    first = choose_map(host, "One Land Mass")["host_map"]
+    choose_map(host, "Free Form")
     again = choose_map(host, "One Land Mass")["host_map"]
-    check(again["seed"] == rolled["seed"] and again["terrain_hash"] == rolled["terrain_hash"], "the same seed makes the same map again")
-    generated = host.play(click("Generate Map", "Host Game"))["host_map"]
-    check(generated["seed"] != again["seed"] and generated["terrain_hash"] != again["terrain_hash"], "Generate Map takes another seed and makes its map")
+    check(again["seed"] == first["seed"] and again["terrain_hash"] == first["terrain_hash"], "the same seed makes the same map again")
 
 
 def watch_bots(host):

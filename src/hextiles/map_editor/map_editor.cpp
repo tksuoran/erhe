@@ -207,10 +207,10 @@ void Map_editor::generate_random_map(const uint64_t seed)
     m_map_generator.generate(*m_map);
 }
 
-void Map_editor::generate_map(Map& map, const uint64_t seed, const Land_form land_form)
+void Map_editor::generate_map(Map& map, const uint64_t seed, const Land_form land_form, const float water_share)
 {
     m_map_generator.set_seed(seed);
-    m_map_generator.generate(map, land_form);
+    m_map_generator.generate(map, land_form, water_share);
 }
 
 auto Map_editor::get_hover_tile_position() const -> std::optional<Tile_coordinate>

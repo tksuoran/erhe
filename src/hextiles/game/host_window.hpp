@@ -25,11 +25,11 @@ class Tiles;
 
 enum class Map_choice : unsigned int {
     map_editor = 0,
-    one_land_mass, // for bots, which cross no water
-    islands
+    one_land_mass, // for bots, which are slow to cross water
+    free_form
 };
 
-[[nodiscard]] auto parse_map_choice(std::string_view text) -> std::optional<Map_choice>; // "map_editor", "one_land_mass", "islands"
+[[nodiscard]] auto parse_map_choice(std::string_view text) -> std::optional<Map_choice>; // "map_editor", "one_land_mass", "free_form"
 [[nodiscard]] auto c_str           (Map_choice choice) -> const char*;                   // the same names
 
 // Of the generated maps
@@ -40,6 +40,16 @@ enum class Land_map_size : unsigned int {
 };
 
 [[nodiscard]] auto parse_land_map_size(std::string_view text) -> std::optional<Land_map_size>; // "96x54"
+
+// Of Free Form
+enum class Map_water : unsigned int {
+    from_seed = 0,
+    percent_25,
+    percent_40,
+    percent_55
+};
+
+[[nodiscard]] auto parse_map_water(std::string_view text) -> std::optional<Map_water>; // "from_seed", "25", "40", "55"
 
 // The choices for a new game, and its lobby
 class Host_window : public erhe::imgui::Imgui_window
@@ -63,7 +73,8 @@ public:
     void set_settings    (const std::string& player_name, int port, int player_limit);
     void set_role        (Host_role role); // with the map, the protection and the cities that suit it, where nothing else was set
     void set_map_choice  (Map_choice choice);
-    void set_land_map_size(Land_map_size size); // for One Land Mass, chosen or not
+    void set_land_map_size(Land_map_size size); // of the generated maps, chosen or not
+    void set_map_water   (Map_water water); // of Free Form, chosen or not
     void set_turn_limit  (int seconds);
     void set_access      (Host_access access);
     void set_reach       (Host_reach reach); // the Internet also requires an invitation
@@ -77,6 +88,8 @@ public:
     [[nodiscard]] auto get_parameters() const -> const Game_parameters&;
     [[nodiscard]] auto get_map       () const -> const Map&; // of the next game
     [[nodiscard]] auto get_map_choice() const -> Map_choice;
+    [[nodiscard]] auto get_water_share() const -> float; // of the generated map, 0..1
+    [[nodiscard]] auto get_layout    () const -> const City_layout&;
 
 private:
     void continued_imgui (); // in place of everything else
@@ -86,6 +99,7 @@ private:
     void parameters_imgui();
     void layout_imgui    ();
     void land_map_size_imgui();
+    void map_water_imgui ();
     void start_imgui     ();
     void addresses_imgui ();
     void reach_imgui     ();
@@ -117,6 +131,7 @@ private:
     std::optional<Public_address> m_public_address; // of m_settings, empty when its text is none
     Map_choice      m_map_choice   {Map_choice::map_editor};
     Land_map_size   m_land_map_size{Land_map_size::size_64x36};
+    Map_water       m_map_water    {Map_water::from_seed};
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 

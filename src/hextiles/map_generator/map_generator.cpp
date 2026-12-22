@@ -357,10 +357,9 @@ void Map_generator::generate_group_fix_pass(Map& map)
     );
 }
 
-// More than half of the map is water with the ratios of the terrain types; little water leaves the land connected
-void Map_generator::reduce_water()
+// Keeps the ratios of the water terrains to each other, and those of the land terrains
+void Map_generator::set_water_share(const float water_share)
 {
-    constexpr float water_share = 0.25f;
     const auto is_water = [this](const Terrain_variation& terrain) -> bool { return !can_walk(m_tiles, terrain.base_terrain); };
     float water_ratio = 0.0f;
     float land_ratio  = 0.0f;
@@ -425,12 +424,12 @@ void Map_generator::flood_islands(Map& map)
     );
 }
 
-void Map_generator::generate(Map& map, const Land_form land_form)
+void Map_generator::generate(Map& map, const Land_form land_form, const std::optional<float> water_share)
 {
     m_noise.prepare();
     generate_noise_pass       (map);
-    if (land_form == Land_form::one_land_mass) {
-        reduce_water();
+    if (water_share.has_value()) {
+        set_water_share(water_share.value());
     }
     generate_base_terrain_pass(map);
     if (land_form == Land_form::one_land_mass) {

@@ -7,6 +7,7 @@
 #include "map_editor/map_editor.hpp"
 #include "menu_window.hpp"
 #include "protocol.hpp"
+#include "random.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 #include "ui_scale.hpp"
@@ -47,8 +48,29 @@ public:
 
 constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}, {96, 54, "96x54"}, {128, 72, "128x72"}}}; // in the order of Land_map_size
 
-constexpr std::array<const char*, 3> c_map_choices{"Map of the Map Editor", "One Land Mass", "Islands"}; // in the order of Map_choice
-constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_mass", "islands"}; // for scripts
+constexpr std::array<const char*, 3> c_map_choices{"Map of the Map Editor", "One Land Mass", "Free Form"}; // in the order of Map_choice
+constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_mass", "free_form"}; // for scripts
+
+constexpr float one_land_mass_water_share = 0.25f; // little water leaves the land connected
+constexpr float least_water_share         = 0.25f; // of Map_water::from_seed
+constexpr float most_water_share          = 0.60f;
+
+class Map_water_choice
+{
+public:
+    float       share; // unused by from_seed
+    const char* label;
+    const char* name;  // for scripts
+};
+
+constexpr std::array<Map_water_choice, 4> c_map_waters{{{0.0f, "From Seed", "from_seed"}, {0.25f, "25 %", "25"}, {0.40f, "40 %", "40"}, {0.55f, "55 %", "55"}}}; // in the order of Map_water
+
+[[nodiscard]] auto get_water_share_of_seed(const uint64_t seed) -> float
+{
+    Random      random{~seed}; // other numbers than those of the land and the cities
+    const float unit = static_cast<float>(random.next() >> 40u) / static_cast<float>(uint64_t{1} << 24u); // [0, 1)
+    return least_water_share + (unit * (most_water_share - least_water_share));
+}
 
 // An observed game has a short protection (rule R4)
 [[nodiscard]] auto get_default_protection(const Host_role role) -> int
@@ -64,7 +86,7 @@ constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_
         parameters.land_city_count       = 14;
         parameters.minimum_city_distance = 5;
         parameters.starting_city_count   = 2;
-    } else if (choice == Map_choice::islands) {
+    } else if (choice == Map_choice::free_form) {
         parameters.coastal_city_count    = 14;
         parameters.land_city_count       = 6;
         parameters.minimum_city_distance = 5;
@@ -127,6 +149,16 @@ auto parse_land_map_size(const std::string_view text) -> std::optional<Land_map_
     for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
         if (text == c_land_map_sizes[i].name) {
             return static_cast<Land_map_size>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+auto parse_map_water(const std::string_view text) -> std::optional<Map_water>
+{
+    for (std::size_t i = 0; i < c_map_waters.size(); ++i) {
+        if (text == c_map_waters[i].name) {
+            return static_cast<Map_water>(i);
         }
     }
     return std::nullopt;
@@ -223,7 +255,7 @@ void Host_window::make_land_map()
         m_land_map = std::make_unique<Map>();
     }
     m_land_map->reset(dimensions.width, dimensions.height);
-    m_map_editor.generate_map(*m_land_map, m_parameters.seed, (m_map_choice == Map_choice::islands) ? Land_form::from_ratios : Land_form::one_land_mass);
+    m_map_editor.generate_map(*m_land_map, m_parameters.seed, (m_map_choice == Map_choice::free_form) ? Land_form::free_form : Land_form::one_land_mass, get_water_share());
 }
 
 auto Host_window::is_generated() const -> bool
@@ -247,6 +279,18 @@ void Host_window::set_land_map_size(const Land_map_size size)
     }
     m_land_map_size = size;
     if (is_generated()) {
+        make_land_map();
+        update_game();
+    }
+}
+
+void Host_window::set_map_water(const Map_water water)
+{
+    if (water == m_map_water) {
+        return;
+    }
+    m_map_water = water;
+    if (m_map_choice == Map_choice::free_form) {
         make_land_map();
         update_game();
     }
@@ -292,6 +336,19 @@ auto Host_window::get_map() const -> const Map&
 auto Host_window::get_map_choice() const -> Map_choice
 {
     return m_map_choice;
+}
+
+auto Host_window::get_water_share() const -> float
+{
+    if (m_map_choice != Map_choice::free_form) {
+        return one_land_mass_water_share;
+    }
+    return (m_map_water == Map_water::from_seed) ? get_water_share_of_seed(m_parameters.seed) : c_map_waters[static_cast<std::size_t>(m_map_water)].share;
+}
+
+auto Host_window::get_layout() const -> const City_layout&
+{
+    return m_layout;
 }
 
 auto Host_window::get_parameters() const -> const Game_parameters&
@@ -697,13 +754,13 @@ void Host_window::parameters_imgui()
         }
         changed = true;
     }
-    ImGui::SetItemTooltip("Makes the map of One Land Mass and Islands and the cities, and decides the chances of the game");
+    ImGui::SetItemTooltip("Makes the map of One Land Mass and Free Form and the cities, and decides the chances of the game");
     ImGui::SameLine();
-    if (ImGui::Button("Random")) {
+    if (ImGui::Button("New Seed")) {
         roll_seed();
         changed = true;
     }
-    ImGui::SetItemTooltip("Another seed, and with a generated map another map");
+    ImGui::SetItemTooltip(is_generated() ? "Another map, other cities and other chances" : "Other cities and other chances; the map stays as it is");
     if (changed) {
         update_game();
     }
@@ -725,6 +782,27 @@ void Host_window::land_map_size_imgui()
     }
 }
 
+void Host_window::map_water_imgui()
+{
+    const std::string seed_label = fmt::format("From Seed ({:.0f} %)", get_water_share_of_seed(m_parameters.seed) * 100.0f);
+    const auto get_label = [&seed_label](const Map_water water) -> const char* {
+        return (water == Map_water::from_seed) ? seed_label.c_str() : c_map_waters[static_cast<std::size_t>(water)].label;
+    };
+    ImGui::SetNextItemWidth(scaled(190.0f));
+    if (ImGui::BeginCombo("Water", get_label(m_map_water))) {
+        for (std::size_t i = 0; i < c_map_waters.size(); ++i) {
+            const Map_water water = static_cast<Map_water>(i);
+            if (ImGui::Selectable(get_label(water), water == m_map_water)) {
+                set_map_water(water);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Water");
+        ImGui::SetItemTooltip("How much of the map is water, about. Little water gives large lands, much water gives islands.");
+    }
+}
+
 void Host_window::layout_imgui()
 {
     ImGui::SeparatorText("Map");
@@ -739,24 +817,26 @@ void Host_window::layout_imgui()
         ImGui::EndCombo();
     } else {
         erhe::imgui::set_item_debug_label("Map"); // ImGui tells the recorder no label of a combo
+        ImGui::SetItemTooltip("One Land Mass: all land can be reached on foot. Free Form: whatever land the seed makes, islands or continents.");
     }
     ImGui::SameLine();
     if (is_generated()) {
         land_map_size_imgui();
     } else {
         ImGui::Text("%d x %d", get_map().width(), get_map().height());
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Generate Map")) {
-        roll_seed(); // makes the land map
-        if (m_map_choice == Map_choice::map_editor) {
+        ImGui::SameLine();
+        if (ImGui::Button("Generate Map")) {
             m_map_editor.generate_random_map(m_parameters.seed);
+            update_game();
         }
-        update_game();
+        ImGui::SetItemTooltip("Replaces the map in the map editor by the one that this seed makes");
     }
-    ImGui::SetItemTooltip("A new seed, and the map that it makes");
+    if (m_map_choice == Map_choice::free_form) {
+        ImGui::SameLine();
+        map_water_imgui();
+    }
     if (is_observer() && (m_map_choice != Map_choice::one_land_mass)) {
-        ImGui::TextColored(warning_color, "Bots cross no water: on islands they never meet");
+        ImGui::TextColored(warning_color, "Bots are slow to cross water: a game on islands can last long");
     }
     const bool has_all_cities =
         (m_layout.coastal_city_count == m_parameters.coastal_city_count) &&

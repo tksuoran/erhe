@@ -230,6 +230,14 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         }
         host_window.set_land_map_size(size.value());
     }
+    if (arguments.contains("map_water")) {
+        const std::optional<Map_water> water = parse_map_water(arguments.at("map_water").get<std::string>());
+        if (!water.has_value()) {
+            m_status = "there is no such map_water";
+            return Step_state::failed;
+        }
+        host_window.set_map_water(water.value());
+    }
     if (arguments.contains("map")) {
         const std::optional<Map_choice> choice = parse_map_choice(arguments.at("map").get<std::string>());
         if (!choice.has_value()) {

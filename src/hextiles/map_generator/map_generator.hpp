@@ -12,6 +12,8 @@
 
 #include "etl/vector.h"
 
+#include <optional>
+
 namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
@@ -24,7 +26,7 @@ class Map_editor;
 class Tiles;
 
 enum class Land_form : unsigned int {
-    from_ratios = 0, // what the terrain types say, which gives islands
+    free_form = 0,   // whatever land the noise gives
     one_land_mass    // with lakes and a sea; every unit that walks can reach all of it
 };
 
@@ -42,7 +44,8 @@ public:
     void imgui() override;
 
     // Replaces the terrain of the whole map; its size stays
-    void generate(Map& map, Land_form land_form = Land_form::from_ratios);
+    // water_share is 0..1 of the map before the terrain rules; without it the ratios of the terrain types decide
+    void generate(Map& map, Land_form land_form = Land_form::free_form, std::optional<float> water_share = std::nullopt);
 
     // The next map is another one
     void randomize();
@@ -52,7 +55,7 @@ private:
     void update_elevation_terrains ();
     void generate_noise_pass       (Map& map);
     void generate_base_terrain_pass(Map& map);
-    void reduce_water              ();
+    void set_water_share           (float water_share);
     void flood_islands             (Map& map);
     auto get_variation             (terrain_t base_terrain, float temperature, float humidity) const -> terrain_t;
     void generate_variation_pass   (Map& map);

@@ -65,7 +65,7 @@ public:
     void hide_windows   ();
     void show_windows   ();
     void generate_random_map(uint64_t seed); // replaces the terrain of the map
-    void generate_map       (Map& map, uint64_t seed, Land_form land_form); // for a map of the caller, whose size stays
+    void generate_map       (Map& map, uint64_t seed, Land_form land_form, float water_share); // for a map of the caller, whose size stays
     [[nodiscard]] auto get_map                () -> Map*;
     [[nodiscard]] auto get_hover_tile_position() const -> std::optional<Tile_coordinate>;
 
