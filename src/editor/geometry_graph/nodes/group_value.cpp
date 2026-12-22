@@ -1,11 +1,11 @@
 #include "geometry_graph/nodes/group_value.hpp"
 
-#include "content_library/content_library.hpp"
+#include "app_context.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
-#include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/item.hpp"
@@ -220,16 +220,15 @@ template <std::size_t N>
     return ImGui::DragScalarN("##value", ImGuiDataType_Float, v.data(), static_cast<int>(N), 0.01f, nullptr, nullptr, "%.3f") ? std::optional<json>{json(v)} : std::nullopt;
 }
 
-[[nodiscard]] auto material_imgui(const Geometry_graph_node& node, const json& value) -> std::optional<json>
+[[nodiscard]] auto material_imgui(const App_context& context, const Geometry_graph_node& node, const json& value) -> std::optional<json>
 {
-    const std::string                      name       = value.is_string() ? value.get<std::string>() : std::string{};
-    const std::shared_ptr<Scene_root>      scene_root = node.get_owning_scene_root();
-    const std::shared_ptr<Content_library> library    = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
-    if (!library) {
+    const std::string                                                    name            = value.is_string() ? value.get<std::string>() : std::string{};
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>* const scene_materials = context.geometry_graph_services->get_materials(node);
+    if (scene_materials == nullptr) {
         ImGui::TextUnformatted(name.empty() ? "(no material)" : name.c_str());
         return {};
     }
-    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = library->get_all<erhe::primitive::Material>();
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = *scene_materials;
     const std::vector<std::shared_ptr<erhe::primitive::Material>>::const_iterator i = std::ranges::find_if(
         materials, [&name](const std::shared_ptr<erhe::primitive::Material>& material) { return material->get_name() == name; }
     );
@@ -245,7 +244,7 @@ template <std::size_t N>
 
 } // anonymous namespace
 
-auto group_value_imgui(const Geometry_graph_node& node, const std::size_t key, const json& value) -> std::optional<json>
+auto group_value_imgui(const App_context& context, const Geometry_graph_node& node, const std::size_t key, const json& value) -> std::optional<json>
 {
     switch (key) {
         case Geometry_pin_key::float_value: {
@@ -262,7 +261,7 @@ auto group_value_imgui(const Geometry_graph_node& node, const std::size_t key, c
         }
         case Geometry_pin_key::vec3_value: return drag_vector_imgui<3>(value);
         case Geometry_pin_key::vec4_value: return drag_vector_imgui<4>(value);
-        case Geometry_pin_key::material:   return material_imgui(node, value);
+        case Geometry_pin_key::material:   return material_imgui(context, node, value);
         default:                           return {};
     }
 }

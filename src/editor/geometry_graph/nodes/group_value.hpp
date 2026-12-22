@@ -12,6 +12,7 @@
 
 namespace editor {
 
+class App_context;
 class Geometry_graph_node;
 class Geometry_payload;
 class Group_node;
@@ -53,7 +54,7 @@ private:
 };
 
 // The widget of a value of that input type, in the value column of a row. Returns the new value on a change.
-[[nodiscard]] auto group_value_imgui(const Geometry_graph_node& node, std::size_t key, const nlohmann::json& value) -> std::optional<nlohmann::json>;
+[[nodiscard]] auto group_value_imgui(const App_context& context, const Geometry_graph_node& node, std::size_t key, const nlohmann::json& value) -> std::optional<nlohmann::json>;
 
 // One line of text that tells what the payload of a pin of that type holds.
 void group_payload_imgui(const char* prefix, std::size_t key, const Geometry_payload& payload);

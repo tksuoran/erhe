@@ -174,11 +174,6 @@ auto Time::get_pending_simulation_advance_ns() const -> int64_t
     return m_pending_manual_advance_ns;
 }
 
-auto Time::get_frame_number() const -> uint64_t
-{
-    return m_frame_number;
-}
-
 auto Time::get_simulation_time_ns() const -> int64_t
 {
     return m_simulation_time_ns;

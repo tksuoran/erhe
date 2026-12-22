@@ -1105,6 +1105,24 @@ auto is_same_content(const Group_content& lhs, const Group_content& rhs) -> bool
     return (&lhs == &rhs) || is_equal_content(lhs, rhs, is_same_node);
 }
 
+void Group_node::set_edit_content(const std::shared_ptr<const Group_content>& content)
+{
+    settle_placed_nodes();
+    m_edit->content              = content;
+    m_edit->is_content_edited    = !is_same_content(*content, *m_edit->saved);
+    m_edit->is_outdated          = false;
+    m_edit->is_structure_changed = false;
+    m_edit->is_touched_edited    = false;
+    m_edit->is_checked           = true;
+    m_edit->touched.clear();
+}
+
+void Group_node::note_edits_saved()
+{
+    m_edit->saved = get_edit_content();
+    set_edit_content(m_edit->saved);
+}
+
 auto capture_geometry_group(const Group_node& group, const std::shared_ptr<const Group_content>& previous) -> std::shared_ptr<const Group_content>
 {
     Geometry_group_subgraph&                                     subgraph = group.get_subgraph();

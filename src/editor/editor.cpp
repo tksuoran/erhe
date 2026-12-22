@@ -101,6 +101,7 @@
 #include "experiments/network_window.hpp"
 #include "experiments/sheet_window.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh.hpp"
@@ -2741,6 +2742,8 @@ public:
         const Editor_settings_config& editor_settings
     ) -> std::unique_ptr<erhe::window::Context_window>
     {
+        m_app_context.geometry_graph_services = &m_geometry_graph_services;
+
         m_app_context.OpenXR        = editor_settings.headset.openxr;
         m_app_context.OpenXR_mirror = editor_settings.headset.openxr_mirror;
 
@@ -6182,6 +6185,7 @@ public:
     Scene_payload_release               m_scene_payload_release; // declared before the parts: outlives every Scene_root; detached in shutdown
 
     App_context                         m_app_context;
+    Geometry_graph_services             m_geometry_graph_services{m_app_context};
 
     // Reused by the status-bar callback so reading Geogram progress allocates no
     // heap memory in steady-state frames (its std::string keeps capacity).

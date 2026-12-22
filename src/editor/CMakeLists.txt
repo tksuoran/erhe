@@ -333,6 +333,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_group_file.hpp
     geometry_graph/geometry_node_grouping.cpp
     geometry_graph/geometry_node_grouping.hpp
+    geometry_graph/geometry_graph_services.cpp
+    geometry_graph/geometry_graph_services.hpp
     geometry_graph/geometry_graph_snapshot.cpp
     geometry_graph/geometry_graph_snapshot.hpp
     geometry_graph/geometry_graph_timing.cpp
@@ -1274,6 +1276,7 @@ erhe_target_sources_grouped(
     windows/input_bindings_window.hpp
     windows/inventory_window.cpp
     windows/inventory_window.hpp
+    windows/dragged_item.cpp
     windows/item_reference.cpp
     windows/item_reference.hpp
     windows/item_tree_window.cpp
@@ -2063,6 +2066,7 @@ if (${ERHE_BUILD_TESTS})
     if ((${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt") OR (${ERHE_PHYSICS_LIBRARY} STREQUAL "box3d"))
         add_subdirectory(game/test)
     endif ()
+    add_subdirectory(geometry_graph/test)
     add_subdirectory(level/test)
     add_subdirectory(mcp/test)
     if (ERHE_USE_RECAST)

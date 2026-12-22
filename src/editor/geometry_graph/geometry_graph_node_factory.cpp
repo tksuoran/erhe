@@ -1,15 +1,13 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "app_context.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/nodes/boolean_node.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
-#include "geometry_graph/nodes/geometry_output_node.hpp"
-#include "geometry_graph/nodes/geometry_source_nodes.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/join_geometry_node.hpp"
-#include "geometry_graph/nodes/lattice_node.hpp"
-#include "geometry_graph/nodes/material_node.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/mesh_box_node.hpp"
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
@@ -20,14 +18,9 @@
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
-#   include "geometry_graph/nodes/sdf_rasterize_node.hpp"
 #endif
-#include "geometry_graph/nodes/sdf_curve_profile_node.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
-#include "geometry_graph/nodes/sdf_function_output_node.hpp"
-#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
-#include "geometry_graph/nodes/transform_from_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
 
@@ -65,7 +58,7 @@ class Node_type
 {
 public:
     std::string_view name;
-    Node           (*make)(App_context& context); // null: the name is taken, this build has no such node
+    Node           (*make)(App_context& context); // null: IGeometry_graph_services::make_node() makes it, or this build has no such node
 };
 
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
@@ -80,13 +73,13 @@ constexpr Node_type c_node_types[] = {
     { "mesh_torus",             &make_node<Mesh_torus_node> },
     { "mesh_cone",              &make_node<Mesh_cone_node> },
     { "mesh_disc",              &make_node<Mesh_disc_node> },
-    { "brush",                  &make_context_node<Brush_geometry_node> },
-    { "scene_mesh",             &make_context_node<Scene_mesh_geometry_node> },
+    { "brush",                  nullptr },
+    { "scene_mesh",             nullptr },
     { "subdivide",              &make_node<Subdivide_node> },
     { "conway",                 &make_node<Conway_node> },  // legacy combo node: read_parameters adopts the saved operation
     { "transform",              &make_node<Transform_node> },
-    { "transform_from_node",    &make_context_node<Transform_from_node> },
-    { "lattice",                &make_context_node<Lattice_node> },
+    { "transform_from_node",    nullptr },
+    { "lattice",                nullptr },
     { "triangulate",            [](App_context&) -> Node { return std::make_shared<Geometry_unary_operation_node>("Triangulate", &erhe::geometry::operation::triangulate); } },
     { "normalize",              [](App_context&) -> Node { return std::make_shared<Geometry_unary_operation_node>("Normalize",   &erhe::geometry::operation::normalize); } },
     { "smooth_normals",         [](App_context&) -> Node { return std::make_shared<Geometry_unary_operation_node>("Smooth Normals", &erhe::geometry::operation::smooth_normals); } },
@@ -100,16 +93,16 @@ constexpr Node_type c_node_types[] = {
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },
-    { "material",               &make_context_node<Material_node> },
+    { "material",               nullptr },
     { "math",                   &make_node<Math_node> },
     { "passthrough",            &make_node<Passthrough_node> },
-    { "output",                 &make_context_node<Geometry_output_node> },
+    { "output",                 nullptr },
     { "group_input",            &make_context_node<Group_input_node> },
     { "group_output",           &make_node<Group_output_node> },
     { "group",                  &make_context_node<Group_node> },
-    { "sdf_raymarch",           &make_node<Sdf_raymarch_node> },
-    { "sdf_function_output",    &make_context_node<Sdf_function_output_node> },
-    { "sdf2d_from_curve",       &make_context_node<Sdf_curve_profile_node> },  // binds a scene curve
+    { "sdf_raymarch",           nullptr },
+    { "sdf_function_output",    nullptr },
+    { "sdf2d_from_curve",       nullptr },  // binds a scene curve
     { "sdf_grid_sphere",        ERHE_VOXEL_NODE(Sdf_sphere_node) },
     { "sdf_grid_capsule",       ERHE_VOXEL_NODE(Sdf_capsule_node) },
     { "sdf_grid_from_mesh",     ERHE_VOXEL_NODE(Sdf_from_geometry_node) },
@@ -117,7 +110,7 @@ constexpr Node_type c_node_types[] = {
     { "sdf_grid_boolean",       ERHE_VOXEL_NODE(Sdf_boolean_node) },
     { "sdf_grid_offset",        ERHE_VOXEL_NODE(Sdf_offset_node) },
     { "sdf_grid_smooth",        ERHE_VOXEL_NODE(Sdf_smooth_node) },
-    { "sdf_grid_from_function", ERHE_VOXEL_NODE(Sdf_rasterize_node) },
+    { "sdf_grid_from_function", nullptr },
     { "sdf_function_from_grid", ERHE_VOXEL_NODE(Sdf_function_from_grid_node) },
 };
 
@@ -156,6 +149,8 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     if (const Node_type* const type = find_node_type(type_name); type != nullptr) {
         if (type->make != nullptr) {
             node = type->make(context);
+        } else if (context.geometry_graph_services != nullptr) {
+            node = context.geometry_graph_services->make_node(type_name);
         }
     } else if (const Conway_node::Operation_info* const info = find_conway_type(type_name); info != nullptr) {
         node = std::make_shared<Conway_node>(info->operation);

@@ -1061,6 +1061,13 @@ the entry names as `embedded_groups`.
 
 ## Verification
 
+`editor_geometry_graph_tests` (`src/editor/geometry_graph/test/`) builds and
+evaluates nodes and detached groups without an editor or a graphics device,
+on one thread and on two. What a node asks of the editor (undo records,
+scene materials, the node types bound to a scene) goes through
+`IGeometry_graph_services`, which is null there; a node type made by it is
+not available in these tests.
+
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
 runs already, `--only` names sections, `--cwd` the editor's working directory, `--jobs <n>` runs the sections in
@@ -1289,6 +1296,7 @@ src/editor/geometry_graph/
     geometry_group_edit.hpp / .cpp        -- Saving, undo and record hook of entered groups ("Entered groups")
     geometry_group_file.hpp / .cpp        -- Group file content and the record of its saves ("Group files")
     geometry_graph.hpp / .cpp             -- Geometry_graph (extends erhe::graph::Graph, dirty-flag evaluation)
+    geometry_graph_services.hpp / .cpp    -- IGeometry_graph_services: what nodes ask of the editor
     geometry_graph_mesh.hpp / .cpp        -- Geometry_graph_mesh attached node values (doc/editor/geometry_graph_mesh.md)
     geometry_graph_mesh_system.hpp / .cpp -- Per-scene owner of the mesh / ghost mesh / rigid body a graph controls
     geometry_graph_node.hpp / .cpp        -- Base class + stepper widgets + JSON vec3 helpers

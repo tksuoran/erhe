@@ -71,7 +71,7 @@ public:
     [[nodiscard]] auto get_smooth_simulation_time_ns         () const -> int64_t;
     [[nodiscard]] auto get_host_system_time_ns               () const -> int64_t;
     [[nodiscard]] auto get_host_system_last_frame_duration_ns() const -> int64_t;
-    [[nodiscard]] auto get_frame_number                      () const -> uint64_t;
+    [[nodiscard]] auto get_frame_number                      () const -> uint64_t { return m_frame_number; }
     [[nodiscard]] auto get_frame_time_average_ms             () const -> float;
     [[nodiscard]] auto has_transform_animations              () const -> bool;
 

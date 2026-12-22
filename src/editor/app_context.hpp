@@ -95,6 +95,7 @@ class Game_play;
 class Scene_play_controls;
 class Frame_pacing_window;
 class Geometry_graph_window;
+class IGeometry_graph_services;
 class Grid_tool;
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 class Hand_tracker;
@@ -482,6 +483,7 @@ public:
     Sheet_window*                      sheet_window         {nullptr};
     Texture_graph_baker*               texture_graph_baker  {nullptr};
     Geometry_graph_residency*          geometry_graph_residency{nullptr};
+    IGeometry_graph_services*          geometry_graph_services{nullptr};
     Preview_texture_pool*              preview_texture_pool {nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
     Material_maker_import_window*      material_maker_import_window{nullptr};

@@ -4,17 +4,15 @@
 
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
-#include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_graph_snapshot.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
-#include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_serialization.hpp"
-#include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/link.hpp"
@@ -106,18 +104,17 @@ private:
 }
 
 // Main thread: the materials of those names in the content library of the node's scene.
-void resolve_group_materials(const Geometry_graph_node& node, const std::set<std::string>& names, Geometry_group_materials& out_materials)
+void resolve_group_materials(const App_context& context, const Geometry_graph_node& node, const std::set<std::string>& names, Geometry_group_materials& out_materials)
 {
     out_materials.clear();
-    if (names.empty()) {
+    if (names.empty() || (context.geometry_graph_services == nullptr)) {
         return;
     }
-    const std::shared_ptr<Scene_root> scene_root = node.get_owning_scene_root();
-    const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
-    if (!library) {
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>* const materials = context.geometry_graph_services->get_materials(node);
+    if (materials == nullptr) {
         return;
     }
-    for (const std::shared_ptr<erhe::primitive::Material>& material : library->get_all<erhe::primitive::Material>()) {
+    for (const std::shared_ptr<erhe::primitive::Material>& material : *materials) {
         if (material && names.contains(material->get_name())) {
             out_materials.emplace(material->get_name(), material); // the first of that name, as Asset_reference resolves
         }
@@ -303,7 +300,7 @@ void Group_input_node::imgui()
     const Geometry_group_pin& pin = get_group_pin();
     if (is_geometry_group_value_type(pin.key)) {
         graph_parameter_row("Default");
-        if (const std::optional<nlohmann::json> value = group_value_imgui(*this, pin.key, pin.default_value); value.has_value()) {
+        if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin.key, pin.default_value); value.has_value()) {
             read_parameters(nlohmann::json{{"default", value.value()}});
             m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
         }
@@ -324,7 +321,7 @@ void Group_input_node::prepare_for_evaluation()
     if (pin.key == Geometry_pin_key::material) {
         names.insert(pin.default_value.get<std::string>());
     }
-    resolve_group_materials(*this, names, m_materials);
+    resolve_group_materials(m_context, *this, names, m_materials);
 }
 
 void Group_input_node::capture_evaluation_state(const Geometry_graph_node& live_node)
@@ -715,7 +712,7 @@ auto Group_node::replace_definition(Geometry_group_definition&& definition, cons
 void Group_node::note_groups_changed()
 {
     if (get_owning_graph_mesh()) {
-        note_geometry_groups_changed(m_context);
+        m_context.geometry_graph_services->note_groups_changed();
     }
 }
 
@@ -1311,7 +1308,7 @@ void Group_node::queue_action(const Geometry_group_action action)
     // Next frame: the operation replaces the subgraph the widget code reads.
     m_context.imgui_windows->queue([&context = m_context, weak_node = weak_from_this(), action]() {
         if (const std::shared_ptr<Group_node> node = std::dynamic_pointer_cast<Group_node>(weak_node.lock()); node) {
-            context.geometry_graph_window->run_group_action(node, action);
+            context.geometry_graph_services->run_group_action(node, action);
         }
     });
 }
@@ -1361,7 +1358,7 @@ void Group_node::values_imgui()
             ImGui::AlignTextToFramePadding();
             group_payload_imgui("", pin.key, accumulate_input_from_links(slot));
             ImGui::EndDisabled();
-        } else if (const std::optional<nlohmann::json> value = group_value_imgui(*this, pin.key, get_input_value(pin)); value.has_value()) {
+        } else if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin.key, get_input_value(pin)); value.has_value()) {
             m_values[pin.name]           = value.value();
             m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
             update_value_objects();
@@ -1448,7 +1445,7 @@ void Group_node::prepare_for_evaluation()
             }
         }
     }
-    resolve_group_materials(*this, names, m_materials);
+    resolve_group_materials(m_context, *this, names, m_materials);
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
         node->prepare_for_evaluation();
     }
@@ -1503,7 +1500,7 @@ void Group_node::end_edit()
 void Group_node::close_edits()
 {
     if (m_edit) { // a group in it is open only while it is
-        close_geometry_group(m_context, *this);
+        m_context.geometry_graph_services->close_group(*this);
     }
 }
 
@@ -1635,18 +1632,6 @@ auto Group_node::get_edit_content() -> const std::shared_ptr<const Group_content
     return m_edit->content;
 }
 
-void Group_node::set_edit_content(const std::shared_ptr<const Group_content>& content)
-{
-    settle_placed_nodes();
-    m_edit->content              = content;
-    m_edit->is_content_edited    = !is_same_content(*content, *m_edit->saved);
-    m_edit->is_outdated          = false;
-    m_edit->is_structure_changed = false;
-    m_edit->is_touched_edited    = false;
-    m_edit->is_checked           = true;
-    m_edit->touched.clear();
-}
-
 auto Group_node::get_saved_content() -> const std::shared_ptr<const Group_content>&
 {
     settle_placed_nodes();
@@ -1669,12 +1654,6 @@ void Group_node::on_inner_links_changed()
 auto Group_node::is_edit_content_outdated() const -> bool
 {
     return m_edit && m_edit->is_outdated;
-}
-
-void Group_node::note_edits_saved()
-{
-    m_edit->saved = get_edit_content();
-    set_edit_content(m_edit->saved);
 }
 
 void Group_node::on_inner_nodes_changed()
@@ -1720,7 +1699,7 @@ auto Group_node::builds_inner_previews() const -> bool
         return false;
     }
     const std::shared_ptr<Graph_mesh> graph_mesh = get_owning_graph_mesh();
-    return graph_mesh && m_context.geometry_graph_residency->is_shown(*graph_mesh); // a group stays open behind another dock tab
+    return graph_mesh && m_context.geometry_graph_services->is_shown(*graph_mesh); // a group stays open behind another dock tab
 }
 
 void Group_node::update_live()

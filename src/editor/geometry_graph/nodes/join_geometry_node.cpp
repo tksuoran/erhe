@@ -2,7 +2,6 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_geometry/geometry.hpp"
-#include "erhe_graph/pin.hpp"
 
 #include <imgui/imgui.h>
 
@@ -25,13 +24,8 @@ void Join_geometry_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
-    // With a single link the accumulated geometry is the upstream node's
-    // shared, already processed geometry and must not be mutated here.
-    // With multiple links it is a fresh merge that still needs processing.
-    const erhe::graph::Pin& input_pin = get_input_pins().at(0);
-    if (input_pin.get_links().size() > 1) {
-        process_for_graph(*merged.get());
-    }
+    // Never processed here: it is the upstream node's own geometry when one link alone carries one, and a merge is
+    // processed already (Geometry_payload::operator+=).
     set_output(0, Geometry_payload{.value = merged});
 }
 

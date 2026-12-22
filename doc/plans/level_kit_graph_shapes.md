@@ -359,7 +359,8 @@ the generator's; the graph adds input pulls, a payload and a timer per
 node that runs, about 5 to 20 us per node in a Debug build, so a shape of
 30 nodes adds under 1 ms and a drag that reaches a few nodes less; a
 geometry operator node adds its own `process_for_graph()`, about 0.5 to
-1 ms at the stairs' size. "B1 results" replaces the per-node figure.
+1 ms at the stairs' size. "B1 results" has the
+  measured node times.
 Running independent nodes of one graph at the same time is "Later",
 taken up only if a measured step exceeds the limit.
 
@@ -391,11 +392,38 @@ shape wait for OB4 and for wind data.
 
 ## B1 results
 
-To be written when B1 is done: whether the node sources build deviceless
-and what they needed; the table of shared state reachable from
-`evaluate()`, per node type, with the verdict "safe in two instances at
-once" (D1's list); the measured time of one evaluation of a 30 node
-instance after a change of one input, Debug.
+Built on 2026-12-22: `editor_geometry_graph_tests`
+(`src/editor/geometry_graph/test/`), with the node code's calls into the
+editor behind `IGeometry_graph_services`
+(`geometry_graph/geometry_graph_services.hpp`; null without an editor).
+
+- A detached `Group_node` needs no `Graph_mesh`: `evaluate()` takes an
+  empty `Geometry_graph`, then `clear_dirty()`. Instances are built on the
+  main thread: a build reads the group file save serial, which a save
+  writes without a lock (`geometry_group_file.cpp`).
+- A run's product is the payload the instance keeps. A caller that
+  processes or writes the mesh takes a copy, or the instance drops its
+  reference first; otherwise it races with the next run.
+
+| Node type | In two instances at once |
+|---|---|
+| value, `math`, `group_input` (float), `group_output`, `passthrough`, nested `group` | safe |
+| the mesh sources, `join`, `transform`, `distribute`, `instance`, `realize` | safe |
+| `subdivide`, `conway_*`, `triangulate`, `normalize`, `smooth_normals`, `reverse` | safe; chamfer waits on `geogram_lock()` |
+| `mesh_boolean`, `repair` | serialized by `geogram_lock()`; geogram's own workers race inside, and equal inputs give the same solid in a different vertex and facet order each run |
+| `sdf_*`, `group_input` of type material, scene-bound types | not traced or not safe: outside the list |
+
+ThreadSanitizer reports nothing in erhe code; its reports are all inside
+geogram's code under `mesh_boolean` and `repair`. These two stay out of
+`is_kit_shape_node_type()` until B13 decides how a shape may use them (one
+result kept per set of parameter values, or a repeatable order); boolean
+output carries no corner texture coordinates.
+
+Times of one evaluation after a change of one input, Debug: about 0.4 us
+per value or math node, 0.1 ms per box, 5 - 6 ms per `join` of about 600
+facets, 130 ms for a graph whose `join` has 20 links, because the merge is
+pairwise and processes every intermediate mesh. The `part` payload (D2),
+with one mesh written at the sink, is what keeps a drag step within D9.
 
 ## Units
 
@@ -408,7 +436,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| B1 | `editor_geometry_graph_tests`: a deviceless executable that compiles the geometry node sources it needs, as `editor_texture_graph_tests` does, with an `App_context` of null members. A group definition of about 30 value, math and join nodes in two detached `Group_node`s, evaluated on two threads at once in a ThreadSanitizer tree (`doc/agents/linux.md` "ThreadSanitizer"); the shared state table of D1; the timing of D9. A problem it shows is solved in this unit or named as a unit of its own | M | opus | - |
+| B1 | Built: the test executable, the shared state table and the times ("B1 results") | M | opus | - |
 | B2 | The `part` pin and payload (D2), `Kit_part_list` and `run_kit_part_list()`, `box`, part forms of `transform`, `repeat` and `switch`, `part_to_geometry`; test: the part list of a block writes the mesh `basic.block` writes | M | opus | B1, S4 |
 | B3 | The parameter fields of `group_input` (D3), `shape_output` with its nine inputs, `Kit_shape_instances` and `is_kit_shape_node_type()` (D1), the generator of `make_kit_shape_definition()`; tests: a block group's mesh from the definition, from two threads at once, and the refusals (a node outside the list, 17 inputs) | M | opus | B2 |
 | B4 | `connector`, `handle` (D7) and the other members of D3 that a block and a wall need, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the block group matches `basic.block` | M | opus | B3 |

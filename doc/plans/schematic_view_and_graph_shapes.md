@@ -209,7 +209,7 @@ above.
 | S0 | Preparation, repeated before each wave that adds files: the empty source files of the wave's units are created and listed in `src/editor/CMakeLists.txt` and the test CMake files, so parallel units do not edit the lists (`doc/agents/orchestration_harness.md` "Parallel coders") | S | orchestrator |
 | S1 | The C7 remainder (F3): the canvas loop, link drawing, link create, deletions and the node editor context move into `Graph_editor_window_base`; link create asks the graph's `are_keys_compatible()` (F2); the new hooks are link validation, connect and the per-node draw. The hover highlight of a node's scene node moves with the loop. `Rendergraph_window` keeps building and working | M | opus |
 | S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (the coder picks the call's form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. `Float_value_node` uses it as the proof (its output beside its value row) | M | opus |
-| S3 | Geometry nodes in another asset (F15): the undo traits and `commit_parameter_operation()` take the asset and window of the node's graph; `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
+| S3 | Geometry nodes in another asset (F15): the undo traits take the asset and window of the node's graph, and so does a node's parameter record (`IGeometry_graph_services::record_parameters()`); `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
 | S4 | General nodes: `bool` value, `compare`, `switch` (float, int, vec3, geometry), `random` (seed, stream name, index), `frame` (origin and axes to `mat4`, with the forms of the kit's frame makers), `repeat` (a count and a step to instances), `floor`, `ceil` and `round` appended to `Math_node::Math_operation` (saved by index, so after the last one); the transform node carries every attribute as the join does. Tests in `editor_geometry_graph_tests` and smoke test sections | M | sonnet |
 | S5 | Built only when a unit needs it (U4; plan B's pillar is the first). The geometry graph's `expression` node: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line) | M | opus |
 
@@ -372,9 +372,6 @@ each before it builds on it.
   (plan A D9).
 - S4: `transform_mesh()` of `erhe::geometry` can carry every attribute
   without a change of its public interface.
-- B1: the geometry node sources build into a deviceless test, and a
-  detached `Group_node` runs without an owning `Graph_mesh` (plan B "B1
-  results").
 - B8: `Group_content` gives the definition after each recorded edit
   (`doc/editor/geometry_nodes.md` "Undo of group edits").
 - Plan B D10, the list after the first five (`basic.wedge`,

@@ -1,16 +1,14 @@
 #include "geometry_graph/geometry_graph_node.hpp"
-#include "geometry_graph/geometry_graph_operations.hpp"
-#include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/render_geometries.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
-#include "operations/operation_stack.hpp"
+#include "editor_log.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
-#include "scene/scene_root.hpp"
 #include "time.hpp"
-#include "tools/selection_tool.hpp"
 
 #include "erhe_graphics/device.hpp"
 #include "erhe_asset_store/key.hpp"
@@ -62,16 +60,9 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 
 void Geometry_graph_node::commit_parameter_operation(App_context& app_context, std::string&& before_parameters, std::string&& after_parameters)
 {
-    const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_parameter_operation>(
-        *app_context.geometry_graph_window,
-        std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()),
-        std::move(before_parameters),
-        std::move(after_parameters)
+    app_context.geometry_graph_services->record_parameters(
+        std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()), std::move(before_parameters), std::move(after_parameters)
     );
-    // The values are live already; a refused record (a live edit is open) applies the committed ones back (its undo).
-    if (app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
-        operation->undo(app_context);
-    }
 }
 
 void process_for_graph(erhe::geometry::Geometry& geometry)
@@ -315,11 +306,7 @@ void Geometry_graph_node::after_node_content(App_context& context)
             new_ghost_id = is_ghost ? 0 : node_id;
         }
         // Nothing is applied before the record: a refused one (a live edit is open; the stack logs it) changes no badge.
-        static_cast<void>(context.operation_stack->execute_now(
-            std::make_shared<Geometry_graph_display_designation_operation>(
-                graph_mesh, get_name(), display_id, ghost_id, new_display_id, new_ghost_id
-            )
-        ));
+        context.geometry_graph_services->record_designation(*this, new_display_id, new_ghost_id);
     }
 
     if (shows_preview) {
@@ -816,11 +803,6 @@ void Geometry_graph_node::set_enclosing_group(Geometry_graph_node* const group)
 auto Geometry_graph_node::get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>
 {
     return m_owning_graph_mesh.lock();
-}
-
-auto Geometry_graph_node::get_owning_scene_root() const -> std::shared_ptr<Scene_root>
-{
-    return get_hosting_scene_root(get_owning_graph_mesh().get());
 }
 
 void Geometry_graph_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)
