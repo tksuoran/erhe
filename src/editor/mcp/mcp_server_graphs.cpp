@@ -16,6 +16,7 @@
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "graph/node_properties.hpp"
 #include "graph_editor/graph_link_routing.hpp"
@@ -139,6 +140,10 @@ namespace {
         const glm::vec3 v = payload.get_vec3();
         return json{{"type", "vec3"}, {"value", {v.x, v.y, v.z}}};
     }
+    if (std::holds_alternative<glm::vec4>(payload.value)) {
+        const glm::vec4 v = payload.get_vec4();
+        return json{{"type", "vec4"}, {"value", {v.x, v.y, v.z, v.w}}};
+    }
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
     const std::shared_ptr<erhe::voxel::Grid> sdf = payload.get_sdf();
     if (sdf) {
@@ -196,6 +201,28 @@ namespace {
     return json{{"type", "other"}};
 }
 
+// What a group node is an instance of; the inputs carry the definition's defaults.
+[[nodiscard]] auto geometry_group_json(const Group_node& group) -> json
+{
+    json interface_json = geometry_group_interface_json(group.get_group_pins());
+    for (std::size_t i = 0, end = group.get_group_pins().inputs.size(); i < end; ++i) {
+        const json& default_value = group.get_group_pins().inputs[i].default_value;
+        if (!default_value.is_null()) {
+            interface_json["inputs"][i]["default"] = default_value;
+        }
+    }
+    const bool        is_entry = group.is_entry_instance();
+    const std::string error    = group.get_definition_error().empty() ? group.get_evaluation_error() : group.get_definition_error();
+    return json{
+        {"entry",     is_entry ? json(group.get_factory_type_name()) : json(nullptr)},
+        {"path",      is_entry ? json(nullptr) : json(group.get_path())},
+        {"label",     group.get_label().empty() ? json(nullptr) : json(group.get_label())},
+        {"interface", std::move(interface_json)},
+        {"failed",    !group.get_definition_error().empty()},
+        {"error",     error.empty() ? json(nullptr) : json(error)}
+    };
+}
+
 [[nodiscard]] auto geometry_graph_node_json(const Geometry_graph_node& node) -> json
 {
     json inputs  = json::array();
@@ -234,6 +261,10 @@ namespace {
     const Sdf_raymarch_node* raymarch_node = dynamic_cast<const Sdf_raymarch_node*>(&node);
     if (raymarch_node != nullptr) {
         result["material_names"] = raymarch_node->get_material_names();
+    }
+    const Group_node* group_node = dynamic_cast<const Group_node*>(&node);
+    if (group_node != nullptr) {
+        result["group"] = geometry_group_json(*group_node);
     }
     return result;
 }
@@ -580,6 +611,27 @@ auto Mcp_server::action_geometry_graph_add_node(const json& args) -> std::string
     // graph construction never places nodes, so without this the canvas
     // ends up a spawn-grid pile. Applied deferred, once the window has
     // drawn every node with a stable measured size.
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    return make_json_content(geometry_graph_node_json(*node)).dump();
+}
+
+auto Mcp_server::action_geometry_graph_add_group(const json& args) -> std::string
+{
+    Geometry_graph_window* window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    if (!args.contains("asset") || !args["asset"].is_object()) {
+        return make_error_content("geometry_graph_add_group: missing 'asset' object; nothing was added");
+    }
+    if (args.contains("name") && !args["name"].is_string()) {
+        return make_error_content("geometry_graph_add_group: 'name' must be a string; nothing was added");
+    }
+    std::string refusal;
+    const std::shared_ptr<Geometry_graph_node> node = window->add_group(args["asset"], args.value("name", std::string{}), args.value("groups", json{}), refusal);
+    if (!node) {
+        return make_error_content("geometry_graph_add_group: refused: " + refusal + "; nothing was added");
+    }
     window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
     return make_json_content(geometry_graph_node_json(*node)).dump();
 }
@@ -1868,6 +1920,13 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 {"sdf_function_outputs",         sdf_function_outputs},
                 {"sdf_function_output_revision", graph_mesh->get_sdf_function_output_revision()}
             });
+            json groups = json::array();
+            for (const std::shared_ptr<const Embedded_group>& entry : graph_mesh->get_embedded_groups().get_entries()) {
+                groups.push_back(entry->name);
+            }
+            if (!groups.empty()) {
+                graph_meshes.back()["embedded_groups"] = std::move(groups);
+            }
         }
     };
     if (!scene_name.empty()) {
@@ -3029,31 +3088,31 @@ auto Mcp_server::action_delete_selected_graph_items(const json& args) -> std::st
     return make_json_content(result).dump();
 }
 
-auto Mcp_server::action_texture_graph_clipboard(const json& args) -> std::string
+namespace {
+
+// The *_graph_clipboard tools: find_node maps a node id to a node of the window's graph, or null.
+template <typename Window, typename FindNodeFn>
+[[nodiscard]] auto apply_graph_clipboard(Window& window, const json& args, const std::string_view tool, const FindNodeFn& find_node) -> std::string
 {
-    Texture_graph_window* window = m_context.texture_graph_window;
-    if (window == nullptr) {
-        return make_error_content("Texture graph window not available");
-    }
     const std::string action = args.value("action", "");
     if (action == "copy") {
         std::vector<std::shared_ptr<Graph_editor_node>> nodes;
         if (args.contains("node_ids") && args["node_ids"].is_array()) {
             for (const json& value : args["node_ids"]) {
                 if (!value.is_number_integer()) {
-                    return make_error_content("texture_graph_clipboard: 'node_ids' entries must be node ids (integers); nothing was copied");
+                    return make_error_content(fmt::format("{}: 'node_ids' entries must be node ids (integers); nothing was copied", tool));
                 }
-                Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), value.get<std::size_t>());
+                Graph_editor_node* const node = find_node(value.get<std::size_t>());
                 if (node == nullptr) {
-                    return make_error_content("texture_graph_clipboard: node not found: " + std::to_string(value.get<std::size_t>()) + "; nothing was copied");
+                    return make_error_content(fmt::format("{}: node not found: {}; nothing was copied", tool, value.get<std::size_t>()));
                 }
                 nodes.push_back(std::dynamic_pointer_cast<Graph_editor_node>(node->node_from_this()));
             }
         }
         if (nodes.empty()) {
-            return make_error_content("texture_graph_clipboard: copy needs 'node_ids'; nothing was copied");
+            return make_error_content(fmt::format("{}: copy needs 'node_ids'; nothing was copied", tool));
         }
-        window->copy_nodes_to_clipboard(nodes);
+        window.copy_nodes_to_clipboard(nodes);
         json result;
         result["copied_count"] = nodes.size();
         return make_json_content(result).dump();
@@ -3065,15 +3124,41 @@ auto Mcp_server::action_texture_graph_clipboard(const json& args) -> std::string
         {
             position = ImVec2{args["position"][0].get<float>(), args["position"][1].get<float>()};
         }
-        const std::vector<std::size_t> pasted = window->paste_clipboard_nodes(position);
+        const std::vector<std::size_t> pasted = window.paste_clipboard_nodes(position);
         if (pasted.empty()) {
-            return make_error_content("texture_graph_clipboard: nothing was pasted (no target graph, no texture graph content on the clipboard, or the paste was refused; see the log)");
+            return make_error_content(
+                fmt::format("{}: nothing was pasted (no target graph, no content of this graph kind on the clipboard, or the paste was refused; see the log)", tool)
+            );
         }
         json result;
         result["node_ids"] = pasted;
         return make_json_content(result).dump();
     }
-    return make_error_content("texture_graph_clipboard: 'action' must be copy or paste");
+    return make_error_content(fmt::format("{}: 'action' must be copy or paste", tool));
+}
+
+} // anonymous namespace
+
+auto Mcp_server::action_texture_graph_clipboard(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    return apply_graph_clipboard(*window, args, "texture_graph_clipboard", [window](const std::size_t id) -> Graph_editor_node* {
+        return find_texture_graph_node(window->get_nodes(), id);
+    });
+}
+
+auto Mcp_server::action_geometry_graph_clipboard(const json& args) -> std::string
+{
+    Geometry_graph_window* window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    return apply_graph_clipboard(*window, args, "geometry_graph_clipboard", [window](const std::size_t id) -> Graph_editor_node* {
+        return find_geometry_graph_node(window->get_nodes(), id);
+    });
 }
 
 auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::string

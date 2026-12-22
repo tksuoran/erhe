@@ -235,4 +235,14 @@ void Graph_mesh::announce_sdf_function_outputs()
     }
 }
 
+auto Graph_mesh::get_embedded_groups() const -> const Embedded_group_table&
+{
+    return m_embedded_groups;
+}
+
+void Graph_mesh::set_embedded_groups(Embedded_group_table&& table)
+{
+    m_embedded_groups = std::move(table);
+}
+
 } // namespace editor

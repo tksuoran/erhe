@@ -1,4 +1,5 @@
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
@@ -126,6 +127,26 @@ constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
     return root;
 }
 
+// The table of the embedded groups the nodes use and those they nest, in node order; returns the refusal, else empty.
+[[nodiscard]] auto collect_node_groups(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, Embedded_group_table& out_table) -> std::string
+{
+    out_table = Embedded_group_table{};
+    std::vector<std::shared_ptr<const Embedded_group>> used;
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        const Group_node* group_node = dynamic_cast<const Group_node*>(node.get());
+        if ((group_node != nullptr) && group_node->get_embedded_group()) {
+            collect_embedded_group_closure(group_node->get_embedded_group(), used);
+        }
+    }
+    std::string refusal;
+    for (const std::shared_ptr<const Embedded_group>& group : used) {
+        if (!out_table.add(group, refusal)) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
@@ -144,9 +165,45 @@ auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
         (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
 }
 
-auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
+auto make_live_geometry_groups(const Graph_mesh& graph_mesh, const Unused_geometry_groups unused, Embedded_group_table& out_table) -> std::string
 {
-    return write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::authored);
+    std::string refusal = collect_node_groups(graph_mesh.nodes(), out_table);
+    if (!refusal.empty() || (unused == Unused_geometry_groups::drop)) {
+        return refusal;
+    }
+    for (const std::shared_ptr<const Embedded_group>& entry : graph_mesh.get_embedded_groups().get_entries()) {
+        if (!out_table.find(entry->name)) {
+            static_cast<void>(out_table.add(entry, refusal));
+        }
+    }
+    return refusal;
+}
+
+auto write_geometry_groups_json(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json
+{
+    Embedded_group_table table;
+    out_refusal = collect_node_groups(nodes, table);
+    if (!out_refusal.empty()) {
+        return nlohmann::json{};
+    }
+    nlohmann::json groups = nlohmann::json::array();
+    for (const std::shared_ptr<const Embedded_group>& group : table.get_entries()) {
+        groups.push_back(embedded_group_json(*group));
+    }
+    return groups;
+}
+
+auto write_graph_mesh_graph(Graph_mesh& graph_mesh, std::string& out_refusal) -> nlohmann::json
+{
+    nlohmann::json groups = write_geometry_groups_json(graph_mesh.nodes(), out_refusal);
+    if (groups.is_null()) {
+        return groups;
+    }
+    nlohmann::json root = write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::authored);
+    if (!groups.empty()) {
+        root["groups"] = std::move(groups);
+    }
+    return root;
 }
 
 Graph_mesh_bake_inputs::Graph_mesh_bake_inputs()
@@ -210,7 +267,7 @@ auto capture_graph_mesh_bake_inputs(
             const Group_node* group = dynamic_cast<const Group_node*>(&node);
             if (group != nullptr) {
                 const std::shared_ptr<Group_node> snapshot = shadow_nodes.empty()
-                    ? group->make_bake_clone()
+                    ? group->make_shadow()
                     : std::dynamic_pointer_cast<Group_node>(shadow_nodes[i]);
                 if (!snapshot) {
                     return {};
@@ -236,10 +293,21 @@ auto capture_graph_mesh_bake_inputs(
 
 auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, App_context& context) -> bool
 {
+    Embedded_group_table groups;
+    if (root.is_object() && root.contains("groups")) {
+        if (const std::string refusal = groups.read_json(root["groups"], get_geometry_group_lookup()); !refusal.empty()) {
+            log_graph_editor->warn("Graph mesh load: {}", refusal);
+            return false;
+        }
+    }
+    if (count_instantiated_nodes(node_type_names(root), groups) > embedded_group_max_instantiated_nodes) {
+        log_graph_editor->warn("Graph mesh load: its groups instantiate more than {} nodes", embedded_group_max_instantiated_nodes);
+        return false;
+    }
     const bool ok = read_graph_asset_json<Graph_mesh, Geometry_graph, Geometry_graph_node>(
         graph_mesh, root, context, "Graph mesh",
-        [](App_context& node_context, const std::string& type_name, const nlohmann::json&) {
-            return make_geometry_graph_node(node_context, type_name);
+        [&groups](App_context& node_context, const std::string& type_name, const nlohmann::json& parameters) {
+            return make_saved_geometry_graph_node(node_context, groups, type_name, parameters);
         },
         [](Geometry_graph_node& node, const std::shared_ptr<Graph_mesh>& owning) {
             node.set_owning_graph_mesh(owning);
@@ -248,6 +316,7 @@ auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, A
     if (!ok) {
         return false;
     }
+    graph_mesh.set_embedded_groups(std::move(groups));
 
     // Display / ghost designation: map the persisted node indices back to
     // the freshly created nodes' ids. Missing / out-of-range keys clear the

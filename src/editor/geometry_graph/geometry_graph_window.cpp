@@ -4,6 +4,7 @@
 
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "editor_item_bits.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
@@ -464,6 +465,10 @@ auto Geometry_graph_window::set_node_parameters(const std::shared_ptr<Geometry_g
         out_refusal = "no node";
         return Operation_outcome::refused;
     }
+    out_refusal = node->refuse_parameters(parameters);
+    if (!out_refusal.empty()) {
+        return Operation_outcome::refused;
+    }
     std::string before_parameters = node->dump_parameters();
     node->read_parameters(parameters); // marks the node dirty
     std::string after_parameters = node->dump_parameters();
@@ -481,7 +486,80 @@ auto Geometry_graph_window::set_node_parameters(const std::shared_ptr<Geometry_g
 
 auto Geometry_graph_window::make_node(const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
 {
-    return make_geometry_graph_node(m_app_context, type_name);
+    const std::shared_ptr<Graph_mesh>& graph_mesh = get_current_graph_mesh();
+    if (!graph_mesh) {
+        return make_geometry_graph_node(m_app_context, type_name);
+    }
+    Embedded_group_table groups;
+    if (const std::string refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::keep, groups); !refusal.empty()) {
+        log_graph_editor->error("Geometry graph: no node of type '{}': {}", type_name, refusal);
+        return {};
+    }
+    return make_geometry_graph_node(m_app_context, groups, type_name);
+}
+
+namespace {
+
+// Refuses a graph whose groups, with added_types, instantiate too many nodes; empty when it fits.
+[[nodiscard]] auto check_instantiated_nodes(const Graph_mesh& graph_mesh, std::vector<std::string>&& added_types, const Embedded_group_table& groups) -> std::string
+{
+    std::vector<std::string> type_names = std::move(added_types);
+    for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh.nodes()) {
+        type_names.push_back(node->get_factory_type_name());
+    }
+    return (count_instantiated_nodes(type_names, groups) > embedded_group_max_instantiated_nodes)
+        ? fmt::format("the graph would instantiate more than {} nodes", embedded_group_max_instantiated_nodes)
+        : std::string{};
+}
+
+} // anonymous namespace
+
+auto Geometry_graph_window::add_group(
+    const nlohmann::json& asset,
+    const std::string&    name,
+    const nlohmann::json& groups,
+    std::string&          out_refusal
+) -> std::shared_ptr<Geometry_graph_node>
+{
+    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
+    if (!graph_mesh) {
+        out_refusal = "no target graph";
+        return {};
+    }
+    const Geometry_group_lookup& lookup     = get_geometry_group_lookup();
+    const std::string            entry_name = name.empty() ? make_embedded_group_name(lookup.get_group_name_prefix(), asset) : name;
+    nlohmann::json               added      = groups.is_null() ? nlohmann::json::array() : groups;
+    if (!added.is_array()) {
+        out_refusal = "'groups' is not an array";
+        return {};
+    }
+    added.push_back(nlohmann::json{{"name", entry_name}, {"asset", asset}});
+    Embedded_group_table table;
+    out_refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::drop, table);
+    if (out_refusal.empty()) {
+        out_refusal = table.read_json(added, lookup);
+    }
+    if (out_refusal.empty()) {
+        Geometry_group_interface group_pins;
+        out_refusal = read_geometry_group_interface(asset, group_pins);
+    }
+    if (out_refusal.empty()) {
+        out_refusal = check_instantiated_nodes(*graph_mesh, {entry_name}, table);
+    }
+    if (!out_refusal.empty()) {
+        return {};
+    }
+    const std::shared_ptr<Geometry_graph_node> node      = make_geometry_graph_node(m_app_context, table, entry_name);
+    const std::shared_ptr<Operation>           operation = std::make_shared<Geometry_graph_node_insert_remove_operation>(
+        *this, graph_mesh, node, Geometry_graph_node_insert_remove_operation::Mode::insert
+    );
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        out_refusal = operation->get_error();
+        return {};
+    }
+    graph_mesh->set_embedded_groups(std::move(table));
+    set_node_position(*node, next_node_spawn_position());
+    return node;
 }
 
 auto Geometry_graph_window::next_node_spawn_position() -> ImVec2
@@ -526,6 +604,35 @@ auto Geometry_graph_window::clipboard_kind() const -> const char*
     return "geometry_graph";
 }
 
+void Geometry_graph_window::write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+{
+    std::vector<std::shared_ptr<Geometry_graph_node>> geometry_nodes;
+    for (const std::shared_ptr<Graph_editor_node>& node : nodes) {
+        if (std::shared_ptr<Geometry_graph_node> geometry_node = std::dynamic_pointer_cast<Geometry_graph_node>(node); geometry_node) {
+            geometry_nodes.push_back(std::move(geometry_node));
+        }
+    }
+    std::string    refusal;
+    nlohmann::json groups = write_geometry_groups_json(geometry_nodes, refusal);
+    if (groups.is_null()) {
+        log_graph_editor->error("Geometry graph copy: {}; the copy carries no embedded groups", refusal);
+        return;
+    }
+    if (!groups.empty()) {
+        root["groups"] = std::move(groups);
+    }
+}
+
+void Geometry_graph_window::copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+{
+    copy_nodes(nodes);
+}
+
+auto Geometry_graph_window::paste_clipboard_nodes(const ImVec2& position) -> std::vector<std::size_t>
+{
+    return paste_clipboard(position);
+}
+
 auto Geometry_graph_window::get_current_graph() -> erhe::graph::Graph*
 {
     const std::shared_ptr<Graph_mesh>& graph_mesh = get_current_graph_mesh();
@@ -555,7 +662,30 @@ auto Geometry_graph_window::paste_nodes(const nlohmann::json& clipboard, const I
     if (!graph_mesh) {
         return {}; // empty state - no asset selected
     }
-    return paste_graph_nodes<Geometry_graph_op_traits>(*this, m_app_context, graph_mesh, clipboard, position, &make_geometry_graph_node);
+    // The clipboard carries the embedded groups of its nodes; the graph takes those it lacks when the paste succeeds.
+    // A different asset under a name a live node uses refuses the paste.
+    Embedded_group_table groups;
+    std::string          refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::drop, groups);
+    if (refusal.empty() && clipboard.is_object() && clipboard.contains("groups")) {
+        refusal = groups.read_json(clipboard["groups"], get_geometry_group_lookup());
+    }
+    if (refusal.empty()) {
+        refusal = check_instantiated_nodes(*graph_mesh, node_type_names(clipboard), groups);
+    }
+    if (!refusal.empty()) {
+        log_graph_editor->warn("Geometry graph paste: {}; nothing was pasted", refusal);
+        return {};
+    }
+    const std::vector<std::size_t> pasted = paste_graph_nodes<Geometry_graph_op_traits>(
+        *this, m_app_context, graph_mesh, clipboard, position,
+        [&groups](App_context& context, const std::string& type_name, const nlohmann::json& parameters) {
+            return make_saved_geometry_graph_node(context, groups, type_name, parameters);
+        }
+    );
+    if (!pasted.empty()) {
+        graph_mesh->set_embedded_groups(std::move(groups));
+    }
+    return pasted;
 }
 
 void Geometry_graph_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
@@ -772,7 +902,12 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     run->shadow_nodes.reserve(live_nodes.size());
     run->live_node_ids.reserve(live_nodes.size());
     for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
-        const std::shared_ptr<Geometry_graph_node> shadow = make_geometry_graph_node(m_app_context, node->get_factory_type_name());
+        node->prepare_for_evaluation();
+        // A group's shadow shares the definition: the worker looks up no entry and takes the live node's pins.
+        const Group_node* const                    live_group = dynamic_cast<const Group_node*>(node.get());
+        const std::shared_ptr<Geometry_graph_node> shadow     = (live_group != nullptr)
+            ? live_group->make_shadow()
+            : make_geometry_graph_node(m_app_context, node->get_factory_type_name());
         if (!shadow) {
             // Should not happen (every insertable type has a factory
             // entry); keep shadow_nodes parallel to live_nodes so the
@@ -782,10 +917,11 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             run->live_node_ids.push_back(node->get_id());
             continue;
         }
-        node->prepare_for_evaluation();
-        nlohmann::json parameters = nlohmann::json::object();
-        node->write_parameters(parameters);
-        shadow->read_parameters(parameters);
+        if (live_group == nullptr) {
+            nlohmann::json parameters = nlohmann::json::object();
+            node->write_parameters(parameters);
+            shadow->read_parameters(parameters);
+        }
         shadow->set_log_source_id(node->get_id());
         shadow->capture_evaluation_state(*node);
         const std::size_t input_count  = node->get_input_pins().size();

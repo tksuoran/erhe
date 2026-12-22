@@ -107,6 +107,9 @@ public:
     // reports the raymarched thumbnail status; overrides append to it.
     [[nodiscard]] virtual auto get_warnings() const -> std::vector<std::string>;
 
+    // Why a parameter edit (Geometry_graph_window::set_node_parameters()) is refused; empty accepts it.
+    [[nodiscard]] virtual auto refuse_parameters(const nlohmann::json&) const -> std::string { return {}; }
+
     // Called when the node leaves the graph (deletion, undo of add,
     // graph clear / load). The node object may stay alive in the undo
     // stack, so side effects outside the graph - like the scene mesh
@@ -207,6 +210,10 @@ public:
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
 
 protected:
+    // Removes every pin and payload slot; the pins must have no links.
+    void clear_pins();
+    [[nodiscard]] auto has_links() const -> bool;
+
     static void append_bake_transform(erhe::asset_store::Key_builder& builder, const glm::mat4& transform);
 
     // Implements Graph_editor_node

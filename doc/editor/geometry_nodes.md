@@ -430,21 +430,98 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `merge_with_transform()` per instance. The referenced geometries are never
   mutated, and multi-link accumulation concatenates point clouds and instance
   sets into newly allocated sets.
-- **Groups**: `Group_input_node` and `Group_output_node` define the interface
-  (one geometry pin each). `Group_node` references a graph asset by path - a
-  JSON file the graph window saved that contains the interface nodes - loads it
-  into a private subgraph, and evaluates it inline. Groups nest, and a
-  thread-local depth guard (8) breaks reference cycles with a warning. The
-  shared node factory (`make_geometry_graph_node()`) serves both window graphs
-  and group assets. Group editing is the window's file toolbar: load the asset
-  file, edit it like any graph, save it back; group nodes pick the changes up
-  when their path is re-committed or the graph reloads.
+- **Groups**: `Group_input_node`, `Group_output_node` and `Group_node`
+  ("Groups" below).
 - **Output**: `Geometry_output_node` pipes the result into the scene as
   ordinary content (selectable and movable with the Transform tool), with an
   editable scene node name and optional physics. A source with no facets is
   treated like a disconnected input (primitives cleared, rigid body
   removed) - feeding an empty geometry to `Primitive_builder` otherwise aborts
   on `ERHE_VERIFY(total_index_count > 0)`.
+
+## Groups
+
+A group is a graph with interface nodes, instantiated by group nodes. Its
+definition is one of two forms, which share all the code after the JSON is
+read:
+
+- an **entry** of the group table the `Graph_mesh` owns
+  (`Graph_mesh::get_embedded_groups()`, the shared `Embedded_group_table` of
+  `graph_editor/embedded_group.hpp`). The type name of its group nodes is the
+  entry name, `geometry_group_<content hash>` unless one is given;
+- a **file**, named by the `path` of a node of type `group`.
+
+**Interface.** Each `group_input` / `group_output` node of the definition is
+one pin of the group node: `name`, `type` (`geometry`, `float`, `int`, `bool`,
+`vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
+`sdf_function`) and `order`. The pins sort by `order`, equal orders by node
+index, at most 16 inputs and 16 outputs. Names are unique per direction, also
+after replacing every character that is no letter or digit by `_`, since USD
+names links by pin. The type of a linked interface node does not change. In a
+graph that is no group a `group_input` outputs its default.
+
+**Instance values.** An unlinked input of type `float`, `int`, `bool`,
+`vec3`, `vec4` or `material` (by name) carries the instance's value, else the
+`default` of the definition. A link wins over both. The values are the
+`values` object of the node's parameters; setting it replaces the whole set.
+
+**Failed state.** A group node saves the names and types of its pins as
+`interface`. When the definition is missing, unreadable or has other pins than
+the saved interface or than the linked node, the node keeps its pins, links
+and values, outputs nothing and shows the error as a warning. An unlinked node
+takes the pins of the definition its path is set to. Setting the path again
+retries.
+
+**Evaluation.** Each instance builds its own subgraph
+(`geometry_embedded_group.hpp` derives the pins from the JSON alone, so no
+subgraph is needed to show a node). `Group_node::make_shadow()` gives the
+worker the immutable entry, the live node's pins, values and materials;
+the worker looks nothing up in the table. Material names of the instance, of
+its entry's nested definitions and of its own file resolve on the main thread
+before the run; those inside a file that a file or an entry nests stay
+unresolved. A file is read when its path is set and again by each evaluation
+of the node.
+
+**Cycles.** A table whose entries contain each other, or nest deeper than 8,
+is refused when it is read: a graph load, a paste and
+`geometry_graph_add_group` fail as a whole. Files are held by a thread-local
+evaluation depth guard of 8, which leaves the group empty with a warning.
+
+**Lifetime.** A group node holds its entry, so an undo record keeps the entry
+of a removed instance. Save and copy write the entries live nodes use and
+those they nest. A paste adds the entries the target lacks and is refused when
+a live node of the target uses a different asset of the same name.
+
+An entry in the graph JSON, and an instance of it:
+
+```json
+{
+    "groups": [ { "name": "ball", "asset": {
+        "version": 1, "label": "Ball",
+        "nodes": [
+            { "type": "group_input",  "parameters": { "name": "slices", "type": "int", "order": 0, "default": 8 } },
+            { "type": "mesh_sphere",  "parameters": {} },
+            { "type": "group_output", "parameters": { "name": "body", "type": "geometry", "order": 0 } }
+        ],
+        "links": [
+            { "source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 1 },
+            { "source_node": 1, "source_slot": 0, "sink_node": 2, "sink_slot": 0 }
+        ] } } ],
+    "nodes": [ { "type": "ball", "parameters": {
+        "interface": {
+            "inputs":  [ { "name": "slices", "type": "int" } ],
+            "outputs": [ { "name": "body", "type": "geometry" } ]
+        },
+        "values": { "slices": 16 }
+    } } ]
+}
+```
+
+An asset names a nested group by its entry name and holds no `groups` of its
+own. A file instance has the type `group` and `path` beside `interface` and
+`values`; a group file may hold a `groups` array for the entries it nests. The
+table travels with the Graph Mesh in glTF, as `erhe:graph:groups` in USD, and
+on the clipboard.
 
 ## Undo/redo
 
@@ -483,8 +560,10 @@ carries an input key. It hashes node types and parameters, ordered links,
 display and ghost designations, and the captured matrices, curve profiles,
 brushes and scene-mesh primitives the worker reads. The worker hashes the
 geometry's topology and attribute bytes in primitive order, and uses the
-same group file bytes for parsing and key construction. The group tree is
-keyed in nesting order. Eligible groups contain self-contained nodes. `get_graph_meshes` reports the key as `baked_input_key`.
+same group definition for parsing and key construction. The group tree is
+keyed in nesting order: an entry by its asset text, a file by its bytes; the
+instance values are node parameters. Eligible groups contain self-contained nodes
+and no material value. `get_graph_meshes` reports the key as `baked_input_key`.
 See `doc/editor/geometry_graph_mesh.md` "Stored mesh bakes" for publication
 and loading.
 
@@ -513,6 +592,7 @@ and loading.
 - Canvas positions round-trip. ax::NodeEditor reports `ImVec2{FLT_MAX}` for a
   node it has never drawn, so `is_valid_node_position()` filters those on both
   save and restore.
+- `groups` holds the embedded groups the nodes use ("Groups").
 - A malformed graph file fails the load with the graph left unchanged.
 
 ## MCP tools
@@ -530,13 +610,18 @@ dimension, exactness, bounds, trusted band `clamp_distance` when finite and the 
 each pin's `multi_link` flag and, for a node that shows warnings, a
 `warnings` array;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
-(an omitted key keeps its current value).
+(an omitted key keeps its current value). A group node also reports `group`:
+`entry` or `path`, `label`, `interface` with the input defaults, `failed` and
+`error`. `geometry_graph_add_group` adds an instance of a group asset given as
+JSON, `geometry_graph_add_node` with an entry name a further one, and
+`geometry_graph_clipboard` copies and pastes nodes; `get_graph_meshes` lists
+the entry names as `embedded_groups`.
 
 ## Verification
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
-runs already, `--only` names sections). It covers every
+runs already, `--only` names sections, `--cwd` the editor's working directory). It covers every
 node type with per-node output payload verification, parameter sweeps with
 undo/redo round-trips on every parameter of every node type, incremental
 evaluation proved from the trace log (editing one chain re-evaluates only that
@@ -548,6 +633,9 @@ once, disconnect), stress chains, multi-link partial disconnects, invalid
 connect rejection (type mismatch, self link, 2- and 3-node cycles: an MCP
 error, no link, no undo entry, evaluation settles), error-path serialization
 including group asset errors, nested groups and the self-reference depth guard,
+embedded groups (`group_entries`: typed pins, instance values, nesting, copy and
+paste, scene round trip, missing definition, refused cycles; `group_usd`: the USD
+round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot
 checkpoints. A new node type must gain its row in the sweep.
 
@@ -741,6 +829,7 @@ can be shared across node trees via asset libraries.
 
 ```
 src/editor/geometry_graph/
+    geometry_embedded_group.hpp / .cpp    -- Group interface, value types and group files ("Groups")
     geometry_graph.hpp / .cpp             -- Geometry_graph (extends erhe::graph::Graph, dirty-flag evaluation)
     geometry_graph_mesh.hpp / .cpp        -- Geometry_graph_mesh attached node values (doc/editor/geometry_graph_mesh.md)
     geometry_graph_mesh_system.hpp / .cpp -- Per-scene owner of the mesh / ghost mesh / rigid body a graph controls
@@ -758,7 +847,7 @@ src/editor/geometry_graph/
         geometry_output_node              -- scene output (terminal node)
         geometry_source_nodes             -- brush / scene-mesh geometry sources
         geometry_unary_operation_node     -- triangulate / normalize / reverse / repair
-        group_nodes                       -- group input / output / group reference
+        group_nodes                       -- group input / output / group instance
         instance_nodes                    -- distribute points / instance on points / realize
         join_geometry_node
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md

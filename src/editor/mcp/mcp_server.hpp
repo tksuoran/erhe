@@ -768,6 +768,8 @@ private:
     auto query_geometry_graph_palette         (const nlohmann::json& args) -> std::string;
     auto action_set_geometry_graph_target     (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_add_node       (const nlohmann::json& args) -> std::string;
+    auto action_geometry_graph_add_group      (const nlohmann::json& args) -> std::string;
+    auto action_geometry_graph_clipboard      (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_remove_node    (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_parameter  (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_display_flags(const nlohmann::json& args) -> std::string;

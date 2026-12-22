@@ -12467,6 +12467,63 @@
     "name": "geometry_graph_add_node"
   },
   {
+    "description": "Add an instance of a group asset to the target Graph Mesh as one undo entry (doc/editor/geometry_nodes.md \"Groups\"). The asset becomes an entry of the graph's group table, which is saved with the graph; geometry_graph_add_node with the entry name as type adds further instances. Refused when the asset or an entry of 'groups' is malformed, contains itself, nests deeper than 8, or differs from an entry of the same name a live node uses. Returns the node as get_geometry_graph reports it: 'group' holds the entry, label, interface (inputs with type and default, outputs), failed and error; set the instance's own input values with geometry_graph_set_parameter {values: {input name: value}}, which replaces the whole set.",
+    "inputSchema": {
+      "properties": {
+        "asset": {
+          "description": "The group asset: a version 1 geometry graph {version, label?, nodes: [{type, parameters}], links: [{source_node, source_slot, sink_node, sink_slot}]} whose group_input / group_output nodes (parameters name, type, order, and default for a value-typed input) are the pins; a nested group is a node whose type is an entry name",
+          "type": "object"
+        },
+        "groups": {
+          "description": "The entries the asset names that the graph does not hold yet: [{name, asset}]",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Entry name, an identifier (default: geometry_group_<content hash>)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_add_group"
+  },
+  {
+    "description": "Copy geometry graph nodes to the editor's graph clipboard or paste it into the Geometry Graph window's current graph, the same functions as the canvas Ctrl+C / Ctrl+V (paste is one undo entry). The clipboard carries the embedded groups of the copied nodes (doc/editor/geometry_nodes.md \"Groups\"); a paste adds those the target graph lacks and is refused when a live node of the target uses a different asset of the same name. Returns copied_count, or the pasted node_ids.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "copy | paste",
+          "type": "string"
+        },
+        "node_ids": {
+          "description": "copy: ids of the nodes to copy (see get_geometry_graph); links among them are copied too",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "position": {
+          "description": "paste: canvas position [x, y] of the pasted block's top-left corner (default [0, 0])",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_clipboard"
+  },
+  {
     "description": "Connect an output pin of one geometry graph node to an input pin of another (pins are addressed by node id + pin slot index; pin keys must match). Undoable; the graph re-evaluates in the background (get_geometry_graph waits for completion, get_async_status reports progress).",
     "inputSchema": {
       "properties": {

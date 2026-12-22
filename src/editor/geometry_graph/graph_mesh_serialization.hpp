@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace erhe::geometry { class Geometry; }
@@ -14,12 +15,28 @@ namespace erhe::geometry { class Geometry; }
 namespace editor {
 
 class App_context;
+class Embedded_group_table;
 class Geometry_graph_node;
 class Graph_mesh;
 class Group_node;
 
 // The authored graph JSON includes the evaluation inputs and canvas layout.
-[[nodiscard]] auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json;
+// Null with out_refusal when two embedded groups differ under one name.
+[[nodiscard]] auto write_graph_mesh_graph(Graph_mesh& graph_mesh, std::string& out_refusal) -> nlohmann::json;
+
+// The graph JSON "groups" array: the embedded groups the nodes use and the groups those nest, each once.
+// Null with out_refusal when two of them differ under one name.
+[[nodiscard]] auto write_geometry_groups_json(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json;
+
+enum class Unused_geometry_groups : unsigned int
+{
+    keep, // the graph's entries no live node uses follow the live ones
+    drop
+};
+
+// The embedded groups the graph's live nodes use, with the groups they nest; a live node's entry wins over the
+// graph's of the same name. Returns the refusal when two live nodes disagree on one name, else empty.
+[[nodiscard]] auto make_live_geometry_groups(const Graph_mesh& graph_mesh, Unused_geometry_groups unused, Embedded_group_table& out_table) -> std::string;
 
 // Captures the key fields and the geometry that the evaluation worker will read.
 class Graph_mesh_bake_inputs
@@ -48,7 +65,8 @@ private:
 // Rebuild graph_mesh's node graph from JSON produced by
 // write_graph_mesh_graph (or the editor's file format). Clears any existing
 // content first. Validates version, node types, pin slots and keys; a bad
-// link is refused by the acyclic graph rather than accepted. Returns false
+// link is refused by the acyclic graph rather than accepted. The graph's group
+// table becomes that of the JSON; a refused table fails the load. Returns false
 // (leaving the graph empty) on a structural error. Not undoable - for
 // scene load only.
 auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, App_context& context) -> bool;

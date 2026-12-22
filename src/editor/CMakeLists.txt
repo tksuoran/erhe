@@ -311,6 +311,8 @@ erhe_target_sources_grouped(
     game/scene_characters.hpp
     game/scripted_driver.cpp
     game/scripted_driver.hpp
+    geometry_graph/geometry_embedded_group.cpp
+    geometry_graph/geometry_embedded_group.hpp
     geometry_graph/geometry_graph.cpp
     geometry_graph/geometry_graph.hpp
     geometry_graph/material_reference_parameter.cpp

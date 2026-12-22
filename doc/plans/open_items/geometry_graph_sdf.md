@@ -14,6 +14,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.
+- A USD save keeps only the first link of a multi-link input pin (Join), so the
+  others are lost on reload: `Usd_node_graph_pin` holds one source; the fix
+  changes the `erhe::usd` API (smoke section `group_usd` avoids such pins).
 
 ## Needs another platform or hardware
 

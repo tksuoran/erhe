@@ -10,6 +10,7 @@
 #include "content_library/content_library.hpp"
 #include "content_library/style.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/graph_mesh.hpp"
@@ -51,6 +52,7 @@
 #include <functional>
 #include <unordered_set>
 #include <map>
+#include <set>
 
 namespace editor {
 
@@ -794,10 +796,16 @@ void add_gltf_editor_state(
             if (!scene_file && !exported_mesh_graphs.contains(graph_mesh.get())) {
                 continue;
             }
+            std::string    refusal;
+            nlohmann::json graph = write_graph_mesh_graph(*graph_mesh, refusal);
+            if (graph.is_null()) {
+                log_parsers->error("glTF export: Graph Mesh '{}' is not written: {}", graph_mesh->get_name(), refusal);
+                continue;
+            }
             data->graph_meshes.push_back(
                 nlohmann::json{
                     {"name",  graph_mesh->get_name()},
-                    {"graph", write_graph_mesh_graph(*graph_mesh)},
+                    {"graph", std::move(graph)},
                 }
             );
         }
@@ -878,10 +886,25 @@ void add_gltf_editor_state(
     }
 
     if (content_library) {
+        const auto add_named_material = [&content_library, &add_extra_material](const std::string& material_name, const nlohmann::json& graph_entry, const char* asset_kind) {
+            if (material_name.empty()) {
+                return;
+            }
+            for (const std::shared_ptr<erhe::primitive::Material>& candidate : content_library->get_all<erhe::primitive::Material>()) {
+                if (candidate->get_name() == material_name) {
+                    add_extra_material(candidate);
+                    return;
+                }
+            }
+            log_parsers->warn(
+                "glTF editor state: {} '{}' references material '{}' not found in the content library - reference will not resolve on load",
+                asset_kind, graph_entry.value("name", std::string{}), material_name
+            );
+        };
         // Walk the just-serialized graph JSON for output-node material
         // references (geometry and texture graph output nodes all write
         // parameters.material as a content-library material name).
-        const auto add_graph_output_materials = [&content_library, &add_extra_material](const nlohmann::json& graph_entries, const char* asset_kind) {
+        const auto add_graph_output_materials = [&add_named_material](const nlohmann::json& graph_entries, const char* asset_kind) {
             for (const nlohmann::json& entry : graph_entries) {
                 const auto graph_it = entry.find("graph");
                 if ((graph_it == entry.end()) || !graph_it->is_object()) {
@@ -900,28 +923,18 @@ void add_gltf_editor_state(
                     if ((material_it == parameters_it->end()) || !material_it->is_string()) {
                         continue;
                     }
-                    const std::string material_name = material_it->get<std::string>();
-                    if (material_name.empty()) {
-                        continue;
-                    }
-                    std::shared_ptr<erhe::primitive::Material> material{};
-                    for (const std::shared_ptr<erhe::primitive::Material>& candidate : content_library->get_all<erhe::primitive::Material>()) {
-                        if (candidate->get_name() == material_name) {
-                            material = candidate;
-                            break;
-                        }
-                    }
-                    if (material) {
-                        add_extra_material(material);
-                    } else {
-                        log_parsers->warn(
-                            "glTF editor state: {} '{}' references material '{}' not found in the content library - reference will not resolve on load",
-                            asset_kind, entry.value("name", std::string{}), material_name
-                        );
-                    }
+                    add_named_material(material_it->get<std::string>(), entry, asset_kind);
                 }
             }
         };
+        // The material values of geometry group instances and the material defaults of group definitions.
+        for (const nlohmann::json& entry : data->graph_meshes) {
+            std::set<std::string> names;
+            collect_geometry_group_material_names(entry["graph"], names);
+            for (const std::string& name : names) {
+                add_named_material(name, entry, "Graph Mesh");
+            }
+        }
         add_graph_output_materials(data->graph_meshes,   "Graph Mesh");
         add_graph_output_materials(data->graph_textures, "Graph Texture");
     }

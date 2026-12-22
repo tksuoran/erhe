@@ -601,7 +601,7 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
     }
     const std::vector<std::size_t> pasted = paste_graph_nodes<Texture_graph_op_traits>(
         *this, m_app_context, graph_texture, clipboard, position,
-        [&embedded, &groups](App_context& context, const std::string& type_name) {
+        [&embedded, &groups](App_context& context, const std::string& type_name, const nlohmann::json&) {
             return make_texture_graph_node(context, embedded, groups, type_name);
         }
     );

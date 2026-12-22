@@ -22,12 +22,14 @@
 #include "erhe_primitive/primitive_builder.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_sdf/sdf_function.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
 
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <bit>
 
 namespace editor {
@@ -187,6 +189,23 @@ void Geometry_graph_node::make_output_pin(const std::size_t key, const std::stri
 {
     m_output_payloads.emplace_back();
     base_make_output_pin(key, name);
+}
+
+void Geometry_graph_node::clear_pins()
+{
+    ERHE_VERIFY(!has_links());
+    m_input_pins.clear();
+    m_output_pins.clear();
+    m_input_payloads.clear();
+    m_output_payloads.clear();
+}
+
+auto Geometry_graph_node::has_links() const -> bool
+{
+    const auto is_linked = [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); };
+    return
+        std::any_of(get_input_pins ().begin(), get_input_pins ().end(), is_linked) ||
+        std::any_of(get_output_pins().begin(), get_output_pins().end(), is_linked);
 }
 
 void Geometry_graph_node::evaluate(Geometry_graph&)

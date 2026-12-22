@@ -35,7 +35,8 @@ namespace editor {
 // Rebuilds the clipboard's nodes and links through the concrete factory as ONE
 // undo step, anchoring the block's top-left corner at the given canvas position
 // (relative layout preserved). Validates node types, link indices, pin slots
-// and keys before mutating the live graph. Returns the pasted nodes' ids (used
+// and keys before mutating the live graph. make_node maps a type name and the
+// saved parameters to a new node, or null for an unknown type. Returns the pasted nodes' ids (used
 // to select them on the canvas), empty on refusal.
 template <typename Traits, typename MakeNodeFn>
 auto paste_graph_nodes(
@@ -64,13 +65,14 @@ auto paste_graph_nodes(
     const nlohmann::json nodes_json = clipboard.value("nodes", nlohmann::json::array());
     for (const nlohmann::json& node_json : nodes_json) {
         const std::string type_name = node_json.value("type", "");
-        const std::shared_ptr<Node> node = make_node(context, type_name);
+        const nlohmann::json node_parameters = (node_json.contains("parameters") && node_json["parameters"].is_object()) ? node_json["parameters"] : nlohmann::json::object();
+        const std::shared_ptr<Node> node = make_node(context, type_name, node_parameters);
         if (!node) {
             log_graph_editor->warn("{} paste: unknown node type '{}'", Traits::label, type_name);
             return {};
         }
         if (node_json.contains("parameters") && node_json["parameters"].is_object()) {
-            node->read_parameters(node_json["parameters"]);
+            node->read_parameters(node_parameters);
         }
         node->set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
         node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));

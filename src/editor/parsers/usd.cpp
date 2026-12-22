@@ -33,12 +33,14 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "brushes/brush.hpp"
 #include "content_library/content_library.hpp"
 #include "content_library/style.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
 #include "graph_editor/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
@@ -1461,7 +1463,7 @@ void insert_usd_node_graph_parameter(
 //
 // The two graph kinds differ in the factory that makes a node and in what a
 // node's owning asset is called, so both are handed in: `make_node` takes
-// (context, type name) and `set_owning` takes (node, asset).
+// (context, node record) and `set_owning` takes (node, asset).
 template <typename AssetT, typename NodeT, typename MakeNodeFn, typename SetOwningFn>
 void rebuild_usd_graph_asset(
     App_context&                     context,
@@ -1474,7 +1476,7 @@ void rebuild_usd_graph_asset(
     constexpr uint64_t flags = erhe::Item_flags::content | erhe::Item_flags::show_in_ui;
     std::map<std::string, std::shared_ptr<NodeT>> nodes_by_name;
     for (const erhe::usd::Usd_node_graph_node& node_record : record.nodes) {
-        const std::shared_ptr<NodeT> node = make_node(context, node_record.type_name);
+        const std::shared_ptr<NodeT> node = make_node(context, node_record);
         if (!node) {
             log_parsers->warn(
                 "USD node graph '{}': node '{}' has type '{}', which the '{}' node factory does not make - it becomes no node",
@@ -1698,8 +1700,10 @@ void resolve_usd_node_graphs(
             }
             rebuild_usd_graph_asset<Graph_texture, Texture_graph_node>(
                 context, graph_texture, record,
-                [&graph_texture](App_context& node_context, const std::string& type_name) {
-                    return make_texture_graph_node(node_context, graph_texture->get_embedded_descriptors(), graph_texture->get_embedded_groups(), type_name);
+                [&graph_texture](App_context& node_context, const erhe::usd::Usd_node_graph_node& node_record) {
+                    return make_texture_graph_node(
+                        node_context, graph_texture->get_embedded_descriptors(), graph_texture->get_embedded_groups(), node_record.type_name
+                    );
                 },
                 [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owner) {
                     node.set_owning_graph_texture(owner);
@@ -1712,9 +1716,40 @@ void resolve_usd_node_graphs(
             item_type = "graph_texture";
         } else if (record.format == erhe::usd::c_geometry_graph_format) {
             const std::shared_ptr<Graph_mesh> graph_mesh = std::make_shared<Graph_mesh>(record.name);
+            // The group assets come before the nodes, which may be instances of them.
+            if (!record.groups.empty()) {
+                const nlohmann::json groups = nlohmann::json::parse(record.groups, nullptr, false);
+                Embedded_group_table embedded_groups;
+                const std::string refusal = groups.is_discarded()
+                    ? std::string{"the text is no JSON"}
+                    : embedded_groups.read_json(groups, get_geometry_group_lookup());
+                if (!refusal.empty()) {
+                    log_parsers->error("USD node graph '{}': its group assets are refused ({}) - it becomes no asset", record.stage_path, refusal);
+                    continue;
+                }
+                graph_mesh->set_embedded_groups(std::move(embedded_groups));
+            }
+            std::vector<std::string> type_names;
+            for (const erhe::usd::Usd_node_graph_node& node_record : record.nodes) {
+                type_names.push_back(node_record.type_name);
+            }
+            if (count_instantiated_nodes(type_names, graph_mesh->get_embedded_groups()) > embedded_group_max_instantiated_nodes) {
+                log_parsers->error(
+                    "USD node graph '{}': its groups instantiate more than {} nodes - it becomes no asset",
+                    record.stage_path, embedded_group_max_instantiated_nodes
+                );
+                continue;
+            }
             rebuild_usd_graph_asset<Graph_mesh, Geometry_graph_node>(
                 context, graph_mesh, record,
-                &make_geometry_graph_node,
+                [&graph_mesh](App_context& node_context, const erhe::usd::Usd_node_graph_node& node_record) {
+                    // The names alone tell a saved group instance; its values follow in read_parameters().
+                    nlohmann::json parameter_names = nlohmann::json::object();
+                    for (const erhe::usd::Usd_node_graph_parameter& parameter : node_record.parameters) {
+                        parameter_names[parameter.name] = nullptr;
+                    }
+                    return make_saved_geometry_graph_node(node_context, graph_mesh->get_embedded_groups(), node_record.type_name, parameter_names);
+                },
                 [](Geometry_graph_node& node, const std::shared_ptr<Graph_mesh>& owner) {
                     node.set_owning_graph_mesh(owner);
                 }
@@ -2011,6 +2046,15 @@ void collect_usd_node_graphs(
         // child a viewer without erhe sees. A graph that has evaluated
         // nothing hands over none.
         record.geometry = graph_mesh->get_baked_products().geometry;
+        std::string          refusal;
+        const nlohmann::json groups = write_geometry_groups_json(graph_mesh->nodes(), refusal);
+        if (groups.is_null()) {
+            log_parsers->error("USD save: Graph Mesh '{}' is not written: {}", graph_mesh->get_name(), refusal);
+            continue;
+        }
+        if (!groups.empty()) {
+            record.groups = groups.dump();
+        }
         out_node_graphs.push_back(std::move(record));
     }
 

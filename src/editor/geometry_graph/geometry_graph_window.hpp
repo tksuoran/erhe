@@ -120,10 +120,13 @@ public:
     // subdivide, conway_<operator> (plus legacy "conway"), transform,
     // triangulate, normalize, reverse, repair, distribute, instance,
     // realize, join, boolean, float, integer, vector, math, passthrough,
-    // output, group_input, group_output, group
+    // output, group_input, group_output, group, or the name of an embedded group of the graph
     // (see make_geometry_graph_node()). position is the canvas-space position for
     // the new node; nullptr uses the auto-advancing spawn grid.
     auto add_node_of_type(const std::string& type_name, const ImVec2* position = nullptr) -> Geometry_graph_node*;
+    // Adds an instance of a group asset, as an entry of the graph's group table named name (empty: by its content hash).
+    // groups (null: none) is a graph JSON "groups" array holding the entries the asset names. Null with out_refusal.
+    auto add_group       (const nlohmann::json& asset, const std::string& name, const nlohmann::json& groups, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>;
     void remove_node     (const std::shared_ptr<Geometry_graph_node>& node);
     auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
@@ -134,6 +137,10 @@ public:
     // geometry_graph_set_parameter tool.
     // A refused change (a live edit is open) is applied back; out_refusal names the reason.
     [[nodiscard]] auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
+
+    // The canvas clipboard (Ctrl+C, Ctrl+V) for MCP geometry_graph_clipboard; paste returns the new node ids.
+    void copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
+    auto paste_clipboard_nodes  (const ImVec2& position) -> std::vector<std::size_t>;
 
     // Show the window (so it renders for a screenshot) and set the node
     // editor's zoom immediately (view scale; > 1 zooms in). Deterministic
@@ -218,6 +225,7 @@ private:
     // Implements the Graph_editor_window_base clipboard hooks (Cut / Copy /
     // Paste / Duplicate in the canvas context menus and shortcuts).
     [[nodiscard]] auto clipboard_kind() const -> const char* override;
+    void write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
     [[nodiscard]] auto get_current_graph() -> erhe::graph::Graph* override;
     // Automatic layout gate: false while the edited graph still has a
     // background evaluation pending or in flight - its results (payload

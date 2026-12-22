@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 is built; S2 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 and S2 are built; S3 is next.
 
 ## What exists and the gap
 
@@ -41,9 +41,9 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 ## Steps
 
 - S1: done. `graph_editor/embedded_group.*` holds the table; a graph kind implements `Embedded_group_lookup` (graph kind name, entry name prefix, optional descriptors). The path-file guard `t_loading_assets` stays in `texture_group_node.cpp`.
-- S2 (opus): typed interface nodes, `Group_node` on entries with saved `interface`, instance values and a failed state; table on `Graph_mesh`; JSON, glTF, USD and clipboard; MCP node listing reports the group. Check: new smoke section `group_entries` (round trip, two instances, nested, a cycle refused), and a USD save and load of a scene with groups in the USD tree.
-- S3 (opus): recursive snapshot and copy-back, incremental inner evaluation, main-thread loading, bake key, residency, publishing nodes refused. Check: smoke sections `group_incremental` (trace log shows one inner chain re-run), `bake_group_inputs`, `residency`.
-- S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: smoke section `group_asset_errors` rewritten for the new refusals.
+- S2: done. The format and node behaviour are in `doc/editor/geometry_nodes.md` "Groups"; smoke sections `group_entries` and `group_usd` (the latter runs in a USD build). The worker takes `Group_node::make_shadow()`, which carries the entry, pins, values and materials.
+- S3 (opus): recursive snapshot and copy-back, incremental inner evaluation, main-thread loading of files with the path cycle guard (the depth guard goes), `prepare_for_evaluation()` of inner nodes, bake key, residency, publishing nodes refused. Check: smoke sections `group_incremental` (trace log shows one inner chain re-run), `bake_group_inputs`, `residency`, and `group_asset_errors` rewritten for the refusals.
+- S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: new smoke section `group_file_reload`.
 - S5 (opus): enter and leave with breadcrumb, save back into the table, rebind by pin name, `Update Interface`, `Make Unique`, Node Properties rows; MCP tool `geometry_graph_group` (enter, leave, save, save_as, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
 - S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).
 - S7 (opus, after a sonnet scout counts the affected library files): the Material Maker import keeps an inline graph made only of geometry nodes as a geometry group; a mixed graph stays flattened with its note. Check: new cases in `test_material_maker_import_groups.cpp`, `material_maker_import_verify.py --only-equivalence`.

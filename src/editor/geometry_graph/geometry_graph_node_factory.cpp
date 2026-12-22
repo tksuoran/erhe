@@ -38,6 +38,8 @@
 #include "erhe_geometry/operation/triangulate.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 
+#include <fmt/format.h>
+
 namespace editor {
 
 auto make_geometry_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
@@ -72,7 +74,7 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "math")         { node = std::make_shared<Math_node         >(); }
     else if (type_name == "passthrough")  { node = std::make_shared<Passthrough_node  >(); }
     else if (type_name == "output")       { node = std::make_shared<Geometry_output_node>(context); }
-    else if (type_name == "group_input")  { node = std::make_shared<Group_input_node    >(); }
+    else if (type_name == "group_input")  { node = std::make_shared<Group_input_node    >(context); }
     else if (type_name == "group_output") { node = std::make_shared<Group_output_node   >(); }
     else if (type_name == "group")        { node = std::make_shared<Group_node          >(context); }
     else if (type_name == "sdf_raymarch") { node = std::make_shared<Sdf_raymarch_node   >(); }
@@ -109,6 +111,35 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
         node->set_factory_type_name(type_name); // used by graph serialization to recreate the node
     }
     return node;
+}
+
+auto make_geometry_graph_node(App_context& context, const Embedded_group_table& groups, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
+{
+    // The entry comes first, as the table resolves the names its assets use.
+    if (const std::shared_ptr<const Embedded_group> entry = groups.find(type_name); entry) {
+        std::shared_ptr<Group_node> group = std::make_shared<Group_node>(context);
+        group->set_factory_type_name(type_name);
+        group->set_embedded_group(entry);
+        return group;
+    }
+    return make_geometry_graph_node(context, type_name);
+}
+
+auto make_saved_geometry_graph_node(
+    App_context&                context,
+    const Embedded_group_table& groups,
+    const std::string&          type_name,
+    const nlohmann::json&       saved_parameters
+) -> std::shared_ptr<Geometry_graph_node>
+{
+    const std::shared_ptr<Geometry_graph_node> node = make_geometry_graph_node(context, groups, type_name);
+    if (node || !is_saved_geometry_group_entry(saved_parameters)) {
+        return node;
+    }
+    std::shared_ptr<Group_node> group = std::make_shared<Group_node>(context);
+    group->set_factory_type_name(type_name);
+    group->set_missing_entry(fmt::format("the graph has no group '{}'", type_name));
+    return group;
 }
 
 }

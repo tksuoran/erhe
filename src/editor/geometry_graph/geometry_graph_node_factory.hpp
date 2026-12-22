@@ -1,11 +1,14 @@
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <memory>
 #include <string>
 
 namespace editor {
 
 class App_context;
+class Embedded_group_table;
 class Geometry_graph_node;
 
 // Creates a geometry graph node from its factory type name (the names
@@ -24,5 +27,17 @@ class Geometry_graph_node;
 // (loading group assets into a private subgraph). Returns nullptr for
 // unknown type names; the factory type name is set on the created node.
 [[nodiscard]] auto make_geometry_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;
+
+// As above for a graph that owns a group table: the name of an entry makes an instance of it.
+[[nodiscard]] auto make_geometry_graph_node(App_context& context, const Embedded_group_table& groups, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;
+
+// As above for a node a graph JSON holds: an unknown type saved with an interface makes a failed
+// Group_node, which takes its saved pins and values in read_parameters().
+[[nodiscard]] auto make_saved_geometry_graph_node(
+    App_context&                context,
+    const Embedded_group_table& groups,
+    const std::string&          type_name,
+    const nlohmann::json&       saved_parameters
+) -> std::shared_ptr<Geometry_graph_node>;
 
 }

@@ -6,6 +6,7 @@
 // Complete type needed: Graph_asset::set_item_host (a virtual, instantiated
 // with the class) forwards the host to the nodes.
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "graph_editor/embedded_group.hpp"
 #include "graph_editor/graph_asset.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 
@@ -148,6 +149,10 @@ public:
     // message for each name it publishes, so a renderer that dropped it on removal resolves it again.
     void set_item_host(erhe::Item_host* item_host) override;
 
+    // The group assets this graph owns (doc/editor/geometry_nodes.md "Groups"); the factory resolves a node type in them first.
+    [[nodiscard]] auto get_embedded_groups() const -> const Embedded_group_table&;
+    void set_embedded_groups(Embedded_group_table&& table);
+
     // Main thread: queues the message for each name it publishes; on entering a host and on a
     // committed rename (App_context::on_item_property_changed()), so a renderer waiting for the name resolves it.
     void announce_sdf_function_outputs();
@@ -170,6 +175,7 @@ private:
     std::vector<Graph_mesh_sdf_function_output>       m_sdf_function_outputs;
     App_message_bus*                                  m_sdf_function_message_bus{nullptr}; // the bus the publications are announced on
     uint64_t                                          m_sdf_function_output_revision{0};
+    Embedded_group_table                              m_embedded_groups;
 };
 
 } // namespace editor

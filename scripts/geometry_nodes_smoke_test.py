@@ -7,7 +7,8 @@ geometry nodes feature: every node type, parameter sweeps with undo/redo,
 incremental evaluation proof (trace log), multi-link join, structural
 churn with deep undo/redo, output node edge cases, multi-link partial
 disconnects, invalid connect rejection (type mismatch, self links,
-cycles), bad group asset files, out-of-range parameter abuse, output
+cycles), bad group asset files, embedded groups (typed pins, instance
+values, nesting, copy and paste, scene and USD round trip), out-of-range parameter abuse, output
 physics edge cases, the Graph Mesh asset + the node's graph-mesh binding
 (create/select/bind/re-bake/shared-bake/physics/unbind + scene v7
 save/load round-trip), residency (a hidden graph's release and restore),
@@ -1918,6 +1919,459 @@ def section_residency():
     call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
 
 
+# ---------------------------------------------------------------- embedded groups
+
+def link(source_node, source_slot, sink_node, sink_slot):
+    return {"source_node": source_node, "source_slot": source_slot, "sink_node": sink_node, "sink_slot": sink_slot}
+
+
+def group_asset(label, nodes, links):
+    """nodes = [(type, parameters), ...], links = [(source_index, source_slot, sink_index, sink_slot), ...]."""
+    return {
+        "version": 1,
+        "label": label,
+        "nodes": [{"type": t, "parameters": p} for (t, p) in nodes],
+        "links": [link(*entry) for entry in links],
+    }
+
+
+# A sphere, the sphere subdivided and the radius; the pins sort by order, not by node index.
+SMOKE_BALL = group_asset("Ball", [
+    ("group_input",  {"name": "slices", "type": "int",   "order": 1, "default": 8}),
+    ("group_input",  {"name": "radius", "type": "float", "order": 0, "default": 0.5}),
+    ("mesh_sphere",  {"stacks": 6}),
+    ("subdivide",    {"mode": 0, "iterations": 1}),
+    ("group_output", {"name": "fine", "type": "geometry", "order": 1}),
+    ("group_output", {"name": "body", "type": "geometry", "order": 0}),
+    ("group_output", {"name": "size", "type": "float",    "order": 2}),
+], [(1, 0, 2, 0), (0, 0, 2, 1), (2, 0, 3, 0), (3, 0, 4, 0), (2, 0, 5, 0), (1, 0, 6, 0)])
+
+# Two balls: one fed by the group's input, one with a value of its own.
+SMOKE_PAIR = group_asset("Pair", [
+    ("group_input",  {"name": "slices", "type": "int", "order": 0, "default": 12}),
+    ("smoke_ball",   {}),
+    ("smoke_ball",   {"values": {"slices": 5}}),
+    ("join",         {}),
+    ("group_output", {"name": "mesh", "type": "geometry", "order": 0}),
+], [(0, 0, 1, 1), (1, 0, 3, 0), (2, 0, 3, 0), (3, 0, 4, 0)])
+
+
+def add_group(asset, name, groups=None):
+    args = {"asset": asset, "name": name}
+    if groups is not None:
+        args["groups"] = groups
+    return call("geometry_graph_add_group", args)
+
+
+def sphere_counts(slices):
+    """Vertices and facets of the sphere SMOKE_BALL makes, measured from the node itself."""
+    sphere = add_node("mesh_sphere")["id"]
+    set_param(sphere, {"radius": 0.5, "slices": slices, "stacks": 6})
+    counts = geometry_counts(sphere)
+    mutate("geometry_graph_remove_node", {"node_id": sphere})
+    return counts
+
+
+def group_state():
+    """The graph without its session ids: what a save, a load or a paste has to keep."""
+    graph = get_graph()
+    index = {node["id"]: i for i, node in enumerate(graph["nodes"])}
+    nodes = [
+        {key: node.get(key) for key in ("type", "parameters", "output_payloads", "group", "warnings")}
+        for node in graph["nodes"]
+    ]
+    links = sorted(
+        (index[entry["source_node_id"]], entry["source_slot"], index[entry["sink_node_id"]], entry["sink_slot"])
+        for entry in graph["links"]
+    )
+    return {"nodes": nodes, "links": links}
+
+
+def first_difference(actual, expected, where="graph"):
+    """The path and both values of the first place two JSON values differ in."""
+    if isinstance(actual, dict) and isinstance(expected, dict) and actual.keys() == expected.keys():
+        pairs = [(key, actual[key], expected[key]) for key in actual]
+    elif isinstance(actual, list) and isinstance(expected, list) and len(actual) == len(expected):
+        pairs = [(i, a, e) for i, (a, e) in enumerate(zip(actual, expected))]
+    else:
+        return "" if actual == expected else f"{where}: {actual} != {expected}"
+    return next((text for key, a, e in pairs if (text := first_difference(a, e, f"{where}.{key}"))), "")
+
+
+def write_glb_json(source, target, edit):
+    """Writes a copy of a .glb with its JSON chunk changed by edit(document)."""
+    blob = pathlib.Path(source).read_bytes()
+    length = int.from_bytes(blob[12:16], "little")
+    document = json.loads(blob[20:20 + length].decode("utf-8"))
+    edit(document)
+    text = json.dumps(document).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    body = len(text).to_bytes(4, "little") + b"JSON" + text + blob[20 + length:]
+    pathlib.Path(target).write_bytes(b"glTF" + (2).to_bytes(4, "little") + (12 + len(body)).to_bytes(4, "little") + body)
+
+
+def saved_graph(document, name):
+    return next(g["graph"] for g in document["extensions"]["ERHE_node_graphs"]["graph_meshes"] if g["name"] == name)
+
+
+def create_scene():
+    before = scene_names()
+    mutate("create_scene")
+    for _ in range(6000):
+        added = scene_names() - before
+        if added:
+            return added.pop()
+        wait_frames(1)
+    raise RuntimeError("create_scene made no scene")
+
+
+def scene_names():
+    return {scene["name"] for scene in call("list_scenes")["scenes"]}
+
+
+def close_scenes_except(kept):
+    """Closes every scene not in kept; a save renames a scene, so the caller cannot name it."""
+    for name in scene_names() - kept:
+        mutate("close_scene", {"scene_name": name})
+    for _ in range(6000):
+        if not (scene_names() - kept):
+            return
+        wait_frames(1)
+    raise RuntimeError(f"scenes did not close: {scene_names() - kept}")
+
+
+def load_graph_scene(S, path, graph_name):
+    mutate("load_scene", {"path": str(path)})
+    name = pathlib.Path(path).stem
+    if not check(S, f"{pathlib.Path(path).name} loads", wait_for_scene(name)):
+        return None
+    mutate("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": name})
+    return name
+
+
+def build_group_graph(scene_name, graph_name):
+    """Two instances of smoke_ball with different values, one smoke_pair that nests it, joined into an output."""
+    mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene_name})
+    first  = add_group(SMOKE_BALL, "smoke_ball")["id"]
+    second = add_node("smoke_ball")["id"]
+    pair   = add_group(SMOKE_PAIR, "smoke_pair")["id"]
+    join   = add_node("join")["id"]
+    output = add_node("output")["id"]
+    number = add_node("float")["id"]
+    set_param(number, {"value": 2.0})
+    set_param(second, {"values": {"slices": 16, "radius": 0.25}})
+    connect(number, 0, first, 0)
+    connect(first, 0, join, 0)
+    connect(second, 1, join, 0)
+    connect(pair, 0, join, 0)
+    connect(join, 0, output, 0)
+    return first, second, pair, join
+
+
+def section_group_entries():
+    """Embedded groups: typed inputs, several outputs, instance values, nesting, undo, save and load,
+    copy and paste, a missing definition and the refused cycles."""
+    S = "group-entries"
+    fresh_graph()
+    node = add_group(SMOKE_BALL, "smoke_ball")
+    first = node["id"]
+    group = node["group"]
+    check(S, "the node reports its entry, label and interface",
+          group["entry"] == "smoke_ball" and group["path"] is None and group["label"] == "Ball" and not group["failed"]
+          and group["interface"] == {
+              "inputs":  [{"name": "radius", "type": "float", "default": 0.5}, {"name": "slices", "type": "int", "default": 8}],
+              "outputs": [{"name": "body", "type": "geometry"}, {"name": "fine", "type": "geometry"}, {"name": "size", "type": "float"}]},
+          str(group))
+    check(S, "the pins follow the interface",
+          [(pin["name"], pin["key"]) for pin in node["inputs"]] == [("radius", 2), ("slices", 3)]
+          and [(pin["name"], pin["key"]) for pin in node["outputs"]] == [("body", 1), ("fine", 1), ("size", 2)], str(node))
+
+    ball_5, ball_8, ball_12, ball_16 = (sphere_counts(slices) for slices in (5, 8, 12, 16))
+    second = add_node("smoke_ball")["id"]
+    set_param(second, {"values": {"slices": 16, "radius": 0.25}})
+    check(S, "an instance without values takes the definition's defaults",
+          geometry_counts(first, 0) == ball_8 and out_payload(first, 2) == {"type": "float", "value": 0.5},
+          f"{geometry_counts(first, 0)} != {ball_8}, {out_payload(first, 2)}")
+    check(S, "two instances with different values make different geometry",
+          geometry_counts(second, 0) == ball_16 and ball_16 != ball_8 and out_payload(second, 2) == {"type": "float", "value": 0.25},
+          f"{geometry_counts(second, 0)} != {ball_16}")
+    fine = geometry_counts(first, 1)
+    check(S, "the second output carries its own geometry", fine is not None and fine[1] > ball_8[1], str(fine))
+
+    integer = add_node("integer")["id"]
+    set_param(integer, {"value": 12})
+    connect(integer, 0, second, 1)
+    check(S, "a link wins over the instance value", geometry_counts(second, 0) == ball_12, f"{geometry_counts(second, 0)}")
+    undo()
+    check(S, "undo of the link restores the instance value", geometry_counts(second, 0) == ball_16)
+
+    set_param(second, {"values": {}})
+    check(S, "removing the values returns to the defaults", geometry_counts(second, 0) == ball_8)
+    undo()
+    check(S, "undo restores the values", geometry_counts(second, 0) == ball_16)
+    redo()
+    check(S, "redo removes them again", geometry_counts(second, 0) == ball_8)
+    undo()
+    for label, values in (("an unknown input", {"depth": 1}), ("a wrong type", {"slices": 1.5}), ("a wrong kind", {"radius": "x"})):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": second, "parameters": {"values": values}})
+        check(S, f"a value for {label} is refused", error is not None and "refused" in error, str(error))
+    check(S, "refused values change nothing",
+          node_by_id(get_graph(), second)["parameters"]["values"] == {"slices": 16, "radius": 0.25})
+
+    pair = add_group(SMOKE_PAIR, "smoke_pair")["id"]
+    expected = (ball_12[0] + ball_5[0], ball_12[1] + ball_5[1])
+    check(S, "a nested entry evaluates its instances with their own values", geometry_counts(pair) == expected,
+          f"{geometry_counts(pair)} != {expected}")
+    set_param(pair, {"values": {"slices": 16}})
+    expected = (ball_16[0] + ball_5[0], ball_16[1] + ball_5[1])
+    check(S, "the outer value reaches the linked inner instance alone", geometry_counts(pair) == expected,
+          f"{geometry_counts(pair)} != {expected}")
+    undo(2)
+    check(S, "undo removes the instance", node_by_id(get_graph(), pair) is None)
+    redo(2)
+    check(S, "redo brings the instance back with its value", geometry_counts(pair) == expected, str(geometry_counts(pair)))
+
+    group_value_types(S)
+    group_refusals(S)
+    group_bake_keys(S)
+    group_file_instance(S)
+    group_clipboard(S)
+    group_scene_round_trip(S)
+
+
+def group_value_types(S):
+    """Every value type passes its default and its instance value through a group."""
+    fresh_graph()
+    material = call("get_scene_materials", {"scene_name": scene_name_of_test()})["materials"][0]["name"]
+    types = [
+        ("float", 1.5, 2.5), ("int", 3, 4), ("bool", False, True), ("vec3", [1.0, 2.0, 3.0], [4.0, 5.0, 6.0]),
+        ("vec4", [1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]), ("material", "", material),
+    ]
+    inputs  = [("group_input",  {"name": name, "type": name, "order": i, "default": default}) for i, (name, default, _) in enumerate(types)]
+    outputs = [("group_output", {"name": name, "type": name, "order": i}) for i, (name, _, _) in enumerate(types)]
+    asset   = group_asset("Types", inputs + outputs, [(i, 0, i + len(types), 0) for i in range(len(types))])
+    node    = add_group(asset, "smoke_types")["id"]
+    outer   = add_group(group_asset("Outer", [("smoke_types", {"values": {"material": material}}), ("group_output", {"type": "material"})],
+                                    [(0, 5, 1, 0)]), "smoke_outer_types")["id"]
+    set_param(node, {"values": {name: value for name, _, value in types}})
+    for i, (name, default, value) in enumerate(types):
+        want = {"type": "material", "name": material} if name == "material" else {"type": name, "value": value}
+        check(S, f"a {name} instance value reaches the output", out_payload(node, i) == want, str(out_payload(node, i)))
+    check(S, "a material value of a nested instance resolves", out_payload(outer) == {"type": "material", "name": material}, str(out_payload(outer)))
+    set_param(node, {"values": {}})
+    for i, (name, default, value) in enumerate(types):
+        want = {"type": "empty"} if name == "material" else {"type": name, "value": default}
+        check(S, f"a {name} default reaches the output", out_payload(node, i) == want, str(out_payload(node, i)))
+
+
+def group_refusals(S):
+    fresh_graph()
+    leaf = lambda type_name: group_asset("Loop", [(type_name, {}), ("group_output", {})], [])
+    cases = [
+        ("an entry that contains itself", {"asset": leaf("smoke_loop"), "name": "smoke_loop"}, "contains itself"),
+        ("two entries that contain each other",
+         {"asset": leaf("smoke_b"), "name": "smoke_a", "groups": [{"name": "smoke_b", "asset": leaf("smoke_a")}]}, "contains itself"),
+        ("two inputs of one name",
+         {"asset": group_asset("Twice", [("group_input", {}), ("group_input", {"order": 1})], []), "name": "smoke_twice"}, "two inputs"),
+        ("an unknown pin type", {"asset": group_asset("Odd", [("group_input", {"type": "mesh"})], []), "name": "smoke_odd"}, "not one of"),
+        ("a default of the wrong type",
+         {"asset": group_asset("Bad", [("group_input", {"type": "int", "default": "x"})], []), "name": "smoke_bad"}, "is not a int"),
+        ("more than 16 inputs",
+         {"asset": group_asset("Many", [("group_input", {"name": f"in{i}"}) for i in range(17)], []), "name": "smoke_many"}, "over the limit"),
+    ]
+    for label, args, text in cases:
+        error = call_expect_error("geometry_graph_add_group", args)
+        check(S, f"{label} is refused", error is not None and text in error, str(error))
+    check(S, "refused groups add nothing", get_graph()["nodes"] == [])
+    add_group(SMOKE_BALL, "smoke_ball")
+    error = call_expect_error("geometry_graph_add_group", {"asset": SMOKE_PAIR, "name": "smoke_ball"})
+    check(S, "a different asset under a taken name is refused", error is not None and "smoke_ball" in error, str(error))
+
+    # A linked interface node keeps its type.
+    group_input = add_node("group_input")["id"]
+    box = add_node("mesh_box")["id"]
+    set_param(group_input, {"type": "float", "default": 3.0})
+    check(S, "a group input edited in a graph of its own outputs its default", out_payload(group_input) == {"type": "float", "value": 3.0})
+    connect(group_input, 0, box, 0)
+    error = call_expect_error("geometry_graph_set_parameter", {"node_id": group_input, "parameters": {"type": "int"}})
+    check(S, "the type of a linked interface node does not change", error is not None and "linked" in error, str(error))
+
+
+def group_bake_keys(S):
+    """The mesh bake key tells instance values and definition texts apart."""
+    def keyed_graph(asset, values):
+        fresh_graph()
+        node = add_group(asset, "smoke_ball")["id"]
+        output = add_node("output")["id"]
+        set_param(node, {"values": values})
+        connect(node, 0, output, 0)
+        return current_graph_publication()["baked_input_key"]
+    wider = json.loads(json.dumps(SMOKE_BALL))
+    wider["nodes"][2]["parameters"]["stacks"] = 9
+    keys = [keyed_graph(SMOKE_BALL, {}), keyed_graph(SMOKE_BALL, {"slices": 16}), keyed_graph(wider, {})]
+    check(S, "instance values and definition text change the bake key", all(keys) and len(set(keys)) == 3, str(keys))
+    check(S, "the same definition and values give the same key", keyed_graph(SMOKE_BALL, {}) == keys[0])
+
+
+def group_file_instance(S):
+    """A group file goes through the same interface code; a file that no longer fits leaves the node failed."""
+    fresh_graph()
+    ball_8, ball_16 = sphere_counts(8), sphere_counts(16)
+    with tempfile.TemporaryDirectory(prefix="erhe_group_file_") as temporary_dir:
+        path = pathlib.Path(temporary_dir) / "ball.json"
+        path.write_text(json.dumps(SMOKE_BALL), encoding="utf-8")
+        pair_path = pathlib.Path(temporary_dir) / "pair.json"
+        pair_path.write_text(json.dumps({**SMOKE_PAIR, "groups": [{"name": "smoke_ball", "asset": SMOKE_BALL}]}), encoding="utf-8")
+        node = add_node("group")["id"]
+        output = add_node("output")["id"]
+        set_param(node, {"path": str(path)})
+        state = node_by_id(get_graph(), node)
+        check(S, "a file instance reports its path, label and interface",
+              state["group"]["path"] == str(path) and state["group"]["entry"] is None and state["group"]["label"] == "Ball"
+              and [pin["name"] for pin in state["outputs"]] == ["body", "fine", "size"], str(state["group"]))
+        set_param(node, {"values": {"slices": 16}})
+        connect(node, 0, output, 0)
+        check(S, "a file instance takes its values", geometry_counts(node) == ball_16)
+
+        retyped = json.loads(json.dumps(SMOKE_BALL))
+        retyped["nodes"][0]["parameters"]["name"] = "segments"
+        path.write_text(json.dumps(retyped), encoding="utf-8")
+        set_param(node, {"path": str(path)})
+        state = node_by_id(get_graph(), node)
+        check(S, "a file whose interface no longer fits leaves the linked node failed with its pins, link and values",
+              state["group"]["failed"] and [pin["name"] for pin in state["inputs"]] == ["radius", "slices"]
+              and state["outputs"][0]["link_count"] == 1 and state["parameters"]["values"] == {"slices": 16}
+              and state["output_payloads"][0]["type"] == "empty" and state.get("warnings"), str(state))
+        path.write_text(json.dumps(SMOKE_BALL), encoding="utf-8")
+        set_param(node, {"path": str(path)})
+        check(S, "setting the path again recovers it", geometry_counts(node) == ball_16 and not node_by_id(get_graph(), node)["group"]["failed"])
+
+        nested = add_node("group")["id"]
+        set_param(nested, {"path": str(pair_path), "values": {"slices": 8}})
+        ball_5 = sphere_counts(5)
+        check(S, "a file carries the entries it nests", geometry_counts(nested) == (ball_8[0] + ball_5[0], ball_8[1] + ball_5[1]),
+              str(node_by_id(get_graph(), nested)))
+
+
+def group_clipboard(S):
+    scene = scene_name_of_test()
+    first, second, pair, join = build_group_graph(scene, "Smoke Group Source")
+    copied = {node_id: node_by_id(get_graph(), node_id) for node_id in (first, second, pair, join)}
+    call("geometry_graph_clipboard", {"action": "copy", "node_ids": [first, second, pair, join]})
+    mutate("create_graph_mesh", {"name": "Smoke Group Target", "scene_name": scene})
+    pasted = call("geometry_graph_clipboard", {"action": "paste", "position": [50.0, 50.0]})["node_ids"]
+    nodes = [node_by_id(get_graph(), node_id) for node_id in pasted]
+    # The link into radius came from a node that was not copied, so the first instance is compared by its definition alone.
+    check(S, "a paste into another graph carries the groups, values and links",
+          [node["type"] for node in nodes] == ["smoke_ball", "smoke_ball", "smoke_pair", "join"]
+          and [node["parameters"] for node in nodes] == [copied[node_id]["parameters"] for node_id in (first, second, pair, join)]
+          and nodes[1]["output_payloads"] == copied[second]["output_payloads"] and nodes[2]["output_payloads"] == copied[pair]["output_payloads"]
+          and nodes[3]["output_payloads"] == copied[join]["output_payloads"], str(nodes))
+    undo()
+    check(S, "undo removes the pasted nodes", get_graph()["nodes"] == [])
+    redo()
+    check(S, "redo brings them back", geometry_counts(pasted[3]) is not None)
+
+    mutate("create_graph_mesh", {"name": "Smoke Group Conflict", "scene_name": scene})
+    add_group(group_asset("Other", [("mesh_box", {}), ("group_output", {})], [(0, 0, 1, 0)]), "smoke_ball")
+    mark = log_size()
+    error = call_expect_error("geometry_graph_clipboard", {"action": "paste"})
+    check(S, "a paste is refused when a live node uses another asset of the name",
+          error is not None and "differs from the one of that name" in log_tail(mark) and len(get_graph()["nodes"]) == 1, str(error))
+
+
+def group_scene_round_trip(S):
+    kept = scene_names()
+    scene = create_scene()
+    graph_name = "Smoke Group Graph"
+    build_group_graph(scene, graph_name)
+    # An entry no live node uses is not saved; undo still brings its instance back.
+    unused = add_group(group_asset("Unused", [("mesh_box", {}), ("group_output", {})], [(0, 0, 1, 0)]), "smoke_unused")["id"]
+    mutate("geometry_graph_remove_node", {"node_id": unused})
+    before = group_state()
+    with tempfile.TemporaryDirectory(prefix="erhe_group_scene_") as temporary_dir:
+        path = pathlib.Path(temporary_dir) / "smoke_groups.glb"
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(path)}))
+        if not check(S, "the scene is saved", path.is_file()):
+            return
+        groups = saved_graph(read_glb_json(path), graph_name).get("groups", [])
+        check(S, "the graph JSON holds each used entry once, the unused one not",
+              groups == [{"name": "smoke_ball", "asset": SMOKE_BALL}, {"name": "smoke_pair", "asset": SMOKE_PAIR}], str(groups))
+        undo()
+        check(S, "undo brings back an instance whose entry was not saved", geometry_counts(unused) == (26, 24))
+        close_scenes_except(kept)
+
+        load_graph_scene(S, path, graph_name)
+        after = group_state()
+        check(S, "a reload keeps the groups, values, links and output geometry", after == before, first_difference(after, before))
+        close_scenes_except(kept)
+
+        def drop_pair(document):
+            graph = saved_graph(document, graph_name)
+            graph["groups"] = [entry for entry in graph["groups"] if entry["name"] != "smoke_pair"]
+        broken = pathlib.Path(temporary_dir) / "smoke_groups_missing.glb"
+        write_glb_json(path, broken, drop_pair)
+        loaded = load_graph_scene(S, broken, graph_name)
+        missing = group_state()
+        node = next(entry for entry in missing["nodes"] if entry["type"] == "smoke_pair")
+        saved = next(entry for entry in before["nodes"] if entry["type"] == "smoke_pair")
+        check(S, "a missing definition leaves a failed node with its pins, links and values",
+              node["group"]["failed"] and node["group"]["entry"] == "smoke_pair" and node["parameters"] == saved["parameters"]
+              and missing["links"] == before["links"] and node["output_payloads"] == [{"type": "empty"}] and bool(node["warnings"]), str(node))
+        again = pathlib.Path(temporary_dir) / "smoke_groups_again.glb"
+        wait_for_save(call, mutate("save_scene", {"scene_name": loaded, "path": str(again)}))
+        old, new = (saved_graph(read_glb_json(file), graph_name) for file in (broken, again))
+        check(S, "saving the failed node loses nothing",
+              ([entry["parameters"] for entry in new["nodes"]], new["groups"]) == ([entry["parameters"] for entry in old["nodes"]], old["groups"]))
+        close_scenes_except(kept)
+
+        def close_loop(document):
+            graph = saved_graph(document, graph_name)
+            graph["groups"][0]["asset"]["nodes"].append({"type": "smoke_pair", "parameters": {}})
+        cyclic = pathlib.Path(temporary_dir) / "smoke_groups_cyclic.glb"
+        write_glb_json(path, cyclic, close_loop)
+        mark = log_size()
+        load_graph_scene(S, cyclic, graph_name)
+        check(S, "a file whose entries contain each other loads no graph",
+              get_graph()["nodes"] == [] and "contains itself" in log_tail(mark))
+        close_scenes_except(kept)
+
+
+def section_group_usd():
+    """A USD scene keeps embedded groups, instance values, links and output geometry."""
+    S = "group-usd"
+    cube = pathlib.Path(REPO_ROOT) / "src/erhe/usd/test/data/cube.usda"
+    error = call_expect_error("describe_usd_file", {"path": str(cube)})
+    if error is not None and "USD support not built" in error:
+        print(f"[SKIP] {S}: this editor is built without USD (ERHE_USD_LIBRARY=none)")
+        return
+    if not check(S, "describe_usd_file reads the fixture", error is None, str(error)):
+        return
+    kept = scene_names()
+    mutate("load_scene", {"path": str(cube)})
+    if not check(S, "the USD fixture loads", wait_for_scene("cube")):
+        return
+    graph_name = "Smoke_Group_Graph"
+    first, second, _, join = build_group_graph("cube", graph_name)
+    # A USD record holds one source per input pin (Usd_node_graph_pin), so no pin of this graph takes two links.
+    disconnect(first, 0, join, 0)
+    disconnect(second, 1, join, 0)
+    passthrough = add_node("passthrough")["id"]
+    connect(second, 1, passthrough, 0)
+    before = group_state()
+    with tempfile.TemporaryDirectory(prefix="erhe_group_usd_") as temporary_dir:
+        path = pathlib.Path(temporary_dir) / "smoke_groups.usda"
+        status = wait_for_save(call, mutate("save_scene", {"scene_name": "cube", "path": str(path)}))
+        if not check(S, "the scene is saved as USD", path.is_file() and status.get("format") == "usd", str(status)):
+            return
+        check(S, "the file holds erhe:graph:groups", "erhe:graph:groups" in path.read_text(encoding="utf-8"))
+        close_scenes_except(kept)
+        load_graph_scene(S, path, graph_name)
+        after = group_state()
+        check(S, "a reload keeps the groups, values, links and output geometry", after == before, first_difference(after, before))
+        close_scenes_except(kept)
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -1928,6 +2382,8 @@ def main():
         section_multilink_partial_disconnect,
         section_invalid_connects,
         section_group_asset_errors,
+        section_group_entries,
+        section_group_usd,
         section_parameter_abuse,
         section_output_physics_edges,
         section_bake_input_key,
@@ -1945,6 +2401,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
     parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
+    parser.add_argument("--cwd", default=REPO_ROOT, help="working directory of the editor, with config/, res/ and logs/")
     args = parser.parse_args()
     if args.only:
         wanted = {f"section_{name}" for name in args.only.split(",")}
@@ -1953,13 +2410,15 @@ def main():
             print(f"unknown sections: {sorted(unknown)}")
             return 2
         sections = [section for section in sections if section.__name__ in wanted]
-    global PORT, CLIENT
-    os.chdir(REPO_ROOT)
+    global PORT, CLIENT, LOG_PATH
+    workdir = os.path.abspath(args.cwd)
+    os.chdir(workdir)
+    LOG_PATH = pathlib.Path(editor_build.log_path(workdir))
     editor = None
     if args.port != 0:
         CLIENT = McpClient(args.port)
     else:
-        editor = Editor(args.editor)
+        editor = Editor(args.editor, workdir)
         CLIENT = editor.client
     PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
