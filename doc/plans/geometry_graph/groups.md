@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: no step is built; S1 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 is built; S2 is next.
 
 ## What exists and the gap
 
@@ -40,7 +40,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 
 ## Steps
 
-- S1 (opus): move the group table to `graph_editor/` with the lookup interface; texture behaviour unchanged. Check: `editor_texture_graph_tests --gtest_filter=Embedded_group.*:Material_maker_import_groups.*`; the editor builds in the default and the USD tree.
+- S1: done. `graph_editor/embedded_group.*` holds the table; a graph kind implements `Embedded_group_lookup` (graph kind name, entry name prefix, optional descriptors). The path-file guard `t_loading_assets` stays in `texture_group_node.cpp`.
 - S2 (opus): typed interface nodes, `Group_node` on entries with saved `interface`, instance values and a failed state; table on `Graph_mesh`; JSON, glTF, USD and clipboard; MCP node listing reports the group. Check: new smoke section `group_entries` (round trip, two instances, nested, a cycle refused), and a USD save and load of a scene with groups in the USD tree.
 - S3 (opus): recursive snapshot and copy-back, incremental inner evaluation, main-thread loading, bake key, residency, publishing nodes refused. Check: smoke sections `group_incremental` (trace log shows one inner chain re-run), `bake_group_inputs`, `residency`.
 - S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: smoke section `group_asset_errors` rewritten for the new refusals.
