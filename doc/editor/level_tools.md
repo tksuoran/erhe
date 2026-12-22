@@ -7354,4 +7354,6 @@ Kit window and the MCP tools both call; their scene-free parts are in
 - [Foliage paint tool: design](../plans/foliage_paint_tool_design.md)
 - [Foliage paint tool: implementation steps](../plans/foliage_paint_tool_implementation.md)
 - [Foliage wind animation](../plans/foliage_wind.md)
+- [Schematic view](../plans/schematic_view.md)
+- [Level kit shape types as graphs](../plans/level_kit_graph_shapes.md)
 - The Foliage Paint tool's palette as a target of a kit item drag ("Dragging a kit item").
