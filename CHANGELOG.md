@@ -10,6 +10,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 ### Added
 
 - `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()`, `serialize_sound()`, `parse_collection()` and `render_sound()` (`decoder.hpp`), `Collection` for an editor (`file_formats.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
+- `erhe::property`: `Dependency_object::refresh_computed_default()` is public, so the owner of an attached property can report a change of its computed default (`doc/erhe/property_system.md` D31).
 - `erhe::geometry`: `Geometry::get_byte_count()` gives the heap bytes of a geometry's mesh, attributes and connectivity lists (`doc/erhe/geometry.md`).
 - `erhe::primitive`: `Buffer_mesh::get_allocated_byte_count()` gives the bytes of the pool allocations of a mesh.
 - `erhe::graph`: `Graph::get_graph_id()` identifies a graph beyond its lifetime, for state kept per graph.

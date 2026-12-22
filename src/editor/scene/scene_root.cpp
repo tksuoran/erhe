@@ -64,6 +64,7 @@
 #include "scene/scene_exclusivity.hpp"
 #include "scene/scene_play.hpp"
 #include "level/foliage_system.hpp"
+#include "schematic/schematic_shown_system.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_payload_release.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -308,6 +309,8 @@ Scene_root::Scene_root(
     m_scene->add_node_system(*m_scene_exclusivity.get());
     m_foliage_system = std::make_unique<Foliage_system>();
     m_scene->add_node_system(*m_foliage_system.get());
+    m_schematic_shown_system = std::make_unique<Schematic_shown_system>();
+    m_scene->add_node_system(*m_schematic_shown_system.get());
     // Not a node system: a joint prim is no node, so it is reported through
     // the prim registration hook rather than the node hooks (D3).
     m_joint_system = std::make_unique<Joint_system>(*this);
@@ -464,9 +467,13 @@ Scene_root::~Scene_root() noexcept
         if (m_foliage_system) {
             m_scene->remove_node_system(*m_foliage_system.get());
         }
+        if (m_schematic_shown_system) {
+            m_scene->remove_node_system(*m_schematic_shown_system.get());
+        }
     }
     m_draw_mode_system.reset();
     m_foliage_system.reset();
+    m_schematic_shown_system.reset();
     m_rig_system.reset();
     m_geometry_graph_mesh_system.reset();
     // The characters' controllers live in the physics world.
@@ -2431,6 +2438,9 @@ void Scene_root::on_mesh_flags_changed(const std::shared_ptr<erhe::scene::Mesh>&
     if (mesh && m_foliage_system && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage) != 0)) {
         m_foliage_system->on_flags_changed(*mesh);
     }
+    if (mesh && m_schematic_shown_system && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage) != 0)) {
+        m_schematic_shown_system->refresh(*mesh);
+    }
     if (mesh && (m_app_message_bus != nullptr) && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage_animation) != 0)) {
         m_app_message_bus->foliage_animation_changed.queue_message(Foliage_animation_changed_message{.mesh = mesh->weak_from_this()});
     }
@@ -3854,6 +3864,10 @@ void Scene_root::on_prim_moved(erhe::Typed& prim)
     // Only a physics-bound node meets the channels above it, so no other move changes a conflict.
     if (m_scene_exclusivity && (find_physics_bound_node(prim) != nullptr)) {
         m_scene_exclusivity->mark_stale();
+    }
+    erhe::scene::Node* const node = dynamic_cast<erhe::scene::Node*>(&prim);
+    if (m_schematic_shown_system && (node != nullptr)) {
+        m_schematic_shown_system->refresh(*node);
     }
 }
 

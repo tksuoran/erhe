@@ -7,6 +7,7 @@
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/node.hpp"
+#include "erhe_scene/node_system.hpp"
 
 #include <fmt/format.h>
 
@@ -32,9 +33,10 @@ const erhe::property::Enum_info c_surface_support_enum_info{"Surface_support", c
 [[nodiscard]] auto make_metadata(erhe::property::Property_value default_value, const char* label, const char* tooltip, const bool key) -> Property_metadata
 {
     return Property_metadata{
-        .default_value = std::move(default_value),
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::move(default_value),
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = tooltip,
             .developer_only = true,

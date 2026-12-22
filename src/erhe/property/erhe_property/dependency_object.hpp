@@ -368,17 +368,18 @@ public:
         Dependency_object& m_object;
     };
 
-protected:
-    virtual void on_property_changed(const Property_changed_args& args) { static_cast<void>(args); }
-
     // D31: the inputs of a per-object default changed outside the property
     // system, so the default layer of `property` on this object moved.
     // `old_value` and `old_source` are what get_value / get_value_source
     // returned before the inputs changed - the caller reads them first
     // (Item_base::set_flag_bits does, around the purpose flag bits). The
     // notification stays on this object: a default is below every inherited
-    // layer, so no descendant's effective value moves with it.
+    // layer, so no descendant's effective value moves with it. Public for the
+    // owner of an attached property, which is not the object that holds it.
     void refresh_computed_default(const Dependency_property& property, const Property_value& old_value, Value_source old_source);
+
+protected:
+    virtual void on_property_changed(const Property_changed_args& args) { static_cast<void>(args); }
 
 private:
     // The DEFAULT layer of a property on this object (D31): the effective

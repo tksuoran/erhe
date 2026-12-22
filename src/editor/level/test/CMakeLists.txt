@@ -78,6 +78,8 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../foliage_palette.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../foliage_sampler.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../foliage_system.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_properties.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_shown_system.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../stairs_fit.cpp
@@ -131,6 +133,7 @@ add_executable(${_target}
     test_foliage_palette.cpp
     test_foliage_sampler.cpp
     test_foliage_system.cpp
+    test_schematic_shown.cpp
     test_stairs_mesh.cpp
     test_surface_base_frame.cpp
     test_surface_drag_anchor.cpp

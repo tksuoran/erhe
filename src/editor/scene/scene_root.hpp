@@ -103,6 +103,7 @@ class Scene_characters;
 class Scene_exclusivity;
 class Scene_play;
 class Foliage_system;
+class Schematic_shown_system;
 class Joint_system;
 class Terrain;
 class Terrain_system;
@@ -878,6 +879,7 @@ private:
     std::unique_ptr<Scene_characters>               m_scene_characters;
     std::unique_ptr<Scene_exclusivity>              m_scene_exclusivity;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
+    std::unique_ptr<Schematic_shown_system>         m_schematic_shown_system;
     std::unique_ptr<Joint_system>                   m_joint_system;
     std::unique_ptr<Terrain_system>                 m_terrain_system;
     // Own mutex: register_node runs on load workers.

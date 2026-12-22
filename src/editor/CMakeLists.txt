@@ -912,6 +912,10 @@ erhe_target_sources_grouped(
     rendertarget_mesh.hpp
     rendertarget_view.hpp
     robin_hood.h
+    schematic/schematic_properties.cpp
+    schematic/schematic_properties.hpp
+    schematic/schematic_shown_system.cpp
+    schematic/schematic_shown_system.hpp
     scene/child_prim_types.cpp
     scene/child_prim_types.hpp
     scene/camera_roll_monitor.cpp

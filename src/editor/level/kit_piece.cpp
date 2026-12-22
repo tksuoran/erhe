@@ -42,9 +42,10 @@ auto Kit_piece::property_owner_type() -> erhe::property::Owner_type
 const Property<std::string> Kit_piece::shape_property = Property<std::string>::register_attached(
     "shape", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = std::string{},
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::string{},
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The kit shape this piece was placed from (doc/editor/level_tools.md)",
             .developer_only = true,
@@ -56,9 +57,10 @@ const Property<std::string> Kit_piece::shape_property = Property<std::string>::r
 const Property<std::string> Kit_piece::parameters_property = Property<std::string>::register_attached(
     "parameters", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = std::string{},
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::string{},
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The piece's parameter values as canonical JSON text with hexadecimal floats",
             .developer_only = true,
@@ -71,9 +73,10 @@ const Property<std::string> Kit_piece::parameters_property = Property<std::strin
 const Property<bool> Kit_piece::connectors_enabled_property = Property<bool>::register_attached(
     "connectors_enabled", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = true,
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = true,
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "Off disables every connector of the piece: none joins, snaps or is drawn",
             .developer_only = true,
@@ -86,9 +89,10 @@ const Property<bool> Kit_piece::connectors_enabled_property = Property<bool>::re
 const Property<std::string> Kit_piece::disabled_connectors_property = Property<std::string>::register_attached(
     "disabled_connectors", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = std::string{},
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::string{},
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The names of the piece's disabled connectors, comma separated",
             .developer_only = true,
@@ -101,9 +105,10 @@ const Property<std::string> Kit_piece::disabled_connectors_property = Property<s
 const Property<std::string> Kit_piece::attachment_property = Property<std::string>::register_attached(
     "attachment", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = std::string{},
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::string{},
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The piece's connector join it follows: owner, target uid, connectors, twist and gap as canonical JSON text",
             .developer_only = true,
@@ -116,9 +121,10 @@ const Property<std::string> Kit_piece::attachment_property = Property<std::strin
 const Property<std::string> Kit_piece::surface_attachment_property = Property<std::string>::register_attached(
     "surface_attachment", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = std::string{},
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = std::string{},
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The piece's place on its support (its parent): target uid, position in the support's bounds, direction, orient and rest as canonical JSON text",
             .developer_only = true,
@@ -157,9 +163,10 @@ const Property<float> Kit_piece::foliage_radius_property = Property<float>::regi
 const Property<int> Kit_piece::version_property = Property<int>::register_attached(
     "version", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
     Property_metadata{
-        .default_value = c_kit_piece_version,
-        .inherits      = false,
-        .ui            = Property_ui{
+        .default_value    = c_kit_piece_version,
+        .property_changed = erhe::scene::node_system_property_changed,
+        .inherits         = false,
+        .ui               = Property_ui{
             .group          = c_group,
             .tooltip        = "The version of the piece's record; a load brings an older record up to date",
             .developer_only = true,
