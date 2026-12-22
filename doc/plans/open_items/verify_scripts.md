@@ -6,12 +6,15 @@ One topic of `doc/plans/open_items.md`, which states the rules of the list.
 
 Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
-## Needs another platform or hardware
+## An agent can close
 
 - The `ctest` editor fixture (`mcp_server_tests --start-editor`) reads the
   user's `config/editor/` of the working tree: with `attach_to_surface` on,
   `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails. Start
   it on the committed settings.
+
+## Needs another platform or hardware
+
 - `editor --headless` (`doc/agents/editor_runs.md` "Headless runs") is built
   and tested on Linux Vulkan only (2026-12-12). Build the Metal, Metal 4 and
   Windows trees and run `ctest -L "gpu|editor"` there; the configure wrappers
