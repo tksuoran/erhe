@@ -17,38 +17,47 @@ touch both plans. It extends `doc/editor/graph_editor.md` and
 
 ## Rulings to confirm
 
-- U1 In B, every placed piece of a graph shape shows the handles built into
-  its shape's graph, and a drag of one sets that piece's own parameter. This
-  is the orchestrator's reading of the user's words (2026-12-22): "Parameter
-  pins are so that user can use graph nodes with them, and graph could
-  contain constant values or math. graph could have nodes that show as
-  handles in the viewport window." The user was asked to check the reading
-  and answered "proceed"; it is recorded as a ruling once confirmed.
+- U1 (unconfirmed) In B, every placed piece of a graph shape shows the
+  handles built into its shape's graph, and a drag of one sets that piece's
+  own parameter. This is the orchestrator's reading of the user's words
+  (2026-12-22): "Parameter pins are so that user can use graph nodes with
+  them, and graph could contain constant values or math. graph could have
+  nodes that show as handles in the viewport window." The user has not
+  confirmed the reading; B11 waits for the answer.
 
 The other open decisions are in each plan's "Open decisions"; the blocking
 ones are OA1 and OA2 (A) and OB1 (B).
 
 ## Source facts
 
-Verified in the source on 2026-12-22; a unit that relies on one reads the
-named file first.
+Verified in the source at `77dc16529` (2026-12-22); a unit that relies on
+one reads the named file first.
 
-- F1 All 32 application item flag bits are taken: `Editor_item_flags` uses
-  `application_bit(0)` to `application_bit(31)`
-  (`src/editor/editor_item_bits.hpp`), and
-  `Item_flags::application_bit_count` is 32
+- F1 No item flag bit of the application range is free:
+  `Editor_item_flags` uses `application_bit(0)` to `application_bit(31)`
+  (`src/editor/editor_item_bits.hpp`), the range is bits 32 - 63
+  (`Item_flags::application_first_bit`), and the library uses bits 0 - 30
+  (`Item_flags::count` is 31), so bit 31 belongs to neither range
   (`src/erhe/item/erhe_item/item_flags.hpp`). `render_bounding_volume`
   (index 11, marked TODO) is registered in `editor_item_bits.cpp` and read
-  nowhere else under `src/`.
+  nowhere else under `src/`. Flags are saved by name, and a name the reader
+  does not know is ignored: `persistent_item_flag_from_name()` returns no
+  bit for it (`src/erhe/gltf/erhe_gltf/gltf_item_flags.cpp`).
 - F2 `erhe::graph::Graph::would_create_cycle()` walks nodes, not pins: a
   link from a node to itself, and two nodes linked in both directions
   through different pins, are cycles (`src/erhe/graph/erhe_graph/graph.cpp`).
   `are_keys_compatible()` is virtual.
-- F3 The canvas render loop and `handle_link_create()` /
-  `handle_deletions()` are still copied in `geometry_graph_window.cpp` and
-  `texture_graph_window.cpp`; the palette, context menus, clipboard and
-  layout are in `Graph_editor_window_base` (C7 of
-  `doc/plans/graph_editor.md` is open as that plan states).
+- F3 `Graph_editor_window_base` holds the palette, the context menus, the
+  clipboard, Delete (`delete_selected_items()` through the hooks
+  `collect_selected_nodes()` and `remove_items()`), the edit focus
+  (`update_edit_focus()`, `doc/editor/selection.md` "Edit focus"), the
+  header colors and the node arrangement. Still copied in
+  `geometry_graph_window.cpp` and `texture_graph_window.cpp`: the canvas
+  loop (`m_node_editor->Begin()` to `End()`, node iteration, link
+  drawing), `handle_link_create()`, `handle_deletions()` and the ownership
+  of `m_node_editor`. `Rendergraph_window`
+  (`src/editor/developer/rendergraph_window.hpp`) is a third user of the
+  base, with a node editor context of its own.
 - F4 The geometry graph's value and math nodes (`Float_value_node`,
   `Integer_value_node`, `Vector_value_node`, `Math_node`,
   `src/editor/geometry_graph/nodes/`) derive from `Geometry_graph_node`,
@@ -63,11 +72,35 @@ named file first.
   and `src/editor/texture_graph/nodes/texture_descriptor_node.*`, with one
   property owner type per descriptor
   (`doc/erhe/property_system.md` section 4.5).
-- F7 `tinyexpr` is an in-tree target (`src/tinyexpr/`) the editor links;
-  `erhe::property` expressions use it (`doc/erhe/property_system.md` D22).
+- F7 Formulas. `erhe::property::Expression` compiles a tinyexpr formula
+  with `{object/property}` references and the functions of its table,
+  `rnd()` and `rndi()` among them (`erhe_property/expression.cpp`); its
+  variables are bound at compile and it evaluates on one
+  `Dependency_object`, so one compiled expression serves one object on one
+  thread. A texture graph node's parameters take such expressions: they
+  are saved in the node's parameters JSON as `expressions`, resolve
+  through the node's `resolve_expression_object()` and
+  `resolve_expression_source()` (its own parameters, its seed, the
+  enclosing group's exposed parameters), and a driven parameter's canvas
+  widget is disabled (`doc/editor/texture_graph.md` "Parameter
+  expressions"). A formula on a scene item's property is still session
+  state (`doc/erhe/property_system.md` D22).
 - F8 The kit shape code depends on `erhe::geometry`, glm and fmt only, so
   `editor_level_tests` builds it without the editor
-  (`doc/editor/level_tools.md` "Shapes").
+  (`doc/editor/level_tools.md` "Shapes"). `src/editor/level/` did not
+  change between the plan's first base (`8ff405231`) and `77dc16529`.
+- F9 A graph node holds at most 16 input pins and 16 output pins
+  (`erhe::graph::max_pin_count`, `src/erhe/graph/erhe_graph/node.hpp`).
+  The shape with the most parameters has 13 with `shading` and `detail`
+  (`architecture.window_wall`).
+- F10 A node's frame is laid out in canvas units by
+  `Graph_editor_node::node_editor()`: pin rows from the body top at a pitch
+  of the pin label font size plus the item spacing, and the content by the
+  graph content layout, one call per line (`graph_parameter_row()`,
+  `graph_line()`, `graph_text_line()`, `graph_box()`); ImGui places items
+  within a line only, and the node height is the layout's, not ImGui's
+  (`doc/editor/graph_editor.md` "Node layout"). Pin rows and parameter
+  rows have different pitches, so pin i is not beside row i.
 
 ## The kit graph
 
@@ -75,7 +108,8 @@ One graph family on the shared layer serves both plans, in two parts
 (the split of F6):
 
 - Core, `src/editor/level/graph/`, with the dependencies of F8 plus
-  `tinyexpr`, built and tested by `editor_level_tests`:
+  `erhe::property` (for formulas), built and tested by
+  `editor_level_tests`:
   - `Kit_graph_value`: a variant of `float`, `int`, `bool`, `glm::vec3`
     (plan B adds frame, profile and part), with `Kit_graph_value_type`.
   - `Kit_graph_node_descriptor`: factory type name, category, typed inputs
@@ -95,8 +129,11 @@ One graph family on the shared layer serves both plans, in two parts
   - Descriptors of S3: `float`, `integer`, `vector`, `math` (the operation
     table of F4, moved to `src/editor/graph_editor/graph_math.hpp` and used
     by `Math_node` too, with the same factory type names and parameter
-    keys), `expression` (one tinyexpr formula over named float inputs
-    `a` - `h`), `compare`, `switch` (float, int, vec3), `combine` and
+    keys), `expression` (one formula over named float inputs `a` - `h`,
+    in the formula language of `erhe::property`: S3 moves the function
+    table of F7 into a formula class with named variables that
+    `Expression` uses too, so the editor keeps one formula language; a
+    program holds the text and each scratch its compiled copy), `compare`, `switch` (float, int, vec3), `combine` and
     `separate` for vec3.
 - Editor layer, `src/editor/kit_graph/`: `Kit_graph` (an
   `erhe::graph::Graph` whose `are_keys_compatible()` lets an `int` source
@@ -104,7 +141,8 @@ One graph family on the shared layer serves both plans, in two parts
   a descriptor, as `Texture_descriptor_node` is), `Kit_graph_pin_key`,
   `make_kit_graph_node()`, the undo traits (`kit_graph_operations.hpp`,
   C5), `register_kit_graph_properties()` (F6), and
-  `make_kit_graph_description(graph)`.
+  `make_kit_graph_description(graph)`. A node's `imgui()` places its
+  widgets with the graph content layout (F10).
 
 Why one family and not the geometry graph for either plan: both need a
 synchronous evaluation of small values on the main thread at every drag
@@ -122,9 +160,9 @@ the same brief goes to an `opus` coder with the finding.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| S1 | C7 remainder: the canvas loop, link create and delete, node positions and `m_node_editor` move into `Graph_editor_window_base` behind the hooks `doc/plans/graph_editor.md` names | M | opus | - |
-| S2 | C8, MCP part only: the twin graph tool bodies of `mcp_server_graphs.cpp` become function templates over a traits class (asset, window, tool name prefix); geometry and texture instantiate them | M | opus | S1 |
-| S3 | The kit graph core ("The kit graph", core) with its descriptors, `graph_math.hpp`, `Math_node` on the shared table, tests `Kit_graph*` in `editor_level_tests` | M | opus | - |
+| S1 | C7 remainder as F3 states it: the canvas loop, link drawing, link create, `m_node_editor` and the hover highlight of a node's scene node (`get_referenced_scene_node()`, the `hovered_in_graph` flags of `geometry_graph_window.cpp`) move into `Graph_editor_window_base`; link deletion goes through the existing `remove_items()`; the new hooks are link validation and connect. `Rendergraph_window` keeps building and working | M | opus | - |
+| S2 | C8, MCP part only: the twin graph tool bodies of `mcp_server_graphs.cpp` become function templates over a traits class (asset, window, tool name prefix); geometry and texture instantiate them. The brief lists the twins from the file as it stands (`delete_selected_graph_items` already serves both) | M | opus | S1 |
+| S3 | The kit graph core ("The kit graph", core) with its descriptors, the formula class in `erhe::property` (with its `CHANGELOG.md` line), `graph_math.hpp`, `Math_node` on the shared table, tests `Kit_graph*` in `editor_level_tests` and formula cases beside `test_expressions.cpp` | M | opus | - |
 | S4 | The kit graph editor layer ("The kit graph", editor layer); no window and no asset yet, tested through a unit test that builds a graph, converts and evaluates it | M | opus | S1, S3 |
 
 Checks:
@@ -182,8 +220,8 @@ They hold for S, A and B units; the two plans state only what differs.
 - Build tree: the platform's Vulkan Debug tree
   (`doc/agents/linux.md`, `windows.md`, `macos.md`); editor checks run
   `--headless`. The OpenGL tree and `src/example`, `src/hello_swap`,
-  `src/hextiles` are built at each review, not per unit: no unit changes
-  `erhe::*` beyond `erhe::graph` users.
+  `src/hextiles` are built at each review, not per unit; S3, which
+  changes `erhe::property`, builds them itself.
 - Documentation: each unit's report gives the lines for the current
   document of its plan ("Documents"); the orchestrator writes them at the
   commit, and rewrites the unit's row to state what is built.
