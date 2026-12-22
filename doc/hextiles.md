@@ -50,7 +50,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Window | For |
 | --- | --- |
 | Menu | Host Game, Join Game, Continue Game, Replays, the editors, Battle Oracle |
-| Host Game | Name, port, number of players, whether an invitation is required and how players elsewhere reach the game, parameters and map of the game; the lobby |
+| Host Game | Name, port, number of players, whether an invitation is required and how players elsewhere reach the game, parameters and map of the game; the lobby. While it is open, one line has the settings that can not change any more, and the players are beside the addresses when the window is wide enough |
 | Join Game | Name, address and port, or an invitation; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Hex Info | The hex under the pointer: its terrain, the distance, its units with the image and name of their player ("(you)" for own ones), the name of a city and the hit points that are known, terrain damage and fuel risk for the selected unit, and the odds of an attack or a shot ("Attack odds"). Docked below the map at first |

@@ -95,6 +95,8 @@ private:
     void continued_imgui (); // in place of everything else
     void settings_imgui  ();
     void role_imgui      ();
+    void fixed_settings_imgui(); // in place of the role and the settings while the lobby is open
+    void lobby_imgui     (); // the addresses beside the players
     void players_imgui   ();
     void parameters_imgui();
     void layout_imgui    ();

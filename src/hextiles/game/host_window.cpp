@@ -487,17 +487,54 @@ void Host_window::imgui()
         return;
     }
     ImGui::PushItemWidth(scaled(140.0f));
-    role_imgui();
-    settings_imgui();
+    if (is_lobby_open()) {
+        fixed_settings_imgui();
+    } else {
+        role_imgui();
+        settings_imgui();
+    }
     parameters_imgui();
     layout_imgui();
     if (is_lobby_open()) {
-        addresses_imgui();
-        players_imgui();
+        lobby_imgui();
     }
     ImGui::Spacing();
     start_imgui();
     ImGui::PopItemWidth();
+}
+
+void Host_window::fixed_settings_imgui()
+{
+    const int         turn_limit      = static_cast<int>(m_settings.turn_limit.count());
+    const std::string turn_limit_text = (turn_limit > 0) ? fmt::format("{} seconds for a turn", turn_limit) : std::string{"no limit for a turn"};
+    const std::string role            = is_observer() ? std::string{"You observe"} : fmt::format("You play as {}", m_settings.player_name);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled(
+        "%s   |   Port %d   |   Up to %d players   |   %s   |   %s",
+        role.c_str(), m_game.get_host_port(), m_settings.player_limit, turn_limit_text.c_str(),
+        m_game.get_host_session()->get_key().has_value() ? "Invitation required" : "Open to all in the network"
+    );
+    ImGui::PopTextWrapPos();
+    ImGui::SetItemTooltip("Close the lobby to change these");
+}
+
+void Host_window::lobby_imgui()
+{
+    const float least_width = scaled(900.0f); // of an invitation beside a player
+    if ((ImGui::GetContentRegionAvail().x < least_width) || !ImGui::BeginTable("lobby", 2)) {
+        addresses_imgui();
+        players_imgui();
+        return;
+    }
+    ImGui::TableSetupColumn("addresses", ImGuiTableColumnFlags_WidthStretch, 0.6f);
+    ImGui::TableSetupColumn("players",   ImGuiTableColumnFlags_WidthStretch, 0.4f);
+    ImGui::TableNextColumn();
+    ImGui::PushTextWrapPos(0.0f);
+    addresses_imgui();
+    ImGui::PopTextWrapPos();
+    ImGui::TableNextColumn();
+    players_imgui();
+    ImGui::EndTable();
 }
 
 void Host_window::players_imgui()
@@ -626,7 +663,6 @@ void Host_window::router_imgui(const erhe::net::Shared_key& key)
 
 void Host_window::role_imgui()
 {
-    ImGui::BeginDisabled(is_lobby_open());
     if (ImGui::RadioButton("Play", !is_observer())) {
         set_role(Host_role::player);
     }
@@ -634,14 +670,12 @@ void Host_window::role_imgui()
     if (ImGui::RadioButton("Observe", is_observer())) {
         set_role(Host_role::observer);
     }
-    ImGui::EndDisabled();
     ImGui::SameLine(0.0f, scaled(16.0f));
     ImGui::TextDisabled(is_observer() ? "You watch a game of AI agents and bots" : "You are the first player");
 }
 
 void Host_window::settings_imgui()
 {
-    ImGui::BeginDisabled(is_lobby_open());
     ImGui::SetNextItemWidth(scaled(220.0f));
     if (!is_observer() && ImGui::InputText("Your Name", &m_settings.player_name)) {
         check_name();
@@ -666,10 +700,9 @@ void Host_window::settings_imgui()
     }
     ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted. hextiles_agent can not join such a game.");
     ImGui::EndDisabled();
-    if ((m_settings.reach == Host_reach::forwarded_by_hand) && !is_lobby_open()) { // the lobby shows it with the invitations
+    if (m_settings.reach == Host_reach::forwarded_by_hand) {
         public_address_imgui();
     }
-    ImGui::EndDisabled();
 }
 
 void Host_window::reach_imgui()
@@ -724,7 +757,8 @@ void Host_window::parameters_imgui()
         ImGui::SetNextItemWidth(scaled(60.0f));
         changed |= ImGui::DragInt(label, &value, drag_speed, min_value, max_value, "%d", ImGuiSliderFlags_AlwaysClamp);
     };
-    if (ImGui::BeginTable("parameters", 2)) {
+    const int column_count = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / scaled(320.0f)), 2, 4);
+    if (ImGui::BeginTable("parameters", column_count)) {
         drag("Coastal Cities",           p.coastal_city_count,    0, city_limit);
         drag("Land Cities",              p.land_city_count,       0, city_limit);
         drag("Starting Cities",          p.starting_city_count,   1, 10);
@@ -740,13 +774,6 @@ void Host_window::parameters_imgui()
         if ((p.max_turn_count > 0) && (p.max_turn_count <= p.protection_turn_count)) {
             p.max_turn_count = (p.max_turn_count < old_max_turn_count) ? 0 : (p.protection_turn_count + 1);
         }
-        ImGui::TableNextColumn();
-        bool is_health_shown = p.enemy_health == Enemy_health::shown;
-        if (ImGui::Checkbox("Show Enemy Health", &is_health_shown)) {
-            p.enemy_health = is_health_shown ? Enemy_health::shown : Enemy_health::hidden;
-            changed        = true;
-        }
-        ImGui::SetItemTooltip("Every player sees the hit points of the enemy units in sight, also as health bars on the map");
         ImGui::EndTable();
     }
     ImGui::SetNextItemWidth(scaled(220.0f));
@@ -763,6 +790,13 @@ void Host_window::parameters_imgui()
         changed = true;
     }
     ImGui::SetItemTooltip(is_generated() ? "Another map, other cities and other chances" : "Other cities and other chances; the map stays as it is");
+    ImGui::SameLine(0.0f, scaled(24.0f));
+    bool is_health_shown = p.enemy_health == Enemy_health::shown;
+    if (ImGui::Checkbox("Show Enemy Health", &is_health_shown)) {
+        p.enemy_health = is_health_shown ? Enemy_health::shown : Enemy_health::hidden;
+        changed        = true;
+    }
+    ImGui::SetItemTooltip("Every player sees the hit points of the enemy units in sight, also as health bars on the map");
     if (changed) {
         update_game();
     }
@@ -849,7 +883,8 @@ void Host_window::layout_imgui()
         m_layout.coastal_city_count, m_parameters.coastal_city_count,
         m_layout.land_city_count,    m_parameters.land_city_count
     );
-    ImGui::Text("Distance between start cities: %d or more", m_layout.minimum_start_city_distance);
+    ImGui::SameLine(0.0f, scaled(24.0f));
+    ImGui::Text("Start cities: %d or more apart", m_layout.minimum_start_city_distance);
 }
 
 void Host_window::start_imgui()
