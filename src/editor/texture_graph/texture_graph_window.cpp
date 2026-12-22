@@ -4,7 +4,7 @@
 
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/material_maker_import_window.hpp"

@@ -23,12 +23,13 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../bake_schedule.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../block_family.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_group.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_expression.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_file.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import_structure.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_type_map.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../texture_embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../texture_graph_expressions.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../texture_graph_ungroup.cpp
     # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a library).

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "graph_editor/embedded_group.hpp"
+
 #include "erhe_texgen/node_descriptor.hpp"
 
 #include <nlohmann/json.hpp>
@@ -20,7 +22,7 @@ inline constexpr std::size_t embedded_descriptor_max_name_bytes = 256;
 
 // A node descriptor owned by one Graph Texture, built from a Material Maker
 // inline shader node (doc/editor/texture_graph.md "Embedded descriptors").
-class Embedded_descriptor
+class Embedded_descriptor : public Embedded_group_descriptor
 {
 public:
     std::string                                  name;             // the factory type name of its nodes within the graph
@@ -49,9 +51,17 @@ public:
 [[nodiscard]] auto embedded_descriptor_json(const Embedded_descriptor& embedded) -> nlohmann::json;
 
 // The embedded descriptors of one graph, by name.
-class Embedded_descriptor_table
+class Embedded_descriptor_table : public Embedded_group_lookup
 {
 public:
+    static constexpr std::string_view group_name_prefix{"mm_group_"};
+
+    // Implements Embedded_group_lookup
+    [[nodiscard]] auto get_graph_kind       () const -> std::string_view override;
+    [[nodiscard]] auto get_group_name_prefix() const -> std::string_view override;
+    [[nodiscard]] auto find_group_descriptor(std::string_view name) const -> std::shared_ptr<const Embedded_group_descriptor> override;
+    [[nodiscard]] auto read_asset_descriptor_names(const nlohmann::json& asset, std::vector<std::string>& out_names) const -> std::string override;
+
     [[nodiscard]] auto find(std::string_view name) const -> std::shared_ptr<const Embedded_descriptor>;
 
     // Returns the entry of that name: the added one, or the one held when its

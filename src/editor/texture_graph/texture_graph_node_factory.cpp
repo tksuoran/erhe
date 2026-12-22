@@ -1,6 +1,6 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "graph_editor/embedded_group.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"

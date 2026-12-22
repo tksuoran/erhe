@@ -1391,6 +1391,37 @@ auto embedded_descriptor_json(const Embedded_descriptor& embedded) -> json
     return entry;
 }
 
+auto Embedded_descriptor_table::get_graph_kind() const -> std::string_view
+{
+    return "texture graph";
+}
+
+auto Embedded_descriptor_table::get_group_name_prefix() const -> std::string_view
+{
+    return group_name_prefix;
+}
+
+auto Embedded_descriptor_table::find_group_descriptor(const std::string_view name) const -> std::shared_ptr<const Embedded_group_descriptor>
+{
+    return find(name);
+}
+
+auto Embedded_descriptor_table::read_asset_descriptor_names(const json& asset, std::vector<std::string>& out_names) const -> std::string
+{
+    if (!asset.contains("descriptors")) {
+        return {};
+    }
+    if (!asset["descriptors"].is_array()) {
+        return "the asset's 'descriptors' is not an array";
+    }
+    for (const json& entry : asset["descriptors"]) {
+        if (entry.is_object() && entry.contains("name") && entry["name"].is_string()) {
+            out_names.push_back(entry["name"].get<std::string>());
+        }
+    }
+    return {};
+}
+
 auto Embedded_descriptor_table::find(const std::string_view name) const -> std::shared_ptr<const Embedded_descriptor>
 {
     for (const std::shared_ptr<const Embedded_descriptor>& entry : m_entries) {

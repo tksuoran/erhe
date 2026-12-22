@@ -2,7 +2,7 @@
 // nested resolution in the owning table, the write back and the refusals that fail a graph load.
 
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/graph_time_json.hpp"
 
 #include <gtest/gtest.h>

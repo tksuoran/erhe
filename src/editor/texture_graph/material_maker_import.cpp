@@ -3,7 +3,7 @@
 #include "texture_graph/material_maker_import_structure.hpp"
 #include "texture_graph/material_maker_type_map.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 

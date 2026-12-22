@@ -40,7 +40,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "graph_editor/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph.hpp"

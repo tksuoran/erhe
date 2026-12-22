@@ -1,7 +1,7 @@
 #pragma once
 
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/material_maker_import.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 

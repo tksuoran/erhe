@@ -1700,9 +1700,19 @@ undo stack stays valid after the table changes.
 ### Embedded groups
 
 A Graph Texture owns group assets as it owns embedded descriptors
-(`embedded_group.{hpp,cpp}`, `Embedded_group_table`). An entry is a name
-and an asset in the format of "Groups"; its group nodes have the name as
-their type, as a library group's nodes have the library name.
+(`graph_editor/embedded_group.{hpp,cpp}`, `Embedded_group_table`). An
+entry is a name and an asset in the format of "Groups"; its group nodes
+have the name as their type, as a library group's nodes have the library
+name.
+
+The table, its nesting guard and its limits are independent of the graph
+kind. What they need to know of the texture graph they ask an
+`Embedded_group_lookup`, which `Embedded_descriptor_table` implements: the
+graph kind named in refusals, the prefix of the entry names, the graph's
+descriptor of a name and the names of an asset's own descriptors.
+`texture_graph/texture_embedded_group.{hpp,cpp}` holds the texture side:
+`read_embedded_tables()`, the `mm_group_` name of an asset and the texture
+graph's limits.
 
 - The graph JSON lists the entries the live nodes use, and the entries
   those nest, under `groups` (`{name, asset}`); USD carries the same text

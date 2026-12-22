@@ -1,6 +1,6 @@
 #pragma once
 
-#include "texture_graph/embedded_group.hpp"
+#include "graph_editor/embedded_group.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 

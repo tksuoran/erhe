@@ -2,6 +2,7 @@
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_group_library.hpp"

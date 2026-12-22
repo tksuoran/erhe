@@ -413,6 +413,8 @@ erhe_target_sources_grouped(
     graph/store.hpp
     graph/subtract.cpp
     graph/subtract.hpp
+    graph_editor/embedded_group.cpp
+    graph_editor/embedded_group.hpp
     graph_editor/graph_asset.hpp
     graph_editor/graph_clipboard.hpp
     graph_editor/graph_editor_node.cpp
@@ -993,8 +995,8 @@ erhe_target_sources_grouped(
     texture_graph/graph_texture_serialization.hpp
     texture_graph/embedded_descriptor.cpp
     texture_graph/embedded_descriptor.hpp
-    texture_graph/embedded_group.cpp
-    texture_graph/embedded_group.hpp
+    texture_graph/texture_embedded_group.cpp
+    texture_graph/texture_embedded_group.hpp
     texture_graph/material_maker_expression.cpp
     texture_graph/material_maker_expression.hpp
     texture_graph/material_maker_file.cpp

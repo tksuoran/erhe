@@ -1,6 +1,6 @@
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
-#include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_time_json.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -44,7 +44,9 @@ void collect_node_descriptors(const std::vector<std::shared_ptr<Texture_graph_no
     std::vector<std::shared_ptr<const Embedded_group>> groups;
     collect_node_groups(nodes, groups);
     for (const std::shared_ptr<const Embedded_group>& group : groups) {
-        out.insert(out.end(), group->descriptors.begin(), group->descriptors.end());
+        for (const std::shared_ptr<const Embedded_group_descriptor>& descriptor : group->descriptors) {
+            out.push_back(to_embedded_descriptor(descriptor));
+        }
     }
 }
 
