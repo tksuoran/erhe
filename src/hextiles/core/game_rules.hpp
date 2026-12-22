@@ -20,7 +20,7 @@ struct Unit_type;
 
 // A recording of an older version gives another game (game_recording.hpp). What only adds commands, parameters or state keeps
 // the version: with none of them used, the game and its state hashes are the same.
-constexpr int rules_version = 6;
+constexpr int rules_version = 7;
 
 // An attack when an enemy is in the target
 class Move_command

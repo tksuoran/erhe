@@ -22,8 +22,8 @@ class Game_parameters
 {
 public:
     uint64_t seed                 {1};
-    int      coastal_city_count   {30};
-    int      land_city_count      {40};
+    int      coastal_city_count   {20};
+    int      land_city_count      {30};
     int      minimum_city_distance{7};
     int      starting_city_count  {5}; // for each player
     int      protection_turn_count{4};

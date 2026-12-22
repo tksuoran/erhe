@@ -21,6 +21,8 @@ TEST_F(State_hash, is_the_same_for_the_same_state)
 TEST(State_hash_value, is_the_same_on_every_platform)
 {
     Game_state state;
+    state.parameters.coastal_city_count = 30; // the value is of these, whatever the defaults are
+    state.parameters.land_city_count    = 40;
     state.map.reset(2, 1);
     state.map.set_terrain_tile(Tile_coordinate{1, 0}, 300);
     state.players.push_back(Player{.name = "A", .technology = 33});

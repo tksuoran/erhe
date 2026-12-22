@@ -673,7 +673,7 @@ protected:
         const Game_parameters              parameters = make_random_game_parameters(1, Start::with_city);
         Game_state                         state;
         std::vector<Game_event>            events;
-        Random                             random{6};
+        Random                             random{8};
         recording->header = make_recording_header(get_tiles(), map, parameters, players);
         ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
         for (int attempt = 0; (attempt < 20000) && (recording->commands.size() < 900) && (state.winner == no_player); ++attempt) {

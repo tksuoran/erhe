@@ -13,6 +13,7 @@ namespace hextiles::test {
 namespace {
 
 constexpr terrain_t coast_terrain = 6;
+constexpr terrain_t water_terrain = 5;
 constexpr terrain_t swamp_terrain = 8; // threat 25
 
 auto find_near_unit(const Game_state& state, const Unit& unit, Random& random) -> unit_id_t
@@ -67,7 +68,9 @@ auto make_random_game_map(const Start start) -> Map
     Map map = make_map(20, 20, Terrain_default);
     map.for_each_tile(
         [&map, start](const Tile_coordinate position) -> void {
-            if ((start == Start::with_city) && ((position.x % 10) >= 5)) {
+            if ((start == Start::with_city) && ((position.x % 10) == 6) && ((position.y % 3) == 0)) {
+                map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(water_terrain)); // for the coastal cities (rule R28)
+            } else if ((start == Start::with_city) && ((position.x % 10) >= 5)) {
                 map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(coast_terrain));
             } else if (((position.x + (3 * position.y)) % 7) == 0) {
                 map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(swamp_terrain));

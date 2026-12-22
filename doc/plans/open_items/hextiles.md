@@ -22,7 +22,6 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL since it is drawn in two passes. On Metal 4 a few zoom checks miss their limit (F10 of `hextiles_features.md`).
 - The file and lock code for Windows in `src/hextiles/net/recording_file.cpp` is not compiled yet.
 - The sound of hextiles and `hextiles_agent` are not compiled on Windows yet.
-- The shipped map has room for 32 of the 40 default land cities at distance 7.
 - Terrain art made with Stable Diffusion is worked on the branch `hextile-tileset-upgrade`, which has its scripts and its plan (`hextiles_tilesets.md`);
   this branch has the renderer, the setting Tile Set and the set `classic`.
 - The map and the tile sets ran on Metal 4 only: run `scripts/hextiles_verify.py --only-tileset` and `--only-zoom` on Vulkan.

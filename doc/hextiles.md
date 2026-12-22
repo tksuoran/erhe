@@ -197,6 +197,9 @@ Rules for cities that PowerBattle does not have ([plans/hextiles_features.md](pl
 - Fields (R24): each field in the 18 hexes at most 2 from a city, up to 5, makes it produce as if it were half a size bigger: the divisor of rule R5 is 8 + 2 x size + fields. A new game puts as many fields
   around a city as its size, where the terrain allows. Engineers build more; a shot can break a field, and any ground unit that stands on one can make plain of it. The lists of products and the
   bars on the map count the fields that the player knows of. The Selection window says how many count and what they save, and the Cities window has the column Fields.
+- City sites (R28): a city has at least 2 hexes of land next to it, a coastal one also water that is deeper than coast, and the start city of each player has 12 hexes of land at most 3 away where the map
+  has such places. A map with too few sites gets fewer cities, which Host Game shows. The defaults are 20 coastal and 30 land cities and 5 starting cities for
+  each player; all fit on generated maps of 96x54 and 128x72, not on every one of 64x36.
 - A unit without city defense, such as an aircraft, does not attack, strike back or fire from a city that has an owner (R8, R15); from a city that nobody has captured it does.
 - A city holds 8 units, the city itself counted (R27); a product waits while it is full.
 - An aircraft that loads anywhere also unloads anywhere (R26): the HeliChop takes guns from any hex and sets them down in any hex beside it. The Air Transport loads in cities only, and outside

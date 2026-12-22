@@ -81,16 +81,8 @@ constexpr std::array<Map_water_choice, 4> c_map_waters{{{0.0f, "From Seed", "fro
 [[nodiscard]] auto get_default_parameters(const Map_choice choice) -> Game_parameters
 {
     Game_parameters parameters;
-    if (choice == Map_choice::one_land_mass) {
-        parameters.coastal_city_count    = 6;
-        parameters.land_city_count       = 14;
+    if (choice != Map_choice::map_editor) {
         parameters.minimum_city_distance = 5;
-        parameters.starting_city_count   = 2;
-    } else if (choice == Map_choice::free_form) {
-        parameters.coastal_city_count    = 14;
-        parameters.land_city_count       = 6;
-        parameters.minimum_city_distance = 5;
-        parameters.starting_city_count   = 2;
     }
     return parameters;
 }

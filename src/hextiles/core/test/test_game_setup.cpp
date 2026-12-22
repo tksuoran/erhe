@@ -5,6 +5,7 @@
 #include <array>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hextiles::test {
@@ -14,15 +15,17 @@ namespace {
 const std::array<std::string, 3> player_names{"Ann", "Ben", "Cas"};
 
 constexpr terrain_t coast_terrain = 6;
+constexpr terrain_t water_terrain = 5;
+constexpr terrain_t plain_terrain = 30;
 
-// West half plain, east half coast
+// West half plain, east half water, coast between them on both sides
 auto make_setup_map() -> Map
 {
     Map map = make_map(40, 40, Terrain_default);
     map.for_each_tile(
         [&map](const Tile_coordinate position) -> void {
             if (position.x >= 20) {
-                map.set_terrain_tile(position, coast_terrain);
+                map.set_terrain_tile(position, ((position.x == 20) || (position.x == 39)) ? coast_terrain : water_terrain);
             }
         }
     );
@@ -74,6 +77,66 @@ TEST(Game_setup, city_layout)
     }
     ASSERT_EQ(layout.start_cities.size(), 3u);
     EXPECT_GE(layout.minimum_start_city_distance, parameters.minimum_city_distance);
+}
+
+// Rule R28
+TEST(Game_setup, a_city_has_land_beside_it_and_a_coastal_one_water_too)
+{
+    Map             map        = make_map(40, 40, water_terrain);
+    Game_parameters parameters = make_parameters();
+    City_layout     layout;
+    const auto count_placed = [&]() -> std::pair<int, int> {
+        static_cast<void>(make_city_layout(get_tiles(), map, parameters, 2, layout));
+        return {layout.coastal_city_count, layout.land_city_count};
+    };
+    const Tile_coordinate site{10, 10};
+    const Tile_coordinate north = map.neighbor(site, direction_north);
+    map.set_terrain_tile(site, coast_terrain);
+    EXPECT_EQ(count_placed(), std::make_pair(0, 0)); // only water around it
+    map.set_terrain_tile(north, plain_terrain);
+    EXPECT_EQ(count_placed(), std::make_pair(0, 0)); // one hex of land, and that has none beside it
+    map.set_terrain_tile(map.neighbor(site, direction_north_east), plain_terrain);
+    EXPECT_EQ(count_placed(), std::make_pair(1, 0));
+    EXPECT_EQ(layout.cities.at(0), site);
+
+    map.for_each_tile([&map](const Tile_coordinate position) -> void { map.set_terrain_tile(position, plain_terrain); });
+    map.set_terrain_tile(site, coast_terrain);
+    EXPECT_EQ(count_placed().first, 0); // no water
+}
+
+// Rule R28
+TEST(Game_setup, a_start_city_has_land_around_it)
+{
+    // A continent and four islands of 3 hexes
+    Map map = make_map(40, 40, water_terrain);
+    const auto put = [&map](const Tile_coordinate center, const int radius) -> void {
+        map.hex_circle(center, 0, radius, [&map](const Tile_coordinate position) -> void { map.set_terrain_tile(position, plain_terrain); });
+    };
+    put(Tile_coordinate{10, 20}, 7);
+    std::vector<Tile_coordinate> islands{{30, 5}, {30, 15}, {30, 25}, {30, 35}};
+    for (const Tile_coordinate island : islands) {
+        put(island, 0);
+        put(map.neighbor(island, direction_north), 0);
+        put(map.neighbor(island, direction_north_east), 0);
+    }
+    Game_parameters parameters = make_parameters();
+    parameters.coastal_city_count    = 0;
+    parameters.land_city_count       = 12;
+    parameters.minimum_city_distance = 4;
+    for (parameters.seed = 1; parameters.seed <= 20; ++parameters.seed) {
+        City_layout layout;
+        ASSERT_EQ(make_city_layout(get_tiles(), map, parameters, 2, layout), Setup_result::ok);
+        EXPECT_TRUE(std::any_of(layout.cities.begin(), layout.cities.end(), [](const Tile_coordinate city) -> bool { return city.x >= 28; }));
+        for (const std::size_t city : layout.start_cities) {
+            EXPECT_LT(layout.cities[city].x, 20) << "seed " << parameters.seed;
+        }
+    }
+
+    // Without the continent the islands have to do
+    map.for_each_tile([&map](const Tile_coordinate position) -> void { if (position.x < 20) { map.set_terrain_tile(position, water_terrain); } });
+    City_layout layout;
+    ASSERT_EQ(make_city_layout(get_tiles(), map, parameters, 2, layout), Setup_result::ok);
+    EXPECT_EQ(layout.start_cities.size(), 2u);
 }
 
 TEST(Game_setup, start_state)

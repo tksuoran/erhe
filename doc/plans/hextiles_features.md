@@ -96,6 +96,10 @@ R26. In R11 an aircraft without the `city_load` flag unloads any unit in any hex
 R27. In R7 a city holds fewer than 8 units, the city itself counted (`own_city_stack_limit`); the events and recordings still take 14 in a hex (`max_stack_size`).
 In R2 each player gets the unit type with the flag `start_unit` in each of its cities; the definitions have exactly one such type, and it is no city.
 
+R28. City sites. A city of R2 is placed only where at least 2 neighbor hexes are land; a coastal one also needs a neighbor hex of water that is deeper than coast. Land is terrain
+that the start unit can enter and that takes no coastal city. The start city of a player has at least 12 hexes of land at most 3 hexes away; when fewer cities than players have
+that, the cities with the most land are taken (`core/game_setup.cpp`). The other cities of a player are the nearest free ones, whatever land they have.
+
 ## Design
 
 F-D1. Recordings made before this plan still replay: the new commands and parameters are additions, so `rules_version` stays 2 and means "an

@@ -86,7 +86,7 @@ import hextiles_fake_router
 REPO_ROOT = editor_build.REPO_ROOT
 WAIT_FOR_DRIVER_S = 600  # how long a process waits for its next steps
 ANSWER_TIMEOUT_S = 180
-SEED = 7
+SEED = 14
 # Short distances, so that a city is within reach in the first turns
 PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "minimum_city_distance": 4, "starting_city_count": 3}
 
@@ -1396,7 +1396,7 @@ def check_host_window_of_an_observer(host):
     host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
     check(has_item(host, "Your Name", "Host Game"), "a host that plays has a name")
     first = host.view["host_map"]
-    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["placed_cities"] == [14, 6], f"Free Form with its cities is the default: {first}")
+    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["placed_cities"][0] == 20 and 10 <= first["placed_cities"][1] <= 30, f"Free Form with its cities is the default: {first}")
     host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})
     check(not has_item(host, "Your Name", "Host Game"), "a host that observes has none")
     host.screenshot("00_host_game_observer")
@@ -1992,7 +1992,8 @@ def check_hidden_and_sentry(host):
     placed = []
     for engineers in units_of_type(host.view, "Engineers")[:2]:
         select_unit(host, engineers)
-        move = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
+        moves = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
+        move = next((hex for hex in moves if hex in host.view["low_mode_hexes"]), moves[0])  # where it can hide
         host.play(click_hex(move, "right"), {"wait": {"animating": False}})
         placed.append(own_unit(host.view, engineers["id"]))
     city = cities(host.view)[0]
@@ -2030,9 +2031,12 @@ def check_fuel_range(host):
     toggle_marks(host, "Use SVG Icons")
     check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] is None, "the View menu switches it off")
     check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] == fuel_range, "and on")
-    target = max((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), key=lambda hex: min(distance(host.view, hex, city["location"]) for city in cities(host.view)))
-    view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
-    check(view["marks"]["fuel_range"]["unit"] == fighter["id"] and view["marks"]["fuel_range"] != fuel_range, f"after a step it is another one: {view['marks']['fuel_range']}")
+    for _ in range(4):  # the first steps can leave all known hexes in reach
+        target = max((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), key=lambda hex: nearest_city_distance(host.view, hex))
+        view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+        if view["marks"]["fuel_range"] != fuel_range or view["fuel_question"] is not None:
+            break
+    check(view["marks"]["fuel_range"]["unit"] == fighter["id"] and view["marks"]["fuel_range"] != fuel_range, f"after some steps it is another one: {view['marks']['fuel_range']}")
     check_fuel_warning(host, fighter["id"])
 
 
@@ -4956,7 +4960,8 @@ def check_launcher_with_a_host(host, directory):
     process, output_path = run_launcher(host, directory, 0, "--host", "--continue", path, "--recordings", recordings, "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
     code, text = finish_launcher(process, output_path)
     print(text, flush=True)
-    check(code == 0 and f"host: the game goes on in turn {last_turn}: Ann (agent), Bob (agent)" in text and "Ann: session 1 started" in text and "Bob: session 1 started" in text,
+    seats = [f"host: the game goes on in turn {last_turn}: {a} (agent), {b} (agent)" for a, b in (("Ann", "Bob"), ("Bob", "Ann"))]  # in the order in which they joined
+    check(code == 0 and any(line in text for line in seats) and "Ann: session 1 started" in text and "Bob: session 1 started" in text,
           f"--continue goes on in turn {last_turn} with an agent for each of its seats")
     check("host: turn 1 ended" not in text and f"host: turn {last_turn} ended" in text and "host: game over in turn" in text, "and tells only the turns that are new")
     new_path = max((os.path.join(recordings, name) for name in os.listdir(recordings)), key=os.path.getmtime)

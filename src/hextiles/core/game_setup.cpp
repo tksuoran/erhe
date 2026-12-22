@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 
 namespace hextiles {
 
@@ -18,6 +19,9 @@ namespace {
 
 constexpr int start_city_attempt_count = 1000;
 constexpr int field_radius             = 4;
+constexpr int least_neighbor_land      = 2;  // rule R28, hexes
+constexpr int start_land_radius        = 3;
+constexpr int least_start_land         = 12;
 
 auto check_parameters(const Map& map, const Game_parameters& parameters, const int player_count) -> Setup_result
 {
@@ -62,6 +66,72 @@ auto is_too_close_to_city(
     );
 }
 
+// Dry land: the start unit can enter it, and it is no coast
+auto is_land(const Tiles& tiles, const Terrain_type& terrain_type) -> bool
+{
+    const uint32_t start_unit_bits = tiles.get_unit_type(tiles.get_start_unit_type()).move_type_bits;
+    return
+        ((terrain_type.move_type_allow_mask & start_unit_bits) != 0u) &&
+        ((terrain_type.flags & (1u << Terrain_flags::bit_can_place_coastal_city)) == 0u);
+}
+
+auto count_land(const Tiles& tiles, const Map& map, const Tile_coordinate center, const int radius) -> int
+{
+    int count = 0;
+    map.hex_circle(
+        center, 1, radius,
+        [&tiles, &map, &count](const Tile_coordinate position) -> void {
+            count += is_land(tiles, get_terrain_type_at(tiles, map, position)) ? 1 : 0;
+        }
+    );
+    return count;
+}
+
+// Deeper than coast, so that every kind of ship has a way out
+auto has_water_neighbor(const Tiles& tiles, const Map& map, const Tile_coordinate position) -> bool
+{
+    const uint32_t start_unit_bits = tiles.get_unit_type(tiles.get_start_unit_type()).move_type_bits;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const uint32_t allowed = get_terrain_type_at(tiles, map, map.neighbor(position, direction)).move_type_allow_mask;
+        if ((allowed != 0u) && ((allowed & start_unit_bits) == 0u)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Rule R28
+auto is_city_site(const Tiles& tiles, const Map& map, const uint32_t terrain_flag_bit, const Tile_coordinate position) -> bool
+{
+    return
+        (count_land(tiles, map, position, 1) >= least_neighbor_land) &&
+        ((terrain_flag_bit != Terrain_flags::bit_can_place_coastal_city) || has_water_neighbor(tiles, map, position));
+}
+
+// Rule R28: the cities with enough land around them, or when these are too few those with the most
+auto get_start_city_candidates(const Tiles& tiles, const Map& map, const int player_count, const std::vector<Tile_coordinate>& cities) -> std::vector<std::size_t>
+{
+    std::vector<std::size_t> candidates;
+    std::vector<int>         land_counts;
+    for (std::size_t i = 0; i < cities.size(); ++i) {
+        land_counts.push_back(count_land(tiles, map, cities[i], start_land_radius));
+        if (land_counts.back() >= least_start_land) {
+            candidates.push_back(i);
+        }
+    }
+    if (candidates.size() >= static_cast<std::size_t>(player_count)) {
+        return candidates;
+    }
+    candidates.resize(cities.size());
+    std::iota(candidates.begin(), candidates.end(), std::size_t{0});
+    std::stable_sort(
+        candidates.begin(), candidates.end(),
+        [&land_counts](const std::size_t lhs, const std::size_t rhs) -> bool { return land_counts[lhs] > land_counts[rhs]; }
+    );
+    candidates.resize(std::min(candidates.size(), static_cast<std::size_t>(player_count)));
+    return candidates;
+}
+
 // Returns how many cities were placed
 auto place_cities(
     const Tiles&                  tiles,
@@ -89,7 +159,7 @@ auto place_cities(
         const Tile_coordinate position = candidates[index];
         candidates[index] = candidates.back();
         candidates.pop_back();
-        if (!is_too_close_to_city(map, cities, position, minimum_distance)) {
+        if (!is_too_close_to_city(map, cities, position, minimum_distance) && is_city_site(tiles, map, terrain_flag_bit, position)) {
             cities.push_back(position);
             ++placed_count;
         }
@@ -98,15 +168,15 @@ auto place_cities(
 }
 
 // Keeps the attempt that has the start cities farthest from each other
-void select_start_cities(const Map& map, const int player_count, Random& random, City_layout& layout)
+void select_start_cities(const Tiles& tiles, const Map& map, const int player_count, Random& random, City_layout& layout)
 {
-    const int                city_count = static_cast<int>(layout.cities.size());
+    const std::vector<std::size_t> candidates = get_start_city_candidates(tiles, map, player_count, layout.cities);
     std::vector<std::size_t> attempt;
     for (int i = 0; i < start_city_attempt_count; ++i) {
         attempt.clear();
         int minimum_distance = std::numeric_limits<int>::max();
         for (int player = 0; player < player_count; ++player) {
-            const std::size_t city = static_cast<std::size_t>(random.uniform(city_count));
+            const std::size_t city = candidates[static_cast<std::size_t>(random.uniform(static_cast<int>(candidates.size())))];
             for (const std::size_t other_city : attempt) {
                 minimum_distance = std::min(minimum_distance, map.distance(layout.cities[city], layout.cities[other_city]));
             }
@@ -144,7 +214,7 @@ auto make_city_layout(
     if (static_cast<int>(layout.cities.size()) < (player_count * parameters.starting_city_count)) {
         return Setup_result::too_few_cities;
     }
-    select_start_cities(map, player_count, random, layout);
+    select_start_cities(tiles, map, player_count, random, layout);
     return layout.start_cities.empty() ? Setup_result::too_few_cities : Setup_result::ok;
 }
 
