@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S6 are built and all Fable reviews are closed; S7 is deferred; S8 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S6 and S8 are built and all Fable reviews are closed, S7 is deferred. The final pass is done (geometry smoke 909/909, texture smoke 589/589, Material Maker import 342/342, `ctest` 255/257: `Kit_texcoords.limits`, known, and one test that reads the user's own snap settings). The user's hands-on test is what is left.
 
 ## What exists and the gap
 
@@ -53,7 +53,11 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
   - `own_flatten_reason()` and `find_geometry_feeders()` let a graph of geometry nodes alone through; a mixed one (59 graphs) and `raymarching`, a publishing node, stay flattened.
   - Port types `sdf2d`, `sdf3d` and `sdf3dc` map to the geometry pin type `sdf_function`; an exposed parameter becomes a value input wired to the inner pins.
   - `write_geometry_graph()` writes the `groups` table. `--only-equivalence` compares texture bakes alone, so it needs a comparison of the geometry graph, kept against flattened. Library cases: `00002_candy`, `00993_compressed` (inputs), `01916_staircase` (2D input, exposed parameter).
-- S8 (sonnet): `doc/editor/geometry_nodes.md`, `graph_editor.md`, `texture_graph.md` (moved table), `CHANGELOG.md` if an `erhe::*` API changed, `check_doc_links.py`; then the final pass.
+- S8: done. The user's test in the windowed editor, for what no check covers:
+  - make a group with Ctrl+G, enter it, edit, leave, undo; how a drag in a group feels;
+  - the native `Save As...` dialog, and Export from the File menu with a group entered;
+  - a drag from the palette, the value widgets on the canvas node, Node Properties with several groups selected;
+  - the `Embed`, `Discard` and `Make Unique` buttons.
 
 ## Harness
 
