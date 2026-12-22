@@ -173,6 +173,7 @@ private:
     auto step_home          (const Unit& unit) -> std::optional<Move_command>;
     auto get_goal           (const Unit& unit, Goal_kind first, Goal_kind last) -> std::optional<Goal>;
     void forget_goal        (const Unit& unit, Tile_coordinate target);
+    void prune_goals        ();                                                   // once in a turn, with Goal_policy::pursued
     void gather             (const Unit& unit, Goal_kind kind, std::vector<Tile_coordinate>& out_hexes);
     auto pick               (const Unit& unit, Goal_kind kind) -> Tile_coordinate; // from m_candidates
     void sort_by_way        (const Unit& unit);                                    // m_candidates, the nearest first; by Target_policy
@@ -416,6 +417,7 @@ private:
 
     // Of the game
     std::map<unit_id_t, Goal>                           m_goals;
+    int                                                 m_goal_serial{0}; // of the turn when m_goals was pruned
     std::map<std::pair<unit_id_t, Tile_coordinate>, int> m_blacklist;   // goals with no way, and the turn
     std::map<unit_id_t, Mode_change>                    m_mode_changes;
     std::map<Tile_coordinate, int>                      m_shells;      // shots at the terrain of a hex

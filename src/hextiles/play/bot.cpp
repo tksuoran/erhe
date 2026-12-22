@@ -179,6 +179,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         m_seen_enemies.insert(enemy.id);
     }
 
+    if (m_goal_serial != m_serial) {
+        prune_goals();
+    }
     if (m_siege_serial != m_serial) {
         update_sieges();
     }
@@ -569,10 +572,18 @@ auto Bot::is_blacklisted(const unit_id_t unit, const Tile_coordinate target) -> 
 
 auto Bot::is_claimed(const unit_id_t unit, const Goal_kind kind, const Tile_coordinate target) const -> bool
 {
+    const Game_state& state     = m_known.get_state();
+    const Unit* const self      = state.find_unit(unit);
+    const bool        can_take  = (kind == Goal_kind::capture) && (m_settings.claims == Claim_policy::nearest) && (self != nullptr);
     for (const std::pair<const unit_id_t, Goal>& entry : m_goals) {
-        if ((entry.first != unit) && (entry.second.kind == kind) && (entry.second.target == target)) {
-            return true;
+        if ((entry.first == unit) || (entry.second.kind != kind) || (entry.second.target != target)) {
+            continue;
         }
+        const Unit* const other = can_take ? state.find_unit(entry.first) : nullptr;
+        if (can_take && ((other == nullptr) || (state.map.distance(self->location, target) < state.map.distance(other->location, target)))) {
+            continue;
+        }
+        return true;
     }
     return false;
 }
@@ -712,6 +723,15 @@ auto Bot::get_goal(const Unit& unit, const Goal_kind first, const Goal_kind last
             return existing->second;
         }
         const Goal goal{.kind = kind, .target = pick(unit, kind), .serial = m_serial};
+        if ((kind == Goal_kind::capture) && (m_settings.claims == Claim_policy::nearest)) {
+            // Whoever went there is farther away and looks for another city
+            std::erase_if(
+                m_goals,
+                [&unit, &goal](const std::pair<const unit_id_t, Goal>& entry) -> bool {
+                    return (entry.first != unit.id) && (entry.second.kind == Goal_kind::capture) && (entry.second.target == goal.target);
+                }
+            );
+        }
         m_goals.insert_or_assign(unit.id, goal);
         return goal;
     }
@@ -719,6 +739,22 @@ auto Bot::get_goal(const Unit& unit, const Goal_kind first, const Goal_kind last
         m_goals.erase(unit.id);
     }
     return std::nullopt;
+}
+
+void Bot::prune_goals()
+{
+    m_goal_serial = m_serial;
+    if (m_settings.goals != Goal_policy::pursued) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    std::erase_if(
+        m_goals,
+        [this, &state](const std::pair<const unit_id_t, Goal>& entry) -> bool {
+            const Unit* const unit = state.find_unit(entry.first);
+            return (unit == nullptr) || (unit->player != m_player) || (entry.second.serial < (m_serial - 1));
+        }
+    );
 }
 
 void Bot::forget_goal(const Unit& unit, const Tile_coordinate target)

@@ -8,6 +8,7 @@ add_executable(${_target}
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
     agent_batch_fixture.hpp
+    bot_plan_fixture.hpp
     generated_map.cpp
     generated_map.hpp
     rules_session.hpp
@@ -20,6 +21,7 @@ add_executable(${_target}
     test_attack_odds.cpp
     test_bot.cpp
     test_bot_building.cpp
+    test_bot_claims.cpp
     test_bot_decisions.cpp
     test_bot_definitions.cpp
     test_bot_siege.cpp

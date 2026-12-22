@@ -126,6 +126,18 @@ enum class Staging_policy : unsigned int {
     out_of_sight   // where no remembered enemy sees or reaches them, as near to the city as that allows, and they go in together (doc/hextiles.md "Bot")
 };
 
+// How long a goal keeps other units from the same city to take or hex to explore
+enum class Goal_policy : unsigned int {
+    kept = 0, // also the goal of a unit that is gone or does something else
+    pursued   // only while its unit lives and followed it in this turn or the last one
+};
+
+// Which unit goes to a city without an owner that several could take
+enum class Claim_policy : unsigned int {
+    first_come = 0, // the one that chose it first, which is the oldest unit
+    nearest         // a unit that is nearer than the one that goes there takes its place, and so does any unit when that one is gone
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -154,6 +166,8 @@ public:
     Gun_use_policy    gun_use          {Gun_use_policy::kept_back};
     Scout_policy      scouts           {Scout_policy::fast_and_far};
     Staging_policy    staging          {Staging_policy::out_of_sight};
+    Goal_policy       goals            {Goal_policy::pursued};
+    Claim_policy      claims           {Claim_policy::nearest};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -189,6 +203,12 @@ public:
     int               most_scouts      {3};
     int               staging_distance {10};   // the farthest gathering place from the city, with Staging_policy::out_of_sight
 };
+
+// The bot whose oldest unit goes to a city without an owner, and whose units keep their goals for good
+[[nodiscard]] inline auto make_settings_without_claims() -> Bot_settings
+{
+    return Bot_settings{.goals = Goal_policy::kept, .claims = Claim_policy::first_come};
+}
 
 // The bot without scouts
 [[nodiscard]] inline auto make_settings_without_scouts() -> Bot_settings

@@ -582,6 +582,13 @@ How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is 
   target. An enemy is worth what the attack promises, divided by the turns of the way plus `gather_turns`. With `by_distance` the distance decides.
 - `home`: with `by_way` a unit goes to the own city with the best way that has room for it. A unit with a fuel tank turns back when the next step would leave less than the steps of its way
   home and 2 more; one that can not get home any more goes on with the fuel it has. With `by_distance` it takes the nearest city and the distance to it.
+- `claims`: a capturer goes to the nearest city without an owner, by its way, that no other unit goes to. With `nearest` (the default) it also takes a city
+  that another unit goes to when it is nearer to it than that unit, or when that unit is gone; the other one then looks for another city. With `first_come`
+  the unit that chose first keeps the city, and the oldest units choose first.
+- `goals`: with `pursued` (the default) the bot drops, at the start of each turn, the goal of a unit that is gone and the goal that its unit did not follow in
+  the last turn, so that such a goal keeps no other unit from a city or from a hex to explore and its unit is free for a siege group. With `kept` a goal stays
+  until its unit chooses another one. `make_settings_without_claims()` is the bot with `first_come` and `kept`; against it the bot wins more of the games of
+  four on large maps and is as strong in a game of two.
 
 What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
 it, less what a unit in a city can have repaired, which is nothing while an own ground or sea unit stands next to that city (rule R23); a city can be below 0 (rule R9), where more damage does nothing. Everything else about an enemy is taken to be as in a new unit.
