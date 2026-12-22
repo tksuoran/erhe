@@ -505,6 +505,7 @@ flowchart TD
 - [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR run on macOS), verification on an HDR display and on macOS
 - [plans/hextiles_agents.md](plans/hextiles_agents.md) (in progress): Hextiles: LLM agents as players through MCP (`hextiles_agent`), a scripted bot, the observer on the host, recordings and the replay timeline; design, steps with models, one review before the final pass
 - [plans/hextiles_balance.md](plans/hextiles_balance.md) (proposed): Hextiles: measurable targets for an interesting game, matchup matrix, mass bot games and LLM games as sources, definition variants, the analysis script and the change loop
+- [plans/hextiles_bot_styles.md](plans/hextiles_bot_styles.md) (in progress): Hextiles bot: what was measured to make it smarter, what was kept and dropped, and styles that make the bots of a game differ
 - [plans/hextiles_bot_fleet.md](plans/hextiles_bot_fleet.md) (in progress): Hextiles bot: production planned for all cities, every ship type, carriers as air bases, fleets with escorts
 - [plans/hextiles_features.md](plans/hextiles_features.md) (in progress): Hextiles: diving and hiding, building, disband, turn limit, messages, continuing a game, and routes, standing orders and transport by sea and air for AI players; rules R16 - R21, steps F1 - F10
 - [plans/hextiles_mvp.md](plans/hextiles_mvp.md) (in progress): Hextiles MVP: PowerBattle over the network

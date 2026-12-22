@@ -590,7 +590,7 @@ How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is 
 - `goals`: with `pursued` (the default) the bot drops, at the start of each turn, the goal of a unit that is gone and the goal that its unit did not follow in
   the last turn, so that such a goal keeps no other unit from a city or from a hex to explore and its unit is free for a siege group. With `kept` a goal stays
   until its unit chooses another one. `make_settings_without_claims()` is the bot with `first_come` and `kept`; against it the bot wins more of the games of
-  four on large maps and is as strong in a game of two.
+  four on large maps and is as strong in a game of two ([plans/hextiles_bot_styles.md](plans/hextiles_bot_styles.md)).
 
 What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
 it, less what a unit in a city can have repaired, which is nothing while an own ground or sea unit stands next to that city (rule R23); a city can be below 0 (rule R9), where more damage does nothing. Everything else about an enemy is taken to be as in a new unit.
