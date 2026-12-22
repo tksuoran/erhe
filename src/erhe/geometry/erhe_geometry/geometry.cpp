@@ -1024,10 +1024,9 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
         GEO::AttributeStore* src_attribute_store = src.find_attribute_store(attribute_name);
         GEO::AttributeStore* dst_attribute_store = dst.find_attribute_store(attribute_name);
         if (dst_attribute_store == nullptr) {
-            dst_attribute_store = GEO::AttributeStore::create_attribute_store_by_element_type_name(
-                src_attribute_store->element_typeid_name(),
-                src_attribute_store->dimension()
-            );
+            // A clone has the source's element type, also one geogram has no registered name for.
+            dst_attribute_store = src_attribute_store->clone();
+            dst_attribute_store->clear();
             dst.bind_attribute_store(attribute_name, dst_attribute_store);
         }
         const GEO::index_t new_size = dst_base_element + src_element_count;

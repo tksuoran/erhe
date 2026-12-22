@@ -734,6 +734,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `Geometry::merge_with_transform()` of a source with an attribute the destination does not have, a custom one, appends it; it aborted.
+
 - `erhe::net`: an invalid packet closes its connection instead of aborting the process, empty messages arrive, receive handlers may disconnect, and failed or replaced sockets are released (`doc/erhe/net.md` "Connection rules").
 
 - `erhe::net`: on Unix, `Socket_option::NonBlocking` makes a socket non-blocking, `ReceiveTimeout` and `SendTimeout` set the timeouts in milliseconds, and `is_socket_good()` accepts every valid descriptor. `Ring_buffer` keeps its state when zero bytes are produced or consumed, and `rotate()` moves the offsets with the content.
