@@ -23,7 +23,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   Upstream (2026-12-22) made only the random shuffle and CVT remeshing
   deterministic (issue 282, closed); its main still has these three places.
 - Update of the Geogram fork (`erhe-2026-10-03d`, 297 commits behind upstream
-  main): it brings the deterministic shuffle and remeshing and Boolean fixes
+  main), its own task, before the Boolean order fix above, which is then
+  offered upstream: it brings the deterministic shuffle (the box tree that
+  finds candidate facet pairs of a Boolean uses it) and remeshing and Boolean fixes
   (issue 413, components that touch only along an edge; volume sign of small
   translated shells). The Boolean, remesh and predicate tests decide.
 - Material Maker import of geometry-only inline graphs as geometry groups:
