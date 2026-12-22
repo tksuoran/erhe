@@ -554,13 +554,13 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 }
                 preview_count         += node.has_preview() ? 1 : 0;
                 preview_texture_count += node.get_preview_texture() ? 1 : 0;
-                if (is_shown && node.has_preview() && (node.get_preview_display_size() > 0.0f)) {
+                if (is_shown && node.has_preview() && (node.get_preview_draw().display_size > 0.0f)) {
                     previews.push_back(json{
                         {"node_id",        node.get_id()},
-                        {"displayed_size", node.get_preview_display_size()},
+                        {"displayed_size", node.get_preview_draw().display_size},
                         {"requested_size", node.get_preview_desired_texture_size()},
                         {"texture_size",   node.get_preview_texture() ? node.get_preview_texture()->get_width() : 0},
-                        {"visible",        node.get_preview_visibility() == Preview_visibility::visible}
+                        {"visible",        node.get_preview_draw().visibility == Preview_visibility::visible}
                     });
                 }
             });

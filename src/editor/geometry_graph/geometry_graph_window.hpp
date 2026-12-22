@@ -380,7 +380,7 @@ private:
     void update_live_nodes();
 
     // Tells Geometry_graph_residency which graph the canvas draws, when that changes.
-    void announce_shown_graph();
+    void announce_shown_level();
 
     // The graph was edited, or is shown and misses intermediates.
     [[nodiscard]] auto is_run_needed(Graph_mesh& graph_mesh) -> bool;
@@ -468,7 +468,7 @@ private:
     bool                                              m_palette_groups_listed{false}; // the palette has the groups of m_level
     erhe::message_bus::Subscription<Geometry_group_file_chosen_message> m_file_chosen_subscription;
     std::string                                       m_level_notice;   // the last refused enter, save, leave or discard, for the breadcrumb row
-    const Graph_mesh*                                 m_announced_graph{nullptr}; // compared, never read
+    const Geometry_graph_level*                       m_announced_level{nullptr}; // compared, never read
     bool                                              m_drawn{false};
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
     bool                                              m_focus_requested{false};

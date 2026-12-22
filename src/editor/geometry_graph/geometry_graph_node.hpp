@@ -222,25 +222,25 @@ public:
     [[nodiscard]] auto get_preview_sdf_status() const -> Sdf_raymarch_status;
     void prepare_preview_sdf(Sdf_raymarch_renderer& renderer);
     [[nodiscard]] auto has_preview() const -> bool;
+    // The picture is outdated: new content, orientation or edge line width.
     [[nodiscard]] auto preview_needs_render() const -> bool;
-    void clear_preview_needs_render();
     // Arms a re-render of the existing preview (e.g. after the preview
     // edge-line settings change); harmless on nodes without a preview
     // primitive (update_node_previews skips those).
     void mark_preview_needs_render();
     [[nodiscard]] auto get_preview_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    void set_preview_texture(const std::shared_ptr<erhe::graphics::Texture>& texture);
+    // The preview was rendered into the texture as it is now.
+    void take_rendered_preview(const std::shared_ptr<erhe::graphics::Texture>& texture);
     // Current preview orientation. Left-drag on the preview image tumbles it
     // arcball-style (world-Y yaw + camera-right pitch); when auto-rotation is
     // enabled (graph_node_previews.auto_rotate) hovering the node spins it
     // around Y - paused while dragging. Persists so the model stops in place
     // when the interaction ends.
     [[nodiscard]] auto get_preview_orientation() const -> const glm::quat&;
-    // Set by the latest draw_preview() (graph_editor/preview_texture_size.hpp).
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
-    [[nodiscard]] auto get_preview_display_size() const -> float; // framebuffer pixels, 0 before the first draw
-    [[nodiscard]] auto get_preview_canvas_size () const -> float; // the same at zoom 1, 0 before the first draw
-    [[nodiscard]] auto get_preview_visibility() const -> Preview_visibility;
+    [[nodiscard]] auto get_preview_draw() const -> const Preview_draw&; // the one of a frame that the texture fits
+    // No window shows the level of the node any more.
+    void note_preview_hidden();
     // Frames update_node_previews() has passed over a preview that needs a render.
     [[nodiscard]] auto get_preview_wait_frame_count() const -> int;
     void set_preview_wait_frame_count(int frame_count);
@@ -292,10 +292,8 @@ protected:
     bool                                        m_restoring{false};        // shadow side, within one evaluate()
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
-    int                                         m_preview_requested_size{128}; // set by draw_preview()
-    float                                       m_preview_display_size{0.0f};  // set by draw_preview()
-    float                                       m_preview_canvas_size{0.0f};   // unzoomed size of the preview box, set by draw_preview()
-    Preview_visibility                          m_preview_visibility{Preview_visibility::visible}; // set by draw_preview()
+    Preview_draw_state                          m_preview_draw_state;
+    float                                       m_preview_rendered_canvas_size{0.0f}; // Preview_draw::canvas_size of the last render
     int                                         m_preview_wait_frame_count{0};
 };
 

@@ -3,12 +3,12 @@
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
-#include "graph_editor/preview_texture_size.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "operations/operation_stack.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_root.hpp"
+#include "time.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_graphics/device.hpp"
@@ -390,7 +390,8 @@ void Geometry_graph_node::mark_preview_missing()
     m_preview_primitive.reset();
     m_preview_sdf = Sdf_raymarch_source{};
     m_preview_texture.reset();
-    m_preview_needs_render = false;
+    m_preview_needs_render     = false;
+    m_preview_wait_frame_count = 0;
 }
 
 auto Geometry_graph_node::get_output_revision() const -> std::uint64_t
@@ -563,12 +564,9 @@ auto Geometry_graph_node::has_preview() const -> bool
 
 auto Geometry_graph_node::preview_needs_render() const -> bool
 {
-    return m_preview_needs_render;
-}
-
-void Geometry_graph_node::clear_preview_needs_render()
-{
-    m_preview_needs_render = false;
+    // The edge line width in texels follows the canvas size.
+    const bool is_line_width_outdated = m_preview_primitive && (m_preview_rendered_canvas_size != m_preview_draw_state.get_draw().canvas_size);
+    return m_preview_needs_render || is_line_width_outdated;
 }
 
 void Geometry_graph_node::mark_preview_needs_render()
@@ -581,9 +579,11 @@ auto Geometry_graph_node::get_preview_texture() const -> const std::shared_ptr<e
     return m_preview_texture;
 }
 
-void Geometry_graph_node::set_preview_texture(const std::shared_ptr<erhe::graphics::Texture>& texture)
+void Geometry_graph_node::take_rendered_preview(const std::shared_ptr<erhe::graphics::Texture>& texture)
 {
-    m_preview_texture = texture;
+    m_preview_texture              = texture;
+    m_preview_rendered_canvas_size = m_preview_draw_state.get_draw().canvas_size;
+    m_preview_needs_render         = false;
 }
 
 auto Geometry_graph_node::get_preview_orientation() const -> const glm::quat&
@@ -593,22 +593,17 @@ auto Geometry_graph_node::get_preview_orientation() const -> const glm::quat&
 
 auto Geometry_graph_node::get_preview_desired_texture_size() const -> int
 {
-    return m_preview_requested_size;
+    return m_preview_draw_state.choose_texture_size(m_preview_texture ? m_preview_texture->get_width() : 0);
 }
 
-auto Geometry_graph_node::get_preview_display_size() const -> float
+auto Geometry_graph_node::get_preview_draw() const -> const Preview_draw&
 {
-    return m_preview_display_size;
+    return m_preview_draw_state.get_draw();
 }
 
-auto Geometry_graph_node::get_preview_canvas_size() const -> float
+void Geometry_graph_node::note_preview_hidden()
 {
-    return m_preview_canvas_size;
-}
-
-auto Geometry_graph_node::get_preview_visibility() const -> Preview_visibility
-{
-    return m_preview_visibility;
+    m_preview_draw_state.note_hidden();
 }
 
 auto Geometry_graph_node::get_preview_wait_frame_count() const -> int
@@ -637,15 +632,9 @@ void Geometry_graph_node::draw_preview(App_context& context)
     const float  canvas_size = graph_fit_square();
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
-    m_preview_display_size = size;
-    if ((m_preview_canvas_size != canvas_size) && (m_preview_canvas_size > 0.0f)) {
-        m_preview_needs_render = true; // the edge line width follows the canvas size
-    }
-    m_preview_canvas_size = canvas_size;
-    m_preview_visibility   = graph_update_preview_size(
-        m_preview_requested_size,
-        box,
-        m_preview_texture ? m_preview_texture->get_width() : 0,
+    m_preview_draw_state.note_draw(
+        context.time->get_frame_number(),
+        graph_make_preview_draw(box, canvas_size),
         (context.graphics_device != nullptr) ? context.graphics_device->get_info().max_texture_size : preview_max_texture_size
     );
     if (!m_preview_texture || (context.imgui_renderer == nullptr)) {

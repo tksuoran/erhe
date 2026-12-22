@@ -284,13 +284,13 @@ public:
     void set_failed_draw_sink(std::vector<std::uint64_t>* sink);
 
     // Renders a thumbnail into level 0 of target (format_8_vec4_unorm) and rebuilds its mipmaps;
-    // false when the program is not prepared and valid.
-    [[nodiscard]] auto render(
+    // prepare() was `ready` for the source.
+    void render(
         erhe::graphics::Command_buffer&                 command_buffer,
         const std::shared_ptr<erhe::graphics::Texture>& target,
         const Sdf_raymarch_source&                      source,
         const glm::quat&                                orientation
-    ) -> bool;
+    );
 
 private:
     static constexpr unsigned int parameters_binding_point{0};

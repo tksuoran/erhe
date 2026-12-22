@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
+#include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "preview/preview_texture_pool.hpp"
@@ -15,25 +16,30 @@ Geometry_graph_residency::Geometry_graph_residency(App_context& context)
 {
 }
 
-void Geometry_graph_residency::set_shown_graph(const Geometry_graph_window& window, const std::shared_ptr<Graph_mesh>& graph_mesh)
+void Geometry_graph_residency::set_shown_level(const Geometry_graph_window& window, const std::shared_ptr<Geometry_graph_level>& level)
 {
-    std::shared_ptr<Graph_mesh> hidden;
-    for (const Shown_graph& entry : m_shown_graphs) {
+    std::shared_ptr<Geometry_graph_level> left;
+    for (const Shown_level& entry : m_shown_levels) {
         if (entry.window == &window) {
-            hidden = entry.graph_mesh;
+            left = entry.level;
         }
     }
-    std::erase_if(m_shown_graphs, [&window](const Shown_graph& entry) -> bool { return entry.window == &window; });
-    if (graph_mesh) {
-        m_shown_graphs.push_back(Shown_graph{.window = &window, .graph_mesh = graph_mesh});
-        request_restore(*graph_mesh);
+    std::erase_if(m_shown_levels, [&window](const Shown_level& entry) -> bool { return entry.window == &window; });
+    if (level) {
+        m_shown_levels.push_back(Shown_level{.window = &window, .level = level});
+        request_restore(*level->get_graph_mesh());
     }
-    if (hidden) {
-        start_idle_count(hidden);
+    if (left) {
+        if (!is_level_shown(*left)) {
+            for (const std::shared_ptr<Geometry_graph_node>& node : left->nodes()) {
+                node->note_preview_hidden();
+            }
+        }
+        start_idle_count(left->get_graph_mesh());
     }
     m_context.preview_texture_pool->set_graph_state(
         Preview_texture_user::geometry_graph,
-        m_shown_graphs.empty() ? Preview_graph_state::hidden : Preview_graph_state::shown
+        m_shown_levels.empty() ? Preview_graph_state::hidden : Preview_graph_state::shown
     );
 }
 
@@ -55,8 +61,18 @@ void Geometry_graph_residency::hold(const std::shared_ptr<Graph_mesh>& graph_mes
 auto Geometry_graph_residency::is_shown(const Graph_mesh& graph_mesh) const -> bool
 {
     return std::any_of(
-        m_shown_graphs.begin(), m_shown_graphs.end(),
-        [&graph_mesh](const Shown_graph& entry) -> bool { return entry.graph_mesh.get() == &graph_mesh; }
+        m_shown_levels.begin(), m_shown_levels.end(),
+        [&graph_mesh](const Shown_level& entry) -> bool { return entry.level->get_graph_mesh().get() == &graph_mesh; }
+    );
+}
+
+auto Geometry_graph_residency::is_level_shown(const Geometry_graph_level& level) const -> bool
+{
+    return std::any_of(
+        m_shown_levels.begin(), m_shown_levels.end(),
+        [&level](const Shown_level& entry) -> bool {
+            return (entry.level->get_graph_mesh() == level.get_graph_mesh()) && (entry.level->get_group() == level.get_group());
+        }
     );
 }
 
@@ -90,8 +106,8 @@ void Geometry_graph_residency::restore_if_resident(Graph_mesh& graph_mesh)
 
 void Geometry_graph_residency::on_previews_enabled()
 {
-    for (const Shown_graph& entry : m_shown_graphs) {
-        request_restore(*entry.graph_mesh);
+    for (const Shown_level& entry : m_shown_levels) {
+        request_restore(*entry.level->get_graph_mesh());
     }
     for (const Idle_graph& entry : m_idle_graphs) {
         const std::shared_ptr<Graph_mesh> graph_mesh = entry.graph_mesh.lock();

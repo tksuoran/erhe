@@ -140,7 +140,7 @@ auto graph_box(const ImVec2 size) -> ImRect
     };
 }
 
-auto graph_update_preview_size(int& requested_size, const ImRect& box, const int current_texture_size, const int max_size) -> Preview_visibility
+auto graph_make_preview_draw(const ImRect& box, const float canvas_size) -> Preview_draw
 {
     const Content_layout& layout = s_content_layout;
     // Outside the node editor canvas (the properties panel) the preview is always visible.
@@ -150,8 +150,7 @@ auto graph_update_preview_size(int& requested_size, const ImRect& box, const int
             Preview_screen_rect{layout.canvas_min.x, layout.canvas_min.y, layout.canvas_max.x, layout.canvas_max.y}
         )
         : Preview_visibility::visible;
-    requested_size = choose_preview_texture_size(current_texture_size, box.GetWidth(), visibility, max_size);
-    return visibility;
+    return Preview_draw{.display_size = box.GetWidth(), .canvas_size = canvas_size, .visibility = visibility};
 }
 
 auto graph_content_width() -> float

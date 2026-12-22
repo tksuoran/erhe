@@ -127,10 +127,15 @@ reaches `get_geometry_graph`.
 
 `draw_preview()` requests the texture size: a power of two from 64 to 2048
 that is not below the displayed size, with hysteresis when it shrinks, and at
-most 256 outside the canvas (`graph_editor/preview_texture_size.hpp`). A
+most 256 outside the canvas (`graph_editor/preview_texture_size.hpp`). A node
+that several windows draw in one frame gets the size of its largest visible
+draw, and that draw gives the edge line width too (`Preview_draw_state`; the
+size is chosen after the ImGui phase, when all draws of the frame are known). A
 thumbnail renders when its size or its content changed, in this order: the
 hovered node, a node passed over for 30 frames, nodes that grow (the most
-stretched first), nodes with new content, nodes that shrink. The node shows
+stretched first), nodes with new content, nodes that shrink. A raymarched
+thumbnail takes part only while its status is `ready`, which guarantees that it
+renders. The node shows
 its old texture until the new one is rendered. Both renderers generate every
 mip level of the texture, and the canvas samples it with mipmaps.
 
@@ -173,8 +178,14 @@ editor is not open and final bake is ready"); every other graph keeps the
 published output mesh. `Geometry_graph_residency` decides:
 
 - A graph a Geometry Graph window draws is **shown**. The window reports it
-  with `set_shown_graph()` when that changes: drawn, hidden (also behind
-  another dock tab), another target, closed.
+  when that changes: drawn, hidden (also behind another dock tab), another
+  target, closed.
+- It reports the level, the graph itself or an entered group
+  (`set_shown_level()`). When no other window shows the level it leaves, the
+  previews of that level drop to textures of at most 256 and keep showing;
+  they grow back when the level is drawn again. A group that closes drops its
+  inner previews, and a node removed from the graph gives up its texture and
+  gets a new one when an undo brings it back.
 - A graph read by MCP `get_geometry_graph` is **held**: treated as shown until
   60 frames pass without a read.
 - Any other graph is **released** 60 frames after its last run. Until then

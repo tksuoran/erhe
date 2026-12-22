@@ -1,7 +1,6 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/node_bake.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
-#include "graph_editor/preview_texture_size.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
@@ -11,6 +10,7 @@
 #include "texture_graph/texture_target_pool.hpp"
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "time.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/generated/graph_evaluation.hpp"
@@ -515,7 +515,7 @@ auto Texture_graph_node::uses_display_scaled_preview() const -> bool
 
 auto Texture_graph_node::get_preview_desired_texture_size() const -> int
 {
-    return m_preview_requested_size;
+    return m_preview_draw_state.choose_texture_size(m_preview_texture ? m_preview_texture->get_width() : 0);
 }
 
 auto Texture_graph_node::preview_render_pending() const -> bool
@@ -947,10 +947,9 @@ void Texture_graph_node::draw_preview(App_context& app_context)
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
     if (uses_display_scaled_preview()) {
-        graph_update_preview_size(
-            m_preview_requested_size,
-            box,
-            m_preview_texture ? m_preview_texture->get_width() : 0,
+        m_preview_draw_state.note_draw(
+            app_context.time->get_frame_number(),
+            graph_make_preview_draw(box, canvas_size),
             (app_context.graphics_device != nullptr) ? app_context.graphics_device->get_info().max_texture_size : preview_max_texture_size
         );
     }

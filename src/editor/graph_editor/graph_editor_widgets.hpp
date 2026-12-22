@@ -66,8 +66,8 @@ void graph_wrapped_text(const ImVec4& color, const char* text);
 // screen rect, with the ImGui cursor at its top-left (screen px = canvas
 // units outside the canvas).
 [[nodiscard]] auto graph_box(ImVec2 size) -> ImRect;
-// Sets requested_size for the preview box from its screen size and the canvas clip rectangle (current_texture_size 0 = none yet).
-auto graph_update_preview_size(int& requested_size, const ImRect& box, int current_texture_size, int max_size) -> Preview_visibility;
+// The draw of a preview in box, visible or not by the canvas clip rectangle; canvas_size is the box size at zoom 1.
+[[nodiscard]] auto graph_make_preview_draw(const ImRect& box, float canvas_size) -> Preview_draw;
 // Width of the content area in canvas units.
 [[nodiscard]] auto graph_content_width() -> float;
 // Edge of the largest square preview that fits the remaining content area, in canvas units.

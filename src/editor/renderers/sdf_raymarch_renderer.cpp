@@ -909,28 +909,22 @@ void Sdf_raymarch_renderer::write_parameters(const std::span<std::byte> span, co
     }
 }
 
-auto Sdf_raymarch_renderer::render(
+void Sdf_raymarch_renderer::render(
     erhe::graphics::Command_buffer&                 command_buffer,
     const std::shared_ptr<erhe::graphics::Texture>& target,
     const Sdf_raymarch_source&                      source,
     const glm::quat&                                orientation
-) -> bool
+)
 {
     ERHE_PROFILE_FUNCTION();
 
     const Sdf_raymarch_input&  input  = *source.input;
     const Sdf_raymarch_buffer* buffer = source.buffer.get();
-    if (!target || !command_buffer.is_recording() || (get_refusal(input) != Sdf_raymarch_status::ready)) {
-        return false;
-    }
+    // prepare() was ready: programs are never evicted, and the source holds its buffer.
     const Sdf_raymarch_program* const program = find_thumbnail(input);
-    if ((program == nullptr) || !program->valid) {
-        return false;
-    }
+    ERHE_VERIFY((program != nullptr) && program->valid);
     const Sdf_raymarch_program& compiled = *program;
-    if (compiled.has_buffer && (buffer == nullptr)) {
-        return false;
-    }
+    ERHE_VERIFY(!compiled.has_buffer || (buffer != nullptr));
 
     // Camera as in the mesh thumbnails (Brush_preview): from above-front, fitted to
     // the box's bounding sphere; the function turns by the node's orientation.
@@ -1013,7 +1007,6 @@ auto Sdf_raymarch_renderer::render(
         erhe::graphics::Blit_command_encoder blit_encoder = m_device.make_blit_command_encoder(command_buffer);
         blit_encoder.generate_mipmaps(target.get());
     }
-    return true;
 }
 
 

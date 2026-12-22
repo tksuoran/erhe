@@ -28,6 +28,15 @@ auto fitting_class(const float display_size, const int limit) -> int
     return size;
 }
 
+// Total, so that the draw that counts does not depend on the order of the draws.
+auto is_larger_draw(const Preview_draw& lhs, const Preview_draw& rhs) -> bool
+{
+    if (lhs.visibility != rhs.visibility) {
+        return lhs.visibility == Preview_visibility::visible;
+    }
+    return (lhs.display_size != rhs.display_size) ? (lhs.display_size > rhs.display_size) : (lhs.canvas_size > rhs.canvas_size);
+}
+
 } // namespace
 
 auto choose_preview_texture_size(const int current_size, const float display_size, const Preview_visibility visibility, const int max_size) -> int
@@ -50,6 +59,33 @@ auto choose_preview_texture_size(const int current_size, const float display_siz
         return fit;
     }
     return current_size;
+}
+
+void Preview_draw_state::note_draw(const std::uint64_t frame_number, const Preview_draw& draw, const int max_texture_size)
+{
+    if (!m_is_drawn || (m_frame_number != frame_number) || is_larger_draw(draw, m_draw)) {
+        m_draw = draw;
+    }
+    m_frame_number     = frame_number;
+    m_max_texture_size = max_texture_size;
+    m_is_drawn         = true;
+}
+
+void Preview_draw_state::note_hidden()
+{
+    m_draw.visibility = Preview_visibility::off_screen;
+}
+
+auto Preview_draw_state::choose_texture_size(const int current_size) const -> int
+{
+    return m_is_drawn
+        ? choose_preview_texture_size(current_size, m_draw.display_size, m_draw.visibility, m_max_texture_size)
+        : preview_undrawn_texture_size;
+}
+
+auto Preview_draw_state::get_draw() const -> const Preview_draw&
+{
+    return m_draw;
 }
 
 } // namespace editor

@@ -50,6 +50,7 @@
 #include "erhe_file/file.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
+#include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -168,8 +169,8 @@ Geometry_graph_window::Geometry_graph_window(
 
 Geometry_graph_window::~Geometry_graph_window() noexcept
 {
-    if (m_announced_graph != nullptr) {
-        m_app_context.geometry_graph_residency->set_shown_graph(*this, {});
+    if (m_announced_level != nullptr) {
+        m_app_context.geometry_graph_residency->set_shown_level(*this, {});
     }
     // The worker reaches the run through m_evaluation_run's ownership; it must end before the run does.
     if (m_evaluation_run) {
@@ -186,20 +187,20 @@ auto Geometry_graph_window::flags() -> ImGuiWindowFlags
 void Geometry_graph_window::hidden()
 {
     m_drawn = false;
-    announce_shown_graph();
+    announce_shown_level();
     if (!m_entered_levels.empty() && !is_window_visible()) { // closed, not behind another tab
         m_imgui_windows.queue([this]() { leave_all_groups(); });
     }
 }
 
-void Geometry_graph_window::announce_shown_graph()
+void Geometry_graph_window::announce_shown_level()
 {
-    const std::shared_ptr<Graph_mesh> shown = m_drawn ? m_graph_mesh : std::shared_ptr<Graph_mesh>{};
-    if (shown.get() == m_announced_graph) {
+    const std::shared_ptr<Geometry_graph_level> shown = m_drawn ? m_level : std::shared_ptr<Geometry_graph_level>{};
+    if (shown.get() == m_announced_level) {
         return;
     }
-    m_announced_graph = shown.get();
-    m_app_context.geometry_graph_residency->set_shown_graph(*this, shown);
+    m_announced_level = shown.get();
+    m_app_context.geometry_graph_residency->set_shown_level(*this, shown);
     if (!m_app_context.geometry_graph_residency->has_shown_graph() && (m_app_context.brush_preview != nullptr)) {
         m_app_context.brush_preview->release_depth_textures(); // the large sizes only graph previews needed
     }
@@ -230,7 +231,6 @@ void Geometry_graph_window::resolve_target()
         // Restart the spawn grid for the newly edited graph so new nodes do
         // not continue from another graph's high-water mark.
         m_spawn_count = 0;
-        announce_shown_graph();
     }
     resolve_levels();
 }
@@ -263,6 +263,7 @@ void Geometry_graph_window::resolve_levels()
         m_level = std::make_shared<Geometry_graph_level>(m_graph_mesh, shown);
         note_groups_changed();
     }
+    announce_shown_level();
 }
 
 void Geometry_graph_window::pop_level()
@@ -1983,7 +1984,8 @@ void Geometry_graph_window::update_node_previews()
     // finish_evaluation via take_preview) into per-node textures, a few
     // per frame. Reuses Brush_preview's offscreen scene; needs a recording
     // command buffer (present during the normal frame update).
-    if ((m_app_context.current_command_buffer == nullptr) || (m_app_context.brush_preview == nullptr)) {
+    const erhe::graphics::Command_buffer* const command_buffer = m_app_context.current_command_buffer;
+    if ((command_buffer == nullptr) || !command_buffer->is_recording() || (m_app_context.brush_preview == nullptr)) {
         return;
     }
     // Previews are an editor-global setting now (graph_node_previews).
@@ -2076,21 +2078,19 @@ void Geometry_graph_window::collect_preview_candidates(const std::shared_ptr<Gra
     // A preview passed over for this long goes before every other but the hovered one, so none starves.
     constexpr int overdue_frame_count = 30;
     visit_shown_nodes(graph_mesh->nodes(), [this](Geometry_graph_node& node) {
-        if (!node.has_preview()) {
-            return;
-        }
-        const bool is_sdf = !node.get_preview_primitive();
-        if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node.get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
-            return; // the node shows its warning instead
-        }
+        // A raymarched preview that is not ready shows its warning instead.
+        const bool can_render =
+            node.get_preview_primitive() ||
+            (node.has_preview() && (m_app_context.sdf_raymarch_renderer != nullptr) && (node.get_preview_sdf_status() == Sdf_raymarch_status::ready));
         const std::shared_ptr<erhe::graphics::Texture>& texture = node.get_preview_texture();
         const int current_size = texture ? texture->get_width() : 0;
         const int desired_size = node.get_preview_desired_texture_size();
-        if (!node.preview_needs_render() && (current_size == desired_size)) {
+        if (!can_render || (!node.preview_needs_render() && (current_size == desired_size))) {
+            node.set_preview_wait_frame_count(0);
             return;
         }
         const int   wait_frame_count = node.get_preview_wait_frame_count();
-        const float stretch          = node.get_preview_display_size() / static_cast<float>(std::max(current_size, 1));
+        const float stretch          = node.get_preview_draw().display_size / static_cast<float>(std::max(current_size, 1));
         if (node.is_hovered_in_editor()) {
             m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::hovered, 0.0f});
         } else if (wait_frame_count >= overdue_frame_count) {
@@ -2118,17 +2118,16 @@ void Geometry_graph_window::render_node_preview(Geometry_graph_node& node, const
         Preview_edge_lines_config scaled_edge_lines{};
         if (edge_lines != nullptr) {
             scaled_edge_lines = *edge_lines;
-            const float canvas_size = std::max(node.get_preview_canvas_size(), 1.0f);
-            scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * static_cast<float>(target->get_width()) / canvas_size);
+            const float texture_size = static_cast<float>(size_pixels);
+            const float canvas_size  = (node.get_preview_draw().canvas_size > 0.0f) ? node.get_preview_draw().canvas_size : texture_size;
+            scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * texture_size / canvas_size);
         }
         // Headlight shading: N.V-dimmed neutral look (reads curvature better than the brush preview material).
         m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, (edge_lines != nullptr) ? &scaled_edge_lines : nullptr);
-    } else if (!m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, target, node.get_preview_sdf(), node.get_preview_orientation())) {
-        prepare_sdf_preview(node); // the content of the target is undefined: the node keeps what it shows
-        return;
+    } else {
+        m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, target, node.get_preview_sdf(), node.get_preview_orientation());
     }
-    node.set_preview_texture(target);
-    node.clear_preview_needs_render();
+    node.take_rendered_preview(target);
 }
 
 void Geometry_graph_window::process_node_push_requests()
@@ -2342,7 +2341,7 @@ void Geometry_graph_window::controls_imgui()
 void Geometry_graph_window::imgui()
 {
     m_drawn = true;
-    announce_shown_graph();
+    announce_shown_level();
 
     update_edit_focus(m_app_context);
 

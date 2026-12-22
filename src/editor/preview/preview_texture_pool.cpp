@@ -119,6 +119,7 @@ void Preview_texture_pool::update()
 
 auto Preview_texture_pool::get_statistics() -> Preview_texture_pool_statistics
 {
+    erhe::utility::Thread_roles::assert_main_thread();
     take_returned();
     return m_statistics;
 }

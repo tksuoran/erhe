@@ -4,6 +4,7 @@
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "graph_editor/graph_editor_node.hpp"
+#include "graph_editor/preview_texture_size.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -400,7 +401,7 @@ protected:
     bool                                     m_program_wait{false};
     bool                                     m_reads_time{false};
     bool                                     m_shows_held_image{false};
-    int                                      m_preview_requested_size{128}; // set by draw_preview() of display-scaled previews
+    Preview_draw_state                       m_preview_draw_state; // of display-scaled previews
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;
     std::string                              m_render_error;
