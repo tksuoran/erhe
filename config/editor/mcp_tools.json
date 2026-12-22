@@ -3744,7 +3744,7 @@
     "name": "level_set_piece_material"
   },
   {
-    "description": "The parameter handles of a kit piece (doc/editor/level_kit_shapes.md \"Parameter handles\"), selected or not, at the values it shows (a live preview's while one runs): the viewport handles that edit its dimension parameters. Returns scene_name, piece (id, name, shape), previewing (a parameter preview of the piece is live) and handles, in the shape's order: index (for level_drag_piece_handle), parameter, kind (face: a rectangle on a side of the piece; line: a segment with a grip), side (+x, -x, +y, -y, +z, -z: the local direction in which the value grows), span (centered: the value is the whole size about the origin; from_base: the reach from the origin plane; inside: a centered size the piece's outer size does not follow, such as a door opening), value, min and max (the parameter's declared range, meters), position (world: the face's center or the line's grip), direction (world, unit), corners of a face (the four world corners of the piece's side) or start of a line (world). With viewport also viewport and per handle window_position (the position in window pixels, as mouse_drag takes it; null when it does not project). A shape without handles returns an empty list. A node that is not a kit piece or whose record does not read fails the call.",
+    "description": "The parameter handles of a kit piece (doc/editor/level_kit_shapes.md \"Parameter handles\"), selected or not, or without node_id those the viewport tool shows, at the values it shows (a live preview's while one runs): the viewport handles that edit its dimension parameters. Returns scene_name, piece (id, name, shape), previewing (a parameter preview of the piece is live) and handles, in the shape's order: index (for level_drag_piece_handle), parameter, kind (face: a rectangle on a side of the piece; line: a segment with a grip), side (+x, -x, +y, -y, +z, -z: the local direction in which the value grows), span (centered: the value is the whole size about the origin; from_base: the reach from the origin plane; inside: a centered size the piece's outer size does not follow, such as a door opening), value, min and max (the parameter's declared range, meters), position (world: the face's center or the line's grip), direction (world, unit), corners of a face (the four world corners of the piece's side) or start of a line (world). With viewport also viewport and per handle window_position (the position in window pixels, as mouse_drag takes it; null when it does not project). Without node_id also the tool state (doc/editor/level_tools.md \"Parameter handles\"): piece is the tool's target, the only selected item when it is a kit piece with handles that is not in a locked layout or a reference instance (null, with no handles, otherwise), hovered (the index of the handle under the pointer, or null), dragging (the index of the handle a live drag moves, or null) and anchor (opposite_held or about_origin, what that drag keeps; null without one); with viewport each handle also has shown (the view draws and picks it: false when the view's Parameter Handles is off, a brush or paint tool or a mesh component mode is active, or the handle's direction is within 10 degrees of the line of sight). A shape without handles returns an empty list. A node that is not a kit piece or whose record does not read fails the call.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -3752,21 +3752,41 @@
           "type": "string"
         },
         "node_id": {
-          "description": "Id of the piece's node",
+          "description": "Id of the piece's node; omitted: the viewport tool's target and state",
           "type": "integer"
         },
         "viewport": {
-          "description": "Title of a viewport window showing the scene (get_viewports); adds window_position",
+          "description": "Title of a viewport window showing the scene (get_viewports); adds window_position, and shown without node_id",
           "type": "string"
         }
       },
       "required": [
-        "scene_name",
-        "node_id"
+        "scene_name"
       ],
       "type": "object"
     },
     "name": "level_get_piece_handles"
+  },
+  {
+    "description": "Show or hide the parameter handles of the selected kit piece (doc/editor/level_tools.md \"Parameter handles\") in a viewport, or in every viewport: the Debug Visualization popup's Parameter Handles. Hidden handles are not picked either. The setting is per view and saved with the view's settings; default on. Returns viewports [{viewport, show}].",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "show": {
+          "description": "Whether the handles show",
+          "type": "boolean"
+        },
+        "viewport": {
+          "description": "Title of the viewport window (see get_viewports); default every viewport",
+          "type": "string"
+        }
+      },
+      "required": [
+        "show"
+      ],
+      "type": "object"
+    },
+    "name": "level_set_piece_handle_visualization"
   },
   {
     "description": "Drag a parameter handle of a kit piece (doc/editor/level_tools.md \"Handle drags\"): offset meters along the handle's world direction, through the steps of a pointer drag. A call with index begins the drag, steps to the offset and releases it as ONE undo entry holding the value change, the piece's move and everything that follows (joined pieces, flowed values, surface attachments, lights); release false holds it as a live preview without an undo entry, and action move (a new full offset from the begin), release or cancel continues it. anchor of a centered handle: opposite_held (default) keeps the opposite side, the piece's origin moving half the change; about_origin grows both sides about the origin. The joins of a joined piece win over the anchor. The value stays in the parameter's range; a step the shape refuses keeps the last shown one and names the reason in refusal. An offset that leaves the values as they were records nothing. Refused: a child of a locked kit layout, a piece with a zero scale axis, a second drag while any live parameter drag runs, move, release and cancel without a held drag of the piece. A held drag ends without an entry when its piece leaves the selection it was in at the begin or is removed, at an undo or redo, and when its scene closes. Returns scene_name, id, name, index, parameter, anchor, held, changed (the values differ from the start's), start_value, value, parameters (effective values with derive), translation (the anchor's move in the piece's local frame), refusal (null when the step was shown), world_aabb and flow (doc/editor/level_tools.md \"Flow report\"; null while held and when the entry ran no flow).",

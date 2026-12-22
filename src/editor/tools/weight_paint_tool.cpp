@@ -120,7 +120,7 @@ Weight_paint_tool::Weight_paint_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool                          {context, tools, Tool_flags::toolbox}
+    : Tool                          {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_paint_command               {commands, context}
     , m_drag_redirect_update_command{commands, m_paint_command}
     , m_drag_enable_command         {commands, m_drag_redirect_update_command}

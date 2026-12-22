@@ -178,7 +178,7 @@ Foliage_paint_tool::Foliage_paint_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool            {context, tools, Tool_flags::toolbox}
+    : Tool            {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_config        {config}
     , m_level_kits    {level_kits}
     , m_paint_command {commands, "Foliage_paint.paint",  *this, Foliage_stroke_kind::paint}

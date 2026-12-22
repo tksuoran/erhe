@@ -165,7 +165,7 @@ Paint_tool::Paint_tool(
     Icon_set&                    icon_set,
     Tools&                       tools
 )
-    : Tool                          {context, tools, Tool_flags::toolbox}
+    : Tool                          {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_config                      {config}
     , m_window                      {imgui_renderer, imgui_windows, "Paint Tool", "paint_tool", [this]() { window_imgui(); }}
     , m_paint_vertex_command        {commands, context}

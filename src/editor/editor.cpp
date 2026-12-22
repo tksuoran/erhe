@@ -75,6 +75,7 @@
 #endif
 #include "terrain/terrain_texture_map_job.hpp"
 #include "level/kit_layout_region_tool.hpp"
+#include "level/kit_piece_handle_tool.hpp"
 #include "level/level_kit_window.hpp"
 #include "level/kit_thumbnails.hpp"
 #include "level/level_kits.hpp"
@@ -4201,6 +4202,11 @@ public:
                     *m_app_message_bus.get(),
                     *m_tools.get()
                 );
+                m_kit_piece_handle_tool = std::make_unique<Kit_piece_handle_tool>(
+                    m_app_context,
+                    *m_app_message_bus.get(),
+                    *m_tools.get()
+                );
                 m_draw_mode_renderer = std::make_unique<Draw_mode_renderer>(
                     m_app_context,
                     *m_tools.get()
@@ -4880,6 +4886,7 @@ public:
         m_app_context.lattice_tool             = m_lattice_tool          .get();
         m_app_context.curve_tool               = m_curve_tool            .get();
         m_app_context.kit_layout_region_tool   = m_kit_layout_region_tool.get();
+        m_app_context.kit_piece_handle_tool    = m_kit_piece_handle_tool.get();
         m_app_context.material_paint_tool      = m_material_paint_tool   .get();
         m_app_context.material_preview         = m_material_preview      .get();
         m_app_context.brush_preview            = m_brush_preview         .get();
@@ -4939,6 +4946,8 @@ public:
         m_app_context.tools                    = m_tools                 .get();
         m_app_context.transform_tool           = m_transform_tool        .get();
         m_app_context.analytic_hover_providers.push_back(m_transform_tool.get());
+        // After the gizmo, whose drawn handles win over a parameter handle.
+        m_app_context.analytic_hover_providers.push_back(m_kit_piece_handle_tool.get());
         m_light_hover_provider = std::make_unique<Light_hover_provider>(m_app_context);
         m_app_context.analytic_hover_providers.push_back(m_light_hover_provider.get());
         m_app_context.scene_views              = m_viewport_scene_views  .get();
@@ -6424,6 +6433,7 @@ public:
     std::unique_ptr<Lattice_tool>                            m_lattice_tool;
     std::unique_ptr<Curve_tool>                              m_curve_tool;
     std::unique_ptr<Kit_layout_region_tool>                  m_kit_layout_region_tool;
+    std::unique_ptr<Kit_piece_handle_tool>                   m_kit_piece_handle_tool;
     std::unique_ptr<Draw_mode_renderer>                      m_draw_mode_renderer;
     std::unique_ptr<Paint_tool         >                     m_paint_tool;
     std::unique_ptr<Weight_paint_tool  >                     m_weight_paint_tool;

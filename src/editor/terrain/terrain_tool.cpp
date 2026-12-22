@@ -332,7 +332,7 @@ Terrain_tool::Terrain_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool            {context, tools, Tool_flags::toolbox}
+    : Tool            {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_config        {config}
     , m_stroke_command         {commands, "Terrain_tool.stroke",          *this, Terrain_stroke_button::left}
     , m_right_stroke_command{commands, "Terrain_tool.right_stroke", *this, Terrain_stroke_button::right}

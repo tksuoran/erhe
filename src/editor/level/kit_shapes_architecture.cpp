@@ -773,8 +773,8 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         set_wall_run_flow(shape, "thickness");
         add_box_handles(shape, "length", "height", "thickness");
-        // On the front face: the width along the floor, the height up the opening's middle.
-        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.0f, 1.0f});
+        // On the front face: the width a quarter up, clear of the gizmo arrows at the base; the height up the opening's middle.
+        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.25f, 1.0f});
         shape.handles.push_back(Kit_parameter_handle{.parameter = "opening_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
         shapes.push_back(std::move(shape));
     }

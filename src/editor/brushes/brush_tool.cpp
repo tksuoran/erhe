@@ -142,7 +142,7 @@ Brush_tool::Brush_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool                            {context, tools, Tool_flags::toolbox}
+    : Tool                            {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_preview_command               {commands, context}
     , m_insert_command                {commands, context}
     , m_pick_command                  {commands, context}

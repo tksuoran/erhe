@@ -729,8 +729,8 @@ other lengths (`doc/plans/open_items/level_kit.md`).
 
 A shape lists the viewport handles of its dimension parameters in
 `Kit_shape_definition::handles` (`Kit_parameter_handle`,
-`level/kit_parameter_handle.hpp`); the tool that draws and drags them is
-described in `doc/plans/level_kit_parameter_handles.md`. An entry names a
+`level/kit_parameter_handle.hpp`); the tool that draws them is described in
+`doc/editor/level_tools.md` "Parameter handles". An entry names a
 float parameter in meters, its `kind`, the `side` toward which the value
 grows and its `span`:
 
@@ -867,7 +867,7 @@ mirror planes x and z; seam sides -x, +x and +y; tags `obstacle`, `wall`,
 `opening` and `tiles`. The opening passes the opening check
 (`check_kit_opening()`).
 Handles: the wall's faces, and on the front face lines of `opening_width`
-(x, along the floor) and `opening_height` (+y, up the opening's middle).
+(x, a quarter up the wall) and `opening_height` (+y, up the opening's middle).
 
 - A door frame on both faces: a chamfer from the frame down to the opening's
   edge (the reveal), a flat frame band, and a V groove around the band that

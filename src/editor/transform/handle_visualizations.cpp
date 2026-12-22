@@ -628,8 +628,8 @@ void draw_cube_fill(
     }
 }
 
-// Closest approach between a ray and a segment [a, b]; returns false when the
-// closest ray point lies behind the ray origin.
+}
+
 auto ray_segment_distance(
     const vec3& ray_origin,
     const vec3& ray_direction, // unit
@@ -660,8 +660,6 @@ auto ray_segment_distance(
     closest_on_segment_out = q;
     distance_out           = glm::length(q - (ray_origin + t * ray_direction));
     return true;
-}
-
 }
 
 Handle_visualizations::Handle_visualizations(App_context& app_context)

@@ -362,6 +362,7 @@ private:
     auto action_level_set_piece_parameters    (const nlohmann::json& args) -> std::string;
     auto action_level_set_piece_material      (const nlohmann::json& args) -> std::string;
     auto query_level_piece_handles            (const nlohmann::json& args) -> std::string;
+    auto action_level_set_piece_handle_visualization(const nlohmann::json& args) -> std::string;
     auto action_level_drag_piece_handle       (const nlohmann::json& args) -> std::string;
     auto action_level_replace_pieces          (const nlohmann::json& args) -> std::string;
     auto query_level_connectors               (const nlohmann::json& args) -> std::string;

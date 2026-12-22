@@ -332,6 +332,9 @@ public:
     // For Handle_visualizations
     [[nodiscard]] auto get_active_handle  () const -> Handle;
     [[nodiscard]] auto get_hover_handle   () const -> Handle;
+    // Another hover source wants the pointer in the view: a hover of the arcball region or a box face is dropped. False: a
+    // drawn handle or a running drag keeps the pointer.
+    [[nodiscard]] auto yield_area_hover   (Scene_view& scene_view) -> bool;
     // Verification hook (MCP debug_set_transform_hover): handle hover comes
     // from the pointer, which a headless run does not have.
     void debug_set_hover_handle(Handle handle);

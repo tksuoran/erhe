@@ -2190,6 +2190,21 @@ void Transform_tool::clear_analytic_hover(Scene_view& scene_view)
     }
 }
 
+auto Transform_tool::yield_area_hover(Scene_view& scene_view) -> bool
+{
+    if (m_active_handle != Handle::e_handle_none) {
+        return false;
+    }
+    if ((m_hover_state_scene_view != &scene_view) || (m_hover_handle == Handle::e_handle_none)) {
+        return true;
+    }
+    if ((m_hover_handle != Handle::e_handle_rotate_free) && !m_box_face_hover_active) {
+        return false;
+    }
+    clear_hover_state();
+    return true;
+}
+
 void Transform_tool::debug_set_hover_handle(const Handle handle)
 {
     m_hover_handle = handle;

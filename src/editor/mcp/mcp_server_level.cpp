@@ -21,6 +21,7 @@
 #include "level/kit_layout_indicators.hpp"
 #include "level/kit_layout_outline.hpp"
 #include "level/kit_layout_region_tool.hpp"
+#include "level/kit_piece_handle_tool.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_piece.hpp"
 #include "level/kit_piece_handle_drag.hpp"
@@ -2279,28 +2280,9 @@ auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
     if (scene_root == nullptr) {
         return make_error_content("Scene not found: " + scene_name);
     }
-    if (!args.contains("node_id") || !args.at("node_id").is_number_unsigned()) {
+    const bool of_tool = !args.contains("node_id");
+    if (!of_tool && !args.at("node_id").is_number_unsigned()) {
         return make_error_content("level_get_piece_handles: node_id must be a node id");
-    }
-    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
-    const std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
-    if (!node) {
-        return make_error_content("level_get_piece_handles: no node " + args.at("node_id").dump() + " in scene " + scene_root->get_name());
-    }
-    const std::optional<Kit_piece_data> record = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};
-    if (!record.has_value()) {
-        return make_error_content("level_get_piece_handles: node " + args.at("node_id").dump() + " '" + node->get_name() + "' is not a kit piece");
-    }
-    const Level_kits&    level_kits = *m_context.level_kits;
-    Kit_parameter_values values;
-    const std::string    problem = level_kits.read_piece_values(record.value(), values);
-    if (!problem.empty()) {
-        return make_error_content("level_get_piece_handles: '" + node->get_name() + "': " + problem);
-    }
-    // A live preview's mesh is on the piece: the handles are at the values it shows.
-    const Kit_parameter_values* const shown = level_kits.get_preview_values(*mesh);
-    if (shown != nullptr) {
-        values = *shown;
     }
     std::shared_ptr<Viewport_scene_view> scene_view;
     std::string                          viewport_title;
@@ -2317,16 +2299,93 @@ auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
             return make_error_content("level_get_piece_handles: no viewport window titled '" + viewport_title + "' shows scene " + scene_root->get_name() + " (see get_viewports)");
         }
     }
-    json reply{
-        {"scene_name", scene_root->get_name()},
-        {"piece",      {{"id", node->get_id()}, {"name", node->get_name()}, {"shape", record.value().shape}}},
-        {"previewing", shown != nullptr},
-        {"handles",    piece_handles_json(*mesh, values, scene_view.get())}
-    };
+    json reply{{"scene_name", scene_root->get_name()}};
     if (scene_view) {
         reply["viewport"] = viewport_title;
     }
+    const Kit_piece_handle_tool&       tool = *m_context.kit_piece_handle_tool;
+    std::shared_ptr<erhe::scene::Mesh> mesh;
+    if (of_tool) {
+        // The tool's target, when it is of the scene.
+        mesh = tool.get_target();
+        if (mesh && (mesh->get_item_host() != scene_root)) {
+            mesh.reset();
+        }
+        const std::optional<std::size_t>   hovered = mesh ? tool.get_hovered_handle() : std::nullopt;
+        const std::optional<std::size_t>   dragged = mesh ? tool.get_dragged_handle() : std::nullopt;
+        const Kit_piece_handle_drag* const drag    = dragged.has_value() ? m_context.level_kits->get_handle_drag() : nullptr;
+        reply["hovered"]  = hovered.has_value() ? json(hovered.value()) : json(nullptr);
+        reply["dragging"] = dragged.has_value() ? json(dragged.value()) : json(nullptr);
+        reply["anchor"]   = (drag != nullptr) ? json(c_str(drag->get_anchor())) : json(nullptr);
+        if (!mesh) {
+            reply["piece"]      = nullptr;
+            reply["previewing"] = false;
+            reply["handles"]    = json::array();
+            return make_json_content(reply).dump();
+        }
+    } else {
+        const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
+        if (!node) {
+            return make_error_content("level_get_piece_handles: no node " + args.at("node_id").dump() + " in scene " + scene_root->get_name());
+        }
+        mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
+        if (!mesh || !read_kit_piece(*mesh).has_value()) {
+            return make_error_content("level_get_piece_handles: node " + args.at("node_id").dump() + " '" + node->get_name() + "' is not a kit piece");
+        }
+    }
+    const Level_kits&    level_kits = *m_context.level_kits;
+    Kit_parameter_values values;
+    const std::string    problem = level_kits.read_shown_values(*mesh, values);
+    if (!problem.empty()) {
+        return make_error_content("level_get_piece_handles: '" + mesh->get_name() + "': " + problem);
+    }
+    reply["piece"]      = {{"id", mesh->get_id()}, {"name", mesh->get_name()}, {"shape", values.get_shape()->id}};
+    reply["previewing"] = (level_kits.get_preview_values(*mesh) != nullptr);
+    reply["handles"]    = piece_handles_json(*mesh, values, scene_view.get());
+    if (of_tool && scene_view) {
+        // Which of them the view draws and picks.
+        std::vector<std::size_t> shown;
+        tool.get_shown_handles(*scene_view, shown);
+        for (json& handle : reply["handles"]) {
+            handle["shown"] = (std::find(shown.begin(), shown.end(), handle["index"].get<std::size_t>()) != shown.end());
+        }
+    }
     return make_json_content(reply).dump();
+}
+
+// The per-view Parameter Handles setting of the Debug Visualization popup (doc/editor/level_tools.md "Parameter handles").
+auto Mcp_server::action_level_set_piece_handle_visualization(const json& args) -> std::string
+{
+    const std::string unrecognized = unrecognized_keys(args, {"show", "viewport"});
+    if (!unrecognized.empty()) {
+        return make_error_content("level_set_piece_handle_visualization: unrecognized argument(s): " + unrecognized + " (accepted: show, viewport)");
+    }
+    if (m_context.scene_views == nullptr) {
+        return make_error_content("No scene views available");
+    }
+    if (!args.contains("show") || !args.at("show").is_boolean()) {
+        return make_error_content("level_set_piece_handle_visualization: 'show' must be true or false");
+    }
+    const bool        show           = args.at("show").get<bool>();
+    const std::string viewport_title = args.value("viewport", std::string{});
+    json viewports = json::array();
+    for (const std::shared_ptr<Viewport_window>& viewport_window : m_context.scene_views->get_viewport_windows()) {
+        const std::shared_ptr<Viewport_scene_view> scene_view = viewport_window->viewport_scene_view();
+        if (!scene_view || (!viewport_title.empty() && (viewport_window->get_title() != viewport_title))) {
+            continue;
+        }
+        scene_view->get_debug_visualizations().edit_settings().parameter_handles = show;
+        viewports.push_back(json{{"viewport", viewport_window->get_title()}, {"show", show}});
+    }
+    if (viewports.empty()) {
+        return make_error_content(
+            viewport_title.empty()
+                ? std::string{"No viewport scene views available"}
+                : ("No viewport window titled '" + viewport_title + "' (see get_viewports)")
+        );
+    }
+    log_mcp->info("level_set_piece_handle_visualization: {} in {} viewport(s)", show, viewports.size());
+    return make_json_content(json{{"viewports", viewports}}).dump();
 }
 
 auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string

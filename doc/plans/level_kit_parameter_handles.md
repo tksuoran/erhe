@@ -53,8 +53,8 @@ Which parameters get a handle:
   wedge's run, rise and width, a stairs' rise and width, a pillar's width and
   height.
 - Dimensions inside the bounds get `line` handles: a cylinder's radius (its
-  height is a face), a door wall's `opening_width` (inside, along X, at
-  the floor on the front face) and `opening_height` (from the base, along
+  height is a face), a door wall's `opening_width` (inside, along X, a
+  quarter up the front face) and `opening_height` (from the base, along
   Y), an arch's `span`, `rise` and ring `thickness`.
 - No handle: counts, angles, ratios, enums, the seed and the detail, and
   lengths that locate nothing a pointer can grab (`step_rise_limit`, a gear's
@@ -107,7 +107,9 @@ point within 12 px, while a parameter handle has one direction and an area.
   preview step), never per frame.
 - Shown in every viewport of the piece's scene while the view's Debug
   Visualization popup has Parameter Handles on (per view, saved with the
-  view's settings, default on), with every transform tool.
+  view's settings, default on), with every tool but those that place or paint
+  under the pointer, and not in a mesh component mode. A handle whose direction
+  is within 10 degrees of the line of sight is neither shown nor picked.
 - Drawing, with the debug line and triangle renderers the gizmo and the
   connector indicators use, x-ray at the Point Handles hidden strength:
   - Idle handles are unobtrusive (ruling U4/U5): small, thin and dimmed,
@@ -204,7 +206,9 @@ plain piece and has parameter handles.
   `value`, `min`, `max`, world `position` and `direction`, a face's four
   world `corners`, a line's world `start`; with `viewport` each handle's
   `window_position`. Without `node_id`: the tool's target `piece` (null when
-  it shows none), its handles, `hovered`, `dragging` and `anchor`.
+  it shows none), its handles (with `viewport` also `shown`), `hovered`,
+  `dragging` and `anchor`.
+- `level_set_piece_handle_visualization {show, viewport}`: the per view switch.
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor,
   snap, snap_mode, release, action}`: a drag of `offset` meters along the handle's direction
   through the steps of P3 (`anchor` `opposite_held` or `about_origin`,
@@ -229,22 +233,13 @@ it changes the behavior of.
    the scripted drag and both MCP tools (`doc/editor/level_tools.md` "Handle
    drags", "MCP"), the full flow in every parameter preview, live Properties
    rows, the verify group `--only-piece-handles`.
-3. The tool: target, drawing, pick, hover (P2 without the readout). Files:
-   new `level/kit_piece_handle_tool.hpp/.cpp`, its construction and the
-   `App_context` entry, the `parameter_handle_*` style fields and the
-   per-view setting in `config/definitions/`, the Debug Visualization popup,
-   the tool state in `level_get_piece_handles`. Checks, added to the group:
-   the target follows the selection (one piece, two pieces, a layout node, a
-   shape without handles); `window_position` of each handle of a block in
-   two views; a pointer moved onto a handle reports it `hovered` and the
-   object selection takes no click there; a pointer on a gizmo arrow over a
-   handle hovers the arrow; the setting off shows and picks none;
-   `capture_screenshot` of a block, a cylinder and a door wall with one
-   handle hovered, read by the orchestrator. Done when the group passes and
-   the images show the handles.
+3. Built: `Kit_piece_handle_tool` (P2 without the readout), its style fields,
+   the per view switch and the tool state over MCP
+   (`doc/editor/level_tools.md` "Parameter handles", "MCP"). A press on a
+   hovered handle does nothing yet.
 4. The pointer drag (P3, P4, the readout). Files: the tool (drag and cancel
    commands, snap, the Alt anchor, the readout), `doc/editor/level_tools.md`
-   gets its "Parameter handles" section. Checks, added to the group, with
+   "Parameter handles" gets the drag and the readout. Checks, added to the group, with
    `mouse_drag` held, stepped and released: mid-drag the mesh bounds, the
    node pose, the Properties row and the readout's value match the step
    (queried between the press and the release); one undo entry; Escape

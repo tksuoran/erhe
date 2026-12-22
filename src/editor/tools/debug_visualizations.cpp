@@ -3080,6 +3080,25 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
     p.add_entry(Property_row_id::debug_connector_size, "Size", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.connector_size, 0.001f, 0.0f, 0.5f, "%.3f"); });
     p.pop_group();
 
+    // Parameter handles of the selected kit piece (doc/editor/level_tools.md "Parameter handles").
+    p.push_group(Property_row_id::debug_parameter_handles_style, "Parameter Handles", ImGuiTreeNodeFlags_None);
+    const auto handle_row = [](glm::vec4* color, float* size, float* width) {
+        ImGui::ColorEdit4("##c", &color->x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80.0f);
+        ImGui::DragFloat("##s", size, 0.0005f, 0.0f, 0.1f, "%.4f");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80.0f);
+        ImGui::DragFloat("##w", width, 0.1f, -100.0f, 100.0f, "%.1f");
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Line width; negative is pixels");
+        }
+    };
+    p.add_entry(Property_row_id::debug_parameter_handle_idle,  "Idle",    [handle_row, &style](){ handle_row(&style.parameter_handle_idle_color,  &style.parameter_handle_idle_size,  &style.parameter_handle_idle_width); });
+    p.add_entry(Property_row_id::debug_parameter_handle_hover, "Hovered", [handle_row, &style](){ handle_row(&style.parameter_handle_hover_color, &style.parameter_handle_hover_size, &style.parameter_handle_hover_width); });
+    p.add_entry(Property_row_id::debug_parameter_handle_fill,  "Fill Strength", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::SliderFloat("##", &style.parameter_handle_fill_strength, 0.0f, 1.0f, "%.2f"); });
+    p.pop_group();
+
     // Kit layout node outlines (doc/editor/level_tools.md "Kit layout drawing").
     p.push_group(Property_row_id::debug_kit_layouts_style, "Kit Layouts", ImGuiTreeNodeFlags_None);
     p.add_entry(Property_row_id::debug_kit_layout_colors, "Colors", [&style]() {
@@ -3324,6 +3343,12 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Kit layout nodes: the line, grid, ring or scatter region outline with a tick per element;\na selected scatter also shows a footprint and a spacing circle per piece.");
+        }
+    });
+    p.add_entry(Property_row_id::debug_parameter_handles, "Parameter Handles", [this](){
+        ImGui::Checkbox("##", &m_settings.parameter_handles);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Handles of the selected kit piece's dimension parameters (width, height, radius, ...):\nsmall and dim until the pointer is on one.");
         }
     });
     p.add_entry(Property_row_id::debug_path_interval, "Path Interval", [this](){ ImGui::DragFloat("##", &m_settings.animation_path_interval, 0.01f, 0.001f, 10.0f, "%.3f s"); });

@@ -90,7 +90,7 @@ Material_paint_tool::Material_paint_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool           {app_context, tools, Tool_flags::toolbox}
+    : Tool           {app_context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_paint_command{commands, app_context}
     , m_pick_command {commands, app_context}
 {

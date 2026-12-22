@@ -8,7 +8,7 @@ from erhe_codegen import *
 # read live by tools/debug_visualizations.cpp. Negative line widths are in
 # pixels and do not scale by distance.
 struct("Debug_visualizations_style",
-    version=18,
+    version=19,
     short_desc="Debug Visualizations Style",
     long_desc="Editor-global colors and line widths for the debug visualizations",
     developer=False,
@@ -117,6 +117,15 @@ struct("Debug_visualizations_style",
         field("kit_layout_footprint_color",        Vec4,  added_in=12, default="0.9f, 0.9f, 0.3f, 0.8f",  short_desc="Scatter Footprint Color",  long_desc="Footprint circle of a scatter point"),
         field("kit_layout_spacing_color",          Vec4,  added_in=12, default="0.4f, 0.8f, 1.0f, 0.6f",  short_desc="Scatter Spacing Color",    long_desc="Circle at the footprint radius plus half the minimum spacing; two points at the minimum gap touch"),
         field("kit_layout_circle_width",           Float, added_in=12, default="-1.5f",                   short_desc="Scatter Circle Width",     long_desc="Line width of the scatter circles; negative is pixels"),
+
+        # Parameter handles of the selected kit piece (doc/editor/level_tools.md "Parameter handles"): idle, and hovered or dragged.
+        field("parameter_handle_idle_color",       Vec4,  added_in=19, default="0.55f, 0.35f, 1.0f, 0.8f", short_desc="Parameter Handle Idle Color", long_desc="A parameter handle the pointer is not on"),
+        field("parameter_handle_idle_size",        Float, added_in=19, default="0.009f",                  short_desc="Parameter Handle Idle Size",  long_desc="Half side of an idle face handle, and half length of an idle line handle's bar, per metre of distance to the camera"),
+        field("parameter_handle_idle_width",       Float, added_in=19, default="-1.0f",                   short_desc="Parameter Handle Idle Width", long_desc="Line width of an idle handle; negative is pixels"),
+        field("parameter_handle_hover_color",      Vec4,  added_in=19, default="1.0f, 1.0f, 1.0f, 1.0f",  short_desc="Parameter Handle Hover Color", long_desc="The hovered or dragged parameter handle"),
+        field("parameter_handle_hover_size",       Float, added_in=19, default="0.02f",                   short_desc="Parameter Handle Hover Size", long_desc="Half side of the hovered or dragged face handle, and half length of a line handle's bar, per metre of distance to the camera; also the pick area of an idle handle"),
+        field("parameter_handle_hover_width",      Float, added_in=19, default="-2.5f",                   short_desc="Parameter Handle Hover Width", long_desc="Line width of the hovered or dragged handle; negative is pixels"),
+        field("parameter_handle_fill_strength",    Float, added_in=19, default="0.25f",                   short_desc="Parameter Handle Fill Strength", long_desc="Strength of the hovered or dragged face handle's fill; 0 draws no fill"),
 
         # The Foliage Paint tool's brush (doc/editor/level_tools.md "Foliage paint").
         field("foliage_paint_color",               Vec4,  added_in=17, default="0.35f, 0.95f, 0.35f, 1.0f", short_desc="Foliage Paint Color",  long_desc="The foliage brush circle and normal, and during a paint stroke"),

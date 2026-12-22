@@ -295,6 +295,7 @@ DEFAULT_PROPERTIES_IMAGE = os.path.join("logs", "level_tools_properties.png")
 DEFAULT_ROCK_IMAGE = os.path.join("logs", "level_tools_rock_forms.png")
 DEFAULT_TRANSFORM_IMAGE = os.path.join("logs", "level_tools_surface_settings.png")
 DEFAULT_QUERIES_IMAGE = os.path.join("logs", "level_tools_spatial_queries.png")
+DEFAULT_PIECE_HANDLES_IMAGE_PREFIX = os.path.join("logs", "level_tools_piece_handles")
 DEFAULT_LAYOUT_IMAGE = os.path.join("logs", "level_tools_layout.png")
 DEFAULT_GROUP_IMAGE = os.path.join("logs", "level_tools_group.png")
 DEFAULT_MATERIALS_IMAGE = os.path.join("logs", "level_tools_material_slots.png")
@@ -23150,7 +23151,7 @@ def run_group(editor, name, function, *arguments):
 
 
 def check_piece_handles(editor):
-    """doc/plans/level_kit_parameter_handles.md step 2: level_get_piece_handles and level_drag_piece_handle. The value change
+    """doc/editor/level_tools.md "Handle drags": level_get_piece_handles and level_drag_piece_handle. The value change
     with the anchor's move is one undo entry, a held drag shows the release at each step and records nothing when cancelled,
     joins win over the anchor, attached pieces follow, and the Properties rows show the step."""
     properties = "Properties"
@@ -23504,6 +23505,286 @@ def check_piece_handles(editor):
     hide_windows_shown_since(editor, windows)
 
 
+@gives_back_tool_settings
+def check_piece_handle_tool(editor):
+    """The viewport tool of the parameter handles (doc/editor/level_tools.md "Parameter handles"): its target follows the
+    selection, its handles the shown values; pick and hover per view, the pick order with the gizmo, and what hides them."""
+    import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+    windows = shown_windows(editor, editor.scene_names())
+    tight = 1.0e-4
+    hover_size = 0.02  # parameter_handle_hover_size, half a side per meter of distance
+    scene = create_scene(editor)
+    editor.call("set_active_scene", {"scene_name": scene})
+    made = editor.call("level_place_pieces", {"scene_name": scene, "attach": False, "pieces": [
+        {"shape": "basic.block",            "position": [0.0, 0.0, 0.0],   "name": "tool block", "parameters": {"width": 2.0, "height": 2.0, "depth": 2.0}},
+        {"shape": "basic.cylinder",         "position": [20.0, 0.0, 0.0],  "name": "tool cylinder"},
+        {"shape": "architecture.door_wall", "position": [40.0, 0.0, 0.0],  "name": "tool door wall"},
+        {"shape": "nature.hill",            "position": [60.0, 0.0, 0.0],  "name": "tool hill"},
+        {"shape": "basic.block",            "position": [0.0, 0.0, 30.0],  "name": "tool occluder", "parameters": {"width": 1.0, "height": 3.0, "depth": 0.2}}]})["pieces"]
+    layout = editor.call("level_create_layout", {"scene_name": scene, "name": "tool line", "position": [0.0, 0.0, -30.0],
+                                                 "items": [{"shape": "basic.block"}], "pattern": {"kind": "line", "count": 2, "step": 3.0}})
+    editor.wait_idle()
+    block, cylinder, door_wall, hill, occluder = [p["id"] for p in made]
+
+    def tool(view=None):
+        return editor.call("level_get_piece_handles", {"scene_name": scene, "viewport": view["title"]} if view else {"scene_name": scene})
+
+    def wait_tool(predicate, view=None, frames=60):
+        reply = tool(view)
+        for _ in range(frames):
+            if predicate(reply):
+                break
+            editor.wait_frames()
+            reply = tool(view)
+        return reply
+
+    def target():
+        piece = tool()["piece"]
+        return piece["id"] if piece else None
+
+    def by_side(reply, side):
+        return next(h for h in reply["handles"] if h["side"] == side)
+
+    def point_to(x, y):
+        """The pointer to a window position, with a frame after it; the hover is read from the tool."""
+        editor.call("mouse_wheel", {"x": round(x), "y": round(y), "dy": 0.0})
+        editor.wait_frames()
+        editor.wait_frames()
+
+    def hovered_at(position):
+        point_to(*position)
+        return tool()["hovered"]
+
+    # The target follows the selection.
+    targets = []
+    for ids in ([], [block], [block, cylinder], [cylinder], [layout["id"]], [door_wall], [hill], [block]):
+        select(editor, scene, ids)
+        targets.append(target())
+    check("the tool's target is the only selected kit piece: none for no selection, two pieces, a layout node and a shape without handles",
+          targets == [None, block, None, cylinder, None, door_wall, None, block], json.dumps(targets))
+    of_piece = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": block})
+    state = tool()
+    check("without node_id: the target's handles, nothing hovered or dragged, no anchor",
+          (state["handles"] == of_piece["handles"]) and all(state[k] is None for k in ("hovered", "dragging", "anchor")) and ("hovered" not in of_piece), json.dumps(state)[:300])
+    child = layouts_by_id(editor, scene)[layout["id"]]["children"][0]["id"]
+    select(editor, scene, [child])
+    check("a child of a locked layout has no handles", target() is None, "")
+    editor.call("level_set_layout_lock", {"scene_name": scene, "layout_id": layout["id"], "locked": False})
+    editor.wait_idle()
+    select(editor, scene, [child])
+    unlocked = target()
+    editor.call("level_set_layout_lock", {"scene_name": scene, "layout_id": layout["id"], "locked": True})
+    editor.wait_idle()
+    check("a child of an unlocked layout has them", unlocked == child, str(unlocked))
+
+    # Two views of the block: every handle's window position, and the pointer on it hovers it. No gizmo in the way.
+    select(editor, scene, [block])
+    corners = [[x, y, z] for x in (-1.0, 1.0) for y in (0.0, 2.0) for z in (-1.0, 1.0)]
+    gizmo_off = {"translate": False, "rotate": False, "scale": False}
+    views = 0
+    for eye in ([5.0, 5.0, 7.0], [-7.0, 4.0, -4.0]):
+        view = cv.frame_camera(editor, scene, eye, [0.0, 1.0, 0.0], corners)
+        editor.call("set_gizmo_visibility", gizmo_off)
+        at = [view["x"] + 8.0, view["y"] + view["height"] - 8.0]
+        point_to(*at)
+        state = tool(view)
+        places = [(h["window_position"], window_point(view, h["position"])) for h in state["handles"]]
+        check(f"view {views}: all five handles of the block are shown, each window_position where its position projects, none hovered",
+              (len(places) == 5) and all(h["shown"] for h in state["handles"]) and all(close(a, b, 1.0) for a, b in places) and (state["hovered"] is None), json.dumps(places))
+        camera = view["camera_world_from_camera"][12:15]
+        facing = [h for h in state["handles"] if dot([camera[i] - h["position"][i] for i in range(3)], h["direction"]) > 0.0]
+        found = [hovered_at(h["window_position"]) for h in facing]
+        check(f"view {views}: the pointer on each of the three handles that face the camera hovers it", (len(facing) == 3) and (found == [h["index"] for h in facing]), json.dumps(found))
+        views += 1
+
+    # The pick area is the full size one, whatever the idle drawing.
+    view = cv.frame_camera(editor, scene, [0.0, 3.0, 8.0], [0.0, 1.0, 0.0], corners)
+    front = by_side(tool(view), "+z")
+    camera = view["camera_world_from_camera"][12:15]
+    half = hover_size * math.sqrt(sum((camera[i] - front["position"][i]) ** 2 for i in range(3)))
+    inside, outside = [hovered_at(window_point(view, [front["position"][0] + share * half, front["position"][1], front["position"][2]])) for share in (0.8, 1.4)]
+    check("the pointer near the edge of the full size rectangle hovers an idle handle, past it none", (inside == front["index"]) and (outside is None), json.dumps([inside, outside]))
+
+    # The object selection takes no click on a handle: another piece stands in front of it.
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": occluder, "translation": [0.0, 0.0, 2.0]})
+    editor.wait_idle()
+    button = binding_input(editor, "Selection.viewport_select", "mouse_button")
+
+    def click_at(position):
+        point_to(*position)
+        editor.call("mouse_click", {"x": round(position[0]), "y": round(position[1]), "button": button})
+        editor.wait_idle()
+        return [i["id"] for i in editor.call("get_selection")["items"]]
+
+    on_handle = click_at(front["window_position"])
+    beside = click_at(window_point(view, [0.35, 2.6, 2.1]))
+    check("a click on a handle drawn through another piece leaves the selection; a click on that piece beside the handle selects it",
+          (on_handle == [block]) and (beside == [occluder]), json.dumps([on_handle, beside]))
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": occluder, "translation": [0.0, 0.0, 30.0]})
+    select(editor, scene, [block])
+
+    # Seen straight on a handle has no drag: hidden. Edge on it keeps a pick band of 12 px.
+    view = cv.frame_camera(editor, scene, [0.0, 1.0, 9.0], [0.0, 1.0, 0.0], corners)
+    state = tool(view)
+    shown = {h["side"]: h["shown"] for h in state["handles"]}
+    edge = window_point(view, by_side(state, "+x")["position"])
+    around = [hovered_at([edge[0] + dx, edge[1]]) for dx in (-60.0, 0.0, 4.0, 60.0)]
+    check("a block seen straight on: the front and back handles are not shown and not picked, the side and top ones seen edge on are",
+          (shown == {"-x": True, "+x": True, "+y": True, "-z": False, "+z": False}) and (hovered_at(window_point(view, [0.0, 1.0, 1.0])) is None), json.dumps(shown))
+    index = by_side(state, "+x")["index"]
+    check("the edge on +X handle is picked within its 12 px band and not beside it", around == [None, index, index, None], json.dumps(around))
+
+    # The gizmo: a drawn arrow over a handle wins.
+    view = cv.frame_camera(editor, scene, [4.0, 5.0, 9.0], [0.0, 1.0, 0.0], corners)
+    editor.call("set_gizmo_visibility", {"translate": True, "rotate": False, "scale": False})
+    point_to(view["x"] + 8.0, view["y"] + view["height"] - 8.0)
+
+    def set_height(value):
+        editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": block, "parameters": {"height": value}})
+        editor.wait_idle()
+        return by_side(tool(view), "+y")
+
+    def gizmo_pick(position):
+        probe = editor.call("get_transform_handles", {"viewport": view["title"], "probe_points": [[round(c) for c in position]], "handles": False})["probes"][0]
+        return probe.get("handle_value")
+
+    arrow = gizmo_grab(editor, view, TRANSLATE_Y)[1]
+    top = set_height(arrow[1])
+    over = (gizmo_pick(top["window_position"]), hovered_at(top["window_position"]))
+    editor.call("set_gizmo_visibility", gizmo_off)
+    without = hovered_at(top["window_position"])
+    check("where the gizmo's Y arrow covers the top handle the pointer is on the arrow; without the gizmo on the handle",
+          (over[0] in TRANSLATE_Y) and (over[1] is None) and (without == top["index"]), json.dumps([over, without]))
+    set_height(2.0)
+
+    # The bounding box gizmo's faces are pick areas without a drawing of their own: a parameter handle on them wins.
+    editor.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": True, "scale_gizmo_mode": "bounding_box"})
+    editor.wait_idle()
+    front = by_side(tool(view), "+z")
+    camera = view["camera_world_from_camera"][12:15]
+    half = hover_size * math.sqrt(sum((camera[i] - front["position"][i]) ** 2 for i in range(3)))
+
+    def face_drag(across, up):
+        """Hover, pieces changed and undo entries of a drag from that place of the front face, in half sizes of the handle."""
+        start = window_point(view, [across * half, front["position"][1] + up * half, front["position"][2]])
+        inside = hovered_at(start)
+        before, depth = replace_state(editor, scene, block), undo_depth(editor)
+        x, y = [round(c) for c in start]
+        editor.call("mouse_drag", {"from": [x, y], "to": [x - 40, y + 60], "frames": 6})
+        editor.wait_idle()
+        entries = undo_depth(editor) - depth
+        changed = replace_state(editor, scene, block) != before
+        for _ in range(entries):
+            editor.call("undo")
+            editor.wait_idle()
+        return [inside, changed, entries]
+
+    beside, on_handle = face_drag(2.5, 2.5), face_drag(0.85, 0.85)
+    check("on a bounding box face a drag beside the handle scales the piece; the handle is hovered over that face, and a drag from it does not",
+          (beside == [None, True, 1]) and (on_handle == [front["index"], False, 0]), json.dumps([beside, on_handle]))
+    editor.call("set_gizmo_visibility", gizmo_off)
+
+    # What hides the handles: the view's setting, another tool, a mesh component mode.
+    front = by_side(tool(view), "+z")
+
+    def visible():
+        return (sum(h["shown"] for h in tool(view)["handles"]), hovered_at(front["window_position"]))
+
+    seen = [visible()]
+    editor.call("level_set_piece_handle_visualization", {"show": False, "viewport": view["title"]})
+    seen.append(visible())
+    editor.call("level_set_piece_handle_visualization", {"show": True, "viewport": view["title"]})
+    seen.append(visible())
+    chosen = active_tool(editor)
+    editor.call("set_active_tool", {"tool": "foliage_paint"})
+    seen.append(visible())
+    editor.call("set_active_tool", {"tool": "physics"})  # the tool the editor starts with
+    seen.append(visible())
+    editor.call("set_active_tool", {"tool": chosen})
+    editor.call("set_gizmo_visibility", gizmo_off)
+    seen.append(visible())
+    editor.call("set_mesh_component_mode", {"mode": "face"})
+    seen.append(visible())
+    editor.call("set_mesh_component_mode", {"mode": "object"})
+    editor.wait_idle()
+    select(editor, scene, [block])
+    seen.append(visible())
+    on, off = (5, front["index"]), (0, None)
+    check("the view's Parameter Handles off, a paint tool and a mesh component mode show and pick none; each ended, and with the Physics tool, the handles are there",
+          seen == [on, off, on, off, on, on, off, on], json.dumps(seen))
+    check("level_set_piece_handle_visualization without show or with an unknown viewport is refused",
+          (call_error(editor, "level_set_piece_handle_visualization", {}) is not None) and
+          (call_error(editor, "level_set_piece_handle_visualization", {"show": True, "viewport": "no viewport"}) is not None), "")
+
+    # The handles the tool picks are at the shown values: a held drag, its cancel, a value change and its undo.
+    right = by_side(tool(view), "+x")
+
+    def right_hover():
+        """Whether the pointer picks the +X handle where the piece's shown values put it."""
+        now = by_side(tool(view), "+x")
+        return (hovered_at(now["window_position"]) == right["index"]), now["position"][0]
+
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "index": right["index"], "offset": 0.6, "release": False})
+    editor.wait_idle()
+    held = tool(view)
+    follows = [right_hover()]
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "move", "offset": -0.5, "anchor": "about_origin"})
+    editor.wait_idle()
+    moved = tool(view)
+    follows.append(right_hover())
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "cancel"})
+    editor.wait_idle()
+    ended = tool(view)
+    follows.append(right_hover())
+    editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": block, "parameters": {"width": 3.0}})
+    editor.wait_idle()
+    follows.append(right_hover())
+    editor.call("undo")
+    editor.wait_idle()
+    follows.append(right_hover())
+    check("the picked handle follows a held drag's steps, its cancel, a value change and its undo",
+          all(f[0] for f in follows) and close([f[1] for f in follows], [1.6, 0.5, 1.0, 1.5, 1.0], tight), json.dumps(follows))
+    check("dragging and anchor name the held drag's handle and what it keeps, step by step, and end with it",
+          [(s["dragging"], s["anchor"], s["previewing"]) for s in (held, moved, ended)] ==
+          [(right["index"], "opposite_held", True), (right["index"], "about_origin", True), (None, None, False)],
+          json.dumps([(s["dragging"], s["anchor"], s["previewing"]) for s in (held, moved, ended)]))
+
+    # Images: each kind idle, and with one handle hovered; the block with its connector indicators beside the gizmo.
+    def picture(name, node_id, eye, look, keep, kind, side):
+        select(editor, scene, [node_id])
+        view_ = cv.frame_camera(editor, scene, eye, look, keep, limit=0.8)
+        editor.call("set_gizmo_visibility", {"translate": True, "rotate": False, "scale": False})
+        handle = next(h for h in tool(view_)["handles"] if (h["kind"], h["side"]) == (kind, side))
+        written, hovers = [], []
+        for label, position in (("idle", [view_["x"] + 8.0, view_["y"] + view_["height"] - 8.0]), ("hovered", handle["window_position"])):
+            hovers.append(hovered_at(position))
+            path = os.path.join(pav.REPO_ROOT, f"{DEFAULT_PIECE_HANDLES_IMAGE_PREFIX}_{name}_{label}.png")
+            editor.call("capture_screenshot", {"path": path})
+            print(f"image: {path}", flush=True)
+            written.append(os.path.isfile(path))
+        check(f"capture_screenshot of the {name}'s handles, idle and with the {side} {kind} one hovered", all(written) and (hovers == [None, handle["index"]]), json.dumps([written, hovers]))
+
+    picture("block", block, [3.5, 3.5, 5.0], [0.0, 1.0, 0.0], corners, "face", "+x")
+    picture("cylinder", cylinder, [21.5, 3.0, 3.0], [20.0, 0.5, 0.0], [[19.4, 0.0, 0.0], [20.6, 0.0, 0.0], [20.0, 1.4, 0.0]], "line", "+x")
+    picture("door_wall", door_wall, [42.0, 2.5, 6.0], [40.0, 1.5, 0.0], [[38.0, 0.0, 0.0], [42.0, 0.0, 0.0], [40.0, 3.2, 0.0]], "line", "+y")
+
+    # An orthographic view: the sizes and the line of sight are the projection's, not the distance's.
+    select(editor, scene, [block])
+    four = editor.call("open_four_view", {})
+    editor.wait_idle()
+    editor.call("set_gizmo_visibility", gizmo_off)
+    name = next(c["name"] for c in four["cameras"] if c["axis"] == "top")
+    top_view = next(v for v in editor.call("get_viewports")["viewports"] if (v.get("scene") == scene) and (v.get("camera") == name))
+    state = tool(top_view)
+    shown = {h["side"]: h["shown"] for h in state["handles"]}
+    check("an orthographic Top view shows the four side handles, not the top one along its line of sight, and picks one edge on",
+          (shown == {"-x": True, "+x": True, "-z": True, "+z": True, "+y": False}) and
+          (hovered_at(by_side(state, "+x")["window_position"]) == right["index"]), json.dumps([shown, tool()["hovered"], by_side(state, "+x")["window_position"]]))
+
+    close_without_leak(editor, scene, "parameter handles")
+    hide_windows_shown_since(editor, windows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
@@ -23561,7 +23842,7 @@ def main():
     parser.add_argument("--only-attachments", action="store_true", help="run the connector attachment checks (plan step 41) alone")
     parser.add_argument("--only-connector-snap", action="store_true", help="run the connector snap checks of Transform tool drags alone")
     parser.add_argument("--only-layout-indicators", action="store_true", help="run the kit layout drawing checks alone")
-    parser.add_argument("--only-piece-handles", action="store_true", help="run the parameter handle checks (doc/plans/level_kit_parameter_handles.md) alone")
+    parser.add_argument("--only-piece-handles", action="store_true", help="run the parameter handle checks (scripted drags, then the viewport tool) alone")
     parser.add_argument("--only-region-handles", action="store_true", help="run the scatter region handle checks alone")
     parser.add_argument("--only-layout-handles", action="store_true", help="run the line, grid and ring layout handle checks alone")
     parser.add_argument("--only-layout-connectors", action="store_true", help="run the connector switch checks of path and segments layouts alone (U39)")
@@ -23811,7 +24092,7 @@ def main():
         elif args.only_piece_lights:
             groups = [("piece lights", check_piece_lights, work, args.piece_lights_shape)]
         elif args.only_piece_handles:
-            groups = [("piece handles", check_piece_handles)]
+            groups = [("piece handles", check_piece_handles), ("piece handle tool", check_piece_handle_tool)]
         elif args.only_region_handles:
             groups = [("region handles", check_region_handles)]
         elif args.only_layout_handles:
@@ -23871,6 +24152,7 @@ def main():
                 ("connector snap", check_connector_snap),
                 ("layout indicators", check_layout_indicators),
                 ("piece handles", check_piece_handles),
+                ("piece handle tool", check_piece_handle_tool),
                 ("region handles", check_region_handles),
                 ("layout handles", check_layout_handles),
                 ("segment handles", check_segment_handles, segment_handles_image_path),

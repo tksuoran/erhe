@@ -154,7 +154,7 @@ Navigation_paint_tool::Navigation_paint_tool(
     Icon_set&                 icon_set,
     Tools&                    tools
 )
-    : Tool                  {context, tools, Tool_flags::toolbox}
+    : Tool                  {context, tools, Tool_flags::toolbox | Tool_flags::surface_brush}
     , m_config              {config}
     , m_stroke_command      {commands, "Navigation_paint_tool.stroke",       *this, Navigation_paint_button::left}
     , m_right_stroke_command{commands, "Navigation_paint_tool.right_stroke", *this, Navigation_paint_button::right}

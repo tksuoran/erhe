@@ -47,6 +47,7 @@ public:
     static constexpr uint64_t toolbox         = (1u << 2); ///< Appears in hotbar/tool selector; subject to priority enable/disable
     static constexpr uint64_t secondary       = (1u << 3); ///< Can remain active alongside the priority tool
     static constexpr uint64_t allow_secondary = (1u << 4); ///< When this is the priority tool, secondary tools stay enabled
+    static constexpr uint64_t surface_brush   = (1u << 5); ///< Places or paints on what is under the pointer; as the priority tool it hides the parameter handles
 };
 
 // Returns the material to use for newly created mesh content: the last

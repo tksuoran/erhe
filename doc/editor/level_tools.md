@@ -1881,6 +1881,43 @@ of a locked kit layout and a zero scale axis; `step_handle_drag()` shows a step
 or returns why the last one stays; `release_handle_drag()` calls
 `set_parameters()` with the values and translation shown.
 
+### Parameter handles
+
+`Kit_piece_handle_tool` (`level/kit_piece_handle_tool.hpp`), a background tool
+and an `Analytic_hover_provider`, shows the parameter handles of the selected
+kit piece in the viewports and picks them.
+
+- Target: the only selected item, when it is a kit piece whose record reads and
+  whose shape has handles, outside a reference instance and a locked kit layout.
+  It is resolved on `Selection_message`, `Kit_layout_changed_message` and the
+  `Mesh_geometry_changed_message` of the piece, which every preview step, value
+  change and undo sends, so the handles follow the shown values.
+- Shown in the viewports of the piece's scene whose Debug Visualization popup has
+  Parameter Handles on (`Debug_visualizations_settings::parameter_handles`,
+  default on), except in a mesh component mode and while the active tool places
+  or paints on what is under the pointer (`Tool_flags::surface_brush`).
+- A handle has no drag, so it is neither shown nor picked, with a zero scale axis
+  or while its direction is within 10 degrees of the line of sight. A face seen
+  edge on has the best view for its drag and stays.
+- Idle drawing: a face's small outline at the face center, a line's segment and
+  short bar. The handle under the pointer, in that view, and the dragged one, in
+  every view, are drawn at full size: outline, translucent fill, the outline of
+  the whole face and a line along the direction, or the segment and full bar.
+  Sizes are per meter of distance to the camera (an orthographic view uses its
+  projection's scale), a face handle at most 60 % of the face's shorter side.
+  Hidden parts are drawn at the Point Handles hidden strength. The lines are
+  drawn over connector indicators; the idle outline is wider than a connector's
+  square, so a handle on the same spot reads as a ring around it.
+- Style: the `parameter_handle_*` fields of `Debug_visualizations_style`
+  (Settings window, Debug Visualizations Style > Parameter Handles): idle and
+  hovered color, size and width, and the fill strength.
+- Pick, on the view's control ray: a face handle by its full size rectangle, at
+  least 12 px across, a line handle within 8 px of its full bar, idle or not; the
+  nearest hit wins and takes `Hover_entry::tool_slot`, so the object selection
+  arms no click on it. A drawn Transform gizmo handle under the pointer wins; the
+  arcball region and the bounding box faces yield
+  (`Transform_tool::yield_area_hover()`).
+
 ## Replace
 
 `Level_kits::replace_shape(scene_root, shape, replacements, surface)` (R5.8,
@@ -5264,6 +5301,12 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   world `position` and `direction`, a face's four world `corners` or a line's
   world `start`; with `viewport` (a window title of `get_viewports`) also
   `window_position`, as `mouse_drag` takes it, null when it does not project.
+  Without `node_id` the state of the handle tool ("Parameter handles"): the
+  target as `piece` (null for none), its `handles`, with `viewport` each
+  handle's `shown` there, `hovered` and `dragging` (handle indices or null) and
+  the drag's `anchor`.
+- `level_set_piece_handle_visualization {show, viewport}`: a view's Parameter
+  Handles switch, every view's without `viewport`.
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor, snap,
   snap_mode, release, action}`: a drag of a handle by `offset` world meters
   along its direction, with the steps and the release of a pointer drag.
@@ -6722,6 +6765,14 @@ Kit window and the MCP tools both call; their scene-free parts are in
   Properties step line during a held drag; a wall joined to a block, two walls
   end to end, a wall on a floor edge; a table with a vase and a crumb on it; and
   the ends of a held drag by deselection, removal and the scene's closing.
+  Then the viewport tool, in a scene of its own: the target per selection, a
+  layout child locked and unlocked; the handles' window positions and hover in
+  two views and an orthographic one, the pick area, a click on a handle drawn
+  through another piece, handles end on and edge on; the gizmo's arrow and
+  bounding box faces over a handle; the view's switch, a paint tool and a mesh
+  component mode; the picked handle following a held drag, a value change and
+  undo; and images of a block, a cylinder and a door wall, idle and hovered
+  (`logs/level_tools_piece_handles_*.png`).
   Scatter region handles (`--only-region-handles` runs it alone; after the
   kit layout drawing in a full run), in a scene of its own: the handles of a
   turned rectangle scatter (8, at its corners and edge midpoints) and of a

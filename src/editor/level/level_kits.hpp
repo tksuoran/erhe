@@ -1071,6 +1071,8 @@ public:
 
     // Reads a piece record into values of its shape; returns the problem (unknown shape, unreadable or rejected values), empty when none.
     [[nodiscard]] auto read_piece_values(const Kit_piece_data& record, Kit_parameter_values& out_values) const -> std::string;
+    // The values the piece shows: a live preview step's, else its record's. Returns the problem, empty when none.
+    [[nodiscard]] auto read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string;
 
     [[nodiscard]] auto check_piece(const erhe::scene::Node& node) const -> Kit_piece_check;
 

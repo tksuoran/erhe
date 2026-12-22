@@ -22,6 +22,18 @@ class Scene_view;
 
 enum class Handle : unsigned int;
 
+// Closest approach between a ray (unit direction) and a segment [a, b]; false when the closest ray point lies behind the ray
+// origin.
+[[nodiscard]] auto ray_segment_distance(
+    const glm::vec3& ray_origin,
+    const glm::vec3& ray_direction,
+    const glm::vec3& a,
+    const glm::vec3& b,
+    float&           t_out,
+    glm::vec3&       closest_on_segment_out,
+    float&           distance_out
+) -> bool;
+
 // Analytic pick result for a gizmo handle.
 class Handle_pick
 {

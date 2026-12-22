@@ -489,6 +489,8 @@ erhe_target_sources_grouped(
     level/kit_parameter_handle.hpp
     level/kit_piece_handle_drag.cpp
     level/kit_piece_handle_drag.hpp
+    level/kit_piece_handle_tool.cpp
+    level/kit_piece_handle_tool.hpp
     level/kit_parameter_rows.cpp
     level/kit_parameter_rows.hpp
     level/kit_piece.cpp

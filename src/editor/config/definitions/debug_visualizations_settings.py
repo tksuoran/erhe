@@ -8,7 +8,7 @@ from erhe_codegen import *
 # Debug_visualizations_config, the per-viewport light/camera visualization
 # modes in Viewport_config_data.
 struct("Debug_visualizations_settings",
-    version=12,
+    version=13,
     short_desc="Debug Visualizations",
     long_desc="Settings for the Debug Visualizations window",
     developer=False,
@@ -39,6 +39,8 @@ struct("Debug_visualizations_settings",
         field("connectors",                  EnumRef("Visualization_mode"), added_in=8, default="Visualization_mode::selected", short_desc="Connectors", long_desc="Connector frames of kit pieces: off, those of the selected pieces (and of the pieces below selected nodes), or all; a snapping drag shows its own"),
         # Kit layout node outlines (doc/editor/level_tools.md "Kit layout drawing").
         field("kit_layouts",                 EnumRef("Visualization_mode"), added_in=9, default="Visualization_mode::selected", short_desc="Kit Layouts", long_desc="Outlines of line, grid, ring and scatter kit layout nodes with a tick per element, and a scatter's spacing circles: off, the layouts at or above the selection, or all"),
+        # Parameter handles of the selected kit piece (doc/editor/level_tools.md "Parameter handles").
+        field("parameter_handles",           Bool,  added_in=13, default="true", short_desc="Parameter Handles", long_desc="Handles of the selected kit piece's dimension parameters: small and dim until the pointer is on one"),
         field("physics",                     EnumRef("Visualization_mode"), added_in=1, default="Visualization_mode::off", short_desc="Physics"),
         field("raytrace",                    EnumRef("Visualization_mode"), added_in=1, default="Visualization_mode::off", short_desc="Raytrace"),
         field("vertex_labels",               EnumRef("Visualization_mode"), added_in=1, default="Visualization_mode::off", short_desc="Show Vertices"),

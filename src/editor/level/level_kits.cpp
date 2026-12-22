@@ -3176,6 +3176,17 @@ auto Level_kits::read_shown_piece(const erhe::scene::Node& node) const -> std::o
     return record;
 }
 
+auto Level_kits::read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string
+{
+    const Kit_parameter_values* const shown = get_preview_values(node);
+    if (shown != nullptr) {
+        out_values = *shown;
+        return {};
+    }
+    const std::optional<Kit_piece_data> record = read_kit_piece(node);
+    return record.has_value() ? read_piece_values(record.value(), out_values) : std::string{"not a kit piece"};
+}
+
 void Level_kits::begin_parameter_preview(const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record)
 {
     if (m_parameter_preview.has_value() && (m_parameter_preview.value().mesh != mesh)) {
