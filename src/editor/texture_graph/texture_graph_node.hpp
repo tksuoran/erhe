@@ -400,7 +400,7 @@ protected:
     bool                                     m_program_wait{false};
     bool                                     m_reads_time{false};
     bool                                     m_shows_held_image{false};
-    float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
+    int                                      m_preview_requested_size{128}; // set by draw_preview() of display-scaled previews
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;
     std::string                              m_render_error;

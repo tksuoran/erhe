@@ -289,7 +289,7 @@ protected:
     bool                                        m_restoring{false};        // shadow side, within one evaluate()
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
-    float                                       m_preview_display_size{128.0f}; // screen px, zoom-scaled
+    int                                         m_preview_requested_size{128}; // set by draw_preview()
 };
 
 }

@@ -12,6 +12,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../item_keys.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_program_item.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../geometry_graph/graph_mesh_bake_item.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../prepared_asset.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../prepared_status.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
@@ -30,6 +31,7 @@ add_executable(${_target}
     test_operation_group.cpp
     test_item_keys.cpp
     test_graph_mesh_bake_item.cpp
+    test_preview_texture_size.cpp
     test_prepared_asset.cpp
     test_prepared_status.cpp
     test_world_space_validity.cpp

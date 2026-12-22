@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/preview_texture_size.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "operations/operation_stack.hpp"
@@ -10,6 +11,7 @@
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_graphics/device.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_defer/defer.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -591,11 +593,7 @@ auto Geometry_graph_node::get_preview_orientation() const -> const glm::quat&
 
 auto Geometry_graph_node::get_preview_desired_texture_size() const -> int
 {
-    int size = 64;
-    while ((static_cast<float>(size) < m_preview_display_size) && (size < 512)) {
-        size *= 2;
-    }
-    return size;
+    return m_preview_requested_size;
 }
 
 void Geometry_graph_node::draw_preview(App_context& context)
@@ -614,7 +612,12 @@ void Geometry_graph_node::draw_preview(App_context& context)
     const float  canvas_size = graph_fit_square();
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
-    m_preview_display_size = size;
+    graph_update_preview_size(
+        m_preview_requested_size,
+        box,
+        m_preview_texture ? m_preview_texture->get_width() : 0,
+        (context.graphics_device != nullptr) ? context.graphics_device->get_info().max_texture_size : preview_max_texture_size
+    );
     if (!m_preview_texture || (context.imgui_renderer == nullptr)) {
         ImGui::Dummy(box.GetSize()); // the reserved preview area is an item even before the first render
         return;

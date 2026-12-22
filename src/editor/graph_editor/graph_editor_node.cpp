@@ -453,6 +453,9 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     ImGui::TableSetupColumn("center", ImGuiTableColumnFlags_WidthFixed, center_width * zoom);
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
+    ImVec2 canvas_min{};
+    ImVec2 canvas_max{};
+    node_editor.GetCanvasScreenRect(canvas_min, canvas_max);
     graph_content_begin(
         Graph_content_frame{
             .origin          = content_origin,
@@ -461,7 +464,9 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
             .bottom          = (m_ui_height > 0.0f) ? (m_ui_height - node_padding.w - layout.body_top) : 0.0f,
             .font_size       = font_size,
             .frame_padding_y = frame_padding_y,
-            .item_spacing    = item_spacing
+            .item_spacing    = item_spacing,
+            .canvas_min      = canvas_min,
+            .canvas_max      = canvas_max
         }
     );
     const bool was_dirty_before_widgets = is_dirty();

@@ -1,6 +1,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/node_bake.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/preview_texture_size.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
@@ -15,6 +16,7 @@
 #include "scene/generated/graph_evaluation.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_graphics/device.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_texgen/compose_node.hpp"
@@ -513,11 +515,7 @@ auto Texture_graph_node::uses_display_scaled_preview() const -> bool
 
 auto Texture_graph_node::get_preview_desired_texture_size() const -> int
 {
-    int size = 64;
-    while ((static_cast<float>(size) < m_preview_display_size) && (size < 512)) {
-        size *= 2;
-    }
-    return size;
+    return m_preview_requested_size;
 }
 
 auto Texture_graph_node::preview_render_pending() const -> bool
@@ -948,7 +946,14 @@ void Texture_graph_node::draw_preview(App_context& app_context)
     const float  canvas_size = graph_fit_square();
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
-    m_preview_display_size = size;
+    if (uses_display_scaled_preview()) {
+        graph_update_preview_size(
+            m_preview_requested_size,
+            box,
+            m_preview_texture ? m_preview_texture->get_width() : 0,
+            (app_context.graphics_device != nullptr) ? app_context.graphics_device->get_info().max_texture_size : preview_max_texture_size
+        );
+    }
 
     if (!m_preview_texture || (app_context.imgui_renderer == nullptr)) {
         ImGui::Dummy(box.GetSize()); // the reserved preview area is an item even before the first render

@@ -1,4 +1,5 @@
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/preview_texture_size.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
@@ -48,6 +49,8 @@ public:
     float  frame_height {0.0f};
     float  spacing_x    {0.0f};
     float  spacing_y    {0.0f};
+    ImVec2 canvas_min   {0.0f, 0.0f};
+    ImVec2 canvas_max   {0.0f, 0.0f};
 };
 Content_layout s_content_layout{};
 
@@ -84,7 +87,9 @@ void graph_content_begin(const Graph_content_frame& frame)
         .font_size    = frame.font_size,
         .frame_height = frame.font_size + (2.0f * frame.frame_padding_y),
         .spacing_x    = frame.item_spacing.x,
-        .spacing_y    = frame.item_spacing.y
+        .spacing_y    = frame.item_spacing.y,
+        .canvas_min   = frame.canvas_min,
+        .canvas_max   = frame.canvas_max
     };
 }
 
@@ -133,6 +138,19 @@ auto graph_box(const ImVec2 size) -> ImRect
         position,
         ImVec2{snap(layout.origin.x + (size.x * layout.zoom)), snap(top_y + (size.y * layout.zoom))}
     };
+}
+
+void graph_update_preview_size(int& requested_size, const ImRect& box, const int current_texture_size, const int max_size)
+{
+    const Content_layout& layout = s_content_layout;
+    // Outside the node editor canvas (the properties panel) the preview is always visible.
+    const Preview_visibility visibility = layout.active
+        ? get_preview_visibility(
+            Preview_screen_rect{box.Min.x, box.Min.y, box.Max.x, box.Max.y},
+            Preview_screen_rect{layout.canvas_min.x, layout.canvas_min.y, layout.canvas_max.x, layout.canvas_max.y}
+        )
+        : Preview_visibility::visible;
+    requested_size = choose_preview_texture_size(current_texture_size, box.GetWidth(), visibility, max_size);
 }
 
 auto graph_content_width() -> float

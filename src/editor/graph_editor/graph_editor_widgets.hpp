@@ -49,6 +49,8 @@ public:
     float  font_size      {0.0f};
     float  frame_padding_y{0.0f};
     ImVec2 item_spacing   {0.0f, 0.0f};
+    ImVec2 canvas_min     {0.0f, 0.0f}; // screen rect of the node editor canvas
+    ImVec2 canvas_max     {0.0f, 0.0f};
 };
 void graph_content_begin(const Graph_content_frame& frame);
 // Returns the content height in canvas units.
@@ -63,6 +65,8 @@ void graph_wrapped_text(const ImVec4& color, const char* text);
 // screen rect, with the ImGui cursor at its top-left (screen px = canvas
 // units outside the canvas).
 [[nodiscard]] auto graph_box(ImVec2 size) -> ImRect;
+// Sets requested_size for the preview box from its screen size and the canvas clip rectangle (current_texture_size 0 = none yet).
+void graph_update_preview_size(int& requested_size, const ImRect& box, int current_texture_size, int max_size);
 // Width of the content area in canvas units.
 [[nodiscard]] auto graph_content_width() -> float;
 // Edge of the largest square preview that fits the remaining content area, in canvas units.

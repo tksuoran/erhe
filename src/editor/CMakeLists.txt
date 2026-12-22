@@ -449,6 +449,8 @@ erhe_target_sources_grouped(
     graph_editor/group_boundary.cpp
     graph_editor/group_boundary.hpp
     graph_editor/node_edge.hpp
+    graph_editor/preview_texture_size.cpp
+    graph_editor/preview_texture_size.hpp
     graphics/gradients.cpp
     graphics/gradients.hpp
     graphics/icon_set.cpp
