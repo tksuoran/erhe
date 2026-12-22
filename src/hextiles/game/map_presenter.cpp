@@ -9,6 +9,7 @@
 #include "movement.hpp"
 #include "player_control.hpp"
 #include "player_view.hpp"
+#include "rule_helpers.hpp"
 #include "tile_renderer.hpp"
 #include "tile_shape.hpp"
 #include "tiles.hpp"
@@ -480,8 +481,35 @@ void Map_presenter::terrain_text(const Tile_coordinate position) const
         ImGui::TextDisabled("%s takes no terrain damage on entry", unit_type.name.c_str());
     }
     const Move_area* const area = m_source->get_move_area();
-    if ((area != nullptr) && (std::find(area->fuel_risk_hexes.begin(), area->fuel_risk_hexes.end(), position) != area->fuel_risk_hexes.end())) {
-        ImGui::TextColored(bad_color, "No refueling point within fuel range after entering");
+    const Fuel_risk* const risk = (area != nullptr) ? area->find_fuel_risk(position) : nullptr;
+    if (risk != nullptr) {
+        fuel_risk_text(*unit, *risk);
+    }
+}
+
+void Map_presenter::fuel_risk_text(const Unit& unit, const Fuel_risk& risk) const
+{
+    const Tiles&       tiles = *m_source->get_tiles();
+    const Player_view& view  = *m_source->get_view();
+    if (!risk.fuel_left.has_value()) {
+        ImGui::TextColored(bad_color, "The fuel runs out on the way there");
+    } else if (!risk.place.has_value()) {
+        ImGui::TextColored(bad_color, "No way back to fuel: %d fuel left after entering, no own city or carrier in reach", risk.fuel_left.value());
+    } else {
+        const bool is_city_place = has_own_city(tiles, m_control->get_known_state(), unit.player, risk.place.value());
+        ImGui::TextColored(
+            bad_color, "No way back to fuel: %d fuel left after entering, %s is %d away",
+            risk.fuel_left.value(), is_city_place ? view.get_city_name(risk.place.value()).c_str() : "the nearest carrier", risk.step_count
+        );
+    }
+    const auto is_free_city = [&](const Tile_coordinate position) -> bool {
+        return
+            view.known_terrain.is_known(position) &&
+            (get_terrain_type_at(tiles, view.known_terrain.terrain, position).city_size > 0) &&
+            !has_city_unit(tiles, view, position);
+    };
+    if (is_free_city(unit.location) || is_free_city(risk.position)) {
+        ImGui::TextColored(warning_color, "A free city gives no fuel until you capture it");
     }
 }
 
@@ -636,7 +664,7 @@ void Map_presenter::add_move_markers()
     }
     for (const Tile_coordinate position : area->hexes) {
         const bool can_damage = (std::find(area->damage_hexes.begin(), area->damage_hexes.end(), position) != area->damage_hexes.end());
-        const bool risks_fuel = (std::find(area->fuel_risk_hexes.begin(), area->fuel_risk_hexes.end(), position) != area->fuel_risk_hexes.end());
+        const bool risks_fuel = area->find_fuel_risk(position) != nullptr;
         const uint32_t tint = risks_fuel ? fuel_risk_tint : (can_damage ? damage_area_tint : move_area_tint);
         m_tinted_hexes.push_back(Tinted_hex{.position = position, .tint = tint});
     }

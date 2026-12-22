@@ -92,6 +92,7 @@ namespace {
         {"location",            to_json(unit.location)},
         {"hit_points",          unit.hit_points},
         {"move_points",         unit.move_points},
+        {"fuel",                unit.fuel},
         {"is_low",              unit.mode == Unit_mode::low},
         {"building",            (unit.building == Building::none) ? std::string{} : std::string{get_building_info(unit.building).name}},
         {"build_turns_left",   unit.build_turns_left},
@@ -372,8 +373,15 @@ auto make_view_summary(Game& game) -> nlohmann::json
             summary["move_area"]["damage_hexes"].push_back(to_json(position));
         }
         summary["move_area"]["fuel_risk_hexes"] = nlohmann::json::array();
-        for (const Tile_coordinate position : move_area->fuel_risk_hexes) {
-            summary["move_area"]["fuel_risk_hexes"].push_back(to_json(position));
+        summary["move_area"]["fuel_risks"]      = nlohmann::json::array();
+        for (const Fuel_risk& risk : move_area->fuel_risks) {
+            summary["move_area"]["fuel_risk_hexes"].push_back(to_json(risk.position));
+            summary["move_area"]["fuel_risks"].push_back({
+                {"hex",       to_json(risk.position)},
+                {"fuel_left", risk.fuel_left.has_value() ? nlohmann::json(risk.fuel_left.value()) : nlohmann::json{}},
+                {"steps",     risk.step_count},
+                {"place",     risk.place.has_value() ? to_json(risk.place.value()) : nlohmann::json{}}
+            });
         }
     }
     const Fire_range* const fire_range = source.get_fire_range();

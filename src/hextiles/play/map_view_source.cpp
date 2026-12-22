@@ -83,6 +83,15 @@ auto find_next_unit(const Tiles& tiles, const Player_view& view, const Tile_coor
     return (next != no_unit_id) ? next : first;
 }
 
+auto Move_area::find_fuel_risk(const Tile_coordinate position) const -> const Fuel_risk*
+{
+    const std::vector<Fuel_risk>::const_iterator i = std::find_if(
+        fuel_risks.begin(), fuel_risks.end(),
+        [position](const Fuel_risk& risk) -> bool { return risk.position == position; }
+    );
+    return (i != fuel_risks.end()) ? &*i : nullptr;
+}
+
 auto has_city_unit(const Tiles& tiles, const Player_view& view, const Tile_coordinate position) -> bool
 {
     const auto is_city_here = [&tiles, position](const auto& unit) -> bool {

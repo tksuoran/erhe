@@ -52,13 +52,25 @@ public:
     std::vector<Tile_coordinate> other_hexes; // rule R21: the others that it can fire at, while the player aims at any hex
 };
 
+// A hex where entering can leave no fuel for the way back
+class Fuel_risk
+{
+public:
+    Tile_coordinate                position;
+    std::optional<int>             fuel_left;     // empty: the fuel runs out on the way there
+    int                            step_count{0}; // from there to the place
+    std::optional<Tile_coordinate> place;         // the nearest own city or carrier with room; empty when there is no way to one
+};
+
 // Where the selected unit can go and stay within its move points of this round, and the border of that area
 class Move_area
 {
 public:
+    [[nodiscard]] auto find_fuel_risk(Tile_coordinate position) const -> const Fuel_risk*; // nullptr when there is none
+
     std::vector<Tile_coordinate> hexes;        // the location of the unit first
-    std::vector<Tile_coordinate> damage_hexes;    // those of hexes where entering can take hit points
-    std::vector<Tile_coordinate> fuel_risk_hexes; // those of hexes where entering can leave no fuel for the way back
+    std::vector<Tile_coordinate> damage_hexes; // those of hexes where entering can take hit points
+    std::vector<Fuel_risk>       fuel_risks;   // of those of hexes that have one
     std::vector<Area_edge>       edges;
 };
 

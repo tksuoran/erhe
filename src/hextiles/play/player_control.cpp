@@ -622,10 +622,6 @@ void Player_control::update_move_fuel_risk(const Unit& unit)
     m_move_return.update(*m_tiles, state, unit, m_move_refuel_places);
     for (const Tile_coordinate position : std::span{m_move_area.hexes}.subspan(1)) {
         const std::optional<int> steps = m_move_return.get_step_count(position);
-        if (!steps.has_value()) {
-            m_move_area.fuel_risk_hexes.push_back(position);
-            continue;
-        }
         // A right click on a neighbor moves directly, even when a detour costs fewer move points.
         if (is_neighbor(state.map, unit.location, position)) {
             m_move_fuel_path.assign(1, position);
@@ -633,9 +629,19 @@ void Player_control::update_move_fuel_risk(const Unit& unit)
             m_move_reach.get_path(position, m_move_fuel_path);
         }
         const Way_progress arrival = follow_way(*m_tiles, state, unit, m_move_fuel_path);
-        if (arrival.dry_hex.has_value() || (arrival.fuel < steps.value())) {
-            m_move_area.fuel_risk_hexes.push_back(position);
+        if (!arrival.dry_hex.has_value() && steps.has_value() && (arrival.fuel >= steps.value())) {
+            continue;
         }
+        Fuel_risk risk{.position = position};
+        if (!arrival.dry_hex.has_value()) {
+            risk.fuel_left = arrival.fuel;
+        }
+        if (steps.has_value()) {
+            m_move_return.get_path(position, m_move_fuel_path);
+            risk.step_count = steps.value();
+            risk.place      = m_move_fuel_path.empty() ? position : m_move_fuel_path.back();
+        }
+        m_move_area.fuel_risks.push_back(risk);
     }
 }
 
@@ -646,7 +652,7 @@ void Player_control::update_hints()
     m_demolition_hex_count = 0;
     m_move_area.hexes.clear();
     m_move_area.damage_hexes.clear();
-    m_move_area.fuel_risk_hexes.clear();
+    m_move_area.fuel_risks.clear();
     m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();

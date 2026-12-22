@@ -17,6 +17,7 @@
 
 namespace hextiles {
 
+class Fuel_risk;
 class Map_label;
 class Map_marker;
 class Map_sprite;
@@ -72,6 +73,7 @@ private:
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
     void terrain_text      (Tile_coordinate position) const;
+    void fuel_risk_text    (const Unit& unit, const Fuel_risk& risk) const;
     void units_text        (Tile_coordinate position) const; // each with its player
     void odds_text         () const; // the numbers of an attack or a shot at the pointed hex
     void odds_notes_text   () const;

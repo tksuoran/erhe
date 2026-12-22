@@ -2062,10 +2062,15 @@ def check_fuel_warning(host, fighter_id):
     location = own_unit(host.view, fighter_id)["location"]
     risk_hexes = (host.view["move_area"] or {}).get("fuel_risk_hexes", [])
     check(question["target"] in risk_hexes, f"the hex of the question has the red tint of the fuel risk: {question['target']} in {risk_hexes}")
+    risk = next((r for r in (host.view["move_area"] or {}).get("fuel_risks", []) if r["hex"] == target), None)
+    check(risk is not None and risk["fuel_left"] == own_unit(host.view, fighter_id)["fuel"] - 1 and risk["fuel_left"] < risk["steps"] == nearest_city_distance(host.view, target),
+          f"the fuel risk has the fuel left and the steps to the nearest own city: {risk}")
     check(own_unit(host.view, fighter_id)["location"] == location and any(item == "Return to Refuel" for _, item in host.view["items"]), "the fighter waits for the answer")
     host.screenshot("44_fuel_warning")
     view = host.play(click("Cancel", "Low on fuel"), {"wait": {"animating": False}})
     check(view["fuel_question"] is None and own_unit(view, fighter_id)["location"] == location, "Cancel leaves the fighter where it is")
+    host.play(point_hex(target))
+    host.screenshot("44_fuel_risk_text")
     host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     view = host.play(click("Return to Refuel", "Low on fuel"), {"wait": {"animating": False}})
     fighter = own_unit(view, fighter_id)
