@@ -9,6 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
+- Reusable and nested groups: `doc/plans/geometry_graph/groups.md`, step by step
+  (approved by the user).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.

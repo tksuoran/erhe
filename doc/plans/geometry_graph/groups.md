@@ -1,0 +1,65 @@
+# Geometry graph: reusable and nested groups
+
+Status: in progress
+
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: no step is built; S1 is next.
+
+## What exists and the gap
+
+- Geometry today (`geometry_graph/nodes/group_nodes.{hpp,cpp}`): a `group` node names a JSON file by `path`, builds a private subgraph from it and evaluates it inline; files nest, and a depth guard of 8 stands in for a cycle check.
+- Its interface is fixed at one geometry input and one geometry output; there are no typed pins, no multiple outputs and no per-instance parameters.
+- The editor cannot write such a file: the window's file save was removed (commit a9ee0de61), no MCP tool saves one, and `scripts/geometry_nodes_smoke_test.py` writes its group files by hand.
+- The file is read inside `evaluate()` on the worker, the whole subgraph runs again whenever the group is dirty, and an edited file reaches no instance until its path is typed again.
+- Texture graph (`texture_graph/nodes/texture_group_node.*`, `embedded_group.*`, `texture_group_document.*`): typed multi-pin interface, exposed parameters, three sources (file, library directory, entries embedded in the owning graph and shared by its instances), cycles refused at load, Open Group Asset, Save reloading every instance, Ungroup, MCP tools.
+- Texture graph lacks "Group selected nodes" and a breadcrumb; both are new work, built here for the geometry graph only.
+- Parity driver: the Material Maker import flattens every inline graph that holds a geometry (3D SDF) node, because the geometry graph cannot hold it as a group (`doc/plans/material_maker_import_groups.md` G4).
+
+## Decisions
+
+- Model: a definition is an entry in a group table owned by the `Graph_mesh`, saved with it, and shared by all instances in that graph; this is the texture graph's embedded group, and the default form.
+- Reuse across graphs and scenes is a group file named by `path`, the form that exists today, loaded through the same node code as an entry.
+- One becomes the other per node, each as one undo step: `Embed` copies a file's asset into the table; `Save As...` in the open definition writes a file; `Make Unique` gives one instance its own copy under a new label.
+- Each instance builds its own subgraph from the shared definition, so inputs, cached payloads and dirty state are per instance; only the definition text is shared.
+- Interface: `group_input` / `group_output` nodes get `name`, `type` (any `Geometry_pin_key`) and `order`; the group node has one pin per interface node, at most 16 each way, as the texture graph.
+- Per-instance parameters are value-typed inputs (float, int, bool, vec3, vec4, material) with a default in the definition; an unlinked pin of the group node holds the instance's value, edited in Node Properties.
+- The texture graph's linked-target and configuration parameters are not copied: geometry nodes take numbers through value pins (box, transform, SDF functions); a parameter that has no pin is not exposable in this plan.
+- Saving an edited definition reloads every instance in the owning graph (or every user of the file); links rebind by pin name and type, and instance values survive where the input still exists with its type.
+- An instance with a link on a removed or retyped pin keeps the old definition and shows a warning; `Update Interface` on it drops those links as one undo step.
+- Recursion is refused, not depth-limited: at table read and file load (the texture graph's guard), and at the edit when a save, paste or insert would make a definition contain itself; the evaluation depth guard is deleted.
+- A definition may not hold a publishing node (`output`, `sdf_raymarch`, `sdf_function_output`): refused at load, insert and save; `adopt_subgraph_outputs()` and the raymarch warning go away.
+- Evaluation: definitions load on the main thread when the node's definition is set; the worker's shadow receives the immutable entry and never reads a file.
+- The snapshot and copy-back of `Geometry_graph_window::launch_evaluation()` / `finish_evaluation()` become functions that recurse into group subgraphs, so inner nodes keep payloads between runs and only dirty inner chains run again.
+- Dirty propagation is at the change: an inner edit marks its group, a changed input marks that `group_input`, a saved definition marks its instances; nothing polls.
+- The mesh bake key hashes the definition text of each instance in nesting order plus the instance values; residency release and restore recurse into subgraphs.
+- Editing: double-click or `Enter Group` opens the definition in the same window with a breadcrumb row (graph > group > nested group); the entered graph evaluates with the inputs of the instance it was entered through.
+- `Group Selected` (Ctrl+G) replaces the selection by one instance of a new entry, links crossing the boundary becoming interface nodes; `Ungroup` is the inverse; each is one undo step.
+- Palette category "Groups" lists the edited graph's entries by label; copy and paste carry the entries of the copied group nodes, with the texture graph's refusal for a different asset under a taken name.
+- Deleting cannot orphan an instance: an entry lives while a node or an undo record holds it and is saved only while a live node uses it; a missing file leaves the node failed with its saved pins, links and values.
+- Save and load: the graph JSON gains `groups` and the group node an `interface`; glTF carries it inside the Graph Mesh JSON, USD as `erhe:graph:groups` like the texture graph; the hand-written smoke group files are regenerated, no old read path is kept.
+- Shared code: `Embedded_group`, `Embedded_group_table` and the nesting guard move to `graph_editor/embedded_group.*`, the texture descriptor table passed as a name-lookup interface; node classes, documents and windows stay separate per graph.
+
+## Steps
+
+- S1 (opus): move the group table to `graph_editor/` with the lookup interface; texture behaviour unchanged. Check: `editor_texture_graph_tests --gtest_filter=Embedded_group.*:Material_maker_import_groups.*`; the editor builds in the default and the USD tree.
+- S2 (opus): typed interface nodes, `Group_node` on entries with saved `interface`, instance values and a failed state; table on `Graph_mesh`; JSON, glTF, USD and clipboard; MCP node listing reports the group. Check: new smoke section `group_entries` (round trip, two instances, nested, a cycle refused), and a USD save and load of a scene with groups in the USD tree.
+- S3 (opus): recursive snapshot and copy-back, incremental inner evaluation, main-thread loading, bake key, residency, publishing nodes refused. Check: smoke sections `group_incremental` (trace log shows one inner chain re-run), `bake_group_inputs`, `residency`.
+- S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: smoke section `group_asset_errors` rewritten for the new refusals.
+- S5 (opus): enter and leave with breadcrumb, save back into the table, rebind by pin name, `Update Interface`, `Make Unique`, Node Properties rows; MCP tool `geometry_graph_group` (enter, leave, save, save_as, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
+- S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).
+- S7 (opus, after a sonnet scout counts the affected library files): the Material Maker import keeps an inline graph made only of geometry nodes as a geometry group; a mixed graph stays flattened with its note. Check: new cases in `test_material_maker_import_groups.cpp`, `material_maker_import_verify.py --only-equivalence`.
+- S8 (sonnet): `doc/editor/geometry_nodes.md`, `graph_editor.md`, `texture_graph.md` (moved table), `CHANGELOG.md` if an `erhe::*` API changed, `check_doc_links.py`; then the final pass.
+
+## Harness
+
+- One coder at a time in the main clone, on the model the step names; the orchestrator reads each diff, re-runs the step's riskiest check, and commits with explicit paths.
+- A brief states: commit and stage nothing, spawn nothing, only the step's own checks, editors headless from a scratch working directory, stop only own pids, report under 40 lines.
+- Fable (medium) reviews after S3 (format, threading, ownership of subgraphs across the worker) and after S6 (editing, undo, links across an interface change).
+- Final pass only: whole `geometry_nodes_smoke_test.py`, `editor_texture_graph_tests`, `texture_graph_smoke_test.py`, `material_maker_import_verify.py`, `mcp_server_tests`, `ctest`; then the user tests the windowed editor (enter, group, ungroup, live feel).
+
+## Rulings (the user, 2026-12-22)
+
+- Reuse across graphs is by group files, not by a content library item per definition.
+- Leaving an entered group writes its unsaved edits back.
+- `Group Selected` and the breadcrumb for the texture graph are a follow-up, not part of this plan.
+- A missing build tree or configuration blocks no work: a USD-enabled tree is configured for S1 and S2, and the USD round trip of `groups` is checked in S2.
+- Parameters without a value pin (subdivide `mode`, `iterations`) are not exposable per instance in this plan.
