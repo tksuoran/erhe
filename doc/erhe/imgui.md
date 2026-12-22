@@ -206,7 +206,10 @@ what Dear ImGui submitted in one frame, which is what the editor's
   share the ID as separate records. The record carries its own clip test
   (`Item_record::has_clip_test`), so a `visible_only` query drops a clipped
   line. On other frames it costs one branch.
-  Text that a verify script asserts on goes through it.
+  Text that a verify script asserts on goes through it. Inside a widget that
+  names its items (`set_recorded_item_labels()`, a Properties row) the line
+  takes the widget's name; with `Recorded_text_name::widget_and_text` it is
+  named `<label>.<text>`.
 - **Clipped items are recorded in full.** For the recorded frame the host
   sets `ImGuiContext::ItemUnclipByLog` (restoring its previous value after),
   the switch Dear ImGui's log capture uses: a widget outside its window's clip

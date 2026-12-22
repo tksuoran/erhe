@@ -72,6 +72,7 @@
 #include <chrono>
 #include <cmath>
 #include <mutex>
+#include <utility>
 
 namespace editor {
 
@@ -2273,7 +2274,7 @@ auto Level_kits::read_record_connectors(const Kit_piece_data& record) const -> c
 auto Level_kits::get_local_connectors(const erhe::scene::Node& node, std::vector<Kit_connector>& out_connectors, const Kit_connector_set set) const -> std::string
 {
     out_connectors.clear();
-    const std::optional<Kit_piece_data> record = read_kit_piece(node);
+    const std::optional<Kit_piece_data> record = read_shown_piece(node);
     if (!record.has_value()) {
         // K6: a floor layout node is a connection end with one wall-floor connector per edge (all enabled).
         if (is_floor_layout(node)) {
@@ -3088,6 +3089,38 @@ void apply_preview_primitives(App_context& context, const std::shared_ptr<erhe::
     context.app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = mesh});
 }
 
+// What a parameter change or a replace swaps, as the piece has it now.
+[[nodiscard]] auto read_piece_mesh_state(const erhe::scene::Mesh& mesh, const Kit_piece_data& record) -> Kit_piece_mesh_state
+{
+    const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
+    return Kit_piece_mesh_state{
+        .shape           = record.shape,
+        .primitives      = mesh.get_primitives(),
+        .collision_shape = get_node_source_collision_shape(mesh),
+        .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
+        .parameters      = record.parameters,
+        .motion_mode     = get_piece_motion_mode(mesh),
+        .ground          = get_piece_ground(mesh),
+        .animation       = get_piece_animation(mesh)
+    };
+}
+
+// The move of the piece by a translation in its own local frame.
+[[nodiscard]] auto make_local_translation_operation(const std::shared_ptr<erhe::scene::Mesh>& mesh, const glm::vec3& translation) -> std::shared_ptr<Operation>
+{
+    const erhe::scene::Trs_transform before = mesh->parent_from_node_transform();
+    erhe::scene::Trs_transform       after  = before;
+    after.set_translation(glm::vec3{before.get_matrix() * glm::vec4{translation, 1.0f}});
+    return std::make_shared<Node_transform_operation>(
+        Node_transform_operation::Parameters{
+            .node                    = mesh,
+            .parent_from_node_before = before,
+            .parent_from_node_after  = after,
+            .xform_op_stack_before   = mesh->copy_xform_op_stack()
+        }
+    );
+}
+
 // The checks set_parameters() and preview_parameters() share; returns the mesh and record, or the refusal.
 [[nodiscard]] auto check_piece_values(
     const Kit_shape_library&                  library,
@@ -3124,6 +3157,38 @@ auto Level_kits::is_previewing(const erhe::scene::Node& node) const -> bool
     return m_parameter_preview.has_value() && (m_parameter_preview.value().mesh.get() == &node);
 }
 
+auto Level_kits::get_preview_values(const erhe::scene::Node& node) const -> const Kit_parameter_values*
+{
+    return (is_previewing(node) && m_parameter_preview.value().brush) ? &m_parameter_preview.value().values : nullptr;
+}
+
+auto Level_kits::get_preview_node() const -> std::shared_ptr<erhe::scene::Node>
+{
+    return m_parameter_preview.has_value() ? m_parameter_preview.value().mesh : std::shared_ptr<erhe::scene::Mesh>{};
+}
+
+auto Level_kits::read_shown_piece(const erhe::scene::Node& node) const -> std::optional<Kit_piece_data>
+{
+    std::optional<Kit_piece_data> record = read_kit_piece(node);
+    if (record.has_value() && (get_preview_values(node) != nullptr)) {
+        record.value().parameters = m_parameter_preview.value().parameters;
+    }
+    return record;
+}
+
+void Level_kits::begin_parameter_preview(const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record)
+{
+    if (m_parameter_preview.has_value() && (m_parameter_preview.value().mesh != mesh)) {
+        cancel_parameter_preview();
+    }
+    if (!m_parameter_preview.has_value()) {
+        m_parameter_preview.emplace();
+        m_parameter_preview.value().mesh              = mesh;
+        m_parameter_preview.value().before            = read_piece_mesh_state(*mesh, record);
+        m_parameter_preview.value().selected_at_begin = mesh->is_selected();
+    }
+}
+
 void Level_kits::cancel_parameter_preview()
 {
     if (!m_parameter_preview.has_value()) {
@@ -3131,9 +3196,28 @@ void Level_kits::cancel_parameter_preview()
     }
     Parameter_preview preview = std::move(m_parameter_preview.value());
     m_parameter_preview.reset();
+    undo_parameter_preview_run(preview);
     apply_preview_primitives(m_context, preview.mesh, preview.before.primitives);
     restore_preview_lights(*preview.mesh);
-    restore_follow_preview(m_parameter_follow_preview);
+}
+
+void Level_kits::undo_parameter_preview_run(Parameter_preview& preview)
+{
+    if (preview.run.empty()) {
+        return;
+    }
+    hold_selection();
+    const bool outer = std::exchange(m_flow_previewing, true);
+    for (auto i = preview.run.rbegin(), end = preview.run.rend(); i != end; ++i) {
+        (*i)->undo(m_context);
+    }
+    m_flow_previewing = outer;
+    restore_held_selection();
+    preview.run.clear();
+    Scene_root* const scene_root = dynamic_cast<Scene_root*>(preview.mesh->get_item_host());
+    if (scene_root != nullptr) {
+        scene_root->get_scene().update_node_transforms();
+    }
 }
 
 void Level_kits::restore_preview_lights(const erhe::scene::Mesh& mesh)
@@ -3152,7 +3236,7 @@ void Level_kits::on_selection()
     // The Level Kit window publishes its Connect choice again for the new selection.
     m_connector_indicators.clear_connect_choice();
     m_layout_indicators.end_pending_unless_selected();
-    if (m_parameter_preview.has_value() && !m_parameter_preview.value().mesh->is_selected()) {
+    if (m_parameter_preview.has_value() && m_parameter_preview.value().selected_at_begin && !m_parameter_preview.value().mesh->is_selected()) {
         cancel_parameter_preview();
     }
     if (is_layout_preview_lost()) {
@@ -3212,6 +3296,7 @@ void Level_kits::on_close_scene(const erhe::Item_host* const closing_host)
     m_connector_indicators.forget_all();
     m_layout_indicators.forget_all();
     if (m_parameter_preview.has_value() && (m_parameter_preview.value().mesh->get_item_host() == closing_host)) {
+        m_parameter_preview.value().run.clear(); // the moves and the flow go with the scene
         cancel_parameter_preview();
     }
     // The closing scene's layouts go with it; nothing is restored.
@@ -3219,17 +3304,13 @@ void Level_kits::on_close_scene(const erhe::Item_host* const closing_host)
         m_layout_preview.clear();
         m_layout_transform_preview = false;
     }
-    // So do its followers and its flow preview.
-    if ((m_parameter_follow_preview.scene_root != nullptr) && (static_cast<const erhe::Item_host*>(m_parameter_follow_preview.scene_root) == closing_host)) {
-        m_parameter_follow_preview.moves.clear();
-        restore_follow_preview(m_parameter_follow_preview);
-    }
+    // So does its flow preview.
     if ((m_flow_preview.scene_root != nullptr) && (static_cast<const erhe::Item_host*>(m_flow_preview.scene_root) == closing_host)) {
         forget_flow_preview();
     }
 }
 
-auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values) -> std::string
+auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string
 {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     std::shared_ptr<erhe::scene::Mesh> mesh;
@@ -3239,44 +3320,33 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
         return error;
     }
     // A step of the drag: preview tangents; set_parameters() at the drag's end takes the final brush.
-    std::shared_ptr<Brush>     brush  = get_brush(values, Kit_tangents::preview);
-    const Brush::Scaled* const scaled = brush ? brush->get_scaled(1.0) : nullptr;
+    const std::shared_ptr<Brush> brush  = get_brush(values, Kit_tangents::preview);
+    const Brush::Scaled* const   scaled = brush ? brush->get_scaled(1.0) : nullptr;
     if (scaled == nullptr) {
         return fmt::format("{}: the shape made no geometry", record.shape);
     }
     if (mesh->get_primitives().size() != scaled->part_primitives.size()) {
         return part_count_problem(*mesh, *scaled);
     }
-    if (m_parameter_preview.has_value() && (m_parameter_preview.value().mesh != mesh)) {
-        cancel_parameter_preview();
+    begin_parameter_preview(mesh, record);
+    Parameter_preview& preview = m_parameter_preview.value();
+    const std::shared_ptr<Brush> shown_brush       = preview.brush;
+    const Kit_parameter_values   shown_values      = preview.values;
+    const glm::vec3              shown_translation = preview.translation;
+    std::string refusal = show_parameter_step(preview, brush, values, translation);
+    if (!refusal.empty()) {
+        // K0.3: the last valid step is shown again, or the state before the drag.
+        log_scene->trace("Kit piece '{}' keeps its last valid preview step: {}", mesh->get_name(), refusal);
+        undo_parameter_preview_run(preview);
+        if (shown_brush) {
+            static_cast<void>(show_parameter_step(preview, shown_brush, shown_values, shown_translation));
+        } else {
+            preview.brush.reset();
+            apply_preview_primitives(m_context, mesh, preview.before.primitives);
+            restore_preview_lights(*mesh);
+        }
+        return refusal;
     }
-    if (!m_parameter_preview.has_value()) {
-        const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
-        m_parameter_preview = Parameter_preview{
-            .mesh   = mesh,
-            .before = Kit_piece_mesh_state{
-                .shape           = record.shape,
-                .primitives      = mesh->get_primitives(),
-                .collision_shape = get_node_source_collision_shape(*mesh),
-                .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
-                .parameters      = record.parameters,
-                .motion_mode     = get_piece_motion_mode(*mesh),
-                .ground          = get_piece_ground(*mesh),
-            .animation       = get_piece_animation(*mesh)
-            },
-            .brush  = {}
-        };
-    }
-    // The brush shown holds its cache entry; the previous step's brush goes with its last holder (D2.2).
-    m_parameter_preview.value().brush = brush;
-    apply_preview_primitives(m_context, mesh, with_brush_primitives(m_parameter_preview.value().before.primitives, *scaled));
-    // U43: the kit lights follow the step, as the release will put them.
-    {
-        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{mesh->get_item_host()->item_host_mutex};
-        m_light_sync.preview(mesh, values);
-    }
-    // Step 41: the pieces attached to it (and the piece itself when attached) join its step's connectors.
-    step_parameter_follow_preview(mesh, values);
     log_scene->trace(
         "Kit piece '{}' preview step {}: {:.3f} ms", mesh->get_name(), get_mesh_key(values),
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
@@ -3284,7 +3354,141 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
     return {};
 }
 
-auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values) -> Kit_set_parameters_result
+auto Level_kits::show_parameter_step(Parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string
+{
+    const std::shared_ptr<erhe::scene::Mesh>& mesh = preview.mesh;
+    // Each step runs from the state before the drag, as the release does.
+    undo_parameter_preview_run(preview);
+    // The brush shown holds its cache entry; the previous step's brush goes with its last holder (D2.2).
+    preview.brush       = brush;
+    preview.values      = values;
+    preview.parameters  = values.to_canonical_text();
+    preview.translation = translation;
+    const bool moved = (translation != glm::vec3{0.0f});
+    if (moved) {
+        preview.run.push_back(make_local_translation_operation(mesh, translation));
+        preview.run.back()->execute(m_context);
+    }
+    apply_preview_primitives(m_context, mesh, with_brush_primitives(preview.before.primitives, *brush->get_scaled(1.0)));
+    // U43: the kit lights follow the step, as the release will put them.
+    {
+        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{mesh->get_item_host()->item_host_mutex};
+        m_light_sync.preview(mesh, values);
+    }
+    Scene_root* const scene_root = dynamic_cast<Scene_root*>(mesh->get_item_host());
+    if (scene_root == nullptr) {
+        return {};
+    }
+    // The release's follow operation of the step: read_shown_piece() gives it the step's values.
+    std::shared_ptr<Operation> follow = make_value_edit_follow_operation(*scene_root, mesh, moved ? Kit_value_edit_move::moved : Kit_value_edit_move::in_place);
+    if (!follow) {
+        return {};
+    }
+    hold_selection();
+    const bool outer = std::exchange(m_flow_previewing, true);
+    follow->execute(m_context);
+    m_flow_previewing = outer;
+    restore_held_selection();
+    if (follow->is_refused()) {
+        return follow->get_error();
+    }
+    preview.run.push_back(std::move(follow));
+    return {};
+}
+
+auto Level_kits::make_value_edit_follow_operation(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_value_edit_move move) -> std::shared_ptr<Operation>
+{
+    const std::shared_ptr<erhe::scene::Node>                  node = mesh;
+    const std::span<const std::shared_ptr<erhe::scene::Node>> changed{&node, 1};
+    return make_attachment_follow_operation(
+        scene_root, {}, changed, nullptr, {}, {}, {},
+        (move == Kit_value_edit_move::moved) ? changed : std::span<const std::shared_ptr<erhe::scene::Node>>{}
+    );
+}
+
+auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& node, const std::size_t handle_index) -> std::string
+{
+    if (m_parameter_preview.has_value()) {
+        return fmt::format("a live parameter drag of '{}' runs", m_parameter_preview.value().mesh->get_name());
+    }
+    const std::shared_ptr<erhe::scene::Mesh> mesh   = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
+    const std::optional<Kit_piece_data>      record = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};
+    if (!record.has_value()) {
+        return "the node is not a kit piece";
+    }
+    if (find_locking_kit_layout(*mesh)) {
+        return fmt::format("'{}' is a child of a locked kit layout node, which owns its values and pose", mesh->get_name());
+    }
+    Kit_parameter_values values;
+    std::string          problem = read_piece_values(record.value(), values);
+    if (!problem.empty()) {
+        return problem;
+    }
+    const std::vector<Kit_parameter_handle>& handles = values.get_shape()->handles;
+    if (handle_index >= handles.size()) {
+        return fmt::format("{} has {} parameter handles, no index {}", record.value().shape, handles.size(), handle_index);
+    }
+    // What every step would be refused for is refused before the drag is live.
+    std::shared_ptr<erhe::scene::Mesh> checked_mesh;
+    Kit_piece_data                     checked_record;
+    problem = check_piece_values(m_library, node, values, checked_mesh, checked_record);
+    if (!problem.empty()) {
+        return problem;
+    }
+    const glm::mat3 world_from_node{mesh->world_from_node()};
+    for (int axis = 0; axis < 3; ++axis) {
+        if (!(glm::length(world_from_node[axis]) > 0.0f)) {
+            return fmt::format("'{}' has a zero scale axis", mesh->get_name());
+        }
+    }
+    Kit_piece_handle_drag drag;
+    if (!drag.begin(values, handle_index, glm::length(world_from_node * get_kit_side_direction(handles[handle_index].side)))) {
+        return fmt::format("'{}' has no usable scale along the handle", mesh->get_name());
+    }
+    begin_parameter_preview(mesh, record.value());
+    m_parameter_preview.value().handle_drag = std::move(drag);
+    return {};
+}
+
+auto Level_kits::step_handle_drag(const float world_offset, const Kit_handle_drag_options& options) -> std::string
+{
+    if (get_handle_drag() == nullptr) {
+        return "no handle drag is live";
+    }
+    const std::shared_ptr<erhe::scene::Node> node = m_parameter_preview.value().mesh;
+    Kit_piece_handle_drag&                   drag = m_parameter_preview.value().handle_drag.value();
+    switch (drag.step(world_offset, options)) {
+        case Kit_handle_step::held:    return {};
+        case Kit_handle_step::refused: return drag.get_step_values().validate();
+        case Kit_handle_step::changed: break;
+        default:                       break;
+    }
+    std::string refusal = preview_parameters(node, drag.get_step_values(), drag.get_step_translation());
+    if (refusal.empty()) {
+        drag.accept();
+    }
+    return refusal;
+}
+
+auto Level_kits::release_handle_drag() -> Kit_set_parameters_result
+{
+    const Kit_piece_handle_drag* const drag = get_handle_drag();
+    if (drag == nullptr) {
+        return Kit_set_parameters_result{.error = "no handle drag is live"};
+    }
+    // Copies: set_parameters() ends the preview that holds the drag.
+    const std::shared_ptr<erhe::scene::Node> node        = m_parameter_preview.value().mesh;
+    const Kit_parameter_values               values      = drag->get_values();
+    const glm::vec3                          translation = drag->get_translation();
+    return set_parameters(node, values, translation);
+}
+
+auto Level_kits::get_handle_drag() const -> const Kit_piece_handle_drag*
+{
+    return (m_parameter_preview.has_value() && m_parameter_preview.value().handle_drag.has_value()) ? &m_parameter_preview.value().handle_drag.value() : nullptr;
+}
+
+auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation) -> Kit_set_parameters_result
 {
     Kit_set_parameters_result          result;
     std::shared_ptr<erhe::scene::Mesh> mesh;
@@ -3318,24 +3522,14 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     // With a live preview the change goes from the state before the drag (D3.6).
     Kit_piece_mesh_state before;
     if (is_previewing(*mesh)) {
-        before = std::move(m_parameter_preview.value().before);
+        // The entry's moves (the piece's, its lights' and the followers') are recorded from the poses before the drag.
+        Parameter_preview preview = std::move(m_parameter_preview.value());
         m_parameter_preview.reset();
-        // The release's light moves are recorded from where the lights stood before the drag.
+        undo_parameter_preview_run(preview);
         restore_preview_lights(*mesh);
-        // The followers' moves too: the entry's following records them from their poses before the drag.
-        restore_follow_preview(m_parameter_follow_preview);
+        before = std::move(preview.before);
     } else {
-        const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
-        before = Kit_piece_mesh_state{
-            .shape           = record.shape,
-            .primitives      = mesh->get_primitives(),
-            .collision_shape = get_node_source_collision_shape(*mesh),
-            .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
-            .parameters      = record.parameters,
-            .motion_mode     = get_piece_motion_mode(*mesh),
-            .ground          = get_piece_ground(*mesh),
-            .animation       = get_piece_animation(*mesh)
-        };
+        before = read_piece_mesh_state(*mesh, record);
     }
     const std::string parameters = values.to_canonical_text();
     if (parameters == before.parameters) {
@@ -3357,13 +3551,16 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     };
     std::vector<std::shared_ptr<Operation>> operations;
     const std::vector<erhe::scene::Mesh_primitive> before_primitives = before.primitives;
+    const bool moved = (translation != glm::vec3{0.0f});
+    if (moved) {
+        operations.push_back(make_local_translation_operation(mesh, translation));
+    }
     operations.push_back(std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after)));
     Scene_root* const scene_root = dynamic_cast<Scene_root*>(mesh->get_item_host());
     if (scene_root != nullptr) {
         m_light_sync.append(m_context, *scene_root, mesh, values, operations);
         // Step 41: the pieces attached to it follow its moved connectors, and the piece its own when attached.
-        const std::shared_ptr<erhe::scene::Node> changed = mesh;
-        std::shared_ptr<Operation> follow = make_attachment_follow_operation(*scene_root, {}, std::span<const std::shared_ptr<erhe::scene::Node>>{&changed, 1});
+        std::shared_ptr<Operation> follow = make_value_edit_follow_operation(*scene_root, mesh, moved ? Kit_value_edit_move::moved : Kit_value_edit_move::in_place);
         if (follow) {
             operations.push_back(std::move(follow));
         }
@@ -3839,17 +4036,7 @@ auto Level_kits::make_parameters_operation(const std::shared_ptr<erhe::scene::No
         out_error = fmt::format("{}: the shape made no geometry of its slots", record.shape);
         return {};
     }
-    const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
-    Kit_piece_mesh_state before{
-        .shape           = record.shape,
-        .primitives      = mesh->get_primitives(),
-        .collision_shape = get_node_source_collision_shape(*mesh),
-        .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
-        .parameters      = record.parameters,
-        .motion_mode     = get_piece_motion_mode(*mesh),
-        .ground          = get_piece_ground(*mesh),
-        .animation       = get_piece_animation(*mesh)
-    };
+    Kit_piece_mesh_state before = read_piece_mesh_state(*mesh, record);
     const std::string parameters = values.to_canonical_text();
     if (parameters == before.parameters) {
         return {};
@@ -3888,17 +4075,7 @@ void Level_kits::append_record_mesh_follow_up(const std::shared_ptr<erhe::scene:
     if ((scaled == nullptr) || (scaled->part_primitives.size() != shape.material_slots.size()) || shares_part_primitives(*mesh, *scaled)) {
         return;
     }
-    const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
-    Kit_piece_mesh_state before{
-        .shape           = record.value().shape,
-        .primitives      = mesh->get_primitives(),
-        .collision_shape = get_node_source_collision_shape(*mesh),
-        .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
-        .parameters      = record.value().parameters,
-        .motion_mode     = get_piece_motion_mode(*mesh),
-        .ground          = get_piece_ground(*mesh),
-        .animation       = get_piece_animation(*mesh)
-    };
+    Kit_piece_mesh_state before = read_piece_mesh_state(*mesh, record.value());
     // As replace_shape(): across a bodiless shape the piece gets what a fresh placement gets. The record before the write
     // is gone, so a piece without a body that is passed through counts as one of a bodiless shape.
     const bool was_bodiless = (before.motion_mode == erhe::physics::Motion_mode::e_none) && (before.ground == Kit_piece_ground::pass_through);
@@ -4012,7 +4189,7 @@ void Level_kits::build_connection_flow(
                 ? entry.layout.pattern.floor_wall_material
                 : ((wall_default != nullptr) ? wall_default->name : std::string{}));
         } else {
-            const std::optional<Kit_piece_data> record = read_kit_piece(*node);
+            const std::optional<Kit_piece_data> record = read_shown_piece(*node);
             const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(node);
             if (!record.has_value() || (mesh == nullptr) || !read_piece_values(record.value(), entry.values).empty()) {
                 return nullptr;

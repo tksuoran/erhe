@@ -161,8 +161,9 @@ point within 12 px, while a parameter handle has one direction and an area.
   parameter change, so every join acts as after a move and a value edit
   together: an attached piece joins its target again (dragging the free end
   of a wall attached by its start keeps the start; dragging the attached end
-  moves the growth to the free end), a wall on a floor edge goes back onto
-  its edge, its neighbours take what flows, and pieces attached to it and
+  moves the growth to the free end; where the target is a wall that fits,
+  C3.16 of `level_kit_connections.md`, the target's end follows the dragged end
+  instead), a wall on a floor edge goes back onto its edge, its neighbours take what flows, and pieces attached to it and
   its surface attachments follow the new shape.
 - Release: `Level_kits::set_parameters()` with the last shown values and
   translation, one undo entry, none when they are the start's. Escape (the
@@ -171,8 +172,7 @@ point within 12 px, while a parameter handle has one direction and an area.
   selection, is removed or whose scene closes cancels the drag through the
   paths that cancel a row drag's preview.
 - `Level_kits` gains: the optional piece translation in
-  `preview_parameters()`, `set_parameters()` and
-  `make_parameters_operation()` (the preview remembers and restores the
+  `preview_parameters()` and `set_parameters()` (the preview remembers and restores the
   node's transform; the entry holds a `Node_transform_operation` before the
   follow operation), and `get_preview_values(node)`, which
   `Kit_piece_editor` reads on the piece's `Mesh_geometry_changed_message`
@@ -206,9 +206,9 @@ plain piece and has parameter handles.
   `window_position`. Without `node_id`: the tool's target `piece` (null when
   it shows none), its handles, `hovered`, `dragging` and `anchor`.
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor,
-  snap, release}`: a drag of `offset` meters along the handle's direction
+  snap, snap_mode, release, action}`: a drag of `offset` meters along the handle's direction
   through the steps of P3 (`anchor` `opposite_held` or `about_origin`,
-  `snap` a step size or omitted); `release` false holds it as a live
+  `snap` a step size or omitted, `snap_mode` `absolute` or `relative`); `release` false holds it as a live
   preview, and `action` `move` (a new full offset), `release` or `cancel`
   continues a held one. The reply carries the values, the piece's
   translation, `changed` and `flow`. Refused while a pointer drag of a
@@ -225,24 +225,10 @@ it changes the behavior of.
 
 1. Built: declaration and mapping (P1), the nine starter shapes
    (`doc/editor/level_kit_shapes.md` "Parameter handles").
-2. The change with a move, and the scripted drag (P3 `Level_kits` part, P6).
-   Files: `level/level_kits.hpp/.cpp` (the translation in preview, set and
-   make, `get_preview_values()`), a scene free drag state beside the mapping
-   (`Kit_piece_handle_drag`: begin, step, values to show),
-   `level/kit_parameter_rows.cpp` (`Kit_piece_editor` shows a foreign
-   preview's values), `mcp/mcp_server_level.cpp` (both tools; the tool state
-   fields come in step 3), `scripts/level_tools_verify.py` group
-   `--only-piece-handles`. Checks, all through MCP in a headless editor: a
-   block's +X face by 1 m with each anchor (values, node translation, world
-   bounds of the mesh: the opposite face stays within 0.1 mm or both move);
-   height from the base; a held drag stepped twice then released is one undo
-   entry, undo and redo restore values and pose; a held drag cancelled
-   leaves record, mesh and pose as before and records nothing; an offset
-   past the range clamps; a wall attached by its start dragged at either end
-   keeps the join; a wall on a floor edge; a piece with a surface attachment
-   on its top keeps the item on the top after a height drag; the Properties
-   row reads the step's value during a held drag (the UI item query). Done
-   when the group passes.
+2. Built: the change with a move, the drag state (`Kit_piece_handle_drag`),
+   the scripted drag and both MCP tools (`doc/editor/level_tools.md` "Handle
+   drags", "MCP"), the full flow in every parameter preview, live Properties
+   rows, the verify group `--only-piece-handles`.
 3. The tool: target, drawing, pick, hover (P2 without the readout). Files:
    new `level/kit_piece_handle_tool.hpp/.cpp`, its construction and the
    `App_context` entry, the `parameter_handle_*` style fields and the

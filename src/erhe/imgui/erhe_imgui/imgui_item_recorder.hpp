@@ -169,8 +169,15 @@ void set_item_debug_role(std::string_view role);
 
 void set_recorded_item_labels(std::size_t first_index, std::string_view label);
 
+// The name of a recorded text line inside a widget that names its items with
+// set_recorded_item_labels().
+enum class Recorded_text_name : unsigned int {
+    widget = 0,     // the widget's label, as any other item of it
+    widget_and_text // '<label>.<text>', so a query reads the shown text
+};
+
 // ImGui::TextUnformatted that, while recording, also records the line as an
 // item labelled by its text (doc/erhe/imgui.md "Item recorder").
-void recorded_text(std::string_view text);
+void recorded_text(std::string_view text, Recorded_text_name name = Recorded_text_name::widget);
 
 } // namespace erhe::imgui

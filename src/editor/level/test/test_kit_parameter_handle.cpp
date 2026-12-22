@@ -1,6 +1,7 @@
 #include "kit_shape_test_support.hpp"
 
 #include "level/kit_parameter_handle.hpp"
+#include "level/kit_piece_handle_drag.hpp"
 #include "level/kit_shape.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -349,6 +350,51 @@ TEST(Kit_parameter_handle, shape_without_handles)
     std::vector<Kit_handle_shape> shapes{Kit_handle_shape{}};
     editor::get_kit_handle_shapes(values, editor::get_kit_geometry_bounds(values), shapes);
     EXPECT_TRUE(shapes.empty());
+}
+
+// The drag state: full offsets from the begin, held and refused steps keep the shown one, a scaled piece divides the motion.
+TEST(Kit_parameter_handle, drag_state)
+{
+    using editor::Kit_handle_step;
+    const Kit_shape_definition& block = get_shape("basic.block");
+    const Kit_parameter_values  start = defaults(block);
+    const std::size_t           index = static_cast<std::size_t>(&find_handle(block, "width", Kit_side::x_pos) - block.handles.data());
+    editor::Kit_piece_handle_drag drag_state;
+    EXPECT_FALSE(drag_state.begin(start, block.handles.size(), 1.0f));
+    EXPECT_FALSE(drag_state.begin(start, index, 0.0f));
+    ASSERT_TRUE(drag_state.begin(start, index, 2.0f));
+    EXPECT_TRUE(drag_state.get_values() == start);
+    EXPECT_EQ(drag_state.step(0.0f, {}), Kit_handle_step::held);
+
+    // A step is shown once accepted; the next offset runs from the start, not from the step.
+    EXPECT_EQ(drag_state.step(1.0f, {}), Kit_handle_step::changed);
+    EXPECT_TRUE(drag_state.get_values() == start);
+    drag_state.accept();
+    EXPECT_FLOAT_EQ(drag_state.get_values().get_float("width"), 1.5f);
+    EXPECT_EQ(drag_state.get_translation(), glm::vec3(0.25f, 0.0f, 0.0f));
+    EXPECT_EQ(drag_state.step(1.0f, {}), Kit_handle_step::held);
+    EXPECT_EQ(drag_state.step(2.0f, Kit_handle_drag_options{.anchor = Kit_handle_anchor::about_origin}), Kit_handle_step::changed);
+    drag_state.accept();
+    EXPECT_FLOAT_EQ(drag_state.get_values().get_float("width"), 3.0f);
+    EXPECT_EQ(drag_state.get_translation(), glm::vec3(0.0f));
+    EXPECT_EQ(drag_state.get_anchor(), Kit_handle_anchor::about_origin);
+
+    // Back at the start: the start's values.
+    EXPECT_EQ(drag_state.step(0.0f, {}), Kit_handle_step::changed);
+    drag_state.accept();
+    EXPECT_TRUE(drag_state.get_values() == drag_state.get_start_values());
+
+    // A refused step keeps the shown values.
+    const Kit_shape_definition& stairs = get_shape("basic.stairs");
+    Kit_parameter_values stairs_start = defaults(stairs);
+    ASSERT_TRUE(stairs_start.set_float("step_rise_limit", 0.05f));
+    ASSERT_TRUE(stairs_start.set_float("rise", 0.05f * static_cast<float>(editor::kit_stairs_max_steps)));
+    ASSERT_TRUE(drag_state.begin(stairs_start, static_cast<std::size_t>(&find_handle(stairs, "rise", Kit_side::y_pos) - stairs.handles.data()), 1.0f));
+    EXPECT_EQ(drag_state.step(-0.1f, {}), Kit_handle_step::changed);
+    drag_state.accept();
+    const Kit_parameter_values shown = drag_state.get_values();
+    EXPECT_EQ(drag_state.step(0.1f, {}), Kit_handle_step::refused);
+    EXPECT_TRUE(drag_state.get_values() == shown);
 }
 
 } // anonymous namespace

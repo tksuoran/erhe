@@ -337,9 +337,7 @@ User, 2026-11-20:
   adds no operation; there is no per-frame work.
 - Rest again needs B's faces at the new values: the pass runs after B's
   mesh is replaced and commits the scene's raytrace scene before the
-  search, as `snap_to_surface()` does. The parameter drag preview
-  (`step_parameter_follow_preview()`) reads only the dragged piece's
-  connectors today; for S3.7 it runs the surface pass against the step's
+  search, as `snap_to_surface()` does. For S3.7 the parameter drag preview runs the surface pass against the step's
   mesh. Whether that mesh is in the raytrace scene at each step is the
   first thing step 4 establishes; where it is not, the step's primitive is
   traced directly.

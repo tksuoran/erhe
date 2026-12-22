@@ -23,6 +23,7 @@
 #include "level/kit_layout_region_tool.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_piece.hpp"
+#include "level/kit_piece_handle_drag.hpp"
 #include "level/kit_piece_light.hpp"
 #include "level/kit_shape_checks.hpp"
 #include "level/kit_shapes.hpp"
@@ -2206,6 +2207,239 @@ auto Mcp_server::action_level_set_piece_parameters(const json& args) -> std::str
         {"materials",      piece_materials_json(*node, shape)},
         {"flow",           make_flow_reply(serial)}
     }).dump();
+}
+
+namespace {
+
+// A world position in the window coordinates mouse_drag takes; null when it does not project into the view.
+[[nodiscard]] auto window_position_json(const Viewport_scene_view& scene_view, const glm::vec3& position) -> json
+{
+    const std::optional<glm::vec3> projected = scene_view.project_to_viewport(position);
+    if (!projected.has_value()) {
+        return json(nullptr);
+    }
+    const erhe::math::Viewport& viewport  = scene_view.get_window_viewport();
+    const bool                  flip_y    = (scene_view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left);
+    const float                 content_y = flip_y ? (static_cast<float>(viewport.height) - projected.value().y) : projected.value().y;
+    return json::array({projected.value().x + static_cast<float>(viewport.x), content_y + static_cast<float>(viewport.y)});
+}
+
+// The handles of a piece at the given values in world space, on the mesh it shows (doc/editor/level_kit_shapes.md "Parameter handles").
+[[nodiscard]] auto piece_handles_json(const erhe::scene::Mesh& mesh, const Kit_parameter_values& values, const Viewport_scene_view* const scene_view) -> json
+{
+    const Kit_shape_definition& shape           = *values.get_shape();
+    const glm::mat4             world_from_node = mesh.world_from_node();
+    const auto to_world = [&world_from_node](const glm::vec3& position) -> glm::vec3 { return glm::vec3{world_from_node * glm::vec4{position, 1.0f}}; };
+    std::vector<Kit_handle_shape> handle_shapes;
+    get_kit_handle_shapes(values, mesh_local_bounds(mesh), handle_shapes);
+    json list = json::array();
+    for (const Kit_handle_shape& handle_shape : handle_shapes) {
+        const Kit_parameter_handle& handle    = shape.handles[handle_shape.handle_index];
+        const Kit_parameter&        parameter = shape.parameters[shape.find_parameter(handle.parameter).value()];
+        json entry{
+            {"index",     handle_shape.handle_index},
+            {"parameter", handle.parameter},
+            {"kind",      c_str(handle.kind)},
+            {"side",      c_str(handle.side)},
+            {"span",      c_str(handle.span)},
+            {"value",     values.get_float(handle.parameter)},
+            {"min",       parameter.float_min},
+            {"max",       parameter.float_max},
+            {"position",  vec3_json(to_world(handle_shape.grip))},
+            {"direction", vec3_json(glm::normalize(glm::mat3{world_from_node} * handle_shape.direction))}
+        };
+        if (handle.kind == Kit_handle_kind::face) {
+            const glm::vec3 u = handle_shape.half_extents.x * handle_shape.axis_u;
+            const glm::vec3 v = handle_shape.half_extents.y * handle_shape.axis_v;
+            entry["corners"] = json::array({
+                vec3_json(to_world(handle_shape.grip - u - v)), vec3_json(to_world(handle_shape.grip + u - v)),
+                vec3_json(to_world(handle_shape.grip + u + v)), vec3_json(to_world(handle_shape.grip - u + v))
+            });
+        } else {
+            entry["start"] = vec3_json(to_world(handle_shape.start));
+        }
+        if (scene_view != nullptr) {
+            entry["window_position"] = window_position_json(*scene_view, to_world(handle_shape.grip));
+        }
+        list.push_back(std::move(entry));
+    }
+    return list;
+}
+
+} // anonymous namespace
+
+auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
+{
+    const std::string unrecognized = unrecognized_keys(args, {"scene_name", "node_id", "viewport"});
+    if (!unrecognized.empty()) {
+        return make_error_content("level_get_piece_handles: unrecognized argument(s): " + unrecognized + " (accepted: scene_name, node_id, viewport)");
+    }
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    if (!args.contains("node_id") || !args.at("node_id").is_number_unsigned()) {
+        return make_error_content("level_get_piece_handles: node_id must be a node id");
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
+    const std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
+    if (!node) {
+        return make_error_content("level_get_piece_handles: no node " + args.at("node_id").dump() + " in scene " + scene_root->get_name());
+    }
+    const std::optional<Kit_piece_data> record = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};
+    if (!record.has_value()) {
+        return make_error_content("level_get_piece_handles: node " + args.at("node_id").dump() + " '" + node->get_name() + "' is not a kit piece");
+    }
+    const Level_kits&    level_kits = *m_context.level_kits;
+    Kit_parameter_values values;
+    const std::string    problem = level_kits.read_piece_values(record.value(), values);
+    if (!problem.empty()) {
+        return make_error_content("level_get_piece_handles: '" + node->get_name() + "': " + problem);
+    }
+    // A live preview's mesh is on the piece: the handles are at the values it shows.
+    const Kit_parameter_values* const shown = level_kits.get_preview_values(*mesh);
+    if (shown != nullptr) {
+        values = *shown;
+    }
+    std::shared_ptr<Viewport_scene_view> scene_view;
+    std::string                          viewport_title;
+    if (args.contains("viewport")) {
+        viewport_title = args.value("viewport", std::string{});
+        if (m_context.scene_views != nullptr) {
+            for (const std::shared_ptr<Viewport_window>& viewport_window : m_context.scene_views->get_viewport_windows()) {
+                if (viewport_window->get_title() == viewport_title) {
+                    scene_view = viewport_window->viewport_scene_view();
+                }
+            }
+        }
+        if (!scene_view || (scene_view->get_scene_root().get() != scene_root)) {
+            return make_error_content("level_get_piece_handles: no viewport window titled '" + viewport_title + "' shows scene " + scene_root->get_name() + " (see get_viewports)");
+        }
+    }
+    json reply{
+        {"scene_name", scene_root->get_name()},
+        {"piece",      {{"id", node->get_id()}, {"name", node->get_name()}, {"shape", record.value().shape}}},
+        {"previewing", shown != nullptr},
+        {"handles",    piece_handles_json(*mesh, values, scene_view.get())}
+    };
+    if (scene_view) {
+        reply["viewport"] = viewport_title;
+    }
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string
+{
+    const std::size_t serial       = get_recording_serial();
+    const std::string unrecognized = unrecognized_keys(args, {"scene_name", "node_id", "index", "offset", "anchor", "snap", "snap_mode", "release", "action"});
+    if (!unrecognized.empty()) {
+        return make_error_content(
+            "level_drag_piece_handle: unrecognized argument(s): " + unrecognized + " (accepted: scene_name, node_id, index, offset, anchor, snap, snap_mode, release, action)"
+        );
+    }
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    if (!args.contains("node_id") || !args.at("node_id").is_number_unsigned()) {
+        return make_error_content("level_drag_piece_handle: node_id must be a node id");
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
+    if (!node) {
+        return make_error_content("level_drag_piece_handle: no node " + args.at("node_id").dump() + " in scene " + scene_root->get_name());
+    }
+    const std::string action = args.contains("action") ? (args.at("action").is_string() ? args.at("action").get<std::string>() : std::string{"?"}) : std::string{"drag"};
+    if ((action != "drag") && (action != "move") && (action != "release") && (action != "cancel")) {
+        return make_error_content("level_drag_piece_handle: action must be drag (the default), move, release or cancel");
+    }
+    const bool steps  = (action == "drag") || (action == "move");
+    const bool begins = (action == "drag");
+    if (!steps && (args.contains("offset") || args.contains("anchor") || args.contains("snap") || args.contains("snap_mode"))) {
+        return make_error_content("level_drag_piece_handle: " + action + " takes no offset, anchor, snap or snap_mode");
+    }
+    if (args.contains("index") != begins) {
+        return make_error_content("level_drag_piece_handle: index is given to begin a drag (level_get_piece_handles) and only then");
+    }
+    if (begins && !args.at("index").is_number_unsigned()) {
+        return make_error_content("level_drag_piece_handle: index must be a handle index (level_get_piece_handles)");
+    }
+    if (args.contains("release") && (!begins || !args.at("release").is_boolean())) {
+        return make_error_content("level_drag_piece_handle: release is true (the default) or false, for a drag that begins");
+    }
+    if (steps && (!args.contains("offset") || !args.at("offset").is_number() || !std::isfinite(args.at("offset").get<float>()))) {
+        return make_error_content("level_drag_piece_handle: offset must be a number of meters along the handle's direction");
+    }
+    Kit_handle_drag_options options;
+    if (args.contains("anchor")) {
+        if (args.at("anchor") == c_str(Kit_handle_anchor::about_origin)) {
+            options.anchor = Kit_handle_anchor::about_origin;
+        } else if (args.at("anchor") != c_str(Kit_handle_anchor::opposite_held)) {
+            return make_error_content("level_drag_piece_handle: anchor must be opposite_held (the default) or about_origin");
+        }
+    }
+    if (args.contains("snap")) {
+        if (!args.at("snap").is_number() || !(args.at("snap").get<float>() > 0.0f)) {
+            return make_error_content("level_drag_piece_handle: snap must be a step size above zero in meters");
+        }
+        options.snap      = Kit_handle_snap::absolute;
+        options.snap_step = args.at("snap").get<float>();
+    }
+    if (args.contains("snap_mode")) {
+        if (!args.contains("snap") || ((args.at("snap_mode") != "absolute") && (args.at("snap_mode") != "relative"))) {
+            return make_error_content("level_drag_piece_handle: snap_mode is absolute (the default) or relative, with snap");
+        }
+        options.snap = (args.at("snap_mode") == "relative") ? Kit_handle_snap::relative : Kit_handle_snap::absolute;
+    }
+
+    Level_kits& level_kits = *m_context.level_kits;
+    if (begins) {
+        const std::string error = level_kits.begin_handle_drag(node, args.at("index").get<std::size_t>());
+        if (!error.empty()) {
+            return make_error_content("level_drag_piece_handle: " + error + "; nothing was changed");
+        }
+    } else if ((level_kits.get_handle_drag() == nullptr) || (level_kits.get_preview_node() != node)) {
+        return make_error_content("level_drag_piece_handle: no held drag of a handle of '" + node->get_name() + "' (it ends with its piece's deselection or removal, an undo and a redo)");
+    }
+    std::string refusal;
+    if (steps) {
+        refusal = level_kits.step_handle_drag(args.at("offset").get<float>(), options);
+        if (level_kits.get_handle_drag() == nullptr) {
+            return make_error_content("level_drag_piece_handle: the drag ended: " + refusal);
+        }
+    }
+    const Kit_piece_handle_drag drag   = *level_kits.get_handle_drag();
+    const Kit_parameter_handle& handle = drag.get_start_values().get_shape()->handles[drag.get_handle_index()];
+    const bool cancels = (action == "cancel");
+    const bool ends    = cancels || (action == "release") || (begins && args.value("release", true));
+    if (cancels) {
+        level_kits.cancel_parameter_preview();
+    } else if (ends) {
+        const Kit_set_parameters_result result = level_kits.release_handle_drag();
+        if (!result.error.empty()) {
+            return make_error_content("level_drag_piece_handle: " + result.error + "; nothing was changed");
+        }
+    }
+    const Kit_parameter_values& values = cancels ? drag.get_start_values() : drag.get_values();
+    json reply{
+        {"scene_name",  scene_root->get_name()},
+        {"id",          node->get_id()},
+        {"name",        node->get_name()},
+        {"index",       drag.get_handle_index()},
+        {"parameter",   handle.parameter},
+        {"anchor",      c_str(drag.get_anchor())},
+        {"held",        !ends},
+        {"changed",     !cancels && !(drag.get_values() == drag.get_start_values())},
+        {"start_value", drag.get_start_values().get_float(handle.parameter)},
+        {"value",       values.get_float(handle.parameter)},
+        {"parameters",  values_json(values)},
+        {"translation", vec3_json(cancels ? glm::vec3{0.0f} : drag.get_translation())},
+        {"refusal",     refusal.empty() ? json(nullptr) : json(refusal)},
+        {"world_aabb",  world_aabb_json(*node)},
+        {"flow",        make_flow_reply(serial)}
+    };
+    return make_json_content(reply).dump();
 }
 
 auto Mcp_server::action_level_set_piece_material(const json& args) -> std::string

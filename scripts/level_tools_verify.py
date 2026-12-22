@@ -220,6 +220,11 @@ an empty scene and checks over MCP:
   lock / unlock / refresh, surface snap over the hill, the Properties rows
   clicked by id, a held Yaw Max drag of 200 pieces (its median preview step
   printed) and the Level Kit window's scatter rows.
+- Parameter handles (doc/editor/level_tools.md "Handle drags"), in a scene of
+  its own: the handles of a piece in world space and window pixels, a drag with
+  each anchor, clamped, snapped, under a turned and scaled parent, held, stepped,
+  released and cancelled, a refused step, joined walls, a wall on a floor edge,
+  surface attachments, the Properties rows during a held drag, and what ends one.
 - Wrap with Path (U45, doc/editor/level_tools.md "Wrap with Path"): over MCP
   and through the Scene Hierarchy window's context menu, every refusal, the
   layout's values, place and element 0 on the piece, undo and redo, several
@@ -255,7 +260,7 @@ Usage: python3 scripts/level_tools_verify.py [--editor <binary>] [--image <png p
        [--walkable-image <png path>] [--window-image <png path>] [--properties-image <png path>] [--queries-image <png path>]
        [--layout-image <png path>] [--group-image <png path>] [--path-image <png path>] [--only-walkable] [--only-transform] [--only-layouts]
        [--only-path-layouts] [--only-window-layout] [--only-replace] [--only-layout-selection] [--only-scatter] [--only-connectors] [--only-attachments] [--only-connector-types] [--only-polygon-floor] [--only-connection-records] [--only-property-flow] [--only-riders] [--only-surface-attachment] [--only-flow-preview] [--only-connector-snap]
-       [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
+       [--only-layout-indicators] [--only-piece-handles] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
        [--only-piece-lights] [--piece-lights-shape <shape id>] [--only-wrap-with-path] [--only-create-menu] [--only-kit-drag] [--only-kit-slots] [--only-foliage-flag] [--only-foliage-index] [--only-foliage-paint] [--only-foliage-remove] [--only-foliage-tool]
        [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-door-arch-runs] [--only-machine-kit]
        [--jobs <n>] [--groups "<name>,<name>"] [--cwd <dir>] [--timings]
@@ -23095,6 +23100,7 @@ GROUP_WINDOWS = {
     "layout transform rows": ["Properties", "Node Properties", "Level Kit"],
     "locked layout selection": ["Scene Hierarchy"],
     "path layouts": ["Properties"],
+    "piece handles": ["Properties"],
     "piece lights": ["Properties"],
     "scatter layouts": ["Properties", "Level Kit"],
     "transform record rule": ["Transform"],
@@ -23141,6 +23147,361 @@ def run_group(editor, name, function, *arguments):
     differences = state_differences(before, editor_state(editor))
     check(f"group {name} leaves the editor as it found it (scenes, tool, settings, selection, windows)", not differences, differences)
     return result
+
+
+def check_piece_handles(editor):
+    """doc/plans/level_kit_parameter_handles.md step 2: level_get_piece_handles and level_drag_piece_handle. The value change
+    with the anchor's move is one undo entry, a held drag shows the release at each step and records nothing when cancelled,
+    joins win over the anchor, attached pieces follow, and the Properties rows show the step."""
+    properties = "Properties"
+    tight = 1.0e-4
+    windows = shown_windows(editor, editor.scene_names())
+    scene = create_scene(editor)
+    editor.call("set_active_scene", {"scene_name": scene})
+
+    def place(shape, name, position, **more):
+        spec = dict({"shape": shape, "name": name}, **more)
+        if position is not None:
+            spec["position"] = position
+        piece = editor.call("level_place_pieces", {"scene_name": scene, "attach": False, "pieces": [spec]})["pieces"][0]
+        editor.wait_idle()
+        return piece["id"]
+
+    def handles(node_id, **more):
+        return editor.call("level_get_piece_handles", dict({"scene_name": scene, "node_id": node_id}, **more))["handles"]
+
+    def index_of(node_id, parameter, side):
+        return next(h["index"] for h in handles(node_id) if (h["parameter"] == parameter) and (h["side"] == side))
+
+    def drag(node_id, parameter=None, side=None, **more):
+        arguments = {"scene_name": scene, "node_id": node_id}
+        if parameter is not None:
+            arguments["index"] = index_of(node_id, parameter, side)
+        reply = editor.call("level_drag_piece_handle", dict(arguments, **more))
+        editor.wait_idle()
+        return reply
+
+    def drag_error(node_id, **more):
+        return call_error(editor, "level_drag_piece_handle", dict({"scene_name": scene, "node_id": node_id}, **more))
+
+    def piece(node_id):
+        return piece_by_id(editor, scene, node_id)
+
+    def box(node_id):
+        bounds = piece(node_id)["world_aabb"]
+        return bounds["min"], bounds["max"]
+
+    def state(*ids):
+        return [replace_state(editor, scene, node_id) for node_id in ids]
+
+    def step(name):
+        editor.call(name)
+        editor.wait_idle()
+
+    def connections(node_id):
+        return sorted((c["connector"], c["other_name"], c["other_connector"]) for c in editor.call("level_get_connections", {"scene_name": scene, "node_id": node_id})["connections"])
+
+    def one_entry(name, ids, before, depth):
+        """The change is one entry; undo and redo restore values and poses together."""
+        after = state(*ids)
+        added = undo_depth(editor) - depth
+        step("undo")
+        undone = state(*ids)
+        step("redo")
+        redone = state(*ids)
+        check(f"{name}: one undo entry, undo and redo restore values, mesh and poses together", (added == 1) and (undone == before) and (redone == after) and (before != after),
+              f"entries {added}, undone {undone == before}, redone {redone == after}")
+
+    # The query: a yawed block's handles in world space, and in window pixels.
+    block = place("basic.block", "handle block", [0.0, 0.0, 0.0])
+    start = piece(block)["parameters"]
+    turned = place("basic.block", "turned block", [6.0, 0.0, 0.0], rotation_xyzw=yaw_xyzw(90.0), parameters={"width": 2.0})
+    found = handles(block)
+    check("level_get_piece_handles lists a block's five face handles in the shape's order: both sides of width and depth, the top of height",
+          (sorted((h["parameter"], h["side"], h["span"]) for h in found) == sorted([("depth", "-z", "centered"), ("depth", "+z", "centered"), ("height", "+y", "from_base"),
+           ("width", "-x", "centered"), ("width", "+x", "centered")])) and ([h["index"] for h in found] == list(range(5))) and all(h["kind"] == "face" for h in found),
+          json.dumps([(h["index"], h["parameter"], h["side"], h["span"], h["kind"]) for h in found]))
+    low, high = box(block)
+    right = next(h for h in found if h["side"] == "+x")
+    check("the +X handle: position at the face's center, direction +X, the four corners of the face, the value and the parameter's range",
+          close(right["position"], [high[0], (low[1] + high[1]) / 2.0, 0.0], tight) and close(right["direction"], [1.0, 0.0, 0.0], tight) and
+          (sorted(tuple(round(x, 3) + 0.0 for x in c) for c in right["corners"]) == sorted((round(high[0], 3), round(y, 3) + 0.0, round(z, 3) + 0.0) for y in (low[1], high[1]) for z in (low[2], high[2]))) and
+          (right["value"] == start["width"]) and (right["min"] < right["value"] < right["max"]), json.dumps(right))
+    yawed = next(h for h in handles(turned) if h["side"] == "+x")
+    check("a block yawed 90 degrees has its +X handle in world space: direction -Z, 1 m from the origin",
+          close(yawed["direction"], [0.0, 0.0, -1.0], tight) and close(yawed["position"][:1] + yawed["position"][2:], [6.0, -1.0], tight), json.dumps(yawed))
+    viewport = viewport_of_scene(editor, scene)
+    windowed = handles(block, viewport=viewport["title"])
+    viewport = viewport_of_scene(editor, scene)
+    pixels = [(h["window_position"], window_point(viewport, h["position"])) for h in windowed]
+    check("with viewport each handle has its window_position, where its world position projects", all((a is not None) and close(a, b, 1.0) for a, b in pixels), json.dumps(pixels))
+    check("a viewport that shows no such scene, a node that is no piece and an unknown argument are refused",
+          (call_error(editor, "level_get_piece_handles", {"scene_name": scene, "node_id": block, "viewport": "no viewport"}) is not None) and
+          (call_error(editor, "level_get_piece_handles", {"scene_name": scene, "node_id": 999999999}) is not None) and
+          (call_error(editor, "level_get_piece_handles", {"scene_name": scene, "node_id": block, "bogus": 1}) is not None), "")
+
+    # A full drag with each anchor.
+    editor.call("clear_undo_history")
+    editor.wait_idle()
+    before, depth = state(block), undo_depth(editor)
+    reply = drag(block, "width", "+x", offset=1.0)
+    now_low, now_high = box(block)
+    check("+X face pulled 1 m, opposite side held: width + 1, the node moved 0.5 m, -X face within 0.1 mm of its place, +X face 1 m out",
+          reply["changed"] and (not reply["held"]) and (abs(reply["value"] - (start["width"] + 1.0)) < tight) and (abs(piece(block)["parameters"]["width"] - (start["width"] + 1.0)) < tight) and
+          close(piece(block)["position"], [0.5, 0.0, 0.0], tight) and close(reply["translation"], [0.5, 0.0, 0.0], tight) and
+          (abs(now_low[0] - low[0]) < tight) and (abs(now_high[0] - high[0] - 1.0) < tight) and close(reply["world_aabb"]["max"], now_high, tight), json.dumps(reply))
+    one_entry("the anchored drag", [block], before, depth)
+    step("undo")
+    depth = undo_depth(editor)
+    reply = drag(block, "width", "+x", offset=1.0, anchor="about_origin")
+    now_low, now_high = box(block)
+    check("+X face pulled 1 m about the origin: width + 2, the node stays, both faces 1 m out",
+          (abs(reply["value"] - (start["width"] + 2.0)) < tight) and close(piece(block)["position"], [0.0, 0.0, 0.0], 0.0) and
+          (abs(low[0] - now_low[0] - 1.0) < tight) and (abs(now_high[0] - high[0] - 1.0) < tight), json.dumps(reply))
+    one_entry("the drag about the origin", [block], before, depth)
+    step("undo")
+    reply = drag(block, "height", "+y", offset=0.7)
+    now_low, now_high = box(block)
+    check("the top face pulled 0.7 m grows the height from the base; the node stays",
+          (abs(reply["value"] - (start["height"] + 0.7)) < tight) and (abs(now_low[1] - low[1]) < tight) and (abs(now_high[1] - high[1] - 0.7) < tight) and
+          close(piece(block)["position"], [0.0, 0.0, 0.0], 0.0), json.dumps(reply))
+    step("undo")
+    top = next(h for h in handles(block) if h["parameter"] == "height")
+    over = drag(block, "height", "+y", offset=10000.0)
+    step("undo")
+    under = drag(block, "width", "-x", offset=-10000.0)
+    now_low, now_high = box(block)
+    check("offsets past the range clamp to the parameter's max and min; the clamped width still holds its opposite face",
+          (abs(over["value"] - top["max"]) < tight) and (abs(under["value"] - right["min"]) < tight) and (abs(now_high[0] - high[0]) < tight), json.dumps([over["value"], under["value"], now_high]))
+    step("undo")
+    snaps = []
+    for extra in ({"snap": 0.25}, {"snap": 0.25, "snap_mode": "relative"}):
+        snaps.append(drag(block, "height", "+y", offset=0.33, **extra)["value"])
+        step("undo")
+    check("snap 0.25: the height lands on a multiple of the step, with snap_mode relative on the start plus multiples",
+          (abs(snaps[0] / 0.25 - round(snaps[0] / 0.25)) < tight) and (abs((snaps[1] - start["height"]) / 0.25 - 1.0) < tight), json.dumps([start["height"], snaps]))
+
+    # A turned, scaled piece under a turned parent: the offset is in world meters, the move in the piece's frame.
+    parent = editor.call("create_node", {"scene_name": scene, "name": "handle parent"})["node_id"]
+    child = place("basic.block", "parented block", [0.0, 0.0, 12.0])
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": parent, "translation": [2.0, 1.0, 10.0], "rotation_xyzw": yaw_xyzw(35.0), "scale": [2.0, 2.0, 2.0]})
+    editor.call("reparent_item", {"scene_name": scene, "item_id": child, "parent_id": parent})
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": child, "translation": [1.0, 0.0, 0.5], "rotation_xyzw": yaw_xyzw(20.0), "scale": [1.5, 1.0, 1.0]})
+    editor.wait_idle()
+    faces = {h["side"]: h for h in handles(child)}
+    before, depth = state(child), undo_depth(editor)
+    reply = drag(child, "width", "+x", offset=0.6)
+    after = {h["side"]: h for h in handles(child)}
+    expected = [faces["+x"]["position"][i] + 0.6 * faces["+x"]["direction"][i] for i in range(3)]
+    check("a block of world scale 1.5 along X, turned under a turned parent of scale 2: a 0.6 m drag adds 0.4 m of width, the -X face stays, the +X face moves 0.6 m along the handle",
+          (abs(reply["value"] - reply["start_value"] - 0.4) < tight) and close(after["-x"]["position"], faces["-x"]["position"], tight) and close(after["+x"]["position"], expected, tight),
+          json.dumps([reply["value"], after["-x"]["position"], faces["-x"]["position"], after["+x"]["position"], expected]))
+    one_entry("the drag under a parent", [child], before, depth)
+
+    # A held drag: two steps, one entry at the release; cancel gives everything back.
+    before, depth = state(block), undo_depth(editor)
+    first = drag(block, "width", "+x", offset=0.4, release=False)
+    first_box = box(block)
+    record_held = piece(block)["parameters_text"]
+    shown = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": block})
+    second = drag(block, action="move", offset=1.5)
+    second_box = box(block)
+    check("a held drag shows each step, its offset measured from the begin, with no undo entry and the record as before",
+          first["held"] and second["held"] and (first["flow"] is None) and (abs(first_box[1][0] - high[0] - 0.4) < tight) and (abs(second_box[1][0] - high[0] - 1.5) < tight) and
+          (abs(second_box[0][0] - low[0]) < tight) and (record_held == before[0]["parameters_text"]) and (undo_depth(editor) == depth), json.dumps([first, second])[:700])
+    check("level_get_piece_handles follows the held step", shown["previewing"] and (abs(next(h for h in shown["handles"] if h["side"] == "+x")["value"] - start["width"] - 0.4) < tight), json.dumps(shown)[:300])
+    check("a second drag while one is held is refused, and so are move without offset, release with one and an unknown action",
+          all(error is not None for error in (drag_error(turned, index=0, offset=0.1), drag_error(block, index=0, offset=0.1), drag_error(block, action="move"),
+                                              drag_error(block, action="release", offset=0.1), drag_error(block, action="bogus"), drag_error(turned, action="release"))), "")
+    released = drag(block, action="release")
+    check("the release equals the last step", (not released["held"]) and released["changed"] and (box(block) == second_box) and (abs(piece(block)["parameters"]["width"] - start["width"] - 1.5) < tight), json.dumps(released)[:400])
+    one_entry("the held drag", [block], before, depth)
+    step("undo")
+    before, depth = state(block), undo_depth(editor)
+    drag(block, "width", "+x", offset=0.8, release=False)
+    cancelled = drag(block, action="cancel")
+    check("a held drag cancelled leaves the record, mesh and pose as before and records nothing",
+          (not cancelled["changed"]) and (not cancelled["held"]) and (state(block) == before) and (undo_depth(editor) == depth) and (drag_error(block, action="release") is not None), json.dumps(cancelled)[:300])
+    nothing = drag(block, "width", "+x", offset=0.0)
+    drag(block, "width", "+x", offset=0.8, release=False)
+    drag(block, action="move", offset=0.0)
+    back = drag(block, action="release")
+    check("a drag that ends where it began records nothing", (not nothing["changed"]) and (not back["changed"]) and (state(block) == before) and (undo_depth(editor) == depth), json.dumps(back)[:300])
+    check("an index out of range and a node that is no piece are refused, no drag begins",
+          (drag_error(block, index=99, offset=0.1) is not None) and (drag_error(parent, index=0, offset=0.1) is not None) and (drag_error(block, action="release") is not None), "")
+
+    # A step the shape refuses keeps the last shown one.
+    stairs = place("basic.stairs", "handle stairs", [0.0, 0.0, -12.0], parameters={"rise": 1.5, "step_rise_limit": 0.05})
+    before, depth = state(stairs), undo_depth(editor)
+    shown = drag(stairs, "rise", "+y", offset=0.5, release=False)
+    shown_box = box(stairs)
+    refused = drag(stairs, action="move", offset=100.0)
+    kept_box = box(stairs)
+    drag(stairs, action="cancel")
+    check("a step the shape refuses (too many steps) names the reason and keeps the last shown step; the cancel restores",
+          (shown["refusal"] is None) and bool(refused["refusal"]) and (refused["value"] == shown["value"]) and (kept_box == shown_box) and (state(stairs) == before) and (undo_depth(editor) == depth),
+          json.dumps([shown["value"], refused["value"], refused["refusal"]]))
+
+    # The Properties window shows the step: the stairs line is made from the rows' values.
+    steps_piece = place("basic.stairs", "row stairs", [6.0, 0.0, -12.0], parameters={"rise": 1.5})
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    for other in editor.scene_names():
+        if other != scene:
+            editor.call("select_items", {"scene_name": other, "ids": []})
+    select(editor, scene, [steps_piece])
+    open_property_groups(editor, ["Kit Piece"])
+
+    def steps_line():
+        items = editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "tread depth"}).get("items", [])
+        return next((i["display_label"] for i in items), "").removeprefix("Layout.")
+
+    limit = piece(steps_piece)["parameters"]["step_rise_limit"]
+    start_line = steps_line()
+    drag(steps_piece, "rise", "+y", offset=1.0, release=False)
+    held_line = steps_line()
+    count = math.ceil((2.5 / limit) - 1.0e-4)
+    drag(steps_piece, action="cancel")
+    end_line = steps_line()
+    check("during a held drag the Properties rows' step line is that of the step's rise 2.5 m, after the cancel the record's again",
+          held_line.startswith(f"{count} steps, step rise {2.5 / count:.3f} m") and (held_line != start_line) and (end_line == start_line), json.dumps([start_line, held_line, end_line]))
+    # Selection: a held drag of a selected piece ends when it leaves the selection.
+    before, depth = state(steps_piece), undo_depth(editor)
+    drag(steps_piece, "rise", "+y", offset=1.0, release=False)
+    select(editor, scene, [])
+    check("deselecting the dragged piece cancels the held drag", (state(steps_piece) == before) and (undo_depth(editor) == depth) and (drag_error(steps_piece, action="release") is not None), "")
+
+    # A wall joined rigidly by its start (to a block's side): the join wins over the anchor at both ends.
+    host = place("basic.block", "host block", [0.0, 0.0, 30.0], parameters={"width": 4.0, "height": 3.0})
+    joined = place("architecture.wall", "joined wall", None, connect={"connector": "start", "to_piece_id": host, "to_connector": "right"})
+    for side in ("+x", "-x"):
+        ends = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+        links = connections(joined)
+        before, depth = state(host, joined), undo_depth(editor)
+        outward = next(h for h in handles(joined) if h["side"] == "+x")["direction"]
+        held = drag(joined, "length", side, offset=0.8, release=False)
+        held_ends = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+        held_box = box(joined)
+        drag(joined, action="release")
+        now_ends = {name: c["position"] for name, c in connectors_of(editor, scene, joined).items()}
+        grown = [ends["end"][i] + 0.8 * outward[i] for i in range(3)]
+        check(f"a wall joined by its start, its {side} end dragged 0.8 m: the join and the record are kept, the growth is at the free end, the host stays, and the held step showed it",
+              close(now_ends["start"], ends["start"], tight) and close(now_ends["end"], grown, tight) and (connections(joined) == links) and bool(links) and (state(host) == before[:1]) and
+              (abs(held["value"] - held["start_value"] - 0.8) < tight) and (held_box == box(joined)) and close(held_ends["end"], now_ends["end"], tight),
+              json.dumps([ends["start"], now_ends["start"], grown, now_ends["end"], links, connections(joined)]))
+        one_entry(f"the joined wall's {side} drag", [host, joined], before, depth)
+
+    # Two walls end to end fit (C3.16): the host wall's end follows the dragged joined end, its other end stays.
+    host = place("architecture.wall", "host wall", [0.0, 0.0, 36.0], parameters={"length": 4.0})
+    fitted = place("architecture.wall", "fitted wall", None, connect={"connector": "start", "to_piece_id": host, "to_connector": "end"})
+    links = connections(fitted)
+    for side, shrink in (("+x", 0.0), ("-x", 0.8)):
+        ends, host_ends = ({name: c["position"] for name, c in connectors_of(editor, scene, node_id).items()} for node_id in (fitted, host))
+        before, depth = state(host, fitted), undo_depth(editor)
+        drag(fitted, "length", side, offset=0.8, release=False)
+        held = [{name: c["position"] for name, c in connectors_of(editor, scene, node_id).items()} for node_id in (fitted, host)]
+        drag(fitted, action="release")
+        now = [{name: c["position"] for name, c in connectors_of(editor, scene, node_id).items()} for node_id in (fitted, host)]
+        check(f"a wall joined end to end to a wall, its {side} end dragged 0.8 m: the join is kept, the opposite end stays, the host's length changes by -{shrink} m with its far end in place, live as at the release",
+              (connections(fitted) == links) and bool(links) and close(now[0]["start"], now[1]["end"], tight) and close(now[1]["start"], host_ends["start"], tight) and
+              close(now[1]["end"], [host_ends["end"][0] - shrink] + host_ends["end"][1:], tight) and close(now[0]["end"], [ends["end"][0] + 0.8 - shrink] + ends["end"][1:], tight) and
+              all(close(held[k][name], now[k][name], tight) for k in range(2) for name in ("start", "end")), json.dumps([ends, host_ends, held, now])[:900])
+        one_entry(f"the fitted wall's {side} drag", [host, fitted], before, depth)
+
+    # A wall on a floor edge: the floor's outline and the wall's fit rule decide, live as at the release.
+    room = editor.call("level_create_layout", {"scene_name": scene, "name": "handle floor", "position": [0.0, 0.0, 45.0], "closed": True, "pattern": {"kind": "floor"},
+                                               "points": [{"position": p} for p in ROOM_OUTLINE]})["id"]
+    editor.wait_idle()
+    edge_wall = place("architecture.wall", "edge wall", None, connect={"connector": "base", "to_piece_id": room, "to_connector": "edge_0"})
+    corners = [p["position"] for p in editor.call("get_curve", {"scene_name": scene, "curve_id": room})["points"]]
+    links, start_wall = connections(edge_wall), piece(edge_wall)
+    before, depth = state(edge_wall), undo_depth(editor)
+    held = drag(edge_wall, "height", "+y", offset=0.5, release=False)
+    held_wall = piece(edge_wall)
+    drag(edge_wall, action="release")
+    now_wall = piece(edge_wall)
+    check("a wall on a floor edge dragged 0.5 m higher stays on the edge: record, position and floor corners kept, the held step where the release put it",
+          (connections(edge_wall) == links) and bool(links) and close(now_wall["position"], start_wall["position"], tight) and close(held_wall["position"], now_wall["position"], tight) and
+          (abs(now_wall["parameters"]["height"] - start_wall["parameters"]["height"] - 0.5) < tight) and
+          ([p["position"] for p in editor.call("get_curve", {"scene_name": scene, "curve_id": room})["points"]] == corners), json.dumps([held["value"], now_wall["parameters"], links]))
+    one_entry("the edge wall's drag", [edge_wall], before, depth)
+    before, depth = state(edge_wall), undo_depth(editor)
+    start_wall = piece(edge_wall)
+    drag(edge_wall, "length", "+x", offset=0.6, release=False)
+    held_wall = (piece(edge_wall)["position"], box(edge_wall))
+    drag(edge_wall, action="release")
+    now_wall = piece(edge_wall)
+    check("a wall on a floor edge dragged 0.6 m longer keeps its record and stands centered on the edge again (the join wins over the anchor), live as at the release",
+          (connections(edge_wall) == links) and close(now_wall["position"], start_wall["position"], tight) and (held_wall == (now_wall["position"], box(edge_wall))),
+          json.dumps([start_wall["position"], now_wall["position"], now_wall["parameters"]["length"], held_wall]))
+    if undo_depth(editor) == depth + 1:
+        one_entry("the edge wall's length drag", [edge_wall], before, depth)
+    check("the edge wall's length drag recorded at most one entry", undo_depth(editor) <= depth + 1, f"{undo_depth(editor) - depth}")
+
+    # Surface attachments: what rests on the piece follows once; the piece itself keeps the place the anchor gave it.
+    table = place("basic.block", "handle table", [0.0, 0.0, 60.0], parameters={"width": 2.0})
+
+    def support(node_id):
+        return (piece(node_id).get("surface_attachment") or {}).get("target_id")
+
+    def rest(name, position):
+        made = editor.call("level_place_pieces", {"scene_name": scene, "surface_snap": True, "pieces": [
+            {"shape": "basic.block", "position": position, "name": name, "parameters": {"width": 0.3, "depth": 0.3, "height": 0.3}}]})["pieces"][0]
+        editor.wait_idle()
+        return made["id"]
+
+    vase = rest("handle vase", [0.4, 1.3, 60.0])
+    crumb = rest("handle crumb", [0.4, 1.7, 60.0])
+    before, depth = state(table, vase, crumb), undo_depth(editor)
+    vase_at = piece(vase)["position"]
+    drag(table, "height", "+y", offset=0.5, release=False)
+    held_vase = piece(vase)["position"]
+    drag(table, action="release")
+    check("a table dragged 0.5 m higher carries the vase on its top and the crumb on the vase by 0.5 m, once, live and at the release; the records stay",
+          (support(vase) == table) and (support(crumb) == vase) and close(piece(vase)["position"], [vase_at[0], vase_at[1] + 0.5, vase_at[2]], tight) and close(held_vase, piece(vase)["position"], tight) and
+          (abs(box(crumb)[0][1] - box(vase)[1][1]) < tight), json.dumps([vase_at, held_vase, piece(vase)["position"], piece(crumb)["position"]]))
+    one_entry("the table's height drag", [table, vase, crumb], before, depth)
+    before, depth = state(table, vase, crumb), undo_depth(editor)
+    drag(table, "width", "+x", offset=0.5, release=False)
+    held = (box(table), box(vase), box(crumb))
+    drag(table, action="release")
+    check("a table dragged 0.5 m wider with its opposite side held: the vase and the crumb stay on it, the release as the held step",
+          (held == (box(table), box(vase), box(crumb))) and (support(vase) == table) and (support(crumb) == vase) and (abs(box(vase)[0][1] - box(table)[1][1]) < tight) and
+          (abs(box(crumb)[0][1] - box(vase)[1][1]) < tight), json.dumps(held))
+    one_entry("the table's width drag", [table, vase, crumb], before, depth)
+    before, depth = state(table, vase, crumb), undo_depth(editor)
+    vase_low, vase_high = box(vase)
+    drag(vase, "width", "-x", offset=0.2, release=False)
+    held = box(vase)
+    drag(vase, action="release")
+    now_low, now_high = box(vase)
+    check("the vase dragged 0.2 m wider on the table keeps its opposite side and its attachment (the anchor's move is not undone by the carry)",
+          (support(vase) == table) and (abs(now_high[0] - vase_high[0]) < tight) and (abs(vase_low[0] - now_low[0] - 0.2) < tight) and (abs(now_low[1] - vase_low[1]) < tight) and (held == (now_low, now_high)),
+          json.dumps([vase_low, vase_high, now_low, now_high]))
+    one_entry("the vase's width drag", [table, vase, crumb], before, depth)
+    step("undo")
+    before, depth = state(table, vase, crumb), undo_depth(editor)
+    drag(table, "height", "+y", offset=0.5, release=False)
+    drag(table, action="cancel")
+    check("the table's held drag cancelled gives the attached pieces back", (state(table, vase, crumb) == before) and (undo_depth(editor) == depth), "")
+
+    # An undo, the piece's removal and the scene's closing end a held drag.
+    drag(table, "height", "+y", offset=0.5, release=False)
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [table]})
+    editor.wait_idle()
+    check("deleting the dragged table ends the drag", (piece(table) is None) and (call_error(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "release"}) is not None), "")
+    step("undo")
+    check("the undo of the delete gives the table back with the values and pose from before the drag", state(table) == before[:1], json.dumps([state(table), before[:1]])[:900])
+    drag(block, "height", "+y", offset=0.5, release=False)
+    editor.close(scene)
+    editor.wait_idle()
+    other = create_scene(editor)
+    fresh = editor.call("level_place_pieces", {"scene_name": other, "pieces": [{"shape": "basic.block", "name": "fresh block", "position": [0.0, 0.0, 0.0]}]})["pieces"][0]["id"]
+    editor.wait_idle()
+    reply = editor.call("level_drag_piece_handle", {"scene_name": other, "node_id": fresh, "index": 0, "offset": 0.25})
+    editor.wait_idle()
+    check("closing the scene of a held drag ends it: a drag in another scene runs", reply["changed"] and (not reply["held"]), json.dumps(reply)[:300])
+    editor.close(other)
+    hide_windows_shown_since(editor, windows)
 
 
 def main():
@@ -23200,6 +23561,7 @@ def main():
     parser.add_argument("--only-attachments", action="store_true", help="run the connector attachment checks (plan step 41) alone")
     parser.add_argument("--only-connector-snap", action="store_true", help="run the connector snap checks of Transform tool drags alone")
     parser.add_argument("--only-layout-indicators", action="store_true", help="run the kit layout drawing checks alone")
+    parser.add_argument("--only-piece-handles", action="store_true", help="run the parameter handle checks (doc/plans/level_kit_parameter_handles.md) alone")
     parser.add_argument("--only-region-handles", action="store_true", help="run the scatter region handle checks alone")
     parser.add_argument("--only-layout-handles", action="store_true", help="run the line, grid and ring layout handle checks alone")
     parser.add_argument("--only-layout-connectors", action="store_true", help="run the connector switch checks of path and segments layouts alone (U39)")
@@ -23448,6 +23810,8 @@ def main():
             groups = [("kit slots", check_kit_slots)]
         elif args.only_piece_lights:
             groups = [("piece lights", check_piece_lights, work, args.piece_lights_shape)]
+        elif args.only_piece_handles:
+            groups = [("piece handles", check_piece_handles)]
         elif args.only_region_handles:
             groups = [("region handles", check_region_handles)]
         elif args.only_layout_handles:
@@ -23506,6 +23870,7 @@ def main():
                 ("scatter layouts", check_scatter_layouts, work),
                 ("connector snap", check_connector_snap),
                 ("layout indicators", check_layout_indicators),
+                ("piece handles", check_piece_handles),
                 ("region handles", check_region_handles),
                 ("layout handles", check_layout_handles),
                 ("segment handles", check_segment_handles, segment_handles_image_path),

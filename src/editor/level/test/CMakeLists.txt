@@ -41,6 +41,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_geometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_mesh_builder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_parameter_handle.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece_handle_drag.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_replace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_shape.cpp

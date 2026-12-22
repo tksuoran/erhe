@@ -335,25 +335,14 @@ void Level_kits::build_surface_attachment_follow_ups(
             return;
         }
         // S6.2: still at rest on a face of its support, it keeps the attachment at its new place; else S6.3.
-        const erhe::scene::Mesh* const support_mesh = dynamic_cast<const erhe::scene::Mesh*>(status.target.get());
-        const Kit_surface_attachment& record    = status.attachment;
-        const glm::vec3               direction = glm::mat3{status.target->world_from_node()} * record.direction;
-        const float                   length    = glm::length(direction);
-        if ((support_mesh != nullptr) && std::isfinite(length) && (length > 0.0f)) {
-            const glm::vec3 world_direction = direction / length;
-            const std::array<const erhe::scene::Mesh*, 1> only{support_mesh};
-            const std::array<const erhe::scene::Mesh*, 1> self{mesh};
-            const Surface_placement rest = find_surface_placement(
-                scene_root, mesh_local_bounds(*mesh), get_world_pose(*node),
-                make_rest_query(world_direction, record.orient, record.rest), self, only
-            );
-            if (rest.surface_found && (std::abs(rest.distance) <= c_surface_rest_distance)) {
-                const std::optional<Kit_surface_attachment> placed = make_surface_record(mesh_local_bounds(*mesh), node->world_from_node(), *status.target, world_direction, record.orient, record.rest);
-                if (placed.has_value()) {
-                    attach(node, status.target, placed.value());
-                }
-                return;
+        const Kit_surface_attachment& record = status.attachment;
+        glm::vec3 world_direction{0.0f};
+        if (is_at_surface_rest(scene_root, *mesh, status, world_direction)) {
+            const std::optional<Kit_surface_attachment> placed = make_surface_record(mesh_local_bounds(*mesh), node->world_from_node(), *status.target, world_direction, record.orient, record.rest);
+            if (placed.has_value()) {
+                attach(node, status.target, placed.value());
             }
+            return;
         }
         detach(node, "it was moved off its support");
     };
@@ -373,6 +362,28 @@ void Level_kits::build_surface_attachment_follow_ups(
             detach(node, "it holds a connector connection");
         }
     }
+}
+
+auto Level_kits::is_at_surface_rest(Scene_root& scene_root, const erhe::scene::Mesh& mesh, const Kit_surface_attachment_status& status, glm::vec3& out_world_direction) -> bool
+{
+    const erhe::scene::Mesh* const support_mesh = dynamic_cast<const erhe::scene::Mesh*>(status.target.get());
+    if (support_mesh == nullptr) {
+        return false;
+    }
+    const Kit_surface_attachment& record    = status.attachment;
+    const glm::vec3               direction = glm::mat3{support_mesh->world_from_node()} * record.direction;
+    const float                   length    = glm::length(direction);
+    if (!std::isfinite(length) || !(length > 0.0f)) {
+        return false;
+    }
+    out_world_direction = direction / length;
+    const std::array<const erhe::scene::Mesh*, 1> only{support_mesh};
+    const std::array<const erhe::scene::Mesh*, 1> self{&mesh};
+    const Surface_placement rest = find_surface_placement(
+        scene_root, mesh_local_bounds(mesh), get_world_pose(mesh),
+        make_rest_query(out_world_direction, record.orient, record.rest), self, only
+    );
+    return rest.surface_found && (std::abs(rest.distance) <= c_surface_rest_distance);
 }
 
 auto Level_kits::compute_surface_carry(
@@ -443,6 +454,7 @@ void Level_kits::build_surface_carry_follow_ups(
     Scene_root&                                               scene_root,
     const std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
     const std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
+    const std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
     const Kit_surface_carry_record                            record_mode,
     std::vector<std::shared_ptr<Operation>>&                  out_operations,
     std::vector<const erhe::scene::Node*>&                    out_carried
@@ -461,14 +473,10 @@ void Level_kits::build_surface_carry_follow_ups(
     std::stable_sort(changed.begin(), changed.end(), [](const std::shared_ptr<erhe::scene::Node>& lhs, const std::shared_ptr<erhe::scene::Node>& rhs) -> bool {
         return lhs->get_depth() < rhs->get_depth();
     });
-    const auto is_moved = [moved_nodes](const erhe::scene::Node* node) -> bool {
-        for (const std::shared_ptr<erhe::scene::Node>& moved : moved_nodes) {
-            if (moved.get() == node) {
-                return true;
-            }
-        }
-        return false;
+    const auto is_listed = [](const std::span<const std::shared_ptr<erhe::scene::Node>> list, const erhe::scene::Node* node) -> bool {
+        return std::any_of(list.begin(), list.end(), [node](const std::shared_ptr<erhe::scene::Node>& listed) { return listed.get() == node; });
     };
+    const auto is_moved = [&is_listed, moved_nodes](const erhe::scene::Node* node) -> bool { return is_listed(moved_nodes, node); };
     const auto carry = [&](const std::shared_ptr<erhe::scene::Node>& node, const Kit_surface_attachment_status& status) {
         out_carried.push_back(node.get());
         const erhe::scene::Mesh* const piece   = dynamic_cast<const erhe::scene::Mesh*>(node.get());
@@ -531,56 +539,20 @@ void Level_kits::build_surface_carry_follow_ups(
     }
     // S6.4: a changed attached piece rests again on its support.
     for (const std::shared_ptr<erhe::scene::Node>& node : changed) {
+        const bool shifted = is_listed(shifted_pieces, node.get());
         if (carried(node.get()) || is_moved(node.get()) || !node->has_local_value(Kit_piece::surface_attachment_property.get())) {
             continue;
         }
         const Kit_surface_attachment_status status = get_surface_attachment_status(*node);
+        // A piece its value edit moved keeps the place the edit gave it while it rests there (the judgement writes it).
+        const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(node.get());
+        glm::vec3 world_direction{0.0f};
+        if (shifted && (mesh != nullptr) && is_surface_attached(status.state) && is_at_surface_rest(scene_root, *mesh, status, world_direction)) {
+            continue;
+        }
         if (is_surface_attached(status.state)) {
             carry(node, status);
         }
-    }
-}
-
-void Level_kits::step_surface_carry_preview(Scene_root& scene_root, const erhe::scene::Mesh& dragged, std::vector<Follow_move>& io_moves)
-{
-    const auto carry = [&](const std::shared_ptr<erhe::scene::Node>& node) {
-        const erhe::scene::Mesh* const piece = dynamic_cast<const erhe::scene::Mesh*>(node.get());
-        if ((piece == nullptr) || !node->has_local_value(Kit_piece::surface_attachment_property.get())) {
-            return;
-        }
-        const Kit_surface_attachment_status status = get_surface_attachment_status(*node);
-        const erhe::scene::Mesh* const support = dynamic_cast<const erhe::scene::Mesh*>(status.target.get());
-        if (!is_surface_attached(status.state) || (support == nullptr)) {
-            return;
-        }
-        // Every step carries from the pose before the drag, as the release does.
-        Follow_move* known = nullptr;
-        for (Follow_move& move : io_moves) {
-            if (move.node == node) {
-                known = &move;
-            }
-        }
-        if (known != nullptr) {
-            node->restore_local_transform(known->before, known->xform_op_stack_before);
-            node->update_world_from_node();
-        }
-        const std::optional<Kit_surface_carry> result = compute_surface_carry(scene_root, *piece, *support, status.attachment);
-        if (!result.has_value()) {
-            return;
-        }
-        if (known == nullptr) {
-            io_moves.push_back(Follow_move{.node = node, .before = node->parent_from_node_transform(), .after = result.value().local, .xform_op_stack_before = node->copy_xform_op_stack()});
-        } else {
-            known->after = result.value().local;
-        }
-        node->set_parent_from_node(result.value().local);
-        node->update_world_from_node();
-        scene_root.get_scene().update_node_transforms();
-    };
-    // S6.4: the dragged piece rests again on its support first, then its own attached pieces follow its step.
-    carry(std::const_pointer_cast<erhe::scene::Node>(std::dynamic_pointer_cast<const erhe::scene::Node>(dragged.shared_from_this())));
-    for (const std::shared_ptr<erhe::Hierarchy>& child : dragged.get_children()) {
-        carry(std::dynamic_pointer_cast<erhe::scene::Node>(child));
     }
 }
 

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <optional>
+#include <string_view>
 
 namespace editor {
 
@@ -234,7 +235,11 @@ void kit_stairs_line(const Kit_parameter_values& values)
         return;
     }
     const Kit_stairs_layout layout = get_stairs_layout(values);
-    ImGui::Text("%d steps, step rise %.3f m, tread depth %.3f m", layout.step_count, layout.step_rise, layout.tread_depth);
+    std::array<char, 128> text{};
+    const auto            end = fmt::format_to_n(
+        text.data(), text.size(), "{} steps, step rise {:.3f} m, tread depth {:.3f} m", layout.step_count, layout.step_rise, layout.tread_depth
+    );
+    erhe::imgui::recorded_text(std::string_view{text.data(), std::min(end.size, text.size())}, erhe::imgui::Recorded_text_name::widget_and_text);
 }
 
 void kit_message_line(const std::string& message)
@@ -260,12 +265,22 @@ void Kit_piece_editor::mark_dirty()
 void Kit_piece_editor::update(const std::shared_ptr<erhe::scene::Mesh>& piece)
 {
     const bool same_piece = (piece != nullptr) && (piece->get_id() == m_piece_id);
-    if (!piece || (same_piece && (!m_dirty || m_context.level_kits->is_previewing(*piece)))) {
+    if (!piece || (same_piece && !m_dirty)) {
+        return;
+    }
+    const Kit_parameter_values* const shown = m_context.level_kits->get_preview_values(*piece);
+    if (same_piece && (shown != nullptr)) {
+        if (!m_own_preview) {
+            m_values = *shown;
+            m_dirty  = false;
+            m_message.clear();
+        }
         return;
     }
     m_piece    = piece;
     m_piece_id = piece->get_id();
     m_dirty    = false;
+    m_own_preview = false;
     m_message.clear();
     const std::optional<Kit_piece_data> record = read_kit_piece(*piece);
     m_problem = record.has_value()
@@ -291,6 +306,9 @@ void Kit_piece_editor::update(const std::shared_ptr<erhe::scene::Mesh>& piece)
         m_surface_attachment_text = (surface.state == Kit_surface_attachment_state::active)
             ? fmt::format("{} - active", support)
             : fmt::format("{} - {}: {}", support, c_str(surface.state), surface.reason);
+    }
+    if ((shown != nullptr) && m_problem.empty()) {
+        m_values = *shown;
     }
 }
 
@@ -375,6 +393,7 @@ void Kit_piece_editor::on_edit(const Kit_row_edit edit)
                 return; // refused values: the piece keeps the last valid preview
             }
             step = Step::preview;
+            m_own_preview = true;
         } else if (m_message.empty()) {
             step = Step::set;
         }

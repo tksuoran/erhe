@@ -139,7 +139,8 @@ public:
     // The record is read again at the next update(); on selection and mesh geometry messages.
     void mark_dirty();
 
-    // Reads the record when another piece is given or after mark_dirty(), not while a drag previews it.
+    // Reads the record when another piece is given or after mark_dirty(); while a preview another editor or a handle drag
+    // started is live, the values that preview shows.
     void update(const std::shared_ptr<erhe::scene::Mesh>& piece);
 
     // Validates after an edit; a valid change previews (Level_kits::preview_parameters()), an edit that
@@ -170,6 +171,7 @@ private:
     std::weak_ptr<erhe::scene::Mesh> m_piece;
     std::size_t                      m_piece_id{0};
     bool                             m_dirty{true};
+    bool                             m_own_preview{false}; // a row of this editor drives the live preview
     std::string                      m_shape_text;
     std::string                      m_problem;
     Kit_parameter_values             m_values;

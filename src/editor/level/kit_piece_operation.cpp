@@ -22,6 +22,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <mutex>
 
 namespace editor {
@@ -165,7 +166,8 @@ Kit_attachment_follow_operation::Kit_attachment_follow_operation(
     std::vector<Kit_new_connection>&&                 new_connections,
     const std::optional<Kit_flow_overrides>&          flow_overrides,
     const std::vector<std::shared_ptr<erhe::scene::Node>>& auto_connect_excluded,
-    std::vector<Kit_surface_snap>&&                   surface_snaps
+    std::vector<Kit_surface_snap>&&                   surface_snaps,
+    std::vector<std::shared_ptr<erhe::scene::Node>>&& shifted_pieces
 )
     : m_moved_nodes    {std::move(moved_nodes)}
     , m_changed_pieces {std::move(changed_pieces)}
@@ -175,6 +177,7 @@ Kit_attachment_follow_operation::Kit_attachment_follow_operation(
     , m_flow_overrides {flow_overrides}
     , m_auto_connect_excluded{auto_connect_excluded}
     , m_surface_snaps  {std::move(surface_snaps)}
+    , m_shifted_pieces {std::move(shifted_pieces)}
 {
     set_description(fmt::format("[{}] Kit attachments follow", get_serial()));
 }
@@ -285,7 +288,7 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
     // The fitted walls moved and changed: the pieces attached to them follow.
     const std::vector<std::shared_ptr<erhe::scene::Node>>& fitted = level_kits.get_fitted_walls();
     changed.insert(changed.end(), fitted.begin(), fitted.end());
-    level_kits.build_attachment_follow_ups(scene_root, m_moved_nodes, changed, m_snap.has_value() ? &m_snap.value() : nullptr, m_operations);
+    level_kits.build_attachment_follow_ups(scene_root, m_moved_nodes, changed, m_shifted_pieces, m_snap.has_value() ? &m_snap.value() : nullptr, m_operations);
     refusal = run(follow_begin);
     if (!refusal.empty()) {
         return refusal;
@@ -327,7 +330,7 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
     scene_root.get_scene().update_node_transforms();
     std::vector<const erhe::scene::Node*> carried;
     level_kits.build_surface_carry_follow_ups(
-        scene_root, changed, judged_elsewhere,
+        scene_root, changed, judged_elsewhere, m_shifted_pieces,
         level_kits.is_flow_previewing() ? Kit_surface_carry_record::skip : Kit_surface_carry_record::write,
         m_operations, carried
     );
@@ -347,7 +350,14 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
     std::erase(connected, std::shared_ptr<erhe::scene::Node>{});
     scene_root.get_scene().update_node_transforms();
     const std::size_t surface_begin = m_operations.size();
-    level_kits.build_surface_attachment_follow_ups(scene_root, m_moved_nodes, m_surface_snaps, connected, m_operations);
+    // A shifted piece the carry left at rest is judged as a moved one: its place is written again.
+    std::vector<std::shared_ptr<erhe::scene::Node>> judged = m_moved_nodes;
+    for (const std::shared_ptr<erhe::scene::Node>& node : m_shifted_pieces) {
+        if (std::find(carried.begin(), carried.end(), node.get()) == carried.end()) {
+            judged.push_back(node);
+        }
+    }
+    level_kits.build_surface_attachment_follow_ups(scene_root, judged, m_surface_snaps, connected, m_operations);
     return run(surface_begin);
 }
 

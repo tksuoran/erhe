@@ -3744,6 +3744,94 @@
     "name": "level_set_piece_material"
   },
   {
+    "description": "The parameter handles of a kit piece (doc/editor/level_kit_shapes.md \"Parameter handles\"), selected or not, at the values it shows (a live preview's while one runs): the viewport handles that edit its dimension parameters. Returns scene_name, piece (id, name, shape), previewing (a parameter preview of the piece is live) and handles, in the shape's order: index (for level_drag_piece_handle), parameter, kind (face: a rectangle on a side of the piece; line: a segment with a grip), side (+x, -x, +y, -y, +z, -z: the local direction in which the value grows), span (centered: the value is the whole size about the origin; from_base: the reach from the origin plane; inside: a centered size the piece's outer size does not follow, such as a door opening), value, min and max (the parameter's declared range, meters), position (world: the face's center or the line's grip), direction (world, unit), corners of a face (the four world corners of the piece's side) or start of a line (world). With viewport also viewport and per handle window_position (the position in window pixels, as mouse_drag takes it; null when it does not project). A shape without handles returns an empty list. A node that is not a kit piece or whose record does not read fails the call.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "Id of the piece's node",
+          "type": "integer"
+        },
+        "viewport": {
+          "description": "Title of a viewport window showing the scene (get_viewports); adds window_position",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "level_get_piece_handles"
+  },
+  {
+    "description": "Drag a parameter handle of a kit piece (doc/editor/level_tools.md \"Handle drags\"): offset meters along the handle's world direction, through the steps of a pointer drag. A call with index begins the drag, steps to the offset and releases it as ONE undo entry holding the value change, the piece's move and everything that follows (joined pieces, flowed values, surface attachments, lights); release false holds it as a live preview without an undo entry, and action move (a new full offset from the begin), release or cancel continues it. anchor of a centered handle: opposite_held (default) keeps the opposite side, the piece's origin moving half the change; about_origin grows both sides about the origin. The joins of a joined piece win over the anchor. The value stays in the parameter's range; a step the shape refuses keeps the last shown one and names the reason in refusal. An offset that leaves the values as they were records nothing. Refused: a child of a locked kit layout, a piece with a zero scale axis, a second drag while any live parameter drag runs, move, release and cancel without a held drag of the piece. A held drag ends without an entry when its piece leaves the selection it was in at the begin or is removed, at an undo or redo, and when its scene closes. Returns scene_name, id, name, index, parameter, anchor, held, changed (the values differ from the start's), start_value, value, parameters (effective values with derive), translation (the anchor's move in the piece's local frame), refusal (null when the step was shown), world_aabb and flow (doc/editor/level_tools.md \"Flow report\"; null while held and when the entry ran no flow).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "Id of the piece's node",
+          "type": "integer"
+        },
+        "index": {
+          "description": "Handle index (level_get_piece_handles); given to begin a drag, not with move, release and cancel",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "World meters along the handle's direction, the whole motion since the begin; negative shrinks. With drag and move",
+          "type": "number"
+        },
+        "anchor": {
+          "description": "What a centered handle keeps: opposite_held (default) or about_origin",
+          "enum": [
+            "opposite_held",
+            "about_origin"
+          ],
+          "type": "string"
+        },
+        "snap": {
+          "description": "Step size in meters the value snaps to; absent: no snap",
+          "type": "number"
+        },
+        "snap_mode": {
+          "description": "absolute (default): the value lands on multiples of snap; relative: it changes in multiples of it",
+          "enum": [
+            "absolute",
+            "relative"
+          ],
+          "type": "string"
+        },
+        "release": {
+          "description": "With a drag that begins: true (default) records it, false holds it as a live preview",
+          "type": "boolean"
+        },
+        "action": {
+          "description": "drag (default) begins; move, release and cancel continue a held drag of the piece",
+          "enum": [
+            "drag",
+            "move",
+            "release",
+            "cancel"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "level_drag_piece_handle"
+  },
+  {
     "description": "Give kit pieces another shape (doc/editor/level_tools.md \"Replace\") as ONE undo entry for all of them; undo restores each piece's shape, parameters, materials, mesh, collision shape and transform exactly. Each node keeps its id, name, parent, children, group and selection, and its transform bit for bit unless the call snaps. With surface_snap or surface_orient (the call's own arguments, as level_place_pieces takes them; the Snap To Surface setting of the UI is not read) each replaced piece snaps to the surface from its pose with the new shape's bounds, in the same undo entry; the replaced pieces of the call are not surfaces for each other, every other mesh is. Parameters of the new shape that the old shape has with the same name and type keep their value clamped to the new range (a seed-derived one stays derived, again from the seed), the rest take the new shape's defaults; parameters (as level_set_piece_parameters takes them, derive included) merge over those carried values. A slot of the new shape keeps the material of the old slot of the same name, the others take their palette default; materials ({slot: material}, as level_place_pieces takes them) overrides per slot. Without node_ids the selected nodes of the scene are taken. A piece of the shape already is left unchanged (replaced false, not snapped) and records nothing; when nothing changes, no entry. A node that cannot be replaced is skipped and the others are replaced: a kit layout node (its items are its own values: level_set_layout), a child of a locked kit layout node, a group node, a node that is not a kit piece, a piece whose record does not read, and a piece whose loaded mesh has another primitive count than its shape has slots. Refused, naming the piece, and nothing changes: an unknown key or shape, a node listed twice, values the new shape refuses, an unknown material and a bad surface argument. A connection of a replaced piece (doc/editor/level_tools.md \"Connections\") is kept when the new shape has a connector of its name whose types meet the other end's, else removed in the same entry. Returns scene_name, shape, replaced_count, snapped_count, dropped_connection_count (each removed connection once), skipped_count, skipped (per skipped node in the order given: id, name, reason - kit_layout_node, locked_layout_child, group, not_a_kit_piece, unreadable_record or loaded_mesh - and message) and pieces (per replaced or unchanged piece in the order given: id, name, old_shape, shape, replaced, parameters (the effective values with derive), carried, clamped and defaulted (parameter names of the new shape by what the carry did with them), given (the names parameters set), materials (slot name to material name), kept_materials (slots that kept the same-named slot's material), world_aabb, collision_shape, snapped (the snap moved it), dropped_connections (per removed connection of the piece: connector, other_id, other_name (null when the other end is not in the scene), other_connector and reason) and, for a replaced piece of a snapping call, surface_found and snap_distance (how far the base moved along the direction; negative when it rose)). Also returns flow (doc/editor/level_tools.md \"Flow report\"): what the property flow of the call's undo entry did - taken, not_taken, responses, new_connections, removed_connections, apart_connections, refusal, limit_reached, rounds, pending and summary - or null when the entry ran no flow. Surface attachments (doc/editor/level_tools.md \"Surface attachments\"): with attach (default true) the pieces a snapping call re-snaps attach to the support they rest on, or detach to their home where they rest on none, as level_snap_to_surface does, in the call's undo entry.",
     "inputSchema": {
       "properties": {

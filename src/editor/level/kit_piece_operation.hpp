@@ -135,7 +135,8 @@ public:
         std::vector<Kit_new_connection>&&                 new_connections,
         const std::optional<Kit_flow_overrides>&          flow_overrides,
         const std::vector<std::shared_ptr<erhe::scene::Node>>& auto_connect_excluded,
-        std::vector<Kit_surface_snap>&&                   surface_snaps
+        std::vector<Kit_surface_snap>&&                   surface_snaps,
+        std::vector<std::shared_ptr<erhe::scene::Node>>&& shifted_pieces
     );
     ~Kit_attachment_follow_operation() noexcept override;
 
@@ -156,6 +157,7 @@ private:
     std::optional<Kit_flow_overrides>               m_flow_overrides;  // C6.2: the overrides of the call that made the entry
     std::vector<std::shared_ptr<erhe::scene::Node>> m_auto_connect_excluded; // the attach-none join's piece, which takes no record
     std::vector<Kit_surface_snap>                   m_surface_snaps;         // the nodes the change snapped to the surface
+    std::vector<std::shared_ptr<erhe::scene::Node>> m_shifted_pieces;        // the changed pieces their own value edit moved
     bool                                            m_recorded{false};
     std::vector<std::shared_ptr<Operation>>         m_operations;
 };

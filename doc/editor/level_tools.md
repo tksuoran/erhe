@@ -1829,26 +1829,57 @@ Undo swaps all four back. The node keeps its id, name, transform, children,
 materials and body settings; other pieces of the old values keep the old
 brush. The body's mass value stays as placed.
 
-Live drags (D3.6, R3.4). `Level_kits::preview_parameters(node, values)` shows
-values on a piece without an operation: its first call remembers the piece's
-mesh primitives, collision shape, brush and record, and every call gives the
-mesh primitives the part primitives of the values' brush (materials kept, raytrace
-instances following) and sends `Mesh_geometry_changed_message`; the record,
-`Brush_placement.brush` and the collision shape stay. The preview holds the
-brush it shows, so the brush of an intermediate value leaves the cache when the
-next value replaces it. `set_parameters()` on the previewed piece goes from the
-remembered state: one `Kit_piece_parameters_operation` from there to the final
-values, whose execute writes all four whatever the preview showed last, or no
-entry and the remembered mesh back when the final values are the remembered
-record. `cancel_parameter_preview()` gives the piece its remembered primitives
-back without an entry; it runs when `set_parameters()` refuses the final
-values, when the piece leaves the selection (`Selection_message`), is removed
+With a `translation` (in the piece's local frame, from a handle drag that
+holds the opposite side) the entry starts with the piece's
+`Node_transform_operation`: the translation goes through the node's own
+rotation and scale. The piece is then a changed piece that its value edit
+shifted (`make_attachment_follow_operation()` `shifted_pieces`), not a piece
+the user moved, so its joins win over the shift: it joins its targets again
+and never detaches, a wall goes back onto its floor edge, and what rides on it
+is carried or judged once, on the combined change. An attached piece still at
+rest on its surface support after the shift keeps the place the shift gave it
+and has its record written again; one no longer at rest is rested again.
+
+Live drags (D3.6, R3.4). `Level_kits::preview_parameters(node, values,
+translation)` shows values on a piece without an undo entry: its first call
+remembers the piece's mesh primitives, collision shape, brush and record. Every
+call undoes the step before it, moves the piece by the translation, gives the
+mesh the part primitives of the values' brush (materials kept, raytrace
+instances following), sends `Mesh_geometry_changed_message`, and executes the
+follow operation of the release ("Flow preview"), so joined pieces, flowed
+values and surface attachments show what the release records. The record,
+`Brush_placement.brush` and the collision shape of the piece stay;
+`get_preview_values()` returns the values shown, which the piece's connectors
+and the flow read. A step whose flow refuses shows the last step again. The
+preview holds the brush it shows, so the brush of an intermediate value leaves
+the cache when the next value replaces it. `set_parameters()` on the previewed
+piece undoes the step and records the change from the remembered state, or no
+entry when the final values are the remembered record.
+`cancel_parameter_preview()` gives the piece and its followers their state from
+before the drag back without an entry; it runs when `set_parameters()` refuses
+the final values, when a piece that was selected at the drag's begin leaves the
+selection (`Selection_message`), when the piece is removed
 (`Items_removed_message`) or its scene closes (`Close_scene_message`), and
 before `Operation_stack::undo()` and `redo()`. One preview is live at a time;
 previewing another piece cancels the first. A preview step of the stairs, the
 starter shape with the largest triangle budget, takes about 2 - 3 ms (brush
 generation, upload and the primitive swap; `editor.scene` trace line "preview
-step").
+step") for a piece without connections; a connected piece adds the flow's cost
+("Flow preview").
+
+### Handle drags
+
+A drag of a parameter handle (`doc/editor/level_kit_shapes.md` "Parameter
+handles") is a parameter preview driven by a `Kit_piece_handle_drag`
+(`level/kit_piece_handle_drag.hpp`): the start values, the handle, the world
+length of a local meter along it, and the step shown. Each step maps the whole
+motion since the begin (`apply_kit_handle_drag()`), so steps do not add up, and
+a step equal to the shown one does nothing. The drag lives in the preview, so
+what ends the preview ends the drag. `Level_kits::begin_handle_drag()` refuses
+while any parameter preview is live, a piece whose record does not read, a child
+of a locked kit layout and a zero scale axis; `step_handle_drag()` shows a step
+or returns why the last one stays; `release_handle_drag()` calls
+`set_parameters()` with the values and translation shown.
 
 ## Replace
 
@@ -2620,8 +2651,10 @@ C3.10, design K9; `Level_kits::step_layout_preview()`, `run_flow_preview()`):
   (the pair of the run shown, by id and name); they stay readable after the
   drag.
 
-A live parameter drag (`preview_parameters()`) still only joins the attached
-pieces again ("Attachments"); it previews no value flow.
+A live parameter drag (`preview_parameters()`) previews its flow in the same
+way: each step undoes the step before it and executes the release's follow
+operation ("Parameter changes"). `level_get_flow_preview` does not count its
+steps.
 
 ### Auto-connect and the connection settings
 
@@ -2747,12 +2780,10 @@ parameter changes of the target (`level/level_kits_attachment.cpp`).
   onto a join, which attaches it there.
 - Live drags: a Transform tool drag and a Properties transform row drag run
   the release's follow operation at each step ("Flow preview"), so the
-  followers join again as the release joins them. A live parameter drag (`preview_parameters()`)
-  gathers them at its first step and at each step reads only the dragged
-  piece's connectors from the step's values (its switches read once). The end
-  of the preview, a cancel, an undo or redo during it and the release give the
-  followers their poses from before the drag back; the release's entry then
-  records them once.
+  followers join again as the release joins them, and so does a live parameter
+  drag ("Parameter changes"). The end of the preview, a cancel, an undo or redo
+  during it and the release give the followers their state from before the drag
+  back; the release's entry then records them once.
 - Detaching: in the same entry, with an `editor.scene` info line, the change
   removes the attachment of a piece it moved off its join without joining it
   - moved by the user, or riding below a follower (a child of a follower
@@ -2904,12 +2935,10 @@ changes, A is carried to the same place on the new shape. The code is in
   floor corner or edge drag, a layout value drag) runs the follow operation
   with the carry moving the pieces without writing records and without the
   judgement, undone with the step; a dragged piece attaches or detaches at
-  the release only. A parameter drag (`preview_parameters()`) rests the
-  dragged attached piece on its support and carries its attached children
-  at every step from their poses before the drag
-  (`step_surface_carry_preview()`; the step's mesh is in the raytrace
-  scene), restored with the connector followers at the release, a cancel
-  and an undo; the release's entry carries them once.
+  the release only. A parameter drag (`preview_parameters()`) runs it the
+  same way: the dragged attached piece rests on its support and its attached
+  children are carried at every step from their poses before the drag (the
+  step's mesh is in the raytrace scene); the release's entry carries them once.
 - Detach: `detach_pieces()` (the Properties window's Detach,
   `level_detach_piece`, `level_detach_pieces`) removes the surface
   attachment with the connections, moving the piece to its home. A parent
@@ -3648,7 +3677,9 @@ drag previews live. The row names its items for the UI tools as
 `<name>.from_seed` and `seed.new`. `Kit_piece_editor` holds one piece's
 values and the lengths of its scene: it reads the record when another piece is shown or after
 `mark_dirty()`, which its owner calls on the selection, active item and mesh
-geometry messages, and not while a drag previews the piece. Each change during
+geometry messages. While its own row drag previews the piece it keeps its values; while
+another preview is live (the other window's row, a handle drag) it shows that
+preview's. Each change during
 a drag that `validate()` accepts queues one `preview_parameters()`; the edit's
 end - a drag released, a value typed and entered, a combo entry chosen - queues
 `set_parameters()`, one undo entry, or with refused values the message and
@@ -5226,6 +5257,25 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   applies them. The reply: `id`, `name`, `shape`, `changed`, the effective
   `parameters`, `mesh_key`, `brush_id`, `world_aabb`, `triangle_count`,
   `materials`.
+- `level_get_piece_handles {scene_name, node_id, viewport}`: the parameter
+  handles of a piece, selected or not, at the values it shows ("Handle
+  drags"): `piece`, `previewing` and `handles`, each with `index`,
+  `parameter`, `kind`, `side` (`+x` .. `-z`), `span`, `value`, `min`, `max`,
+  world `position` and `direction`, a face's four world `corners` or a line's
+  world `start`; with `viewport` (a window title of `get_viewports`) also
+  `window_position`, as `mouse_drag` takes it, null when it does not project.
+- `level_drag_piece_handle {scene_name, node_id, index, offset, anchor, snap,
+  snap_mode, release, action}`: a drag of a handle by `offset` world meters
+  along its direction, with the steps and the release of a pointer drag.
+  `anchor` is `opposite_held` (default) or `about_origin`; `snap` is a step
+  size, `snap_mode` `absolute` (default, the value lands on multiples) or
+  `relative` (it changes in multiples). `release` false holds the drag;
+  `action` `move` (a new whole `offset`; anchor and snap are given again),
+  `release` or `cancel` continues it, without `index`. The reply: `id`, `name`,
+  `index`, `parameter`, `anchor`, `held`, `changed`, `start_value`, `value`, the
+  effective `parameters`, `translation` (local frame), `refusal` (why the last
+  step stayed, else null), `world_aabb` and `flow` ("Flow report"; null while
+  held).
 - `level_set_piece_material {scene_name, node_id, slot, material}`:
   `set_slot_material()` ("Materials") for the slot named, `material` read as
   a `level_place_pieces` slot material reads; one undo entry, none when the
@@ -6663,6 +6713,15 @@ Kit window and the MCP tools both call; their scene-free parts are in
   the release committing the shown step as one entry with the children
   unchanged; a Level lengths change emptying the cache; a deleted layout's
   entry leaving the cache.
+  Parameter handles (`--only-piece-handles` runs it alone), in a scene of its
+  own: `level_get_piece_handles` of a block, a yawed block and in window
+  pixels; drags with each anchor, from the base, clamped, snapped and of a
+  scaled block under a turned, scaled parent, each one entry whose undo and redo
+  restore values and poses; a held drag stepped, released, cancelled and brought
+  back to its start; refusals; a refused step keeping the last one; the
+  Properties step line during a held drag; a wall joined to a block, two walls
+  end to end, a wall on a floor edge; a table with a vase and a crumb on it; and
+  the ends of a held drag by deselection, removal and the scene's closing.
   Scatter region handles (`--only-region-handles` runs it alone; after the
   kit layout drawing in a full run), in a scene of its own: the handles of a
   turned rectangle scatter (8, at its corners and edge midpoints) and of a
@@ -6800,6 +6859,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   layout's children, `--only-scatter` the scatter layout checks,
   `--only-connector-snap` the connector snap checks,
   `--only-layout-indicators` the kit layout drawing checks,
+  `--only-piece-handles` the parameter handle checks,
   `--only-region-handles` the scatter region handle checks,
   `--only-segment-handles` the segment handle checks,
   `--only-layout-connectors` the layout connector switch checks (an open

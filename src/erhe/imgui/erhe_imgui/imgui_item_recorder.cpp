@@ -341,7 +341,7 @@ auto Imgui_item_recorder::find_label(const ImGuiID id) const -> const char*
     return nullptr;
 }
 
-void recorded_text(const std::string_view text)
+void recorded_text(const std::string_view text, const Recorded_text_name name)
 {
     const char* const begin = text.data();
     const char* const end   = begin + text.size();
@@ -356,6 +356,9 @@ void recorded_text(const std::string_view text)
     const int           clip_status_flags = rect.Overlaps(window->ClipRect) ? static_cast<int>(ImGuiItemStatusFlags_Visible) : 0;
     recorder->on_text_add(id, window->ID, rect, clip_status_flags);
     recorder->set_item_label(id, text);
+    if (name == Recorded_text_name::widget_and_text) {
+        recorder->set_item_role(id, text);
+    }
 }
 
 } // namespace erhe::imgui

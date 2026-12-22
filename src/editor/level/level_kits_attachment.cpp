@@ -719,7 +719,8 @@ auto Level_kits::make_attachment_follow_operation(
     const Kit_snap_pair* const                                snap,
     const std::span<const std::shared_ptr<erhe::scene::Node>> requesting,
     const std::span<const Kit_new_connection>                 new_connections,
-    const std::span<const Kit_surface_snap>                   surface_snaps
+    const std::span<const Kit_surface_snap>                   surface_snaps,
+    const std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces
 ) -> std::shared_ptr<Operation>
 {
     const bool snapped = (snap != nullptr) && snap->piece && snap->target;
@@ -736,7 +737,8 @@ auto Level_kits::make_attachment_follow_operation(
         std::vector<Kit_new_connection>{new_connections.begin(), new_connections.end()},
         m_flow_overrides,
         m_auto_connect_excluded,
-        std::vector<Kit_surface_snap>{surface_snaps.begin(), surface_snaps.end()}
+        std::vector<Kit_surface_snap>{surface_snaps.begin(), surface_snaps.end()},
+        std::vector<std::shared_ptr<erhe::scene::Node>>{shifted_pieces.begin(), shifted_pieces.end()}
     );
 }
 
@@ -801,25 +803,6 @@ void Level_kits::append_kit_piece_record_follow_ups(
             out_operations.push_back(std::move(follow));
         }
     }
-}
-
-auto Level_kits::resolve_connector_of_values(
-    const Kit_parameter_values&   values,
-    const Kit_connector_switches& switches,
-    const std::string&            name,
-    Kit_connector&                out_connector
-) -> const char*
-{
-    get_shape_connectors(values, m_follow_connectors);
-    const Kit_connector* const connector = find_connector(m_follow_connectors, name);
-    if (connector == nullptr) {
-        return "a connector the shape does not have";
-    }
-    if (!switches.is_enabled(name, static_cast<std::size_t>(connector - m_follow_connectors.data()))) {
-        return "a disabled connector";
-    }
-    out_connector = *connector;
-    return nullptr;
 }
 
 void Level_kits::gather_attachments(const Scene_root& scene_root, std::vector<Attached_piece>& out_attached) const
@@ -890,8 +873,9 @@ void Level_kits::follow_attachments(
     const std::span<Attached_piece>                           attached,
     const std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
     const std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
+    const std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
     std::vector<Follow_move>&                                 out_moves,
-    std::vector<Follow_detach>* const                         out_detached
+    std::vector<Follow_detach>&                               out_detached
 )
 {
     m_follow_user.clear();
@@ -937,11 +921,10 @@ void Level_kits::follow_attachments(
         if (!is_rigid_join(piece, m_follow_flow_mask)) {
             piece.affected = false;
             piece.rigid    = false;
-        } else if ((out_detached != nullptr) && (piece.dormant() == nullptr) && returns_to_join(piece, m_follow_flow_mask) &&
+        } else if ((piece.dormant() == nullptr) && returns_to_join(piece, m_follow_flow_mask) &&
                    is_at_or_below(m_follow_user, piece.node.get()) && !is_at_or_below(m_follow_user, piece.target.get())) {
             // K5.5 (C3.15, L20): a wall the user moved goes back onto its floor edge, upright, once the floor fitted it; a
-            // rider goes back onto its host's rail (C10.5, the host does not fit); a live parameter drag's following (no
-            // out_detached) leaves it where it is.
+            // rider goes back onto its host's rail (C10.5, the host does not fit).
             piece.affected = true;
         }
     }
@@ -952,7 +935,7 @@ void Level_kits::follow_attachments(
     }
     mark_followers(attached, m_follow_user, m_follow_dirty);
 
-    Kit_flow_report* const report = (out_detached != nullptr) ? get_flow_report() : nullptr;
+    Kit_flow_report* const report = get_flow_report();
     const auto rejoin = [&](Attached_piece& piece) {
         piece.done = true;
         erhe::scene::Node& node = *piece.node;
@@ -1034,9 +1017,6 @@ void Level_kits::follow_attachments(
             log_scene->trace("Kit piece '{}' connector '{}' is not joined again: a cycle of connections", piece.node->get_name(), piece.attachment.connector);
         }
     }
-    if (out_detached == nullptr) {
-        return;
-    }
     // Whether the piece's target was joined, directly or through a chain of joined followers, to the piece or a node above it.
     const auto follows_back = [](const std::span<Attached_piece> entries, const Attached_piece& piece) -> bool {
         const erhe::scene::Node* current = piece.target.get();
@@ -1062,15 +1042,21 @@ void Level_kits::follow_attachments(
     };
     // The pieces this change moved without joining them: moved by the user, or riding below a follower. A join no end
     // follows (two wall or floor connectors, a type the flow mask switched off) is judged the same whichever end moved and
-    // whichever end records it (C3.9, C3.14, K6.1).
+    // whichever end records it (C3.9, C3.14, K6.1). A shifted piece keeps its joins; what rides below it was moved.
+    const auto is_shifted = [&shifted_pieces](const erhe::scene::Node* node) -> bool {
+        return std::any_of(shifted_pieces.begin(), shifted_pieces.end(), [node](const std::shared_ptr<erhe::scene::Node>& shifted) { return shifted.get() == node; });
+    };
+    const auto rides = [&](const erhe::scene::Node* node) -> bool {
+        const erhe::scene::Node* const from = is_shifted(node) ? node->get_parent_node().get() : node;
+        return is_at_or_below(m_follow_joined, from) || is_moved(from, shifted_pieces);
+    };
     for (Attached_piece& piece : attached) {
         if (piece.done) {
             continue;
         }
         const bool either_end = !piece.rigid && piece.target;
         const bool by_user = is_at_or_below(m_follow_user, piece.node.get()) || (either_end && is_at_or_below(m_follow_user, piece.target.get()));
-        const bool riding  = !by_user &&
-                             (is_at_or_below(m_follow_joined, piece.node.get()) || (either_end && is_at_or_below(m_follow_joined, piece.target.get())));
+        const bool riding  = !by_user && (rides(piece.node.get()) || (either_end && rides(piece.target.get())));
         if (!by_user && !riding) {
             continue;
         }
@@ -1085,7 +1071,7 @@ void Level_kits::follow_attachments(
         } else if (piece.target && (is_at_or_below(m_follow_user, piece.target.get()) || is_at_or_below(m_follow_joined, piece.target.get()))) {
             continue; // dormant, moved together with its target
         }
-        out_detached->push_back(
+        out_detached.push_back(
             Follow_detach{
                 .node      = piece.node,
                 .target    = piece.target,
@@ -1126,6 +1112,7 @@ void Level_kits::build_attachment_follow_ups(
     Scene_root&                                               scene_root,
     const std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
     const std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
+    const std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
     const Kit_snap_pair* const                                snap,
     std::vector<std::shared_ptr<Operation>>&                  out_operations
 )
@@ -1135,7 +1122,7 @@ void Level_kits::build_attachment_follow_ups(
     std::vector<Follow_move>   moves;
     std::vector<Follow_detach> detached;
     if (!attached.empty()) {
-        follow_attachments(scene_root, attached, moved_nodes, changed_pieces, moves, &detached);
+        follow_attachments(scene_root, attached, moved_nodes, changed_pieces, shifted_pieces, moves, detached);
     }
     for (Follow_move& move : moves) {
         log_scene->trace("Kit piece '{}' follows its target", move.node->get_name());
@@ -1230,23 +1217,6 @@ void Level_kits::build_attachment_follow_ups(
             out_operations.push_back(std::move(operation));
         }
     }
-}
-
-void Level_kits::restore_follow_preview(Follow_preview& preview)
-{
-    Scene_root* const scene_root = preview.scene_root;
-    for (auto i = preview.moves.rbegin(), end = preview.moves.rend(); i != end; ++i) {
-        i->node->restore_local_transform(i->before, i->xform_op_stack_before);
-        i->node->update_world_from_node();
-    }
-    if ((scene_root != nullptr) && !preview.moves.empty()) {
-        scene_root->get_scene().update_node_transforms();
-    }
-    preview.scene_root = nullptr;
-    preview.moved.clear();
-    preview.changed.clear();
-    preview.attached.clear();
-    preview.moves.clear();
 }
 
 void Level_kits::collect_flow_moved(
@@ -1512,53 +1482,6 @@ void Level_kits::forget_flow_preview()
 auto Level_kits::get_flow_preview_state() const -> const Kit_flow_preview_state&
 {
     return m_flow_preview_state;
-}
-
-void Level_kits::step_parameter_follow_preview(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values)
-{
-    Follow_preview& preview = m_parameter_follow_preview;
-    Scene_root* const scene_root = dynamic_cast<Scene_root*>(node->get_item_host());
-    if (scene_root == nullptr) {
-        return;
-    }
-    if ((preview.scene_root != nullptr) && ((preview.scene_root != scene_root) || preview.changed.empty() || (preview.changed.front() != node))) {
-        restore_follow_preview(preview);
-    }
-    // Gathered once at the drag's begin; each step reads only the dragged piece's connectors from the step's values.
-    const erhe::scene::Mesh* const support = dynamic_cast<const erhe::scene::Mesh*>(node.get());
-    if (preview.scene_root == nullptr) {
-        if (has_attachments(*scene_root)) {
-            gather_attachments(*scene_root, preview.attached);
-        }
-        // S3.7: the pieces attached to the dragged piece's surface follow its step's mesh too.
-        const bool carries = (support != nullptr) && (support->has_local_value(Kit_piece::surface_attachment_property.get()) || std::any_of(
-            support->get_children().begin(), support->get_children().end(),
-            [](const std::shared_ptr<erhe::Hierarchy>& child) -> bool {
-                const erhe::scene::Node* const child_node = dynamic_cast<const erhe::scene::Node*>(child.get());
-                return (child_node != nullptr) && child_node->has_local_value(Kit_piece::surface_attachment_property.get());
-            }
-        ));
-        if (preview.attached.empty() && !carries) {
-            return;
-        }
-        preview.scene_root       = scene_root;
-        preview.changed.push_back(node);
-        preview.changed_switches = read_piece_connector_switches(*node);
-    }
-    for (Attached_piece& piece : preview.attached) {
-        if (piece.node == node) {
-            piece.own_dormant = resolve_connector_of_values(values, preview.changed_switches, piece.attachment.connector, piece.own);
-        }
-        if (piece.target == node) {
-            piece.target_dormant = resolve_connector_of_values(values, preview.changed_switches, piece.attachment.target_connector, piece.target_local);
-        }
-    }
-    if (!preview.attached.empty()) {
-        follow_attachments(*scene_root, preview.attached, {}, preview.changed, preview.moves, nullptr);
-    }
-    if (support != nullptr) {
-        step_surface_carry_preview(*scene_root, *support, preview.moves);
-    }
 }
 
 } // namespace editor

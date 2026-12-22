@@ -9,6 +9,7 @@
 #include "level/kit_layout_indicators.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
+#include "level/kit_piece_handle_drag.hpp"
 #include "level/kit_piece_light.hpp"
 #include "level/kit_piece_operation.hpp"
 #include "level/kit_replace.hpp"
@@ -403,6 +404,12 @@ public:
     std::shared_ptr<erhe::primitive::Material> previous;
     bool                                       changed{false};
     std::string                                error;    // empty on success; with an error nothing changed
+};
+
+// Whether a value edit moved the piece too (a handle drag that holds the opposite side).
+enum class Kit_value_edit_move : unsigned int {
+    in_place = 0,
+    moved
 };
 
 class Kit_set_parameters_result
@@ -899,7 +906,8 @@ public:
         const Kit_snap_pair*                                snap = nullptr,
         std::span<const std::shared_ptr<erhe::scene::Node>> requesting = {},
         std::span<const Kit_new_connection>                 new_connections = {},
-        std::span<const Kit_surface_snap>                   surface_snaps = {}
+        std::span<const Kit_surface_snap>                   surface_snaps = {},
+        std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces = {} // changed pieces their own value edit moved: joins win over the move
     ) -> std::shared_ptr<Operation>;
 
     // Surface attachments (doc/editor/level_tools.md "Surface attachments", level_kits_surface_attachment.cpp).
@@ -931,6 +939,8 @@ public:
         std::span<const std::shared_ptr<erhe::scene::Node>> connected,
         std::vector<std::shared_ptr<Operation>>&            out_operations
     );
+    // S6.2: whether the attached mesh is at rest on a face of its support, within 0.1 mm along the record's direction.
+    [[nodiscard]] static auto is_at_surface_rest(Scene_root& scene_root, const erhe::scene::Mesh& mesh, const Kit_surface_attachment_status& status, glm::vec3& out_world_direction) -> bool;
     // S3.2 - S3.4: the carry of the piece (a child of the support, attached to it) at the support's and its own present bounds.
     [[nodiscard]] auto compute_surface_carry(
         Scene_root&                   scene_root,
@@ -940,11 +950,13 @@ public:
     ) const -> std::optional<Kit_surface_carry>;
     // S3, S4, S6.4: carries the attached children of the changed pieces, parents before children, and the changed attached
     // pieces themselves, executing each operation as it is appended (a carried piece's children rest on its new pose). The
-    // nodes the user moved are left to the surface judgement; out_carried lists the carried pieces.
+    // nodes the user moved are left to the surface judgement, and so is a shifted piece (moved by its own value edit) still
+    // at rest; out_carried lists the carried pieces.
     void build_surface_carry_follow_ups(
         Scene_root&                                         scene_root,
         std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
         std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
+        std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
         Kit_surface_carry_record                            record_mode,
         std::vector<std::shared_ptr<Operation>>&            out_operations,
         std::vector<const erhe::scene::Node*>&              out_carried
@@ -1033,6 +1045,7 @@ public:
         Scene_root&                                         scene_root,
         std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
         std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
+        std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
         const Kit_snap_pair*                                snap,
         std::vector<std::shared_ptr<Operation>>&            out_operations
     );
@@ -1079,18 +1092,29 @@ public:
         std::string*                                        out_refusal = nullptr // a refused entry's reason (K0.3); then 0 is returned
     ) -> std::size_t;
 
-    // D3.6: shows the values' mesh on the piece without an operation; the first call of a drag
-    // remembers the piece's state. Returns the refusal, empty when shown.
-    [[nodiscard]] auto preview_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values) -> std::string;
+    // D3.6: shows the values on the piece, moved by the translation in its own local frame, with the followers and the flow
+    // of the release, without an undo entry; the first call of a drag remembers the piece's state. Returns the refusal
+    // (the last step shown stays), empty when shown.
+    [[nodiscard]] auto preview_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation = glm::vec3{0.0f}) -> std::string;
 
     // Gives the previewed piece its state from before the drag back; nothing when no preview is live.
     void cancel_parameter_preview();
 
-    [[nodiscard]] auto is_previewing(const erhe::scene::Node& node) const -> bool;
+    [[nodiscard]] auto is_previewing     (const erhe::scene::Node& node) const -> bool;
+    [[nodiscard]] auto get_preview_values(const erhe::scene::Node& node) const -> const Kit_parameter_values*; // the values shown on the piece; null without a shown step
+    [[nodiscard]] auto get_preview_node  () const -> std::shared_ptr<erhe::scene::Node>;                       // null when no preview is live
 
-    // D3.3: gives the piece the mesh and collision shape of the values as one undo entry; with a live
-    // preview of the piece, from the state before the drag (no entry when the values end where they began).
-    [[nodiscard]] auto set_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values) -> Kit_set_parameters_result;
+    // D3.3: gives the piece the mesh and collision shape of the values, and the move by the translation in its own local
+    // frame, as one undo entry; with a live preview of the piece, from the state before the drag (no entry when the values
+    // end where they began).
+    [[nodiscard]] auto set_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation = glm::vec3{0.0f}) -> Kit_set_parameters_result;
+
+    // A drag of one of the piece's parameter handles as a parameter preview (doc/editor/level_tools.md "Handle drags"); what
+    // ends the preview ends the drag, cancel_parameter_preview() cancels it. The strings are refusals, empty when done.
+    [[nodiscard]] auto begin_handle_drag  (const std::shared_ptr<erhe::scene::Node>& node, std::size_t handle_index) -> std::string;
+    [[nodiscard]] auto step_handle_drag   (float world_offset, const Kit_handle_drag_options& options) -> std::string; // refused: the last step stays
+    [[nodiscard]] auto release_handle_drag() -> Kit_set_parameters_result;
+    [[nodiscard]] auto get_handle_drag    () const -> const Kit_piece_handle_drag*; // null when none is live
 
     // D3.4: gives one slot of the piece the material as one undo entry, a palette material added to the scene's
     // content library in the same entry; no entry when the slot has it already.
@@ -1472,17 +1496,6 @@ private:
         std::string                        connector; // the piece's connection that came apart
         const char*                        reason{""};
     };
-    // The live following of a drag: the attached pieces gathered at its begin and the followers' poses from before it.
-    class Follow_preview
-    {
-    public:
-        Scene_root*                                     scene_root{nullptr};
-        std::vector<std::shared_ptr<erhe::scene::Node>> moved;
-        std::vector<std::shared_ptr<erhe::scene::Node>> changed;
-        std::vector<Attached_piece>                     attached;
-        std::vector<Follow_move>                        moves;
-        Kit_connector_switches                          changed_switches; // a parameter drag's piece, read at its begin
-    };
     // K9.2: the shape's mapped properties take the supply (lengths by take_supplied_length(), slot materials by name).
     [[nodiscard]] static auto apply_join_supply(
         const Kit_shape_definition& shape,
@@ -1509,43 +1522,30 @@ private:
     // K11.2 (C6.5): the record writes (not executed) dropping each connection of a replaced piece (at its new values) whose
     // connector the new shape lacks or whose types no longer meet the other end's; each drop is listed on its pieces.
     void append_replace_connection_drops(const Scene_root& scene_root, Kit_replace_result& result, std::vector<std::shared_ptr<Operation>>& out_operations) const;
-    // The connector of the piece's values by name, enabled by the switches; the dormant reason otherwise. No allocation at capacity.
-    auto resolve_connector_of_values(
-        const Kit_parameter_values&   values,
-        const Kit_connector_switches& switches,
-        const std::string&            name,
-        Kit_connector&                out_connector
-    ) -> const char*;
     // Joins the followers of the change in dependency order (see build_attachment_follow_ups()); a node first moved here
-    // adds its pose from before to out_moves. With out_detached, the pieces the change moved off their join go there.
+    // adds its pose from before to out_moves. The pieces the change moved off their join go to out_detached; a shifted
+    // piece (moved by its own value edit) joins again and is never detached.
     void follow_attachments(
         Scene_root&                                         scene_root,
         std::span<Attached_piece>                           attached,
         std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,
         std::span<const std::shared_ptr<erhe::scene::Node>> changed_pieces,
+        std::span<const std::shared_ptr<erhe::scene::Node>> shifted_pieces,
         std::vector<Follow_move>&                           out_moves,
-        std::vector<Follow_detach>*                         out_detached
+        std::vector<Follow_detach>&                         out_detached
     );
     // The attachment of the snapped pair when the piece now sits on a join of it and may attach; none otherwise.
     [[nodiscard]] auto find_snap_attachment(const Kit_snap_pair& snap) const -> std::optional<Kit_attachment>;
-    // Gives the preview's followers their poses from before it; forgets them.
-    void restore_follow_preview(Follow_preview& preview);
-    void step_parameter_follow_preview(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values);
-    // S3.7, S6.4: a parameter drag step rests the dragged piece on its support and carries its attached children; a node
-    // first moved adds its pose to io_moves.
-    void step_surface_carry_preview(Scene_root& scene_root, const erhe::scene::Mesh& dragged, std::vector<Follow_move>& io_moves);
     Kit_connector_types m_follow_flow_mask{Kit_connector_types::all()}; // C3.9: read at each following
     // The piece of the attach-none join connect_piece() is building; each follow operation made meanwhile keeps a copy.
     std::vector<std::shared_ptr<erhe::scene::Node>> m_auto_connect_excluded;
     std::vector<std::pair<const erhe::scene::Node*, const erhe::scene::Node*>> m_fitted_pairs; // C3.16: (attached piece, target) entries a wall fit set
     std::vector<std::shared_ptr<erhe::scene::Node>>                            m_fitted_walls; // C3.16: the walls it fitted (changed pieces of the following)
-    Follow_preview                        m_parameter_follow_preview; // a live parameter drag
     std::vector<const erhe::scene::Node*> m_follow_user;              // the change's moved nodes: moved by the user
     std::vector<const erhe::scene::Node*> m_follow_dirty;             // nodes whose connectors move in this change
     std::vector<const erhe::scene::Node*> m_follow_joined;            // the followers joined in this change
     mutable std::unordered_map<std::string, Record_connectors> m_record_connectors; // by shape id and parameter text
     mutable std::string                   m_record_connectors_key;    // scratch of read_record_connectors()
-    std::vector<Kit_connector>            m_follow_connectors;        // scratch of resolve_connector_of_values()
     std::vector<Kit_follow_entry>         m_follow_entries;           // scratch of follow_attachments()
     Kit_follow_order                      m_follow_order;
     std::optional<Kit_flow_overrides>     m_flow_overrides;
@@ -1574,15 +1574,30 @@ private:
     std::uint64_t                                                     m_dragged_kit_item_token{0}; // 0: no drag
     std::uint64_t                                                     m_last_kit_item_token   {0};
 
-    // The live parameter drag (D3.6): the piece, its state from before the drag and the brush shown.
+    // The live parameter drag (D3.6): the piece, its state from before the drag and the step shown.
     class Parameter_preview
     {
     public:
-        std::shared_ptr<erhe::scene::Mesh> mesh;
-        Kit_piece_mesh_state               before;
-        std::shared_ptr<Brush>             brush;
+        std::shared_ptr<erhe::scene::Mesh>      mesh;
+        Kit_piece_mesh_state                    before;
+        bool                                    selected_at_begin{false};
+        std::shared_ptr<Brush>                  brush;       // null until a step is shown
+        Kit_parameter_values                    values;
+        std::string                             parameters;  // the canonical text of values
+        glm::vec3                               translation{0.0f};
+        std::vector<std::shared_ptr<Operation>> run;         // the piece's move and the follow operation, applied
+        std::optional<Kit_piece_handle_drag>    handle_drag; // set while a parameter handle drives the preview
     };
     std::optional<Parameter_preview> m_parameter_preview;
+    void begin_parameter_preview(const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record);
+    // Undoes the applied run; the piece and its followers stand where they stood before the drag.
+    void undo_parameter_preview_run(Parameter_preview& preview);
+    // Shows one step; a refusal of its flow leaves the step's mesh and move for the caller to replace.
+    [[nodiscard]] auto show_parameter_step(Parameter_preview& preview, const std::shared_ptr<Brush>& brush, const Kit_parameter_values& values, const glm::vec3& translation) -> std::string;
+    // The follow operation that ends a value edit of the piece; null when there is nothing to follow.
+    [[nodiscard]] auto make_value_edit_follow_operation(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, Kit_value_edit_move move) -> std::shared_ptr<Operation>;
+    // The piece's record with the values it shows: the step's while a preview of it is live.
+    [[nodiscard]] auto read_shown_piece(const erhe::scene::Node& node) const -> std::optional<Kit_piece_data>;
     // Gives the kit lights of the previewed piece their transforms from before the drag back (D3.15).
     void restore_preview_lights(const erhe::scene::Mesh& mesh);
 
