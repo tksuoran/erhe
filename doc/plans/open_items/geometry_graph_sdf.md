@@ -9,8 +9,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Reusable and nested groups: `doc/plans/geometry_graph/groups.md`, step by step
-  (approved by the user).
+- Reusable and nested groups: `doc/plans/geometry_graph/groups.md`, step S8.
+- Material Maker import of geometry-only inline graphs as geometry groups:
+  step S7 of the same plan, deferred for its small use (12 library files).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.

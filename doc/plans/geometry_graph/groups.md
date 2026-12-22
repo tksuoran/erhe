@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S6 are built and all Fable reviews are closed; S7 is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S6 are built and all Fable reviews are closed; S7 is deferred; S8 is next.
 
 ## What exists and the gap
 
@@ -49,7 +49,10 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - S5b: done. Instance values, `Make Unique`, `Update Interface`, `Save As...` and the palette category are in `doc/editor/geometry_nodes.md`; smoke section `group_convert`. For S6: a definition is changed through `Group_node::switch_definition()`; `retry_definition()` replaces pins, so hold nodes and not pins across a disconnect; in a group, a node brought back by undo or redo has a new id. By hand at the user's test: the native `Save As...` dialog, a drag from the palette, the value widgets on the canvas node, Node Properties with several groups selected.
 - S5 rules from the review: the palette lists `make_live_geometry_groups(keep)`, since the table alone also holds undone entries; no bake key while an entered group differs from its entry; an entered `group_input` shows the payload of its instance; a save renames a hash-named entry, so undo records keep the old one as a second entry.
 - S6: done. `Group Selected` and `Ungroup` are in `doc/editor/geometry_nodes.md`; the boundary analysis is `graph_editor/group_boundary.*`; smoke section `group_ungroup`, texture graph smoke section `link_routing`.
-- S7 (opus, after a sonnet scout counts the affected library files): the Material Maker import keeps an inline graph made only of geometry nodes as a geometry group; a mixed graph stays flattened with its note. Check: new cases in `test_material_maker_import_groups.cpp`, `material_maker_import_verify.py --only-equivalence`.
+- S7: deferred by the orchestrator on the scout's count, open to the user's word: 16 of the 6700 inline graphs of the Material Maker library (12 of 1796 files) hold geometry nodes alone, and they import correctly flattened. What it takes, in `texture_graph/material_maker_import.cpp`:
+  - `own_flatten_reason()` and `find_geometry_feeders()` let a graph of geometry nodes alone through; a mixed one (59 graphs) and `raymarching`, a publishing node, stay flattened.
+  - Port types `sdf2d`, `sdf3d` and `sdf3dc` map to the geometry pin type `sdf_function`; an exposed parameter becomes a value input wired to the inner pins.
+  - `write_geometry_graph()` writes the `groups` table. `--only-equivalence` compares texture bakes alone, so it needs a comparison of the geometry graph, kept against flattened. Library cases: `00002_candy`, `00993_compressed` (inputs), `01916_staircase` (2D input, exposed parameter).
 - S8 (sonnet): `doc/editor/geometry_nodes.md`, `graph_editor.md`, `texture_graph.md` (moved table), `CHANGELOG.md` if an `erhe::*` API changed, `check_doc_links.py`; then the final pass.
 
 ## Harness
