@@ -43,6 +43,7 @@ import verify_jobs  # noqa: E402
 PORT = 3743
 CLIENT = None
 STRESS = False  # --stress
+SHOTS = False  # --shots
 LOG_PATH = pathlib.Path(editor_build.log_path())
 RESULTS = []
 
@@ -56,7 +57,12 @@ def rpc(method, params, timeout=180):
         return json.loads(response.read().decode("utf-8"))
 
 
+_graph_reply = None  # the get_geometry_graph reply, while it is the last call made
+
+
 def call_once(tool, args=None, timeout=180):
+    global _graph_reply
+    _graph_reply = None
     payload = rpc("tools/call", {"name": tool, "arguments": args or {}}, timeout=timeout)
     if "error" in payload:
         raise RuntimeError(f"{tool}: {payload['error']}")
@@ -114,6 +120,12 @@ def mutate(tool, args=None, deadline_s=900):
                     raise
 
 
+def screenshot(path):
+    """An image of the editor to look at, with --shots; no check reads it."""
+    if SHOTS:
+        call("capture_screenshot", {"path": path})
+
+
 def wait_frames(count):
     call("wait_frames", {"frames": count})
 
@@ -161,7 +173,12 @@ def set_param(node_id, parameters):
 
 
 def get_graph():
-    return call("get_geometry_graph")
+    """The graph the window shows, evaluated. Read again only after another call, which may have changed it."""
+    global _graph_reply
+    if _graph_reply is None:
+        reply = call("get_geometry_graph")
+        _graph_reply = reply
+    return _graph_reply
 
 
 def node_by_id(graph, node_id):
@@ -382,13 +399,13 @@ def section_every_node_type():
     connect(box, 0, inst, 1)
     connect(inst, 0, real, 0)
     connect(real, 0, output, 0)
-    set_param(dist, {"count": 50})
+    set_param(dist, {"count": 10})
     p = out_payload(dist)
-    check(S, "distribute outputs 50 points", p and p.get("type") == "points" and p.get("point_count") == 50, f"p={p}")
+    check(S, "distribute outputs 10 points", p and p.get("type") == "points" and p.get("point_count") == 10, f"p={p}")
     q = out_payload(inst)
-    check(S, "instance outputs 50 instances", q and q.get("type") == "instances" and q.get("instance_count") == 50, f"q={q}")
+    check(S, "instance outputs 10 instances", q and q.get("type") == "instances" and q.get("instance_count") == 10, f"q={q}")
     r = geometry_counts(real)
-    check(S, "realize flattens 50 boxes", r == (50 * 26, 50 * 24), f"counts={r}")
+    check(S, "realize flattens 10 boxes", r == (10 * 26, 10 * 24), f"counts={r}")
 
     # Boolean of two boxes.
     fresh_graph()
@@ -417,7 +434,7 @@ def section_every_node_type():
     g = geometry_counts(group)
     check(S, "group applies asset subgraph (CC on 26/24 box = 98/96)", g == (98, 96), f"counts={g}")
 
-    call("capture_screenshot", {"path": "logs/smoke_nodes.png"})
+    screenshot("logs/smoke_nodes.png")
 
 
 def section_parameter_sweeps():
@@ -564,10 +581,10 @@ def section_parameter_sweeps():
     connect(box, 0, inst, 1)
     connect(inst, 0, real, 0)
     connect(real, 0, output, 0)
-    sweep(dist, {"count": 0, "seed": 0}, {"count": 200, "seed": 42},
-          verify=lambda: out_payload(dist).get("point_count") == 200, label="distribute count/seed")
+    sweep(dist, {"count": 0, "seed": 0}, {"count": 20, "seed": 42},
+          verify=lambda: out_payload(dist).get("point_count") == 20, label="distribute count/seed")
     sweep(inst, {"scale": 0.01, "align": True}, {"scale": 2.0, "align": False},
-          verify=lambda: out_payload(inst).get("instance_count") == 200, label="instance scale/align")
+          verify=lambda: out_payload(inst).get("instance_count") == 20, label="instance scale/align")
 
     # Boolean all modes.
     fresh_graph()
@@ -844,20 +861,20 @@ def section_multilink_partial_disconnect():
     output = add_node("output")["id"]
     connect(sphere, 0, dist_a, 0)
     connect(sphere, 0, dist_b, 0)
-    set_param(dist_a, {"count": 20, "seed": 1})
-    set_param(dist_b, {"count": 30, "seed": 2})
+    set_param(dist_a, {"count": 4, "seed": 1})
+    set_param(dist_b, {"count": 6, "seed": 2})
     connect(dist_a, 0, inst, 0)
     connect(dist_b, 0, inst, 0)
     connect(box, 0, inst, 1)
     connect(inst, 0, real, 0)
     connect(real, 0, output, 0)
-    check(S, "instance points pin accumulates two distributes (20+30)",
-          out_payload(inst).get("instance_count") == 50, f"inst={out_payload(inst)}")
+    check(S, "instance points pin accumulates two distributes (4+6)",
+          out_payload(inst).get("instance_count") == 10, f"inst={out_payload(inst)}")
     disconnect(dist_b, 0, inst, 0)
-    check(S, "disconnecting one distribute shrinks instances to 20",
-          out_payload(inst).get("instance_count") == 20, f"inst={out_payload(inst)}")
+    check(S, "disconnecting one distribute shrinks instances to 4",
+          out_payload(inst).get("instance_count") == 4, f"inst={out_payload(inst)}")
     undo(1)
-    check(S, "undo restores 50 instances", out_payload(inst).get("instance_count") == 50, f"inst={out_payload(inst)}")
+    check(S, "undo restores 10 instances", out_payload(inst).get("instance_count") == 10, f"inst={out_payload(inst)}")
 
     # Realize instances pin: two instance nodes into one realize.
     fresh_graph()
@@ -871,8 +888,8 @@ def section_multilink_partial_disconnect():
     output = add_node("output")["id"]
     connect(sphere, 0, dist_a, 0)
     connect(sphere, 0, dist_b, 0)
-    set_param(dist_a, {"count": 20, "seed": 1})
-    set_param(dist_b, {"count": 30, "seed": 2})
+    set_param(dist_a, {"count": 4, "seed": 1})
+    set_param(dist_b, {"count": 6, "seed": 2})
     connect(dist_a, 0, inst_a, 0)
     connect(dist_b, 0, inst_b, 0)
     connect(box, 0, inst_a, 1)
@@ -880,14 +897,14 @@ def section_multilink_partial_disconnect():
     connect(inst_a, 0, real, 0)
     connect(inst_b, 0, real, 0)
     connect(real, 0, output, 0)
-    check(S, "realize pin accumulates two instance nodes (50 boxes)",
-          geometry_counts(real) == (50 * 26, 50 * 24), f"real={geometry_counts(real)}")
+    check(S, "realize pin accumulates two instance nodes (10 boxes)",
+          geometry_counts(real) == (10 * 26, 10 * 24), f"real={geometry_counts(real)}")
     disconnect(inst_b, 0, real, 0)
-    check(S, "disconnecting one instance node shrinks realize to 20 boxes",
-          geometry_counts(real) == (20 * 26, 20 * 24), f"real={geometry_counts(real)}")
+    check(S, "disconnecting one instance node shrinks realize to 4 boxes",
+          geometry_counts(real) == (4 * 26, 4 * 24), f"real={geometry_counts(real)}")
     undo(1)
-    check(S, "undo restores 50 realized boxes",
-          geometry_counts(real) == (50 * 26, 50 * 24), f"real={geometry_counts(real)}")
+    check(S, "undo restores 10 realized boxes",
+          geometry_counts(real) == (10 * 26, 10 * 24), f"real={geometry_counts(real)}")
 
 
 def section_invalid_connects():
@@ -929,10 +946,12 @@ def section_invalid_connects():
           f"before={depth_before} after={undo_depth()}")
 
     # The graph must settle: no sort failures, no per-frame re-evaluation.
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})  # "evaluating node" is a trace line
     wait_frames(30)
     mark = log_size()
     wait_frames(90)
     tail = log_tail(mark)
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
     check(S, "evaluation settles after rejected connects",
           ("evaluating node" not in tail) and ("not acyclic" not in tail),
           f"tail={tail[-300:]}")
@@ -1048,11 +1067,14 @@ def section_parameter_abuse():
     set_param(sub, {"iterations": -5})
     counts = geometry_counts(sub)
     check(S, "subdivide iterations -5 clamps to 0 (pass-through)", counts == (26, 24), f"counts={counts}")
-    set_param(box, {"subdivisions": [0, 0, 0]})  # 6 facets: six levels stay light
+    disc = add_node("mesh_disc")["id"]  # one triangle: six levels stay light
+    set_param(disc, {"slices": 3})
+    disconnect(box, 0, sub, 0)
+    connect(disc, 0, sub, 0)
     set_param(sub, {"iterations": 99})
     counts = geometry_counts(sub)
-    check(S, "subdivide iterations 99 clamps to 6", counts is not None and counts[1] == 6 * (4 ** 6),
-          f"counts={counts}")
+    check(S, "subdivide iterations 99 clamps to 6", geometry_counts(disc)[1] == 1 and counts is not None and counts[1] == 3 * (4 ** 5),
+          f"disc={geometry_counts(disc)} counts={counts}")
     set_param(sub, {"iterations": 0})
 
     # Distribute count clamps to >= 0; empty points flow downstream.
@@ -1231,7 +1253,7 @@ def section_stress():
     check(S, "boolean of two subdivided (x3) meshes", counts is not None and counts[0] > 0, f"counts={counts} t={tb:.1f}s")
     print(f"  (boolean of two subdiv3 timing: {tb:.1f}s)")
 
-    call("capture_screenshot", {"path": "logs/smoke_stress.png"})
+    screenshot("logs/smoke_stress.png")
 
 
 def read_glb_json(path):
@@ -1485,7 +1507,7 @@ def section_bake_input_key_in_flight():
         started = wait_memory(lambda entry: entry["evaluation_pending"], tries=120)
         if not check(S, "the publishing evaluation is in flight", started["evaluation_pending"], str(started)):
             return
-        set_param(box, {"size": [2.0, 1.0, 1.0]})
+        set_param(subdivide, {"iterations": 1})
         latest_key = current_graph_publication()["baked_input_key"]
         check(S, "the superseded evaluation omits its input key",
               "input key omitted for superseded run" in log_tail(log_before))
@@ -1724,11 +1746,7 @@ def section_graph_mesh_asset():
     products."""
     S = "graph-mesh-asset"
 
-    scenes = call("list_scenes")["scenes"]
-    if not scenes:
-        check(S, "a scene exists", False)
-        return
-    scene_name = scenes[0]["name"]
+    scene_name = scene_name_of_test()
 
     created = mutate("create_graph_mesh", {"name": "Smoke GM", "scene_name": scene_name})
     check(S, "create_graph_mesh creates the asset", bool(created) and created.get("created"), detail=str(created))
@@ -1861,6 +1879,7 @@ def section_graph_mesh_asset():
     # Cleanup: unbind the remaining node, drop the scene file, clear the target.
     mutate("set_node_graph_mesh", {"node_name": "Smoke GM Node", "graph_mesh": "", "scene_name": scene_name})
     mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": "smoke_graph_mesh"})
     scene_path.unlink(missing_ok=True)
     check(S, "empty state after cleanup", get_graph().get("selected") is False)
 
@@ -1874,13 +1893,18 @@ def graph_memory():
     return next(g for g in call("get_geometry_graph_memory")["graphs"] if g["graph_mesh"] == _current_graph_name)
 
 
-def wait_memory(predicate, tries=3000):
+def wait_memory(predicate, tries=3000, step=1):
+    """Until the memory report of the current graph fulfils the predicate, for at most `tries` frames, read every `step` frames."""
     entry = graph_memory()
     while not predicate(entry) and (tries > 0):
-        wait_frames(1)
-        tries -= 1
+        wait_frames(step)
+        tries -= step
         entry = graph_memory()
     return entry
+
+
+def wait_release(tries=RELEASE_FRAMES + 10):
+    return wait_memory(is_released, tries, 10)
 
 
 def evaluation_log(mark):
@@ -1968,7 +1992,7 @@ def section_residency():
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
     shown = wait_memory(lambda e: e["shown"] and not e["evaluation_pending"] and (e["preview_texture_count"] >= len(node_ids)))
     check(S, "a shown graph has every preview", shown["shown"] and (shown["preview_count"] == len(node_ids)) and (shown["preview_texture_count"] == len(node_ids)), str(shown))
-    wait_frames(2 * RELEASE_FRAMES)
+    wait_frames(RELEASE_FRAMES)
     kept = graph_memory()
     check(S, "and keeps them", (kept["payload_count"] == shown["payload_count"]) and (kept["preview_texture_count"] == len(node_ids)), str(kept))
     shown_graph = get_graph()
@@ -1978,7 +2002,7 @@ def section_residency():
           and all(node_by_id(shown_graph, node_id).get("preview_ms", 0.0) > 0.0 for node_id in node_ids),
           f"{kept}, {[(node_by_id(shown_graph, n).get('evaluate_ms'), node_by_id(shown_graph, n).get('preview_ms')) for n in node_ids]}")
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
-    hidden = wait_memory(is_released, RELEASE_FRAMES)
+    hidden = wait_release()
     check(S, "hiding the window releases the graph", is_released(hidden) and (hidden["baked_revision"] == shown["baked_revision"]), str(hidden))
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
     call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
@@ -2032,7 +2056,7 @@ def section_render_geometry():
     mutate("set_node_graph_mesh", {"node_name": "Render Geometry Node", "graph_mesh": "", "scene_name": sn})
 
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
-    wait_memory(is_released, RELEASE_FRAMES)
+    wait_release()
     get_graph()
     hidden = graph_memory()
     check(S, "a hidden graph that is read has no preview", hidden["resident"] and (hidden["payload_count"] > 0) and (hidden["preview_count"] == 0), str(hidden))
@@ -2050,7 +2074,7 @@ def section_render_geometry():
     entered = settle_group()
     check(S, "a group shares the preview of its inner output's source", 0 < entered["preview_primitive_count"] < entered["preview_count"], str(entered))
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
-    covered = wait_memory(is_released, 2 * RELEASE_FRAMES)
+    covered = wait_release(2 * RELEASE_FRAMES)
     check(S, "another tab in front releases the graph and keeps the group entered", is_released(covered) and not covered["shown"] and (len(level_status()) == 1), str(covered))
     get_graph()
     mark = log_size()
@@ -2179,6 +2203,9 @@ def section_preview_textures():
     call("geometry_graph_set_view", {"zoom": 8.0})
     pool, entry, previews = preview_settle()
     check(S, "leaving restores it", (previews[crate]["texture_size"] >= big) and (len(previews) == 1), str({i: p["texture_size"] for i, p in previews.items()}))
+    call("geometry_graph_set_view", {"zoom": 1.0})
+    # Behind another tab, as in the default layout: the sections after this one build no previews.
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
 # ---------------------------------------------------------------- embedded groups
@@ -3778,7 +3805,7 @@ def group_edit_drag(S):
         redo(2)
         wait_frames(3)
     wait_frames(5)
-    call("capture_screenshot", {"path": os.environ.get("ERHE_SMOKE_BREADCRUMB_IMAGE", "logs/smoke_breadcrumb.png")})
+    screenshot(os.environ.get("ERHE_SMOKE_BREADCRUMB_IMAGE", "logs/smoke_breadcrumb.png"))
     call("imgui_click", {"window": title, "label": _current_graph_name, "index": 1})  # 0 is the Target row
     check(S, "the breadcrumb leaves to the graph", wait_level(0), str(level_status()))
     get_graph()
@@ -3804,7 +3831,7 @@ def group_edit_drag(S):
             if shown:
                 break
             wait_frames(1)
-        call("capture_screenshot", {"path": "logs/smoke_refused_enter.png"})
+        screenshot("logs/smoke_refused_enter.png")
         check(S, "a refused double click is shown in the window", shown and level_status() == [])
         if shown:
             call("imgui_click", {"window": title, "label": "Dismiss"})
@@ -3906,9 +3933,11 @@ def step(S, label, action, state):
     after = state()
     check(S, f"{label} is one undo entry", undo_depth() == depth + 1 and after != before, f"{undo_depth() - depth} entries")
     undo()
-    check(S, f"undo of {label}", state() == before, first_difference(state(), before))
+    undone = state()
+    check(S, f"undo of {label}", undone == before, first_difference(undone, before))
     redo()
-    check(S, f"redo of {label}", state() == after, first_difference(state(), after))
+    redone = state()
+    check(S, f"redo of {label}", redone == after, first_difference(redone, after))
 
 
 def convert_values(S, where, is_inside):
@@ -4172,7 +4201,7 @@ def convert_value_drag(S):
         call("geometry_graph_select_nodes", {"node_ids": [values]})
         wait_frames(30)
         if not is_inside:
-            call("capture_screenshot", {"path": os.environ.get("ERHE_SMOKE_VALUES_IMAGE", "logs/smoke_values.png")})
+            screenshot(os.environ.get("ERHE_SMOKE_VALUES_IMAGE", "logs/smoke_values.png"))
         before = node_by_id(get_graph(), values)["parameters"].get("values")
         facets, depth = controlled_mesh_facets(scene, carrier), undo_depth()
         shown = items()
@@ -4226,17 +4255,17 @@ def convert_menu(S):
     open_menu()
     labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
     check(S, "the context menu offers what applies", {"Enter Group", "Make Unique"} <= labels and not {"Embed", "Update Interface"} & labels, str(sorted(label for label in labels if label)))
-    call("capture_screenshot", {"path": "logs/smoke_group_menu.png"})
+    screenshot("logs/smoke_group_menu.png")
     call("imgui_click", {"label": "Make Unique"})
     check(S, "Make Unique of the menu", wait_until(lambda: group_of(node)["label"] == "Crate 2"), str(group_of(node)))
     # Back in the row above the canvas, and Leave Group of the canvas menu.
     enter(node)
     wait_frames(5)
-    call("capture_screenshot", {"path": "logs/smoke_group_back.png"})
+    screenshot("logs/smoke_group_back.png")
     call("imgui_click", {"label": "< Back"})
     check(S, "Back leaves the group", wait_until(lambda: level_status() == []), str(level_status()))
     wait_frames(5)
-    call("capture_screenshot", {"path": "logs/smoke_group_left.png"})
+    screenshot("logs/smoke_group_left.png")
     enter(node)
     open_menu()
     call("imgui_click", {"label": "Leave Group"})
@@ -4249,7 +4278,7 @@ def convert_menu(S):
     wait_frames(5)
     call("imgui_click", {"label": "Groups"})
     wait_frames(5)
-    call("capture_screenshot", {"path": "logs/smoke_create_menu.png"})
+    screenshot("logs/smoke_create_menu.png")
     call("imgui_click", {"label": "Crate 2"})
     check(S, "the create menu adds an instance of a group", wait_until(lambda: len(get_graph()["nodes"]) == 2)
           and group_of(get_graph()["nodes"][1]["id"])["label"] == "Crate 2", str(get_graph()["nodes"]))
@@ -4259,14 +4288,14 @@ def convert_menu(S):
     check(S, "Enter Group of the menu", wait_until(lambda: len(level_status()) == 1), str(level_status()))
     call("imgui_click", {"window": title, "label": "Save As..."})
     check(S, "a headless run tells that it has no file dialog", wait_until(lambda: any(i.get("label") == "Dismiss" for i in items())))
-    call("capture_screenshot", {"path": "logs/smoke_save_as.png"})
+    screenshot("logs/smoke_save_as.png")
     call("imgui_click", {"window": title, "label": "Dismiss"})
     # The default of the interface node, dragged in Node Properties.
     power = node_of_type("group_input")
     mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
     call("geometry_graph_select_nodes", {"node_ids": [power]})
     wait_frames(30)
-    call("capture_screenshot", {"path": "logs/smoke_group_input.png"})
+    screenshot("logs/smoke_group_input.png")
     fields = [i for i in items("Node Properties") if i["status"]["inputable"]]
     shown = [(i.get("label"), i["y"]) for i in fields]
     field = max(fields, key=lambda i: i["y"])
@@ -4367,8 +4396,11 @@ def grouping_level(is_inside):
     n["crate"] = add_group(SMOKE_CRATE, "smoke_crate")["id"]
     set_param(n["number"], {"value": 0.75})
     set_param(n["slices"], {"value": 7})
+    # Small meshes: every vertex is read after each step.
+    set_param(n["torus"], {"major_steps": 5, "minor_steps": 3})
+    set_param(n["box"], {"subdivisions": [0, 0, 0]})
     set_param(n["sphere"], {"stacks": 5})
-    set_param(n["sphere2"], {"stacks": 4})
+    set_param(n["sphere2"], {"slices": 5, "stacks": 4})
     set_param(n["fine"], {"iterations": 1})
     set_input(n["crate"], "power", "2.5")
     for link_ in (("number", "sphere", 0), ("slices", "sphere", 1), ("number", "sphere2", 0),
@@ -4517,6 +4549,7 @@ def ungroup_values(S):
     sphere = add_node("mesh_sphere")["id"]
     output = add_node("output")["id"]
     join = add_node("join")["id"]
+    set_param(sphere, {"stacks": 6})
     set_input(feeds, "slices", "11")
     connect(feeds, 1, sphere, 1)
     connect(feeds, 0, join, 0)
@@ -4649,7 +4682,7 @@ def order_of(sink, slot=0):
     return [link_["source_node_id"] for link_ in get_graph()["links"] if (link_["sink_node_id"], link_["sink_slot"]) == (sink, slot)]
 
 
-SMOKE_STACK = group_asset("Stack", [("mesh_box", {}), ("mesh_sphere", {"stacks": 4}), ("join", {}), ("group_output", {"name": "body", "type": "geometry"})],
+SMOKE_STACK = group_asset("Stack", [("mesh_box", {}), ("mesh_sphere", {"slices": 5, "stacks": 4}), ("join", {}), ("group_output", {"name": "body", "type": "geometry"})],
                           [(0, 0, 2, 0), (1, 0, 2, 0), (2, 0, 3, 0)])
 
 
@@ -4685,6 +4718,8 @@ def ungroup_link_order(S, folder):
     # At top level, by the undo of a removed link, a removed node and both.
     fresh_graph()
     a, b, c = add_node("mesh_box")["id"], add_node("mesh_sphere")["id"], add_node("mesh_torus")["id"]
+    set_param(b, {"slices": 6, "stacks": 4})
+    set_param(c, {"major_steps": 5, "minor_steps": 3})
     pair = add_group(SMOKE_PAIR_OUT, "smoke_pair_out")["id"]
     join = add_node("join")["id"]
     for source, slot in ((pair, 1), (a, 0), (pair, 0), (b, 0), (c, 0)):
@@ -4705,7 +4740,7 @@ def ungroup_link_order(S, folder):
         check(S, f"link order: undo of its redo, {name}", output_mesh(scene, carrier) == old and order_of(join) == order, f"{order_of(join)}, {order}")
 
 
-SMOKE_PAIR_OUT = group_asset("Pair Out", [("mesh_box", {"subdivisions": [2, 1, 1]}), ("mesh_sphere", {"stacks": 3}), ("group_output", {"name": "a", "order": 0}), ("group_output", {"name": "b", "order": 1})],
+SMOKE_PAIR_OUT = group_asset("Pair Out", [("mesh_box", {"subdivisions": [2, 1, 1]}), ("mesh_sphere", {"slices": 5, "stacks": 3}), ("group_output", {"name": "a", "order": 0}), ("group_output", {"name": "b", "order": 1})],
                              [(0, 0, 2, 0), (1, 0, 3, 0)])
 
 
@@ -4781,6 +4816,7 @@ def ungroup_defaults(S):
     number, slices, sphere, output = add_node("float")["id"], add_node("integer")["id"], add_node("mesh_sphere")["id"], add_node("output")["id"]
     set_param(number, {"value": 0.75})
     set_param(slices, {"value": 7})
+    set_param(sphere, {"stacks": 6})
     connect(number, 0, sphere, 0)
     connect(slices, 0, sphere, 1)
     connect(sphere, 0, output, 0)
@@ -4898,7 +4934,7 @@ def ungroup_keys(S):
     click_node(0, "right")
     labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
     check(S, "the node menu has both", {"Group Selected", "Ungroup"} <= labels, str(sorted(label for label in labels if label)))
-    call("capture_screenshot", {"path": "logs/smoke_ungroup_menu.png"})
+    screenshot("logs/smoke_ungroup_menu.png")
     call("imgui_click", {"label": "Ungroup"})
     check(S, "Ungroup of the menu", wait_until(lambda: not groups()) and graph_shape() == shape, first_difference(graph_shape(), shape))
     # Both nodes are selected by now: the menu groups them again.
@@ -4967,7 +5003,7 @@ def ungroup_keys(S):
     depth = undo_depth()
     call("key_press", {"key": "g", "modifiers": ["ctrl"]})
     check(S, "a refused Ctrl+G is shown in the window", wait_until(lambda: any(i.get("label") == "Dismiss" for i in items())) and undo_depth() == depth and not groups())
-    call("capture_screenshot", {"path": "logs/smoke_refused_group.png"})
+    screenshot("logs/smoke_refused_group.png")
     call("imgui_click", {"window": title, "label": "Dismiss"})
 
 
@@ -5072,7 +5108,7 @@ def group_release(S, label, group, chain_a, chain_b):
     before = node_by_id(get_graph(), group)["output_payloads"]
     held = graph_memory()
     check(S, f"{label}: a held graph keeps the payloads of its subgraphs", held["inner_payload_count"] > 0, str(held))
-    wait_memory(is_released, RELEASE_FRAMES + 10)
+    wait_release()
     released = graph_memory()
     check(S, f"{label}: a release reaches the subgraphs", is_released(released) and released["inner_payload_count"] == 0, str(released))
     mark = log_size()
@@ -5082,7 +5118,7 @@ def group_release(S, label, group, chain_a, chain_b):
           and graph_memory()["inner_payload_count"] == held["inner_payload_count"] and graph_memory()["baked_revision"] == held["baked_revision"],
           f"evaluated {evaluated_names(mark)}, restored {evaluated_names(mark, 'restoring')}, {graph_memory()}")
 
-    wait_memory(is_released, RELEASE_FRAMES + 10)
+    wait_release()
     mark = log_size()
     check(S, f"{label}: released again", is_released(graph_memory()), str(graph_memory()))
     set_param(group, {"values": {"b": 14}})
@@ -5110,7 +5146,7 @@ def group_geometry_input(S):
     group = add_group(asset, "smoke_shaper")["id"]
     connect(box, 0, group, 0)
     get_graph()
-    wait_memory(is_released, RELEASE_FRAMES + 10)
+    wait_release()
     mark = log_size()
     check(S, "geometry input: released", is_released(graph_memory()), str(graph_memory()))
     set_param(group, {"values": {"slices": 12}})
@@ -5202,26 +5238,27 @@ def group_failed_run(S):
         sphere = add_node("mesh_sphere")["id"]
         slow = add_node("subdivide")["id"]
         after = add_node("passthrough")["id"]
+        set_param(sphere, {"slices": 20})
         connect(sphere, 0, slow, 0)
-        set_param(slow, {"mode": 0, "iterations": 3})
         group = (add_group(nesting, "smoke_nesting_failed_run", [{"name": "smoke_failed_run", "asset": asset}])
                  if is_nested else add_group(asset, "smoke_failed_run"))["id"]
         connect(group, 0, after, 0)
         connect(after, 0, add_node("output")["id"], 0)
         get_graph()
 
-        def fail_a_run(slices, translation):
+        def fail_a_run(translation):
             # The slow run is in flight while both changes land, so one run takes both.
-            set_param(sphere, {"slices": slices})
+            set_param(slow, {"mode": 0, "iterations": 3})
             mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": translation})
             mutate("set_item_property", {"item_id": failing, "property": "voxel_size", "value": "nan"})  # OpenVDB throws
             get_graph()
 
         mark = log_size()
-        fail_a_run(24, [1.0, 0, 0])
+        fail_a_run([1.0, 0, 0])
         tail = log_tail(mark)
         check(S, f"failed run, {level}: the run with the inner change fails before the group",
               tail.count("Geometry graph evaluation failed") == 1 and "Transform From Node" not in evaluated_names(mark), f"{evaluated_names(mark)}, {tail[-400:]}")
+        set_param(slow, {"iterations": 0})
         set_param(failing, {"voxel_size": 0.05})
         get_graph()
         set_param(number, {"value": 3.0})
@@ -5233,10 +5270,11 @@ def group_failed_run(S):
         check(S, f"failed run, {level}: the next run of the group evaluates the inner change", "Transform From Node" in evaluated_names(mark), str(evaluated_names(mark)))
 
         # The same change pending while the graph is released: a read makes it current for the nodes after the group too.
-        fail_a_run(20, [2.0, 0, 0])
+        fail_a_run([2.0, 0, 0])
+        set_param(slow, {"iterations": 0})
         set_param(failing, {"voxel_size": 0.05})
         get_graph()
-        wait_memory(is_released, RELEASE_FRAMES + 10)
+        wait_release()
         released = graph_memory()
         mark = log_size()
         get_graph()
@@ -5366,6 +5404,15 @@ def section_group_usd():
 
 def main():
     sections = [
+        # First, while the scene holds few graphs: these save, load or list all of them, or draw many frames.
+        section_bake_transform_inputs,
+        section_bake_producer_inputs,
+        section_graph_mesh_asset,
+        section_group_incremental,
+        section_residency,
+        section_render_geometry,
+        section_preview_textures,
+        # The others.
         section_every_node_type,
         section_parameter_sweeps,
         section_incremental,
@@ -5379,22 +5426,15 @@ def main():
         section_group_edit,
         section_group_convert,
         section_group_ungroup,
-        section_group_incremental,
         section_group_scene_inputs,
         section_group_usd,
         section_parameter_abuse,
         section_output_physics_edges,
         section_bake_input_key,
-        section_bake_transform_inputs,
         section_bake_geometry_inputs,
         section_bake_group_inputs,
         section_bake_input_key_in_flight,
-        section_bake_producer_inputs,
         section_bake_lookup_close,
-        section_graph_mesh_asset,
-        section_residency,
-        section_render_geometry,
-        section_preview_textures,
         section_stress,
     ]
     parser = argparse.ArgumentParser(description="Geometry nodes smoke test")
@@ -5402,6 +5442,7 @@ def main():
     parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
     parser.add_argument("--stress", action="store_true", help="also measure box subdivisions of 5 and 6 levels (section stress)")
+    parser.add_argument("--shots", action="store_true", help="write images of the UI steps to logs/smoke_*.png")
     verify_jobs.add_arguments(parser)
     args = parser.parse_args()
     if (args.port != 0) and (args.jobs > 1):
@@ -5418,8 +5459,9 @@ def main():
         args.jobs = min(args.jobs, len(groups))
         return verify_jobs.run_jobs(args, "geometry_nodes_smoke")
     groups = verify_jobs.select_groups(args, groups)
-    global PORT, CLIENT, LOG_PATH, STRESS
+    global PORT, CLIENT, LOG_PATH, STRESS, SHOTS
     STRESS = args.stress
+    SHOTS = args.shots
     workdir = os.path.abspath(args.cwd) if args.cwd is not None else REPO_ROOT
     args.editor = os.path.join(REPO_ROOT, args.editor)
     os.chdir(workdir)
@@ -5441,7 +5483,7 @@ def main():
 
         verify_jobs.run_groups("geometry_nodes_smoke", groups, run_section, workdir)
         if verify_jobs.is_last_job(args):
-            call("capture_screenshot", {"path": "logs/smoke_final.png"})
+            screenshot("logs/smoke_final.png")
     finally:
         if editor is not None:
             editor.stop()

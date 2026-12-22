@@ -14,6 +14,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 - `Imgui_renderer::render_draw_data()` replaces its retained texture references
   only in a frame that draws an image: when a hidden graph window was the only
   one with images, its last preview textures stay in use until an image is drawn.
+  Seen after the scene closed too (the group menu steps of `group_convert`).
+- One test run that closed the scene after each section logged 17 "scene-close
+  leak: Graph_mesh" warnings after `group_edit`; not reproduced in a second try.
 - A Boolean gives its facets, edges and corners in another order from run to
   run (same shape). Likely cause, from reading Geogram's
   `mesh_surface_intersection.cpp`: threads append under a spinlock in the order
