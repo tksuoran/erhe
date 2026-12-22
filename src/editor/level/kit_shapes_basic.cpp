@@ -426,7 +426,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
         // The radius across the top cap from the axis to the rim on +X.
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "radius", .kind = Kit_handle_kind::line, .side = Kit_side::x_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 1.0f, 0.5f}});
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 1.0f, 0.5f});
         add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }

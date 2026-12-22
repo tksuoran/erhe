@@ -983,6 +983,8 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ half, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             out_connectors.push_back(make_base_connector());
         };
+        add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 1.0f});
+        add_face_handles(shape, "depth", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -1024,6 +1026,7 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
                 .direction = glm::vec3{0.0f, -1.0f, 0.0f}
             });
         };
+        add_line_handles(shape, "size", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.15f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1134,6 +1137,8 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
+        add_top_face_handle(shape, "height");
+        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{1.0f, 1.0f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1170,6 +1175,8 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "front", glm::vec3{0.0f, 0.0f,  form.half_d}, glm::vec3{0.0f, 0.0f,  1.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -form.half_d}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "depth", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -1208,6 +1215,9 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ half_l, tunnel_floor, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             out_connectors.push_back(make_base_connector());
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_line_handles(shape, "bore_width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{1.0f, 0.25f, 0.5f});
+        add_from_base_handle(shape, "bore_height", Kit_side::y_pos, glm::vec3{0.0f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

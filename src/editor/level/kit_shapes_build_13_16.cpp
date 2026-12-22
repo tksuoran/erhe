@@ -1804,8 +1804,8 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         set_wall_run_flow(shape, "thickness");
         add_box_handles(shape, "length", "height", "thickness");
         add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.5f, 1.0f});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "sill_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "opening_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}, .start_parameter = "sill_height"});
+        add_from_base_handle(shape, "sill_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
+        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "sill_height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1880,7 +1880,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         add_face_handles(shape, "width", Kit_axis::x);
         add_face_handles(shape, "depth", Kit_axis::z);
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "tier_rise", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{1.0f, 0.5f, 0.8f}});
+        add_from_base_handle(shape, "tier_rise", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.8f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1940,7 +1940,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_grass_tuft;
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

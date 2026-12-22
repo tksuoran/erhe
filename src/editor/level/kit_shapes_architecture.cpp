@@ -775,7 +775,7 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
         add_box_handles(shape, "length", "height", "thickness");
         // On the front face: the width a quarter up, clear of the gizmo arrows at the base; the height up the opening's middle.
         add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.25f, 1.0f});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "opening_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
+        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -853,8 +853,8 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         // On the front face: the span along the base, the rise up the middle to the crown, the ring above it.
         add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 1.0f});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "rise",      .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "thickness", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 1.0f}, .start_parameter = "rise"});
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
+        add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "rise");
         add_face_handles(shape, "depth", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }

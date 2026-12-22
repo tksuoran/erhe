@@ -2024,7 +2024,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.collision       = Kit_collision::triangle_mesh;
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_blocky_tree;
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "trunk_height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_from_base_handle(shape, "trunk_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

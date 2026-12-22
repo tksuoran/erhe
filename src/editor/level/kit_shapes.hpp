@@ -163,6 +163,8 @@ void add_face_handles   (Kit_shape_definition& shape, const char* name, Kit_axis
 void add_top_face_handle(Kit_shape_definition& shape, const char* name);
 void add_box_handles    (Kit_shape_definition& shape, const char* x_name, const char* y_name, const char* z_name);
 void add_line_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, Kit_handle_span span, const glm::vec3& at);
+// A from_base line along side (a reach: a height, a radius), from the base or from start_parameter's reach.
+void add_from_base_handle(Kit_shape_definition& shape, const char* name, Kit_side side, const glm::vec3& at, const char* start_parameter = "");
 
 // Derive ranges (D1.8): a float's range and step are in the parameter's default scale; an enum derives over all its values.
 [[nodiscard]] auto derive_float        (Kit_parameter parameter, float min_value, float max_value, float step) -> Kit_parameter;

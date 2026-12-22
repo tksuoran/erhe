@@ -193,4 +193,9 @@ void add_line_handles(Kit_shape_definition& shape, const char* const name, const
     }
 }
 
+void add_from_base_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const glm::vec3& at, const char* const start_parameter)
+{
+    shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = Kit_handle_span::from_base, .at = at, .start_parameter = start_parameter});
+}
+
 } // namespace editor

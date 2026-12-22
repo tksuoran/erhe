@@ -770,8 +770,8 @@ multiples of the step, `relative` changes it in multiples), the clamp to the
 parameter's range (widened to a start value outside it) and, when the value changed, the parameter's from-seed bit
 cleared; values that `validate()` refuses (the stairs' step limit) give
 nothing. The builders `add_face_handles()`, `add_top_face_handle()`,
-`add_box_handles()` and `add_line_handles()` (`kit_shapes.hpp`) write the
-usual entries.
+`add_box_handles()`, `add_line_handles()` and `add_from_base_handle()`
+(`kit_shapes.hpp`) write the usual entries.
 
 `Kit_parameter_handle.faces_follow_bounds` holds every shape with handles to
 its table at the defaults and the derived values of the seed sweep: a face's
@@ -1683,6 +1683,10 @@ round or a pointed head, 2 - 48, default 12); slots `stone` and `floor`;
 connectors start and end (on the floor at the two mouths, facing -X and +X)
 and base; a triangle mesh body; mirror plane x; tags `walkable`, `opening`,
 `tunnel` and `tiles`.
+Handles: faces of `length` (x) and lines of `bore_width` (z, centered, a
+quarter up the jambs of the +x end) and `bore_height` (+y, up the -x end to the
+opening's crown; nominal, the floor stands 0.1 m over the base). `wall` has
+none.
 
 - One part: a block the bore's width and two walls wide and the floor, the
   bore's height and a wall high, with the bore through it along X.
@@ -2653,6 +2657,9 @@ and planks in the lid, 2 - 5, default 3), `lid` (`closed`, `open`, `none`;
 default `closed`) and `seed`; slot `wood`; connectors base and top; a box
 body with the lid closed or left out, a convex hull body with it open; mirror
 plane x; tags `prop`, `crate` and `stack`.
+Handles: faces of `width` (x) and `depth` (z) and a line of `height` (+y, up
+the +x +z corner post to the posts' top, which an open lid stands over, so no
+face).
 
 - Every part is a box: two skids along Z under a floor, four corner posts that
   stand out of the sides, and `slats` level slats on each of the four sides
@@ -2682,6 +2689,8 @@ default 0.12), `hoops` (2 - 4, default 4), `pose` (`upright`, `lying`; default
 `upright`), `seed` and `segments` (staves around the barrel, 8 - 24, default
 12); slots `wood` and `metal`; connectors base and top; a convex hull body;
 mirror plane z; tags `prop` and `barrel`.
+Handles: none: `pose` `lying` turns the axis along X, so `height` and `radius`
+change axes with it, and the hoops stand out of the staves.
 
 - One closed part: rings of `segments` points from head to head, a flat side
   to a stave. The staves bulge along a parabola between two heads that lie a
@@ -2710,6 +2719,10 @@ barrel of 24 staves with four hoops).
 width in widths, 0.3 - 0.9, default 0.6), `seed` and `segments` (8 - 20,
 default 12); slot `stone`; connectors base and top; a convex hull body; mirror
 plane z; tags `prop` and `pot`.
+Handles: a face of `height` (+y, the rim's top). `width` is the belly's
+diameter, which the bounds show only for some forms (an amphora's handles, a
+bowl's and a planter's rim stand wider than the belly), so it has none. `neck`
+is a share.
 
 - One closed part turned about the upright: rings from the foot over the rim
   down into the hollow, whose floor lies under the rim.
@@ -2736,6 +2749,8 @@ height. Parameters `form` (`table`, `bench`, `stool`, `shelf`; default
 0.3 - 3), `legs` (`posts`, `trestles`; default `posts`) and `seed`; slot
 `wood`; connectors base and top; a triangle mesh body; mirror plane x; tags
 `prop`, `furniture` and `table`.
+Handles: faces of `width` (x), `depth` (z) and `height` (+y): every form fills
+them.
 
 - Every part is a box; a splayed leg has a level foot and a level head.
 - `table`: a top on legs. `bench`: a seat of two planks at 0.55 of the height,
@@ -2763,6 +2778,9 @@ Parameters `width` (2 modules, 1.2 - 8 m), `depth` (between the posts,
 slots `wood` and `cloth`; connectors base, start and end (at the base's sides,
 facing -X and +X); a triangle mesh body; mirror plane x; tags `prop`, `market`
 and `stall`.
+Handles: faces of `width` (x) and `height` (+y, the awning's high edge or
+ridge) and a line of `depth` (z, centered, a quarter up the -x posts; the
+awning and the counter reach past the posts, so no face).
 
 - Four posts stand at the corners, a rail joining the front two and the back
   two under the cloth. The counter is a top at 0.9 m (at most 0.45 of the
@@ -2793,6 +2811,10 @@ Parameters `length` (from the bed's back to the handles' ends, 1.5 modules,
 `rails`, `boards`; default `rails`), `seed` and `segments` (points around a
 wheel, 8 - 16, default 12); slots `wood` and `metal`; connector base; a
 triangle mesh body; mirror plane x; tags `prop` and `cart`.
+Handles: a face of `width` (x, over the wheels) and a line of `wheel_radius`
+(+y, up the +x wheel's axle: the wheel stands on the ground). `length` has
+none: the axle is not at the middle of the bounds (the bed's back is 0.3 of it
+behind, the handles' ends 0.7 before).
 
 - Two shafts run under a deck from 0.3 of the length behind the axle to 0.7 of
   it before, where they are the handles. The bed tilts about the axle toward
@@ -2819,6 +2841,9 @@ face, 0.75 modules, 0.4 - 3 m), `wall_height` (0.9 m, 0.4 - 1.5), `roof`
 (`none`, `crossbar`, `gable`; default `crossbar`), `seed` and `segments`
 (points around the wall, 8 - 20, default 12); slots `stone` and `wood`;
 connector base; a triangle mesh body; tags `prop` and `well`.
+Handles: lines of `radius` (+x, a quarter up the wall's outer face; nominal, a
+facet's flat lies under the radius) and `wall_height` (+y, up the back (-z) of
+the wall to the coping; nominal).
 
 - The ring wall (slot `stone`) is one part: from its foot up to a coping that
   stands out of both faces, and down the shaft to a floor at 0.15 of the wall
@@ -2841,6 +2866,8 @@ over a wall of 20 points).
 heights, 1 - 6 m), `arms` (arrow boards, 1 - 4, default 2), `arm_length` (0.6 m,
 0.3 - 1.5), `lean` (0 - 6 degrees, default 2) and `seed`; slot `wood`;
 connector base; a triangle mesh body; seeded; tags `prop` and `sign`.
+Handles: a face of `height` (+y, the post's point at every lean). `arm_length`
+has none: the arms point in seeded headings.
 
 - A square post under a point stands on a foot block and leans in a direction
   the seed draws; its point is the height at every lean.
@@ -2873,6 +2900,8 @@ most is 90 (four arms).
 connectors start, end, base, front and back (the wall's, without top); a
 triangle mesh body; seeded; seam sides -X and -Y; tags `wall`, `ruin` and
 `tiles`.
+Handles: faces of `length` (x), `height` (+y) and `thickness` (z), as the
+wall's. `intact`, `course` and `steps` have none.
 
 - The start (-X) is the wall's whole end face at the full height, so it joins
   an intact wall or a door wall flush; turned half a turn it joins at its other
@@ -2904,6 +2933,8 @@ height in radii, 0.2 - 0.6, default 0.4), `blocks` (4 - 48, default 16),
 `block_size` (a block's length, 0.4 m, 0.1 - 1.5; at most 0.7 of the radius)
 and `seed`; slot `stone`; no connectors; a convex hull body; seeded; tags
 `ruin` and `rubble`.
+Handles: a nominal line of `radius` (+x, a quarter up: the blocks and the mound
+reach about the radius). `height` is a share of the radius.
 
 - A low mound of debris (a faceted dome of eight points around) fills 0.85 of
   the radius. Half of the blocks (at least four) lie flat on the ground around
@@ -2928,6 +2959,9 @@ At the defaults it has 238 triangles (budget 240); the most is 622 (48 blocks).
 `standing` (the stump's height in heights, 0.2 - 0.7, default 0.4), `fallen`
 (drums, 0 - 3, default 2) and `seed`; slot `trim`; connector base; a triangle
 mesh body; seeded; tags `pillar` and `ruin`.
+Handles: none: the stump stands only `standing` of the height and the fallen
+drums put the bounds off its axis, so neither `width` nor `height` has a face
+or a grip on a surface.
 
 - The stump stands at the origin, `standing` of the height high at its axis,
   under a break that slants in a seeded direction (a rise of 0.15 - 0.45 for
@@ -2954,6 +2988,9 @@ ranges), `gap` (the share of the ring that is gone, 0.15 - 0.5, default 0.3),
 `gap_center` (where the gap's middle lies along the ring from the foot at +X,
 0.25 - 0.75, default 0.5) and `seed`; slot `trim`; connectors start, end (the
 arch's, at the feet) and base; a triangle mesh body; tags `arch` and `ruin`.
+Handles: a line of `span` (x, centered, at the feet's inner edges on the front
+face) and a face of `depth` (z). `rise` and `thickness` have none: the crown
+can lie in the gap, and no surface then stands where their grips would.
 
 - Two arms stand on the arch's two feet, each from its foot up to a break cut
   across the ring; the ring between the breaks is gone. An arm is at least
@@ -2986,6 +3023,8 @@ degrees, default 2), `missing` (the share of fragments that are missing,
 or tilted and a thickness of at least 4 cm (twice the most a fragment sinks),
 a triangle mesh body otherwise; seeded; tags `walkable`, `floor`, `ruin` and
 `tiles`.
+Handles: faces of `width` (x) and `depth` (z) and a nominal line of `thickness`
+(+y, at the +x +z corner; no fragment need reach the slab's top, so no face).
 
 - Seeded straight cuts split the slab into rows across Z (as many as the root
   of the count, rounded down; the first rows take the fragments left over) and
@@ -3029,6 +3068,8 @@ derivable), `lean` (0 - 20 degrees toward -Z, default 10) and `seed`; slot
 `wood`; connectors bottom (at the origin, facing down) and top (on the rails'
 tops, facing -Z); a triangle mesh body; mirror plane x; tags `traversal`,
 `ladder` and `climb`.
+Handles: faces of `width` (x) and `height` (+y). `rung_spacing` is a nominal
+rung gap and has none.
 
 - Two rails stand on the ground with level feet and level tops; with a lean
   the tops stand `height` * tan(`lean`) toward -Z of the feet. The rungs are
@@ -3055,6 +3096,9 @@ beam's length along Z, 1 module, 0.5 - 8 m), `splay` (0 - 15 degrees, default
 8), `braces` (0 - 3, default 2) and `seed`; slot `wood`; connectors base and
 top; a triangle mesh body; mirror plane x; tags `traversal`, `trestle` and
 `support`.
+Handles: a face of `height` (+y, the cap beam's top) and a line of `width` (z,
+centered, along the cap beam's top at its +x edge; the splayed legs widen the
+bounds, so no face).
 
 - Two legs stand across Z on a sill, each leaning outward toward its foot by
   the splay, under a cap beam the width long whose top is the height.
@@ -3077,6 +3121,8 @@ At the defaults it has 72 triangles (budget 80); the most is 84 (three braces).
 default `cross`) and `seed`; slots `wood` and `metal`; connectors base, top
 (on the top deck), left, right, front and back (at the base's sides); a
 triangle mesh body; tags `walkable`, `traversal`, `scaffold` and `tiles`.
+Handles: faces of `width` (x) and `depth` (z). `level_height` is the spacing of
+the decks and has none; the height follows from it and `levels`.
 
 - Four poles stand on base plates (slot `metal`) at the bay's corners and
   reach 1 m over the top deck, where a guard rail runs along the back and the
@@ -3111,6 +3157,10 @@ under its ends, 0.03 - 0.1 of the span, default 0.06), `plank_gap` (0.03 m,
 ends, 1 m, 0.6 - 1.5) and `seed`; slots `wood` and `cloth`; connectors start
 and end (the ends of the walking surface, facing -X and +X); a triangle mesh
 body; seeded; tags `walkable`, `traversal`, `bridge` and `rope`.
+Handles: faces of `span` (x) and a nominal line of `width` (z, centered, at the
+hand ropes near mid span; the posts and ropes stand 0.11 m outside them, so no
+face). `rail_height` has none: it is measured over the deck, which sags, not
+from the base.
 
 - The deck hangs in a parabola. Its planks lie across two ropes under them, a
   plank to every 0.2 m and gap of the span (4 to 64); each follows the deck's
@@ -3159,6 +3209,9 @@ default 8); slot `wood`; connectors start and end (at the ends of the walking
 surface, facing -X and +X) and left and right (at its sides, facing -Z and
 +Z); a triangle mesh body; seeded; tags `walkable`, `pier`, `harbour`, `floor`
 and `tiles`.
+Handles: faces of `length` (x) and `width` (z) and a line of `pile_depth` (+y,
+up the +z side to the walking surface; the planks' tops lie up to 8 mm under
+it, so no face). `pile_spacing` is a nominal bent pitch and has none.
 
 - The base is the piles' feet: the piece is sunk into the water by what the
   piles stand in, and its walking surface is `pile_depth` over the base.
@@ -3193,6 +3246,8 @@ eight braced bents of piles of twelve points).
 `none`), `seed` and `segments` (points around the round parts, 6 - 16, default
 10); slots `metal` and `wood`; connector base; a convex hull body; seeded; tags
 `harbour` and `mooring`.
+Handles: none: `size` is a bollard's height, a cleat's length, a post's 2.4th
+or a pile cluster's 4th of its height by `form`, so no one grip names it.
 
 - `bollard`: a cast bollard (slot `metal`) one size high on a square timber
   pad: a flange, a waist and a wide head.
@@ -3226,6 +3281,10 @@ of 16 points with a rope).
 start and end (at the ends of the walking surface, facing -X and +X), base and
 top; a box body without fenders and batter, a triangle mesh body otherwise;
 mirror plane x; tags `walkable`, `quay`, `harbour`, `wall` and `tiles`.
+Handles: faces of `length` (x) and lines of `height` (+y, up the +z side to the
+walking surface; the kerb stands up to 12 cm over it, so no face) and
+`thickness` (z, centered, along the top, which is exactly that wide; the
+batter's foot widens the bounds, so no face).
 
 - The land face (-Z) is upright at half the thickness. The water face (+Z)
   leans out: its foot stands `height` * tan(`batter`) beyond half the
@@ -3258,6 +3317,8 @@ At the defaults it has 76 triangles (budget 80); the most is 100 (four fenders).
 and `segments` (points around the float, 8 - 16, default 10); slots `metal`,
 `trim` and `glow`; connector base; a convex hull body; seeded; tags `harbour`,
 `buoy` and `light`.
+Handles: none: `size` is a can's height, a cone's, a sphere's width or a spar's
+by `form`, and the whole leans by `tilt`.
 
 - The float is twelve rings of facets: `can` a drum one size high, `cone` a
   drum under a cone 1.25 sizes high, `sphere` a ball one size wide, `spar` a
@@ -3285,6 +3346,9 @@ At the defaults it has 312 triangles (budget 320); the most is 468 (16 points).
 default 0.8), `width` (the pallet's size along X and Z, 1 module, 0.6 - 3 m)
 and `seed`; slots `wood` and `cloth`; connectors base and top (on the load); a
 convex hull body; seeded; tags `harbour`, `cargo` and `stack`.
+Handles: faces of `width` (x) and a line of `width` (z, centered, low at the +x
+edge; the bounds' z extent lies a few millimeters under it at some fills, so no
+face there).
 
 - The pallet is three runners along X under five boards along Z, 0.14 widths
   high (0.08 - 0.16 m).
@@ -3315,6 +3379,9 @@ points, from +X toward -Z, 0 - 360 degrees, default 0), `jib_angle` (how far
 the jib rises from level, 10 - 60 degrees, default 30) and `seed`; slots
 `metal` and `wood`; connector base; a triangle mesh body; tags `harbour` and
 `crane`.
+Handles: none: the jib's end and the tower's head rise past the mast at a
+seeded heading, so no face is the height and no line on the mast's axis stands
+at a fixed fraction of the bounds. `jib_length` is a slant length.
 
 - `derrick`: a timber mast on two crossed sills under an iron cap, with a
   timber jib from before its foot, held by a line from the mast's head to the
@@ -3348,6 +3415,8 @@ and `segments` (points around the tower, 8 - 24, default 12); slots `wall`,
 `trim` and `glow`; connectors base and top (at the roof's point); a triangle
 mesh body; mirror plane z; tags `landmark`, `harbour`, `lighthouse` and
 `light`.
+Handles: a face of `height` (+y, the roof's point) and a nominal line of
+`base_radius` (-x, a tenth up: the door stands out at +x).
 
 - The tower tapers from the base radius to the radius under the gallery at
   0.76 of the height, in 2 * `bands` + 1 stripes: wall, and a band of trim
@@ -3377,6 +3446,8 @@ rises toward the ends, 0 - 0.3, default 0.15), `thwarts` (0 - 4, default 2),
 `heel` (how far the boat lies over toward +Z, 0 - 25 degrees, default 0),
 `sleepers` (`none`, `pair`; default `pair`) and `seed`; slots `wood` and `trim`; connector base; a triangle mesh body; origin
 rule `bounds_contain_origin`; tags `harbour` and `boat`.
+Handles: faces of `length` (x, bow to stern). `beam` has none: `heel` turns the
+hull about the keel, so no grip stays on it.
 
 - The hull is one part of two skins: eleven stations along the keel, nine
   points across each from gunwale over keel to gunwale, the outer skin and the
@@ -3435,6 +3506,8 @@ arm, 0.6 m, 0.3 - 2), `head` (`lantern`, `globe`, `hood`; default `lantern`),
 `seed` and `segments` (points around the post, 6 - 16, default 8); slots
 `metal` and `glow`; connector base; a convex hull body; mirror plane z; tags
 `light` and `lamp`.
+Handles: a face of `height` (+y: the head's top, or the finial's point, is the
+height). `arm_length` has none: `arms` is 0 by default and no arm stands then.
 
 - The post is one part: a plinth, a pedestal, a tapering shaft and a collar.
   Its sizes follow a unit of 0.028 of the height (0.045 - 0.16 m), the shaft's
@@ -3474,6 +3547,8 @@ globes on a post of 16 points).
 width, 0.3 m, 0.15 - 1.5), `chain_length` (0.5 m, 0.1 - 4), `sides` (4 - 8,
 default 6) and `seed`; slots `metal` and `glow`; connectors base, top and
 back; a convex hull body; tags `light` and `lantern`.
+Handles: a nominal line of `size` (x, centered, low on the cage).
+`chain_length` has none: only a hanging lantern has a chain.
 
 - The body is 1.7 sizes high: a plate, a glowing core (slot `glow`) inside a
   bar to each of the `sides` corners, eaves, a roof to a point and a loop.
@@ -3502,6 +3577,9 @@ lantern of eight sides).
 flame's height, 0.4 m, 0.1 - 1.5) and `seed`; slots `metal`, `glow` and
 `stone`; connectors base and back; a convex hull body; seeded; tags `light`
 and `fire`.
+Handles: none: `size` is a brazier's width and height, a torch's length and
+half a campfire's width by `form`, and `flame` stands on another foot in each
+form.
 
 - `brazier`: a bowl one size high and wide on three legs, on a round plinth of
   slot `stone`, with embers (slot `glow`) in the bowl.
@@ -3531,6 +3609,7 @@ At the defaults it has 230 triangles (budget 240), which is also the most.
 (`bulb`, `flag`, `paper_lantern`; default `bulb`) and `seed`; slots `metal`,
 `glow` and `cloth`; connectors start and end (the wire's ends, facing -X and
 +X); a triangle mesh body; mirror plane x; tags `light` and `garland`.
+Handles: faces of `span` (x). `sag` is a share of the span.
 
 - The wire (slot `metal`) hangs in a parabola, a stretch between each two
   points; `count` items hang at even steps along it.
@@ -3566,6 +3645,9 @@ elbow turns, 15 - 90 degrees, default 90), `flanges` (`none`, `ends`; default
 `ends`), `seed` and `segments` (points around the pipe, 6 - 16, default 10);
 slot `metal`; connectors start, end and branch; a triangle mesh body; tags
 `industrial` and `pipe`.
+Handles: none: the forms lie along other axes (a straight run along X, an
+elbow's legs turned, a tee's branch), and the flanges stand 1.35 radii off the
+pipe, so no grip is within a tenth of `diameter` or of `length` in every form.
 
 - A tube of rings of `segments` points, a side of each ring down, with open
   ends: a bore 0.8 of the radius wide reaches 0.9 radii into each end. It maps
@@ -3600,6 +3682,8 @@ default `upright`), `ends` (`flat`, `dome`, `cone`; default `dome`), `bands`
 (0 - 4, default 2), `seed` and `segments` (points around the drum, 8 - 24,
 default 12); slots `metal` and `trim`; connectors base and top; a convex hull
 body; mirror plane z; tags `industrial` and `tank`.
+Handles: none: `pose` `lying` turns the drum along X, so `radius` and `height`
+change axes, and the legs and saddles add to the bounds.
 
 - One closed drum with `bands` bands (slot `trim`) standing out of it, evenly
   along it. Its ends are flat, domed (0.35 radii deep) or pointed (0.55 radii
@@ -3624,6 +3708,7 @@ domed tank of 24 points with four bands).
 `warren`) and `seed`; slot `metal`; connectors start and end (at the base's
 ends, facing -X and +X), base and top; a triangle mesh body; mirror plane z;
 tags `industrial`, `truss`, `beam` and `tiles`.
+Handles: faces of `length` (x), `width` (z) and `height` (+y).
 
 - Four chords run the length at the corners of the width by the height, tied
   at every node by a strut across over the bottom chords and one under the top
@@ -3653,6 +3738,8 @@ default 25) and `seed`; slots `metal` and `trim`; connectors base, top, front
 and back (the long sides, facing +Z and -Z); a box body with the doors
 closed, a triangle mesh body with a door ajar or open; tags
 `industrial`, `container` and `stack`.
+Handles: none: `length` is an enum (3, 6 or 12 m) and the 2.4 m and 2.6 m sizes
+are fixed.
 
 - A frame (slot `trim`) of four posts and eight rails holds two sides, a roof,
   a floor and a back; the container is hollow. Ribs stand out of both sides
@@ -3678,6 +3765,7 @@ height. Parameters `form` (`louvre_box`, `fan`, `stack`, `duct_elbow`; default
 `slats` (3 - 8, default 5) and `seed`; slot `metal`; connector base; a box
 body for the louvre box, a convex hull body for the other forms; tags
 `industrial`, `vent` and `roof`.
+Handles: faces of `width` (x) and `height` (+y). `slats` is a count.
 
 - `louvre_box`: a box on a curb under a cap, with `slats` slats on its faces
   toward +Z and -Z, leaning out and down.
@@ -3704,6 +3792,8 @@ louvre box of eight slats).
 1 - 20 m), `elements` (1 - 5, default 2), `tilt` (0 - 40 degrees, default 15)
 and `seed`; slot `metal`; connector base; a triangle mesh body; seeded; tags
 `industrial`, `antenna` and `roof`.
+Handles: a nominal line of `height` (+y, up the middle of the bounds; an
+array's rolled bars stand a few millimeters over it, so no face).
 
 - `dish`: the mast reaches the height; each element is a dish with a feed on
   the mast's side, one under the other, at a seeded heading and of a seeded

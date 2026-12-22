@@ -1063,6 +1063,9 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ form.half_l, form.height, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             add_base_and_top_connectors(out_connectors, form.height);
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
+        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 1.0f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1136,6 +1139,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1167,6 +1171,9 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "depth", Kit_axis::z);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1200,6 +1207,9 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "start", glm::vec3{-half_w, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "end",   glm::vec3{ half_w, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_top_face_handle(shape, "height");
+        add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.0f, 0.25f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1233,6 +1243,8 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_from_base_handle(shape, "wheel_radius", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1262,6 +1274,8 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 0.25f, 0.5f});
+        add_from_base_handle(shape, "wall_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1289,6 +1303,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
 }

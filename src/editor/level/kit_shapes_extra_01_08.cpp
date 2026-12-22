@@ -1236,6 +1236,9 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, Crate_form{values}.get_top());
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "depth", Kit_axis::z);
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1304,6 +1307,9 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "front", glm::vec3{0.0f, 0.0f,  half_t}, glm::vec3{0.0f, 0.0f,  1.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -half_t}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
+        add_face_handles(shape, "thickness", Kit_axis::z);
         shapes.push_back(std::move(shape));
     }
     {
@@ -1329,6 +1335,7 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.collision       = Kit_collision::convex_hull;
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_rubble;
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 0.25f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1359,6 +1366,8 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "bottom", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
             add_side_connector(out_connectors, "top", glm::vec3{0.0f, form.height, -form.run}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
+        add_face_handles(shape, "width", Kit_axis::x);
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
     {
@@ -1398,6 +1407,9 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "left",  glm::vec3{0.0f, form.deck, -form.half_w}, glm::vec3{0.0f, 0.0f, -1.0f});
             add_side_connector(out_connectors, "right", glm::vec3{0.0f, form.deck,  form.half_w}, glm::vec3{0.0f, 0.0f,  1.0f});
         };
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_face_handles(shape, "width", Kit_axis::z);
+        add_from_base_handle(shape, "pile_depth", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1478,6 +1490,7 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
                 });
             }
         };
+        add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
 }

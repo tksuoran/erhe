@@ -1533,7 +1533,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_bamboo;
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "height", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1642,7 +1642,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
         add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 0.5f});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "rise", .kind = Kit_handle_kind::line, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = glm::vec3{0.5f, 0.5f, 0.5f}});
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.85f, 0.5f});
         shapes.push_back(std::move(shape));
     }
