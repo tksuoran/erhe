@@ -33,6 +33,7 @@ Extends `doc/editor/geometry_nodes.md` and `doc/editor/geometry_graph_mesh.md` "
 - **C2 Fast undo and redo.** Each node of a shown graph keeps its previous result, within one byte budget over all graphs: the oldest results go first, a result larger than the budget is not kept, and all go when the graph is released. E1's byte figures set the budget. Only if heavy nodes still take seconds after E2 and E4. (opus)
 - **E5 End outdated runs early,** between nodes and subdivision levels. Risks: undo, failed runs, groups; nodes not reached must stay marked for evaluation, an open bug today. Never two runs in a row, so a drag still shows every second result. Only if runs still take seconds after E2 - E4. (opus)
 - **C3 More graphs get stored results.** Today one `material` or SDF node beside the mesh output prevents it. First count such graphs in the user's scenes; none means dropped. (opus)
+- **T4 Overlap and detail of the tests** (asked by the user, 2026-12-22). After E1. A list of what each section checks, against the other sections, `mcp_server_tests` and the geometry unit tests; and the mesh size at every site, from E1's figures, not only the slow ones. A check goes only when another one fails for the same fault; the list names that check, and the user sees it before anything is removed. Smaller meshes need no question as long as the check still proves its point. (opus)
 - **T3 Compare meshes by hash** instead of reading every vertex, only if T1 shows those sections are slow. (sonnet)
 
 ## Harness
