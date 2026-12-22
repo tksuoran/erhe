@@ -8,7 +8,7 @@ incremental evaluation proof (trace log), multi-link join, structural
 churn with deep undo/redo, output node edge cases, multi-link partial
 disconnects, invalid connect rejection (type mismatch, self links,
 cycles), bad group asset files, embedded groups (typed pins, instance
-values, nesting, copy and paste, scene and USD round trip), out-of-range parameter abuse, output
+values, nesting, copy and paste, editing an entered group, scene and USD round trip), out-of-range parameter abuse, output
 physics edge cases, the Graph Mesh asset + the node's graph-mesh binding
 (create/select/bind/re-bake/shared-bake/physics/unbind + scene v7
 save/load round-trip), residency (a hidden graph's release and restore),
@@ -2674,6 +2674,625 @@ def group_embed(S, folder):
     check(S, "embed of a node without a file is refused", error is not None and "no group file" in error, str(error))
 
 
+# ---- entered groups
+
+SMOKE_CRATE = group_asset("Crate", [
+    ("group_input",  {"name": "power", "type": "float", "order": 0, "default": 1.0}),
+    ("mesh_box",     {"subdivisions": [1, 1, 1]}),
+    ("group_output", {"name": "body", "type": "geometry", "order": 0}),
+], [(1, 0, 2, 0)])
+
+SMOKE_SHELF = group_asset("Shelf", [
+    ("smoke_crate",  {}),
+    ("passthrough",  {}),
+    ("group_output", {"name": "body", "type": "geometry", "order": 0}),
+], [(0, 0, 1, 0), (1, 0, 2, 0)])
+
+
+def enter(node_id):
+    return mutate("geometry_graph_group", {"action": "enter", "node_id": node_id})["level"]
+
+
+def leave(node_id=None):
+    return mutate("geometry_graph_group", {"action": "leave"} if node_id is None else {"action": "leave", "node_id": node_id})["level"]
+
+
+def level_status():
+    return call("geometry_graph_group", {"action": "status"})["level"]
+
+
+def node_of_type(type_name):
+    return next(node["id"] for node in get_graph()["nodes"] if node["type"] == type_name)
+
+
+def undo_names():
+    return [entry if isinstance(entry, str) else str(entry.get("description", entry)) for entry in call("get_undo_redo_stack").get("undo", [])]
+
+
+def bind_node(scene, name):
+    mutate("create_node", {"name": name, "scene_name": scene})
+    wait_for_scene_node(scene, name)
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": name, "graph_mesh": _current_graph_name})
+    get_graph()
+
+
+def section_group_edit():
+    """An entered group: the window edits the live subgraph of one instance, and a leave or save writes the definition."""
+    S = "group-edit"
+    kept = scene_names()
+    with tempfile.TemporaryDirectory(prefix="erhe_group_edit_") as temporary_dir:
+        folder = pathlib.Path(temporary_dir)
+        try:
+            group_edit_entry(S)
+            group_edit_nested(S)
+            group_edit_interface(S)
+            group_edit_file(S, folder)
+            group_edit_save_scene(S, folder)
+            group_edit_drag(S)
+        finally:
+            close_scenes_except(kept)
+
+
+def three_edits():
+    """A parameter, an added node and its links inside the entered SMOKE_CRATE: five undo steps, with the facet count after each."""
+    box, out = node_of_type("mesh_box"), node_of_type("group_output")
+    set_param(box, {"subdivisions": [3, 3, 3]})
+    sub = add_node("subdivide")["id"]
+    disconnect(box, 0, out, 0)
+    connect(box, 0, sub, 0)
+    connect(sub, 0, out, 0)
+    return sub
+
+
+THREE_EDITS_STEPS = 5
+
+
+def walk_steps(S, label, instances, states, probe=None):
+    """Undoes and redoes the steps one by one; states[i] is what every instance shows after i steps, probe() is compared too."""
+    names = undo_names()[-THREE_EDITS_STEPS:]
+    seen_undo, seen_redo = [], []
+    for i in reversed(range(THREE_EDITS_STEPS)):
+        undo()
+        seen_undo.append((i, [geometry_counts(n) for n in instances]))
+        if probe is not None:
+            probe(i)
+    check(S, f"{label}: each undo takes one edit back in every instance", all(all(c == states[i] for c in counts) for i, counts in seen_undo), f"{seen_undo}, expected {states}")
+    for i in range(1, THREE_EDITS_STEPS + 1):
+        redo()
+        seen_redo.append((i, [geometry_counts(n) for n in instances]))
+        if probe is not None:
+            probe(i)
+    check(S, f"{label}: each redo makes one edit again", all(all(c == states[i] for c in counts) for i, counts in seen_redo), f"{seen_redo}, expected {states}")
+    check(S, f"{label}: the steps keep their names and order", undo_names()[-THREE_EDITS_STEPS:] == names, f"{names}, {undo_names()[-THREE_EDITS_STEPS:]}")
+
+
+def crate_states():
+    """What a crate shows after each step of three_edits(), measured from plain nodes in a graph of its own."""
+    fresh_graph()
+    box = add_node("mesh_box")["id"]
+    set_param(box, {"subdivisions": [1, 1, 1]})
+    start = geometry_counts(box)
+    set_param(box, {"subdivisions": [3, 3, 3]})
+    fine = geometry_counts(box)
+    sub = add_node("subdivide")["id"]
+    connect(box, 0, sub, 0)
+    return [start, fine, fine, None, None, geometry_counts(sub)]
+
+
+def group_edit_entry(S):
+    scene = scene_name_of_test()
+    states = crate_states()
+    fresh_graph()
+    first = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    second = add_node("smoke_crate")["id"]
+    third = add_node("mesh_box")["id"]
+    output = add_node("output")["id"]
+    connect(first, 0, output, 0)
+    carrier = "Group Edit Carrier"
+    bind_node(scene, carrier)
+    facets = controlled_mesh_facets(scene, carrier)
+    first_key = current_graph_publication()["baked_input_key"]
+    depth = undo_depth()
+    error = call_expect_error("geometry_graph_group", {"action": "enter", "node_id": third})
+    check(S, "a node that is no group is not entered", error is not None and "no group node" in error, str(error))
+
+    level = enter(first)
+    graph = get_graph()
+    check(S, "enter shows the subgraph of the instance", [entry["node_id"] for entry in level] == [first] and graph["level"] == level
+          and [node["type"] for node in graph["nodes"]] == ["group_input", "mesh_box", "group_output"] and not level[0]["unsaved_edits"], str(level))
+    check(S, "enter is no undo entry", undo_depth() == depth)
+    box = node_of_type("mesh_box")
+    interface_input = node_of_type("group_input")
+    check(S, "an entered group input holds the payload of its instance", out_payload(interface_input) == {"type": "float", "value": 1.0}, str(out_payload(interface_input)))
+
+    set_param(box, {"subdivisions": [3, 3, 3]})
+    get_graph()
+    edited_facets = controlled_mesh_facets(scene, carrier)
+    check(S, "an inner edit changes the scene before the leave", edited_facets > facets, f"{facets} -> {edited_facets}")
+    check(S, "the level reports unsaved edits", level_status()[0]["unsaved_edits"])
+    check(S, "the graph has no bake key while the group differs from its definition", current_graph_publication()["baked_input_key"] is None)
+    undo()
+    get_graph()
+    check(S, "undo of the inner edit", controlled_mesh_facets(scene, carrier) == facets and not level_status()[0]["unsaved_edits"] and undo_depth() == depth)
+    check(S, "the undo keeps the node", node_by_id(get_graph(), box) is not None)
+    check(S, "the key is back with the definition", current_graph_publication()["baked_input_key"] == first_key)
+
+    # Steps made and undone while entered, then the leave.
+    sub = three_edits()
+    check(S, "each inner edit is a step", undo_depth() == depth + THREE_EDITS_STEPS, str(undo_names()[-6:]))
+    undo(THREE_EDITS_STEPS)
+    get_graph()
+    check(S, "undo of every inner step while entered", controlled_mesh_facets(scene, carrier) == facets and not level_status()[0]["unsaved_edits"])
+    redo(THREE_EDITS_STEPS)
+    get_graph()
+    check(S, "redo of them", controlled_mesh_facets(scene, carrier) == states[5][1], f"{controlled_mesh_facets(scene, carrier)}, {states}")
+
+    before = group_state()
+    for type_name, words in (("output", "output"), ("smoke_crate", "contain itself")):
+        error = call_expect_error("geometry_graph_add_node", {"type": type_name})
+        check(S, f"an added {type_name} is refused", error is not None and words in error, str(error))
+    error = call_expect_error("geometry_graph_add_group", {"asset": SMOKE_SHELF, "name": "smoke_shelf", "groups": [{"name": "smoke_crate", "asset": SMOKE_CRATE}]})
+    check(S, "an added group that nests the entered one is refused", error is not None and "contain itself" in error, str(error))
+    check(S, "refused adds change nothing", group_state() == before and undo_depth() == depth + THREE_EDITS_STEPS)
+    names = undo_names()
+
+    level = leave()
+    get_graph()
+    check(S, "leave shows the graph again", level == [] and get_graph()["level"] == [] and node_by_id(get_graph(), first) is not None)
+    check(S, "leave gives the second instance the edits", geometry_counts(first) == geometry_counts(second) == states[5], f"{geometry_counts(first)}, {geometry_counts(second)}, {states}")
+    check(S, "leave adds and removes no step", undo_names() == names, str(undo_names()[-7:]))
+    entry = node_by_id(get_graph(), first)["group"]
+    check(S, "the entry has a new name", entry["entry"] != "smoke_crate" and entry["entry"] == node_by_id(get_graph(), second)["group"]["entry"] and not entry["entered"], str(entry))
+    saved_key = current_graph_publication()["baked_input_key"]
+    check(S, "the saved graph has a new key", bool(saved_key) and saved_key != first_key)
+    walk_steps(S, "after the leave", (first, second), states)
+    check(S, "the redone graph has a key", bool(current_graph_publication()["baked_input_key"]))
+    undo(THREE_EDITS_STEPS)
+    check(S, "undo of all gives the first entry and key back", node_by_id(get_graph(), second)["type"] == "smoke_crate" and current_graph_publication()["baked_input_key"] == first_key,
+          str(node_by_id(get_graph(), second)["group"]))
+    redo(THREE_EDITS_STEPS)
+
+    depth, entry = undo_depth(), node_by_id(get_graph(), first)["group"]
+    enter(first)
+    leave()
+    check(S, "leaving without edits records nothing and keeps the entry", undo_depth() == depth and node_by_id(get_graph(), first)["group"]["entry"] == entry["entry"])
+
+    # The group is entered again, through the other instance: the steps act on what that window shows.
+    enter(second)
+    undo(4)
+    get_graph()
+    check(S, "an undo with the group entered through the other instance changes that one", level_status()[0]["unsaved_edits"]
+          and [n["type"] for n in get_graph()["nodes"]] == ["group_input", "mesh_box", "group_output"], str(get_graph()["nodes"]))
+    check(S, "the other follows at the leave", controlled_mesh_facets(scene, carrier) == states[5][1])
+    leave()
+    check(S, "and does", geometry_counts(first) == geometry_counts(second) == states[1], f"{geometry_counts(first)}, {geometry_counts(second)}")
+    redo(4)
+    check(S, "the redo steps outlive the leave", geometry_counts(first) == geometry_counts(second) == states[5], f"{geometry_counts(first)}, {geometry_counts(second)}")
+
+    # A save that stays.
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [0, 0, 0]})
+    depth = undo_depth()
+    level = mutate("geometry_graph_group", {"action": "save"})["level"]
+    check(S, "save stays in the group and is no step", len(level) == 1 and not level[0]["unsaved_edits"] and undo_depth() == depth, str(level))
+    undo()
+    check(S, "undo after the save acts on the entered group", level_status()[0]["unsaved_edits"] and node_by_id(get_graph(), node_of_type("mesh_box"))["parameters"]["subdivisions"] == [3, 3, 3])
+    leave()
+    check(S, "and is saved by the leave", geometry_counts(first) == geometry_counts(second) == states[5])
+
+    # Edits of the outer graph between inner ones keep their place, and the entered instance is deleted after.
+    enter(first)
+    window_box = node_of_type("mesh_box")
+    set_param(window_box, {"subdivisions": [2, 2, 2]})
+    inner_first = undo_depth()
+    leave()
+    two = geometry_counts(second)
+    set_param(third, {"subdivisions": [5, 5, 5]})
+    outer_after = geometry_counts(third)
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [4, 4, 4]})
+    leave()
+    four = geometry_counts(second)
+    mutate("geometry_graph_remove_node", {"node_id": first})
+    check(S, "the four steps are in the order they were made", undo_depth() == inner_first + 3, str(undo_names()[-5:]))
+    undo()
+    check(S, "the deleted instance comes back with the group as it is", geometry_counts(first) == four and geometry_counts(first) == geometry_counts(second))
+    redo()
+    undo(2)
+    check(S, "undo of the last inner edit after the delete is undone", geometry_counts(second) == geometry_counts(first) == two and geometry_counts(third) == outer_after)
+    undo()
+    check(S, "then the outer edit", geometry_counts(third) != outer_after and geometry_counts(second) == two)
+    undo()
+    check(S, "then the first inner edit", geometry_counts(second) == geometry_counts(first) == states[5])
+    redo(4)
+    check(S, "redo of all four", geometry_counts(second) == four and geometry_counts(third) == outer_after and node_by_id(get_graph(), first) is None)
+    undo(4)
+
+    # The instance that was entered is deleted while an edit made through it is unsaved: a removal saves it.
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [2, 2, 2]})
+    extra = call("open_geometry_graph_window", {"graph_mesh": _current_graph_name, "scene_name": scene})
+    wait_frames(3)
+    leave()
+    mutate("geometry_graph_remove_node", {"node_id": first})
+    enter(second)
+    leave()
+    undo()
+    undo()
+    check(S, "an undo reaches the group whichever instance is there", geometry_counts(first) == geometry_counts(second) == states[5], f"{geometry_counts(first)}, {geometry_counts(second)}, {extra}")
+
+    # A node added and undone during the session, and one deleted: both return with the group as it is then.
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [2, 2, 2]})
+    leave()
+    late = add_node(node_by_id(get_graph(), first)["type"])["id"]
+    undo(2)
+    redo(2)
+    check(S, "a late instance follows the steps", geometry_counts(late) == geometry_counts(first) == two, f"{geometry_counts(late)}, {two}")
+
+
+def group_edit_nested(S):
+    scene = scene_name_of_test()
+    states = crate_states()
+    fresh_graph()
+    shelf = add_group(SMOKE_SHELF, "smoke_shelf", [{"name": "smoke_crate", "asset": SMOKE_CRATE}])["id"]
+    crate = add_node("smoke_crate")["id"]
+    other_shelf = add_node("smoke_shelf")["id"]
+    output = add_node("output")["id"]
+    connect(shelf, 0, output, 0)
+    carrier = "Group Nested Carrier"
+    bind_node(scene, carrier)
+    facets = controlled_mesh_facets(scene, carrier)
+    depth = undo_depth()
+    every = (crate, shelf, other_shelf)
+
+    enter(shelf)
+    inner_crate = node_of_type("smoke_crate")
+    level = enter(inner_crate)
+    check(S, "a nested group enters the same way", [entry["node_id"] for entry in level] == [shelf, inner_crate], str(level))
+    three_edits()
+    get_graph()
+    edited = controlled_mesh_facets(scene, carrier)
+    check(S, "a nested edit reaches the scene", edited == states[5][1], f"{facets} -> {edited}")
+    error = call_expect_error("geometry_graph_group", {"action": "enter", "node_id": crate})
+    check(S, "a node of another level is not entered", error is not None, str(error))
+    level = leave()
+    check(S, "leaving the nested group leaves the outer one without edits", len(level) == 1 and not level[0]["unsaved_edits"], str(level))
+    level = leave()
+    get_graph()
+    check(S, "all instances follow, those in and those beside the enclosing entry", all(geometry_counts(n) == states[5] for n in every) and controlled_mesh_facets(scene, carrier) == edited,
+          f"{[geometry_counts(n) for n in every]}, {edited}")
+    check(S, "the nested edits are the steps", undo_depth() == depth + THREE_EDITS_STEPS, str(undo_names()[-6:]))
+    walk_steps(S, "nested", every, states)
+
+    # Steps in the outer and the nested group interleave; the outer one is entered while the nested ones are undone.
+    undo(THREE_EDITS_STEPS)
+    enter(shelf)
+    passthrough, out = node_of_type("passthrough"), node_of_type("group_output")
+    extra = add_node("subdivide")["id"]
+    enter(next(node["id"] for node in get_graph()["nodes"] if node.get("group")))
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    leave()
+    disconnect(passthrough, 0, out, 0)
+    connect(passthrough, 0, extra, 0)
+    connect(extra, 0, out, 0)
+    leave()
+    check(S, "an outer edit made around a nested one", geometry_counts(crate) == states[1] and geometry_counts(shelf) == geometry_counts(other_shelf) == states[5] and undo_depth() == depth + 5,
+          f"{[geometry_counts(n) for n in every]}, {undo_names()[-6:]}")
+    undo(3)
+    check(S, "undo of the later outer edits keeps the nested one", all(geometry_counts(n) == states[1] for n in every), str([geometry_counts(n) for n in every]))
+    undo()
+    check(S, "undo of the nested one keeps the earlier outer edit", all(geometry_counts(n) == states[0] for n in every), str([geometry_counts(n) for n in every]))
+    undo()
+    check(S, "undo of all gives the first entries", node_by_id(get_graph(), shelf)["type"] == "smoke_shelf" and node_by_id(get_graph(), crate)["type"] == "smoke_crate")
+    redo(5)
+    check(S, "redo of all", geometry_counts(crate) == states[1] and geometry_counts(shelf) == geometry_counts(other_shelf) == states[5])
+
+    # Edits at both levels, left at once; a new entry added inside joins the table of the Graph Mesh.
+    before = undo_depth()
+    enter(shelf)
+    added = add_group(SMOKE_BALL, "smoke_ball_inside")["id"]
+    enter(next(node["id"] for node in get_graph()["nodes"] if node.get("group") and node["id"] != added))
+    set_param(node_of_type("mesh_box"), {"subdivisions": [1, 1, 1]})
+    leave(shelf)
+    check(S, "leaving two levels at once saves both", level_status() == [] and undo_depth() == before + 2 and geometry_counts(crate) == states[0], f"{geometry_counts(crate)}, {undo_names()[-4:]}")
+    entries = next(g for g in call("get_graph_meshes", {"scene_name": scene})["graph_meshes"] if g["name"] == _current_graph_name)["embedded_groups"]
+    check(S, "the entry added inside is in the table", "smoke_ball_inside" in str(entries), str(entries))
+    undo(2)
+    redo(2)
+    enter(other_shelf)
+    check(S, "a redone add of a nested instance is in every instance", any(node["type"] == "smoke_ball_inside" for node in get_graph()["nodes"]))
+    leave()
+
+    # The enclosing node is deleted after its nested group was edited.
+    enter(shelf)
+    enter(next(node["id"] for node in get_graph()["nodes"] if node.get("group") and node["group"]["label"] == "Crate"))
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    leave(shelf)
+    mutate("geometry_graph_remove_node", {"node_id": shelf})
+    check(S, "the graph shows itself after the delete", level_status() == [] and node_by_id(get_graph(), shelf) is None)
+    undo()
+    check(S, "undo brings the node back with the saved edits", geometry_counts(shelf) == geometry_counts(other_shelf) and geometry_counts(crate) == states[1])
+    undo()
+    check(S, "and then the nested edit is undone in every instance", geometry_counts(crate) == states[0] and geometry_counts(shelf) == geometry_counts(other_shelf))
+
+    # Undo of the add of the entered node: the level goes with it.
+    lone = add_node(node_by_id(get_graph(), crate)["type"])["id"]
+    enter(lone)
+    undo()
+    wait_frames(3)
+    check(S, "undo of the add of the entered node leaves the group", level_status() == [] and node_by_id(get_graph(), lone) is None, str(level_status()))
+    redo()
+    check(S, "redo gives the node back", geometry_counts(lone) == geometry_counts(crate))
+    enter(lone)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    undo(2)
+    wait_frames(3)
+    redo(2)
+    check(S, "redo of an edit in a group whose node came back changes every instance", geometry_counts(lone) == geometry_counts(crate) == states[1], f"{geometry_counts(lone)}, {geometry_counts(crate)}")
+
+
+def group_edit_interface(S):
+    fresh_graph()
+    number = add_node("float")["id"]
+    first = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    second = add_node("smoke_crate")["id"]
+    after = add_node("passthrough")["id"]
+    set_param(number, {"value": 2.0})
+    connect(number, 0, second, 0)
+    connect(second, 0, after, 0)
+    links = named_links(get_graph())
+
+    # A new input and a new output: the linked instance keeps its links.
+    depth_before = undo_depth()
+    enter(first)
+    power = node_of_type("group_input")
+    added = add_node("group_input")["id"]
+    set_param(added, {"name": "extra", "type": "int", "order": -1, "default": 3})
+    size = add_node("group_output")["id"]
+    set_param(size, {"name": "size", "type": "float", "order": -1})
+    connect(power, 0, size, 0)
+    leave()
+    graph = get_graph()
+    state = node_by_id(graph, second)
+    check(S, "an interface change reaches the linked instance and its links follow by name",
+          [pin["name"] for pin in state["inputs"]] == ["extra", "power"] and [pin["name"] for pin in state["outputs"]] == ["size", "body"] and named_links(graph) == links
+          and out_payload(second, 0) == {"type": "float", "value": 2.0}, f"{state}, {named_links(graph)}")
+    steps = undo_depth() - depth_before
+    undo(steps)
+    check(S, "undo of the interface change", [pin["name"] for pin in node_by_id(get_graph(), second)["inputs"]] == ["power"] and named_links(get_graph()) == links and steps == 5, str(steps))
+    redo(steps)
+    check(S, "redo of it", len(node_by_id(get_graph(), second)["inputs"]) == 2 and named_links(get_graph()) == links)
+
+    # Two inputs with one name: the leave is refused and the group stays entered.
+    enter(first)
+    depth = undo_depth()
+    extra = next(node["id"] for node in get_graph()["nodes"] if node["type"] == "group_input" and node["parameters"]["name"] == "extra")
+    set_param(extra, {"name": "power"})
+    error = call_expect_error("geometry_graph_group", {"action": "leave"})
+    level = level_status()
+    check(S, "a leave with two inputs of one name is refused", error is not None and "power" in error and len(level) == 1 and level[0]["unsaved_edits"] and undo_depth() == depth + 1,
+          f"{error}, {level}")
+    undo()
+    leave()
+    check(S, "after an undo the group leaves", level_status() == [] and undo_depth() == depth)
+
+    # A linked output of another instance goes: that instance is outdated, the entered one is fine.
+    enter(first)
+    mutate("geometry_graph_remove_node", {"node_id": next(
+        node["id"] for node in get_graph()["nodes"] if node["type"] == "group_input" and node["parameters"]["name"] == "power")})
+    leave()
+    state = node_by_id(get_graph(), second)
+    check(S, "an instance linked at a removed pin keeps its definition and warns", "power" in (state["group"]["outdated"] or "") and named_links(get_graph()) == links, str(state["group"]))
+    undo()
+    state = node_by_id(get_graph(), second)
+    check(S, "undo makes it current", state["group"]["outdated"] is None and not state.get("warnings"), str(state["group"]))
+
+    # Two edits whose middle state no group can have: the instances keep what they had and follow with the next step.
+    enter(first)
+    added = add_node("group_output")["id"]
+    twin = next(node["id"] for node in get_graph()["nodes"] if node["type"] == "group_output" and node["parameters"]["name"] == "size")
+    set_param(added, {"name": "size"})
+    set_param(twin, {"name": "size_b"})
+    leave()
+    names = lambda: [pin["name"] for pin in node_by_id(get_graph(), second)["outputs"]]
+    final = names()
+    undo()
+    state = node_by_id(get_graph(), second)
+    check(S, "an undo to a state with two outputs of one name keeps the instances and warns", names() == final and any("size" in w for w in state.get("warnings", [])), f"{names()}, {state.get('warnings')}")
+    undo()
+    state = node_by_id(get_graph(), second)
+    check(S, "the next undo reaches them", names() != final and not state.get("warnings"), f"{names()}, {state.get('warnings')}")
+    redo(2)
+    check(S, "redo passes the state too", names() == final and not node_by_id(get_graph(), second).get("warnings"))
+
+
+def group_edit_file(S, folder):
+    scene = scene_name_of_test()
+    states = crate_states()
+    path = folder / "crate.json"
+    save_group_file(path, SMOKE_CRATE)
+    original = path.read_bytes()
+    fresh_graph()
+    first, second = add_node("group")["id"], add_node("group")["id"]
+    set_param(first, {"path": str(path)})
+    set_param(second, {"path": str(path)})
+    depth = undo_depth()
+    enter(first)
+    three_edits()
+    check(S, "the file is not written by an edit", path.read_bytes() == original)
+    error = call_expect_error("geometry_graph_save_group_file", {"path": str(path), "asset": SMOKE_CRATE})
+    check(S, "another save of the file is refused while the edits are unsaved", error is not None and "unsaved edits" in error, str(error))
+    leave()
+    file_types = lambda: sorted(n["type"] for n in json.loads(path.read_text(encoding="utf-8"))["nodes"])
+    file_box = lambda: next(n for n in json.loads(path.read_text(encoding="utf-8"))["nodes"] if n["type"] == "mesh_box")["parameters"]["subdivisions"]
+    file_links = lambda: len(json.loads(path.read_text(encoding="utf-8"))["links"])
+    check(S, "leave writes the file", file_box() == [3, 3, 3] and "subdivide" in file_types() and json.loads(path.read_text(encoding="utf-8"))["label"] == "Crate")
+    check(S, "leave adds and removes no step", undo_depth() == depth + THREE_EDITS_STEPS, str(undo_names()[-6:]))
+    contents = []
+    walk_steps(S, "file", (first, second), states, lambda i: contents.append((i, file_box(), "subdivide" in file_types(), file_links())))
+    expected = {0: ([1, 1, 1], False, 1), 1: ([3, 3, 3], False, 1), 2: ([3, 3, 3], True, 1), 3: ([3, 3, 3], True, 0), 4: ([3, 3, 3], True, 1), 5: ([3, 3, 3], True, 2)}
+    check(S, "the file holds the group after each step", len(contents) == 10 and all(tuple(content[1:]) == expected[content[0]] for content in contents), str(contents))
+    saved = path.read_bytes()
+    undo(THREE_EDITS_STEPS)
+    check(S, "undo of all writes the old bytes back", path.read_bytes() == original)
+    redo(THREE_EDITS_STEPS)
+    check(S, "redo of all writes the same bytes", path.read_bytes() == saved)
+    outside = saved + b"\n"
+    path.write_bytes(outside)
+    before = group_state()
+    error = call_expect_error("undo")
+    check(S, "a step is refused when the file changed outside", error is not None and "changed on disk" in error and path.read_bytes() == outside
+          and undo_depth() == depth + THREE_EDITS_STEPS and group_state() == before, str(error))
+    path.write_bytes(saved)
+    undo()
+    check(S, "and works when the content is back", file_links() == 1 and geometry_counts(first) == geometry_counts(second) == states[4])
+    redo()
+    mutate("geometry_graph_remove_node", {"node_id": first})
+    undo(2)
+    check(S, "a deleted instance and a step after it", file_links() == 1 and geometry_counts(first) == geometry_counts(second) == states[4])
+    redo()
+
+    # A group in the group of a file: its edits are edits of the file.
+    nesting = folder / "shelf.json"
+    save_group_file(nesting, {**SMOKE_SHELF, "groups": [{"name": "smoke_crate", "asset": SMOKE_CRATE}]})
+    shelf_text = nesting.read_bytes()
+    shelves = [add_node("group")["id"], add_node("group")["id"]]
+    for shelf in shelves:
+        set_param(shelf, {"path": str(nesting)})
+    enter(shelves[0])
+    enter(node_of_type("smoke_crate"))
+    three_edits()
+    leave()
+    check(S, "leaving a group inside a file writes the file", nesting.read_bytes() != shelf_text and not level_status()[0]["unsaved_edits"], str(level_status()))
+    leave()
+    walk_steps(S, "nested in a file", shelves, states)
+    undo(THREE_EDITS_STEPS)
+    check(S, "undo of all gives the file its bytes", nesting.read_bytes() == shelf_text)
+    redo(THREE_EDITS_STEPS)
+
+    # The window turns to another graph: the edits are saved.
+    graph_name = _current_graph_name
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    fresh_graph()
+    written = json.loads(path.read_text(encoding="utf-8"))
+    check(S, "another target saves the edits", next(n for n in written["nodes"] if n["type"] == "mesh_box")["parameters"]["subdivisions"] == [3, 3, 3] and level_status() == [])
+    mutate("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": scene})
+    check(S, "both instances have them", geometry_counts(first) == geometry_counts(second))
+
+    # A scene that closes with an entered file group.
+    other = create_scene()
+    mutate("create_graph_mesh", {"name": "Smoke Edit Close", "scene_name": other})
+    node = add_node("group")["id"]
+    set_param(node, {"path": str(path)})
+    enter(node)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [4, 4, 4]})
+    mark = log_size()
+    close_scenes_except(scene_names() - {other})
+    wait_frames(10)
+    written = json.loads(path.read_text(encoding="utf-8"))
+    check(S, "a scene that closes writes the edits of a group file", next(n for n in written["nodes"] if n["type"] == "mesh_box")["parameters"]["subdivisions"] == [4, 4, 4], str(written)[:400])
+    check(S, "the closed scene leaves nothing behind", "scene-close leak" not in log_tail(mark))
+    mutate("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": scene})
+    check(S, "the instances of the open scene follow", geometry_counts(first) == geometry_counts(second) and geometry_counts(first)[1] > 0)
+
+
+def group_edit_save_scene(S, folder):
+    """A save writes the edits of the entered group; the file holds the definition the scene shows."""
+    scene = create_scene()
+    graph_name = "Smoke Edit Save"
+    mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene})
+    group = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    output = add_node("output")["id"]
+    connect(group, 0, output, 0)
+    enter(group)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    path = folder / "edit_save.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(path)}))
+    level = level_status()
+    check(S, "a save keeps the group entered and saves its edits", len(level) == 1 and not level[0]["unsaved_edits"], str(level))
+    saved = saved_graph(read_glb_json(path), graph_name)
+    boxes = [n["parameters"]["subdivisions"] for g in saved["groups"] for n in g["asset"]["nodes"] if n["type"] == "mesh_box"]
+    check(S, "the file holds the edited definition alone", boxes == [[3, 3, 3]], str(boxes))
+    leave()
+    before = group_state()
+    close_scenes_except(scene_names() - {path.stem, scene})
+    load_graph_scene(S, path, graph_name)
+    after = group_state()
+    check(S, "the loaded graph equals the saved one", after == before, first_difference(after, before))
+
+
+def group_edit_drag(S):
+    """The mouse: a double click enters, a drag in the group changes the scene before the release, the breadcrumb leaves."""
+    scene = scene_name_of_test()
+    title = "Geometry Graph"
+    mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+    fresh_graph()
+    shelf = add_group(SMOKE_SHELF, "smoke_shelf", [{"name": "smoke_crate", "asset": SMOKE_CRATE}])["id"]
+    output = add_node("output")["id"]
+    connect(shelf, 0, output, 0)
+    carrier = "Group Drag Carrier"
+    bind_node(scene, carrier)
+    wait_frames(30)
+
+    def items(text=""):
+        return call("get_imgui_items", {"window": title, "limit": 2000, "label_contains": text})["items"]
+
+    def wait_level(count):
+        for _ in range(600):
+            if len(level_status()) == count:
+                return True
+            wait_frames(1)
+        return False
+
+    def double_click_node(node_id):
+        call("geometry_graph_set_view", {"zoom": 1.0})
+        wait_frames(5)
+        # A node is no ImGui item: its preview is, with a free row above it. Previews and nodes have the same order in x.
+        nodes = sorted((n for n in get_graph()["nodes"] if any(payload.get("type") == "geometry" for payload in n["output_payloads"])), key=lambda n: n["position"][0])
+        previews = sorted((i for i in items() if i.get("label") == "##preview_arcball"), key=lambda i: i["x"])
+        index = [n["id"] for n in nodes].index(node_id)
+        if not check(S, f"node '{nodes[index]['name']}' is found on the canvas", len(previews) == len(nodes), f"{previews}, {[n['name'] for n in nodes]}"):
+            return
+        preview = previews[index]
+        call("mouse_click", {"x": preview["x"] + 0.85 * preview["width"], "y": preview["y"] - 11, "double": True})
+
+    double_click_node(shelf)
+    check(S, "a double click enters the group", wait_level(1), str(level_status()))
+    double_click_node(node_of_type("smoke_crate"))
+    check(S, "and the group in it", wait_level(2), str(level_status()))
+    call("geometry_graph_set_view", {"zoom": 1.0})
+    wait_frames(10)
+    facets = controlled_mesh_facets(scene, carrier)
+    depth = undo_depth()
+    # The components of a drag field have no label: the rows of three are Size and Subdivisions.
+    rows = {}
+    for item in items():
+        if item["status"]["inputable"] and not item.get("label"):
+            rows.setdefault(item["y"], []).append(item)
+    rows = [row for _, row in sorted(rows.items()) if len(row) == 3]
+    if check(S, "the drag field is on the canvas", len(rows) == 2, str(rows)):
+        x, y = rows[1][0]["center_x"], rows[1][0]["center_y"]
+        call("mouse_drag", {"from": [x, y], "to": [x + 60, y], "frames": 20, "hold": True})
+        get_graph()
+        held = controlled_mesh_facets(scene, carrier)
+        check(S, "the scene follows during the drag", held > facets and undo_depth() == depth, f"{facets} -> {held}")
+        call("mouse_release", {})
+        get_graph()
+        check(S, "the release records one step", undo_depth() == depth + 1 and level_status()[1]["unsaved_edits"], str(undo_names()[-2:]))
+    wait_frames(5)
+    call("capture_screenshot", {"path": os.environ.get("ERHE_SMOKE_BREADCRUMB_IMAGE", "logs/smoke_breadcrumb.png")})
+    call("imgui_click", {"window": title, "label": _current_graph_name, "index": 1})  # 0 is the Target row
+    check(S, "the breadcrumb leaves to the graph", wait_level(0), str(level_status()))
+    get_graph()
+    dragged = controlled_mesh_facets(scene, carrier)
+    check(S, "with the edits saved", undo_depth() == depth + 1 and dragged > facets and not node_by_id(get_graph(), shelf)["group"]["unsaved_edits"], str(undo_names()[-3:]))
+    undo()
+    get_graph()
+    check(S, "one undo takes the whole drag back", controlled_mesh_facets(scene, carrier) == facets)
+
+
 def evaluated_names(mark, word="evaluating"):
     """The names of the nodes a run evaluated (or restored) since mark, in order; get_graph() waited for the run."""
     prefix = f"Geometry_graph: {word} node '"
@@ -3079,6 +3698,7 @@ def main():
         section_group_asset_errors,
         section_group_entries,
         section_group_file_reload,
+        section_group_edit,
         section_group_incremental,
         section_group_scene_inputs,
         section_group_usd,

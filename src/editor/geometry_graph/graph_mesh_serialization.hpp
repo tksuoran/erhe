@@ -26,13 +26,26 @@ class Graph_mesh;
 // Null with out_refusal when two of them differ under one name.
 [[nodiscard]] auto write_geometry_groups_json(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json;
 
+enum class Entered_geometry_groups : unsigned int
+{
+    exclude = 0,
+    include // also the entries the nodes of an entered group name, which its own entry may not name yet
+};
+
+// The table of the embedded groups the nodes use and those they nest, in node order; returns the refusal, else empty.
+[[nodiscard]] auto collect_geometry_groups(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    Entered_geometry_groups                                  entered,
+    Embedded_group_table&                                    out_table
+) -> std::string;
+
 enum class Unused_geometry_groups : unsigned int
 {
     keep, // the graph's entries no live node uses follow the live ones
     drop
 };
 
-// The embedded groups the graph's live nodes use, with the groups they nest; a live node's entry wins over the
+// The embedded groups the graph's live nodes use, with the groups they nest and those of entered groups; a live node's entry wins over the
 // graph's of the same name. Returns the refusal when two live nodes disagree on one name, else empty.
 [[nodiscard]] auto make_live_geometry_groups(const Graph_mesh& graph_mesh, Unused_geometry_groups unused, Embedded_group_table& out_table) -> std::string;
 

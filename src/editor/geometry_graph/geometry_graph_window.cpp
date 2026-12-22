@@ -7,10 +7,12 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_snapshot.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
@@ -81,6 +83,19 @@ void mark_sink_node_dirty(erhe::graph::Pin* sink_pin)
     Geometry_graph_node* sink_node = dynamic_cast<Geometry_graph_node*>(sink_pin->get_owner_node());
     if (sink_node != nullptr) {
         sink_node->mark_dirty();
+    }
+}
+
+// The nodes of the graph and those of its entered groups, which have previews too.
+template <typename Visit>
+void visit_shown_nodes(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, const Visit& visit)
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        visit(*node);
+        const Group_node* const group = dynamic_cast<const Group_node*>(node.get());
+        if ((group != nullptr) && group->is_open()) {
+            visit_shown_nodes(group->get_subgraph_nodes(), visit);
+        }
     }
 }
 
@@ -157,6 +172,9 @@ void Geometry_graph_window::hidden()
 {
     m_drawn = false;
     announce_shown_graph();
+    if (!m_entered_levels.empty() && !is_window_visible()) { // closed, not behind another tab
+        m_imgui_windows.queue([this]() { leave_all_groups(); });
+    }
 }
 
 void Geometry_graph_window::announce_shown_graph()
@@ -196,10 +214,136 @@ void Geometry_graph_window::resolve_target()
         m_spawn_count = 0;
         announce_shown_graph();
     }
+    resolve_levels();
 }
 
-void Geometry_graph_window::set_target(const std::shared_ptr<Graph_mesh>& graph_mesh)
+void Geometry_graph_window::resolve_levels()
 {
+    std::shared_ptr<Group_node> shown;
+    std::size_t                 valid_count = 0;
+    for (const Entered_level& level : m_entered_levels) {
+        const std::shared_ptr<Group_node> group = level.group.lock();
+        if (!m_graph_mesh || !group || !group->is_open()) {
+            break;
+        }
+        const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = shown ? shown->get_subgraph_nodes() : m_graph_mesh->nodes();
+        if (std::ranges::find(nodes, std::static_pointer_cast<Geometry_graph_node>(group)) == nodes.end()) {
+            break;
+        }
+        shown = group;
+        ++valid_count;
+    }
+    while (m_entered_levels.size() > valid_count) {
+        pop_level();
+    }
+    if (!m_graph_mesh) {
+        m_level.reset();
+    } else if (!m_level || (m_level->get_graph_mesh() != m_graph_mesh) || (m_level->get_group() != shown)) {
+        m_level = std::make_shared<Geometry_graph_level>(m_graph_mesh, shown);
+    }
+}
+
+void Geometry_graph_window::pop_level()
+{
+    const Entered_level level = m_entered_levels.back();
+    m_entered_levels.pop_back();
+    m_level.reset(); // resolve_levels() makes that of the level around it
+    m_level_refusal.clear();
+    m_node_editor->ClearSelection();
+    m_node_editor->SetView(ImVec2{level.parent_view.scroll_x, level.parent_view.scroll_y}, level.parent_view.zoom);
+    on_shown_graph_changed(View_after_change::keep);
+    if (const std::shared_ptr<Group_node> group = level.group.lock(); group) {
+        close_idle_geometry_group(m_app_context, *group);
+    }
+}
+
+auto Geometry_graph_window::enter_group(const std::shared_ptr<Geometry_graph_node>& node) -> std::string
+{
+    const std::shared_ptr<Geometry_graph_level> level = get_level();
+    const std::shared_ptr<Group_node>           group = std::dynamic_pointer_cast<Group_node>(node);
+    if (!level || !group || (std::ranges::find(level->nodes(), node) == level->nodes().end())) {
+        return "the node is no group node of the shown graph";
+    }
+    if (std::string refusal = open_geometry_group(m_app_context, *group); !refusal.empty()) {
+        return refusal;
+    }
+    const ImVec2 scroll = m_node_editor->GetViewScroll();
+    m_entered_levels.push_back(
+        Entered_level{.group = group, .parent_view = Canvas_view{.scroll_x = scroll.x, .scroll_y = scroll.y, .zoom = m_node_editor->GetCurrentZoom()}}
+    );
+    m_level_refusal.clear();
+    m_node_editor->ClearSelection();
+    on_shown_graph_changed(View_after_change::content);
+    resolve_target();
+    show_window(); // a closed window leaves its groups
+    m_app_context.geometry_graph_residency->restore_if_resident(*m_graph_mesh);
+    return {};
+}
+
+auto Geometry_graph_window::leave_groups(const std::size_t depth) -> std::string
+{
+    resolve_target();
+    while (m_entered_levels.size() > depth) {
+        const std::shared_ptr<Group_node> group = m_entered_levels.back().group.lock();
+        if (std::string refusal = save_geometry_group_edits(m_app_context, *group, Save_request::user); !refusal.empty()) {
+            m_level_refusal = refusal;
+            return refusal;
+        }
+        pop_level();
+        resolve_levels();
+    }
+    return {};
+}
+
+auto Geometry_graph_window::save_group() -> std::string
+{
+    resolve_target();
+    if (m_entered_levels.empty()) {
+        return "no group is entered";
+    }
+    m_level_refusal = save_geometry_group_edits(m_app_context, *m_level->get_group(), Save_request::user);
+    return m_level_refusal;
+}
+
+void Geometry_graph_window::leave_all_groups()
+{
+    static_cast<void>(leave_groups(0)); // a refusal is logged, and the group keeps its edits
+    while (!m_entered_levels.empty()) {
+        pop_level();
+    }
+    resolve_levels();
+}
+
+void Geometry_graph_window::get_entered_groups(std::vector<std::shared_ptr<Group_node>>& out_groups)
+{
+    resolve_target();
+    out_groups.clear();
+    for (const Entered_level& level : m_entered_levels) {
+        out_groups.push_back(level.group.lock());
+    }
+}
+
+auto Geometry_graph_window::is_in_group(const Group_node& group) const -> bool
+{
+    return std::ranges::any_of(m_entered_levels, [&group](const Entered_level& level) { return level.group.lock().get() == &group; });
+}
+
+auto Geometry_graph_window::get_level() -> const std::shared_ptr<Geometry_graph_level>&
+{
+    resolve_target();
+    return m_level;
+}
+
+void Geometry_graph_window::set_target(const std::shared_ptr<Graph_mesh>& graph_mesh, const Target_change change)
+{
+    resolve_target();
+    if (m_graph_mesh && (m_graph_mesh != graph_mesh)) {
+        if (change == Target_change::removed) {
+            write_geometry_group_file_edits(m_app_context, m_graph_mesh->nodes());
+        } else {
+            leave_all_groups();
+        }
+    }
     m_target = graph_mesh;
     resolve_target();
 }
@@ -220,12 +364,12 @@ auto Geometry_graph_window::get_current_graph_mesh() -> const std::shared_ptr<Gr
 
 auto Geometry_graph_window::graph() -> Geometry_graph&
 {
-    return m_graph_mesh->graph();
+    return m_level->graph();
 }
 
 auto Geometry_graph_window::mutable_nodes() -> std::vector<std::shared_ptr<Geometry_graph_node>>&
 {
-    return m_graph_mesh->nodes();
+    return m_level->nodes();
 }
 
 auto Geometry_graph_window::get_nodes() -> const std::vector<std::shared_ptr<Geometry_graph_node>>&
@@ -237,53 +381,18 @@ auto Geometry_graph_window::get_nodes() -> const std::vector<std::shared_ptr<Geo
         static const std::vector<std::shared_ptr<Geometry_graph_node>> s_empty{};
         return s_empty; // empty state - no target
     }
-    return m_graph_mesh->nodes();
+    return m_level->nodes();
 }
 
-void Geometry_graph_window::insert_node(Graph_mesh& graph_mesh, const std::shared_ptr<Geometry_graph_node>& node)
+void Geometry_graph_window::insert_node(const Geometry_graph_level& level, const std::shared_ptr<Geometry_graph_node>& node)
 {
-    constexpr uint64_t flags = erhe::Item_flags::content | erhe::Item_flags::show_in_ui;
-    node->enable_flag_bits(flags);
-    // The output node of a graph publishes to the owning asset (consumed
-    // by the nodes bound to it); graphs only live in the content
-    // library, so every node has an owning asset.
-    node->set_owning_graph_mesh(std::dynamic_pointer_cast<Graph_mesh>(graph_mesh.shared_from_this()));
-    graph_mesh.nodes().push_back(node);
-    graph_mesh.graph().register_node(node.get());
-    // A node entering the graph must re-evaluate even when it was clean
-    // on removal (undo restore): the output node has to recreate its
-    // scene mesh, released in on_removed_from_graph().
-    node->mark_dirty();
+    level.insert_node(node);
     report_graph_mesh_binding_changed();
 }
 
-void Geometry_graph_window::erase_node(Graph_mesh& graph_mesh, const std::shared_ptr<Geometry_graph_node>& node)
+void Geometry_graph_window::erase_node(const Geometry_graph_level& level, const std::shared_ptr<Geometry_graph_node>& node)
 {
-    std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
-    auto i = std::find(nodes.begin(), nodes.end(), node);
-    if (i == nodes.end()) {
-        return;
-    }
-    // Issue #252: canvas nodes are no longer pushed into the global
-    // selection, so there is nothing to remove from it here.
-    // Downstream nodes lose an input; capture them before
-    // unregister_node() disconnects the links.
-    for (erhe::graph::Pin& pin : node->get_output_pins()) {
-        for (erhe::graph::Link* link : pin.get_links()) {
-            mark_sink_node_dirty(link->get_sink());
-        }
-    }
-    graph_mesh.graph().unregister_node(node.get());
-    nodes.erase(i);
-    node->on_removed_from_graph();
-    // The node lives on in the undo stack; drop the host so it cannot
-    // dangle after the scene closes. Undo of the erase re-inserts through
-    // insert_node -> set_owning_graph_mesh, which restores the host.
-    node->set_item_host(nullptr);
-    // A designated (display / ghost) node leaving the graph re-bakes so the
-    // scene falls back to the wired input; the designation id is kept so an
-    // undo of this erase (same node object, same id) self-heals it.
-    graph_mesh.graph().handle_designated_node_removed(node->get_id());
+    level.erase_node(node);
     report_graph_mesh_binding_changed();
 }
 
@@ -294,9 +403,9 @@ void Geometry_graph_window::report_graph_mesh_binding_changed()
     }
 }
 
-auto Geometry_graph_window::connect_pins(Graph_mesh& graph_mesh, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
+auto Geometry_graph_window::connect_pins(const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
 {
-    erhe::graph::Link* link = graph_mesh.graph().connect(source_pin, sink_pin);
+    erhe::graph::Link* link = level.graph().connect(source_pin, sink_pin);
     if (link == nullptr) {
         return false;
     }
@@ -304,9 +413,9 @@ auto Geometry_graph_window::connect_pins(Graph_mesh& graph_mesh, erhe::graph::Pi
     return true;
 }
 
-auto Geometry_graph_window::disconnect_pins(Graph_mesh& graph_mesh, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
+auto Geometry_graph_window::disconnect_pins(const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
 {
-    std::vector<std::unique_ptr<erhe::graph::Link>>& links = graph_mesh.graph().get_links();
+    std::vector<std::unique_ptr<erhe::graph::Link>>& links = level.graph().get_links();
     auto i = std::find_if(
         links.begin(),
         links.end(),
@@ -317,7 +426,7 @@ auto Geometry_graph_window::disconnect_pins(Graph_mesh& graph_mesh, erhe::graph:
     if (i == links.end()) {
         return false;
     }
-    graph_mesh.graph().disconnect(i->get());
+    level.graph().disconnect(i->get());
     mark_sink_node_dirty(sink_pin);
     return true;
 }
@@ -329,10 +438,15 @@ auto Geometry_graph_window::describe_graph_location() -> std::string
         return "geometry graph (no Graph Mesh)";
     }
     const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(graph_mesh.get());
-    return fmt::format(
+    std::string location = fmt::format(
         "geometry graph: scene '{}' / Graph Mesh '{}' (id {})",
         scene_root ? scene_root->get_name() : std::string{"(none)"}, graph_mesh->get_reference_path(), graph_mesh->get_id()
     );
+    for (const Entered_level& level : m_entered_levels) {
+        const std::shared_ptr<Group_node> group = level.group.lock();
+        location += fmt::format(" / group '{}' (id {})", group->get_name(), group->get_id());
+    }
+    return location;
 }
 
 auto Geometry_graph_window::get_node_position(const Graph_editor_node& node) -> ImVec2
@@ -387,17 +501,25 @@ auto Geometry_graph_window::find_graph_editor_node(const std::size_t node_id) ->
 
 void Geometry_graph_window::remove_node(const std::shared_ptr<Geometry_graph_node>& node)
 {
-    // By value: get_current_graph_mesh() returns a reference to m_graph_mesh,
-    // which a nested refresh would reassign under a reference binding.
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         return; // empty state - no asset selected
     }
+    save_groups_to_remove({node});
     m_app_context.operation_stack->execute_now(
         std::make_shared<Geometry_graph_node_insert_remove_operation>(
-            *this, graph_mesh, node, Geometry_graph_node_insert_remove_operation::Mode::remove
+            *m_app_context.geometry_graph_window, level, node, Geometry_graph_node_insert_remove_operation::Mode::remove
         )
     );
+}
+
+void Geometry_graph_window::save_groups_to_remove(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+{
+    for (const std::shared_ptr<Graph_editor_node>& node : nodes) {
+        if (const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node); group) {
+            static_cast<void>(save_geometry_group_edits(m_app_context, *group, Save_request::user)); // logged; an undo of the removal brings the edits back
+        }
+    }
 }
 
 auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
@@ -405,17 +527,15 @@ auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::P
     if ((source_pin == nullptr) || (sink_pin == nullptr) || (source_pin->get_key() != sink_pin->get_key())) {
         return false;
     }
-    // By value: get_current_graph_mesh() returns a reference to m_graph_mesh,
-    // which a nested refresh would reassign under a reference binding.
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         return false; // empty state - no asset selected
     }
     // Validate before creating the operation: a refused link must not
     // leave a no-op entry on the undo stack. (The cycle test is unaffected
     // by the sink pin's existing input links, so it can run before the
     // replace handling below.)
-    if (graph_mesh->graph().would_create_cycle(source_pin, sink_pin)) {
+    if (level->graph().would_create_cycle(source_pin, sink_pin)) {
         log_graph_editor->warn(
             "Geometry graph: connecting '{}' to '{}' would create a cycle - refusing",
             source_pin->get_owner_node()->get_name(),
@@ -434,13 +554,13 @@ auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::P
         for (erhe::graph::Link* link : existing_links) {
             parameters.operations.push_back(
                 std::make_shared<Geometry_graph_link_insert_remove_operation>(
-                    *this, graph_mesh, link->get_source(), link->get_sink(), Geometry_graph_link_insert_remove_operation::Mode::remove
+                    *m_app_context.geometry_graph_window, level, link->get_source(), link->get_sink(), Geometry_graph_link_insert_remove_operation::Mode::remove
                 )
             );
         }
         parameters.operations.push_back(
             std::make_shared<Geometry_graph_link_insert_remove_operation>(
-                *this, graph_mesh, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::insert
+                *m_app_context.geometry_graph_window, level, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::insert
             )
         );
         // Refused while a live edit is open (logged by the stack): not connected.
@@ -448,20 +568,20 @@ auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::P
     }
     return m_app_context.operation_stack->execute_now(
         std::make_shared<Geometry_graph_link_insert_remove_operation>(
-            *this, graph_mesh, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::insert
+            *m_app_context.geometry_graph_window, level, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::insert
         )
     ) != Operation_outcome::refused;
 }
 
 void Geometry_graph_window::disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin)
 {
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         return; // empty state - no asset selected
     }
     m_app_context.operation_stack->execute_now(
         std::make_shared<Geometry_graph_link_insert_remove_operation>(
-            *this, graph_mesh, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::remove
+            *m_app_context.geometry_graph_window, level, source_pin, sink_pin, Geometry_graph_link_insert_remove_operation::Mode::remove
         )
     );
 }
@@ -480,7 +600,7 @@ auto Geometry_graph_window::set_node_parameters(const std::shared_ptr<Geometry_g
     node->read_parameters(parameters); // marks the node dirty
     std::string after_parameters = node->dump_parameters();
     const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_parameter_operation>(
-        *this, node, std::move(before_parameters), std::move(after_parameters)
+        *m_app_context.geometry_graph_window, node, std::move(before_parameters), std::move(after_parameters)
     );
     // The values are live already; a refused record (a live edit is open) applies the committed ones back (its undo).
     const Operation_outcome outcome = m_app_context.operation_stack->execute_now(operation);
@@ -491,18 +611,20 @@ auto Geometry_graph_window::set_node_parameters(const std::shared_ptr<Geometry_g
     return outcome;
 }
 
-auto Geometry_graph_window::make_node(const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
+auto Geometry_graph_window::make_node(const std::string& type_name, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>
 {
-    const std::shared_ptr<Graph_mesh>& graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
-        return make_geometry_graph_node(m_app_context, type_name);
-    }
     Embedded_group_table groups;
-    if (const std::string refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::keep, groups); !refusal.empty()) {
-        log_graph_editor->error("Geometry graph: no node of type '{}': {}", type_name, refusal);
+    out_refusal = m_level->make_groups(Unused_geometry_groups::keep, groups);
+    if (!out_refusal.empty()) {
         return {};
     }
-    return make_geometry_graph_node(m_app_context, groups, type_name);
+    const std::shared_ptr<Geometry_graph_node> node = make_geometry_graph_node(m_app_context, groups, type_name);
+    if (!node) {
+        out_refusal = fmt::format("Unknown geometry graph node type: {}", type_name);
+        return {};
+    }
+    out_refusal = m_level->refuse_nodes({node});
+    return out_refusal.empty() ? node : std::shared_ptr<Geometry_graph_node>{};
 }
 
 namespace {
@@ -528,8 +650,8 @@ auto Geometry_graph_window::add_group(
     std::string&          out_refusal
 ) -> std::shared_ptr<Geometry_graph_node>
 {
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         out_refusal = "no target graph";
         return {};
     }
@@ -542,7 +664,7 @@ auto Geometry_graph_window::add_group(
     }
     added.push_back(nlohmann::json{{"name", entry_name}, {"asset", asset}});
     Embedded_group_table table;
-    out_refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::drop, table);
+    out_refusal = level->make_groups(Unused_geometry_groups::drop, table);
     if (out_refusal.empty()) {
         out_refusal = table.read_json(added, lookup);
     }
@@ -551,21 +673,25 @@ auto Geometry_graph_window::add_group(
         out_refusal = read_geometry_group_interface(asset, group_pins);
     }
     if (out_refusal.empty()) {
-        out_refusal = check_instantiated_nodes(*graph_mesh, {entry_name}, table);
+        out_refusal = check_instantiated_nodes(*level->get_graph_mesh(), {entry_name}, table);
+    }
+    const std::shared_ptr<Geometry_graph_node> node = out_refusal.empty() ? make_geometry_graph_node(m_app_context, table, entry_name) : std::shared_ptr<Geometry_graph_node>{};
+    if (node) {
+        out_refusal = level->refuse_nodes({node});
     }
     if (!out_refusal.empty()) {
         return {};
     }
-    const std::shared_ptr<Geometry_graph_node> node      = make_geometry_graph_node(m_app_context, table, entry_name);
     const std::shared_ptr<Operation>           operation = std::make_shared<Geometry_graph_node_insert_remove_operation>(
-        *this, graph_mesh, node, Geometry_graph_node_insert_remove_operation::Mode::insert
+        *m_app_context.geometry_graph_window, level, node, Geometry_graph_node_insert_remove_operation::Mode::insert
     );
     if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
         out_refusal = operation->get_error();
         return {};
     }
-    graph_mesh->set_embedded_groups(std::move(table));
+    level->store_groups(std::move(table));
     set_node_position(*node, next_node_spawn_position());
+    node->note_layout_built();
     return node;
 }
 
@@ -574,7 +700,11 @@ auto Geometry_graph_window::embed_group(const std::shared_ptr<Geometry_graph_nod
     const std::shared_ptr<Group_node> group      = std::dynamic_pointer_cast<Group_node>(node);
     const std::shared_ptr<Graph_mesh> graph_mesh = node ? node->get_owning_graph_mesh() : std::shared_ptr<Graph_mesh>{};
     if (!group || !graph_mesh || (std::ranges::find(graph_mesh->nodes(), node) == graph_mesh->nodes().end())) {
-        out_refusal = "the node is no group node of a graph";
+        out_refusal = "the node is no group node of the graph of a Graph Mesh";
+        return false;
+    }
+    if (group->has_unsaved_edits()) {
+        out_refusal = "the group holds edits that are not saved";
         return false;
     }
     const std::shared_ptr<const Geometry_group_file> file = group->get_definition().file;
@@ -613,62 +743,6 @@ auto Geometry_graph_window::embed_group(const std::shared_ptr<Geometry_graph_nod
     return true;
 }
 
-auto Geometry_graph_window::save_group_file(
-    const std::string&                         path,
-    const nlohmann::json&                      asset,
-    std::vector<Geometry_group_reload_result>& out_results
-) -> std::string
-{
-    out_results.clear();
-    if (path.empty()) {
-        return "the group file has no path";
-    }
-    const std::string                    text = asset.dump(4) + '\n';
-    std::shared_ptr<Geometry_group_file> file = std::make_shared<Geometry_group_file>();
-    std::string                          refusal = parse_geometry_group_file(path, text, *file);
-    if (refusal.empty()) {
-        refusal = refuse_geometry_group_file(m_app_context, path, file); // what a load would refuse, this content standing in for the file
-    }
-    // The key is the resolved path: the write replaces the file a symbolic link names, not the link.
-    if (refusal.empty() && !erhe::file::write_file_via_temp(std::filesystem::path{make_geometry_group_file_key(path)}, text)) {
-        refusal = fmt::format("cannot write '{}'", path);
-    }
-    if (!refusal.empty()) {
-        log_graph_editor->warn("Save of group file '{}' refused: {}", path, refusal);
-        return refusal;
-    }
-    note_geometry_group_file_save(path);
-    file->save_serial = get_geometry_group_save_serial();
-
-    const auto reload_users = [&path, &file, &out_results](const Graph_mesh& graph_mesh) {
-        const std::size_t first = out_results.size();
-        reload_geometry_group_file_users(graph_mesh.nodes(), path, file, out_results);
-        for (std::size_t i = first, end = out_results.size(); i < end; ++i) {
-            out_results[i].graph_mesh = graph_mesh.get_name();
-        }
-    };
-    // A graph no scene hosts reloads when an undo brings it back (Group_node::set_item_host()); the edited one is reloaded now.
-    if (m_graph_mesh && (m_graph_mesh->get_item_host() == nullptr)) {
-        reload_users(*m_graph_mesh);
-    }
-    for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
-        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-        if (!library) {
-            continue;
-        }
-        for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
-            if (graph_mesh->get_item_host() != nullptr) {
-                reload_users(*graph_mesh);
-            }
-        }
-    }
-    const std::ptrdiff_t kept_count = std::ranges::count_if(out_results, [](const Geometry_group_reload_result& result) { return !result.refusal.empty(); });
-    log_graph_editor->info(
-        "Saved group file '{}': {} instances reloaded, {} kept their definition", path, static_cast<std::ptrdiff_t>(out_results.size()) - kept_count, kept_count
-    );
-    return {};
-}
-
 auto Geometry_graph_window::next_node_spawn_position() -> ImVec2
 {
     constexpr float step_x  = 320.0f; // node width is ~290 (70 + 150 + 70 pin/center columns)
@@ -680,24 +754,36 @@ auto Geometry_graph_window::next_node_spawn_position() -> ImVec2
     return ImVec2{static_cast<float>(column) * step_x, static_cast<float>(row) * step_y};
 }
 
-auto Geometry_graph_window::add_node_of_type(const std::string& type_name, const ImVec2* position) -> Geometry_graph_node*
+auto Geometry_graph_window::add_node_of_type(const std::string& type_name, const ImVec2* const position) -> Geometry_graph_node*
 {
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
-        return nullptr; // empty state - no asset selected
+    std::string refusal;
+    Geometry_graph_node* const node = add_node_of_type(type_name, position, refusal);
+    if (node == nullptr) {
+        log_graph_editor->warn("Geometry graph: no '{}' node was added: {}", type_name, refusal);
     }
-    const std::shared_ptr<Geometry_graph_node> node = make_node(type_name);
+    return node;
+}
+
+auto Geometry_graph_window::add_node_of_type(const std::string& type_name, const ImVec2* const position, std::string& out_refusal) -> Geometry_graph_node*
+{
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
+        out_refusal = "no target graph";
+        return nullptr;
+    }
+    const std::shared_ptr<Geometry_graph_node> node = make_node(type_name, out_refusal);
     if (!node) {
         return nullptr;
     }
-    if (m_app_context.operation_stack->execute_now(
-        std::make_shared<Geometry_graph_node_insert_remove_operation>(
-            *this, graph_mesh, node, Geometry_graph_node_insert_remove_operation::Mode::insert
-        )
-    ) == Operation_outcome::refused) {
-        return nullptr; // a live edit is open (logged by the stack)
+    const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_node_insert_remove_operation>(
+        *m_app_context.geometry_graph_window, level, node, Geometry_graph_node_insert_remove_operation::Mode::insert
+    );
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        out_refusal = operation->get_error();
+        return nullptr;
     }
     set_node_position(*node.get(), (position != nullptr) ? *position : next_node_spawn_position());
+    node->note_layout_built();
     return node.get();
 }
 
@@ -742,8 +828,8 @@ auto Geometry_graph_window::paste_clipboard_nodes(const ImVec2& position) -> std
 
 auto Geometry_graph_window::get_current_graph() -> erhe::graph::Graph*
 {
-    const std::shared_ptr<Graph_mesh>& graph_mesh = get_current_graph_mesh();
-    return graph_mesh ? &graph_mesh->graph() : nullptr;
+    const std::shared_ptr<Geometry_graph_level>& level = get_level();
+    return level ? &level->graph() : nullptr;
 }
 
 auto Geometry_graph_window::is_layout_input_settled() -> bool
@@ -763,45 +849,57 @@ auto Geometry_graph_window::is_layout_input_settled() -> bool
 
 auto Geometry_graph_window::paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>
 {
-    // By value: get_current_graph_mesh() returns a reference to m_graph_mesh,
-    // which a nested refresh would reassign under a reference binding.
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         return {}; // empty state - no asset selected
     }
     // The clipboard carries the embedded groups of its nodes; the graph takes those it lacks when the paste succeeds.
     // A different asset under a name a live node uses refuses the paste.
     Embedded_group_table groups;
-    std::string          refusal = make_live_geometry_groups(*graph_mesh, Unused_geometry_groups::drop, groups);
+    std::string          refusal = level->make_groups(Unused_geometry_groups::drop, groups);
     if (refusal.empty() && clipboard.is_object() && clipboard.contains("groups")) {
         refusal = groups.read_json(clipboard["groups"], get_geometry_group_lookup());
     }
     if (refusal.empty()) {
-        refusal = check_instantiated_nodes(*graph_mesh, node_type_names(clipboard), groups);
+        refusal = check_instantiated_nodes(*level->get_graph_mesh(), node_type_names(clipboard), groups);
+    }
+    if (refusal.empty() && level->get_group() && clipboard.is_object()) {
+        // The nodes are made once more by the paste; these show what they would bring into the group.
+        std::vector<std::shared_ptr<Geometry_graph_node>> probes;
+        for (const nlohmann::json& node_json : clipboard.value("nodes", nlohmann::json::array())) {
+            const nlohmann::json parameters = node_json.value("parameters", nlohmann::json::object());
+            const std::shared_ptr<Geometry_graph_node> probe = make_saved_geometry_graph_node(m_app_context, groups, node_json.value("type", std::string{}), parameters);
+            if (probe) {
+                probe->read_parameters(parameters);
+                probes.push_back(probe);
+            }
+        }
+        refusal = level->refuse_nodes(probes);
     }
     if (!refusal.empty()) {
         log_graph_editor->warn("Geometry graph paste: {}; nothing was pasted", refusal);
         return {};
     }
     const std::vector<std::size_t> pasted = paste_graph_nodes<Geometry_graph_op_traits>(
-        *this, m_app_context, graph_mesh, clipboard, position,
+        *m_app_context.geometry_graph_window, m_app_context, level, clipboard, position,
         [&groups](App_context& context, const std::string& type_name, const nlohmann::json& parameters) {
             return make_saved_geometry_graph_node(context, groups, type_name, parameters);
         }
     );
     if (!pasted.empty()) {
-        graph_mesh->set_embedded_groups(std::move(groups));
+        level->store_groups(std::move(groups));
     }
     return pasted;
 }
 
 void Geometry_graph_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
 {
-    const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
-    if (!graph_mesh) {
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
         return; // empty state - no asset selected
     }
-    remove_graph_nodes<Geometry_graph_op_traits>(*this, m_app_context, graph_mesh, nodes, links);
+    save_groups_to_remove(nodes);
+    remove_graph_nodes<Geometry_graph_op_traits>(*m_app_context.geometry_graph_window, m_app_context, level, nodes, links);
 }
 
 void Geometry_graph_window::build_palette()
@@ -1392,9 +1490,7 @@ void Geometry_graph_window::update_node_previews()
                     if (!graph_mesh) {
                         return;
                     }
-                    for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
-                        node->mark_preview_needs_render();
-                    }
+                    visit_shown_nodes(graph_mesh->nodes(), [](Geometry_graph_node& node) { node.mark_preview_needs_render(); });
                 };
                 arm_graph(m_graph_mesh);
                 if (m_app_context.app_scenes != nullptr) {
@@ -1420,29 +1516,29 @@ void Geometry_graph_window::update_node_previews()
         if (!graph_mesh) {
             return;
         }
-        for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
+        visit_shown_nodes(graph_mesh->nodes(), [this, &budget, edge_lines](Geometry_graph_node& node) {
             if (budget <= 0) {
                 return;
             }
-            const bool is_sdf = !node->get_preview_primitive() && node->get_preview_sdf().input;
-            if (!node->get_preview_primitive() && !is_sdf) {
-                continue;
+            const bool is_sdf = !node.get_preview_primitive() && node.get_preview_sdf().input;
+            if (!node.get_preview_primitive() && !is_sdf) {
+                return;
             }
-            if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node->get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
-                continue; // the node shows its warning instead
+            if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node.get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
+                return; // the node shows its warning instead
             }
             // The render-target resolution follows the preview's on-canvas
             // display size (zoom-scaled, quantized) so a zoomed-in node is
             // rendered sharp instead of upscaled; a size change forces a
             // re-render even when the geometry is unchanged.
-            const int                                size_pixels = node->get_preview_desired_texture_size();
-            std::shared_ptr<erhe::graphics::Texture> texture     = node->get_preview_texture();
+            const int                                size_pixels = node.get_preview_desired_texture_size();
+            std::shared_ptr<erhe::graphics::Texture> texture     = node.get_preview_texture();
             const bool wrong_size = !texture || (texture->get_width() != size_pixels);
-            if (!node->preview_needs_render() && !wrong_size) {
-                continue;
+            if (!node.preview_needs_render() && !wrong_size) {
+                return;
             }
             if (wrong_size) {
-                node->set_preview_texture(
+                node.set_preview_texture(
                     std::make_shared<erhe::graphics::Texture>(
                         *m_app_context.graphics_device,
                         erhe::graphics::Texture_create_info{
@@ -1466,13 +1562,13 @@ void Geometry_graph_window::update_node_previews()
             // better than the brush preview material). Orientation is the
             // node's persistent arcball / hover-spin orientation.
             if (is_sdf) {
-                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), node->get_preview_sdf(), node->get_preview_orientation()));
+                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node.get_preview_texture(), node.get_preview_sdf(), node.get_preview_orientation()));
             } else {
-                m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node->get_preview_texture(), 0, node->get_preview_primitive(), {}, node->get_preview_orientation(), true, edge_lines);
+                m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node.get_preview_texture(), 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, edge_lines);
             }
-            node->clear_preview_needs_render();
+            node.clear_preview_needs_render();
             --budget;
-        }
+        });
     };
     // The currently edited graph first (it may be a library orphan), then
     // every scene's Graph_mesh assets (previews may be enabled on graphs
@@ -1569,10 +1665,72 @@ void Geometry_graph_window::target_selector_imgui()
     options.candidates                  = m_target_candidates;
     options.none_text                   = "(no target)";
     options.show_select_button          = false; // keep target decoupled from the global selection
-    if (item_reference_imgui<Graph_mesh>(m_app_context, "geometry_graph_target", m_target, Graph_mesh::get_static_type(), options)) {
-        // Target changed via the selector; resolve now so the canvas reflects it this frame.
-        resolve_target();
+    std::weak_ptr<Graph_mesh> target = m_target;
+    if (item_reference_imgui<Graph_mesh>(m_app_context, "geometry_graph_target", target, Graph_mesh::get_static_type(), options)) {
+        // Next frame: leaving the entered groups of the old target saves their edits.
+        m_imgui_windows.queue([this, target]() { set_target(target.lock()); });
     }
+}
+
+void Geometry_graph_window::breadcrumb_imgui()
+{
+    if (m_entered_levels.empty()) {
+        return;
+    }
+    // Leaving and saving replace subgraphs: they run next frame, outside the canvas.
+    const auto part = [this](const std::string& name, const std::size_t depth) {
+        ImGui::PushID(static_cast<int>(depth));
+        ImGui::BeginDisabled(depth == m_entered_levels.size());
+        if (ImGui::SmallButton(name.c_str())) {
+            m_imgui_windows.queue([this, depth]() { static_cast<void>(leave_groups(depth)); });
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    };
+    bool has_unsaved_edits = false;
+    ImGui::AlignTextToFramePadding();
+    part(m_graph_mesh->get_name(), 0);
+    for (std::size_t i = 0, end = m_entered_levels.size(); i < end; ++i) {
+        const std::shared_ptr<Group_node> group = m_entered_levels[i].group.lock();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(">");
+        ImGui::SameLine();
+        part(group->get_name(), i + 1);
+        if (group->has_unsaved_edits()) {
+            has_unsaved_edits = true;
+            ImGui::SameLine(0.0f, 2.0f);
+            ImGui::TextColored(ImVec4{1.0f, 0.7f, 0.2f, 1.0f}, "*");
+            ImGui::SetItemTooltip("%s", "Edits that are not saved; leaving the group saves them");
+        }
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!has_unsaved_edits);
+    if (ImGui::SmallButton("Save")) {
+        m_imgui_windows.queue([this]() { static_cast<void>(save_group()); });
+    }
+    ImGui::EndDisabled();
+    if (!m_level_refusal.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Not saved: %s", m_level_refusal.c_str());
+        ImGui::PopTextWrapPos();
+    }
+}
+
+void Geometry_graph_window::handle_enter()
+{
+    const ax::NodeEditor::NodeId node_id = m_node_editor->GetDoubleClickedNode();
+    if (!node_id) {
+        return;
+    }
+    const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(find_graph_editor_node(static_cast<std::size_t>(node_id.Get())));
+    if (!group) {
+        return;
+    }
+    m_imgui_windows.queue([this, group]() {
+        if (const std::string refusal = enter_group(group); !refusal.empty()) {
+            log_graph_editor->warn("Group node '{}' is not entered: {}", group->get_name(), refusal);
+        }
+    });
 }
 
 void Geometry_graph_window::controls_imgui()
@@ -1633,6 +1791,8 @@ void Geometry_graph_window::imgui()
         return;
     }
 
+    breadcrumb_imgui();
+
     // Issue #251 (bug a): remember where the canvas starts so the zoom-level
     // overlay can be drawn over its top-left corner after End(). The size is
     // captured too, for the drag-and-drop target rect below.
@@ -1670,6 +1830,8 @@ void Geometry_graph_window::imgui()
     node_background_context_menu(*m_node_editor.get());
 
     m_node_editor->End();
+
+    handle_enter();
 
     // Graph-hover -> scene highlight: capture which scene node the hovered
     // graph node references (flags applied from update_evaluation()).

@@ -150,7 +150,9 @@ auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Oper
             m_refusal_notice = operation->get_error();
             return Operation_outcome::refused;
         }
-        m_group.add(operation);
+        if (const std::shared_ptr<Operation> entry = make_entry(operation); entry) {
+            m_group.add(entry);
+        }
         return Operation_outcome::executed;
     }
 
@@ -301,11 +303,15 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
         m_refusal_notice = operation->get_error();
         return Operation_outcome::refused;
     }
-    if (m_group.is_open()) {
-        m_group.add(operation);
+    const std::shared_ptr<Operation> entry = make_entry(operation);
+    if (!entry) {
         return Operation_outcome::executed;
     }
-    m_executed.push_back(operation);
+    if (m_group.is_open()) {
+        m_group.add(entry);
+        return Operation_outcome::executed;
+    }
+    m_executed.push_back(entry);
     m_undone.clear();
     return Operation_outcome::executed;
 }
@@ -413,6 +419,9 @@ auto Operation_stack::end_live_edit(Live_edit_token& token) -> Live_edit_end
     }
     token = Live_edit_token{};
     std::shared_ptr<Operation> entry = m_live_edit.end();
+    if (entry) {
+        entry = make_entry(entry);
+    }
     if (!entry) {
         return Live_edit_end::unchanged; // no entry, the redo history stays
     }
@@ -537,8 +546,10 @@ void Operation_stack::update()
             m_refusal_notice = operation->get_error();
             continue;
         }
-        m_executed.push_back(std::move(operation));
-        recorded = true;
+        if (std::shared_ptr<Operation> entry = make_entry(operation); entry) {
+            m_executed.push_back(std::move(entry));
+            recorded = true;
+        }
     }
     m_queued.clear();
     // A refused change leaves the redo history as it was.
@@ -602,6 +613,10 @@ void Operation_stack::undo()
         m_refusal_notice = refusal;
         return;
     }
+    if (const std::string refusal = m_executed.back()->get_undo_refusal(m_context); !refusal.empty()) {
+        note_refusal(fmt::format("Undo of '{}' refused: {}", m_executed.back()->describe(), refusal));
+        return;
+    }
     end_live_previews();
     auto operation = m_executed.back(); // intentionally not a reference, otherwise pop_back() below will invalidate
     m_executed.pop_back();
@@ -663,6 +678,16 @@ auto Operation_stack::free_undone_loads() -> Operation_stack::Free_undone_loads_
     return result;
 }
 
+void Operation_stack::set_record_hook(Record_hook hook)
+{
+    m_record_hook = std::move(hook);
+}
+
+auto Operation_stack::make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>
+{
+    return m_record_hook ? m_record_hook(operation) : operation;
+}
+
 void Operation_stack::clear_history()
 {
     // A scene close abandons an open live edit first (abandon_live_edit()); nothing drops one unseen.
@@ -719,6 +744,10 @@ void Operation_stack::redo()
     if (const std::string refusal = get_play_refusal("Redo"); !refusal.empty()) {
         log_operations->info("{}", refusal);
         m_refusal_notice = refusal;
+        return;
+    }
+    if (const std::string refusal = m_undone.back()->get_redo_refusal(m_context); !refusal.empty()) {
+        note_refusal(fmt::format("Redo of '{}' refused: {}", m_undone.back()->describe(), refusal));
         return;
     }
     end_live_previews();

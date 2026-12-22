@@ -1597,6 +1597,15 @@ public:
         );
     }
 
+    ImVec2 GetViewScroll() const { return m_NavigateAction.m_Scroll; }
+
+    void SetView(const ImVec2& scroll, float zoom)
+    {
+        m_NavigateAction.StopNavigation();
+        m_NavigateAction.m_Zoom   = zoom;
+        m_NavigateAction.m_Scroll = scroll;
+    }
+
     void RegisterAnimation(Animation* animation);
     void UnregisterAnimation(Animation* animation);
 

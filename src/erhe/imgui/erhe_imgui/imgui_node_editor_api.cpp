@@ -665,6 +665,16 @@ void EditorContext::SetZoom(float zoom)
     m_impl->SetZoom(zoom);
 }
 
+ImVec2 EditorContext::GetViewScroll()
+{
+    return m_impl->GetViewScroll();
+}
+
+void EditorContext::SetView(const ImVec2& scroll, float zoom)
+{
+    m_impl->SetView(scroll, zoom);
+}
+
 NodeId EditorContext::GetHoveredNode()
 {
     return m_impl->GetHoveredNode();

@@ -14,7 +14,9 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
+#include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
@@ -218,6 +220,8 @@ namespace {
         {"path",      is_entry ? json(nullptr) : json(group.get_path())},
         {"label",     group.get_label().empty() ? json(nullptr) : json(group.get_label())},
         {"interface", std::move(interface_json)},
+        {"entered",       group.is_open()},
+        {"unsaved_edits", group.has_unsaved_edits()},
         {"outdated",  group.get_outdated_reason().empty() ? json(nullptr) : json(group.get_outdated_reason())},
         {"failed",    !group.get_definition_error().empty()},
         {"error",     error.empty() ? json(nullptr) : json(error)}
@@ -393,6 +397,24 @@ namespace {
     return make_json_content(result).dump();
 }
 
+// The groups the window is in, outermost first; empty: it shows the graph of the Graph Mesh.
+[[nodiscard]] auto geometry_graph_level_json(Geometry_graph_window& window) -> json
+{
+    std::vector<std::shared_ptr<Group_node>> groups;
+    window.get_entered_groups(groups);
+    json level = json::array();
+    for (const std::shared_ptr<Group_node>& group : groups) {
+        level.push_back(json{
+            {"name",          group->get_name()},
+            {"node_id",       group->get_id()},
+            {"entry",         group->is_entry_instance() ? json(group->get_factory_type_name()) : json(nullptr)},
+            {"path",          group->is_entry_instance() ? json(nullptr) : json(group->get_path())},
+            {"unsaved_edits", group->has_unsaved_edits()}
+        });
+    }
+    return level;
+}
+
 } // anonymous namespace
 
 auto Mcp_server::query_geometry_graph(const json& args) -> std::string
@@ -432,7 +454,7 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     }
 
     json links = json::array();
-    for (const std::unique_ptr<erhe::graph::Link>& link : graph_mesh->graph().get_links()) {
+    for (const std::unique_ptr<erhe::graph::Link>& link : window->get_level()->graph().get_links()) {
         json link_json{
             {"source_node_id", link->get_source()->get_owner_node()->get_id()},
             {"source_slot",    link->get_source()->get_slot()},
@@ -462,6 +484,7 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     result["links"]           = links;
     result["graph_mesh_name"] = graph_mesh->get_name();
     result["graph_mesh_id"]   = graph_mesh->get_id();
+    result["level"]           = geometry_graph_level_json(*window);
     result["display_node_id"] = graph_mesh->graph().get_display_node_id();
     result["ghost_node_id"]   = graph_mesh->graph().get_ghost_node_id();
     result["evaluation_held"] = (evaluation == Evaluation_state::held); // a scene plays: the payloads may be older than the graph
@@ -610,9 +633,10 @@ auto Mcp_server::action_geometry_graph_add_node(const json& args) -> std::string
         return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
     }
     const std::string type_name = args.value("type", "");
-    Geometry_graph_node* node = window->add_node_of_type(type_name);
+    std::string refusal;
+    Geometry_graph_node* node = window->add_node_of_type(type_name, nullptr, refusal);
     if (node == nullptr) {
-        return make_error_content("Unknown geometry graph node type: " + type_name);
+        return make_error_content("geometry_graph_add_node: refused: " + refusal + "; nothing was added");
     }
     // Structural MCP edits schedule the shared DAG auto layout: scripted
     // graph construction never places nodes, so without this the canvas
@@ -660,6 +684,53 @@ auto Mcp_server::action_geometry_graph_embed_group(const json& args) -> std::str
     return make_json_content(geometry_graph_node_json(*node)).dump();
 }
 
+auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
+{
+    Geometry_graph_window* const window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    const std::shared_ptr<Graph_mesh> graph_mesh = window->get_current_graph_mesh();
+    if (!graph_mesh) {
+        return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
+    }
+    const std::string                        action  = args.value("action", "");
+    const std::size_t                        node_id = args.value("node_id", std::size_t{0});
+    std::vector<std::shared_ptr<Group_node>> groups;
+    window->get_entered_groups(groups);
+    std::string refusal;
+    if (action == "enter") {
+        Geometry_graph_node* const node = find_geometry_graph_node(window->get_nodes(), node_id);
+        if (node == nullptr) {
+            return make_error_content("geometry_graph_group: enter needs the 'node_id' of a group node of the shown graph");
+        }
+        refusal = window->enter_group(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
+    } else if (action == "leave") {
+        if (groups.empty()) {
+            return make_error_content("geometry_graph_group: no group is entered");
+        }
+        std::size_t depth = groups.size() - 1;
+        if (args.contains("node_id")) { // that group and those entered through it
+            const std::vector<std::shared_ptr<Group_node>>::iterator i = std::find_if(
+                groups.begin(), groups.end(), [node_id](const std::shared_ptr<Group_node>& group) { return group->get_id() == node_id; }
+            );
+            if (i == groups.end()) {
+                return make_error_content("geometry_graph_group: 'node_id' is no entered group");
+            }
+            depth = static_cast<std::size_t>(i - groups.begin());
+        }
+        refusal = window->leave_groups(depth);
+    } else if (action == "save") {
+        refusal = window->save_group();
+    } else if (action != "status") {
+        return make_error_content("geometry_graph_group: 'action' must be enter, leave, save or status");
+    }
+    if (!refusal.empty()) {
+        return make_error_content("geometry_graph_group: " + action + " refused: " + refusal);
+    }
+    return make_json_content({{"graph_mesh_name", graph_mesh->get_name()}, {"level", geometry_graph_level_json(*window)}}).dump();
+}
+
 auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std::string
 {
     Geometry_graph_window* window = m_context.geometry_graph_window;
@@ -671,7 +742,7 @@ auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std:
     }
     const std::string                         path = args["path"].get<std::string>();
     std::vector<Geometry_group_reload_result> results;
-    if (const std::string refusal = window->save_group_file(path, args["asset"], results); !refusal.empty()) {
+    if (const std::string refusal = save_geometry_group_file(m_context, path, args["asset"], results); !refusal.empty()) {
         return make_error_content("geometry_graph_save_group_file: refused: " + refusal + "; the file and its instances are unchanged");
     }
     json instances = json::array();
@@ -741,6 +812,9 @@ auto Mcp_server::action_geometry_graph_set_display_flags(const json& args) -> st
     const std::shared_ptr<Graph_mesh> graph_mesh = window->get_current_graph_mesh();
     if (!graph_mesh) {
         return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
+    }
+    if (window->get_level()->get_group()) {
+        return make_error_content("The display and ghost flags name nodes of the Graph Mesh, not of an entered group");
     }
     const std::size_t node_id = args.value("node_id", std::size_t{0});
     Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
@@ -3096,12 +3170,21 @@ auto Mcp_server::action_delete_selected_graph_items(const json& args) -> std::st
         if (!graph_mesh) {
             return make_error_content("Graph mesh not found: " + graph_mesh_name);
         }
-        graph = &graph_mesh->graph();
-        windows.push_back(m_context.geometry_graph_window);
+        // The level the windows of the graph show: that of the first one when they show several.
+        const auto add_window = [&graph, &windows, &graph_mesh](Geometry_graph_window* const window) {
+            if ((window != nullptr) && (window->get_current_graph_mesh() == graph_mesh)) {
+                graph = (graph == nullptr) ? &window->get_level()->graph() : graph;
+                windows.push_back(window);
+            }
+        };
+        add_window(m_context.geometry_graph_window);
         if (m_context.editor_windows != nullptr) {
             for (const std::shared_ptr<Geometry_graph_window>& window : m_context.editor_windows->get_extra_geometry_graph_windows()) {
-                windows.push_back(window.get());
+                add_window(window.get());
             }
+        }
+        if (graph == nullptr) {
+            return make_error_content("No graph editor window shows this graph; target one first (set_geometry_graph_target / set_texture_graph_target)");
         }
     } else {
         const std::shared_ptr<Graph_texture> graph_texture = find_content_library_asset<Graph_texture>(m_context, scene_name, graph_texture_name);

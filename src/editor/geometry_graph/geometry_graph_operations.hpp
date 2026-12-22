@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_operations.hpp"
 
+#include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 
@@ -22,7 +23,7 @@ class Geometry_graph_op_traits
 {
 public:
     using Window = Geometry_graph_window;
-    using Asset  = Graph_mesh;
+    using Asset  = Geometry_graph_level;
     using Node   = Geometry_graph_node;
     static constexpr const char* label = "Geometry graph";
 };

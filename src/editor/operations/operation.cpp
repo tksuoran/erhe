@@ -6,6 +6,21 @@ Operation::~Operation() noexcept
 {
 }
 
+auto Operation::get_undo_refusal(App_context&) const -> std::string
+{
+    return {};
+}
+
+auto Operation::get_redo_refusal(App_context&) const -> std::string
+{
+    return {};
+}
+
+auto Operation::drop_edits(const Edit_filter&) -> bool
+{
+    return false;
+}
+
 void Operation::on_lossless_undo(App_context&)
 {
     // Default: an operation that cannot rebuild itself keeps what it holds.

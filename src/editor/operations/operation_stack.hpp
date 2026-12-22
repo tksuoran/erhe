@@ -205,6 +205,10 @@ public:
     // executing -- indefinitely.
     void clear_history();
 
+    // Exchanges an operation that has executed for the entry to record; null: nothing is recorded (doc/editor/graph_editor.md).
+    using Record_hook = std::function<std::shared_ptr<Operation>(const std::shared_ptr<Operation>& operation)>;
+    void set_record_hook(Record_hook hook);
+
     // Drops every operation queued but not yet executed (both the main-thread
     // queue and the cross-thread inbox) without running it. Returns the
     // number dropped. Used by the editor state reset: a queued operation
@@ -262,6 +266,7 @@ private:
     void begin_recording();
     void end_recording(const Operation& operation);
     void mark_prepared_status_stale();
+    [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
 
     App_context&  m_context;
     Undo_command  m_undo_command;
@@ -277,6 +282,7 @@ private:
     std::string                             m_refusal_notice;
     erhe::message_bus::Subscription<Scene_play_message> m_scene_play_subscription; // the end of the last play clears the notice
     std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
+    Record_hook                             m_record_hook;
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};
 

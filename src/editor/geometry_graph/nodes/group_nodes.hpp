@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
+#include "operations/operation.hpp"
 
 // Group_node holds a Geometry_graph by value; its links vector needs the
 // complete Link type wherever Group_node is destroyed.
@@ -21,6 +22,10 @@
 
 namespace editor {
 
+class Group_content;
+class Group_definition;
+class Group_definitions;
+
 class App_context;
 
 // One pin of the group whose asset holds the node (doc/editor/geometry_nodes.md "Groups").
@@ -36,6 +41,7 @@ public:
     [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs&) const -> bool override;
 
     [[nodiscard]] auto get_group_pin() const -> const Geometry_group_pin&;
+    [[nodiscard]] auto get_direction() const -> Geometry_group_direction;
 
 private:
     // The pin after a partial parameter change; returns the refusal, else empty.
@@ -53,6 +59,7 @@ class Group_input_node : public Group_interface_node
 public:
     explicit Group_input_node(App_context& context);
 
+    void imgui                   () override;
     void evaluate                (Geometry_graph&) override;
     void prepare_for_evaluation  () override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
@@ -99,16 +106,20 @@ public:
     // A node of the subgraph, at any nesting level, waits for an evaluation.
     [[nodiscard]] auto is_evaluation_needed() const -> bool;
     void update_derived_state();
+    // Finds the interface node of each pin by name and type.
+    void map_interface(const Geometry_group_interface& pins);
 
     Geometry_graph                                    graph;
     std::vector<std::shared_ptr<Geometry_graph_node>> nodes;
-    std::vector<std::size_t>                          input_nodes;   // node indices, parallel to the input pins
-    std::vector<std::size_t>                          output_nodes;  // node indices, parallel to the output pins
+    // map_interface(): node indices, parallel to the pins; unset for one whose node an unsaved edit removed or changed
+    std::vector<std::optional<std::size_t>>           input_nodes;
+    std::vector<std::optional<std::size_t>>           output_nodes;
     std::vector<std::optional<Group_input_sources>>   input_sources; // parallel to the input pins; unset: never taken
     std::optional<erhe::asset_store::Key>             definition_hash; // set once built
     // update_derived_state()
     std::vector<Geometry_graph_node*>                 updated_nodes; // the live nodes that track the scene
     std::string                                       nested_error;  // the first of a group in the subgraph
+    std::shared_ptr<Group_edit_scope>                 edit_scope{std::make_shared<Group_edit_scope>()};
 };
 
 // What a reload does with links on pins the new definition no longer has with that name and type.
@@ -117,6 +128,9 @@ enum class Lost_link_policy : unsigned int
     keep_definition = 0, // the reload is refused: the instance keeps its definition, pins and links
     drop_links           // the links go; the caller records them for undo
 };
+
+// The filter of what an edit changed in a group's own subgraph.
+[[nodiscard]] auto make_group_edit_filter(const std::shared_ptr<Group_edit_scope>& scope) -> Edit_filter;
 
 // An instance of a group: of an entry of the graph's group table, or of a group file named by
 // path. The live node owns the subgraph built from the definition; the shadow of an evaluation
@@ -142,6 +156,9 @@ public:
     void take_back_dirty_state(const Geometry_graph_node& shadow_node) override;
     [[nodiscard]] auto takes_results_of(const Geometry_graph_node& shadow_node) const -> bool override;
     [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool override;
+    void on_inner_node_dirty    (const Geometry_graph_node& node) override;
+    void on_inner_layout_changed() override;
+    void on_inner_layout_built(const Geometry_graph_node& node) override;
     void mark_all_dirty                   () override;
     void release_intermediates            () override;
     void start_with_released_intermediates() override;
@@ -176,6 +193,29 @@ public:
     // The first definition error or outdated definition of a group in the subgraph.
     [[nodiscard]] auto get_nested_error    () const -> const std::string&;
     [[nodiscard]] auto get_subgraph_nodes  () const -> const std::vector<std::shared_ptr<Geometry_graph_node>>&;
+
+    // Editing (doc/editor/geometry_nodes.md "Entered groups", geometry_group_edit.hpp). A group is open from the enter
+    // to the leave, and longer while it holds edits a leave could not save.
+    [[nodiscard]] auto refuse_edit      () const -> std::string; // why the group cannot be entered; empty: it can
+    void               begin_edit       (const std::shared_ptr<Group_definitions>& definitions, const std::shared_ptr<const Group_content>& content);
+    void               end_edit         (); // pre: no unsaved edits
+    void               close_edits      (); // of a node that leaves its graph: this group's and those in it that hold no unsaved edits
+    [[nodiscard]] auto is_open          () const -> bool;
+    [[nodiscard]] auto has_unsaved_edits() const -> bool; // of its own nodes and links, not of the groups they hold
+    [[nodiscard]] auto get_subgraph     () const -> Geometry_group_subgraph&;
+    void               on_inner_nodes_changed();
+    // While open: the content as of the last undo step, and whether a node was touched since.
+    [[nodiscard]] auto get_edit_content () -> const std::shared_ptr<const Group_content>&;
+    void               set_edit_content (const std::shared_ptr<const Group_content>& content);
+    [[nodiscard]] auto is_edit_content_outdated() const -> bool;
+    void               note_edits_saved ();
+    // Makes definition, which the live subgraph follows, that of the instance. The subgraph and its unsaved edits stay.
+    void               adopt_edited_definition(Geometry_group_definition&& definition);
+    // Which linked pins the pins lack; empty: none.
+    [[nodiscard]] auto refuse_lost_links(const Geometry_group_interface& pins) const -> std::string;
+    // What the instances of the group share once one of them was entered; null before.
+    [[nodiscard]] auto get_group_definition() const -> const std::shared_ptr<Group_definition>&;
+    void               set_group_definition(const std::shared_ptr<Group_definition>& definition);
 
     // The worker's copy, with a snapshot of the subgraph. Main thread; takes the dirty state of the live subgraph.
     [[nodiscard]] auto make_shadow() -> std::shared_ptr<Group_node>;
@@ -213,10 +253,14 @@ private:
     );
     // Both return the refusal, else empty.
     [[nodiscard]] auto fit_pins         (const Geometry_group_interface& pins, const nlohmann::json* saved) const -> std::string;
-    [[nodiscard]] auto refuse_lost_links(const Geometry_group_interface& pins) const -> std::string;
     void take_saved_pins(const nlohmann::json* saved);
     // Links whose pin pins has not are disconnected.
     void replace_pins   (Geometry_group_interface&& pins);
+    // Closes an open group: what the window showed is gone.
+    void replace_subgraph(std::unique_ptr<Geometry_group_subgraph>&& subgraph);
+    void forget_changed_definition();
+    void settle_placed_nodes();
+    [[nodiscard]] auto builds_inner_previews() const -> bool;
     void rebuild_pins   ();
     void prune_values   ();
     void update_enclosing_groups();
@@ -244,6 +288,29 @@ private:
     Geometry_group_materials                   m_materials;           // of the instance's values and the defaults
     std::uint64_t                              m_definition_serial{0}; // advances with each definition set
     std::unique_ptr<Geometry_group_subgraph>   m_subgraph;            // never null; empty while no definition is loaded
+    std::shared_ptr<Group_definition>          m_group_definition;    // null until an instance of the group was entered
+    class Placed_node
+    {
+    public:
+        std::string key;
+        float       x{0.0f};
+        float       y{0.0f};
+    };
+    class Edit
+    {
+    public:
+        std::shared_ptr<Group_definitions>   definitions; // of a file, nothing else may hold them
+        std::shared_ptr<const Group_content> content;  // as of the last undo step
+        std::shared_ptr<const Group_content> saved;    // what the definition holds
+        std::vector<Placed_node>             placed;   // positions the canvas gave, not in the contents yet
+        std::vector<std::string>             touched;  // keys of the nodes that became dirty since the last undo step
+        bool                                 is_outdated      {false}; // the subgraph may differ from content
+        bool                                 is_content_edited{false}; // content differs from saved
+        bool                                 is_touched_edited{false}; // a gesture in progress changed a node
+        bool                                 is_checked       {true};  // is_touched_edited is current
+    };
+    std::unique_ptr<Edit>                      m_edit;                // while open
+    bool                                       m_makes_inner_previews{false}; // on the shadow of an open group
 };
 
 // Whether an instance of path would refuse that content; returns the refusal, else empty. Main thread.
@@ -255,6 +322,7 @@ void reload_geometry_group_file_users(
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
     const std::string&                                       path,
     const std::shared_ptr<const Geometry_group_file>&        file,
+    const Group_node*                                        entered, // null: none; it keeps its subgraph
     std::vector<Geometry_group_reload_result>&               out_results
 );
 

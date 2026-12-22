@@ -430,6 +430,11 @@ public:
     // mouse input) - used to drive headless zoom-quality verification (#251).
     void SetZoom(float zoom);
 
+    // The view as a pair: the scroll is the canvas origin's distance to the widget's top left corner, negated, in
+    // screen pixels. SetView() applies it at once, which returns to a view that was read before.
+    ImVec2 GetViewScroll();
+    void SetView(const ImVec2& scroll, float zoom);
+
     NodeId GetHoveredNode();
     PinId GetHoveredPin();
     LinkId GetHoveredLink();

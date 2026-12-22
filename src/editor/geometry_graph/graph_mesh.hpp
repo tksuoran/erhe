@@ -32,6 +32,7 @@ namespace erhe::primitive {
 namespace editor {
 
 class App_message_bus;
+class Group_definitions;
 
 enum class Restore_request : unsigned int { none = 0, requested };
 
@@ -152,6 +153,9 @@ public:
     // The group assets this graph owns (doc/editor/geometry_nodes.md "Groups"); the factory resolves a node type in them first.
     [[nodiscard]] auto get_embedded_groups() const -> const Embedded_group_table&;
     void set_embedded_groups(Embedded_group_table&& table);
+    // What the instances of each group share while undo entries of entered groups change it; null until one was entered.
+    [[nodiscard]] auto get_group_definitions() const -> const std::shared_ptr<Group_definitions>&;
+    void set_group_definitions(const std::shared_ptr<Group_definitions>& definitions);
 
     // Main thread: queues the message for each name it publishes; on entering a host and on a
     // committed rename (App_context::on_item_property_changed()), so a renderer waiting for the name resolves it.
@@ -176,6 +180,7 @@ private:
     App_message_bus*                                  m_sdf_function_message_bus{nullptr}; // the bus the publications are announced on
     uint64_t                                          m_sdf_function_output_revision{0};
     Embedded_group_table                              m_embedded_groups;
+    std::shared_ptr<Group_definitions>                m_group_definitions;
 };
 
 } // namespace editor

@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S4 are built, the Fable review after S3 is closed; S5a is next.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S4 are built, the Fable review after S3 is closed; S5a is built and under review (Fable, brought forward from after S6 since the undo mechanism is larger than planned); S5b is next.
 
 ## What exists and the gap
 
@@ -45,7 +45,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - S3: done. Ownership, snapshot and dirty state are in `doc/editor/geometry_nodes.md`; smoke sections `group_incremental`, `group_scene_inputs`, `group_asset_errors`. An edited file reaches an instance only when its path is set again, until S4.
 - S4: done. Saving, reloading and `Embed` are in `doc/editor/geometry_nodes.md` "Group files"; smoke section `group_file_reload`. For S5: the editor save calls `Geometry_graph_window::save_group_file()`; `Update Interface` calls `reload_definition(Lost_link_policy::drop_links)` after its operation recorded the links; `replace_definition()` also takes entries (entry save, `Make Unique`). An outdated instance whose blocking link is removed by hand stays outdated until the next save or path set; S5 retries it at the disconnect. The `Embed` button is not tested by hand.
 - S4b: done, nothing to build. The main-thread snapshot takes about 1.7 us per inner node in a Release build (2026-12-22: 0.3 ms for 10 groups of 20 nodes, 3.4 ms for 40 of 50, 8.6 ms for 100 of 50), so every group is copied in every run; commit b49eeb96a states in its S4b line what skipping clean groups needs, should larger graphs call for it.
-- S5a (opus): enter and leave with breadcrumb. The window shows the live subgraph of the instance it was entered through, so an inner edit evaluates through that instance and the scene follows it live; the other instances follow at the save or the leave. Each inner edit is its own undo step, also after the save or leave, which add no step; undone after the leave, it changes the definition by that edit and every instance follows. For a group file such a step writes the file, and is refused when the file changed in between. MCP tool `geometry_graph_group` (enter, leave, save, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
+- S5a: done. Levels, entering, write-back and the undo steps are in `doc/editor/geometry_nodes.md`; smoke section `group_edit`. For S5b and S6: edits go through the operation stack on `window->get_level()`, where the record hook turns them into steps of the definition; an operation that touches several nodes implements `Operation::drop_edits()`; new nodes go through `Geometry_graph_level::insert_node()`; `Make Unique` gives the node a new `Group_definition`. Not tested: canvas copy and paste inside a group, glTF / USD export while a group is entered.
 - S5b (opus): Node Properties rows for the instance values, palette category "Groups", `Save As...`, `Make Unique`, `Update Interface`, retry of an outdated instance at the disconnect, `Enter Group` in the node menu; MCP actions for each. Check: smoke section `group_convert`, one screenshot of the rows.
 - S5 rules from the review: the palette lists `make_live_geometry_groups(keep)`, since the table alone also holds undone entries; no bake key while an entered group differs from its entry; an entered `group_input` shows the payload of its instance; a save renames a hash-named entry, so undo records keep the old one as a second entry.
 - S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).
@@ -56,7 +56,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 
 - One coder at a time in the main clone, on the model the step names; the orchestrator reads each diff, re-runs the step's riskiest check, and commits with explicit paths.
 - A brief states: commit and stage nothing, spawn nothing, only the step's own checks, editors headless from a scratch working directory, stop only own pids, report under 40 lines.
-- Fable (medium) reviews after S3 (format, threading, ownership of subgraphs across the worker) and after S6 (editing, undo, links across an interface change).
+- Fable (medium) reviews after S3 (format, threading, ownership of subgraphs across the worker) after S5a (editing, undo, links across an interface change), and a short one after S6.
 - Final pass only: whole `geometry_nodes_smoke_test.py`, `editor_texture_graph_tests`, `texture_graph_smoke_test.py`, `material_maker_import_verify.py`, `mcp_server_tests`, `ctest`; then the user tests the windowed editor (enter, group, ungroup, live feel).
 
 ## Rulings (the user, 2026-12-22)

@@ -127,24 +127,25 @@ constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
     return root;
 }
 
-// The table of the embedded groups the nodes use and those they nest, in node order; returns the refusal, else empty.
-[[nodiscard]] auto collect_node_groups(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, Embedded_group_table& out_table) -> std::string
+void collect_used_groups(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    const Entered_geometry_groups                            entered,
+    std::vector<std::shared_ptr<const Embedded_group>>&      out_used
+)
 {
-    out_table = Embedded_group_table{};
-    std::vector<std::shared_ptr<const Embedded_group>> used;
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
-        const Group_node* group_node = dynamic_cast<const Group_node*>(node.get());
-        if ((group_node != nullptr) && group_node->get_embedded_group()) {
-            collect_embedded_group_closure(group_node->get_embedded_group(), used);
+        const Group_node* const group_node = dynamic_cast<const Group_node*>(node.get());
+        if (group_node == nullptr) {
+            continue;
+        }
+        if (group_node->get_embedded_group()) {
+            collect_embedded_group_closure(group_node->get_embedded_group(), out_used);
+        }
+        // The nodes of a group file name the entries of that file.
+        if ((entered == Entered_geometry_groups::include) && group_node->is_open() && group_node->is_entry_instance()) {
+            collect_used_groups(group_node->get_subgraph_nodes(), entered, out_used);
         }
     }
-    std::string refusal;
-    for (const std::shared_ptr<const Embedded_group>& group : used) {
-        if (!out_table.add(group, refusal)) {
-            return refusal;
-        }
-    }
-    return {};
 }
 
 } // namespace
@@ -165,9 +166,27 @@ auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
         (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
 }
 
+auto collect_geometry_groups(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    const Entered_geometry_groups                            entered,
+    Embedded_group_table&                                    out_table
+) -> std::string
+{
+    out_table = Embedded_group_table{};
+    std::vector<std::shared_ptr<const Embedded_group>> used;
+    collect_used_groups(nodes, entered, used);
+    std::string refusal;
+    for (const std::shared_ptr<const Embedded_group>& group : used) {
+        if (!out_table.add(group, refusal)) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
 auto make_live_geometry_groups(const Graph_mesh& graph_mesh, const Unused_geometry_groups unused, Embedded_group_table& out_table) -> std::string
 {
-    std::string refusal = collect_node_groups(graph_mesh.nodes(), out_table);
+    std::string refusal = collect_geometry_groups(graph_mesh.nodes(), Entered_geometry_groups::include, out_table);
     if (!refusal.empty() || (unused == Unused_geometry_groups::drop)) {
         return refusal;
     }
@@ -182,7 +201,7 @@ auto make_live_geometry_groups(const Graph_mesh& graph_mesh, const Unused_geomet
 auto write_geometry_groups_json(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json
 {
     Embedded_group_table table;
-    out_refusal = collect_node_groups(nodes, table);
+    out_refusal = collect_geometry_groups(nodes, Entered_geometry_groups::exclude, table);
     if (!out_refusal.empty()) {
         return nlohmann::json{};
     }

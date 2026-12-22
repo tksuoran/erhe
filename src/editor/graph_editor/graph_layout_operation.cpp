@@ -21,6 +21,9 @@ void set_routing(const Graph_link_record<erhe::graph::Node>& record, const Graph
     erhe::graph::Pin* sink_pin   = nullptr;
     if (record.resolve("Graph layout", source_pin, sink_pin)) {
         set_graph_link_routing(source_pin, sink_pin, routing);
+        if (Graph_editor_node* const node = dynamic_cast<Graph_editor_node*>(record.sink_node.get()); node != nullptr) {
+            node->note_layout_changed();
+        }
     }
 }
 
@@ -56,6 +59,14 @@ void Graph_layout_operation::execute(App_context&)
     for (const Link_change& change : m_links) {
         set_routing(change.link, change.after);
     }
+}
+
+auto Graph_layout_operation::drop_edits(const Edit_filter& filter) -> bool
+{
+    const std::size_t dropped_count =
+        std::erase_if(m_nodes, [&filter](const Node_change& change) { return filter(*change.node); }) +
+        std::erase_if(m_links, [&filter](const Link_change& change) { return filter(*change.link.sink_node); });
+    return (dropped_count > 0) && m_nodes.empty() && m_links.empty();
 }
 
 void Graph_layout_operation::undo(App_context&)

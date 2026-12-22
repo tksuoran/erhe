@@ -3609,6 +3609,10 @@ auto Mcp_server::undo_or_redo(const json& args, const bool undo) -> std::string
         if (source.empty()) {
             break;
         }
+        const std::string refusal = undo ? source.back()->get_undo_refusal(m_context) : source.back()->get_redo_refusal(m_context);
+        if (!refusal.empty()) {
+            return make_error_content(fmt::format("{} of '{}' refused after {} steps: {}", undo ? "Undo" : "Redo", source.back()->describe(), performed.size(), refusal));
+        }
         performed.push_back(source.back()->describe());
         if (undo) {
             m_context.operation_stack->undo();

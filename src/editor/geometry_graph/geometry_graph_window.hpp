@@ -47,8 +47,10 @@ namespace ax::NodeEditor {
 namespace editor {
 
 class App_context;
+class Geometry_graph_level;
 class Geometry_graph_node;
 class Graph_mesh;
+class Group_node;
 class Sdf_raymarch_renderer;
 
 enum class Evaluation_state : int
@@ -125,15 +127,26 @@ public:
     // (see make_geometry_graph_node()). position is the canvas-space position for
     // the new node; nullptr uses the auto-advancing spawn grid.
     auto add_node_of_type(const std::string& type_name, const ImVec2* position = nullptr) -> Geometry_graph_node*;
+    auto add_node_of_type(const std::string& type_name, const ImVec2* position, std::string& out_refusal) -> Geometry_graph_node*;
     // Adds an instance of a group asset, as an entry of the graph's group table named name (empty: by its content hash).
     // groups (null: none) is a graph JSON "groups" array holding the entries the asset names. Null with out_refusal.
     auto add_group       (const nlohmann::json& asset, const std::string& name, const nlohmann::json& groups, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>;
     // Makes a file instance one of an entry of its own graph: the definition it works with, and the entries that
     // nests, join the graph's table under content names. One undo entry; false with out_refusal.
     auto embed_group     (const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
-    // Writes a group file and reloads its instances in every open scene (doc/editor/geometry_nodes.md "Group files").
-    // Returns the refusal, else empty; a refusal leaves the file and the instances as they were. No undo entry.
-    [[nodiscard]] auto save_group_file(const std::string& path, const nlohmann::json& asset, std::vector<Geometry_group_reload_result>& out_results) -> std::string;
+    // Entered groups (doc/editor/geometry_nodes.md "Entered groups"): the window edits the live subgraph of a group
+    // node of the level it shows. The three return the refusal, else empty.
+    auto enter_group(const std::shared_ptr<Geometry_graph_node>& node) -> std::string;
+    // Saves the levels above depth and leaves them; a refusal stops at the level it is about. Depth 0: the Graph Mesh.
+    auto leave_groups(std::size_t depth) -> std::string;
+    auto save_group() -> std::string; // of the shown level, with the groups entered through it
+    // For a window or target that goes: leaves every level, a refused one with its edits kept on the group.
+    void leave_all_groups();
+    // The groups the window is in, outermost first; cleared and filled.
+    void get_entered_groups(std::vector<std::shared_ptr<Group_node>>& out_groups);
+    [[nodiscard]] auto is_in_group(const Group_node& group) const -> bool;
+    // What the window shows and its edits change; null without a target.
+    [[nodiscard]] auto get_level() -> const std::shared_ptr<Geometry_graph_level>&;
     void remove_node     (const std::shared_ptr<Geometry_graph_node>& node);
     auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
@@ -170,7 +183,11 @@ public:
     // Sets / clears the explicit target Graph_mesh this window edits
     // (issue #252). Stored as a weak_ptr so a deleted asset clears the
     // target automatically. Passing null clears the target (empty state).
-    void set_target(const std::shared_ptr<Graph_mesh>& graph_mesh);
+    enum class Target_change : unsigned int {
+        save_edits = 0, // the entered groups are left first
+        removed         // the old target goes from its scene: the edits of group files are written without an undo step
+    };
+    void set_target(const std::shared_ptr<Graph_mesh>& graph_mesh, Target_change change = Target_change::save_edits);
     [[nodiscard]] auto get_target() -> std::shared_ptr<Graph_mesh>;
 
     // The graph currently being edited: the resolved target Graph_mesh
@@ -205,10 +222,10 @@ public:
     // specific Graph_mesh so undo/redo stays correct even if the
     // selection changes between an edit and its undo (the operations
     // bind the graph they were created for).
-    void insert_node    (Graph_mesh& graph_mesh, const std::shared_ptr<Geometry_graph_node>& node);
-    void erase_node     (Graph_mesh& graph_mesh, const std::shared_ptr<Geometry_graph_node>& node);
-    auto connect_pins   (Graph_mesh& graph_mesh, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
-    auto disconnect_pins(Graph_mesh& graph_mesh, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    void insert_node    (const Geometry_graph_level& level, const std::shared_ptr<Geometry_graph_node>& node);
+    void erase_node     (const Geometry_graph_level& level, const std::shared_ptr<Geometry_graph_node>& node);
+    auto connect_pins   (const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    auto disconnect_pins(const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     // Implements Graph_editor_window_base: canvas node positions / sizes live
     // in the ax::NodeEditor context keyed by node id, so they are
     // graph-independent (no Graph_mesh argument); selected nodes are the
@@ -224,7 +241,9 @@ public:
 private:
     // A node set change can make a designation (Lattice_tool target) resolve differently.
     void report_graph_mesh_binding_changed();
-    auto make_node       (const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;
+    auto make_node       (const std::string& type_name, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>;
+    // Saves the edits of the entered groups among the nodes before they leave the graph; a refused group keeps its own.
+    void save_groups_to_remove(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     // Implements Graph_editor_window_base: fills the palette with the geometry
     // node set, and spawns a chosen type through the factory + undoable insert.
     void build_palette   () override;
@@ -245,6 +264,9 @@ private:
     // window. Drag-drop a Graph_mesh asset onto it, pick from the popup, or
     // clear it. Bound to m_target.
     void target_selector_imgui();
+    // The path to the shown level: each part leaves to its level.
+    void breadcrumb_imgui();
+    void handle_enter(); // a double-clicked group node
     void handle_link_create();
     void handle_deletions();
     // Drop target covering the canvas: dropping a content-library brush
@@ -255,6 +277,10 @@ private:
     // when unset / expired). Resets the spawn grid when the resolved
     // target changes. Replaces the old selection-scanning refresh.
     void resolve_target();
+    // Drops the levels whose group left its graph or lost its subgraph, and makes m_level what the window shows.
+    void resolve_levels();
+    // Leaves the innermost level.
+    void pop_level();
 
     // Accessors to the currently-edited asset's state. Callers must have
     // checked get_current_graph_mesh() for null (empty state) first.
@@ -349,6 +375,22 @@ private:
     // The resolved target: m_target.lock(), refreshed by resolve_target()
     // on every access. Null when the target is unset / expired (empty state).
     std::shared_ptr<Graph_mesh>                       m_graph_mesh;
+    class Canvas_view
+    {
+    public:
+        float scroll_x{0.0f};
+        float scroll_y{0.0f};
+        float zoom    {1.0f};
+    };
+    class Entered_level
+    {
+    public:
+        std::weak_ptr<Group_node> group;
+        Canvas_view               parent_view; // of the level the group was entered from
+    };
+    std::vector<Entered_level>                        m_entered_levels; // outermost first
+    std::shared_ptr<Geometry_graph_level>             m_level;
+    std::string                                       m_level_refusal;  // of the last save or leave, for the breadcrumb row
     const Graph_mesh*                                 m_announced_graph{nullptr}; // compared, never read
     bool                                              m_drawn{false};
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;

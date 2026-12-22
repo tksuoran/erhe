@@ -24,6 +24,7 @@
 #include "app_settings.hpp"
 #include "graphics/thumbnails.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "level/kit_piece.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
@@ -1171,6 +1172,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
         return r.dump();
     }
     const bool editor_state = args.value("editor_state", false);
+    static_cast<void>(save_scene_geometry_group_edits(m_context, *sr));
     Physics_description_items physics_items;
     const erhe::scene::Physics_description physics_data = build_physics_description(sr->get_scene(), sr->get_content_library().get(), &physics_items);
     // Prefab instances export as glTF 2.1 externalAsset references instead

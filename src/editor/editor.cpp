@@ -102,6 +102,7 @@
 #include "experiments/sheet_window.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
@@ -3752,6 +3753,9 @@ public:
             ERHE_INIT_STEP_BEGIN("Some windows")
             {
                 m_operation_stack        = std::make_unique<Operation_stack                 >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
+                m_operation_stack->set_record_hook(
+                    [this](const std::shared_ptr<Operation>& operation) { return record_geometry_group_edit(m_app_context, operation); }
+                );
                 m_scene_save_service     = std::make_unique<Scene_save_service              >(m_app_context);
                 m_editor_asset_registry  = std::make_unique<Editor_asset_registry           >(std::filesystem::path{"cache"} / "editor_assets");
                 m_asset_browser          = std::make_unique<Asset_browser                   >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get(), *m_background_executor.get());
@@ -4662,6 +4666,11 @@ public:
         if (m_scene_save_service) {
             m_scene_save_service->shutdown();
         }
+        if (m_app_scenes && m_geometry_graph_window && m_operation_stack) {
+            for (const std::shared_ptr<Scene_root>& scene_root : m_app_scenes->get_scene_roots()) {
+                write_geometry_group_file_edits(m_app_context, *scene_root);
+            }
+        }
         // The packet holds strong references (the indirect diffuse scene
         // root, the lightmap atlas): released now, before the parts their
         // destructors reach (the mesh memory a scene's meshes allocate from)
@@ -5232,7 +5241,7 @@ public:
             [&removed](Geometry_graph_window& window) {
                 const std::shared_ptr<Graph_mesh> target = window.get_target();
                 if (target && removed.lookup.contains(target.get())) {
-                    window.set_target({});
+                    window.set_target({}, Geometry_graph_window::Target_change::removed);
                 }
             },
             [&removed](Texture_graph_window& window) {
@@ -5266,6 +5275,9 @@ public:
         m_app_scenes->release_scene_animations(*scene_root);
 
         const bool is_tools_scene = m_tools_attached_to_scene && (m_tools_scene_root.lock() == scene_root);
+
+        // The edits of entered group files outlive the scene, those of its own groups do not.
+        write_geometry_group_file_edits(m_app_context, *scene_root);
 
         // Out of the set first; the viewports let go of the scene below, in this
         // same handler, before any frame renders without the scene's snapshot.

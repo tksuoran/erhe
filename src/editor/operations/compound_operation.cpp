@@ -9,6 +9,11 @@ namespace editor {
 Compound_operation::Compound_operation(Parameters&& parameters)
     : m_parameters{std::move(parameters)}
 {
+    update_description();
+}
+
+void Compound_operation::update_description()
+{
     std::stringstream ss;
     ss << fmt::format("[{}] Compound ", get_serial());
     bool first = true;
@@ -21,6 +26,37 @@ Compound_operation::Compound_operation(Parameters&& parameters)
         ss << operation->describe();
     }
     set_description(ss.str());
+}
+
+auto Compound_operation::get_undo_refusal(App_context& context) const -> std::string
+{
+    for (const std::shared_ptr<Operation>& operation : m_parameters.operations) {
+        if (std::string refusal = operation->get_undo_refusal(context); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
+auto Compound_operation::get_redo_refusal(App_context& context) const -> std::string
+{
+    for (const std::shared_ptr<Operation>& operation : m_parameters.operations) {
+        if (std::string refusal = operation->get_redo_refusal(context); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
+auto Compound_operation::drop_edits(const Edit_filter& filter) -> bool
+{
+    const std::size_t dropped_count = std::erase_if(
+        m_parameters.operations, [&filter](const std::shared_ptr<Operation>& operation) { return operation->drop_edits(filter); }
+    );
+    if (dropped_count > 0) {
+        update_description();
+    }
+    return (dropped_count > 0) && m_parameters.operations.empty();
 }
 
 Compound_operation::~Compound_operation() noexcept

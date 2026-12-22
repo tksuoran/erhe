@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "level/level_kits.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "operations/operation_stack.hpp"
@@ -433,6 +434,14 @@ void Scene_save_service::update_requests()
         return;
     }
     m_waiting_logged = false;
+    // The definitions a file holds are those of the entered groups with their edits, which evaluate before it is written.
+    const Scene_save_request& next = m_requests.front();
+    const bool writes_graphs =
+        (next.job == Scene_save_job::save_scene) ||
+        (next.export_mode == Scene_export_mode::export_items) || (next.export_mode == Scene_export_mode::bake_world_meshes);
+    if (writes_graphs && (save_scene_geometry_group_edits(m_context, *next.scene_root.lock()) > 0)) {
+        return;
+    }
     Scene_save_request request = std::move(m_requests.front());
     m_requests.pop_front();
     start(std::move(request));

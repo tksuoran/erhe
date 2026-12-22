@@ -74,6 +74,7 @@ public:
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override;
 
     [[nodiscard]] auto get_item      () const -> const std::shared_ptr<erhe::Item_base>&    { return m_item; }
     [[nodiscard]] auto get_sub_object() const -> const std::optional<std::size_t>&           { return m_sub_object; }
@@ -122,6 +123,7 @@ public:
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override;
 
 private:
     struct Target

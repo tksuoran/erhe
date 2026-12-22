@@ -190,6 +190,7 @@ public:
     // Implements Operation
     void execute(App_context&) override { if (m_mode == Mode::insert) { insert(); } else { remove(); } }
     void undo   (App_context&) override { if (m_mode == Mode::insert) { remove(); } else { insert(); } }
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override { return filter(*m_node); }
 
 private:
     void insert()
@@ -280,6 +281,7 @@ public:
     }
 
     void undo(App_context&) override { apply(m_before_parameters); }
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override { return filter(*m_node); }
 
 private:
     void apply(const std::string& parameters)
@@ -345,6 +347,7 @@ public:
     // Implements Operation
     void execute(App_context&) override { if (m_mode == Mode::insert) { insert(); } else { remove(); } }
     void undo   (App_context&) override { if (m_mode == Mode::insert) { remove(); } else { insert(); } }
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override { return filter(*m_link.source_node) && filter(*m_link.sink_node); }
 
 private:
     void insert()

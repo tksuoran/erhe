@@ -214,6 +214,7 @@ void Graph_editor_window_base::place_node(
     Graph_editor_node* const editor_node = dynamic_cast<Graph_editor_node*>(&node);
     if ((origin == Layout_origin::graph_build) && (editor_node != nullptr)) {
         editor_node->set_canvas_position(position.x, position.y);
+        editor_node->note_layout_built();
     }
 }
 
@@ -326,6 +327,7 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
                 node_editor->SetNodePosition(node_id, context_position);
             } else {
                 node->set_canvas_position(context_position.x, context_position.y);
+                node->note_layout_built();
             }
         } else if ((context_position.x != synced_it->second.first) || (context_position.y != synced_it->second.second)) {
             // Moved locally since the last agreement (drag, resize adopt,
@@ -369,6 +371,9 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
             note_layout_edit(*link);
             link->set_mid_points(canvas_mid_points);
             link->set_curve_params(canvas_curve_params);
+            if (Graph_editor_node* const sink_node = dynamic_cast<Graph_editor_node*>(link->get_sink()->get_owner_node()); sink_node != nullptr) {
+                sink_node->note_layout_changed();
+            }
         } else if ((canvas_mid_points != link->get_mid_points()) || !(canvas_curve_params == link->get_curve_params())) {
             // Changed elsewhere (another window, MCP, load): adopt.
             apply_link_routing_to_canvas(*node_editor, *link);
@@ -386,6 +391,15 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
     m_synced_link_routing.swap(next_synced_links);
 
     record_layout_edit(context);
+}
+
+void Graph_editor_window_base::on_shown_graph_changed(const View_after_change view)
+{
+    m_edited_nodes.clear(); // the model has the values; the graph that had them is gone from this canvas
+    m_edited_links.clear();
+    m_pending_canvas_selection.clear();
+    // The nodes are drawn once before they have their positions, and once there.
+    m_navigate_to_content_frames = (view == View_after_change::content) ? 2 : 0;
 }
 
 void Graph_editor_window_base::apply_automatic_layout()
@@ -430,8 +444,10 @@ void Graph_editor_window_base::apply_automatic_layout()
     // Frame the content the frame after the layout applied: NavigateToContent
     // uses the content bounds End() computed, which reflect the new positions
     // only after the nodes have been drawn there once.
-    if (m_navigate_to_content_pending && !pending) {
-        m_navigate_to_content_pending = false;
+    if ((m_navigate_to_content_frames > 0) && !pending) {
+        if (--m_navigate_to_content_frames > 0) {
+            return;
+        }
         ax::NodeEditor::EditorContext* node_editor = get_node_editor();
         if (node_editor != nullptr) {
             node_editor->NavigateToContent(0.0f);
@@ -517,7 +533,7 @@ void Graph_editor_window_base::apply_automatic_layout()
                 layout_origin
             );
         }
-        m_navigate_to_content_pending = true;
+        m_navigate_to_content_frames = 1;
         return;
     }
 
@@ -687,7 +703,7 @@ void Graph_editor_window_base::apply_automatic_layout()
         component_top = component_bottom + component_gap;
     }
 
-    m_navigate_to_content_pending = true;
+    m_navigate_to_content_frames = 1;
 }
 
 void Graph_editor_window_base::spawn_node_from_slot(const std::string& type_name)

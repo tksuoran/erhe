@@ -227,6 +227,11 @@ void Editor_windows::open_properties_for_item(const std::shared_ptr<erhe::Item_b
 void Editor_windows::update_once_per_frame()
 {
     prune_closed(m_properties_windows);
+    for (const std::shared_ptr<Geometry_graph_window>& window : m_geometry_graph_windows) {
+        if (!window->is_window_visible()) {
+            window->leave_all_groups();
+        }
+    }
     prune_closed(m_geometry_graph_windows);
     prune_closed(m_texture_graph_windows);
 

@@ -318,6 +318,11 @@ auto Property_set_operation::apply(App_context& context, const std::optional<erh
     return apply_item_property(context, *m_item, *target, m_property, state);
 }
 
+auto Property_set_operation::drop_edits(const Edit_filter& filter) -> bool
+{
+    return m_item && filter(*m_item);
+}
+
 void Property_set_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
 {
     if (m_item) {
@@ -471,6 +476,12 @@ void Property_set_apply_operation::undo(App_context& context)
         (*i)->undo(context);
     }
     restore_before(context);
+}
+
+auto Property_set_apply_operation::drop_edits(const Edit_filter& filter) -> bool
+{
+    const std::size_t dropped_count = std::erase_if(m_targets, [&filter](const Target& target) { return target.item && filter(*target.item); });
+    return (dropped_count > 0) && m_targets.empty();
 }
 
 void Property_set_apply_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

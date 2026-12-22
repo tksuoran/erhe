@@ -256,6 +256,14 @@ void Geometry_graph_node::after_node_content(App_context& context)
         return;
     }
 
+    const bool shows_preview = (context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled;
+    if (m_enclosing_group != nullptr) {
+        if (shows_preview) {
+            draw_preview(context); // no badges: the Graph Mesh publishes nodes of its own graph alone
+        }
+        return;
+    }
+
     Geometry_graph&   graph      = graph_mesh->graph();
     const std::size_t node_id    = get_id();
     const std::size_t display_id = graph.get_display_node_id();
@@ -310,7 +318,7 @@ void Geometry_graph_node::after_node_content(App_context& context)
         ));
     }
 
-    if ((context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled) {
+    if (shows_preview) {
         draw_preview(context);
     }
 }
@@ -673,8 +681,43 @@ void Geometry_graph_node::on_dirty()
 {
     Graph_editor_node::on_dirty();
     if (m_enclosing_group != nullptr) {
+        m_enclosing_group->on_inner_node_dirty(*this);
         m_enclosing_group->mark_dirty();
     }
+}
+
+void Geometry_graph_node::note_layout_changed()
+{
+    if (m_enclosing_group != nullptr) {
+        m_enclosing_group->on_inner_layout_changed();
+    }
+}
+
+void Geometry_graph_node::note_layout_built()
+{
+    if (m_enclosing_group != nullptr) {
+        m_enclosing_group->on_inner_layout_built(*this);
+    }
+}
+
+auto Geometry_graph_node::get_edit_scope() const -> const std::shared_ptr<Group_edit_scope>&
+{
+    return m_edit_scope;
+}
+
+auto Geometry_graph_node::get_content_key() const -> const std::string&
+{
+    return m_content_key;
+}
+
+void Geometry_graph_node::set_content_key(const std::string& key)
+{
+    m_content_key = key;
+}
+
+void Geometry_graph_node::set_edit_scope(const std::shared_ptr<Group_edit_scope>& scope)
+{
+    m_edit_scope = scope;
 }
 
 auto Geometry_graph_node::get_enclosing_group() const -> Geometry_graph_node*

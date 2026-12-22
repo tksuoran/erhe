@@ -165,6 +165,14 @@ void Graph_editor_node::mark_dirty_by_property_write()
     on_dirty();
 }
 
+void Graph_editor_node::note_layout_changed()
+{
+}
+
+void Graph_editor_node::note_layout_built()
+{
+}
+
 void Graph_editor_node::on_dirty()
 {
     m_dirty = true;
@@ -243,6 +251,7 @@ void Graph_editor_node::set_ui_size(const float width, const float height)
 {
     m_ui_width  = std::clamp(width,  0.0f, 4096.0f);
     m_ui_height = std::clamp(height, 0.0f, 4096.0f);
+    note_layout_changed();
 }
 
 auto Graph_editor_node::has_canvas_position() const -> bool
@@ -265,6 +274,7 @@ void Graph_editor_node::set_canvas_position(const float x, const float y)
     m_canvas_x = x;
     m_canvas_y = y;
     m_has_canvas_position = true;
+    note_layout_changed();
 }
 
 auto Graph_editor_node::get_pin_label_width() const -> float
@@ -275,6 +285,7 @@ auto Graph_editor_node::get_pin_label_width() const -> float
 void Graph_editor_node::set_pin_label_width(const float width)
 {
     m_pin_label_width = (width < min_pin_label_width) ? 0.0f : std::min(width, max_pin_label_width);
+    note_layout_changed();
 }
 
 auto Graph_editor_node::get_input_pin_edge() const -> int
@@ -291,11 +302,13 @@ void Graph_editor_node::set_input_pin_edge(const int edge)
 {
     // Only left / right are rendered; anything else falls back to the default.
     m_input_pin_edge = (edge == Node_edge::right) ? Node_edge::right : Node_edge::left;
+    note_layout_changed();
 }
 
 void Graph_editor_node::set_output_pin_edge(const int edge)
 {
     m_output_pin_edge = (edge == Node_edge::left) ? Node_edge::left : Node_edge::right;
+    note_layout_changed();
 }
 
 auto Graph_editor_node::get_factory_type_name() const -> const std::string&

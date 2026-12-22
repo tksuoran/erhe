@@ -1,4 +1,5 @@
 #include "operations/operations_window.hpp"
+#include "geometry_graph/geometry_group_edit.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "level/level_kits.hpp"
@@ -3774,6 +3775,8 @@ void Operations::export_callback(const char* const* filelist, int filter)
     if (!root_node) {
         return;
     }
+
+    static_cast<void>(save_scene_geometry_group_edits(m_context, *scene_root));
 
     if (path.has_value()) {
         // A .gltf is text with its buffer in <stem>.bin; anything else a .glb.

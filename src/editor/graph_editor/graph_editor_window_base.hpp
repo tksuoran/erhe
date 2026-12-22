@@ -212,6 +212,13 @@ protected:
     // Call right after the canvas End().
     void apply_node_resize(ax::NodeEditor::EditorContext& node_editor);
 
+    enum class View_after_change : unsigned int {
+        keep = 0,
+        content // frames the content once it has been drawn
+    };
+    // The canvas shows another graph from now on: forgets the unrecorded edits and the deferred selection of the old one.
+    void on_shown_graph_changed(View_after_change view);
+
     // Applies a pending request_automatic_layout() once every canvas node
     // has a stable measured size, then frames the result on the next frame
     // (NavigateToContent). Call right after the canvas End().
@@ -358,7 +365,7 @@ private:
     };
     std::unordered_map<const erhe::graph::Graph*, Pending_layout> m_pending_layouts;
     void place_node(ax::NodeEditor::EditorContext& node_editor, erhe::graph::Node& node, const ImVec2& position, Layout_origin origin);
-    bool                                            m_navigate_to_content_pending{false};
+    int                                             m_navigate_to_content_frames{0}; // apply_automatic_layout() frames the content when it reaches 0
     const erhe::graph::Graph*                       m_layout_size_graph{nullptr};
     float                                           m_layout_size_sum{-1.0f};
     // Last graph this window drew: when it changes, a graph whose nodes all

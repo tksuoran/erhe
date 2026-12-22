@@ -311,6 +311,15 @@ bounds-check its index, though - a combo indexes its name table directly,
 and the graph-file and MCP `set_parameter` paths can drive an enum out of
 range.
 
+### View
+
+`EditorContext::GetViewScroll()` and `GetCurrentZoom()` read the view,
+`SetView()` returns to it at once. The geometry graph window keeps one view
+per level of entered groups. A window that turns to another graph calls
+`Graph_editor_window_base::on_shown_graph_changed()`, which clears what the
+canvas remembers of the old one and either keeps the view or frames the
+content once the nodes are measured.
+
 ## Undo of the canvas layout
 
 Node positions, requested sizes, pin label widths, pin edges and the routing of
@@ -337,6 +346,25 @@ agree with it, so an operation writes the graph alone.
 The rendergraph viewer's layout is not saved and records nothing.
 
 ---
+
+A layout change calls `Graph_editor_node::note_layout_changed()` on the node,
+or on the sink node of a link. A position the canvas chose itself calls
+`note_layout_built()` instead. The geometry graph uses the pair to tell the
+edits of an entered group from the layout of a group that never had one
+([geometry_nodes.md](geometry_nodes.md) "Entered groups").
+
+## Recording a step as another
+
+`Operation_stack::set_record_hook()` sets a function that gets each operation
+after its first execute and returns the entry to record; null records nothing
+and keeps the redo history. The geometry graph uses it to record an edit in an
+entered group as a change of the group's definition. `Operation::drop_edits()`
+takes the changes to the items a filter accepts out of an operation: the graph
+operations and the property operations answer for their items, a compound for
+its children, and the result says that nothing is left.
+`Operation::get_undo_refusal()` and `get_redo_refusal()` let an operation name
+why it cannot be undone now, such as a file that changed; the entry then stays
+where it is.
 
 ## The shared layer (`src/editor/graph_editor/`)
 

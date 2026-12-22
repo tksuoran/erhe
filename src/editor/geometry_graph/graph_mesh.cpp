@@ -241,6 +241,16 @@ auto Graph_mesh::get_embedded_groups() const -> const Embedded_group_table&
     return m_embedded_groups;
 }
 
+auto Graph_mesh::get_group_definitions() const -> const std::shared_ptr<Group_definitions>&
+{
+    return m_group_definitions;
+}
+
+void Graph_mesh::set_group_definitions(const std::shared_ptr<Group_definitions>& definitions)
+{
+    m_group_definitions = definitions;
+}
+
 void Graph_mesh::set_embedded_groups(Embedded_group_table&& table)
 {
     m_embedded_groups = std::move(table);

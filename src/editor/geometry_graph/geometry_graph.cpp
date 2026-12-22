@@ -93,6 +93,11 @@ void Geometry_graph::set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* 
     m_preview_mesh_memory = mesh_memory;
 }
 
+auto Geometry_graph::get_preview_mesh_memory() const -> erhe::scene_renderer::Mesh_memory*
+{
+    return m_preview_mesh_memory;
+}
+
 void Geometry_graph::set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer)
 {
     m_sdf_raymarch_renderer = renderer;

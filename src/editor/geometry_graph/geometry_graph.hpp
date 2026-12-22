@@ -85,6 +85,7 @@ public:
     // fill-only preview primitive for every node it evaluates. Null (the
     // default) disables preview builds.
     void set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* mesh_memory);
+    [[nodiscard]] auto get_preview_mesh_memory() const -> erhe::scene_renderer::Mesh_memory*;
 
     void set_evaluation_scope(Evaluation_scope scope);
     [[nodiscard]] auto get_evaluation_scope() const -> Evaluation_scope;

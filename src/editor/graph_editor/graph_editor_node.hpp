@@ -114,6 +114,11 @@ public:
     [[nodiscard]] auto get_canvas_y() const -> float;
     void set_canvas_position(float x, float y);
 
+    // The layout above and below or the wire of a link changed (every setter calls it), and: the canvas gave the node
+    // a position no user chose. The base ignores both.
+    virtual void note_layout_changed();
+    virtual void note_layout_built  ();
+
     // Pin label column width in canvas units: the space reserved on each pin
     // edge for the pin labels (labels wider than this clip). 0 hides the
     // labels and shows those of a whole edge while one of its pins is hovered.

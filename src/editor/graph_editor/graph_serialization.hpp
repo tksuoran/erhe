@@ -47,6 +47,39 @@ class App_context;
     return result;
 }
 
+// The layout, the source and the canvas position of a node entry.
+template <typename NodeT>
+void read_graph_node_layout(NodeT& node, const nlohmann::json& node_json)
+{
+    node.set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
+    node.set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
+    node.set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
+    node.set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
+    if (const auto source = node_json.find("source"); (source != node_json.end()) && source->is_object()) {
+        node.set_source(read_graph_node_source(*source));
+    }
+    if (node_json.contains("x") && node_json.contains("y") && node_json["x"].is_number() && node_json["y"].is_number()) {
+        node.set_canvas_position(node_json["x"].template get<float>(), node_json["y"].template get<float>());
+    }
+}
+
+// The wire routing of a link entry; false when its mid points are malformed and dropped.
+[[nodiscard]] inline auto read_graph_link_layout(erhe::graph::Link& link, const nlohmann::json& link_json) -> bool
+{
+    const bool is_valid = !link_json.contains("mid_points") || link_routing_from_json(link, link_json["mid_points"]);
+    const nlohmann::json curve_json = link_json.value("curve", nlohmann::json::array());
+    if (curve_json.is_array() && (curve_json.size() == 3) && curve_json.at(0).is_number() && curve_json.at(1).is_number() && curve_json.at(2).is_number()) {
+        link.set_curve_params(
+            erhe::graph::Link_curve_params{
+                .tension    = curve_json.at(0).get<float>(),
+                .continuity = curve_json.at(1).get<float>(),
+                .bias       = curve_json.at(2).get<float>()
+            }
+        );
+    }
+    return is_valid;
+}
+
 enum class Graph_json_scope : unsigned int {
     authored,
     evaluation
@@ -188,16 +221,7 @@ auto read_graph_asset_json(
         if (node_json.contains("parameters") && node_json["parameters"].is_object()) {
             node->read_parameters(parameters);
         }
-        node->set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
-        node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
-        node->set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
-        node->set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
-        if (const auto source = node_json.find("source"); (source != node_json.end()) && source->is_object()) {
-            node->set_source(read_graph_node_source(*source));
-        }
-        if (node_json.contains("x") && node_json.contains("y") && node_json["x"].is_number() && node_json["y"].is_number()) {
-            node->set_canvas_position(node_json["x"].template get<float>(), node_json["y"].template get<float>());
-        }
+        read_graph_node_layout(*node, node_json);
         new_nodes.push_back(node);
     }
 
@@ -261,18 +285,8 @@ auto read_graph_asset_json(
             // Wire routing back into the model; every window canvas syncs
             // from it. A malformed array is dropped with a warning (the
             // link itself stays).
-            if (link_json.contains("mid_points") && !link_routing_from_json(*link, link_json["mid_points"])) {
+            if (!read_graph_link_layout(*link, link_json)) {
                 log_graph_editor->warn("{} load: link {} mid_points malformed - routing dropped", log_label, link_index);
-            }
-            const nlohmann::json curve_json = link_json.value("curve", nlohmann::json::array());
-            if (curve_json.is_array() && (curve_json.size() == 3) && curve_json.at(0).is_number() && curve_json.at(1).is_number() && curve_json.at(2).is_number()) {
-                link->set_curve_params(
-                    erhe::graph::Link_curve_params{
-                        .tension    = curve_json.at(0).get<float>(),
-                        .continuity = curve_json.at(1).get<float>(),
-                        .bias       = curve_json.at(2).get<float>()
-                    }
-                );
             }
         }
         ++link_index;

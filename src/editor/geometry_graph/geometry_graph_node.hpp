@@ -44,6 +44,11 @@ void write_ivec3(nlohmann::json& out, const char* key, const glm::ivec3& value);
 [[nodiscard]] auto read_vec4 (const nlohmann::json& in, const char* key, const glm::vec4& fallback) -> glm::vec4;
 [[nodiscard]] auto read_ivec3(const nlohmann::json& in, const char* key, const glm::ivec3& fallback) -> glm::ivec3;
 
+// Identifies one group subgraph (doc/editor/geometry_nodes.md "Entered groups").
+class Group_edit_scope
+{
+};
+
 // Base class for all geometry graph nodes.
 //
 // Follows the Shader_graph_node pattern: payload storage per pin slot,
@@ -185,6 +190,18 @@ public:
     // The live group node whose subgraph holds this live node; null at top level and for shadow clones.
     [[nodiscard]] auto get_enclosing_group() const -> Geometry_graph_node*;
     void set_enclosing_group(Geometry_graph_node* group);
+    // The subgraph the node is or, once erased, was in; null at top level. Tells what an edit changed in an entered group.
+    [[nodiscard]] auto get_edit_scope() const -> const std::shared_ptr<Group_edit_scope>&;
+    void set_edit_scope(const std::shared_ptr<Group_edit_scope>& scope);
+    // Names the node in the contents of its group, also when an undo makes it anew; empty at top level.
+    [[nodiscard]] auto get_content_key() const -> const std::string&;
+    void set_content_key(const std::string& key);
+    void note_layout_changed() override;
+    void note_layout_built  () override;
+    // A node in the subgraph this node owns became dirty, its layout changed, and: the canvas placed it.
+    virtual void on_inner_node_dirty(const Geometry_graph_node&) {}
+    virtual void on_inner_layout_changed() {}
+    virtual void on_inner_layout_built(const Geometry_graph_node&) {}
 
     // Per-node mesh preview thumbnails (texture-graph-style; enabled per
     // asset via Graph_mesh::set_node_previews_enabled). Split like the
@@ -252,6 +269,8 @@ protected:
     std::vector<Geometry_payload> m_output_payloads;
     std::weak_ptr<Graph_mesh>     m_owning_graph_mesh;
     Geometry_graph_node*          m_enclosing_group{nullptr}; // owns this node
+    std::shared_ptr<Group_edit_scope> m_edit_scope;
+    std::string                   m_content_key;
     std::size_t                   m_log_source_id{0};
     std::uint64_t                 m_output_revision{0};
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
