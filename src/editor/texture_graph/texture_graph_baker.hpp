@@ -187,7 +187,12 @@ private:
     [[nodiscard]] auto is_held(const Graph_texture& graph_texture) const -> bool;
     // Every node a window shows whose picture changed renders its texture; true when one rendered. Collects the resizes.
     [[nodiscard]] auto render_shown_graph(Graph_texture& graph_texture, bool& out_baked) -> bool;
-    void render_node(Texture_graph_node& node);
+    enum class Node_render : unsigned int
+    {
+        products     = 0,
+        preview_size = 1
+    };
+    void render_node(Texture_graph_node& node, Node_render what);
     // A few of the shown previews whose size alone changed, over all shown graphs.
     void render_preview_resizes();
     void release_finished_graphs();

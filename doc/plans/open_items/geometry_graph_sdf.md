@@ -9,8 +9,11 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Node previews of both graph editors that stay sharp at every zoom:
-  `doc/plans/graph_preview_resolution.md`, steps in order.
+- Node previews of both graph editors that stay sharp at every zoom: built;
+  the final pass of `doc/plans/graph_preview_resolution.md` is left.
+- `Imgui_renderer::render_draw_data()` replaces its retained texture references
+  only in a frame that draws an image: when a hidden graph window was the only
+  one with images, its last preview textures stay in use until an image is drawn.
 - Material Maker import of geometry-only inline graphs as geometry groups:
   step S7 of `doc/plans/geometry_graph/groups.md`, deferred for its small use (12 library files).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
@@ -32,6 +35,10 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## Needs the user
 
+- Edge lines of node previews with the viewport's wide lines
+  (`Content_wide_line_renderer`) in place of the solid wireframe variant: full
+  width at outlines, no notches at triangle diagonals. Offered on 2026-12-22, not
+  answered; each preview then needs the wide line preparation before its render.
 - Reusable and nested groups: the hands-on test,
   `doc/plans/geometry_graph/groups.md` step S8.
 - Mesh modeling user-interactive checks (`doc/plans/mesh_modeling.md`).

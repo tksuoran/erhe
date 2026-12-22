@@ -177,7 +177,7 @@ public:
 
     // Whether only the size of a display-scaled preview is out of date: its picture is current.
     [[nodiscard]] auto preview_size_pending() const -> bool;
-    // A render at the desired size failed: the old picture stays until the composition changes.
+    // A render at the desired size failed: the old picture stays until another size is desired or the composition changes.
     void refuse_preview_size();
 
     // Recomposes this node's subtree and (re)renders its products: the base
@@ -188,6 +188,9 @@ public:
     // not recording, when the node has no descriptor, or when the composition
     // contains an error marker (the previous good texture is kept).
     virtual void render_products(App_context& context, Texture_renderer& renderer);
+
+    // render_products() of a node of which only preview_size_pending(): what it renders for others is current.
+    virtual void render_preview_size(App_context& context, Texture_renderer& renderer);
 
     virtual void evaluate(Texture_graph& graph);
 
@@ -402,7 +405,7 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     bool                                     m_program_wait{false};
-    bool                                     m_preview_size_refused{false};
+    int                                      m_refused_preview_size{0}; // 0 = none
     bool                                     m_reads_time{false};
     bool                                     m_shows_held_image{false};
     Preview_draw_state                       m_preview_draw_state; // of display-scaled previews

@@ -28,11 +28,12 @@ Extends `doc/editor/geometry_nodes.md` "Node previews" and `doc/editor/graph_tex
 - S2 (done) Pool, geometry graph: `preview/preview_texture_pool.{hpp,cpp}`, `Geometry_graph_window::update_node_previews()`, residency trims it, mipmap sampling, counts in `query_geometry_graph_memory`. Check: smoke `--only residency`.
 - S3 (done) Depth texture per size in `Scene_preview::update_rendertarget()`; edge line scale. Check: captures on both sides of a switch; brush and material thumbnails still render.
 - S4 (done) Pool, texture graph: display-scaled previews of all node types, mipmaps, render order, counts in the texture graph's memory query. Check: the texture smoke sections that cover previews and residency; bake output byte-identical.
-- S5 Smoke checks for both graphs (no visible preview is stretched once settled; a second zoom sweep creates no texture; the off-screen and free limits hold) and the documentation. Then the final pass.
+- S5 (done) Smoke checks for both graphs (no visible preview is stretched once settled; a second zoom sweep creates no texture; the off-screen and free limits hold) and the documentation: `--only preview_textures` of both smoke scripts.
+- Final pass: started on 2026-12-22 on the commit that fixes the second review; its results are not recorded here yet. When it is clean, set the status, `doc/README.md` and `doc/plans/open_items/geometry_graph_sdf.md` to finished.
 
 ## Harness
 
 - Coders: S1, S3, S5 `sonnet`; S2, S4 `opus`. One at a time; the orchestrator reviews each diff, re-runs the riskiest check and commits.
 - Fable medium review after S2 and after S4.
 - Final pass: both graph smoke scripts, `ctest`.
-- The user looks at: sharpness at zoom 3 to 8, the moment of a switch, panning at high zoom, edge lines across a zoom sweep.
+- The user looked at the windowed editor on 2026-12-22, after the edge line fix: "Looks good now".

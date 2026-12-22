@@ -277,7 +277,7 @@ auto Texture_graph_node::preview_needs_render() const -> bool
 void Texture_graph_node::clear_preview_needs_render()
 {
     m_preview_needs_render = false;
-    m_preview_size_refused = false;
+    m_refused_preview_size = 0;
     m_reads_time           = false; // the render that follows notes it again
 }
 
@@ -526,15 +526,16 @@ auto Texture_graph_node::get_preview_draw() const -> const Preview_draw&
 
 auto Texture_graph_node::preview_size_pending() const -> bool
 {
-    if (m_preview_needs_render || m_program_wait || m_preview_size_refused || !m_preview_texture || !uses_display_scaled_preview()) {
+    if (m_preview_needs_render || m_program_wait || !m_preview_texture || !uses_display_scaled_preview()) {
         return false; // the baker wakes a node that waits for a program with a render request
     }
-    return m_preview_texture->get_width() != get_preview_desired_texture_size();
+    const int desired_size = get_preview_desired_texture_size();
+    return (m_preview_texture->get_width() != desired_size) && (m_refused_preview_size != desired_size);
 }
 
 void Texture_graph_node::refuse_preview_size()
 {
-    m_preview_size_refused = true;
+    m_refused_preview_size = get_preview_desired_texture_size();
 }
 
 auto Texture_graph_node::render_dag(
@@ -737,6 +738,11 @@ void Texture_graph_node::render_products(App_context& context, Texture_renderer&
     } else {
         static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, render_target_size()));
     }
+}
+
+void Texture_graph_node::render_preview_size(App_context& context, Texture_renderer& renderer)
+{
+    render_products(context, renderer);
 }
 
 auto Texture_graph_node::is_sampler_source() const -> bool

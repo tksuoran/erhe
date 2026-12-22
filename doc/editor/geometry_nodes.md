@@ -170,7 +170,9 @@ wide on screen at zoom 1 and above, and shrink with the zoom below 1:
 `render_node_preview()` renders them `width * texture size / max(displayed
 size, unzoomed size)` texels wide (at least 1 texel). A preview renders again
 when that reference size changed by more than a factor 1.2 since its last
-render. Brush thumbnails keep the width in texels.
+render. Two windows that show a node at different zooms share its texture, so
+the lines are thinner in the smaller one. Brush thumbnails keep the width in
+texels.
 
 **Residency.** Only a graph shown in the editor keeps its previews and
 intermediate payloads (user, 2026-12-12: "release intermediate resources when

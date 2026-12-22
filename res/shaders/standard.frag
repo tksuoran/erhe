@@ -2048,17 +2048,18 @@ void main()
         // this fragment IS the fill fragment, the wireframe shares the fill's
         // exact depth and cannot z-fight. The distance in pixels to each triangle
         // edge comes from the barycentric coords; the line is solid with a one
-        // pixel ramp at its border. Fan diagonals (cleared mask bits) draw none.
+        // pixel ramp at its border, and fades below a width of one pixel. Fan
+        // diagonals (cleared mask bits) draw none.
         vec3  bary_dx    = dFdx(v_bary);
         vec3  bary_dy    = dFdy(v_bary);
         vec3  gradient   = sqrt((bary_dx * bary_dx) + (bary_dy * bary_dy));
-        vec3  pixel_distance  = v_bary / max(gradient, vec3(1e-9));
-        vec3  coverage   = clamp(vec3((0.5 * v_wire_width) + 0.5) - pixel_distance, vec3(0.0), vec3(1.0));
+        vec3  distances  = v_bary / max(gradient, vec3(1e-9));
+        vec3  coverage   = clamp(vec3((0.5 * max(v_wire_width, 1.0)) + 0.5) - distances, vec3(0.0), vec3(1.0));
         if ((v_edge_mask & 0x1u) == 0u) { coverage.x = 0.0; }
         if ((v_edge_mask & 0x2u) == 0u) { coverage.y = 0.0; }
         if ((v_edge_mask & 0x4u) == 0u) { coverage.z = 0.0; }
         float wire       = max(max(coverage.x, coverage.y), coverage.z);
-        float wire_alpha = wire * v_wire_color.a;
+        float wire_alpha = wire * clamp(v_wire_width, 0.0, 1.0) * v_wire_color.a;
         out_color.rgb    = mix(out_color.rgb, srgb_to_linear(v_wire_color.rgb), wire_alpha);
     }
 #endif

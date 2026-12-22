@@ -52,6 +52,8 @@ public:
     void on_removed_from_graph() override;
     [[nodiscard]] auto request_programs     (Texture_renderer& renderer) -> Texture_program_state override;
     [[nodiscard]] auto is_sampler_source    () const -> bool  override;
+    // Null while the node holds a preview only, whose size follows the zoom.
+    [[nodiscard]] auto get_sampled_texture  () const -> const erhe::graphics::Texture* override;
     [[nodiscard]] auto get_target_options   () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index () const -> int   override;
     [[nodiscard]] auto render_target_size   () const -> int   override;

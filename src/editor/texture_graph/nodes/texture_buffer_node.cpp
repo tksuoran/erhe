@@ -128,6 +128,11 @@ auto Texture_buffer_node::has_buffered_image() const -> bool
     return m_preview_texture && !Preview_texture_pool::is_pool_texture(m_preview_texture);
 }
 
+auto Texture_buffer_node::get_sampled_texture() const -> const erhe::graphics::Texture*
+{
+    return has_buffered_image() ? m_preview_texture.get() : nullptr;
+}
+
 auto Texture_buffer_node::render_target_size() const -> int
 {
     return m_target_size.get_size();

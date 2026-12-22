@@ -1496,7 +1496,8 @@ samples never depends on the zoom.
   its textures by their deleter. `render_into()` replaces a target of the other
   owner (a buffer that starts or stops passing its input), and
   `Texture_target_pool::recycle()` only lets a pool texture go. A paused buffer
-  holds an image it rendered itself, never its preview.
+  holds an image it rendered itself, never its preview, and a buffer without
+  such an image has no sampled texture (`get_sampled_texture()`).
 - Every such preview is RGBA8, the format of the geometry graph's previews, so
   the graphs reuse each other's textures. A 2048 one with its mip levels has
   21 MiB, so the 64 MiB limit of free textures keeps up to three; a float
@@ -1506,7 +1507,9 @@ samples never depends on the zoom.
   `Texture_graph_baker::render_preview_resizes()` renders two per frame over
   all shown graphs, the hovered node first, then those that grow (the most
   stretched first), then those that shrink. One whose render fails keeps the
-  old size until its composition changes.
+  old size until it asks for another one or its composition changes. An image
+  node renders its preview alone then, not its full size copy
+  (`render_preview_size()`).
 - The baker reports to the pool whether a window shows a graph
   (`set_shown_graph()`). A graph that is hidden gives up its previews at once
   (`doc/editor/graph_texture.md` "Residency"), and so does a node that leaves its graph.

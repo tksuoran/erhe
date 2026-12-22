@@ -3353,6 +3353,23 @@ def section_preview_textures():
         show_graph_window(True)
         memory, entry = preview_settle()
         check(S, "showing it again brings every preview back", (len(entry["previews"]) == len(ids)) and not stretched_previews(entry["previews"]), f"{len(entry['previews'])} {memory['preview_pool']}")
+
+        # An sRGB image: the node samples a full size copy of it, which a resize of the preview leaves alone.
+        TMP_DIR.mkdir(parents=True, exist_ok=True)
+        scene = _get_scene_name()
+        mutate("import_gltf", {"scene_name": scene, "path": str(write_image_scene(TMP_DIR, {"preview_image": (200, 120, 30, 255)}))})
+        listed, names = wait_until(lambda: (lambda n: ("preview_image" in n, n))({x["name"] for x in call("get_scene_textures", {"scene_name": scene})["textures"]}))
+        check(S, "the image is imported", listed, str(names))
+        fresh_graph()
+        image = add_node("image")["id"]
+        set_param(image, {"texture": "preview_image"})
+        call("texture_graph_set_node_layout", {"node_id": image, "position": [0, 0]})
+        before, entry = preview_zoom(1.0)
+        old_size = entry["previews"][0]["texture_size"]
+        after, entry = preview_zoom(4.0)
+        check(S, "an image node's resize renders its preview alone",
+              (entry["previews"][0]["texture_size"] > old_size) and (after["render_count"] == before["render_count"] + 1),
+              f"{old_size} -> {entry['previews'][0]['texture_size']}, renders {before['render_count']} -> {after['render_count']}")
     finally:
         WINDOW_LAYOUT.set(["Texture Graph"])
 

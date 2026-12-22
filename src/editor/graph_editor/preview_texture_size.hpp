@@ -47,7 +47,7 @@ public:
 class Preview_draw_state
 {
 public:
-    // frame_number is Time::get_frame_number(): each ImGui host counts its own frames.
+    // frame_number is Time::get_frame_number(), which all ImGui hosts share, unlike ImGui::GetFrameCount().
     void note_draw(std::uint64_t frame_number, const Preview_draw& draw, int max_texture_size);
     // No window shows the node any more: off screen until the next draw.
     void note_hidden();

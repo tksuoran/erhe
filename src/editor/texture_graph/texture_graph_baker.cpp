@@ -793,7 +793,7 @@ auto Texture_graph_baker::render_shown_graph(Graph_texture& graph_texture, bool&
             continue;
         }
         if (node->preview_needs_render()) {
-            render_node(*node);
+            render_node(*node, Node_render::products);
             rendered  = true;
             out_baked = out_baked || node->is_bake_output();
         } else if (node->preview_size_pending()) {
@@ -812,12 +812,16 @@ auto Texture_graph_baker::render_shown_graph(Graph_texture& graph_texture, bool&
     return rendered;
 }
 
-void Texture_graph_baker::render_node(Texture_graph_node& node)
+void Texture_graph_baker::render_node(Texture_graph_node& node, const Node_render what)
 {
     // Cleared first: a render that requests another one (a group's inner zone) keeps the request for the next frame.
     node.clear_preview_needs_render();
     const std::uint64_t deferred_before = m_renderer->get_deferred_render_count();
-    node.render_products(m_app_context, *m_renderer);
+    if (what == Node_render::preview_size) {
+        node.render_preview_size(m_app_context, *m_renderer);
+    } else {
+        node.render_products(m_app_context, *m_renderer);
+    }
     if (m_renderer->get_deferred_render_count() != deferred_before) {
         node.mark_program_wait();
     }
@@ -837,7 +841,7 @@ void Texture_graph_baker::render_preview_resizes()
     );
     for (std::size_t i = 0; i < count; ++i) {
         Texture_graph_node& node = *m_preview_resizes[i].node;
-        render_node(node);
+        render_node(node, Node_render::preview_size);
         if (node.preview_size_pending()) {
             node.refuse_preview_size(); // or a failing node would take the budget of every frame
         }

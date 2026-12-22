@@ -274,6 +274,15 @@ void Texture_image_node::render_products(App_context& context, Texture_renderer&
     render_preview_dag(context, renderer, build_texture_compose_dag(*this, 0));
 }
 
+void Texture_image_node::render_preview_size(App_context& context, Texture_renderer& renderer)
+{
+    if (needs_codes() && !m_codes) {
+        render_products(context, renderer);
+        return;
+    }
+    render_preview_dag(context, renderer, build_texture_compose_dag(*this, 0)); // the full size copy is current
+}
+
 void Texture_image_node::imgui()
 {
     // Retry of a missing texture while the node is drawn: the library announces no additions.
