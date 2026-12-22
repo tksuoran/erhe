@@ -129,7 +129,7 @@ private:
     Host_settings   m_settings;
     bool            m_is_name_valid{true};
     std::optional<Public_address> m_public_address; // of m_settings, empty when its text is none
-    Map_choice      m_map_choice   {Map_choice::map_editor};
+    Map_choice      m_map_choice   {Map_choice::free_form};
     Land_map_size   m_land_map_size{Land_map_size::size_64x36};
     Map_water       m_map_water    {Map_water::from_seed};
     Game_parameters m_parameters;

@@ -183,7 +183,9 @@ Host_window::Host_window(
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
     m_settings.player_limit = max_player_count; // the game can start with fewer
+    m_parameters = get_default_parameters(m_map_choice);
     m_parameters.enemy_health = Enemy_health::shown; // the rules default stays hidden, as in older recordings
+    roll_seed(); // the Window menu can show the window without open()
     set_initial_placement("", 0.36f, 0.94f);
     hide_window();
 }
@@ -227,7 +229,7 @@ void Host_window::set_role(const Host_role role)
     }
     change_default(m_parameters.protection_turn_count, get_default_protection(m_settings.role), get_default_protection(role));
     m_settings.role = role;
-    set_map_choice((role == Host_role::observer) ? Map_choice::one_land_mass : Map_choice::map_editor);
+    set_map_choice((role == Host_role::observer) ? Map_choice::one_land_mass : Map_choice::free_form);
 }
 
 void Host_window::set_map_choice(const Map_choice choice)

@@ -1394,6 +1394,8 @@ def open_observer_lobby(host, port, **arguments):
 def check_host_window_of_an_observer(host):
     host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
     check(has_item(host, "Your Name", "Host Game"), "a host that plays has a name")
+    first = host.view["host_map"]
+    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["placed_cities"] == [14, 6], f"Free Form with its cities is the default: {first}")
     host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})
     check(not has_item(host, "Your Name", "Host Game"), "a host that observes has none")
     host.screenshot("00_host_game_observer")

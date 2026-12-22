@@ -245,6 +245,8 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
             return Step_state::failed;
         }
         host_window.set_map_choice(choice.value());
+    } else if (arguments.value("role", "player") != "observer") {
+        host_window.set_map_choice(Map_choice::map_editor); // the same map in every run
     }
     host_window.set_turn_limit(arguments.value("turn_limit", 60));
     host_window.set_public_address(arguments.value("public_address", ""));

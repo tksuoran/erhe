@@ -67,9 +67,9 @@ The Window menu brings back a window that was closed with its X.
 
 ## Playing
 
-The host chooses the parameters and the map: the map of the map editor, One Land Mass, or Free Form. One Land Mass and Free Form are 64 x 36, 96 x 54 or 128 x 72 hexes;
+The host chooses the parameters and the map: the map of the map editor, One Land Mass, or Free Form, which is the default. One Land Mass and Free Form are 64 x 36, 96 x 54 or 128 x 72 hexes;
 One Land Mass has a quarter of water and every unit that walks can reach all of its land, Free Form has whatever land the seed makes, islands or continents. Its Water is
-25, 40 or 55 % of the map, or From Seed, where the seed takes a share from 25 to 60 % (`Host_window::get_water_share()`); the terrain rules change the share a little.
+25, 40 or 55 % of the map, or From Seed, the default, where the seed takes a share from 25 to 60 % (`Host_window::get_water_share()`); the terrain rules change the share a little.
 The seed makes both of them (`Fbm_noise::set_seed()`), the cities and the chances of the game: the same seed, size and water make the same map. New Seed takes another
 seed. With the map of the map editor a seed decides only the cities and the chances; there Generate Map replaces that map by the one of the seed, with the land and sea of the ratios of the
 terrain types. The seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
@@ -1482,7 +1482,7 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Port Forwarded by Hand; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`), `map_size` of One Land Mass and Free Form (`64x36`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Port Forwarded by Hand; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `own_turn`, `current_player` (index), `min_turn`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_holding` (the map holds still while a computer plays), `recap_playing`, `min_recap_position` |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
