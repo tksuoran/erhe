@@ -1920,6 +1920,7 @@ def section_residency():
     held = graph_memory()
     check(S, "get_geometry_graph holds the payloads of a hidden graph",
           held["resident"] and not held["shown"] and (held["payload_count"] > 0) and all(p[0]["vertex_count"] > 0 for p in before.values()), str(held))
+    check(S, "and builds no preview for it", (held["preview_count"] == 0) and (held["preview_geometry_bytes"] == 0), str(held))
 
     wait_frames(RELEASE_FRAMES)
     released = graph_memory()
@@ -1972,7 +1973,7 @@ def section_residency():
     check(S, "and keeps them", (kept["payload_count"] == shown["payload_count"]) and (kept["preview_texture_count"] == len(node_ids)), str(kept))
     shown_graph = get_graph()
     check(S, "a shown graph reports its bytes and the time of its nodes",
-          (kept["geometry_bytes"] > 0) and (kept["preview_geometry_bytes"] > 0) and (kept["preview_buffer_bytes"] > 0) and (kept["product_bytes"] > 0)
+          (kept["geometry_bytes"] > 0) and (kept["preview_geometry_bytes"] == 0) and (kept["preview_buffer_bytes"] > 0) and (kept["product_bytes"] > 0)
           and all(node_by_id(shown_graph, node_id).get("evaluate_ms", 0.0) > 0.0 for node_id in node_ids)
           and all(node_by_id(shown_graph, node_id).get("preview_ms", 0.0) > 0.0 for node_id in node_ids),
           f"{kept}, {[(node_by_id(shown_graph, n).get('evaluate_ms'), node_by_id(shown_graph, n).get('preview_ms')) for n in node_ids]}")
@@ -1981,6 +1982,90 @@ def section_residency():
     check(S, "hiding the window releases the graph", is_released(hidden) and (hidden["baked_revision"] == shown["baked_revision"]), str(hidden))
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
     call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
+def section_render_geometry():
+    """One render geometry and one preview per payload geometry (doc/editor/geometry_nodes.md "Render geometry")."""
+    S = "render_geometry"
+    sn = scene_name_of_test()
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    fresh_graph()
+    sphere = add_node("mesh_sphere")["id"]
+    same   = add_node("passthrough")["id"]
+    output = add_node("output")["id"]
+    connect(sphere, 0, same, 0)
+    settle = lambda count: wait_memory(lambda e: e["shown"] and not e["evaluation_pending"] and (e["preview_count"] == count))
+    alone = settle(2)
+    check(S, "a pass-through node shares the preview of its source", (alone["preview_count"] == 2) and (alone["preview_primitive_count"] == 1), str(alone))
+
+    connect(same, 0, output, 0)
+    get_graph()
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+
+    def copies_made(change):
+        """Render geometries made by the run of `change`."""
+        mark = log_size()
+        change()
+        get_graph()
+        wait_frames(2)
+        return log_tail(mark).count("render_geometry_copy=")
+
+    made = copies_made(lambda: set_param(sphere, {"radius": 1.25}))
+    check(S, "previews and output of a run share one render geometry", made == 1, str(made))
+    joined = settle(2)
+    check(S, "the product alone keeps it", (joined["preview_geometry_bytes"] == 0) and (joined["preview_buffer_bytes"] > 0) and (joined["product_geometry_bytes"] > 0), str(joined))
+    ghosted = copies_made(lambda: mutate("geometry_graph_set_display_flags", {"node_id": same, "ghost": True}))
+    ghost_bytes = graph_memory()["product_geometry_bytes"]
+    check(S, "a ghost of the same payload has a geometry of its own", (ghosted == 1) and (ghost_bytes == 2 * joined["product_geometry_bytes"]), f"{ghosted} {ghost_bytes} {joined}")
+    mutate("geometry_graph_set_display_flags", {"node_id": same, "ghost": False})
+    get_graph()
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+    bind_node(sn, "Render Geometry Node")
+    position = lambda: call("get_mesh_attribute_values", {"scene_name": sn, "node_name": "Render Geometry Node", "domain": "vertex", "indices": [0]})["elements"][0]["position"]
+    made = position()
+    mutate("set_mesh_attribute_values", {"scene_name": sn, "node_name": "Render Geometry Node", "attribute": "position", "elements": [0], "value": [7.0, 8.0, 9.0]})
+    check(S, "a vertex of the bound mesh is edited in place", position() == [7.0, 8.0, 9.0], str(position()))
+    set_param(output, {"physics": True})
+    get_graph()
+    check(S, "the next bake does not have the edit", position() == made, f"{made} -> {position()}")
+    mutate("set_node_graph_mesh", {"node_name": "Render Geometry Node", "graph_mesh": "", "scene_name": sn})
+
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    wait_memory(is_released, RELEASE_FRAMES)
+    get_graph()
+    hidden = graph_memory()
+    check(S, "a hidden graph that is read has no preview", hidden["resident"] and (hidden["payload_count"] > 0) and (hidden["preview_count"] == 0), str(hidden))
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    shown = settle(2)
+    check(S, "showing it builds them, and publishes nothing",
+          (shown["preview_count"] == 2) and (shown["preview_primitive_count"] == 1) and (shown["baked_revision"] == hidden["baked_revision"]), f"{hidden}, {shown}")
+
+    # A group stays entered behind another dock tab: its inner previews wait for the window too.
+    fresh_graph()
+    crate = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    wait_layout()
+    enter(crate)
+    settle_group = lambda: wait_memory(lambda e: e["shown"] and not e["evaluation_pending"] and (e["preview_count"] > 1))
+    entered = settle_group()
+    check(S, "a group shares the preview of its inner output's source", 0 < entered["preview_primitive_count"] < entered["preview_count"], str(entered))
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+    covered = wait_memory(is_released, 2 * RELEASE_FRAMES)
+    check(S, "another tab in front releases the graph and keeps the group entered", is_released(covered) and not covered["shown"] and (len(level_status()) == 1), str(covered))
+    get_graph()
+    mark = log_size()
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    wait_frames(20)
+    evaluated, restored = evaluation_log(mark)
+    held = graph_memory()
+    check(S, "an entered group behind another tab that is read builds no preview and settles",
+          (held["preview_count"] == 0) and not held["evaluation_pending"] and (evaluated == []) and (restored == []), f"{evaluated} {restored} {held}")
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+    call("set_window_visibility", {"title": "Texture Graph", "visible": False})
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    again = settle_group()
+    check(S, "showing it brings the inner previews back", again["preview_count"] == entered["preview_count"], f"{entered}, {again}")
+    leave()
 
 
 # ---------------------------------------------------------------- preview textures
@@ -5308,6 +5393,7 @@ def main():
         section_bake_lookup_close,
         section_graph_mesh_asset,
         section_residency,
+        section_render_geometry,
         section_preview_textures,
         section_stress,
     ]

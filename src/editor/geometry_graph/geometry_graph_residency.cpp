@@ -109,12 +109,6 @@ void Geometry_graph_residency::on_previews_enabled()
     for (const Shown_level& entry : m_shown_levels) {
         request_restore(*entry.level->get_graph_mesh());
     }
-    for (const Idle_graph& entry : m_idle_graphs) {
-        const std::shared_ptr<Graph_mesh> graph_mesh = entry.graph_mesh.lock();
-        if (entry.held && graph_mesh) {
-            request_restore(*graph_mesh);
-        }
-    }
 }
 
 void Geometry_graph_residency::update(const Graph_mesh* const evaluating)
@@ -147,7 +141,7 @@ auto Geometry_graph_residency::find_idle(const Graph_mesh& graph_mesh) -> Idle_g
 
 void Geometry_graph_residency::request_restore(Graph_mesh& graph_mesh)
 {
-    const bool previews = (m_context.editor_settings != nullptr) && m_context.editor_settings->graph_node_previews.enabled;
+    const bool previews = is_shown(graph_mesh) && (m_context.editor_settings != nullptr) && m_context.editor_settings->graph_node_previews.enabled;
     if (graph_mesh.is_missing_intermediates(previews ? Geometry_graph_previews::built : Geometry_graph_previews::off)) {
         graph_mesh.set_restore_requested(Restore_request::requested);
     }

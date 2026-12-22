@@ -10,6 +10,7 @@
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/render_geometries.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -156,32 +157,6 @@ namespace {
     return {};
 }
 
-// Copy + render-process a graph payload geometry (the payload is shared
-// with upstream nodes and must not be mutated).
-[[nodiscard]] auto prepare_render_geometry(const std::shared_ptr<erhe::geometry::Geometry>& source) -> std::shared_ptr<erhe::geometry::Geometry>
-{
-    std::shared_ptr<erhe::geometry::Geometry> render_geometry = std::make_shared<erhe::geometry::Geometry>(source->get_name());
-    GEO::mat4f identity;
-    identity.load_identity();
-    {
-        erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_geometry_copy"};
-        render_geometry->copy_with_transform(*source.get(), identity);
-    }
-    erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_process"};
-    render_geometry->process(
-        {
-            .flags =
-                erhe::geometry::Geometry::process_flag_connect                            |
-                erhe::geometry::Geometry::process_flag_build_edges                        |
-                erhe::geometry::Geometry::process_flag_compute_facet_centroids            |
-                erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals      |
-                erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates |
-                erhe::geometry::Geometry::process_flag_generate_tangents
-        }
-    );
-    return render_geometry;
-}
-
 } // anonymous namespace
 
 auto Geometry_output_node::is_scene_output() const -> bool
@@ -207,16 +182,21 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
         source = get_input(0).get_geometry();
     }
 
-    const auto prepare = [](const std::shared_ptr<erhe::geometry::Geometry>& geometry) -> std::shared_ptr<erhe::geometry::Geometry> {
-        return (geometry && (geometry->get_mesh().facets.nb() > 0)) ? prepare_render_geometry(geometry) : nullptr;
-    };
     Geometry_graph_node* ghost_node = graph.find_node_by_log_id(graph.get_ghost_node_id());
     const std::shared_ptr<erhe::geometry::Geometry> ghost_source =
         ((ghost_node != nullptr) && !ghost_node->is_scene_output()) ? get_designated_geometry(*ghost_node) : nullptr;
-    static_cast<void>(build_baked_products(Graph_mesh_bake_geometry{
-        .geometry       = prepare(source),
-        .ghost_geometry = prepare(ghost_source)
-    }));
+    const auto has_facets = [](const std::shared_ptr<erhe::geometry::Geometry>& geometry) -> bool {
+        return geometry && (geometry->get_mesh().facets.nb() > 0);
+    };
+    Graph_mesh_bake_geometry baked;
+    if (has_facets(source)) {
+        baked.geometry = graph.get_render_geometries()->get(source);
+    }
+    if (has_facets(ghost_source)) {
+        // Never one object for both: an edit of the mesh in the scene reaches every mesh that has its geometry.
+        baked.ghost_geometry = (ghost_source == source) ? make_render_geometry(*ghost_source) : graph.get_render_geometries()->get(ghost_source);
+    }
+    static_cast<void>(build_baked_products(baked));
 }
 
 auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& baked) -> bool

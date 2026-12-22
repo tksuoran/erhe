@@ -2,6 +2,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/render_geometries.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
@@ -427,7 +428,11 @@ auto Geometry_graph_node::is_restoring() const -> bool
     return m_restoring;
 }
 
-void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Sdf_raymarch_renderer* const renderer)
+void Geometry_graph_node::build_preview_primitive(
+    erhe::scene_renderer::Mesh_memory& mesh_memory,
+    Render_geometries&                 render_geometries,
+    Sdf_raymarch_renderer* const       renderer
+)
 {
     m_preview_primitive.reset();
     m_preview_sdf = Sdf_raymarch_source{};
@@ -462,29 +467,11 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
         return;
     }
 
-    // Copy before render processing; the payload geometry is shared with
-    // downstream nodes and must not be mutated.
-    std::shared_ptr<erhe::geometry::Geometry> preview_geometry = std::make_shared<erhe::geometry::Geometry>(source->get_name());
-    GEO::mat4f identity;
-    identity.load_identity();
-    {
-        erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_geometry_copy"};
-        preview_geometry->copy_with_transform(*source.get(), identity);
+    m_preview_primitive = render_geometries.get_preview_primitives().find(source);
+    if (m_preview_primitive) {
+        return;
     }
-    {
-        erhe::geometry::operation::Scoped_phase_timer process_timer{"preview_process"};
-        preview_geometry->process(
-            {
-                .flags =
-                    erhe::geometry::Geometry::process_flag_connect                            |
-                    erhe::geometry::Geometry::process_flag_build_edges                        |
-                    erhe::geometry::Geometry::process_flag_compute_facet_centroids            |
-                    erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals      |
-                    erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates |
-                    erhe::geometry::Geometry::process_flag_generate_tangents
-            }
-        );
-    }
+    const std::shared_ptr<erhe::geometry::Geometry> render_geometry = render_geometries.get(source);
 
     erhe::primitive::Build_info build_info{
         .primitive_types = {
@@ -497,14 +484,19 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     };
     // The fill must have the exact positions of the edge-line overlay; the optimized variant quantizes them.
     build_info.buffer_info.optimize_meshes = false;
-    std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(preview_geometry);
+    // Built aside: the primitive has only the buffers, so the render geometry belongs to the product alone.
+    erhe::primitive::Buffer_mesh      buffer_mesh;
+    erhe::primitive::Element_mappings element_mappings;
     bool mesh_ok = false;
     {
         erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_renderable_mesh"};
-        mesh_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+        mesh_ok = erhe::primitive::build_buffer_mesh(
+            buffer_mesh, render_geometry->get_mesh(), build_info, element_mappings, erhe::primitive::Normal_style::point_normals, nullptr, render_geometry->get_name()
+        );
     }
     if (mesh_ok) {
-        m_preview_primitive = primitive;
+        m_preview_primitive = std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh));
+        render_geometries.get_preview_primitives().set(source, m_preview_primitive);
     } else {
         log_graph_editor->warn("Geometry_graph_node: failed to build preview mesh for '{}'", get_name());
     }

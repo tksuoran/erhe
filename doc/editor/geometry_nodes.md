@@ -50,10 +50,9 @@ the directly affected nodes dirty at the edit site.
 `shared_ptr` and is copied only by nodes that actually modify it; pass-through
 cases share the upstream pointer (a single-link Join, a 0-iteration Subdivide,
 an identity Transform). **Upstream geometry is never mutated**: nodes allocate
-new `Geometry` objects, and the output node copies before render processing.
-Intermediate nodes process their outputs with connect + build_edges only;
-render-oriented processing (normals, tangents, texture coordinates) happens
-once, in the output node.
+new `Geometry` objects, and render processing works on a copy, the render
+geometry (below). Intermediate nodes process their outputs with connect +
+build_edges only.
 
 **Cycles are refused at connect time.** `erhe::graph::Graph` rejects a
 cycle-creating link (`would_create_cycle()`), the window pre-validates before
@@ -99,8 +98,28 @@ brush and scene mesh source nodes read the item's geometry before the run is
 handed to the worker, since the item's lazy geometry getters are not safe on
 the evaluation worker.
 
+**Render geometry.** Previews and the output need normals, tangents, texture
+coordinates and edges that a payload does not have. A run makes them on a copy,
+one per payload geometry, when a preview, the output or the ghost first asks
+(`Render_geometries`), and the nodes inside groups use the same ones.
+
+- The run lets go of its render geometries when the evaluation ends. A preview
+  primitive has only vertex and index buffers, so a published product is the
+  only owner of its geometry: tools may edit the mesh of a bound scene node in
+  place, and no later run reads what they edit.
+- An output that evaluates again while its source did not (physics, material)
+  makes its render geometry again.
+- The builds of a run write to the geometry too (`facet_id`), all on the
+  evaluation worker.
+- The ghost gets a copy of its own when it shows the same payload as the
+  output: an edit of a scene mesh reaches every mesh that has its geometry.
+- Nodes with the same payload geometry (a pass-through node, a group and the
+  source of its inner output) share one preview primitive, also when they
+  evaluate in different runs: `Preview_primitives` finds it by weak references,
+  and drops the expired ones after each run.
+
 **Node previews.** With "Show node previews" on, the evaluation worker builds
-each evaluated node's thumbnail input when the graph is resident ("Residency" below), `take_preview()` moves it to the live
+each evaluated node's thumbnail input when a window shows the graph ("Residency" below), `take_preview()` moves it to the live
 node when the run finishes and arms a render, and
 `Geometry_graph_window::update_node_previews()` renders at most two
 thumbnails per frame into the node's texture, which the node draws under its
@@ -188,8 +207,8 @@ published output mesh. `Geometry_graph_residency` decides:
   they grow back when the level is drawn again. A group that closes drops its
   inner previews, and a node removed from the graph gives up its texture and
   gets a new one when an undo brings it back.
-- A graph read by MCP `get_geometry_graph` is **held**: treated as shown until
-  60 frames pass without a read.
+- A graph read by MCP `get_geometry_graph` is **held**: it keeps its payloads
+  until 60 frames pass without a read. It has previews only while it is shown.
 - Any other graph is **released** 60 frames after its last run. Until then
   the next edit finds its inputs, so a drag of a transform driver evaluates
   incrementally. The release drops the payloads that hold meshes, points,
@@ -198,7 +217,8 @@ published output mesh. `Geometry_graph_residency` decides:
 - A run of a released graph evaluates the edited nodes and their dependents as
   always, and before them the clean nodes whose released output those read
   ("restoring node" in the `editor.graph_editor` trace). It builds no previews.
-- A released graph that is shown or held runs once to restore its payloads and
+- A released graph that is shown or held runs once to restore its payloads, and
+  when shown its previews; a held graph that gets shown runs once for its
   previews. Such a run marks nothing dirty and publishes nothing:
   `Graph_mesh::get_baked_revision()` stays, and the bound nodes keep their
   meshes and bodies. A restored source node reads its brush or scene mesh as it
@@ -209,7 +229,7 @@ published output mesh. `Geometry_graph_residency` decides:
 MCP `get_geometry_graph_memory` reports what each graph holds without holding
 it, and how many of the payloads are in subgraphs (`inner_payload_count`). For a shown graph it lists the displayed, requested and texture
 size and the visibility of each preview (`previews`), and for the pool the used and free textures and bytes and the number of
-textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_test.py --only residency` and `--only preview_textures` (zoom sweeps: no stretched or leaked preview, off-screen limit, pool limits, hide and show, group enter and leave, remove and undo).
+textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_test.py --only residency`, `--only render_geometry` ("Render geometry") and `--only preview_textures` (zoom sweeps: no stretched or leaked preview, off-screen limit, pool limits, hide and show, group enter and leave, remove and undo).
 
 **Profile.** Each run measures the time and the bytes of the graph.
 
@@ -221,17 +241,17 @@ textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_t
   installed on that thread for the run (`Run_phase_collector`, `geometry_graph_timing.hpp`) sees all of them. It is installed only when the
   `editor.graph_editor` log is at trace level. Each evaluated node then writes one trace line, `Geometry_graph: timed node '<name>' <id>:
   evaluate=<ms> ms preview=<ms> ms phases (ms): <phase>=<ms> ...`, the phases summed per name: the `cc_*`, `interpolate`, `sanitize` and
-  `process` phases of the subdivision, `preview_geometry_copy`, `preview_process` and `preview_renderable_mesh` of the preview, and for the
-  output node `output_geometry_copy`, `output_process`, `output_renderable_mesh`, `output_raytrace`, `output_convex_hull` and
+  `process` phases of the subdivision, `render_geometry_copy` and `render_geometry_process` of the node that first needs a render geometry,
+  `preview_renderable_mesh` of the preview, and for the output node `output_renderable_mesh`, `output_raytrace`, `output_convex_hull` and
   `output_ghost_renderable_mesh`. The mesh optimizer runs inside `make_renderable_mesh()` and is not timed apart. Loading a stored mesh bake
   writes `Geometry_graph: stored mesh bake loaded: read=<ms> ms total=<ms> ms phases (ms): ...` with the output node's phases of the rebuild.
 - `get_geometry_graph_memory` adds per graph `geometry_bytes` (distinct payload geometries, those of groups too), `preview_geometry_bytes`
-  (the CPU copies the previews keep), `preview_buffer_bytes` (their pool allocations), `product_bytes` split into `product_geometry_bytes`,
+  (0: a preview keeps no geometry), `preview_buffer_bytes` (their pool allocations), `product_bytes` split into `product_geometry_bytes`,
   `product_gpu_bytes` and `product_raytrace_bytes`, and `run_peak_bytes`. A geometry or primitive that several nodes hold counts once.
   `run_peak_bytes` is set when a run finishes, before the hand-over: the distinct geometries of the live and the shadow graph.
   `Geometry::get_byte_count()` counts the allocated capacity of the Geogram attribute stores of vertices, facets, corners and edges, the
   corner, edge and facet index arrays (by element count), and the connectivity lists.
-- Not counted: allocator overhead; points, instances and SDF grids; the output node's own render copy during a run; the collision shape
+- Not counted: allocator overhead; points, instances and SDF grids; render geometries made during a run; the collision shape
   of the products; the edge-line sharing of a preview; textures (`preview_pool` has them); debug text and lines; object names.
 - The harness `TimingHarness.DISABLED_GraphSphereSubdivide` (`erhe_geometry_tests --gtest_also_run_disabled_tests`) prints the phases and
   bytes per level of five Catmull-Clark levels of the sphere of the graph tests.
@@ -1274,6 +1294,7 @@ src/editor/geometry_graph/
     geometry_graph_node_factory.hpp / .cpp -- make_geometry_graph_node(), shared by windows and group assets
     geometry_graph_operations.hpp         -- Undoable node / link / whole-graph-replace / parameter operations
     geometry_graph_residency.hpp / .cpp   -- Which graphs keep their previews and payloads ("Residency")
+    render_geometries.hpp / .cpp          -- The render geometries of a run and the shared preview primitives ("Render geometry")
     geometry_graph_snapshot.hpp / .cpp    -- The copies an evaluation run works on ("Evaluation run")
     geometry_graph_level.hpp / .cpp       -- The graph or group subgraph the window edits ("Groups: reference")
     geometry_graph_window.hpp / .cpp      -- The graph window, node spawn grid, edit API

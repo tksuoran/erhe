@@ -1612,9 +1612,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = graph_mesh->nodes();
     Geometry_graph&                                          live_graph = graph_mesh->graph();
 
-    std::shared_ptr<Evaluation_run> run = std::make_shared<Evaluation_run>();
+    std::shared_ptr<Evaluation_run> run = std::make_shared<Evaluation_run>(m_preview_primitives);
     run->target = graph_mesh;
-    const bool is_resident = m_app_context.geometry_graph_residency->is_resident(*graph_mesh);
+    const Geometry_graph_residency& residency = *m_app_context.geometry_graph_residency;
+    const bool is_resident = residency.is_resident(*graph_mesh);
     run->shadow_graph.set_evaluation_scope(is_resident ? Evaluation_scope::missing : Evaluation_scope::edits);
     graph_mesh->set_restore_requested(Restore_request::none);
     run->live_node_ids.reserve(live_nodes.size());
@@ -1629,12 +1630,13 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     // shadow graph (raw copy - the snapshot's per-node dirty flags are
     // authoritative and must not be disturbed).
     run->shadow_graph.copy_display_designation_from(live_graph);
-    // Per-node previews of a graph that is shown or read: the worker builds a
+    // Per-node previews of a graph that a window shows: the worker builds a
     // preview primitive for every node it evaluates (mesh_memory's buffer writes are worker-safe here -
     // the output node already builds its renderable mesh on this worker).
-    if (is_resident && (m_app_context.editor_settings != nullptr) && m_app_context.editor_settings->graph_node_previews.enabled) {
+    if (residency.is_shown(*graph_mesh) && (m_app_context.editor_settings != nullptr) && m_app_context.editor_settings->graph_node_previews.enabled) {
         run->shadow_graph.set_preview_mesh_memory(m_app_context.mesh_memory);
     }
+    run->shadow_graph.set_render_geometries(&run->render_geometries);
     run->shadow_graph.set_sdf_raymarch_renderer(m_app_context.sdf_raymarch_renderer);
     if (run->publishes) {
         run->bake_inputs  = capture_graph_mesh_bake_inputs(*graph_mesh);
@@ -1697,6 +1699,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             log_graph_editor->error("Geometry graph evaluation failed: unknown exception");
             run->failed = true;
         }
+        run->render_geometries.clear(); // the products keep theirs, and nothing else has them
         --context.running_async_ops;
         --context.pending_async_ops;
         // Notified under the lock: once done is seen, the main thread may free the run.
@@ -1909,6 +1912,7 @@ void Geometry_graph_window::update_evaluation()
     if (!held && m_evaluation_run) {
         if (is_evaluation_run_done()) {
             finish_evaluation();
+            m_preview_primitives.remove_expired();
         }
     }
     if (!held && !m_evaluation_run) {
@@ -2231,6 +2235,7 @@ auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
                 return Evaluation_state::in_flight;
             }
             finish_evaluation();
+            m_preview_primitives.remove_expired();
         }
         const std::shared_ptr<Graph_mesh> next = next_graph_needing_evaluation();
         if (!next) {

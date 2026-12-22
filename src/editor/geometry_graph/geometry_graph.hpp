@@ -9,6 +9,7 @@ namespace erhe::scene_renderer { class Mesh_memory; }
 namespace editor {
 
 class Geometry_graph_node;
+class Render_geometries;
 class Sdf_raymarch_renderer;
 
 // Whether a run builds the node previews.
@@ -87,6 +88,10 @@ public:
     void set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* mesh_memory);
     [[nodiscard]] auto get_preview_mesh_memory() const -> erhe::scene_renderer::Mesh_memory*;
 
+    // Set on background-evaluation shadow graphs: the render geometries the previews and the output of the run share.
+    void set_render_geometries(Render_geometries* render_geometries);
+    [[nodiscard]] auto get_render_geometries() const -> Render_geometries*;
+
     void set_evaluation_scope(Evaluation_scope scope);
     [[nodiscard]] auto get_evaluation_scope() const -> Evaluation_scope;
 
@@ -110,6 +115,7 @@ private:
     std::size_t                        m_ghost_node_id{0};
     erhe::scene_renderer::Mesh_memory* m_preview_mesh_memory{nullptr};
     Sdf_raymarch_renderer*             m_sdf_raymarch_renderer{nullptr};
+    Render_geometries*                 m_render_geometries{nullptr};
 };
 
 }

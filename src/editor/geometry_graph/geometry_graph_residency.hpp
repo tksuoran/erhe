@@ -34,7 +34,7 @@ public:
     // A resident graph whose nodes miss intermediates asks for a run that restores them.
     void restore_if_resident(Graph_mesh& graph_mesh);
 
-    // The node previews were turned on: the resident graphs build theirs.
+    // The node previews were turned on: the shown graphs build theirs.
     void on_previews_enabled();
 
     // Once per frame: releases the graphs that became idle; `evaluating` is the graph of the run in flight.

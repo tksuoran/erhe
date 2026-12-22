@@ -9,6 +9,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_graph_snapshot.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
@@ -1296,6 +1297,7 @@ void Group_node::evaluate(Geometry_graph& graph)
     if (m_makes_inner_previews) {
         m_subgraph->graph.set_preview_mesh_memory(graph.get_preview_mesh_memory());
     }
+    m_subgraph->graph.set_render_geometries(graph.get_render_geometries());
     m_subgraph->graph.set_sdf_raymarch_renderer(graph.get_sdf_raymarch_renderer());
     m_subgraph->graph.evaluate();
     for (std::size_t slot = 0, end = m_subgraph->output_nodes.size(); slot < end; ++slot) {
@@ -1714,7 +1716,11 @@ void Group_node::adopt_edited_definition(Geometry_group_definition&& definition)
 
 auto Group_node::builds_inner_previews() const -> bool
 {
-    return m_edit && (m_context.editor_settings != nullptr) && m_context.editor_settings->graph_node_previews.enabled;
+    if (!m_edit || (m_context.editor_settings == nullptr) || !m_context.editor_settings->graph_node_previews.enabled) {
+        return false;
+    }
+    const std::shared_ptr<Graph_mesh> graph_mesh = get_owning_graph_mesh();
+    return graph_mesh && m_context.geometry_graph_residency->is_shown(*graph_mesh); // a group stays open behind another dock tab
 }
 
 void Group_node::update_live()

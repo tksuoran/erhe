@@ -105,6 +105,16 @@ auto Geometry_graph::get_preview_mesh_memory() const -> erhe::scene_renderer::Me
     return m_preview_mesh_memory;
 }
 
+void Geometry_graph::set_render_geometries(Render_geometries* const render_geometries)
+{
+    m_render_geometries = render_geometries;
+}
+
+auto Geometry_graph::get_render_geometries() const -> Render_geometries*
+{
+    return m_render_geometries;
+}
+
 void Geometry_graph::set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer)
 {
     m_sdf_raymarch_renderer = renderer;
@@ -261,7 +271,7 @@ void Geometry_graph::evaluate()
             }
         } else if (evaluates || geometry_graph_node->is_preview_missing()) {
             const std::chrono::steady_clock::time_point preview_begin = std::chrono::steady_clock::now();
-            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, m_sdf_raymarch_renderer);
+            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, *m_render_geometries, m_sdf_raymarch_renderer);
             geometry_graph_node->set_preview_ms(Node_timer::milliseconds_since(preview_begin));
         }
         if (evaluates) {

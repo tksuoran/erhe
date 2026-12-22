@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/render_geometries.hpp"
 #include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
 #include "operations/operation.hpp"
@@ -357,7 +358,10 @@ private:
     class Evaluation_run
     {
     public:
+        explicit Evaluation_run(Preview_primitives& preview_primitives) : render_geometries{preview_primitives} {}
+
         std::shared_ptr<Graph_mesh>                       target;
+        Render_geometries                                 render_geometries; // empty once the evaluation ends
         Geometry_graph                                    shadow_graph;
         std::optional<Graph_mesh_bake_inputs>              bake_inputs;
         std::optional<erhe::asset_store::Key>              input_key;
@@ -472,6 +476,7 @@ private:
     bool                                              m_drawn{false};
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
     bool                                              m_focus_requested{false};
+    Preview_primitives                                m_preview_primitives; // before the run, which refers to it
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
     int                                               m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).

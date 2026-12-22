@@ -30,6 +30,7 @@ class App_context;
 class Geometry_graph;
 class Graph_mesh;
 class Graph_mesh_bake_inputs;
+class Render_geometries;
 class Scene_root;
 
 // Applies the Geometry::process() flags every generator / operation node
@@ -222,7 +223,8 @@ public:
     // then renders it into m_preview_texture with a per-frame budget, and
     // after_node_content() draws the texture on the canvas. An sdf_function
     // preview builds its thumbnail program here when a renderer is given.
-    void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Sdf_raymarch_renderer* renderer);
+    // Nodes with the same payload geometry share one primitive.
+    void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Render_geometries& render_geometries, Sdf_raymarch_renderer* renderer);
     void take_preview(Geometry_graph_node& from);
     [[nodiscard]] auto get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
     // The raymarched thumbnail of an sdf_function on output 0 (Sdf_raymarch_renderer);

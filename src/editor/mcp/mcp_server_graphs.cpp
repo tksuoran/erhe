@@ -682,7 +682,7 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 {"geometry_count",        geometries.size()},
                 {"vertex_count",          vertex_count},
                 {"geometry_bytes",         geometry_bytes},         // distinct payload geometries
-                {"preview_geometry_bytes", preview_geometry_bytes}, // the CPU copies the previews keep
+                {"preview_geometry_bytes", preview_geometry_bytes}, // 0: a preview has only its buffers
                 {"preview_buffer_bytes",   preview_buffer_bytes},   // their vertex and index buffers
                 {"product_bytes",          product_geometry_bytes + product_gpu_bytes + product_raytrace_bytes},
                 {"product_geometry_bytes", product_geometry_bytes},
@@ -690,6 +690,7 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 {"product_raytrace_bytes", product_raytrace_bytes},
                 {"run_peak_bytes",         graph_mesh->get_run_peak_bytes()}, // geometries of the live and shadow graph when the last run ended
                 {"preview_count",         preview_count},
+                {"preview_primitive_count", counted_previews.size()}, // nodes with the same payload geometry share one
                 {"preview_texture_count", preview_texture_count},
                 {"previews",              previews}
             });
