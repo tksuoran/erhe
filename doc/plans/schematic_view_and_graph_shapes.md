@@ -43,6 +43,11 @@ and the harness. It extends `doc/editor/graph_editor.md` and
   experiment if it is useful somehow". Kit shapes are geometry graph
   groups, and the schematic holds a `Geometry_graph`; the editor has one
   family of graph nodes. The experiment is unit B1 of plan B.
+- U8 (user, 2026-12-22) "Work independently [...] proceed with recommended
+  choices, use fable as advisor if in doubt - i'll review later". The
+  recommendations of the open decisions OA3 - OA8 (plan A) and OB3 - OB6
+  and OB8 - OB10 (plan B) are what is built; the user reviews them
+  afterwards. No unit waits for the user.
 
 How U1 meets what is built: a placed piece already shows viewport handles
 for its dimension parameters when it is the only selected item, and a drag
@@ -383,5 +388,5 @@ each before it builds on it.
 
 ## Open decisions
 
-Each plan lists its own. To rule before their units: OB6 (B8) and OB5
-(B14) of plan B. Nothing else waits for the user.
+Each plan lists its own, with the recommendation that is built (U8). They
+stay listed for the user's review.

@@ -443,13 +443,13 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B5 | Shape files in the library (D6): `add_graph_shape()`, the load of `res/editor/kit_shapes/`, the failed shape, `get_reference_shape()`, thumbnails of shapes added after construction, `level_get_kits` reports a shape's source and failure; the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B4 |
 | B6 | `basic.block` as a file; its D8 test; the `level_tools_verify.py` groups that place and drag a block | S | sonnet | B5 |
 | B7 | Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
-| B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7, OB6 |
+| B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7 |
 | B9 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B6 |
 | B10 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B6 |
 | B11 | `traversal.ladder`: `repeat` on parts with leaning frames; D8 test | M | opus | B10 |
 | B12 | `architecture.pillar`: S5 first (U4), then `profile`, `lathe`, `switch` on profiles, collision and seam sides per values; D8 test | M | opus | B11 |
 | B13 | `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
-| B14 | The home of user shapes by ruling OB5, the Level Kit window's entries (new, edit); group `home` | M | opus | B8, OB5 |
+| B14 | The home of user shapes as OB5 recommends, the Level Kit window's entries (new, edit); group `home` | M | opus | B8 |
 | B15 | By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
 | B16 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
 
@@ -520,8 +520,8 @@ thumbnails".
 
 ## Open decisions
 
-OB1, OB2 and OB7 are ruled (overview U7, U5, U6). To rule first, each
-before the unit it names.
+OB1, OB2 and OB7 are ruled (overview U7, U5, U6). The others are built as
+recommended and wait for the user's review (U8).
 
 - OB5 (B14) Where a user's shape lives. A shape is a group definition,
   and a definition is a file or an embedded entry of a `Graph_mesh` (G9).
