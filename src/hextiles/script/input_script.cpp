@@ -424,7 +424,8 @@ auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::
     if (record == nullptr) {
         return std::nullopt;
     }
-    return glm::vec2{0.5f * (record->x0 + record->x1), 0.5f * (record->y0 + record->y1)};
+    const float across = arguments.is_object() ? arguments.value("across", 0.5f) : 0.5f; // of the width; the row of a table has other items in its middle
+    return glm::vec2{record->x0 + (across * (record->x1 - record->x0)), 0.5f * (record->y0 + record->y1)};
 }
 
 auto Input_script::list_items(const Item_filter filter) const -> nlohmann::json

@@ -180,15 +180,17 @@ auto Bot::is_city_field(const Tile_coordinate position) const -> bool
     if (m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position)) != Terrain_field) {
         return false;
     }
-    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        if (has_own_city(m_tiles, state, m_player, state.map.neighbor(position, direction))) {
-            return true;
+    bool is_near_city = false;
+    state.map.hex_circle(
+        position, 1, city_field_distance,
+        [this, &state, &is_near_city](const Tile_coordinate hex) -> void {
+            is_near_city = is_near_city || has_own_city(m_tiles, state, m_player, hex);
         }
-    }
-    return false;
+    );
+    return is_near_city;
 }
 
-// Rule R24: to a hex next to a near own city that has room for fields, and a field there
+// Rule R24: to a hex beside a near own city that has room for fields, and a field there
 auto Bot::next_field_step(const Unit& unit) -> std::optional<Game_command>
 {
     const Game_state&              state = m_known.get_state();
@@ -201,18 +203,20 @@ auto Bot::next_field_step(const Unit& unit) -> std::optional<Game_command>
         ) {
             continue;
         }
-        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-            const Tile_coordinate hex      = state.map.neighbor(city.location, direction);
-            const Terrain_type&   terrain  = get_terrain_type_at(m_tiles, state.map, hex);
-            const bool            can_be   = (terrain.flags & get_building_info(Building::field).terrain_flag) != 0u;
-            const bool            is_field = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(hex)) == Terrain_field;
-            const bool            is_free  = (hex == unit.location) || (count_hex_units(state, hex) == 0);
-            const int             distance = state.map.distance(unit.location, hex);
-            if (can_be && !is_field && is_free && (distance < least)) {
-                least = distance;
-                place = hex;
+        state.map.hex_circle(
+            city.location, 1, city_field_distance,
+            [this, &state, &unit, &least, &place](const Tile_coordinate hex) -> void {
+                const Terrain_type& terrain  = get_terrain_type_at(m_tiles, state.map, hex);
+                const bool          can_be   = (terrain.flags & get_building_info(Building::field).terrain_flag) != 0u;
+                const bool          is_field = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(hex)) == Terrain_field;
+                const bool          is_free  = (hex == unit.location) || (count_hex_units(state, hex) == 0);
+                const int           distance = state.map.distance(unit.location, hex);
+                if (can_be && !is_field && is_free && (distance < least)) {
+                    least = distance;
+                    place = hex;
+                }
             }
-        }
+        );
     }
     if (!place.has_value() || is_in_danger(unit, place.value(), fresh_turns)) {
         return std::nullopt;
@@ -293,7 +297,7 @@ auto Bot::next_bridge_step(const Unit& unit) -> std::optional<Game_command>
 auto Bot::next_work(const Unit& unit, const Unit_type& type) -> std::optional<Game_command>
 {
     // One type can build all of them
-    if ((m_settings.fields == Field_policy::next_to_cities) && can_build(type, Building::field)) {
+    if ((m_settings.fields == Field_policy::near_cities) && can_build(type, Building::field)) {
         const std::optional<Game_command> step = next_field_step(unit);
         if (step.has_value()) {
             return step;

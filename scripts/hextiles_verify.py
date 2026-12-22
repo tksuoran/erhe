@@ -360,8 +360,8 @@ class Agent:
 PRODUCED_TYPE_COUNT = 26  # unit types that a city can make
 
 
-def click(item, window=None, index=0):
-    arguments = {"item": item, "index": index}
+def click(item, window=None, index=0, across=0.5):
+    arguments = {"item": item, "index": index, "across": across}
     if window is not None:
         arguments["window"] = window
     return {"click": arguments}
@@ -514,9 +514,10 @@ def check_lists(player):
     """The windows of the units and the cities: what they show, the order by a header, and a click on a row."""
     city = cities(player.view)[0]
     engineers = units_of_type(player.view, "Engineers")[-1]
-    view = player.play(click("Cities", "Game"), {"wait": {"item": {"item": "Progress", "window": "Cities"}}}, click("Progress", "Cities"), click(city["name"], "Cities"),
+    view = player.play(click("Cities", "Game"), {"wait": {"item": {"item": "Progress", "window": "Cities"}}}, click("Progress", "Cities"), click(city["name"], "Cities", across=0.02),
                        {"screenshot": player._path("05_cities.png")})
     check(view["selected_unit"] == city["id"], f"a click on {city['name']} in the Cities window selects it")
+    check(has_item(player, "Fields", "Cities"), "the Cities window has the fields of each city")
     product = city["production"] or "None"
     for type_name in ("None", product):
         view = player.play(click("Product", "Cities", product_combo_index(view, city["name"])), {"wait": {"item": type_name}}, click(type_name))
@@ -2475,8 +2476,9 @@ def check_turns_of_the_computer(executable, base_directory):
 
         player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
                     click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
-        view = player.play(*press_end_round(player.view), {"wait": {"recap_holding": True}}, {"wait": {"own_turn": True}})
-        check(not view["recap"]["is_holding"], "a bot holds the map for its turn too")
+        # A bot can end its turn in fewer frames than a step of the script takes, so only the end of the hold is looked at
+        view = player.play(*press_end_round(player.view), {"wait": {"min_turn": player.view["turn"] + 1}}, {"wait": {"own_turn": True}})
+        check(not view["recap"]["is_holding"], "the map does not stay held after the turn of a bot")
         leave_game(player)
     finally:
         if agent is not None:

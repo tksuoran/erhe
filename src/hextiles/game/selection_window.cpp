@@ -306,6 +306,7 @@ void Selection_window::city_imgui(const Player_view& view, const Unit& city)
         ImGui::TextUnformatted(city.name.c_str());
     }
     ImGui::Text("Size %d", city_type.city_size);
+    city_fields_imgui(view, city);
     if (ImGui::BeginTable("city", 2, ImGuiTableFlags_SizingFixedFit)) {
         value_row("Hit points",      city.hit_points,      city_type.hit_points);
         value_row("Terrain defense", city.terrain_defense, city_type.terrain_defense);
@@ -339,6 +340,25 @@ void Selection_window::besieged_imgui()
         ImGui::TextColored(warning_color, "Besieged: no repair");
         ImGui::SetItemTooltip("An enemy ground unit or ship stands next to the city. Until it is gone, the city and the units in it get no hit points back");
     }
+}
+
+// Rule R24
+void Selection_window::city_fields_imgui(const Player_view& view, const Unit& city)
+{
+    const Map& map         = view.known_terrain.terrain;
+    const int  field_count = count_city_fields(get_tiles(), map, city.location);
+    if (city.production == Unit_none) {
+        ImGui::Text("Fields %d of %d", field_count, max_city_field_count);
+    } else {
+        const int factor         = view.parameters.production_factor;
+        const int time           = get_production_time(get_tiles(), map, city, city.production, factor);
+        const int without_fields = get_production_time(get_tiles(), city.type, city.production, factor, 0);
+        ImGui::Text("Fields %d of %d: %d turns instead of %d", field_count, max_city_field_count, time, without_fields);
+    }
+    ImGui::SetItemTooltip(
+        "Each field at most %d hexes from the city, up to %d of them, makes it produce as if it were half a size bigger. Engineers build fields.",
+        city_field_distance, max_city_field_count
+    );
 }
 
 void Selection_window::production_imgui(const Player_view& view, const Unit& city)

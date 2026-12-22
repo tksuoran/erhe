@@ -185,7 +185,7 @@ TEST_F(Production, a_smaller_city_is_slower)
 }
 
 // Rule R24
-TEST_F(Production, fields_next_to_the_city_make_it_faster)
+TEST_F(Production, fields_near_the_city_make_it_faster)
 {
     constexpr terrain_t broken_field = 38;
     const Tile_coordinate city  = get_city_location(0);
@@ -198,15 +198,17 @@ TEST_F(Production, fields_next_to_the_city_make_it_faster)
     set_terrain(state.map.neighbor(city, direction_north), Terrain_field);
     set_terrain(state.map.neighbor(city, direction_south), Terrain_field);
     set_terrain(state.map.neighbor(city, direction_north_east), broken_field);
-    set_terrain(state.map.neighbor(state.map.neighbor(city, direction_north), direction_north), Terrain_field); // too far
-    EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), 2);
-    EXPECT_EQ(get_time(), (time * 10) / 18);
+    const Tile_coordinate second_ring = state.map.neighbor(state.map.neighbor(city, direction_north), direction_north);
+    set_terrain(second_ring, Terrain_field);
+    set_terrain(state.map.neighbor(second_ring, direction_north), Terrain_field); // too far
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), 3);
+    EXPECT_EQ(get_time(), (time * 10) / 19);
 
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         set_terrain(state.map.neighbor(city, direction), Terrain_field);
     }
     EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), max_city_field_count);
-    EXPECT_EQ(get_time(), (time * 10) / 20);
+    EXPECT_EQ(get_time(), (time * 10) / 21);
     EXPECT_EQ(get_production_time(get_tiles(), unit.type, panzer_type, 10, max_city_field_count), get_time());
 
     // The product appears by that time

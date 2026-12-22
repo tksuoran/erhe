@@ -83,8 +83,8 @@ R23. Siege. In R5 a unit in a city of its player, and the city itself, get no hi
 not carried stands in a neighbor hex at that start of the turn (`is_besieged()`). Terrain defense, fuel and ammunition come as in R5. A carried unit outside a city
 repairs as before.
 
-R24. Fields. S of R5 is `8 + 2 * city_size + fields`, where `fields` is the number of neighbor hexes of the city with field terrain, at most 4
-(`count_city_fields()`, `max_city_field_count`). A broken field does not count.
+R24. Fields. S of R5 is `8 + 2 * city_size + fields`, where `fields` is the number of hexes with field terrain at most 2 hexes from the city
+(`city_field_distance`), at most 5 (`count_city_fields()`, `max_city_field_count`). A broken field does not count.
 
 R25. Engineering. A unit whose type builds bridges builds a fortress in 1 turn, on any terrain that takes one. It can also demolish (`Building::demolition`),
 at once and for no move points: the terrain of its hex or of a neighbor hex (`Build_command::target`) becomes its `damaged_version` when its `strength` is above 0

@@ -176,7 +176,7 @@ void Bot::state_builder_demands()
         road_count = is_worth(road_type, m_road_value) ? count_road_builders_wanted() : 0;
     }
     int field_count = 0;
-    if (m_settings.fields == Field_policy::next_to_cities) {
+    if (m_settings.fields == Field_policy::near_cities) {
         int field_cities = 0;
         for (const Unit& city : state.units) {
             const bool has_room = (city.player == m_player) && is_city(m_tiles, city) && (count_city_fields(m_tiles, state.map, city.location) < max_city_field_count);

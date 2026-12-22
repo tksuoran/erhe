@@ -33,6 +33,7 @@ public:
 
 private:
     [[nodiscard]] auto compare         (const Unit& a, const Unit& b, int column) const -> int;
+    [[nodiscard]] auto get_field_count (const Unit& city) const -> int; // the fields that count, rule R24
     [[nodiscard]] auto get_time        (const Unit& city) const -> int; // turns for the whole product
     [[nodiscard]] auto get_production_turns_left (const Unit& city) const -> int; // until it is ready; after all others when nothing is produced
     void city_row(const Player_view& view, const Unit& city);

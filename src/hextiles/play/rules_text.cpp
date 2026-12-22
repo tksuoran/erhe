@@ -192,7 +192,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Turns: in each turn the players play one after the other. No attacks and no shots before turn {}.\n"
         "Turn start: cities make progress; each turn you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing (yours never do), "
         "gets td +2, hp, fuel and full ammo; no hp while an enemy ground unit or ship is next to the city. Any other aircraft that did not move in its last turn loses 1 fuel.\n"
-        "Cities: a product is ready after the turns in the table; the bigger the city the faster, and each field next to it, up to {}, counts like half a size. The city then makes the next one of the same type. "
+        "Cities: a product is ready after the turns in the table; the bigger the city the faster, and each field within {} hexes, up to {}, counts like half a size. The city then makes the next one of the same type. "
         "When you change the type, half of the progress is lost if both move in the same way (air, ground, sea, sub), else all of it. "
         "A city makes only types that can enter one of its neighbor hexes. A product appears in the city and waits while {} units, the city counted, are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
@@ -214,7 +214,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "and needs a road, city, fortress or bridge next to it. Enemies can use them too. Bridge builders build a fortress in 1 turn; "
         "their demolition breaks a road, field or plain and makes a fortress plain,, also in a neighbor hex.\n",
         parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0),
-        max_city_field_count, own_city_stack_limit, max_unit_count, battle_round_count, max_experience
+        city_field_distance, max_city_field_count, own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );
 }
 

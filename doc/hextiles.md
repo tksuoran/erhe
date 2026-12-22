@@ -193,9 +193,9 @@ Rules for cities that PowerBattle does not have ([plans/hextiles_features.md](pl
 
 - Siege (R23): while a ground unit or a ship of an enemy stands next to a city at the start of its owner's turn, the city and the units in it get no hit points back. Fuel, ammunition and
   terrain defense come as always. Aircraft and carried units besiege nobody, a hidden unit does. The Selection window says "Besieged: no repair" for the city and for a unit in it.
-- Fields (R24): each field in the six hexes next to a city, up to 4, makes it produce as if it were half a size bigger: the divisor of rule R5 is 8 + 2 x size + fields. A new game puts as many fields
+- Fields (R24): each field in the 18 hexes at most 2 from a city, up to 5, makes it produce as if it were half a size bigger: the divisor of rule R5 is 8 + 2 x size + fields. A new game puts as many fields
   around a city as its size, where the terrain allows. Engineers build more; a shot can break a field, and any ground unit that stands on one can make plain of it. The lists of products and the
-  bars on the map count the fields that the player knows of.
+  bars on the map count the fields that the player knows of. The Selection window says how many count and what they save, and the Cities window has the column Fields.
 - A unit without city defense, such as an aircraft, does not attack, strike back or fire from a city that has an owner (R8, R15); from a city that nobody has captured it does.
 - A city holds 8 units, the city itself counted (R27); a product waits while it is full.
 - An aircraft that loads anywhere also unloads anywhere (R26): the HeliChop takes guns from any hex and sets them down in any hex beside it. The Air Transport loads in cities only, and outside
@@ -722,8 +722,8 @@ Building (rule R17) has three values of `Bot_settings`, `digging`, `roads` and `
 - Roads follow `Way_traffic` (`play/way_traffic.hpp`): the ways of the land units, and of what each city produces in 20 turns, to the nearest enemies that the bot remembers. A hex
   is worth the turns that a road saves them, times a tenth of their production time, less the nearer it is to the enemy, and nothing from the middle of the way on, since the
   enemies use roads too. A road builder (Engineers) without a free city to take goes to such hexes, the best for its way first, and stays away from stronger enemies. A road takes no move points, so
-  it also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover, and no road is laid over a field next to an own city.
-- Fields (`Field_policy::next_to_cities`, rule R24): a unit that builds fields and is within 3 hexes of an own city with fewer than 4 fields beside it goes to the nearest free hex next to that city where a field can be, and builds one. That comes before roads and bridges and after a free city to take.
+  it also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover, and no road is laid over a field at most 2 hexes from an own city.
+- Fields (`Field_policy::near_cities`, rule R24): a unit that builds fields and is within 3 hexes of an own city with fewer than 5 fields that count goes to the nearest free hex at most 2 from that city where a field can be, and builds one. That comes before roads and bridges and after a free city to take.
 - Bridges come from `Bridge_planner` (`play/bridge_planner.hpp`): up to 3 hexes of shallow water that stop the heavy units or make their way much longer. Engineers build a fortress
   on the bank when nothing there can hold the bridge, and then the bridges from the water. Nobody gets onto a broken bridge, so none is repaired.
 - A city that no enemy is near and that has nothing more urgent to build makes a road builder for each 4 cities of the bot when the roads are worth more than 1.5 times its production
@@ -1489,7 +1489,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"open_recording": "<path>"}` | Opens a recording file as the Open button of the Replays window does; a refusal is the message of that window |
 | `{"continue": {"path", "port", "turn_limit"}}` | Opens the lobby of a recording as the Continue button of the Replays window does; `port`, `turn_limit` in seconds and `require_invitation` (then false) can be left out, and a refusal is the message of that window |
 | `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
-| `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
+| `{"click": {"item", "window", "index", "across"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows, in its middle or at the part `across` of its width (0 to 1) |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"drag_item": {"item", "window", "index", "by"}}` | Drags from an item to the right by this many pixels, for a number field |
 | `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard. Use it for an invitation: the log has the text of `enter` |

@@ -504,9 +504,12 @@ auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, c
 auto count_city_fields(const Tiles& tiles, const Map& map, const Tile_coordinate city) -> int
 {
     int count = 0;
-    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        count += (tiles.get_terrain_from_tile(map.get_terrain_tile(map.neighbor(city, direction))) == Terrain_field) ? 1 : 0;
-    }
+    map.hex_circle(
+        city, 1, city_field_distance,
+        [&tiles, &map, &count](const Tile_coordinate position) -> void {
+            count += (tiles.get_terrain_from_tile(map.get_terrain_tile(position)) == Terrain_field) ? 1 : 0;
+        }
+    );
     return std::min(count, max_city_field_count);
 }
 

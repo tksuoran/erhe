@@ -58,6 +58,7 @@ private:
     void stack_imgui     (const Player_view& view, Tile_coordinate position);
     void own_unit_row    (const Unit& unit);
     void city_imgui      (const Player_view& view, const Unit& city);
+    void city_fields_imgui(const Player_view& view, const Unit& city);
     void production_imgui(const Player_view& view, const Unit& city);
     void besieged_imgui  ();
     void unit_imgui      (const Player_view& view, const Unit& unit);

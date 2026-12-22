@@ -32,12 +32,13 @@ enum class Column : int {
     owner,
     place,
     size,
+    fields,
     hit_points,
     product,
     progress,
     ready
 };
-constexpr int column_count = 8;
+constexpr int column_count = 9;
 
 }
 
@@ -82,6 +83,11 @@ auto Cities_window::is_available() const -> bool
     return m_source->get_view() != nullptr;
 }
 
+auto Cities_window::get_field_count(const Unit& city) const -> int
+{
+    return count_city_fields(*m_source->get_tiles(), m_source->get_view()->known_terrain.terrain, city.location);
+}
+
 auto Cities_window::get_time(const Unit& city) const -> int
 {
     return std::max(1, get_production_time(*m_source->get_tiles(), m_source->get_view()->known_terrain.terrain, city, city.production, m_source->get_view()->parameters.production_factor));
@@ -100,6 +106,7 @@ auto Cities_window::compare(const Unit& a, const Unit& b, const int column) cons
         case Column::owner:      return a.player - b.player;
         case Column::place:      return (a.location.x != b.location.x) ? (a.location.x - b.location.x) : (a.location.y - b.location.y);
         case Column::size:       return tiles.get_unit_type(a.type).city_size - tiles.get_unit_type(b.type).city_size;
+        case Column::fields:     return get_field_count(a) - get_field_count(b);
         case Column::hit_points: return a.hit_points - b.hit_points;
         case Column::product:    return tiles.get_unit_type(a.production).name.compare(tiles.get_unit_type(b.production).name);
         case Column::progress: {
@@ -135,6 +142,8 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     ImGui::Text("%d, %d", city.location.x, city.location.y);
     ImGui::TableNextColumn();
     ImGui::Text("%d", type.city_size);
+    ImGui::TableNextColumn();
+    ImGui::Text("%d / %d", get_field_count(city), max_city_field_count);
     ImGui::TableNextColumn();
     ImGui::Text("%d / %d", city.hit_points, type.hit_points);
     ImGui::TableNextColumn();
@@ -198,6 +207,7 @@ void Cities_window::imgui()
     setup_column("Player",   Column::owner);
     setup_column("Hex",      Column::place);
     setup_column("Size",     Column::size);
+    setup_column("Fields",   Column::fields);
     setup_column("HP",       Column::hit_points);
     setup_column("Product",  Column::product);
     setup_column("Progress", Column::progress);
