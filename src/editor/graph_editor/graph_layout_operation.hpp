@@ -52,7 +52,7 @@ public:
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
-    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override;
 
 private:
     std::vector<Node_change> m_nodes;

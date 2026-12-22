@@ -197,16 +197,23 @@ public:
     // Editing (doc/editor/geometry_nodes.md "Entered groups", geometry_group_edit.hpp). A group is open from the enter
     // to the leave, and longer while it holds edits a leave could not save.
     [[nodiscard]] auto refuse_edit      () const -> std::string; // why the group cannot be entered; empty: it can
-    void               begin_edit       (const std::shared_ptr<Group_definitions>& definitions, const std::shared_ptr<const Group_content>& content);
-    void               end_edit         (); // pre: no unsaved edits
-    void               close_edits      (); // of a node that leaves its graph: this group's and those in it that hold no unsaved edits
+    void               begin_edit       (const std::shared_ptr<const Group_content>& content);
+    void               end_edit         ();
+    // Before the node leaves its graph or takes another definition: closes the group and those in it; the definition
+    // takes the unsaved edits, as the undo stack has them (close_geometry_group()).
+    void               close_edits      ();
     [[nodiscard]] auto is_open          () const -> bool;
     [[nodiscard]] auto has_unsaved_edits() const -> bool; // of its own nodes and links, not of the groups they hold
+    [[nodiscard]] auto holds_unsaved_edits() const -> bool; // its own or those of a group in it: what guards the subgraph
     [[nodiscard]] auto get_subgraph     () const -> Geometry_group_subgraph&;
     void               on_inner_nodes_changed();
     // While open: the content as of the last undo step, and whether a node was touched since.
     [[nodiscard]] auto get_edit_content () -> const std::shared_ptr<const Group_content>&;
     void               set_edit_content (const std::shared_ptr<const Group_content>& content);
+    [[nodiscard]] auto get_saved_content() -> const std::shared_ptr<const Group_content>&; // what the definition holds
+    // Whether nodes or links came or went since, which no gesture in progress does.
+    [[nodiscard]] auto is_edit_structure_changed() const -> bool;
+    void               on_inner_links_changed();
     [[nodiscard]] auto is_edit_content_outdated() const -> bool;
     void               note_edits_saved ();
     // Makes definition, which the live subgraph follows, that of the instance. The subgraph and its unsaved edits stay.
@@ -256,8 +263,6 @@ private:
     void take_saved_pins(const nlohmann::json* saved);
     // Links whose pin pins has not are disconnected.
     void replace_pins   (Geometry_group_interface&& pins);
-    // Closes an open group: what the window showed is gone.
-    void replace_subgraph(std::unique_ptr<Geometry_group_subgraph>&& subgraph);
     void forget_changed_definition();
     void settle_placed_nodes();
     [[nodiscard]] auto builds_inner_previews() const -> bool;
@@ -289,6 +294,7 @@ private:
     std::uint64_t                              m_definition_serial{0}; // advances with each definition set
     std::unique_ptr<Geometry_group_subgraph>   m_subgraph;            // never null; empty while no definition is loaded
     std::shared_ptr<Group_definition>          m_group_definition;    // null until an instance of the group was entered
+    std::shared_ptr<Group_definitions>         m_group_definitions;   // its owner: of a file, nothing else may hold them
     class Placed_node
     {
     public:
@@ -299,12 +305,12 @@ private:
     class Edit
     {
     public:
-        std::shared_ptr<Group_definitions>   definitions; // of a file, nothing else may hold them
         std::shared_ptr<const Group_content> content;  // as of the last undo step
         std::shared_ptr<const Group_content> saved;    // what the definition holds
         std::vector<Placed_node>             placed;   // positions the canvas gave, not in the contents yet
         std::vector<std::string>             touched;  // keys of the nodes that became dirty since the last undo step
         bool                                 is_outdated      {false}; // the subgraph may differ from content
+        bool                                 is_structure_changed{false}; // nodes or links came or went
         bool                                 is_content_edited{false}; // content differs from saved
         bool                                 is_touched_edited{false}; // a gesture in progress changed a node
         bool                                 is_checked       {true};  // is_touched_edited is current

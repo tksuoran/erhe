@@ -24,6 +24,13 @@ enum class Operation_outcome : unsigned int {
     deferred      // waits in the queue: of the next update(), or until what holds the stack ends
 };
 
+// What Operation::drop_edits() took out of an operation.
+enum class Dropped_edits : unsigned int {
+    none = 0, // the operation changes none of the items
+    some,     // it holds other changes yet
+    all       // none is left: the entry can go
+};
+
 // Which items another undo entry stands for (Operation::drop_edits()).
 using Edit_filter = std::function<bool(const erhe::Item_base& item)>;
 
@@ -39,8 +46,8 @@ public:
     [[nodiscard]] virtual auto get_undo_refusal(App_context& context) const -> std::string;
     [[nodiscard]] virtual auto get_redo_refusal(App_context& context) const -> std::string;
 
-    // Gives up the changes made to the filter's items alone; true when none is left and the entry can go.
-    [[nodiscard]] virtual auto drop_edits(const Edit_filter& filter) -> bool;
+    // Gives up the changes made to the filter's items alone.
+    [[nodiscard]] virtual auto drop_edits(const Edit_filter& filter) -> Dropped_edits;
 
     // R5.4 (asset-manager plan resolution 7, mechanism b): report the items
     // this operation RETAINS that cannot themselves hold an Asset_reference

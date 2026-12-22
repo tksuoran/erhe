@@ -67,6 +67,9 @@ void Geometry_graph_level::insert_node(const std::shared_ptr<Geometry_graph_node
 
 void Geometry_graph_level::erase_node(const std::shared_ptr<Geometry_graph_node>& node) const
 {
+    if (Group_node* const group = dynamic_cast<Group_node*>(node.get()); group != nullptr) {
+        group->close_edits(); // while it is in the graph with its links
+    }
     std::vector<std::shared_ptr<Geometry_graph_node>>& level_nodes = nodes();
     const std::vector<std::shared_ptr<Geometry_graph_node>>::iterator i = std::find(level_nodes.begin(), level_nodes.end(), node);
     if (i == level_nodes.end()) {
@@ -77,9 +80,6 @@ void Geometry_graph_level::erase_node(const std::shared_ptr<Geometry_graph_node>
         for (const erhe::graph::Link* const link : pin.get_links()) {
             static_cast<Geometry_graph_node&>(*link->get_sink()->get_owner_node()).mark_dirty();
         }
-    }
-    if (Group_node* const group = dynamic_cast<Group_node*>(node.get()); group != nullptr) {
-        group->close_edits();
     }
     graph().unregister_node(node.get());
     level_nodes.erase(i);

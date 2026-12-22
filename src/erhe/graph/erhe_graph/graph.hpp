@@ -45,6 +45,8 @@ public:
     // sink_key; connect() refuses other links. Default: equal keys.
     [[nodiscard]] virtual auto are_keys_compatible(std::size_t source_key, std::size_t sink_key) const -> bool;
 
+    // Not 0, and never that of another graph, also not of one at the address of a destroyed graph.
+    [[nodiscard]] auto get_graph_id() const -> int;
     [[nodiscard]] auto get_nodes() const -> const std::vector<Node*>&;
     [[nodiscard]] auto get_nodes()       -> std::vector<Node*>&;
     [[nodiscard]] auto get_links()       -> std::vector<std::unique_ptr<Link>>&;
@@ -52,6 +54,9 @@ public:
     std::vector<Node*>                 m_nodes;
     std::vector<std::unique_ptr<Link>> m_links;
     bool                               m_is_sorted{false};
+
+private:
+    int                                m_graph_id{make_graph_id()};
 };
 
 } // namespace erhe::graph

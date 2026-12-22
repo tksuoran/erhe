@@ -24,7 +24,7 @@ public:
     void undo    (App_context& context) override;
     [[nodiscard]] auto get_undo_refusal(App_context& context) const -> std::string override;
     [[nodiscard]] auto get_redo_refusal(App_context& context) const -> std::string override;
-    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> bool override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
 private:

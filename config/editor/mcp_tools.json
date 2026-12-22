@@ -12540,15 +12540,16 @@
     "name": "geometry_graph_embed_group"
   },
   {
-    "description": "Enter, leave or save a group of the geometry graph (doc/editor/geometry_nodes.md \"Entered groups\"). 'enter' makes the window, get_geometry_graph and the geometry_graph_* editing tools work on the live subgraph of group node 'node_id' of the shown graph; nested groups enter the same way. Edits evaluate through that instance at once; the other instances follow the save. 'leave' saves the edits and shows the graph around the innermost group, or around 'node_id' when it names an entered group further out. 'save' saves without leaving. Leave and save are refused, with the group still entered and its edits kept, when the definition would be refused or an instance would lose a link; neither is an undo entry: each edit stays its own undo step, which after the leave changes the definition and every instance. 'status' changes nothing. Returns level: [{name, node_id, entry, path, unsaved_edits}], outermost first, empty for the graph of the Graph Mesh.",
+    "description": "Enter, leave, save or discard the edits of a group of the geometry graph (doc/editor/geometry_nodes.md \"Entered groups\"). 'enter' makes the window, get_geometry_graph and the geometry_graph_* editing tools work on the live subgraph of group node 'node_id' of the shown graph; nested groups enter the same way. Edits evaluate through that instance at once; the other instances follow the save. 'leave' saves the edits and shows the graph around the innermost group, or around 'node_id' when it names an entered group further out. 'save' saves without leaving. 'discard' takes the innermost group and the groups in it back to what is saved and leaves it, as one undo entry when there were unsaved edits. Leave and save are refused, with the group still entered and its edits kept, when the definition would be refused or an instance would lose a link, or when the group's file changed on disk; neither is an undo entry: each edit stays its own undo step, which after the leave changes the definition and every instance. 'status' changes nothing. Returns level: [{name, node_id, entry, path, unsaved_edits}], outermost first, empty for the graph of the Graph Mesh.",
     "inputSchema": {
       "properties": {
         "action": {
-          "description": "enter, leave, save or status",
+          "description": "enter, leave, save, discard or status",
           "enum": [
             "enter",
             "leave",
             "save",
+            "discard",
             "status"
           ],
           "type": "string"

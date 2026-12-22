@@ -583,8 +583,10 @@ with an outdated group in its subgraph are refused.
 it and then edits the live subgraph of that instance, on the same canvas with
 the same tools; nested groups enter the same way. A row above the canvas shows
 the path (graph > group > nested group). Each part leaves to its level, a `*`
-marks a group with unsaved edits, and Save saves without leaving. Each level
-returns to the canvas position and zoom it was left with.
+marks a group with unsaved edits, Save saves without leaving, and Discard drops
+the unsaved edits of the group and of those in it and leaves it. The row shows
+why an enter, save, leave or discard was refused, until the next one that works
+or Dismiss. Each level returns to the canvas position and zoom it was left with.
 
 `Geometry_graph_level` is what the window edits: the graph of the Graph Mesh
 or the subgraph of one group. Undo records of the graph itself name it, so a step
@@ -594,6 +596,13 @@ edits a leave could not save. One instance of a definition is open at a time:
 entering a second one is refused and names the first. Several windows may be
 in the same instance. A level whose group node leaves the graph is dropped
 from the path of every window.
+
+An open group is always in its graph. `Group_node::close_edits()` runs before
+the node leaves the graph or takes another definition, whether a tool or an
+undo step does it: the definition takes the edits as they are, and the other
+instances follow. `holds_unsaved_edits()` covers the group and the open groups
+in it; it guards what would replace the subgraph (another path, Embed, a save
+of the file from outside).
 
 - An edit marks the group and evaluates through the instance, with its inputs:
   the scene follows during a drag. An entered `group_input` shows the payload
@@ -628,17 +637,18 @@ A save is refused, with the reason in the row, when the definition would be
 refused, when the entered instance would lose a link of its own, or when an
 enclosing entry would fail. The group then stays entered with its edits.
 
-Some leaves are not asked for: the window closes or turns to another graph, or
-the group node is removed. They save too, and do not wait for a refused group:
-that one stays open with its edits and a warning, and can be entered
-again. A scene save and a glTF or USD export save the groups of the scene
-first, and evaluate them before a file is written. When a scene, a Graph Mesh
+Some leaves are not asked for: the window closes or turns to another graph.
+They save too, and do not wait for a refused group: that one stays open with
+its edits and a warning, and can be entered again. A scene save and a glTF or
+USD export save the groups of the scene first, and wait until no graph of the
+scene has an evaluation pending before a file is written. When a scene, a Graph Mesh
 or the editor closes, the edits of group files are written; those of entries
 go with the graph that holds them.
 
 *Undo.* Each inner edit is an undo step of its own, with its own name and its
 place among the steps of other graphs; enter, save and leave add and remove
-none. The step holds the change of the definition, not the nodes it was made
+none. A discard is one step too, and its undo brings the edits back, so each
+step before it finds the content it was made on. The step holds the change of the definition, not the nodes it was made
 on, so it applies whichever instance is there or entered:
 
 - While an instance of the definition is open, undo and redo change its live
@@ -648,10 +658,13 @@ on, so it applies whichever instance is there or entered:
   enclosing entry, as a save does. Undoing all steps gives the first entry its
   name back, and a file its bytes.
 - For a file, a step that writes it is refused while the file holds anything
-  but what the last save or step wrote. The step stays on the stack.
+  but what the last save or step wrote. The step stays on the stack. A file
+  that is gone is written again, and a step on an open instance writes none.
 - A step can pass a state no definition can have, such as two inputs of one
-  name. The instances then keep the definition before it and warn, and follow
-  with the next valid step.
+  name. The definition holds it (`Group_definition::held_reason`): the
+  instances keep the entry before it and warn, and follow with the next valid
+  step. An enter opens the held state as unsaved edits, to be repaired or
+  discarded.
 
 `record_geometry_group_edit()`, the record hook of the operation stack
 ([graph_editor.md](graph_editor.md) "Recording a step as another"), makes the
@@ -659,9 +672,10 @@ step: a `Group_edit_operation` with the `Group_content` before and after. A
 content names the nodes by keys that outlive the node objects and shares the
 JSON of unchanged nodes with the contents around it, so a step costs one
 pointer per node, the changed nodes and the list of links. The graph is
-captured when a step is recorded; during a drag only the nodes it touches are
-compared. `Group_definition` holds what the instances of one definition share:
-the content, its entry and the open instance.
+captured when a step that changes it is recorded, so a step of something else
+during a drag takes nothing of the drag; during a drag only the nodes it
+touches are compared. `Group_definition` holds what the instances of one definition share:
+the content, its entry with the content that has, and the open instance.
 
 **Lifetime.** A group node holds its entry, so an undo record keeps the entry
 of a removed instance. Save and copy write the entries live nodes use and
@@ -792,8 +806,8 @@ each pin's `multi_link` flag and, for a node that shows warnings, a
 `error` and `outdated` (the reason, else null).
 `geometry_graph_save_group_file` {path, asset} saves a group file and lists the
 instances with what each did, and `geometry_graph_embed_group` {node_id} embeds
-one ("Group files", "Embed"). `geometry_graph_group` {action: enter, leave, save
-or status, node_id} is the MCP form of "Entered groups". `get_geometry_graph`
+one ("Group files", "Embed"). `geometry_graph_group` {action: enter, leave, save,
+discard or status, node_id} is the MCP form of "Entered groups". `get_geometry_graph`
 and the editing tools work on the level the window shows, which the reply gives
 as `level`: the entered groups, outermost first, each with `unsaved_edits`. `geometry_graph_add_group` adds an instance of a group asset given as
 JSON, `geometry_graph_add_node` with an entry name a further one, and

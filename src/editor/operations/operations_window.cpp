@@ -1,4 +1,5 @@
 #include "operations/operations_window.hpp"
+#include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
@@ -3752,9 +3753,12 @@ void Operations::export_callback(const char* const* filelist, int filter)
         // nothing chosen / canceled
         return;
     }
-    //std::optional<std::filesystem::path> path = erhe::file::select_file_for_write();
-    std::optional<std::filesystem::path> path = std::filesystem::path{file};
+    // SDL may call this on a thread of its own.
+    m_context.imgui_windows->queue([this, path = std::filesystem::path{file}]() { export_gltf_to(path); });
+}
 
+void Operations::export_gltf_to(const std::filesystem::path& path)
+{
     std::shared_ptr<Scene_root> scene_root = get_target_scene_root();
     if (!scene_root) {
         return;
@@ -3776,33 +3780,32 @@ void Operations::export_callback(const char* const* filelist, int filter)
         return;
     }
 
-    static_cast<void>(save_scene_geometry_group_edits(m_context, *scene_root));
+    save_scene_geometry_group_edits(m_context, *scene_root);
+    m_context.geometry_graph_window->wait_for_evaluation(*scene_root); // the file holds the meshes of the edits
 
-    if (path.has_value()) {
-        // A .gltf is text with its buffer in <stem>.bin; anything else a .glb.
-        const bool binary = path.value().extension() != std::filesystem::path{".gltf"};
-        const erhe::scene::Physics_description physics_data = build_physics_description(scene, scene_root->get_content_library().get());
-        // Prefab instances export as glTF 2.1 externalAsset references
-        // instead of flattened content.
-        const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(
-            erhe::gltf::Gltf_export_arguments{
-                .root_node             = *root_node.get(),
-                .binary                = binary,
-                .physics_data          = &physics_data,
-                .external_assets       = collect_prefab_external_assets(*root_node, path.value().parent_path()),
-                .image_source_provider = make_gltf_image_source_provider(scene_root->get_content_library()),
-                .animations            = collect_gltf_export_animations(scene_root->get_content_library()),
-                .sequences             = get_sequences(*scene_root),
-                .excluded_item_flag_bits = Editor_item_flags::rendertarget,
-                .excluded_item_type_bits = Editor_item_types::joint
-            },
-            path.value()
-        );
-        if (document.empty()) {
-            log_operations->error("glTF export of '{}' failed - nothing written", erhe::file::to_string(path.value()));
-        } else if (!erhe::gltf::write_gltf_document(path.value(), document)) {
-            log_operations->error("glTF export: writing '{}' failed", erhe::file::to_string(path.value()));
-        }
+    // A .gltf is text with its buffer in <stem>.bin; anything else a .glb.
+    const bool binary = path.extension() != std::filesystem::path{".gltf"};
+    const erhe::scene::Physics_description physics_data = build_physics_description(scene, scene_root->get_content_library().get());
+    // Prefab instances export as glTF 2.1 externalAsset references
+    // instead of flattened content.
+    const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(
+        erhe::gltf::Gltf_export_arguments{
+            .root_node             = *root_node.get(),
+            .binary                = binary,
+            .physics_data          = &physics_data,
+            .external_assets       = collect_prefab_external_assets(*root_node, path.parent_path()),
+            .image_source_provider = make_gltf_image_source_provider(scene_root->get_content_library()),
+            .animations            = collect_gltf_export_animations(scene_root->get_content_library()),
+            .sequences             = get_sequences(*scene_root),
+            .excluded_item_flag_bits = Editor_item_flags::rendertarget,
+            .excluded_item_type_bits = Editor_item_types::joint
+        },
+        path
+    );
+    if (document.empty()) {
+        log_operations->error("glTF export of '{}' failed - nothing written", erhe::file::to_string(path));
+    } else if (!erhe::gltf::write_gltf_document(path, document)) {
+        log_operations->error("glTF export: writing '{}' failed", erhe::file::to_string(path));
     }
 }
 

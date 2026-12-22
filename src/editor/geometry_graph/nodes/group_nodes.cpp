@@ -495,6 +495,7 @@ auto Group_node::is_loaded() const -> bool
 
 void Group_node::set_definition(const Geometry_group_definition& definition)
 {
+    close_edits();
     m_path          = definition.path;
     m_path_edit     = m_path;
     m_entry         = definition.entry;
@@ -525,14 +526,16 @@ void Group_node::set_path(const std::string& path)
         static_cast<void>(reload_definition(Lost_link_policy::keep_definition)); // a retry does not lose what works
         return;
     }
+    close_edits();
     m_path = path;
-    m_group_definition.reset();
+    set_group_definition({});
     load_definition(nullptr, Pin_fit::same); // reads the file also when the path is unchanged
 }
 
 void Group_node::load_definition(const nlohmann::json* const saved, const Pin_fit fit, const std::shared_ptr<const Geometry_group_file>& file)
 {
-    replace_subgraph(std::make_unique<Geometry_group_subgraph>());
+    ERHE_VERIFY(!m_edit); // each caller closes it before it changes what the node is an instance of
+    m_subgraph = std::make_unique<Geometry_group_subgraph>();
     m_file.reset();
     m_outdated_reason.clear();
     m_reload_pending = false;
@@ -589,7 +592,7 @@ void Group_node::adopt_definition(
     m_entry    = std::move(definition.entry);
     m_file     = std::move(definition.file);
     m_label    = std::move(label);
-    replace_subgraph(std::move(subgraph));
+    m_subgraph = std::move(subgraph);
     m_definition_error.clear();
     m_outdated_reason.clear();
     replace_pins(std::move(pins));
@@ -603,6 +606,7 @@ auto Group_node::reload_definition(const Lost_link_policy policy, const std::sha
 
 auto Group_node::replace_definition(Geometry_group_definition&& definition, const Lost_link_policy policy) -> std::string
 {
+    close_edits();
     m_reload_pending = false;
     if (!definition.entry && definition.path.empty()) {
         return "the group has no definition to load";
@@ -805,7 +809,7 @@ void Group_node::set_item_host(erhe::Item_host* const item_host)
     const bool arrives = (get_item_host() == nullptr) && (item_host != nullptr);
     Geometry_graph_node::set_item_host(item_host);
     // An undo brings the node or its graph back: a save of the file in between did not reach it.
-    if (arrives && !has_unsaved_edits() && is_geometry_group_file_saved_since(m_path, m_save_serial)) {
+    if (arrives && !holds_unsaved_edits() && is_geometry_group_file_saved_since(m_path, m_save_serial)) {
         m_reload_pending = true;
         mark_dirty();
     }
@@ -1235,16 +1239,10 @@ void Group_node::prepare_for_evaluation()
     }
 }
 
-void Group_node::replace_subgraph(std::unique_ptr<Geometry_group_subgraph>&& subgraph)
-{
-    m_edit.reset();
-    m_subgraph = std::move(subgraph);
-}
-
 void Group_node::forget_changed_definition()
 {
     if (m_group_definition && (!m_entry || (m_entry->name != m_group_definition->entry->name))) {
-        m_group_definition.reset();
+        set_group_definition({});
     }
 }
 
@@ -1268,17 +1266,13 @@ auto Group_node::refuse_edit() const -> std::string
     return {};
 }
 
-void Group_node::begin_edit(const std::shared_ptr<Group_definitions>& definitions, const std::shared_ptr<const Group_content>& content)
+void Group_node::begin_edit(const std::shared_ptr<const Group_content>& content)
 {
-    m_edit = std::make_unique<Edit>(Edit{.definitions = definitions, .content = content, .saved = content});
+    m_edit = std::make_unique<Edit>(Edit{.content = content, .saved = content});
 }
 
 void Group_node::end_edit()
 {
-    ERHE_VERIFY(!has_unsaved_edits());
-    if (!m_edit) {
-        return;
-    }
     m_edit.reset();
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
         if (node->has_preview()) {
@@ -1289,15 +1283,8 @@ void Group_node::end_edit()
 
 void Group_node::close_edits()
 {
-    bool holds_open_group = false;
-    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
-        if (Group_node* const group = as_group(node.get()); group != nullptr) {
-            group->close_edits();
-            holds_open_group = holds_open_group || group->is_open();
-        }
-    }
-    if (!holds_open_group && !has_unsaved_edits()) {
-        end_edit();
+    if (m_edit) { // a group in it is open only while it is
+        close_geometry_group(m_context, *this);
     }
 }
 
@@ -1333,6 +1320,17 @@ auto Group_node::has_unsaved_edits() const -> bool
     return m_edit->is_content_edited || m_edit->is_touched_edited;
 }
 
+auto Group_node::holds_unsaved_edits() const -> bool
+{
+    return m_edit && (
+        has_unsaved_edits() ||
+        std::any_of(m_subgraph->nodes.begin(), m_subgraph->nodes.end(), [](const std::shared_ptr<Geometry_graph_node>& node) {
+            const Group_node* const group = as_group(node.get());
+            return (group != nullptr) && group->holds_unsaved_edits();
+        })
+    );
+}
+
 auto Group_node::get_subgraph() const -> Geometry_group_subgraph&
 {
     return *m_subgraph;
@@ -1345,7 +1343,8 @@ auto Group_node::get_group_definition() const -> const std::shared_ptr<Group_def
 
 void Group_node::set_group_definition(const std::shared_ptr<Group_definition>& definition)
 {
-    m_group_definition = definition;
+    m_group_definition  = definition;
+    m_group_definitions = definition ? definition->owner.lock() : std::shared_ptr<Group_definitions>{};
 }
 
 void Group_node::on_inner_node_dirty(const Geometry_graph_node& node)
@@ -1420,12 +1419,32 @@ auto Group_node::get_edit_content() -> const std::shared_ptr<const Group_content
 void Group_node::set_edit_content(const std::shared_ptr<const Group_content>& content)
 {
     settle_placed_nodes();
-    m_edit->content           = content;
-    m_edit->is_content_edited = !is_same_content(*content, *m_edit->saved);
-    m_edit->is_outdated       = false;
-    m_edit->is_touched_edited = false;
-    m_edit->is_checked        = true;
+    m_edit->content              = content;
+    m_edit->is_content_edited    = !is_same_content(*content, *m_edit->saved);
+    m_edit->is_outdated          = false;
+    m_edit->is_structure_changed = false;
+    m_edit->is_touched_edited    = false;
+    m_edit->is_checked           = true;
     m_edit->touched.clear();
+}
+
+auto Group_node::get_saved_content() -> const std::shared_ptr<const Group_content>&
+{
+    settle_placed_nodes();
+    return m_edit->saved;
+}
+
+auto Group_node::is_edit_structure_changed() const -> bool
+{
+    return m_edit && m_edit->is_structure_changed;
+}
+
+void Group_node::on_inner_links_changed()
+{
+    if (m_edit) {
+        m_edit->is_outdated          = true;
+        m_edit->is_structure_changed = true;
+    }
 }
 
 auto Group_node::is_edit_content_outdated() const -> bool
@@ -1441,6 +1460,7 @@ void Group_node::note_edits_saved()
 
 void Group_node::on_inner_nodes_changed()
 {
+    on_inner_links_changed();
     m_subgraph->update_derived_state();
     update_enclosing_groups();
 }
@@ -1576,7 +1596,7 @@ auto Group_node::refuse_parameters(const nlohmann::json& in) const -> std::strin
         if (!in["path"].is_string()) {
             return "'path' must be a string";
         }
-        if (has_unsaved_edits()) {
+        if (holds_unsaved_edits()) {
             return "the group holds edits that are not saved; enter it and save or undo them first";
         }
         if (Geometry_graph_node* const enclosing = get_enclosing_group(); (enclosing != nullptr) && (in["path"] != m_path)) {
@@ -1642,6 +1662,10 @@ void Group_node::read_parameters(const nlohmann::json& in)
     if (keeps_definition) {
         prune_values();
     } else if (saved != nullptr) {
+        close_edits();
+        if (has_path && (m_path != m_path_edit)) {
+            set_group_definition({});
+        }
         if (has_path) {
             m_path = m_path_edit;
         }
@@ -1672,7 +1696,7 @@ public:
             }
             const Geometry_graph_node& top      = (top_level_node != nullptr) ? *top_level_node : *node;
             const bool                 is_user  = !group->get_path().empty() && (make_geometry_group_file_key(group->get_path()) == m_file_key);
-            const bool                 is_retry = !group->has_unsaved_edits() && (!group->get_definition_error().empty() || !group->get_outdated_reason().empty());
+            const bool                 is_retry = !group->holds_unsaved_edits() && (!group->get_definition_error().empty() || !group->get_outdated_reason().empty());
             if (group == m_entered) {
                 continue;
             }

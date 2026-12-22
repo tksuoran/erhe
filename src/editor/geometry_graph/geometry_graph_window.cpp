@@ -248,7 +248,7 @@ void Geometry_graph_window::pop_level()
     const Entered_level level = m_entered_levels.back();
     m_entered_levels.pop_back();
     m_level.reset(); // resolve_levels() makes that of the level around it
-    m_level_refusal.clear();
+    m_level_notice.clear();
     m_node_editor->ClearSelection();
     m_node_editor->SetView(ImVec2{level.parent_view.scroll_x, level.parent_view.scroll_y}, level.parent_view.zoom);
     on_shown_graph_changed(View_after_change::keep);
@@ -271,7 +271,7 @@ auto Geometry_graph_window::enter_group(const std::shared_ptr<Geometry_graph_nod
     m_entered_levels.push_back(
         Entered_level{.group = group, .parent_view = Canvas_view{.scroll_x = scroll.x, .scroll_y = scroll.y, .zoom = m_node_editor->GetCurrentZoom()}}
     );
-    m_level_refusal.clear();
+    m_level_notice.clear();
     m_node_editor->ClearSelection();
     on_shown_graph_changed(View_after_change::content);
     resolve_target();
@@ -285,9 +285,8 @@ auto Geometry_graph_window::leave_groups(const std::size_t depth) -> std::string
     resolve_target();
     while (m_entered_levels.size() > depth) {
         const std::shared_ptr<Group_node> group = m_entered_levels.back().group.lock();
-        if (std::string refusal = save_geometry_group_edits(m_app_context, *group, Save_request::user); !refusal.empty()) {
-            m_level_refusal = refusal;
-            return refusal;
+        if (const std::string refusal = save_level(*group); !refusal.empty()) {
+            return note_refusal("Not saved", refusal);
         }
         pop_level();
         resolve_levels();
@@ -301,8 +300,38 @@ auto Geometry_graph_window::save_group() -> std::string
     if (m_entered_levels.empty()) {
         return "no group is entered";
     }
-    m_level_refusal = save_geometry_group_edits(m_app_context, *m_level->get_group(), Save_request::user);
-    return m_level_refusal;
+    return note_refusal("Not saved", save_level(*m_level->get_group()));
+}
+
+auto Geometry_graph_window::save_level(Group_node& group) -> std::string
+{
+    if (group.holds_unsaved_edits()) { // a play and a running save hold the scene as it is
+        const char* const block_reason = m_app_context.operation_stack->get_undo_block_reason();
+        if (std::string refusal = (block_reason != nullptr) ? std::string{block_reason} : m_app_context.operation_stack->get_execute_now_refusal(); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    return save_geometry_group_edits(m_app_context, group);
+}
+
+auto Geometry_graph_window::discard_group() -> std::string
+{
+    resolve_target();
+    if (m_entered_levels.empty()) {
+        return "no group is entered";
+    }
+    if (const std::string refusal = discard_geometry_group_edits(m_app_context, *m_level->get_group()); !refusal.empty()) {
+        return note_refusal("Not discarded", refusal);
+    }
+    pop_level();
+    resolve_levels();
+    return {};
+}
+
+auto Geometry_graph_window::note_refusal(const std::string_view action, const std::string& refusal) -> std::string
+{
+    m_level_notice = refusal.empty() ? std::string{} : fmt::format("{}: {}", action, refusal);
+    return refusal;
 }
 
 void Geometry_graph_window::leave_all_groups()
@@ -410,6 +439,9 @@ auto Geometry_graph_window::connect_pins(const Geometry_graph_level& level, erhe
         return false;
     }
     mark_sink_node_dirty(sink_pin);
+    if (level.get_group()) {
+        level.get_group()->on_inner_links_changed();
+    }
     return true;
 }
 
@@ -428,6 +460,9 @@ auto Geometry_graph_window::disconnect_pins(const Geometry_graph_level& level, e
     }
     level.graph().disconnect(i->get());
     mark_sink_node_dirty(sink_pin);
+    if (level.get_group()) {
+        level.get_group()->on_inner_links_changed();
+    }
     return true;
 }
 
@@ -505,21 +540,11 @@ void Geometry_graph_window::remove_node(const std::shared_ptr<Geometry_graph_nod
     if (!level) {
         return; // empty state - no asset selected
     }
-    save_groups_to_remove({node});
     m_app_context.operation_stack->execute_now(
         std::make_shared<Geometry_graph_node_insert_remove_operation>(
             *m_app_context.geometry_graph_window, level, node, Geometry_graph_node_insert_remove_operation::Mode::remove
         )
     );
-}
-
-void Geometry_graph_window::save_groups_to_remove(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
-{
-    for (const std::shared_ptr<Graph_editor_node>& node : nodes) {
-        if (const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node); group) {
-            static_cast<void>(save_geometry_group_edits(m_app_context, *group, Save_request::user)); // logged; an undo of the removal brings the edits back
-        }
-    }
 }
 
 auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
@@ -703,8 +728,8 @@ auto Geometry_graph_window::embed_group(const std::shared_ptr<Geometry_graph_nod
         out_refusal = "the node is no group node of the graph of a Graph Mesh";
         return false;
     }
-    if (group->has_unsaved_edits()) {
-        out_refusal = "the group holds edits that are not saved";
+    if (group->holds_unsaved_edits()) {
+        out_refusal = "the group, or one in it, holds edits that are not saved";
         return false;
     }
     const std::shared_ptr<const Geometry_group_file> file = group->get_definition().file;
@@ -898,7 +923,6 @@ void Geometry_graph_window::remove_items(const std::vector<std::shared_ptr<Graph
     if (!level) {
         return; // empty state - no asset selected
     }
-    save_groups_to_remove(nodes);
     remove_graph_nodes<Geometry_graph_op_traits>(*m_app_context.geometry_graph_window, m_app_context, level, nodes, links);
 }
 
@@ -1619,6 +1643,24 @@ auto Geometry_graph_window::is_evaluation_pending(const Graph_mesh& graph_mesh) 
     return (m_evaluation_run && (m_evaluation_run->target.get() == &graph_mesh)) || graph_mesh.graph().is_evaluation_needed();
 }
 
+auto Geometry_graph_window::is_evaluation_pending(const Scene_root& scene_root) const -> bool
+{
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (!library) {
+        return false;
+    }
+    const std::vector<std::shared_ptr<Graph_mesh>> graph_meshes = library->get_all<Graph_mesh>();
+    return std::ranges::any_of(graph_meshes, [this](const std::shared_ptr<Graph_mesh>& graph_mesh) { return is_evaluation_pending(*graph_mesh); });
+}
+
+void Geometry_graph_window::wait_for_evaluation(const Scene_root& scene_root)
+{
+    while (is_evaluation_pending(scene_root) && (advance_evaluation() == Evaluation_state::in_flight)) {
+        std::unique_lock<std::mutex> lock{m_evaluation_run->mutex};
+        m_evaluation_run->condition.wait(lock, [this]() { return m_evaluation_run->done; });
+    }
+}
+
 auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
 {
     // Multi-round: finishing a run can leave a graph dirty again (edits
@@ -1674,6 +1716,15 @@ void Geometry_graph_window::target_selector_imgui()
 
 void Geometry_graph_window::breadcrumb_imgui()
 {
+    if (!m_level_notice.empty()) {
+        if (ImGui::SmallButton("Dismiss")) {
+            m_level_notice.clear();
+        }
+        ImGui::SameLine();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", m_level_notice.c_str());
+        ImGui::PopTextWrapPos();
+    }
     if (m_entered_levels.empty()) {
         return;
     }
@@ -1687,7 +1738,6 @@ void Geometry_graph_window::breadcrumb_imgui()
         ImGui::EndDisabled();
         ImGui::PopID();
     };
-    bool has_unsaved_edits = false;
     ImGui::AlignTextToFramePadding();
     part(m_graph_mesh->get_name(), 0);
     for (std::size_t i = 0, end = m_entered_levels.size(); i < end; ++i) {
@@ -1697,23 +1747,22 @@ void Geometry_graph_window::breadcrumb_imgui()
         ImGui::SameLine();
         part(group->get_name(), i + 1);
         if (group->has_unsaved_edits()) {
-            has_unsaved_edits = true;
             ImGui::SameLine(0.0f, 2.0f);
             ImGui::TextColored(ImVec4{1.0f, 0.7f, 0.2f, 1.0f}, "*");
             ImGui::SetItemTooltip("%s", "Edits that are not saved; leaving the group saves them");
         }
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(!has_unsaved_edits);
+    ImGui::BeginDisabled(!m_level->get_group()->holds_unsaved_edits());
     if (ImGui::SmallButton("Save")) {
         m_imgui_windows.queue([this]() { static_cast<void>(save_group()); });
     }
-    ImGui::EndDisabled();
-    if (!m_level_refusal.empty()) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Not saved: %s", m_level_refusal.c_str());
-        ImGui::PopTextWrapPos();
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Discard")) {
+        m_imgui_windows.queue([this]() { static_cast<void>(discard_group()); });
     }
+    ImGui::SetItemTooltip("%s", "Drops the edits that are not saved and leaves the group; an undo brings them back");
+    ImGui::EndDisabled();
 }
 
 void Geometry_graph_window::handle_enter()
@@ -1727,7 +1776,7 @@ void Geometry_graph_window::handle_enter()
         return;
     }
     m_imgui_windows.queue([this, group]() {
-        if (const std::string refusal = enter_group(group); !refusal.empty()) {
+        if (const std::string refusal = note_refusal("Not entered", enter_group(group)); !refusal.empty()) {
             log_graph_editor->warn("Group node '{}' is not entered: {}", group->get_name(), refusal);
         }
     });

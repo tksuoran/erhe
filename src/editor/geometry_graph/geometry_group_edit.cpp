@@ -162,21 +162,10 @@ using json = nlohmann::json;
     return s_file_definitions;
 }
 
-// Whether the node is in the graph of its Graph Mesh or in a group that is; an undo record may hold it otherwise.
-[[nodiscard]] auto is_in_graph(Geometry_graph_node& node) -> bool
-{
-    Geometry_graph_node* outermost = &node;
-    while (outermost->get_enclosing_group() != nullptr) {
-        outermost = outermost->get_enclosing_group();
-    }
-    const std::shared_ptr<Graph_mesh> graph_mesh = outermost->get_owning_graph_mesh();
-    return graph_mesh && std::ranges::any_of(graph_mesh->nodes(), [outermost](const std::shared_ptr<Geometry_graph_node>& i) { return i.get() == outermost; });
-}
-
 [[nodiscard]] auto get_open_instance(const Group_definition& definition) -> std::shared_ptr<Group_node>
 {
     const std::shared_ptr<Group_node> group = definition.open.lock();
-    return (group && group->is_open() && is_in_graph(*group)) ? group : std::shared_ptr<Group_node>{};
+    return (group && group->is_open()) ? group : std::shared_ptr<Group_node>{};
 }
 
 [[nodiscard]] auto is_same_node(const Group_content_node& lhs, const Group_content_node& rhs) -> bool
@@ -336,9 +325,10 @@ void name_link_ends(json& link, const std::function<const Geometry_group_interfa
         content.links.push_back(std::move(link));
     }
     const std::shared_ptr<Group_definition> definition = std::make_shared<Group_definition>();
-    definition->owner   = definitions;
-    definition->content = std::make_shared<const Group_content>(std::move(content));
-    definition->entry   = entry;
+    definition->owner         = definitions;
+    definition->content       = std::make_shared<const Group_content>(std::move(content));
+    definition->entry         = entry;
+    definition->entry_content = definition->content;
     definition->made.emplace_back(definition->content, entry);
     definitions->definitions.push_back(definition);
     return definition;
@@ -443,7 +433,7 @@ public:
             return known->second;
         }
         m_entries[&definition] = {}; // in progress
-        std::shared_ptr<const Embedded_group> entry = (definition.held_reason.empty() || (&definition == m_target)) ? make_new(definition) : definition.entry;
+        std::shared_ptr<const Embedded_group> entry = make_new(definition);
         if (entry && (entry->name == definition.entry->name)) {
             entry = definition.entry; // the name is made of the content, nested names included
         }
@@ -464,7 +454,9 @@ public:
 private:
     [[nodiscard]] auto make_new(const Group_definition& definition) -> std::shared_ptr<const Embedded_group>
     {
-        const Group_content& content = *definition.content;
+        // One that is held stays so while another definition is published.
+        const std::shared_ptr<const Group_content>& held_content = (&definition == m_target) ? definition.content : definition.entry_content;
+        const Group_content&                        content      = *held_content;
         std::vector<std::shared_ptr<const Embedded_group>> nested_entries;
         for (const std::string& key : content.order) {
             if (const std::shared_ptr<Group_definition>& nested = content.nodes.at(key).nested; nested) {
@@ -479,7 +471,7 @@ private:
         }
         for (const auto& [made_content, made_entry] : definition.made) {
             if (
-                ((made_content == definition.content) || is_equal_content(*made_content, content, is_start_node)) &&
+                ((made_content == held_content) || is_equal_content(*made_content, content, is_start_node)) &&
                 (made_entry->groups.size() == nested_entries.size()) &&
                 std::ranges::all_of(nested_entries, [&made_entry](const std::shared_ptr<const Embedded_group>& entry) { return std::ranges::any_of(made_entry->groups, [&entry](const std::shared_ptr<const Embedded_group>& i) { return i->name == entry->name; }); })
             ) {
@@ -562,7 +554,7 @@ private:
         return true;
     }
 
-    const Group_definition*                                                  m_target; // tried also when it is held
+    const Group_definition*                                                  m_target; // the one that is published
     std::map<const Group_definition*, std::shared_ptr<const Embedded_group>> m_entries;
 };
 
@@ -585,7 +577,7 @@ public:
 [[nodiscard]] auto refuse_changed_file(const Group_definitions& definitions) -> std::string
 {
     const std::optional<std::string> bytes = read_bytes(definitions.path);
-    return (bytes.has_value() && (hash_bytes(bytes.value()) == definitions.hash))
+    return (!bytes.has_value() || (hash_bytes(bytes.value()) == definitions.hash)) // one that is gone is written again
         ? std::string{}
         : fmt::format("group asset '{}' changed on disk since; it keeps its content", definitions.path);
 }
@@ -668,10 +660,8 @@ void update_instances(const Group_definitions& definitions)
         }
         text = make_file_text(root);
     }
-    if (read_bytes(definitions.path).has_value()) { // one that is gone is written again
-        if (std::string refusal = refuse_changed_file(definitions); !refusal.empty()) {
-            return refusal;
-        }
+    if (std::string refusal = refuse_changed_file(definitions); !refusal.empty()) {
+        return refusal;
     }
     const std::shared_ptr<Geometry_group_file> file    = std::make_shared<Geometry_group_file>();
     std::string                                refusal = parse_geometry_group_file(definitions.path, text, *file);
@@ -749,9 +739,23 @@ void update_instances(const Group_definitions& definitions)
     for (const Changed_entry& change : changed) {
         change.definition->entry = change.after;
     }
+    definition->entry_content = definition->content;
     definition->held_reason.clear();
     update_instances(*definitions);
     return {};
+}
+
+// Gives the definition the content; one its instances cannot take, such as two inputs of one name, is held.
+void set_definition_content(App_context& context, const std::shared_ptr<Group_definition>& definition, const std::shared_ptr<const Group_content>& content)
+{
+    definition->content     = content;
+    definition->held_reason = publish(context, definition);
+    if (!definition->held_reason.empty()) {
+        log_graph_editor->warn(
+            "Group '{}' is at a state its instances cannot take; they follow with the next undo or redo, or once it is entered and repaired: {}",
+            Entry_maker::get_definition_title(*definition), definition->held_reason
+        );
+    }
 }
 
 // Takes the live subgraph of an open group from one content to another, node by node.
@@ -836,6 +840,10 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
             continue;
         }
         Geometry_graph_node& node = *known->second;
+        if (const std::shared_ptr<Group_node> nested = as_group(known->second); nested && content_node.nested && (nested->get_group_definition() != content_node.nested)) {
+            nested->set_definition(Geometry_group_definition{.path = {}, .entry = content_node.nested->entry, .file = {}}); // the links that change follow below
+            nested->set_group_definition(content_node.nested);
+        }
         if (old->second.json->value("parameters", json::object()) != parameters) {
             node.read_parameters(parameters);
             node.set_committed_parameters(node.dump_parameters());
@@ -890,7 +898,7 @@ public:
         set_description(std::move(description));
     }
 
-    void execute(App_context& context) override // a redo: the edit was made before it was recorded
+    void execute(App_context& context) override // a redo, or a discard; an edit is made before it is recorded
     {
         if (m_rest) {
             m_rest->execute(context);
@@ -933,7 +941,7 @@ private:
     [[nodiscard]] auto refuse_files() const -> std::string
     {
         for (const Change& change : m_changes) {
-            if (change.definitions->file) {
+            if (change.definitions->file && !get_open_instance(*change.definition)) { // on an open one the save writes
                 if (std::string refusal = refuse_changed_file(*change.definitions); !refusal.empty()) {
                     return refusal;
                 }
@@ -944,19 +952,13 @@ private:
 
     void apply(App_context& context, const Change& change, const std::shared_ptr<const Group_content>& from, const std::shared_ptr<const Group_content>& to)
     {
-        Group_definition& definition = *change.definition;
-        if (const std::shared_ptr<Group_node> open = get_open_instance(definition); open) {
+        if (const std::shared_ptr<Group_node> open = get_open_instance(*change.definition); open) {
             const std::shared_ptr<const Group_content> content = open->get_edit_content();
             apply_to_subgraph(context, *open, *content, *apply_change(content, from, to));
             open->set_edit_content(capture_geometry_group(*open, to));
             return;
         }
-        definition.content = apply_change(definition.content, from, to);
-        if (const std::string refusal = publish(context, change.definition); !refusal.empty()) {
-            // A state between two edits that no group can have, such as two inputs of one name.
-            definition.held_reason = refusal;
-            log_graph_editor->warn("'{}': the group is at a state its instances cannot take, they follow with the next undo or redo: {}", describe(), refusal);
-        }
+        set_definition_content(context, change.definition, apply_change(change.definition->content, from, to));
     }
 
     std::shared_ptr<Operation> m_rest;
@@ -1017,7 +1019,7 @@ auto open_geometry_group(App_context& context, Group_node& group) -> std::string
     Geometry_graph_node* const         enclosing  = group.get_enclosing_group();
     const Geometry_graph_level         level{graph_mesh, (enclosing != nullptr) ? as_group(std::static_pointer_cast<Geometry_graph_node>(enclosing->node_from_this())) : std::shared_ptr<Group_node>{}};
     std::shared_ptr<Group_definition>  definition;
-    std::shared_ptr<Group_definitions> definitions;
+    std::shared_ptr<Group_definitions> definitions; // held here until the group holds the definition
     if (group.is_entry_instance()) {
         definitions = find_level_definitions(level);
         if (!definitions) {
@@ -1044,11 +1046,8 @@ auto open_geometry_group(App_context& context, Group_node& group) -> std::string
     if (const std::shared_ptr<Group_node> other = get_open_instance(*definition); other) {
         return fmt::format("the same group is entered through another instance, '{}' (id {}); leave that one first", other->get_name(), other->get_id());
     }
-    if (!definition->held_reason.empty()) {
-        return fmt::format("an undo left the group at a state that is no valid definition ({}); undo or redo further first", definition->held_reason);
-    }
     // The nodes take the keys of the content they were built from, and nested instances their definitions.
-    const Group_content&                                     content = *definition->content;
+    const Group_content&                                     content = *definition->entry_content;
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes   = group.get_subgraph_nodes();
     for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
         if (nodes[i]->get_content_key().empty() && (i < content.order.size())) {
@@ -1059,22 +1058,27 @@ auto open_geometry_group(App_context& context, Group_node& group) -> std::string
             nested->set_group_definition(node->second.nested);
         }
     }
-    const std::shared_ptr<const Group_content> live_content = capture_geometry_group(group, definition->content);
+    const std::shared_ptr<const Group_content> live_content = capture_geometry_group(group, definition->entry_content);
     if (!is_same_content(content, *live_content)) {
         definition->made.emplace_back(live_content, definition->entry); // the same definition with every parameter written
     }
-    definition->content = live_content;
+    const std::shared_ptr<const Group_content> held_content = definition->held_reason.empty() ? std::shared_ptr<const Group_content>{} : definition->content;
+    definition->content       = live_content;
+    definition->entry_content = live_content;
+    definition->held_reason.clear();
     definition->open = get_shared(group);
-    group.begin_edit(definitions, live_content);
+    group.begin_edit(live_content);
     std::erase_if(get_open_groups(), [](const std::weak_ptr<Group_node>& i) { const std::shared_ptr<Group_node> open = i.lock(); return !open || !open->is_open(); });
     get_open_groups().push_back(get_shared(group));
-    static_cast<void>(context);
+    if (held_content) {
+        apply_to_subgraph(context, group, *live_content, *held_content);
+        group.set_edit_content(capture_geometry_group(group, held_content));
+    }
     return {};
 }
 
-auto record_geometry_group_edit(App_context& context, const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>
+auto record_geometry_group_edit(const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>
 {
-    static_cast<void>(context);
     std::vector<Group_edit_operation::Change> changes;
     bool                                      is_empty = false;
     for (const std::weak_ptr<Group_node>& weak_group : get_open_groups()) {
@@ -1083,7 +1087,12 @@ auto record_geometry_group_edit(App_context& context, const std::shared_ptr<Oper
             continue;
         }
         // The entry holds no node of the subgraph: another instance may be the one that is entered at the undo.
-        is_empty = operation->drop_edits(make_group_edit_filter(group->get_subgraph().edit_scope)) || is_empty;
+        const Dropped_edits dropped = operation->drop_edits(make_group_edit_filter(group->get_subgraph().edit_scope));
+        if (dropped == Dropped_edits::none) {
+            ERHE_VERIFY(!group->is_edit_structure_changed()); // the operation lacks drop_edits(); parameters may be those of a drag in progress
+            continue;
+        }
+        is_empty = is_empty || (dropped == Dropped_edits::all);
         if (!group->is_edit_content_outdated()) {
             continue;
         }
@@ -1115,12 +1124,12 @@ void note_geometry_group_arrival(const Geometry_graph_level& level, Geometry_gra
         group->set_group_definition(get_definition(definitions, group->get_embedded_group()));
     }
     const std::shared_ptr<const Embedded_group> entry = group->get_group_definition()->entry;
-    if ((group->get_embedded_group()->name != entry->name) && !group->has_unsaved_edits()) {
+    if (group->get_embedded_group()->name != entry->name) {
         static_cast<void>(group->replace_definition(Geometry_group_definition{.path = {}, .entry = entry, .file = {}}, Lost_link_policy::keep_definition));
     }
 }
 
-auto save_geometry_group_edits(App_context& context, Group_node& group, const Save_request request) -> std::string
+auto save_geometry_group_edits(App_context& context, Group_node& group) -> std::string
 {
     if (!group.is_open()) {
         return {};
@@ -1129,7 +1138,7 @@ auto save_geometry_group_edits(App_context& context, Group_node& group, const Sa
     const std::vector<std::shared_ptr<Geometry_graph_node>> nodes      = group.get_subgraph_nodes(); // a copy: a save may build others
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
         if (const std::shared_ptr<Group_node> inner = as_group(node); inner) {
-            if (std::string refusal = save_geometry_group_edits(context, *inner, request); !refusal.empty()) {
+            if (std::string refusal = save_geometry_group_edits(context, *inner); !refusal.empty()) {
                 return refusal;
             }
         }
@@ -1139,18 +1148,11 @@ auto save_geometry_group_edits(App_context& context, Group_node& group, const Sa
     }
     const std::shared_ptr<Group_definition>    definition = group.get_group_definition();
     const std::shared_ptr<const Group_content> before     = definition->content;
-    std::string refusal;
-    if (request == Save_request::user) {
-        const char* const block_reason = context.operation_stack->get_undo_block_reason();
-        refusal = (block_reason != nullptr) ? std::string{block_reason} : context.operation_stack->get_execute_now_refusal();
-    }
     group.set_edit_content(capture_geometry_group(group, group.get_edit_content()));
+    Geometry_group_interface pins;
+    std::string              refusal = read_geometry_group_interface(write_graph_asset_json(group.get_subgraph().nodes, group.get_subgraph().graph), pins);
     if (refusal.empty()) {
-        Geometry_group_interface pins;
-        refusal = read_geometry_group_interface(write_graph_asset_json(group.get_subgraph().nodes, group.get_subgraph().graph), pins);
-        if (refusal.empty()) {
-            refusal = group.refuse_lost_links(pins);
-        }
+        refusal = group.refuse_lost_links(pins);
     }
     if (refusal.empty()) {
         definition->content = group.get_edit_content();
@@ -1167,23 +1169,77 @@ auto save_geometry_group_edits(App_context& context, Group_node& group, const Sa
     return refusal;
 }
 
-namespace {
-
-[[nodiscard]] auto save_nodes(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) -> std::size_t
+void close_geometry_group(App_context& context, Group_node& group)
 {
-    std::size_t saved_count = 0;
-    const std::vector<std::shared_ptr<Geometry_graph_node>> held_nodes = nodes; // a save may build others
-    for (const std::shared_ptr<Geometry_graph_node>& node : held_nodes) {
-        const std::shared_ptr<Group_node> group = as_group(node);
-        if (!group || !group->is_open()) {
-            continue;
-        }
-        saved_count += save_nodes(context, group->get_subgraph_nodes());
-        if (group->has_unsaved_edits() && save_geometry_group_edits(context, *group, Save_request::user).empty()) {
-            ++saved_count;
+    const std::shared_ptr<Group_node>                       held_group = get_shared(group);
+    const std::vector<std::shared_ptr<Geometry_graph_node>> nodes      = group.get_subgraph_nodes(); // a copy: publishing may build others
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        if (const std::shared_ptr<Group_node> inner = as_group(node); inner) {
+            inner->close_edits();
         }
     }
-    return saved_count;
+    const bool is_edited = group.has_unsaved_edits();
+    if (is_edited) {
+        group.set_edit_content(capture_geometry_group(group, group.get_edit_content()));
+    }
+    const std::shared_ptr<const Group_content> content    = group.get_edit_content();
+    const std::shared_ptr<Group_definition>    definition = group.get_group_definition();
+    group.end_edit();
+    if (is_edited) {
+        // An instance like the others from here: of what is saved, until it follows or is outdated.
+        static_cast<void>(group.reload_definition(Lost_link_policy::keep_definition, group.get_definition().file)); // it was built from that before
+        set_definition_content(context, definition, content);
+    }
+}
+
+namespace {
+
+void collect_unsaved_groups(const std::shared_ptr<Group_node>& group, std::vector<std::shared_ptr<Group_node>>& out_groups)
+{
+    if (!group || !group->is_open()) {
+        return;
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : group->get_subgraph_nodes()) {
+        collect_unsaved_groups(as_group(node), out_groups);
+    }
+    if (group->has_unsaved_edits()) {
+        out_groups.push_back(group);
+    }
+}
+
+} // anonymous namespace
+
+auto discard_geometry_group_edits(App_context& context, Group_node& group) -> std::string
+{
+    std::vector<std::shared_ptr<Group_node>> groups; // inner ones first
+    collect_unsaved_groups(get_shared(group), groups);
+    if (groups.empty()) {
+        return {};
+    }
+    std::vector<Group_edit_operation::Change> changes;
+    for (const std::shared_ptr<Group_node>& unsaved : groups) {
+        unsaved->set_edit_content(capture_geometry_group(*unsaved, unsaved->get_edit_content()));
+        const std::shared_ptr<Group_definition>& definition = unsaved->get_group_definition();
+        changes.push_back(Group_edit_operation::Change{
+            .definitions = definition->owner.lock(), .definition = definition, .before = unsaved->get_edit_content(), .after = unsaved->get_saved_content()
+        });
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Group_edit_operation>(
+        fmt::format("Geometry graph discard edits of group '{}'", get_group_title(group)), std::shared_ptr<Operation>{}, std::move(changes)
+    );
+    return (context.operation_stack->execute_now(operation) == Operation_outcome::refused) ? operation->get_error() : std::string{};
+}
+
+namespace {
+
+void save_nodes(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes)
+{
+    const std::vector<std::shared_ptr<Geometry_graph_node>> held_nodes = nodes; // a save may build others
+    for (const std::shared_ptr<Geometry_graph_node>& node : held_nodes) {
+        if (const std::shared_ptr<Group_node> group = as_group(node); group) {
+            static_cast<void>(save_geometry_group_edits(context, *group)); // logged
+        }
+    }
 }
 
 [[nodiscard]] auto is_entered(App_context& context, const Group_node& group) -> bool
@@ -1195,11 +1251,9 @@ namespace {
 
 } // anonymous namespace
 
-auto save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root) -> std::size_t
+void save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root)
 {
-    std::size_t saved_count = 0;
-    for_each_graph_mesh(scene_root, [&context, &saved_count](const std::shared_ptr<Graph_mesh>& graph_mesh) { saved_count += save_nodes(context, graph_mesh->nodes()); });
-    return saved_count;
+    for_each_graph_mesh(scene_root, [&context](const std::shared_ptr<Graph_mesh>& graph_mesh) { save_nodes(context, graph_mesh->nodes()); });
 }
 
 void write_geometry_group_file_edits(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes)
@@ -1213,7 +1267,7 @@ void write_geometry_group_file_edits(App_context& context, const std::vector<std
         if (group->is_entry_instance()) {
             write_geometry_group_file_edits(context, group->get_subgraph_nodes());
         } else {
-            static_cast<void>(save_geometry_group_edits(context, *group, Save_request::closing)); // logged
+            static_cast<void>(save_geometry_group_edits(context, *group)); // logged
         }
     }
 }
@@ -1262,7 +1316,7 @@ auto save_geometry_group_file(
         for_each_live_graph_mesh(context, [&refusal, &file_key](const std::shared_ptr<Graph_mesh>& graph_mesh) {
             visit_geometry_graph_nodes(graph_mesh->nodes(), [&](const Geometry_graph_node& node) {
                 const Group_node* const group = dynamic_cast<const Group_node*>(&node);
-                if ((group != nullptr) && group->has_unsaved_edits() && !group->get_path().empty() && (make_geometry_group_file_key(group->get_path()) == file_key)) {
+                if ((group != nullptr) && group->holds_unsaved_edits() && !group->get_path().empty() && (make_geometry_group_file_key(group->get_path()) == file_key)) {
                     refusal = fmt::format("an instance in '{}' holds unsaved edits of the file", graph_mesh->get_name());
                 }
             });

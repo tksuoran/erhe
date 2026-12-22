@@ -48,15 +48,21 @@ auto Compound_operation::get_redo_refusal(App_context& context) const -> std::st
     return {};
 }
 
-auto Compound_operation::drop_edits(const Edit_filter& filter) -> bool
+auto Compound_operation::drop_edits(const Edit_filter& filter) -> Dropped_edits
 {
+    bool              is_changed    = false;
     const std::size_t dropped_count = std::erase_if(
-        m_parameters.operations, [&filter](const std::shared_ptr<Operation>& operation) { return operation->drop_edits(filter); }
+        m_parameters.operations,
+        [&filter, &is_changed](const std::shared_ptr<Operation>& operation) {
+            const Dropped_edits dropped = operation->drop_edits(filter);
+            is_changed = is_changed || (dropped != Dropped_edits::none);
+            return dropped == Dropped_edits::all;
+        }
     );
     if (dropped_count > 0) {
         update_description();
     }
-    return (dropped_count > 0) && m_parameters.operations.empty();
+    return !is_changed ? Dropped_edits::none : m_parameters.operations.empty() ? Dropped_edits::all : Dropped_edits::some;
 }
 
 Compound_operation::~Compound_operation() noexcept

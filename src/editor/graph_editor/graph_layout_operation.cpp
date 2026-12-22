@@ -61,12 +61,12 @@ void Graph_layout_operation::execute(App_context&)
     }
 }
 
-auto Graph_layout_operation::drop_edits(const Edit_filter& filter) -> bool
+auto Graph_layout_operation::drop_edits(const Edit_filter& filter) -> Dropped_edits
 {
     const std::size_t dropped_count =
         std::erase_if(m_nodes, [&filter](const Node_change& change) { return filter(*change.node); }) +
         std::erase_if(m_links, [&filter](const Link_change& change) { return filter(*change.link.sink_node); });
-    return (dropped_count > 0) && m_nodes.empty() && m_links.empty();
+    return (dropped_count == 0) ? Dropped_edits::none : (m_nodes.empty() && m_links.empty()) ? Dropped_edits::all : Dropped_edits::some;
 }
 
 void Graph_layout_operation::undo(App_context&)

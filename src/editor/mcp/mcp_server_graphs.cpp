@@ -722,8 +722,10 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
         refusal = window->leave_groups(depth);
     } else if (action == "save") {
         refusal = window->save_group();
+    } else if (action == "discard") {
+        refusal = window->discard_group();
     } else if (action != "status") {
-        return make_error_content("geometry_graph_group: 'action' must be enter, leave, save or status");
+        return make_error_content("geometry_graph_group: 'action' must be enter, leave, save, discard or status");
     }
     if (!refusal.empty()) {
         return make_error_content("geometry_graph_group: " + action + " refused: " + refusal);

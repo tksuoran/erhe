@@ -205,6 +205,11 @@ void Graph::sort()
     m_is_sorted = true;
 }
 
+auto Graph::get_graph_id() const -> int
+{
+    return m_graph_id;
+}
+
 auto Graph::get_nodes() const -> const std::vector<Node*>&
 {
     return m_nodes;

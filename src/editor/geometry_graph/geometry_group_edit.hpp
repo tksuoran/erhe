@@ -55,8 +55,9 @@ class Group_definition
 public:
     std::weak_ptr<Group_definitions>      owner;
     std::shared_ptr<const Group_content>  content;
-    std::shared_ptr<const Embedded_group> entry;       // what the instances have; for a file, its asset
-    std::string                           held_reason; // not empty: content is no valid definition, the instances keep entry
+    std::shared_ptr<const Embedded_group> entry;         // what the instances have; for a file, its asset
+    std::shared_ptr<const Group_content>  entry_content; // of entry; content unless that is held
+    std::string                           held_reason;   // not empty: why the instances cannot take content; they keep entry
     std::weak_ptr<Group_node>             open;        // the instance that is entered
 
     // Contents that have an entry already, so that an undo gives back the name and the text of the start.
@@ -76,30 +77,30 @@ public:
     std::vector<std::shared_ptr<Group_definition>> definitions;
 };
 
-// Opens the group for editing; returns the refusal, else empty.
+// Opens the group for editing, content that is held as unsaved edits; returns the refusal, else empty.
 [[nodiscard]] auto open_geometry_group(App_context& context, Group_node& group) -> std::string;
 
 // The content of an open group's live subgraph; previous gives the nodes that did not change.
 [[nodiscard]] auto capture_geometry_group(const Group_node& group, const std::shared_ptr<const Group_content>& previous) -> std::shared_ptr<const Group_content>;
 
 // Operation_stack::set_record_hook(): the undo entry of an edit in an open group is the change of its definition.
-[[nodiscard]] auto record_geometry_group_edit(App_context& context, const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>;
+[[nodiscard]] auto record_geometry_group_edit(const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>;
 
 // A group node enters the level: it takes the definition its group has by now.
 void note_geometry_group_arrival(const Geometry_graph_level& level, Geometry_graph_node& node);
 
-enum class Save_request : unsigned int
-{
-    user = 0,
-    closing // the graph goes away: a stack that is held does not refuse
-};
-
 // Saves the unsaved edits of the group and of the groups entered through it, inner ones first; each instance of a
 // definition follows. The group stays open. Returns the refusal, else empty; what is refused stays unsaved.
-[[nodiscard]] auto save_geometry_group_edits(App_context& context, Group_node& group, Save_request request) -> std::string;
+[[nodiscard]] auto save_geometry_group_edits(App_context& context, Group_node& group) -> std::string;
 
-// Saves the edits in every graph of the scene, for a save or an export of it; a refusal is logged. Returns the number of groups saved.
-auto save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root) -> std::size_t;
+// Takes the group and the groups in it back to what is saved, as one undo entry. The group stays open. Returns the refusal, else empty.
+[[nodiscard]] auto discard_geometry_group_edits(App_context& context, Group_node& group) -> std::string;
+
+// Group_node::close_edits().
+void close_geometry_group(App_context& context, Group_node& group);
+
+// Saves the edits in every graph of the scene, for a save or an export of it, which then waits for the evaluation; a refusal is logged.
+void save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root);
 
 // Writes the edits of group files alone, before the graph or the scene goes away.
 void write_geometry_group_file_edits(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes);

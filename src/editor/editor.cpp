@@ -3754,7 +3754,7 @@ public:
             {
                 m_operation_stack        = std::make_unique<Operation_stack                 >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
                 m_operation_stack->set_record_hook(
-                    [this](const std::shared_ptr<Operation>& operation) { return record_geometry_group_edit(m_app_context, operation); }
+                    [](const std::shared_ptr<Operation>& operation) { return record_geometry_group_edit(operation); }
                 );
                 m_scene_save_service     = std::make_unique<Scene_save_service              >(m_app_context);
                 m_editor_asset_registry  = std::make_unique<Editor_asset_registry           >(std::filesystem::path{"cache"} / "editor_assets");

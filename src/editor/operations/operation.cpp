@@ -16,9 +16,9 @@ auto Operation::get_redo_refusal(App_context&) const -> std::string
     return {};
 }
 
-auto Operation::drop_edits(const Edit_filter&) -> bool
+auto Operation::drop_edits(const Edit_filter&) -> Dropped_edits
 {
-    return false;
+    return Dropped_edits::none;
 }
 
 void Operation::on_lossless_undo(App_context&)

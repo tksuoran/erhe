@@ -129,7 +129,7 @@ void Graph_editor_window_base::request_automatic_layout(const Layout_origin orig
     if (graph == nullptr) {
         return;
     }
-    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::dag, .origin = origin};
+    m_pending_layouts[graph->get_graph_id()] = Pending_layout{.mode = Layout_mode::dag, .origin = origin};
     m_layout_size_sum = -1.0f;
 }
 
@@ -139,7 +139,7 @@ void Graph_editor_window_base::request_grid_layout()
     if (graph == nullptr) {
         return;
     }
-    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::grid, .origin = Layout_origin::graph_build}; // of nodes just added
+    m_pending_layouts[graph->get_graph_id()] = Pending_layout{.mode = Layout_mode::grid, .origin = Layout_origin::graph_build}; // of nodes just added
     m_layout_size_sum = -1.0f;
 }
 
@@ -404,7 +404,8 @@ void Graph_editor_window_base::on_shown_graph_changed(const View_after_change vi
 
 void Graph_editor_window_base::apply_automatic_layout()
 {
-    erhe::graph::Graph* graph = get_current_graph();
+    erhe::graph::Graph* graph    = get_current_graph();
+    const int           graph_id = (graph != nullptr) ? graph->get_graph_id() : 0;
 
     // Legacy fallback: a graph saved before canvas positions were stored on
     // the nodes has no arrangement anywhere - every node lands on one spot.
@@ -412,10 +413,10 @@ void Graph_editor_window_base::apply_automatic_layout()
     // sync_canvas_positions_with_model has seeded this window's canvas, so
     // graphs WITH stored positions never trip this) and self-request the
     // DAG layout.
-    if (graph != m_last_drawn_graph) {
-        m_last_drawn_graph = graph;
+    if (graph_id != m_last_drawn_graph_id) {
+        m_last_drawn_graph_id = graph_id;
         ax::NodeEditor::EditorContext* node_editor_for_probe = get_node_editor();
-        if ((graph != nullptr) && (node_editor_for_probe != nullptr) && (m_pending_layouts.find(graph) == m_pending_layouts.end())) {
+        if ((graph != nullptr) && (node_editor_for_probe != nullptr) && (m_pending_layouts.find(graph_id) == m_pending_layouts.end())) {
             const std::vector<erhe::graph::Node*>& probe_nodes = graph->get_nodes();
             if (probe_nodes.size() > 1) {
                 bool   all_on_one_spot = true;
@@ -430,7 +431,7 @@ void Graph_editor_window_base::apply_automatic_layout()
                     }
                 }
                 if (all_on_one_spot) {
-                    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::dag, .origin = Layout_origin::graph_build};
+                    m_pending_layouts[graph->get_graph_id()] = Pending_layout{.mode = Layout_mode::dag, .origin = Layout_origin::graph_build};
                 }
             }
         }
@@ -438,7 +439,7 @@ void Graph_editor_window_base::apply_automatic_layout()
 
     // The layout for the CURRENT graph, if one is pending. Requests for
     // other graphs stay queued until their graph becomes the drawn target.
-    const auto pending_it = (graph != nullptr) ? m_pending_layouts.find(graph) : m_pending_layouts.end();
+    const auto pending_it = (graph != nullptr) ? m_pending_layouts.find(graph_id) : m_pending_layouts.end();
     const bool pending = (graph != nullptr) && (pending_it != m_pending_layouts.end());
 
     // Frame the content the frame after the layout applied: NavigateToContent
@@ -469,9 +470,9 @@ void Graph_editor_window_base::apply_automatic_layout()
 
     // The size-settle tracking below is for one graph at a time; restart it
     // when the drawn target changed since the last attempt.
-    if (graph != m_layout_size_graph) {
-        m_layout_size_graph = graph;
-        m_layout_size_sum   = -1.0f;
+    if (graph_id != m_layout_size_graph_id) {
+        m_layout_size_graph_id = graph_id;
+        m_layout_size_sum      = -1.0f;
     }
 
     // Node content still in flux (async evaluation / preview thumbnails

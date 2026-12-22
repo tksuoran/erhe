@@ -363,16 +363,16 @@ private:
         Layout_mode   mode  {Layout_mode::dag};
         Layout_origin origin{Layout_origin::graph_build};
     };
-    std::unordered_map<const erhe::graph::Graph*, Pending_layout> m_pending_layouts;
+    std::unordered_map<int, Pending_layout>         m_pending_layouts; // by graph id: a graph may be gone before it is drawn
     void place_node(ax::NodeEditor::EditorContext& node_editor, erhe::graph::Node& node, const ImVec2& position, Layout_origin origin);
     int                                             m_navigate_to_content_frames{0}; // apply_automatic_layout() frames the content when it reaches 0
-    const erhe::graph::Graph*                       m_layout_size_graph{nullptr};
+    int                                             m_layout_size_graph_id{0};
     float                                           m_layout_size_sum{-1.0f};
     // Last graph this window drew: when it changes, a graph whose nodes all
     // sit on one spot in THIS window's canvas AND carry no model positions
     // (legacy files saved before positions were stored on the nodes)
     // self-requests the DAG layout.
-    const erhe::graph::Graph*                       m_last_drawn_graph{nullptr};
+    int                                             m_last_drawn_graph_id{0};
     // Per-node canvas position this window last agreed on with the model
     // (sync_canvas_with_model); keyed by canvas node id. Entries for nodes
     // no longer drawn are pruned each sync pass.

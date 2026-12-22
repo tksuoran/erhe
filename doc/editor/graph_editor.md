@@ -361,7 +361,9 @@ and keeps the redo history. The geometry graph uses it to record an edit in an
 entered group as a change of the group's definition. `Operation::drop_edits()`
 takes the changes to the items a filter accepts out of an operation: the graph
 operations and the property operations answer for their items, a compound for
-its children, and the result says that nothing is left.
+its children. The result (`Dropped_edits`) says whether the operation changed
+any of the items and whether anything is left. An operation that adds or removes
+nodes or links of an entered group and answers `none` fails a verify.
 `Operation::get_undo_refusal()` and `get_redo_refusal()` let an operation name
 why it cannot be undone now, such as a file that changed; the entry then stays
 where it is.

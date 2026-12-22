@@ -347,6 +347,7 @@ public:
 
     void export_gltf();
     void export_callback(const char* const* filelist, int filter);
+    void export_gltf_to (const std::filesystem::path& path);
 
     // File > Save glTF (erhe): a scene opened/loaded from a glTF file saves
     // back to its own source file (when that file is a loaded prefab, every

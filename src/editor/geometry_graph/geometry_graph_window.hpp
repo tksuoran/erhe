@@ -51,6 +51,7 @@ class Geometry_graph_level;
 class Geometry_graph_node;
 class Graph_mesh;
 class Group_node;
+class Scene_root;
 class Sdf_raymarch_renderer;
 
 enum class Evaluation_state : int
@@ -140,6 +141,7 @@ public:
     // Saves the levels above depth and leaves them; a refusal stops at the level it is about. Depth 0: the Graph Mesh.
     auto leave_groups(std::size_t depth) -> std::string;
     auto save_group() -> std::string; // of the shown level, with the groups entered through it
+    auto discard_group() -> std::string; // the unsaved edits of the shown level and the groups in it, as one undo entry; leaves the level
     // For a window or target that goes: leaves every level, a refused one with its edits kept on the group.
     void leave_all_groups();
     // The groups the window is in, outermost first; cleared and filled.
@@ -209,6 +211,9 @@ public:
     [[nodiscard]] auto advance_evaluation() -> Evaluation_state;
     // Whether the graph's products are older than the graph: it needs evaluation, or a run of it is in flight.
     [[nodiscard]] auto is_evaluation_pending(const Graph_mesh& graph_mesh) const -> bool;
+    [[nodiscard]] auto is_evaluation_pending(const Scene_root& scene_root) const -> bool; // of one of its graphs
+    // Blocks until none is, for a writer that runs in one call.
+    void wait_for_evaluation(const Scene_root& scene_root);
 
     // Graph-hover -> scene highlight flag maintenance. The PRIMARY window
     // runs this from update_evaluation(); EXTRA instances (issue #252,
@@ -239,11 +244,12 @@ public:
     [[nodiscard]] auto find_graph_editor_node(std::size_t node_id) -> std::shared_ptr<Graph_editor_node> override;
 
 private:
+    // Keeps the refusal for the breadcrumb row and returns it.
+    auto note_refusal(std::string_view action, const std::string& refusal) -> std::string;
+    [[nodiscard]] auto save_level(Group_node& group) -> std::string;
     // A node set change can make a designation (Lattice_tool target) resolve differently.
     void report_graph_mesh_binding_changed();
     auto make_node       (const std::string& type_name, std::string& out_refusal) -> std::shared_ptr<Geometry_graph_node>;
-    // Saves the edits of the entered groups among the nodes before they leave the graph; a refused group keeps its own.
-    void save_groups_to_remove(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     // Implements Graph_editor_window_base: fills the palette with the geometry
     // node set, and spawns a chosen type through the factory + undoable insert.
     void build_palette   () override;
@@ -390,7 +396,7 @@ private:
     };
     std::vector<Entered_level>                        m_entered_levels; // outermost first
     std::shared_ptr<Geometry_graph_level>             m_level;
-    std::string                                       m_level_refusal;  // of the last save or leave, for the breadcrumb row
+    std::string                                       m_level_notice;   // the last refused enter, save, leave or discard, for the breadcrumb row
     const Graph_mesh*                                 m_announced_graph{nullptr}; // compared, never read
     bool                                              m_drawn{false};
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;

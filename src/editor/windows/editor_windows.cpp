@@ -31,16 +31,17 @@ namespace {
 template <typename T>
 void prune_closed(std::vector<std::shared_ptr<T>>& windows)
 {
-    windows.erase(
-        std::remove_if(
-            windows.begin(),
-            windows.end(),
-            [](const std::shared_ptr<T>& window) {
-                return !window->is_window_visible();
-            }
-        ),
-        windows.end()
-    );
+    for (std::size_t i = 0; i < windows.size();) {
+        if (windows[i]->is_window_visible()) {
+            ++i;
+            continue;
+        }
+        const std::shared_ptr<T> window = windows[i];
+        windows.erase(windows.begin() + static_cast<std::ptrdiff_t>(i));
+        if constexpr (requires { window->leave_all_groups(); }) {
+            window->leave_all_groups();
+        }
+    }
 }
 
 // Lowest free instance slot for the extra graph-editor windows (issue #265).
@@ -227,11 +228,6 @@ void Editor_windows::open_properties_for_item(const std::shared_ptr<erhe::Item_b
 void Editor_windows::update_once_per_frame()
 {
     prune_closed(m_properties_windows);
-    for (const std::shared_ptr<Geometry_graph_window>& window : m_geometry_graph_windows) {
-        if (!window->is_window_visible()) {
-            window->leave_all_groups();
-        }
-    }
     prune_closed(m_geometry_graph_windows);
     prune_closed(m_texture_graph_windows);
 

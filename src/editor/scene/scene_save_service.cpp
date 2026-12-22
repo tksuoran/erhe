@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "level/level_kits.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
@@ -439,8 +440,12 @@ void Scene_save_service::update_requests()
     const bool writes_graphs =
         (next.job == Scene_save_job::save_scene) ||
         (next.export_mode == Scene_export_mode::export_items) || (next.export_mode == Scene_export_mode::bake_world_meshes);
-    if (writes_graphs && (save_scene_geometry_group_edits(m_context, *next.scene_root.lock()) > 0)) {
-        return;
+    if (writes_graphs) {
+        Scene_root& scene_root = *next.scene_root.lock();
+        save_scene_geometry_group_edits(m_context, scene_root);
+        if (m_context.geometry_graph_window->is_evaluation_pending(scene_root)) {
+            return;
+        }
     }
     Scene_save_request request = std::move(m_requests.front());
     m_requests.pop_front();
