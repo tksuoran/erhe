@@ -641,6 +641,44 @@ TEST_F(Schematic_handle_test, two_scene_nodes_of_the_uid_are_no_anchor)
     EXPECT_FALSE(add_handle({{"anchor", a->get_gltf_uid()}})->get_anchor());
 }
 
+// As a file imported twice gives them; the user deletes either.
+TEST_F(Schematic_handle_test, the_node_left_of_two_with_the_uid_is_the_anchor)
+{
+    const std::shared_ptr<Mesh> a     = place("a");
+    const std::shared_ptr<Mesh> other = place("other");
+    const std::shared_ptr<Mesh> twin  = make_piece("twin");
+    twin->set_gltf_uid(a->get_gltf_uid());
+    twin->set_parent(host.scene.get_root_node());
+    const std::shared_ptr<Handle_distance_node> node = add_handle({{"anchor", a->get_gltf_uid()}});
+    EXPECT_NE(node->get_handle().problem, nullptr);
+
+    other->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update();
+    EXPECT_FALSE(node->get_anchor()); // there are still two
+
+    a->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update();
+    EXPECT_EQ(node->get_anchor(), twin);
+    EXPECT_EQ(node->get_handle().problem, nullptr);
+
+    a->set_parent(host.scene.get_root_node()); // the undo: the anchor that was found stays
+    schematic->update();
+    EXPECT_EQ(node->get_anchor(), twin);
+}
+
+TEST_F(Schematic_handle_test, a_second_node_of_the_uid_that_came_and_went_is_no_other)
+{
+    const std::shared_ptr<Mesh>                 a    = make_piece("a");
+    const std::shared_ptr<Mesh>                 twin = make_piece("twin");
+    const std::shared_ptr<Handle_distance_node> node = add_handle({{"anchor", a->get_gltf_uid()}});
+    twin->set_gltf_uid(a->get_gltf_uid());
+    a   ->set_parent(host.scene.get_root_node());
+    twin->set_parent(host.scene.get_root_node());
+    twin->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update();
+    EXPECT_EQ(node->get_anchor(), a);
+}
+
 TEST_F(Schematic_handle_test, inputs_with_a_link_beat_the_parameters)
 {
     const std::shared_ptr<Handle_distance_node> node   = add_handle({{"value", 2.0f}, {"max", 10.0f}});

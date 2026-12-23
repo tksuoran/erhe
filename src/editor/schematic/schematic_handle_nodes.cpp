@@ -160,13 +160,20 @@ auto Schematic_handle_node::is_anchor_missing() const -> bool
     return !m_anchor_uid.empty() && m_anchor.expired();
 }
 
-auto Schematic_handle_node::take_anchor_uid_change() -> bool
+auto Schematic_handle_node::take_search_request() -> bool
 {
-    const bool is_new = (m_anchor_search == Anchor_search::pending);
-    if (is_new) {
+    const bool is_pending = (m_anchor_search == Anchor_search::pending);
+    if (is_pending) {
         m_anchor_search = Anchor_search::done;
     }
-    return is_new;
+    return is_pending;
+}
+
+void Schematic_handle_node::note_gone_uid(const std::string& uid)
+{
+    if ((m_anchor_search == Anchor_search::ambiguous) && (uid == m_anchor_uid)) {
+        m_anchor_search = Anchor_search::pending; // one node may be left
+    }
 }
 
 void Schematic_handle_node::offer_anchor(const std::shared_ptr<erhe::scene::Node>& node)

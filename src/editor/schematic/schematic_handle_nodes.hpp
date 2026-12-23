@@ -51,7 +51,8 @@ public:
 
     // For Scene_schematic, which finds the anchor of a uid that was read.
     [[nodiscard]] auto is_anchor_missing     () const -> bool; // no scene node of the uid is known, in the scene or in the undo history
-    [[nodiscard]] auto take_anchor_uid_change() -> bool;       // since the last call
+    [[nodiscard]] auto take_search_request   () -> bool;       // whether to look in the whole scene: a new uid, or a doubled one gone
+    void note_gone_uid(const std::string& uid);                // of a node that left the scene
     void offer_anchor(const std::shared_ptr<erhe::scene::Node>& node); // takes it when it has the uid; a second one leaves none
 
     void imgui() override;
@@ -98,7 +99,7 @@ protected:
 private:
     enum class Anchor_search : unsigned int {
         done = 0,
-        pending, // the uid is new
+        pending, // in the whole scene
         ambiguous
     };
     std::string                      m_anchor_uid;

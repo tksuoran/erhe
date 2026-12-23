@@ -166,7 +166,8 @@ private:
     void add_to_index     (Schematic_piece_node& piece);
     void remove_from_index(Schematic_piece_node& piece);
     void drop_gone_pieces();
-    // Finds the scene nodes of anchors known by uid alone: a new uid, or a load, in the whole scene, else among the new nodes.
+    // Finds the scene nodes of anchors known by uid alone: among the new nodes, or in the whole scene for a new uid, a load, or
+    // when a node of a uid that several had is gone.
     void find_anchors();
     // After a load: the hidden scene nodes of the pieces read, which the shown system does not report.
     void find_loaded_pieces(erhe::scene::Scene& scene);
@@ -191,6 +192,7 @@ private:
     std::vector<std::shared_ptr<Schematic_handle_node>>          m_handles;       // in the graph
     std::vector<std::shared_ptr<Schematic_handle_node>>          m_anchorless;    // scratch of find_anchors()
     std::vector<Scene_node>                                      m_new_nodes;     // scratch of find_anchors()
+    std::vector<std::string>                                     m_gone_uids;     // scratch of find_anchors()
     Drive_state                                                  m_drive_state;
     std::vector<Geometry_graph_node*>                            m_order;         // scratch of evaluate(), the last to evaluate first
     std::vector<std::pair<Geometry_graph_node*, bool>>           m_visits;        // scratch: the node, whether its sinks are in m_order

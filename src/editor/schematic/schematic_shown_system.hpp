@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -55,9 +56,9 @@ public:
     // The values a node shows changed without a write of its record (a parameter preview).
     void note_values_changed(erhe::scene::Node& node);
 
-    // While the reader looks for nodes by uid, the nodes new in the scene wait for it.
+    // While the reader looks for nodes by uid, the nodes new in the scene and the uids of those gone from it wait for it.
     void set_awaits_nodes(bool awaits_nodes);
-    void take_new_nodes(std::vector<std::shared_ptr<erhe::scene::Node>>& out); // cleared first
+    void take_awaited_nodes(std::vector<std::shared_ptr<erhe::scene::Node>>& out_new, std::vector<std::string>& out_gone_uids); // cleared first
 
     // Clears out and gives it, by id, the nodes whose connection records, connectors or place in the hierarchy changed since
     // the last call, those new in the scene and those gone. The first call gives none: the reader reads the whole scene.
@@ -85,6 +86,7 @@ private:
 
     bool                                                   m_awaits_nodes{false};
     std::vector<std::weak_ptr<erhe::scene::Node>>          m_new_nodes;
+    std::vector<std::string>                               m_gone_uids;
 
     class Connection_change
     {

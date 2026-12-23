@@ -242,10 +242,11 @@ auto Scene_schematic::get_handles() const -> const std::vector<std::shared_ptr<S
 void Scene_schematic::find_anchors()
 {
     if (m_handles.empty()) {
+        m_shown_system->set_awaits_nodes(false); // the last handle may have gone while it waited
         return;
     }
-    m_shown_system->take_new_nodes(m_new_nodes);
-    if (m_dirty_nodes.empty() && m_new_nodes.empty()) {
+    m_shown_system->take_awaited_nodes(m_new_nodes, m_gone_uids);
+    if (m_dirty_nodes.empty() && m_new_nodes.empty() && m_gone_uids.empty()) {
         return; // a node with another anchor uid is dirty
     }
     bool reads_scene = false;
@@ -253,7 +254,10 @@ void Scene_schematic::find_anchors()
     for (const std::shared_ptr<Schematic_handle_node>& handle : m_handles) {
         if (handle->is_anchor_missing()) {
             m_anchorless.push_back(handle);
-            reads_scene = handle->take_anchor_uid_change() || reads_scene;
+            for (const std::string& uid : m_gone_uids) {
+                handle->note_gone_uid(uid);
+            }
+            reads_scene = handle->take_search_request() || reads_scene;
         }
     }
     if (m_anchorless.empty()) {
@@ -261,8 +265,10 @@ void Scene_schematic::find_anchors()
         return;
     }
     const auto offer = [this](const Scene_node& node) -> bool {
-        for (const std::shared_ptr<Schematic_handle_node>& handle : m_anchorless) {
-            handle->offer_anchor(node);
+        if (node->get_item_host() == get_item_host()) { // a new one may be gone already
+            for (const std::shared_ptr<Schematic_handle_node>& handle : m_anchorless) {
+                handle->offer_anchor(node);
+            }
         }
         return true;
     };
