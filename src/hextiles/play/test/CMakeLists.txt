@@ -72,5 +72,10 @@ target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAK
 
 erhe_target_settings(${_target} "erhe/tests")
 
+if (MSVC)
+    # A test holds several Bot of 0.3 MB each on the stack; Windows reserves 1 MB, Linux 8 MB
+    target_link_options(${_target} PRIVATE /STACK:8388608)
+endif ()
+
 erhe_add_test(${_target})
 add_dependencies(erhe_tests ${_target})
