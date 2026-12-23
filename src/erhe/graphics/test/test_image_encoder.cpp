@@ -684,7 +684,7 @@ TEST(Image_encoder, widening_keeps_the_bytes_where_the_normals_do_not_spread)
         make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = -0.3f; ny = 0.6f; }),
         make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = 0.05f; ny = -0.01f; })
     };
-    for (const std::uint8_t g : {0, 1, 5, 77, 255}) {
+    for (const std::uint8_t g : std::initializer_list<std::uint8_t>{0, 1, 5, 77, 255}) {
         const std::vector<std::uint8_t> image = make_roughness_image(size, g);
         const std::vector<std::vector<std::uint8_t>> plain = make_chain(image, size, {});
         for (std::size_t field = 0; field < normal_fields.size(); ++field) {

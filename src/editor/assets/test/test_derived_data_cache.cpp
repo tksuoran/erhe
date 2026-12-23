@@ -75,7 +75,7 @@ TEST_F(Derived_data_cache_test, an_update_records_the_use_and_applies_the_limit)
     Derived_data_cache cache{directory / "cache.erhe_cache"};
     const std::shared_ptr<Asset_store> store = cache.get_store();
     ASSERT_TRUE(store);
-    for (const std::uint8_t value : {1, 2, 3}) {
+    for (const std::uint8_t value : std::initializer_list<std::uint8_t>{1, 2, 3}) {
         put(*store, value, 1000);
     }
     EXPECT_TRUE(editor::update_cache(*store, {make_key(1)}, 3000, 50));

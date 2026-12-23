@@ -512,8 +512,8 @@ TEST_F(Rejoin, a_result_waits_for_the_view_update_before_it)
 {
     ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
     constexpr uint32_t first_request = 100;
-    constexpr uint32_t command_count = 16;
-    for (uint32_t i = 0; i < command_count; ++i) {
+    constexpr uint32_t sent_count = 16;
+    for (uint32_t i = 0; i < sent_count; ++i) {
         send_raw_command(first_request + i);
     }
     host.poll(0); // executes them, and the raw client has read nothing yet
@@ -521,12 +521,12 @@ TEST_F(Rejoin, a_result_waits_for_the_view_update_before_it)
         poll_until(
             [this]() -> bool {
                 read_raw();
-                return raw->is_closed() || (raw_results.size() >= (command_count + 1)); // the first one is for the resignation
+                return raw->is_closed() || (raw_results.size() >= (sent_count + 1)); // the first one is for the resignation
             }
         )
     );
     ASSERT_FALSE(raw->is_closed());
-    for (uint32_t i = 0; i < command_count; ++i) {
+    for (uint32_t i = 0; i < sent_count; ++i) {
         EXPECT_EQ(raw_results[i + 1].request, first_request + i);
         EXPECT_TRUE(raw_results[i + 1].has_last_view) << "result " << i << " came before the view";
     }

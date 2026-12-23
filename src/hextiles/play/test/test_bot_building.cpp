@@ -332,7 +332,7 @@ TEST_F(Bot_roads, traffic_is_worth_a_road_on_the_own_half_of_the_way_only)
 
 TEST_F(Bot_roads, a_city_makes_one_settler_for_the_roads_unless_an_enemy_is_near)
 {
-    for (const coordinate_t y : {1, 7, 10, 13}) {
+    for (const coordinate_t y : std::initializer_list<coordinate_t>{1, 7, 10, 13}) {
         static_cast<void>(add_city(0, {0, y}));
     }
     const auto count_settlers = [this](const Bot_settings& settings, const std::vector<Tile_coordinate>& enemies) -> int {
@@ -365,7 +365,7 @@ TEST_F(Bot_roads, a_city_makes_one_settler_for_the_roads_unless_an_enemy_is_near
 // The production plan wants one builder for each 4 cities with room for fields (rule R24), and begins one at a time
 TEST_F(Bot_roads, the_production_plan_wants_one_builder_for_four_cities)
 {
-    for (const coordinate_t y : {1, 4, 7, 10, 13}) {
+    for (const coordinate_t y : std::initializer_list<coordinate_t>{1, 4, 7, 10, 13}) {
         static_cast<void>(add_city(0, {0, y}));
         static_cast<void>(add_city(0, {2, static_cast<coordinate_t>(y + 1)}));
     }
@@ -410,7 +410,7 @@ protected:
 TEST_F(Bot_bridges, engineers_bridge_the_water_that_stops_the_heavy_units)
 {
     static_cast<void>(add(0, engineers, get_city_location(0)));
-    for (const coordinate_t y : {2, 7}) {
+    for (const coordinate_t y : std::initializer_list<coordinate_t>{2, 7}) {
         static_cast<void>(add_resting(panzer, {1, y}));
     }
     const Game_state start = state;

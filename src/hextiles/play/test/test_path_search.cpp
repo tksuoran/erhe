@@ -155,9 +155,9 @@ TEST_F(Path_search_test, the_damage_of_a_way_adds_up)
 TEST_F(Path_search_test, a_low_unit_goes_where_its_mode_lets_it)
 {
     constexpr terrain_t   forest = 41;
-    const Tile_coordinate start  = state.find_unit(unit)->location;
-    const Tile_coordinate target = state.map.neighbor(state.map.neighbor(state.map.neighbor(start, direction_south), direction_south), direction_south);
-    set_terrain(start, forest);
+    const Tile_coordinate origin = state.find_unit(unit)->location;
+    const Tile_coordinate target = state.map.neighbor(state.map.neighbor(state.map.neighbor(origin, direction_south), direction_south), direction_south);
+    set_terrain(origin, forest);
     state.map.hex_circle(target, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, forest); });
     learn_all();
     state.find_unit(unit)->mode        = Unit_mode::low;

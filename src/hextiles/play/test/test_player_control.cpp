@@ -548,11 +548,11 @@ TEST_F(Fire_control_test, shift_aims_a_demolition_at_the_marked_hexes)
     EXPECT_EQ(control.get_terrain_odds(), nullptr);
 
     const std::size_t command_count = session->commands.size();
-    const Tile_coordinate far = state.map.neighbor(north, direction_north);
-    control.set_pointed_hex(far);
+    const Tile_coordinate far_hex = state.map.neighbor(north, direction_north);
+    control.set_pointed_hex(far_hex);
     ASSERT_NE(control.get_demolition_preview(), nullptr);
     EXPECT_EQ(control.get_demolition_preview()->now, Command_result::target_not_neighbor);
-    control.demolish_with_selected(far); // refused here, nothing is sent
+    control.demolish_with_selected(far_hex); // refused here, nothing is sent
     EXPECT_EQ(control.get_message(), c_str(Command_result::target_not_neighbor));
     EXPECT_EQ(session->commands.size(), command_count);
 

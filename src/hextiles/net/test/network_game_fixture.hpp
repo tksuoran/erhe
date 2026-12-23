@@ -32,7 +32,7 @@ protected:
     void set_session(int player, Session* session);
 
     // Each player who is not away has the view and the events that make_player_view() gives for the truth
-    [[nodiscard]] auto have_all_views(const std::vector<Game_event>& events) -> bool;
+    [[nodiscard]] auto have_all_views(const std::vector<Game_event>& expected_events) -> bool;
 
     // Compares without the events
     [[nodiscard]] auto has_true_view(int player) -> bool;
