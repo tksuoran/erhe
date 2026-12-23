@@ -28,8 +28,8 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U20 parameter panel and the input check. U21 sound list. U22 commands,
-    menus, shortcuts, dialogs. U23 waveform display. U24 transition and
+  - U20 parameter panel and the input check. U22 commands,
+    menus, shortcuts, dialogs. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
   - U26 notices and documents. U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
@@ -294,10 +294,6 @@ Inputs that exist only in UI code (`js/Tab.js`, the editors):
 
 Main window:
 
-- I17 Sound list: select, rename in place, delete, modified mark, unique
-  names, scroll to selected; Apply Sfx, Revert Sfx, Duplicate Sfx; Clear
-  All with confirmation: U21.
-- I18 Waveform display: U23.
 - I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
   U22.
 - I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22.
@@ -350,8 +346,6 @@ quotes its line of sample differences.
   no case covers. An edit calls the collection model at the edit (no
   per-frame compare). Check: `--only-inputs`; it fails with one parameter
   removed from the panel.
-- U21 Sound list (I17). Check: `--only-files` (rename, duplicate,
-  delete, apply, revert, clear all).
 - U22 Commands (I19 - I26). Open and Save use `SDL_ShowOpenFileDialog` and
   `SDL_ShowSaveFileDialog` as the editor does (`Operations::load_scene()`),
   with filters and a proposed name; the callback may come later and on
@@ -361,9 +355,6 @@ quotes its line of sample differences.
   one event (`doc/erhe/window.md` "File drop"). Check: `--only-commands` (save and open round trip of `.bfxr` and `.bcol`;
   copy and paste through the script clipboard; each key; drop; Mix this sound). The script step `key` of
   `erhe::imgui::Input_script` gains modifiers here, for the Ctrl keys.
-- U23 Waveform display (I18): `generateSilhouette` and `drawWaveform` on
-  an `ImDrawList`. Check: silhouette values against `golden/files/`;
-  `--only-waveform` screenshot.
 - U24 Transition and morph editors (I28, I29; `TransitionEditor.js`,
   `MorphEditor` in `Transfxr.js`). Check: `--only-transition`, and the
   `inputs` group for Transfxr.
@@ -414,13 +405,11 @@ medium effort, in the worktree of this branch.
   at most 40 lines). The orchestrator sends no file contents.
 - Models. `opus`: U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
-  specification): U21, U23,
-  U25, U26.
-- Order and dependencies: U21 on U20; U22 on U21; U23 -
-  U25 on U20; U26 on all.
+  specification): U25, U26.
+- Order and dependencies: U24 and U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U21 and U23 run in a lane beside U20.
+  a lane's first build is small. U22 runs in a lane beside U20.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
   U20 - U25 the other files of `src/bfxr/`

@@ -3,11 +3,15 @@
 Starts bfxr with --script (doc/bfxr.md "Script"), gives it steps and compares the views it answers with. The steps, the
 views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
-    python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell]
+    python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-files] [--only-waveform]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
                  a screenshot of each, open_path and save_path
+  --only-files   the sound list: rename, duplicate, delete, modified mark, apply, revert, clear all, a long list, names
+                 with any text; screenshots at 100 and 200 percent
+  --only-waveform  the drawn waveform of a short and a long sound against the silhouette, from screenshots (needs
+                 Pillow)
 
 The working directory is a new temporary one unless --cwd names it. It gets a copy of config/bfxr/ and a link to res/, so
 no file of the user is read or written. ERHE_BFXR names another executable; without it the newest one of the build trees runs.
@@ -248,7 +252,7 @@ def check_tabs(program):
     return view
 
 
-def check_files(group, program):
+def check_file_commands(group, program):
     bfxr, bcol = group.path("sound.bfxr"), group.path("collection.bcol")
     name = get_tab(program.play())["sounds"][0]["name"]
     view = program.play({"wait": {"sound_count": 1, "selected_sound": name, "modified": False}}, {"save_path": bfxr}, {"save_path": bcol},
@@ -306,7 +310,7 @@ def check_shell(group):
     print(f"     {program.group.directory}", flush=True)
     program.screenshot("shell_100")
     view = check_tabs(program)
-    bfxr, bcol = check_files(group, program)
+    bfxr, bcol = check_file_commands(group, program)
     check(program.quit() == 0, "the exit code is 0 after quit")
 
     large = group.start("large", "--scale", "2")
@@ -334,8 +338,266 @@ def check_tabs_again(program):
     return program.play(click_tab("Bfxr"), IDLE)
 
 
+def sounds_click(label, index=0):
+    return click(label, "Bfxr/Sounds", index)
+
+
+def sound_names(view):
+    return [sound["name"] for sound in get_tab(view)["sounds"]]
+
+
+def selected_name(view):
+    tab = get_tab(view)
+    return tab["sounds"][tab["selected_index"]]["name"] if tab["selected_index"] >= 0 else None
+
+
+def sounds_item(view, label):
+    return next((item for item in get_items(view, "Sounds") if item["label"] == label), None)
+
+
+def write_json(path, value):
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(value, file)
+    return path
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def make_collection(group, program, name, sounds, selected_index):
+    """A .bcol whose Bfxr sounds are (name, is_modified) pairs; the other tabs are as they are."""
+    path = group.path(name)
+    if not sound_names(program.play(IDLE)):
+        program.play(sounds_click("Duplicate Sfx"))
+    program.play({"save_path": path})
+    collection = read_json(path)
+    record = collection["Bfxr"]
+    params = json.loads(record["files"][0][1])
+    changed = dict(params, sustainTime=0.25 if params["sustainTime"] != 0.25 else 0.5)
+    record["files"] = [[sound, json.dumps(changed if is_modified else params), json.dumps(params)] for sound, is_modified in sounds]
+    record["selected_file_index"] = selected_index
+    return write_json(path, collection)
+
+
+def start_typing(program, group, name, text):
+    """Opens the name of the selected sound and replaces it, without ending the edit."""
+    clipboard = group.path("clipboard.txt")
+    with open(clipboard, "w", encoding="utf-8") as file:
+        file.write(text)
+    return program.play(sounds_click(name), {"load_clipboard": clipboard}, {"paste": {"item": "Name", "window": "Bfxr/Sounds"}})
+
+
+def enter_name(program, name, text):
+    return program.play(sounds_click(name), {"enter": {"item": "Name", "window": "Bfxr/Sounds", "text": text}}, IDLE)
+
+
+def check_buttons(view, is_modified, text):
+    disabled = {label: sounds_item(view, label)["is_disabled"] for label in ("Apply Sfx", "Revert Sfx", "Duplicate Sfx", "Clear All")}
+    check(disabled == {"Apply Sfx": not is_modified, "Revert Sfx": not is_modified, "Duplicate Sfx": False, "Clear All": False},
+          f"{text}: Apply and Revert are {'enabled' if is_modified else 'disabled'}")
+
+
+def check_duplicate_and_rename(group, program):
+    view = program.play(IDLE)
+    first = selected_name(view)
+    count = view["play_count"]
+    check_buttons(view, False, "a new sound")
+    view = program.play(sounds_click("Duplicate Sfx"), IDLE)
+    second = selected_name(view)
+    check(len(sound_names(view)) == 2 and get_tab(view)["selected_index"] == 1 and second != first and view["play_count"] == count,
+          f"Duplicate adds {second} after {first}, selects it and plays nothing")
+    view = program.play(sounds_click(second))
+    check(sounds_item(view, "Name") is not None, "a click on the selected sound opens its name")
+    program.play({"key": "escape"})
+    view = enter_name(program, second, "my new sound!")
+    check(sound_names(view) == [first, "mynewsound"] and sounds_item(view, "Name") is None, "Enter gives the name, without what a name can not have")
+    view = enter_name(program, "mynewsound", first.upper())
+    check(sound_names(view)[1] == first.upper(), "a name that differs in case is free")
+    view = enter_name(program, first.upper(), first)
+    taken = sound_names(view)[1]
+    check(taken != first and taken.startswith(first.rstrip("0123456789")), f"a taken name gets a number: {taken}")
+    start_typing(program, group, taken, "dropped")
+    view = program.play({"key": "escape"})
+    check(sound_names(view) == [first, taken] and sounds_item(view, "Name") is None, "Escape keeps the old name")
+    start_typing(program, group, taken, "above")
+    view = program.play(sounds_click(first), IDLE)
+    check(sound_names(view) == [first, "above"] and selected_name(view) == first, "a click on a sound above gives the name and selects")
+    start_typing(program, group, first, "below")
+    view = program.play(sounds_click("above"), IDLE)
+    check(sound_names(view) == ["below", "above"] and selected_name(view) == "above", "a click on a sound below gives the name and selects")
+    start_typing(program, group, "above", "leaving")
+    view = program.play(click_tab("Bird"), {"wait": {"tab": "Birdr"}}, IDLE, click_tab("Bfxr"), {"wait": {"tab": "Bfxr"}}, IDLE)
+    check(sound_names(view) == ["below", "leaving"] and sounds_item(view, "Name") is None, "a click on a tab gives the name")
+    start_typing(program, group, "leaving", "gone")
+    view = program.play(sounds_click("Delete", 0), IDLE)
+    check(sound_names(view) == ["gone"], "a click on a delete button gives the name and deletes")
+
+
+def check_apply_revert(group, program):
+    path = make_collection(group, program, "modified.bcol", [("plain", False), ("changed", True), ("other", False)], 0)
+    saved = json.loads(read_json(path)["Bfxr"]["files"][1][2])
+    view = program.play({"open_path": path}, IDLE)
+    check([sound["is_modified"] for sound in get_tab(view)["sounds"]] == [False, True, False], "a file with a changed sound marks it")
+    check(sounds_item(view, "changed*") is not None and sounds_item(view, "plain") is not None, "the mark is after the name")
+    check_buttons(view, False, "an unchanged sound")
+    count = view["play_count"]
+    view = program.play(sounds_click("changed*"), IDLE, {"wait": {"min_play_count": count + 1, "modified": True}})
+    check_buttons(view, True, "a changed sound")
+    params = get_tab(view)["params"]
+    view = program.play(sounds_click("Apply Sfx"), IDLE, {"wait": {"modified": False}})
+    check(get_tab(view)["params"] == params and sounds_item(view, "changed") is not None, "Apply keeps the sound and drops the mark")
+    check_buttons(view, False, "after Apply")
+    view = program.play({"open_path": path}, IDLE, sounds_click("changed*"), IDLE)
+    count = view["play_count"]
+    view = program.play(sounds_click("Revert Sfx"), IDLE, {"wait": {"modified": False, "min_play_count": count + 1}})
+    check(abs(get_tab(view)["params"]["sustainTime"] - saved["sustainTime"]) < 1e-9, "Revert gives the saved sound and plays it")
+    check_buttons(view, False, "after Revert")
+
+
+def check_delete_and_clear(group, program):
+    path = make_collection(group, program, "delete.bcol", [("a", False), ("b", False), ("c", False), ("d", False)], 2)
+    view = program.play({"open_path": path}, IDLE)
+    count = view["play_count"]
+    view = program.play(sounds_click("Delete", 0), IDLE)
+    check(sound_names(view) == ["b", "c", "d"] and selected_name(view) == "c" and view["play_count"] == count, "deleting above keeps the selected sound")
+    view = program.play(sounds_click("Delete", 2), IDLE)
+    check(sound_names(view) == ["b", "c"] and selected_name(view) == "c", "deleting below keeps it too")
+    view = program.play(sounds_click("Delete", 1), IDLE, {"wait": {"min_play_count": count + 1}})
+    check(sound_names(view) == ["b"] and selected_name(view) == "b", "deleting the selected sound selects and plays the one before it")
+    view = program.play(sounds_click("Delete", 0), IDLE, {"wait": {"sound_count": 0, "selected_sound": None}})
+    check_buttons(view, False, "no sound")
+    view = program.play(sounds_click("Duplicate Sfx"), sounds_click("Duplicate Sfx"), sounds_click("Duplicate Sfx"), IDLE)
+    names = sound_names(view)
+    check(len(names) == 3 and names[0] == "Sfx" and len(set(names)) == 3, f"Duplicate without a sound makes one: {', '.join(names)}")
+    for text, answer in (("Cancel", click("Cancel", "Clear All")), ("Escape", {"key": "escape"})):
+        view = program.play(sounds_click("Clear All"))
+        check(any(item["label"] == "OK" for item in view["items"]) and len(sound_names(view)) == 3, "Clear All asks first")
+        view = program.play(answer)
+        check(sound_names(view) == names and not any(item["label"] == "OK" for item in view["items"]), f"{text} keeps the sounds")
+    program.play(sounds_click("Clear All"))
+    program.screenshot("clear_all")
+    view = program.play(click("OK", "Clear All"), IDLE)
+    check(sound_names(view) == [] and get_tab(view)["selected_index"] == -1, "OK deletes the sounds of the tab")
+    check(all(len(tab["sounds"]) == 1 for tab in view["tabs"][1:]), "the other tabs keep theirs")
+
+
+def check_rows_in_view(view, text):
+    panel = get_panels(view)["Sounds"]
+    deletes = [item for item in get_items(view, "Sounds") if item["label"] == "Delete" and item["is_visible"]]
+    check(len(deletes) > 0 and all(panel[0] <= item["rect"][0] and item["rect"][2] <= panel[2] for item in deletes), f"{text}: the delete buttons are in the panel")
+
+
+def check_selected_in_view(view, name, text):
+    item = sounds_item(view, name)
+    check(item is not None and item["is_visible"] and is_inside(item["rect"], get_panels(view)["Sounds"]), f"{text}: the list shows {name}")
+
+
+def show_list(group, program, text):
+    sounds = [("first", False), ("Changed_sound", True), ("100%s ## done", False), ("a_very_long_name_which_does_not_fit_into_the_narrow_column", True), ("last", False)]
+    path = make_collection(group, program, f"list_{text}.bcol", sounds, 0)
+    view = program.play({"open_path": path}, IDLE)
+    check(sound_names(view) == [name for name, _ in sounds], f"{text}: any text is a name")
+    check_rows_in_view(view, text)
+    program.screenshot(f"list_{text}")
+    view = program.play(sounds_click("first"))
+    check(sounds_item(view, "Name") is not None, f"{text}: the name is open")
+    program.screenshot(f"rename_{text}")
+    program.play({"key": "escape"})
+
+
+def check_long_list(group, program, text):
+    sounds = [(f"sound{i:02}", False) for i in range(60)]
+    path = make_collection(group, program, f"long_{text}.bcol", sounds, 45)
+    view = program.play({"open_path": path}, IDLE)
+    check_selected_in_view(view, "sound45", f"{text}, after opening")
+    view = program.play(click_tab("Bird"), {"wait": {"tab": "Birdr"}}, IDLE, click_tab("Bfxr"), {"wait": {"tab": "Bfxr"}}, IDLE)
+    check_selected_in_view(view, "sound45", f"{text}, after a change of tab")
+    before = sounds_item(view, "sound45")["rect"]
+    view = program.play(sounds_click("Delete", 0), IDLE)
+    check_selected_in_view(view, "sound45", f"{text}, after a delete")
+    check(abs(sounds_item(view, "sound45")["rect"][1] - before[1]) <= before[3] - before[1] + 8, f"{text}: a delete keeps the scroll position")
+    view = program.play(sounds_click("Duplicate Sfx"), IDLE)
+    check_selected_in_view(view, selected_name(view), f"{text}, after Duplicate")
+    program.screenshot(f"long_list_{text}")
+
+
+def check_files(group):
+    program = group.start("files")
+    check_duplicate_and_rename(group, program)
+    check_apply_revert(group, program)
+    check_delete_and_clear(group, program)
+    show_list(group, program, "100")
+    check_long_list(group, program, "100")
+    check(program.quit() == 0, "the exit code is 0 after quit")
+    large = group.start("files_large", "--scale", "2")
+    show_list(group, large, "200")
+    check_long_list(group, large, "200")
+    check(large.quit() == 0, "the exit code is 0 after quit")
+
+
+BAR_COUNT = 200
+
+
+def compare_waveform(path, view, scale):
+    """How far the drawn pixels are from the silhouette: what a bar misses of its width, and what a row has beyond the
+    bars around it (the line runs from each bar to the next). Both in pixels, and the number of bars."""
+    from PIL import Image
+    image = Image.open(path).convert("RGB")
+    panel = [round(value) for value in get_panels(view)["Waveform"]]
+    padding = round(0.4 * 16 * scale)
+    left, top, right, bottom = panel[0] + padding, panel[1] + padding, panel[2] - padding, panel[3] - padding
+    background = image.getpixel((panel[0] + 2, panel[1] + 2))
+    silhouette = view["silhouette"]
+    bar_height = (bottom - top) / BAR_COUNT
+    center, half_width = (left + right) / 2, (right - left) / 2
+    bars = [(center + silhouette[2 * bar + 1] * half_width, center + silhouette[2 * bar] * half_width, bottom - (bar + 0.5) * bar_height)
+            for bar in range(min(len(silhouette) // 2, BAR_COUNT))]
+    rows = {y: [x for x in range(left, right) if sum(abs(a - b) for a, b in zip(image.getpixel((x, y)), background)) > 24] for y in range(top, bottom)}
+    missing, beyond = 0, 0
+    for x0, x1, y in bars:
+        drawn = rows.get(int(y), [])
+        missing = max(missing, right - left if not drawn else max(drawn[0] - max(x0, left), min(x1, right) - (drawn[-1] + 1), 0))
+    reach = max(1.0, bar_height) + bar_height + 1
+    for y, drawn in rows.items():
+        near = [bar for bar in bars if abs(bar[2] - (y + 0.5)) <= reach]
+        if drawn and near:
+            beyond = max(beyond, min(bar[0] for bar in near) - drawn[0], drawn[-1] + 1 - max(bar[1] for bar in near))
+        elif drawn:
+            beyond = right - left
+    return missing, beyond, len(bars)
+
+
+def check_waveform(group):
+    for scale in (1, 2):
+        program = group.start(f"waveform_{scale}", "--scale", str(scale))
+        source = group.path(f"source_{scale}.bfxr")
+        program.play(IDLE, {"save_path": source})
+        sound = read_json(source)
+        counts = {}
+        for name, times in (("short", (0.0, 0.05, 0.1)), ("long", (0.5, 0.9, 1.0))):
+            params = dict(sound["params"], **dict(zip(("attackTime", "sustainTime", "decayTime"), times)))
+            path = write_json(group.path(f"{name}_{scale}.bfxr"), dict(sound, file_name=name, params=params))
+            view = program.play({"open_path": path})
+            if view["is_rendering"]:
+                sign = any(item["label"] == "Rendering..." for item in get_items(view, "Waveform"))
+                print(f"     {name}: seen while rendering, the sign is {'shown' if sign else 'not shown'}")
+            view = program.play(IDLE)
+            check(not any(item["label"] == "Rendering..." for item in get_items(view, "Waveform")), f"{name}: no sign after the render")
+            screenshot = program.screenshot(f"waveform_{name}_{100 * scale}")
+            missing, beyond, bar_count = compare_waveform(screenshot, view, scale)
+            counts[name] = get_tab(view)["sample_count"]
+            check(bar_count > 0 and missing <= 2 and beyond <= 2,
+                  f"{name}, {100 * scale} percent: the {bar_count} bars of the silhouette are drawn, {missing:.1f} pixels missing, {beyond:.1f} beyond")
+        check(counts["long"] > 5 * counts["short"], f"the sounds are short and long: {counts['short']} and {counts['long']} samples")
+        check(program.quit() == 0, "the exit code is 0 after quit")
+
+
 GROUPS = {
     "shell": check_shell,
+    "files": check_files,
+    "waveform": check_waveform,
 }
 
 

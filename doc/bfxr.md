@@ -61,6 +61,24 @@ The font is 16 pixels at 100 percent, times the scale of the display, and the si
 (`Bfxr::set_ui_scale()`). Sizes in the code of a panel are multiples of `ImGui::GetFontSize()`, never pixels. All tabs
 and panels fit into the first size of the window, 1280 x 800, at 200 percent too.
 
+## Sound list
+
+`Sounds` has a row for each sound of the tab: its name, followed by `*` when the sound is modified (its parameters differ
+from the saved ones), and a button that deletes it. A name is shown as it is, whatever it holds.
+
+A click selects a sound. A click on the name of the selected sound opens it for a change: Enter or a click elsewhere gives
+the name (`Sound_tab::rename()` makes it unique and keeps letters, digits, `_` and `-`), Escape keeps the old one.
+
+The list scrolls to the selected sound after each action for which the page does. Under it are `Apply Sfx` and
+`Revert Sfx`, enabled when the selected sound is modified, `Duplicate Sfx` and `Clear All`, which asks before it deletes
+the sounds of the tab.
+
+## Waveform
+
+`Waveform` draws the silhouette of the last finished render: 200 bars, each the maximum and minimum of its part of the
+samples, joined by one line that fills the panel. As on the page, the sound starts at the bottom. The panel is empty before
+the first render of a tab, and shows `Rendering...` while one is under way.
+
 ## Frame rate and power saving
 
 The window is drawn at the rate of the display, with vsync, and 30 times a second while it has no focus; any input ends
@@ -86,6 +104,7 @@ A view has:
 - `tabs`: per synth `name`, `display_name`, `sounds` (`name`, `is_modified`), `selected_index` (-1 for none),
   `create_new_sound`, `play_on_change`, `is_rendering`, `is_sound_current`, `sample_count` and `silhouette_size` of the
   last finished render, `params` as in a `.bfxr` file, and the names of the `locked`, `disabled` and `hidden` parameters;
+- `silhouette`: that of the last finished render of the active tab, the maximum and minimum of each bar;
 - `active_tab`, `status`, `is_rendering`, `is_playing`, `play_count`, `device` (`closed` until the first sound, `open`,
   `failed`) and `window_size`;
 - `panels`: the `name` and the `rect` (left, top, right, bottom) of each panel that is shown;
@@ -96,4 +115,5 @@ Panels are named `Bfxr/<panel>`, as in `{"click": {"item": "Bird", "window": "Bf
 the page; `##` and what follows it is not part of a label.
 
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
-options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`.
+options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `files` the sound
+list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow).

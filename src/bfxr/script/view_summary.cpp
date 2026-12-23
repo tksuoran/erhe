@@ -118,13 +118,14 @@ using Json = nlohmann::ordered_json;
     return items;
 }
 
-// The child windows of the main window that the last frame has drawn
+// The child windows of the main window that the last frame has drawn; theirs are not panels
 [[nodiscard]] auto make_panels_summary(const ImGuiContext& context) -> Json
 {
     Json panels = Json::array();
     for (const ImGuiWindow* const window : context.Windows) {
         const std::string_view name = get_shown_text(window->Name);
-        if (window->Active && !window->Hidden && (name.size() < std::string_view{window->Name}.size()) && name.starts_with("Bfxr/")) {
+        const bool             is_panel = (window->ParentWindow != nullptr) && (std::string_view{window->ParentWindow->Name} == "Bfxr");
+        if (is_panel && window->Active && !window->Hidden && (name.size() < std::string_view{window->Name}.size()) && name.starts_with("Bfxr/")) {
             panels.push_back(Json{{"name", name}, {"rect", {window->Pos.x, window->Pos.y, window->Pos.x + window->Size.x, window->Pos.y + window->Size.y}}});
         }
     }
@@ -155,6 +156,7 @@ auto make_view_summary(
         {"is_rendering", model.is_rendering()},
         {"active_tab",   model.get_active_tab().get_synth().get_name()},
         {"tabs",         std::move(tabs)},
+        {"silhouette",   model.get_active_tab().get_silhouette()},
         {"panels",       make_panels_summary(imgui_context)},
         {"items",        make_items_summary(imgui_host)}
     };
