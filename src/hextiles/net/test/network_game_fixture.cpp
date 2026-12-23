@@ -64,13 +64,13 @@ auto Network_game::has_true_view(const int player) -> bool
     return *view == expected_view;
 }
 
-auto Network_game::have_all_views(const std::vector<Game_event>& events) -> bool
+auto Network_game::have_all_views(const std::vector<Game_event>& expected_events) -> bool
 {
     for (int player = 0; player < static_cast<int>(sessions.size()); ++player) {
         if (sessions[player] == nullptr) {
             continue;
         }
-        make_player_view(*tiles, truth, player, events, expected_view);
+        make_player_view(*tiles, truth, player, expected_events, expected_view);
         if ((received_events[player] != expected_view.events) || !has_true_view(player)) {
             return false;
         }

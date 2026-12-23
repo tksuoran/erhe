@@ -509,7 +509,7 @@ TEST_F(Bot_way, takes_the_free_city_that_is_nearer_by_the_way)
     const unit_id_t       unit = add(0, infantry_unit_type, field); // 10,12
     set_known_terrain(behind_water, find_city_terrain(2));
     set_known_terrain(in_the_open,  find_city_terrain(2));
-    for (const coordinate_t x : {7, 8, 9, 10, 11, 12, 13}) {
+    for (const coordinate_t x : std::initializer_list<coordinate_t>{7, 8, 9, 10, 11, 12, 13}) {
         set_known_terrain({x, 10}, water);
         set_known_terrain({x, 11}, water);
     }

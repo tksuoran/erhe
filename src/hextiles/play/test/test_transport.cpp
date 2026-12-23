@@ -12,18 +12,18 @@ namespace hextiles::test {
 class Transport_test : public Transport_fixture
 {
 protected:
-    void expect_promise(const Transport_run& result)
+    void expect_promise(const Transport_run& outcome)
     {
-        EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
-        EXPECT_EQ(result.landing_turn, result.first_plan.landing_turns);
-        EXPECT_EQ(result.turns, result.first_plan.turns);
-        EXPECT_EQ(result.refused_count, 0);
-        EXPECT_TRUE(result.left_behind.empty());
+        EXPECT_EQ(outcome.end, Transport_end::arrived) << outcome.text;
+        EXPECT_EQ(outcome.landing_turn, outcome.first_plan.landing_turns);
+        EXPECT_EQ(outcome.turns, outcome.first_plan.turns);
+        EXPECT_EQ(outcome.refused_count, 0);
+        EXPECT_TRUE(outcome.left_behind.empty());
     }
 
-    [[nodiscard]] auto has_wait(const Transport_run& result, const Transport_wait wait) const -> bool
+    [[nodiscard]] auto has_wait(const Transport_run& outcome, const Transport_wait wait) const -> bool
     {
-        return std::find(result.waits.begin(), result.waits.end(), std::string{c_str(wait)}) != result.waits.end();
+        return std::find(outcome.waits.begin(), outcome.waits.end(), std::string{c_str(wait)}) != outcome.waits.end();
     }
 
     Transport_run result;

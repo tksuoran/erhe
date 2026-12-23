@@ -191,7 +191,7 @@ TEST_F(Bot_scouts, a_scout_keeps_out_of_reach_of_a_known_enemy)
 
 TEST_F(Bot_scouts, states_a_bounded_demand_for_scouts)
 {
-    for (const coordinate_t y : {12, 20}) {
+    for (const coordinate_t y : std::initializer_list<coordinate_t>{12, 20}) {
         set_terrain(Tile_coordinate{0, y}, find_city_terrain(4));
         static_cast<void>(add(0, get_tiles().get_city_unit_type(4), Tile_coordinate{0, y}));
     }

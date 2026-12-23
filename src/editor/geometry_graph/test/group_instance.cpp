@@ -189,10 +189,11 @@ auto Group_instance::get_inner_nodes() const -> const std::vector<std::shared_pt
 
 auto find_dependents(const Embedded_group& definition, const std::string_view input_name) -> std::vector<std::size_t>
 {
+    const nlohmann::json  name(input_name);
     std::set<std::size_t> dependents;
     const nlohmann::json& nodes = definition.asset["nodes"];
     for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
-        if ((nodes[i]["type"] == "group_input") && (nodes[i]["parameters"]["name"] == input_name)) {
+        if ((nodes[i]["type"] == "group_input") && (nodes[i]["parameters"]["name"] == name)) {
             dependents.insert(i);
         }
     }

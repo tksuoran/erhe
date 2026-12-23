@@ -45,7 +45,7 @@ TEST_F(State_hash, changes_with_every_field)
     };
     const auto check_numbers = [&check](const int first_index, auto&... fields) -> void {
         int index = first_index;
-        (check(fields, fields + 1, index++), ...);
+        (check(fields, static_cast<std::remove_reference_t<decltype(fields)>>(fields + 1), index++), ...);
     };
     Game_parameters& p = state.parameters;
     check_numbers(
