@@ -28,8 +28,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U25 phrase and mix editors. Review C3.
-  - U27 final pass.
+  - Review C3. U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
   checks"). Everything else is checked by tests and a headless script.
 
@@ -235,10 +234,8 @@ reported state.
 
 B10. The input check is the group `inputs` of the verify script
 (`doc/bfxr.md` "Script"): from the definition files it requires and uses
-every input of every synth. The inputs that exist only in UI code (the editors)
-are in its list `HAND_LISTED` with the names of their items. `NOT_YET_BUILT`
-names the ones whose absence it expects: U25 takes its own out, gives
-the items the names its code uses, and drives each of them.
+every input of every synth. The inputs that exist only in UI code are in its
+list `HAND_LISTED` with the names of their items.
 
 B11. The decoder interface of `erhe::bfxr`, usable without knowing the
 synth classes: parse the text of a `.bfxr` file into a sound and write it
@@ -251,28 +248,8 @@ Randomize and Mutate are in the library too; the state of the editor
 
 ## Inventory
 
-Each line is a feature of the JavaScript and the unit that ports it. The
-parameters of the synths are not listed: B2 and B10 cover each one. U27
-checks every line against the source.
-
-Synths (DSP, parameters, presets, overrides):
-
-- I10 SynthBase and PresetSynth (defaults, clamping setter, locks,
-  Randomize, Mutate, variety weights, template bounds, recipes, lerp,
-  silhouette data): U2.
-
-Inputs that exist only in UI code (`js/Tab.js`, the editors):
-
-- I30 Phrase editor of Jinglr: ten digit seed field (melody, instrument),
-  Reseed melody, one reseed button per instrument, edits pass locks,
-  Ctrl+Enter plays: U25.
-- I31 Mix editor of Mixr: generator choice for A and B with "empty",
-  Regen per slot, Regen Both, disabled states: U25.
-
-Files:
-
-- I40 Templates from `.bcol` files: compiled into the library, which replaces `insert_templates.js` and `js/synths/templates.js`:
-  U2.
+Every line is built. C3 and U27 read the synths, `js/Tab.js`, the editors, the
+menus and the file code of the source against the program once more.
 
 ## Lower priority
 
@@ -306,9 +283,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U25 Phrase and mix editors (I30, I31; `PhraseEditor.js`,
-  `MixEditor.js`). Check: `--only-editors`, and the `inputs` group for
-  Jinglr and Mixr.
 - U27 Final pass ("Harness").
 
 ## Third-party material
@@ -337,15 +311,9 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `sonnet` (the interface is U2's headers and the source is the
-  specification): U25.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
   a lane's first build is small.
-- Files owned: U2 `src/erhe/bfxr/`
-  except the synth pairs.
-  U25 the other files of `src/bfxr/`
-  and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick
   and runs the check again there, commits, removes the finished unit and
@@ -355,7 +323,7 @@ medium effort, in the worktree of this branch.
   this plan's labels and the clone path, and none of the orchestrator's
   conclusions. Findings are fixed by one `opus` coder in one commit; a
   finding about behavior is confirmed by a failing test first.
-  - C3 after U25: R3 against `Tab.js` and the three editor files, input by
+  - C3 after U24: R3 against `Tab.js` and the three editor files, input by
     input, and whether B10 would catch each one missing; audio thread and
     mutex use; that every derived value is updated at its edit; the erhe
     API changes (input script, file drop) and their callers. Then "User checks".

@@ -51,6 +51,7 @@ public:
     [[nodiscard]] auto is_rendering      () const -> bool; // until finish_render()
     [[nodiscard]] auto is_sound_current  () const -> bool; // no parameter was set since the last render was asked for
     [[nodiscard]] auto get_mix_sources   () const -> const std::vector<std::optional<erhe::bfxr::Mix_source>>&; // for Mixr
+    [[nodiscard]] auto get_mix_synth     () const -> const erhe::bfxr::IMix_synth*; // nullptr for another synth
     // True once after an action for which the page scrolls the list to the selected sound
     [[nodiscard]] auto take_scroll_to_selected() -> bool;
 

@@ -4,7 +4,7 @@ Starts bfxr with --script (doc/bfxr.md "Script"), gives it steps and compares th
 views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
     python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-inputs] [--only-files]
-                                    [--only-waveform] [--only-transition] [--only-commands]
+                                    [--only-waveform] [--only-transition] [--only-commands] [--only-editors]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
@@ -22,6 +22,9 @@ Groups; without an --only-* option all of them run:
   --only-commands  play, stop, copy, paste, mix, save and open by button, menu item and key, with the answers of the file
                  dialog; what a key does in a text field, a dialog, a menu and on a focused item; drops; About; Exit;
                  screenshots at 100 and 200 percent
+  --only-editors the phrase editor of Jinglr and the mix editor of Mixr: what each control does to the parameters, the
+                 text that is refused, the disabled states, that another sound and Randomize are followed, one sound per
+                 edit; screenshots at 100 and 200 percent
 
 The working directory is a new temporary one unless --cwd names it. It gets a copy of config/bfxr/ and a link to res/, so
 no file of the user is read or written. ERHE_BFXR names another executable; without it the newest one of the build trees runs.
@@ -381,18 +384,16 @@ SLIDER_STEP = 0.01
 GRAPH_WIDTH, GRAPH_HEIGHT = 320, 42  # the units of TransitionEditor.js, for a graph of any size
 GRAPH_LEFT, GRAPH_RIGHT = 8, 312
 
-# Inputs that only the UI code of the page has: the synth, the panel and the names of the items. A unit that builds one takes
-# it out of NOT_YET_BUILT and gives its items here the names it uses.
+# Inputs that only the UI code of the page has: the synth, the panel and the names of the items
 HAND_LISTED = {
     "transition editor": lambda definitions: [
         ("Transfxr", "Header" if parameter["name"] == "morph" else "Parameters", [f"{parameter['name']}.{part}" for part in ("start", "end", "both", *parameter["curves"])])
         for parameter in definitions["Transfxr"]["parameters"] if parameter["type"] == "KNOB_TRANSITION"],
     "morph editor": lambda definitions: [("Transfxr", "Header", ["Morph to", "waveTo.choice"])],
-    "phrase editor (U25)": lambda definitions: [
+    "phrase editor": lambda definitions: [
         ("Jinglr", "Header", ["Seed", "Reseed melody", *[choice["name"] for choice in get_parameter(definitions["Jinglr"], "instrument")["values"]]])],
-    "mix editor (U25)": lambda definitions: [("Mixr", "Header", ["Synth A", "Synth B", "Regen A", "Regen B", "Regen Both"])],
+    "mix editor": lambda definitions: [("Mixr", "Header", ["Synth A", "Synth B", "Regen A", "Regen B", "Regen Both"])],
 }
-NOT_YET_BUILT = ["phrase editor (U25)", "mix editor (U25)"]
 
 
 def load_definitions():
@@ -516,10 +517,7 @@ class Synth_inputs:
                     continue
                 items = [item["label"] for item in get_items(self.view, panel)]
                 missing = [label for label in wanted if label not in items]
-                if name in NOT_YET_BUILT:
-                    self.check(missing, f"not yet built, {name}: {', '.join(missing)}")
-                else:
-                    self.check_none(missing, f"{name}: {', '.join(wanted)}")
+                self.check_none(missing, f"{name}: {', '.join(wanted)}")
 
     def check_tooltips(self):
         # A name is a text, which ImGui does not scroll to; its lock is beside it
@@ -701,6 +699,36 @@ class Synth_inputs:
         self.check_none(problems, f"each of the {len(names)} buttons makes a sound")
         self.view = views[-1]
 
+    def drive_editor(self):
+        """Every item of an editor of HAND_LISTED that this synth has; check_editors() looks at them closely."""
+        if self.name == "Jinglr":
+            instruments = get_parameter(self.definition, "instrument")["values"]
+            problems = []
+            for choice in [*instruments[1:], *instruments]:
+                before = self.params()
+                self.play(*editor_click(choice["name"]), IDLE)
+                if self.params()["instrument"] != choice["value"] or self.params()["instrumentSeed"] == before["instrumentSeed"]:
+                    problems.append(choice["name"])
+            self.check_none(problems, f"each of the {len(instruments)} instrument buttons")
+            before = self.params()
+            self.play(*editor_click("Reseed melody"), IDLE)
+            self.check(self.params()["seed"] != before["seed"], "Reseed melody")
+            self.play(*type_code(self.program.group, "0123456789"), IDLE)
+            self.check((round(self.params()["seed"] * 99999), self.params()["instrumentSeed"]) == (1234, 56789), "the field Seed")
+        if self.name == "Mixr":
+            problems = []
+            for slot, letter in enumerate("AB"):
+                for name in MIX_SYNTHS:
+                    self.play(*choose(letter, name), IDLE)
+                    if get_sources(self.view)[slot]["synth"] != name:
+                        problems.append(f"Synth {letter}.{name}")
+            self.check_none(problems, f"each of the {len(MIX_SYNTHS)} synths in Synth A and Synth B")
+            for item, changed in (("Regen A", [True, False]), ("Regen B", [False, True]), ("Regen Both", [True, True])):
+                before = get_sources(self.view)
+                self.play(*editor_click(item), IDLE)
+                after = get_sources(self.view)
+                self.check([a != b for a, b in zip(before, after)] == changed, item)
+
     def run(self):
         try:
             if self.has_morph and self.params()["waveTo"] == -1:
@@ -714,6 +742,7 @@ class Synth_inputs:
             self.drive_transitions()
             self.check_locks()
             self.check_templates()
+            self.drive_editor()
             self.check(self.program.quit() == 0, "the exit code is 0 after quit")
         except (RuntimeError, KeyError, StopIteration, subprocess.TimeoutExpired) as error:
             self.check(False, f"{type(error).__name__}: {error}")
@@ -1745,6 +1774,321 @@ def check_commands(group):
     check(large.quit() == 0, "the exit code is 0 after quit with an open file dialog")
 
 
+# Mixr.generators(): the synths a slot offers, by name
+MIX_SYNTHS = ["Bfxr", "Footsteppr", "Transfxr", "Clonkr", "Machinr", "Jinglr", "Squishr", "Crittr", "Birdr", "Signlr", "Fractr",
+              "Riftr", "Swarmr", "Rustlr", "Boomr", "Zappr", "Whooshr", "Bouncr", "Breathr", "Choirr", "Pluckr", "Glitchr"]
+CODE_TOOLTIP = "Melody / instrument"
+NO_SYNTH = "empty"
+
+
+def editor_click(item):
+    return [scroll_to(item, "Bfxr/Header"), click(item, "Bfxr/Header")]
+
+
+def type_code(group, text, *, end="enter"):
+    """Replaces the text of the seed field; "end" is the key that follows, or None."""
+    path = group.path("code.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    steps = [{"load_clipboard": path}, {"paste": {"item": "Seed", "window": "Bfxr/Header"}}]
+    return [*steps, {"key": end}] if end else steps
+
+
+def copy_field(path):
+    """Puts the text of the field, which has the keyboard, into a file."""
+    return [{"key": "ctrl+a"}, {"key": "ctrl+c"}, {"save_clipboard": path}]
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+def read_field(group, program):
+    """What the field shows; the keyboard is left alone after it."""
+    path = group.path("field.txt")
+    program.play(click("Seed", "Bfxr/Header"), *copy_field(path), {"key": "escape"})
+    return read_text(path)
+
+
+def code_of(params):
+    return f"{round(params['seed'] * 99999):05d}{round(params['instrumentSeed']):05d}"
+
+
+def get_sources(view):
+    """The two slots of Mixr, None for an empty one."""
+    sources = json.loads(get_tab(view, "Mixr")["params"]["sources"])
+    return [sources[slot] if slot < len(sources) else None for slot in range(2)]
+
+
+def choose(letter, synth_name):
+    """Opens a list of Mixr and clicks an entry."""
+    item = f"Synth {letter}.{synth_name}"
+    return [click(f"Synth {letter}", "Bfxr/Header"), scroll_to(item, ""), click(item)]
+
+
+def read_choice(program, letter):
+    """The entry that is marked in the list of a slot."""
+    view = program.play(click(f"Synth {letter}", "Bfxr/Header"))
+    prefix = f"Synth {letter}."
+    checked = [item["label"].removeprefix(prefix) for item in view["items"] if item["label"].startswith(prefix) and item.get("is_checked")]
+    program.play({"key": "escape"})
+    return checked[0] if len(checked) == 1 else checked
+
+
+def select_sound(view, index):
+    """A click on a sound of the list; the label of a modified one ends in "*"."""
+    sound = get_tab(view)["sounds"][index]
+    label = sound["name"] + ("*" if sound["is_modified"] else "")
+    return [scroll_to(label, "Bfxr/Sounds"), sounds_click(label)]
+
+
+class Edits:
+    """Plays edits and counts the sounds they make."""
+
+    def __init__(self, program):
+        self.program = program
+        self.view = program.play(IDLE)
+
+    def params(self):
+        return get_tab(self.view)["params"]
+
+    def look(self, *steps):
+        """Steps that are no edit; a sound they make would show in the count of the next edit."""
+        self.view = self.program.play(*steps, IDLE)
+        return self.view
+
+    def edit(self, *steps, sounds=1, text):
+        count = self.view["play_count"]
+        self.look(*steps)
+        check(self.view["play_count"] == count + sounds, f"{text}: {sounds} sound(s), {self.view['play_count'] - count} played")
+        return self.params()
+
+
+def is_disabled(view, label):
+    return next(item for item in get_items(view, "Header") if item["label"] == label)["is_disabled"]
+
+
+def check_seed_field(group, program, edits):
+    check(read_field(group, program) == code_of(edits.params()), "the field shows the melody and the instrument seed")
+    program.play(hover("Seed", "Bfxr/Header"), {"wait": {"item": CODE_TOOLTIP}, "timeout_s": 5})
+    check(True, "the tooltip of the field")
+    before = edits.params()
+    after = edits.edit(*type_code(group, "1234500077"), text="a code with another melody and instrument")
+    check((code_of(after), after["phrase"] != before["phrase"]) == ("1234500077", True), "it sets both seeds and composes a phrase")
+    check(read_field(group, program) == "1234500077", "the field shows it")
+    before = after
+    after = edits.edit(*type_code(group, "1234500078"), text="another instrument seed")
+    check(code_of(after) == "1234500078" and after["phrase"] == before["phrase"], "the phrase stays")
+    check(all(after[name] == before[name] for name in ("instrument", "seed")), "the instrument and the melody stay")
+    before = after
+    after = edits.edit(*type_code(group, "5432100078"), text="another melody seed")
+    check(code_of(after) == "5432100078" and after["phrase"] != before["phrase"], "the phrase is new")
+
+    before = after
+    for text in ("", "123", "123456789", "12345a6789", "12345 6789", " 1234567890", "-123456789", "1.23456789"):
+        after = edits.edit(*type_code(group, text), sounds=0, text=f"the text '{text}'")
+        check(after == before and read_field(group, program) == code_of(before), f"'{text}' is refused and the field shows the code again")
+    after = edits.edit(*type_code(group, "222223333344444"), text="a text of fifteen digits")
+    check(code_of(after) == "2222233333", "only ten characters fit")
+    after = edits.edit(*type_code(group, "2222233333"), sounds=0, text="the code that is there already")
+    after = edits.edit(*type_code(group, "0000100002", end="escape"), sounds=0, text="Escape")
+    check(code_of(after) == "2222233333" and read_field(group, program) == "2222233333", "Escape keeps the code")
+    after = edits.edit(*type_code(group, "0000300004", end=None), sounds=0, text="typed and not ended")
+    check(code_of(after) == "2222233333", "nothing changes while the text is typed")
+    after = edits.edit(click_tab("Jingles"), text="a click elsewhere")
+    check(code_of(after) == "0000300004", "it takes the text")
+    after = edits.edit(*type_code(group, "0000500006", end="keypad enter"), text="the keypad Enter")
+    after = edits.edit({"key": "space"}, text="space after Enter")
+
+    # Keys in the field
+    before = edits.view
+    typed = group.path("keys.txt")
+    after = edits.edit(*type_code(group, "99", end=None), {"key": "r"}, {"key": "m"}, {"key": "l"}, {"key": "space"}, sounds=0,
+                       text="the keys R, M, L and space in the field")
+    tab, old = get_tab(edits.view), get_tab(before)
+    check((tab["params"], tab["locked"], len(tab["sounds"])) == (old["params"], old["locked"], len(old["sounds"])), "they do nothing there")
+    edits.edit(*copy_field(typed), {"key": "escape"}, sounds=0, text="Escape after them")
+
+    # Ctrl+Enter plays what the synth has and leaves the text as typed
+    before = edits.params()
+    after = edits.edit(*type_code(group, "7777788888", end="ctrl+enter"), text="Ctrl+Enter in the field")
+    check(after == before, "it plays the sound as it is")
+    after = edits.edit({"key": "ctrl+keypad enter"}, text="Ctrl+keypad Enter")
+    edits.look(*copy_field(typed))
+    check(read_text(typed) == "7777788888", "the text stays in the field")
+    after = edits.edit({"key": "enter"}, text="Enter after it")
+    check(code_of(after) == "7777788888", "which takes it")
+
+
+def check_reseed(program, edits):
+    before = edits.params()
+    after = edits.edit(*editor_click("Reseed melody"), text="Reseed melody")
+    check(after["seed"] != before["seed"] and after["phrase"] != before["phrase"], "another melody")
+    check(all(after[name] == before[name] for name in ("instrument", "instrumentSeed")), "the instrument stays")
+
+    definition = load_definitions()["Jinglr"]
+    instruments = get_parameter(definition, "instrument")["values"]
+    for choice in [instruments[3], instruments[3], instruments[6]]:
+        before = edits.params()
+        after = edits.edit(*editor_click(choice["name"]), text=f"the button {choice['name']}")
+        check(after["instrument"] == choice["value"] and after["instrumentSeed"] != before["instrumentSeed"], "that instrument with another character")
+        check(all(after[name] == before[name] for name in ("seed", "phrase")), "the melody stays")
+        chosen = [item["label"] for item in get_items(edits.view, "Header") if item.get("is_checked")]
+        check(chosen == [choice["name"]], f"only it is marked: {chosen}")
+    for choice in instruments:
+        program.play(hover(choice["name"], "Bfxr/Header"), {"wait": {"item": choice["tooltip"]}, "timeout_s": 5})
+    check(True, f"the {len(instruments)} tooltips of the instruments")
+
+
+def check_seed_follows(group, program, edits):
+    first = edits.params()
+    edits.edit(scroll_to("Victory", "Bfxr/Templates"), click("Victory", "Bfxr/Templates"), text="a preset")
+    check(read_field(group, program) == code_of(edits.params()) != code_of(first), "the field follows a preset")
+    before = edits.params()
+    edits.edit({"key": "r"}, text="the key R")
+    check(read_field(group, program) == code_of(edits.params()) != code_of(before), "the field follows Randomize")
+    edits.edit(*select_sound(edits.view, 0), text="another sound of the list")
+    check(read_field(group, program) == code_of(first), "the field follows the selection")
+    # Another sound while a text is typed: the text is typed for the one before
+    edits.look(*type_code(group, "1111122222", end=None))
+    after = edits.edit(*select_sound(edits.view, 1), text="a click on another sound ends the edit")
+    check(read_field(group, program) == code_of(after), "the field shows the other sound")
+    edits.look(*select_sound(edits.view, 0))
+    check(code_of(edits.params()) == "1111122222", "the text went to the sound it was typed for")
+
+
+def check_locked_seeds(group, edits):
+    locked = set(get_tab(edits.view)["locked"])
+    edits.look({"key": "l"})
+    every = set(get_tab(edits.view)["locked"])
+    check({"phrase", "seed", "instrument", "instrumentSeed"} <= every, "the key L locks what the editor changes too")
+    before = edits.params()
+    after = edits.edit(*editor_click("Reseed melody"), text="Reseed melody, all locked")
+    check(after["seed"] != before["seed"] and after["phrase"] != before["phrase"], "an edit passes the locks")
+    before = after
+    after = edits.edit(*editor_click("Bell"), text="an instrument, all locked")
+    check(after["instrument"] == 1 and after["instrumentSeed"] != before["instrumentSeed"], "an edit passes the locks")
+    after = edits.edit(*type_code(group, "2468013579"), text="a code, all locked")
+    check(code_of(after) == "2468013579", "an edit passes the locks")
+    check(set(get_tab(edits.view)["locked"]) == every, "the locks are as before the edits")
+    edits.look({"key": "l"})
+    check(set(get_tab(edits.view)["locked"]) == locked, "the key L turns them off")
+
+
+def check_mix_editor(group, program, edits):
+    edits.edit(scroll_to("Clockwork Aviary", "Bfxr/Templates"), click("Clockwork Aviary", "Bfxr/Templates"), text="a recipe")
+    check([source["synth"] for source in get_sources(edits.view)] == ["Machinr", "Birdr"], "it fills both slots")
+    check([read_choice(program, letter) for letter in "AB"] == ["Machinr", "Birdr"], "the lists show them")
+    check(not any(is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")), "every Regen is enabled")
+    view = program.play(click("Synth A", "Bfxr/Header"))
+    labels = [item["label"].removeprefix("Synth A.") for item in view["items"] if item["label"].startswith("Synth A.")]
+    check(labels == [NO_SYNTH, *MIX_SYNTHS], f"a list has no synth and the {len(MIX_SYNTHS)} synths")
+    program.play({"key": "escape"})
+    source = get_sources(edits.view)[0]
+    name = dict(TABS)[source["synth"]]
+    program.play(hover("Synth A", "Bfxr/Header"), {"wait": {"item": f"{name} - {source['name']}"}, "timeout_s": 5})
+    check(True, "the tooltip of a list names the sound")
+
+    before = get_sources(edits.view)
+    edits.edit(*choose("A", "Boomr"), text="another synth for A")
+    after = get_sources(edits.view)
+    check((after[0]["synth"], after[0]["generator"], after[1]) == ("Boomr", "*", before[1]), "A has a sound of it and B stays")
+    edits.edit(*choose("A", "Boomr"), sounds=0, text="the synth that is chosen")
+    program.play({"key": "escape"})
+    check(get_sources(edits.look()) == after, "nothing changes")
+
+    for item, changed in (("Regen A", [True, False]), ("Regen B", [False, True]), ("Regen Both", [True, True])):
+        before = get_sources(edits.view)
+        edits.edit(*editor_click(item), text=item)
+        after = get_sources(edits.view)
+        check([a != b for a, b in zip(before, after)] == changed, f"{item} makes {changed} anew")
+        check([a["synth"] for a in before] == [b["synth"] for b in after], f"{item} keeps the synths")
+
+    edits.edit(*choose("A", NO_SYNTH), text="no synth for A")
+    check(get_sources(edits.view)[0] is None and get_sources(edits.view)[1] is not None, "A is empty")
+    check(read_choice(program, "A") == NO_SYNTH, "its list says so")
+    disabled = [is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")]
+    check(disabled == [True, False, False], f"only Regen A is disabled: {disabled}")
+    before = get_sources(edits.view)
+    edits.edit(*editor_click("Regen Both"), text="Regen Both with an empty slot")
+    check(get_sources(edits.view)[0] is None and get_sources(edits.view)[1] != before[1], "it makes B anew")
+    edits.edit(*choose("B", NO_SYNTH), text="no synth for B")
+    disabled = [is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")]
+    check(disabled == [True, True, True], "both empty: every Regen is disabled")
+
+    edits.edit(*choose("A", "Birdr"), text="a synth for A")
+    edits.edit(*choose("B", "Clonkr"), text="a synth for B")
+    edits.look({"key": "l"})
+    disabled = [is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")]
+    check("sources" in get_tab(edits.view)["locked"] and disabled == [True, True, True], "locked sources: every Regen is disabled")
+    edits.edit(*choose("A", "Zappr"), text="another synth for A, locked")
+    check(get_sources(edits.view)[0]["synth"] == "Zappr", "the list passes the lock")
+    edits.look({"key": "l"})
+    check(not any(is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")), "unlocked: every Regen is enabled")
+
+
+def check_mix_follows(group, program, edits):
+    mixed = get_sources(edits.view)
+    edits.edit({"key": "r"}, text="the key R")
+    check(get_sources(edits.view) != mixed, "Randomize makes another mix")
+    check([read_choice(program, letter) for letter in "AB"] == [source["synth"] for source in get_sources(edits.view)], "the lists follow it")
+    edits.edit(*select_sound(edits.view, 0), text="another sound of the list")
+    check([read_choice(program, letter) for letter in "AB"] == [source["synth"] for source in get_sources(edits.view)], "the lists follow the selection")
+
+    # A sound of another tab has no generator
+    edits.look(*choose("A", NO_SYNTH))
+    edits.look(click_tab("Cracker"), {"wait": {"tab": "Fractr"}})
+    sound = selected_name(edits.view)
+    edits.edit(command_click("Mix this sound"), {"wait": {"tab": "Mixr"}}, text="Mix this sound")
+    source = get_sources(edits.view)[0]
+    check((source["synth"], source["name"], "generator" in source) == ("Fractr", sound, False), "the sound is in slot A")
+    check(read_choice(program, "A") == "Fractr", "its list shows the synth")
+    program.play(hover("Synth A", "Bfxr/Header"), {"wait": {"item": f"Cracker - {sound}"}, "timeout_s": 5})
+    disabled = [is_disabled(edits.view, label) for label in ("Regen A", "Regen B", "Regen Both")]
+    check(disabled == [True, False, False], f"there is no Regen for it: {disabled}")
+    before = get_sources(edits.view)
+    edits.edit(*editor_click("Regen Both"), text="Regen Both with it")
+    after = get_sources(edits.view)
+    check(after[0] == before[0] and after[1] != before[1], "it stays and B is new")
+
+
+def check_editors(group):
+    program = group.start("editors")
+    edits = Edits(program)
+    edits.look(click_tab("Jingles"), {"wait": {"tab": "Jinglr"}})
+    program.play(hover("echo.lock", "Bfxr/Parameters"))
+    program.screenshot("jinglr_100")
+    check_seed_field(group, program, edits)
+    check_reseed(program, edits)
+    check_seed_follows(group, program, edits)
+    check_locked_seeds(group, edits)
+    edits.look(click_tab("Mixfxr"), {"wait": {"tab": "Mixr"}})
+    check_mix_editor(group, program, edits)
+    program.screenshot("mixr_100")
+    check_mix_follows(group, program, edits)
+    program.screenshot("mixr_mixed_100")
+    check(program.quit() == 0, "the exit code is 0 after quit")
+
+    large = group.start("editors_large", "--scale", "2")
+    large.play(click_tab("Jingles"), {"wait": {"tab": "Jinglr"}}, IDLE)
+    large.play(hover("Play on change", "Bfxr/Volume"))
+    large.screenshot("jinglr_200")
+    view = large.play()
+    panel = get_panels(view)["Header"]
+    check(all(panel[0] <= item["rect"][0] and item["rect"][2] <= panel[2] for item in get_items(view, "Header")), "200 percent: the phrase editor fits the width")
+    large.play(click_tab("Mixfxr"), {"wait": {"tab": "Mixr"}}, IDLE)
+    large.screenshot("mixr_200")
+    view = large.play()
+    panel = get_panels(view)["Header"]
+    check(all(panel[0] <= item["rect"][0] and item["rect"][2] <= panel[2] for item in get_items(view, "Header")), "200 percent: the mix editor fits the width")
+    large.play(click("Synth A", "Bfxr/Header"))
+    large.screenshot("mixr_list_200")
+    large.play({"key": "escape"}, *choose("B", "Glitchr"), IDLE)
+    check(get_sources(large.play())[1]["synth"] == "Glitchr", "200 percent: the last synth of a list can be chosen")
+    check(large.quit() == 0, "the exit code is 0 after quit")
+
+
 GROUPS = {
     "shell": check_shell,
     "inputs": check_inputs,
@@ -1752,6 +2096,7 @@ GROUPS = {
     "waveform": check_waveform,
     "transition": check_transition,
     "commands": check_commands,
+    "editors": check_editors,
 }
 
 

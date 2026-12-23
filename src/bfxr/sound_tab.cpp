@@ -113,6 +113,11 @@ auto Sound_tab::get_mix_sources() const -> const std::vector<std::optional<erhe:
     return m_mix_sources;
 }
 
+auto Sound_tab::get_mix_synth() const -> const erhe::bfxr::IMix_synth*
+{
+    return m_synth->get_mix_synth();
+}
+
 auto Sound_tab::take_scroll_to_selected() -> bool
 {
     return std::exchange(m_scroll_to_selected, false);

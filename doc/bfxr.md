@@ -112,6 +112,28 @@ is chosen. A choice makes a sound, the one that is chosen does nothing.
 The keys L (all locks; the first one decides whether on or off), R (Randomize) and M (Mutate) work on the active tab while
 no text is being typed and no popup is open.
 
+## Jinglr's phrase editor
+
+`Phrase_editor`, in `Header`, has the inputs of Jinglr that are no parameter rows. Each edit makes its sound, and passes
+the locks of what it changes: locks are for Randomize, Mutate and the presets.
+
+- `Seed`: ten digits, five of the melody seed and five of the instrument seed. The text takes effect when the field is left
+  (Enter, a click elsewhere); Escape keeps the code. Only ten digits are taken; with any other text the code is shown again,
+  and so it is when another sound is selected while a text is typed. A new melody seed composes a new phrase, the
+  instrument seed changes the character of the instrument only. Ctrl+Enter in the field plays the sound as it is and
+  leaves the typed text.
+- `Reseed melody`: another melody seed and phrase.
+- `Reseed instrument`: a button for each instrument, the present one marked. It chooses the instrument with a new instrument
+  seed, also when it is the present one.
+
+## Mixr's mix editor
+
+`Mix_editor`, in `Header`, has the two sounds of a mix, A and B. A list chooses the synth of a slot: `Choose a synth...`
+empties it, another synth makes a sound with one of its generators. The tooltip of a list names the synth and the sound.
+`Regen` makes a new sound of the same synth and generator, `Regen Both` one in each slot that can. `Regen` is disabled for
+an empty slot, for a sound without a generator (of `Mix this sound` or of a file) and while the parameter `sources` is
+locked (the key L); `Regen Both` while both are. The lists are not affected by the lock. Each edit makes its sound.
+
 ## Sound list
 
 `Sounds` has a row for each sound of the tab: its name, followed by `*` when the sound is modified (its parameters differ
@@ -211,10 +233,14 @@ the page; `##` and what follows it is not part of a label. The parts of a parame
 `attackTime.lock`, `attackTime.slider`, and `waveType.Square` for a button of a choice. A transition has `pitch.start` (A),
 `pitch.end` (B), `pitch.both` (the graph) and `pitch.Ease In` for a curve. The list of `Morph to` is `waveTo.choice`, with
 `waveTo.Triangle` in it. The name beside them is a text with its own label, `Attack Time`.
+The other editors have `Seed`, `Reseed melody` and the names of the instruments; `Synth A`, `Synth B`, `Regen A`, `Regen B`,
+`Regen Both`, and in an open list `Synth A.<name of the synth>` or `Synth A.empty`, the chosen one checked. A list is a window
+without a name: `{"scroll_to": {"item": "Synth A.Glitchr", "window": ""}}`.
 
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
 options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `inputs`
 the presence and effect of every input of every synth against the definition files, with its tooltip; `files` the sound
 list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow);
 `transition` the transition graphs and the morph target, with the drawn curves (it needs Pillow too);
-`commands` the buttons, menus, keys, file dialogs, drops and About.
+`commands` the buttons, menus, keys, file dialogs, drops and About;
+`editors` the phrase and mix editors.
