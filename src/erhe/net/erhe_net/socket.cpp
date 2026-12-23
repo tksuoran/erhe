@@ -328,12 +328,18 @@ auto Socket::bind(const char* const address, const int port, const std::shared_p
             continue;
         }
 
+#if defined(ERHE_OS_WINDOWS)
+        // SO_REUSEADDR of Windows lets bind() take a port that another socket listens on
+        constexpr int address_option = SO_EXCLUSIVEADDRUSE;
+#else
+        constexpr int address_option = SO_REUSEADDR;
+#endif
         const int   enable       = 1;
         const int   ipv6_only    = 0; // the default depends on the system
         const int   backlog      = 8;
         const char* failed_call  = nullptr;
-        if (setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&enable), sizeof(enable)) == SOCKET_ERROR) {
-            failed_call = "setsockopt(SO_REUSEADDR)";
+        if (setsockopt(m_socket, SOL_SOCKET, address_option, reinterpret_cast<const char*>(&enable), sizeof(enable)) == SOCKET_ERROR) {
+            failed_call = "setsockopt(address option)";
         } else if (
             (info->ai_family == AF_INET6) &&
             (setsockopt(m_socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&ipv6_only), sizeof(ipv6_only)) == SOCKET_ERROR)
