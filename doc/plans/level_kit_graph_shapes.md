@@ -58,21 +58,17 @@ Started by the user on 2026-12-23 ("Proceed"). This replaces the non-goal
 Built: the links in place of names, `map_property` and `detail_count` (Shape
 Output has 16 pins at most, so these are nodes), the pin kinds of all graph
 editors (`doc/editor/graph_editor.md` "Pin kinds"), the seven shape files.
-`editor_geometry_graph_tests` and `editor_level_tests` pass. Left to do, in order:
+`editor_geometry_graph_tests` and `editor_level_tests` pass, and so do the whole
+runs of `kit_shape_graph_verify.py`, `geometry_nodes_smoke_test.py`,
+`schematic_verify.py` and `kit_shape_files_verify.py`. `kit_shape_author.py`
+makes the six shipped graphs. The drag steps are in
+`doc/editor/level_kit_graph_shapes.md`; over the 5 ms of D9 are the pillar
+(its C++ original is too) and the opening wall (two booleans). Left to do:
 
-1. `scripts/kit_shape_author.py`: its helpers still state names (`handle`,
-   `supply`, `property_mappings`, `detail_counts`) and add no links to the
-   `shape_output` or from the seed. Compare one shape it makes with its file.
-2. `scripts/kit_shape_graph_verify.py` (rename steps near lines 661 - 721, 1326
-   and 1385: a renamed input now carries its handles, so "a rename that a handle
-   does not know" no longer exists) and `scripts/geometry_nodes_smoke_test.py`
-   (lines 645 - 800: pin counts, `handle` and `supply` parameters). Add a check of
-   `hidden_pin_kinds` to it and to `scripts/schematic_verify.py`.
-3. Run these scripts and `scripts/kit_shape_files_verify.py`; measure the drag
-   step against the table in `doc/editor/level_kit_graph_shapes.md`.
-4. Not looked at yet: the Pins... popup by mouse, and the filter in the texture
-   graph, schematic and render graph windows.
-5. The Fable review of unit 0, then the user's look at the canvas.
+1. The Fable review of unit 0, then the user's look at the canvas.
+2. Cosmetic: the status text "1 kinds of pins"
+   (`graph_editor_window_base.cpp`), the underscore of `detail_count` in the
+   Pins... popup, whose unchecked boxes hardly show on its background.
 
 `basic.block.json` has the user's own node layout: keep it. The four decisions
 below were not answered; "Proceed" came after them, so ask before the originals

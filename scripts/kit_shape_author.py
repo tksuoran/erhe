@@ -43,6 +43,9 @@ class Shape_author:
         self.wait_layout()
         nodes = {node["type"]: node["id"] for node in self.nodes()}
         self.part, self.mesh, self.mesh_output = nodes[part], nodes["part_to_geometry"], nodes["group_output"]
+        self.output = None
+        self.derived_inputs = []
+        self.member_place = (0, 0)
         self.input_count = 0
         self.connector_count = 0
         self.handle_count = 0
@@ -83,7 +86,32 @@ class Shape_author:
 
     def input(self, position, **parameters):
         self.input_count += 1
-        return self.add("group_input", position, order=self.input_count - 1, **parameters)
+        node = self.add("group_input", position, order=self.input_count - 1, **parameters)
+        if "derive" in parameters:
+            self.pins[node] = ["seed"]  # the pin comes with the rule
+            self.derived_inputs.append(node)
+        return node
+
+    def seed(self, position):
+        """The input seed, linked to every input made so far that can take its value from it."""
+        node = self.input(position, **SEED)
+        for derived in self.derived_inputs:
+            self.link(node, derived, "seed")
+
+    def shape_output(self, position, members, part, **parameters):
+        """The node that states the shape. members is where the first member() goes; the others go below it."""
+        self.output = self.add("shape_output", position, **parameters)
+        self.link(part, self.output, "mesh")
+        self.member_place = members
+        return self.output
+
+    def member(self, type_name, pin, height, **parameters):
+        """A node that is of the shape by its link to the pin of the shape_output."""
+        x, y = self.member_place
+        node = self.add(type_name, (x, y), **parameters)
+        self.member_place = (x, y + height)
+        self.link(node, self.output, pin)
+        return node
 
     def length(self, position, name, description, default, range_, derive, scale="modules"):
         """A length in meters; derive is (min, max, step)."""
@@ -106,19 +134,37 @@ class Shape_author:
         """at is (axis, source node); without it the connector is at the origin."""
         node = self.add("connector", position, name=name, order=self.connector_count, outward=list(outward), up=list(up), **parameters)
         self.connector_count += 1
+        self.link(node, self.output, "connectors")
         if at is not None:
             self.link(at[1], node, at[0])
         return node
 
-    def handle(self, position, parameter, side, span="centered", **parameters):
-        self.add("handle", position, order=self.handle_count, parameter=parameter, side=side, span=span, **parameters)
+    def handle(self, parameter, side, span="centered", at=(0.5, 0.5, 0.5), **parameters):
+        """parameter is an input node. at has for each axis a share of the bounds, or (factor, input node) from the origin."""
+        coordinates = [{"unit": "from_origin", "value": entry[0]} if isinstance(entry, tuple) else {"unit": "bounds_share", "value": entry} for entry in at]
+        node = self.member("handle", "handles", 120, order=self.handle_count, side=side, span=span, at=coordinates, **parameters)
         self.handle_count += 1
+        self.link(parameter, node, "parameter")
+        for axis, entry in zip("xyz", at):
+            if isinstance(entry, tuple):
+                self.link(entry[1], node, f"{axis} of")
 
-    def supply(self, position, connector, property_name, length=None, **parameters):
-        """The value of the property over the connector: the length of a node, or a material slot."""
-        node = self.add("supply", position, connector=connector, property=property_name, **parameters)
+    def supply(self, connector, property_name, length=None, **parameters):
+        """The value of the property over a connector node: the length of a node, or a material slot."""
+        node = self.member("supply", "supplies", 130, property=property_name, **parameters)
+        self.link(connector, node, "connector")
         if length is not None:
             self.link(length, node, "length")
+
+    def map_property(self, property_name, parameter=None, **parameters):
+        """Where the property goes: to an input node, or to a material slot."""
+        node = self.member("map_property", "properties", 110, property=property_name, **parameters)
+        if parameter is not None:
+            self.link(parameter, node, "parameter")
+
+    def detail_count(self, parameter, **parameters):
+        node = self.member("detail_count", "detail counts", 160, **parameters)
+        self.link(parameter, node, "parameter")
 
     def save(self, path, image):
         self.wait_layout()  # the edits ask for the automatic layout; the places given are set after it
@@ -132,14 +178,14 @@ class Shape_author:
         self.editor.call("geometry_graph_group", {"action": "save_as", "path": os.path.abspath(path)})
 
 
-def box_part(shape, across, up, deep, seed_y=1020):
+def box_part(shape, across, up, deep):
     """The box of a shape that is one: centered on its base in x and z. Returns its reaches by side."""
     left, right = shape.times((320, -260), across, -0.5), shape.times((320, -130), across, 0.5)
     back, front = shape.times((320, 760), deep, -0.5), shape.times((320, 890), deep, 0.5)
     for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (up, "high y"), (front, "high z")):
         shape.link(source, shape.part, pin)
-    shape.input((0, seed_y), **SEED)
-    shape.placed.update({shape.part: (640, -130), shape.mesh: (960, 290), shape.mesh_output: (1240, 290)})
+    shape.seed((-300, -130))
+    shape.placed.update({shape.part: (640, -130), shape.mesh: (1280, 400), shape.mesh_output: (1560, 290)})
     shape.set(shape.mesh_output, name="mesh")
     return {"-x": ("x", left), "+x": ("x", right), "+y": ("y", up), "-z": ("z", back), "+z": ("z", front)}
 
@@ -149,15 +195,31 @@ ALL_SIDES = ["-x", "+x", "-y", "+y", "-z", "+z"]
 FACE_HANDLES = (("+x", "centered"), ("-x", "centered"), ("+y", "from_base"), ("+z", "centered"), ("-z", "centered"))
 
 
-def box_members(shape, connectors, lengths):
-    """connectors is (name, side, more fields); lengths the inputs along x, y and z, each with its handles."""
-    reaches = shape.reaches
+def box_connectors(shape, connectors):
+    """connectors is (name, side, more fields). Returns the nodes by name."""
     rows = ("-y", "+y", "+z", "-z", "-x", "+x")  # the top beside the height, so that its link crosses no node
+    nodes = {}
     for name, side, fields in connectors:
         up = (0.0, 0.0, 1.0) if side in ("-y", "+y") else (0.0, 1.0, 0.0)
-        shape.connector((640, 420 + 210 * rows.index(side)), name, SIDES[side], up=up, at=reaches.get(side), **fields)
-    for i, (side, span) in enumerate(FACE_HANDLES):
-        shape.handle((960, 620 + 70 * i), lengths["xyz".index(side[1])], side, span)
+        nodes[name] = shape.connector((640, 420 + 210 * rows.index(side)), name, SIDES[side], up=up, at=shape.reaches.get(side), **fields)
+    return nodes
+
+
+def wall_supplies(shape, connectors, length, height, thickness):
+    """What the walls of a run and the riders on the top take."""
+    for name in ("start", "end"):
+        shape.supply(connectors[name], "wall.thickness", thickness)
+        shape.supply(connectors[name], "room.height",    height)
+        shape.supply(connectors[name], "wall.material",  slot="wall")
+    shape.supply(connectors["top"], "wall.thickness", thickness)
+    shape.supply(connectors["top"], "child.length",   length)
+
+
+def wall_properties(shape, length, height, thickness):
+    shape.map_property("room.height",    height)
+    shape.map_property("child.length",   length)
+    shape.map_property("wall.material",  slot="wall")
+    shape.map_property("wall.thickness", thickness)
 
 
 def author_block(editor):
@@ -165,16 +227,16 @@ def author_block(editor):
     lengths = [shape.length((0, y), name, f"Size along {axis}", 1.0, (0.05, 64.0), (0.5, 3.0, 0.25))
                for name, axis, y in (("width", "X", -130), ("height", "Y", 260), ("depth", "Z", 760))]
     shape.reaches = box_part(shape, *lengths)
-    output = shape.add(
-        "shape_output", (960, -130),
+    shape.shape_output(
+        (1280, -130), (960, -130), shape.part,
         id="basic.block", kit="basic", display_name="Block",
         description="Box with its origin at the center of its base; tiles on the module grid.",
         tags=["obstacle", "walkable", "tiles", "size:1x1x1"], material_slots=["stone"], collision="box",
         mirror_planes=["x", "z"], seam_sides=ALL_SIDES
     )
-    shape.link(shape.part, output, "mesh")
-    box_members(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})],
-                ("width", "height", "depth"))
+    box_connectors(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})])
+    for side, span in FACE_HANDLES:
+        shape.handle(lengths["xyz".index(side[1])], side, span)
     return shape
 
 
@@ -187,29 +249,22 @@ def author_wall(editor):
         shape.length((0, 760), "thickness", "Size along Z", 0.25, (0.02, 4.0), (0.15, 0.4, 0.05), scale="meters")
     ]
     shape.reaches = box_part(shape, *lengths)
-    length, height, thickness = lengths
-    output = shape.add(
-        "shape_output", (960, -130),
+    shape.shape_output(
+        (1280, -130), (960, -130), shape.part,
         id="architecture.wall", kit="architecture", display_name="Wall",
         description="Straight wall along X with its faces toward +Z and -Z; origin at the center of its base.",
         tags=["obstacle", "wall", "tiles", "size:4x1"], material_slots=["wall"], collision="box",
-        mirror_planes=["x", "z"], seam_sides=ALL_SIDES,
-        property_mappings=[{"property": "room.height", "target": "height"}, {"property": "child.length", "target": "length"},
-                           {"property": "wall.material", "target": "wall"}, {"property": "wall.thickness", "target": "thickness"}]
+        mirror_planes=["x", "z"], seam_sides=ALL_SIDES
     )
-    shape.link(shape.part, output, "mesh")
     run = {"types": ["generic", "wall"]}
-    box_members(shape, [("start", "-x", run), ("end", "+x", run), ("base", "-y", {"types": ["wall-floor"]}), ("top", "+y", {"types": ["generic", "rail"], "rail_end": "host"}),
-                        ("front", "+z", {}), ("back", "-z", {})], ("length", "height", "thickness"))
-    # What the walls of a run and the riders on the top take.
-    y = 1100
-    for connector in ("start", "end"):
-        shape.supply((320, y),       connector, "wall.thickness", thickness)
-        shape.supply((320, y + 80),  connector, "room.height",    height)
-        shape.supply((320, y + 160), connector, "wall.material",  slot="wall")
-        y += 240
-    shape.supply((320, y),      "top", "wall.thickness", thickness)
-    shape.supply((320, y + 80), "top", "child.length",   length)
+    connectors = box_connectors(shape, [
+        ("start", "-x", run), ("end", "+x", run), ("base", "-y", {"types": ["wall-floor"]}), ("top", "+y", {"types": ["generic", "rail"], "rail_end": "host"}),
+        ("front", "+z", {}), ("back", "-z", {})
+    ])
+    wall_supplies(shape, connectors, *lengths)
+    wall_properties(shape, *lengths)
+    for side, span in FACE_HANDLES:
+        shape.handle(lengths["xyz".index(side[1])], side, span)
     return shape
 
 
@@ -219,26 +274,25 @@ def author_cylinder(editor):
     radius = shape.length((0, 0), "radius", "Radius", 0.5, (0.025, 32.0), (0.25, 1.5, 0.05))
     height = shape.length((0, 430), "height", "Size along Y", 1.0, (0.05, 64.0), (0.5, 3.0, 0.25))
     segments = shape.input((0, 170), name="segments", type="int", default=16, min=3, max=64, unit="count", description="Sides around the axis")
-    shape.input((0, 600), **SEED)
+    shape.seed((-300, 0))
     for source, pin in ((radius, "radius"), (height, "high y"), (segments, "segments")):
         shape.link(source, shape.part, pin)
-    shape.placed.update({shape.part: (320, 0), shape.mesh: (640, 320), shape.mesh_output: (920, 320)})
+    shape.placed.update({shape.part: (320, 0), shape.mesh: (960, 530), shape.mesh_output: (1240, 320)})
     shape.set(shape.mesh, hard_edge_angle=45.0)
     shape.set(shape.mesh_output, name="mesh")
-    output = shape.add(
-        "shape_output", (640, 0),
+    shape.shape_output(
+        (960, 0), (640, 0), shape.part,
         id="basic.cylinder", kit="basic", display_name="Cylinder",
         description="Upright cylinder around Y with its origin at the center of its base.",
         tags=["obstacle", "walkable", "size:1x1x1"], material_slots=["stone"], hard_edge_angle=45.0, default_shading="smooth",
-        mirror_planes=["z"], detail_counts=[{"parameter": "segments", "least": 6}]
+        mirror_planes=["z"]
     )
-    shape.link(shape.part, output, "mesh")
     shape.connector((320, 380), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.connector((320, 590), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+    shape.detail_count(segments, least=6)
     # The radius across the top cap from the axis to the rim on +X.
-    shape.handle((640, 600), "radius", "+x", "from_base", kind="line",
-                 at=[{"unit": "bounds_share", "value": value, "parameter": ""} for value in (0.5, 1.0, 0.5)])
-    shape.handle((640, 670), "height", "+y", "from_base")
+    shape.handle(radius, "+x", "from_base", kind="line", at=(0.5, 1.0, 0.5))
+    shape.handle(height, "+y", "from_base")
     return shape
 
 
@@ -250,7 +304,7 @@ def author_ladder(editor):
     spacing = shape.input((0, 160), name="rung_spacing", type="float", default=0.3, description="The most from a rung to the next", unit="m", min=0.15, max=0.5)
     lean = shape.input((0, 420), name="lean", type="float", default=10.0, description="How far the ladder leans toward -Z from upright",
                        unit="degrees", min=0.0, max=20.0, derive={"min": 0.0, "max": 20.0, "step": 5.0})
-    shape.input((0, 1500), **SEED)
+    shape.seed((-300, 0))
 
     # Equal steps from the ground to the top, each at most the spacing; the rungs are one less.
     rungs = shape.expression((320, 80), "ceil(a / b - 0.0001) - 1", height, spacing)
@@ -288,25 +342,24 @@ def author_ladder(editor):
     for source, pin in ((member, "in"), (count, "count"), (place, "step")):
         shape.link(source, repeat, pin)
 
-    output = shape.add(
-        "shape_output", (2240, -20),
+    output = shape.shape_output(
+        (2560, -20), (2240, 1204), shape.part,
         id="traversal.ladder", kit="traversal", display_name="Ladder",
         description="Ladder standing on its origin: two rails with level feet and tops, and rungs in equal steps of at most "
                     "the rung spacing. It stands upright or leans toward -Z, its top connector on the rails' tops facing -Z.",
         tags=["traversal", "ladder", "climb", "size:0.5x3"], material_slots=["wood"], collision="triangle_mesh", mirror_planes=["x"]
     )
-    for source in (*rails, repeat):
+    for source in (rails[1], repeat):
         shape.link(source, output, "mesh")
-        if source != shape.part:
-            shape.link(source, shape.mesh, "part")
-    shape.placed.update({shape.part: (1280, 420), shape.mesh: (2240, 420), shape.mesh_output: (2560, 420)})
+        shape.link(source, shape.mesh, "part")
+    shape.placed.update({shape.part: (1280, 420), shape.mesh: (2560, 510), shape.mesh_output: (2880, 420)})
     shape.set(shape.mesh_output, name="mesh")
     shape.connector((2240, 720), "bottom", SIDES["-y"], up=(0.0, 0.0, 1.0))
     top = shape.connector((2240, 930), "top", SIDES["-z"], at=("y", height))
     shape.link(shape.expression((1920, 930), "a * b", height, lean_z), top, "z")
-    shape.handle((2240, 1150), "width", "+x")
-    shape.handle((2240, 1220), "width", "-x")
-    shape.handle((2240, 1290), "height", "+y", "from_base", at=[{"unit": "bounds_share", "value": value, "parameter": ""} for value in (0.05, 0.5, 0.05)])
+    shape.handle(width, "+x")
+    shape.handle(width, "-x")
+    shape.handle(height, "+y", "from_base", at=(0.05, 0.5, 0.05))
     return shape
 
 
@@ -338,7 +391,7 @@ def author_pillar(editor):
     width = shape.length((0, 420), "width", "Width or diameter", 0.5, (0.05, 16.0), (0.3, 1.0, 0.05))
     height = shape.length((0, 840), "height", "Size along Y", 1.0, (0.1, 64.0), (0.5, 1.5, 0.05), scale="wall_heights")
     segments = shape.input((0, 1160), name="segments", type="int", default=12, min=3, max=64, unit="count", description="Sides of a round pillar")
-    shape.input((0, 1360), **SEED)
+    shape.seed((-300, 0))
 
     # Base and capital follow the width; a low pillar gives each a share of its height, a thin tall one a least height.
     radius = shape.times((320, 420), width, 0.5)
@@ -364,14 +417,13 @@ def author_pillar(editor):
     for source, pin in ((profile, "index"), (pier, "option 0"), (column, "option 1")):
         shape.link(source, chosen, pin)
 
-    output = shape.add(
-        "shape_output", (2240, 0),
+    output = shape.shape_output(
+        (2560, 0), (2240, 1204), chosen,
         id="architecture.pillar", kit="architecture", display_name="Pillar",
         description="Upright pillar with a base and a capital, a square pier or a round column, with its origin at the center of its base.",
         tags=["obstacle", "pillar", "size:0.5x1"], material_slots=["trim"], hard_edge_angle=45.0, default_shading="smooth",
-        mirror_planes=["z"], detail_counts=[{"parameter": "segments", "least": 6}]
+        mirror_planes=["z"]
     )
-    shape.link(chosen, output, "mesh")
     shape.link(chosen, shape.mesh, "part")
     shape.unlink(pier, shape.mesh, "part")
     # The plinth and the abacus of the pier fill its bounds: its hull is its box (3), and it has a seam at the bottom and the top.
@@ -385,16 +437,17 @@ def author_pillar(editor):
     for side in ("-y", "+y"):
         shape.link(is_square, output, f"seam {side}")
 
-    shape.placed.update({pier: (1600, 260), shape.mesh: (2240, 420), shape.mesh_output: (2560, 420)})
+    shape.placed.update({pier: (1600, 260), shape.mesh: (2560, 530), shape.mesh_output: (2880, 420)})
     shape.set(shape.mesh, hard_edge_angle=45.0)
     shape.set(shape.mesh_output, name="mesh")
     shape.connector((2240, 720), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.connector((2240, 930), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+    shape.detail_count(segments, least=6)
     # The width on X only: a round pillar's Z extent is the width at segment counts divisible by four alone.
-    on_base = [{"unit": "bounds_share", "value": 0.5, "parameter": ""}, {"unit": "from_origin", "value": 0.12, "parameter": "width"}, {"unit": "bounds_share", "value": 0.5, "parameter": ""}]
-    shape.handle((2240, 1140), "width", "+x", at=on_base)
-    shape.handle((2240, 1210), "width", "-x", at=on_base)
-    shape.handle((2240, 1280), "height", "+y", "from_base")
+    on_base = (0.5, (0.12, width), 0.5)
+    shape.handle(width, "+x", at=on_base)
+    shape.handle(width, "-x", at=on_base)
+    shape.handle(height, "+y", "from_base")
     return shape
 
 
@@ -408,7 +461,7 @@ def author_opening_wall(editor):
     opening_height = shape.length((0, 1040), "opening_height", "Height of the opening", 1.2, (0.2, 16.0), (0.8, 1.4, 0.05), scale="meters")
     opening_x = shape.length((0, 1300), "opening_x", "The middle of the opening from the middle of the wall", 0.8, (-32.0, 32.0), (-1.0, 1.0, 0.1), scale="meters")
     sill_height = shape.length((0, 1560), "sill_height", "The opening's lower edge above the base; 0 is a doorway", 0.9, (0.0, 16.0), (0.6, 1.1, 0.05), scale="meters")
-    shape.input((0, 1820), **SEED)
+    shape.seed((-300, 0))
 
     # The wall keeps 0.1 m beside the opening and above it, and no sill lower than 0.05 m.
     width = shape.expression((320, 780), "min(b, a - 0.2)", length, opening_width)
@@ -435,52 +488,41 @@ def author_opening_wall(editor):
     shape.link(cut, mapped, "in")
     part = shape.add("geometry_part", (2560, 0), edges="hard")
     shape.link(mapped, part, "geometry")
-    shown = shape.add("part_to_geometry", (2880, 860))
+    shown = shape.add("part_to_geometry", (3200, 860))
     shape.link(part, shown, "part")
     shape.link(shown, shape.mesh_output, shape.first_pin(shape.mesh_output)) # in place of the link from the wall alone
-    shape.placed.update({shape.part: (1280, 0), shape.mesh: (1600, 0), shape.mesh_output: (3200, 860)})
+    shape.placed.update({shape.part: (1280, 0), shape.mesh: (1600, 0), shape.mesh_output: (3520, 860)})
     shape.set(shape.mesh_output, name="mesh")
 
-    output = shape.add(
-        "shape_output", (2880, 0),
+    output = shape.shape_output(
+        (3200, 0), (2880, 0), part,
         id="architecture.opening_wall", kit="architecture", display_name="Wall with placed opening",
         description="Wall along X with an opening of any size at any place, a window or a doorway without a frame; ends and top meet plain walls.",
         tags=["obstacle", "wall", "window", "tiles", "size:4x1"], material_slots=["wall"], collision="triangle_mesh",
         origin_rule="base_contains_origin",
-        mirror_planes=["z"], seam_sides=["-x", "+x", "+y"],
-        property_mappings=[{"property": "room.height", "target": "height"}, {"property": "child.length", "target": "length"},
-                           {"property": "wall.material", "target": "wall"}, {"property": "wall.thickness", "target": "thickness"}]
+        mirror_planes=["z"], seam_sides=["-x", "+x", "+y"]
     )
-    shape.link(part, output, "mesh")
     has_sill = shape.add("compare", (2560, 420), operation=2, b=0.0)
     shape.link(sill, has_sill, "A")
     shape.link(has_sill, output, "seam -y")
 
     run = {"types": ["generic", "wall"]}
     x, y = 2240, 1100
-    shape.connector((x, y), "start", SIDES["-x"], at=("x", left), **run)
-    shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", right), **run)
-    shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"])
-    shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    connectors = {
+        "start": shape.connector((x, y), "start", SIDES["-x"], at=("x", left), **run),
+        "end":   shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", right), **run),
+        "base":  shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"]),
+        "top":   shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    }
     # At the foot of the opening, so that a window or a door joined there follows it.
     for name, side, reach, below in (("opening_front", "+z", front, 840), ("opening_back", "-z", back, 1050)):
         opening = shape.connector((x, y + below), name, SIDES[side], at=("z", reach))
         shape.link(middle, opening, "x")
         shape.link(sill, opening, "y")
-    x = 2560
-    for connector in ("start", "end"):
-        shape.supply((x, y), connector, "wall.thickness", thickness)
-        shape.supply((x, y + 80), connector, "room.height", height)
-        shape.supply((x, y + 160), connector, "wall.material", slot="wall")
-        y += 240
-    shape.supply((x, y), "top", "wall.thickness", thickness)
-    shape.supply((x, y + 80), "top", "child.length", length)
-    x, y = 2880, 1300
-    middle_of = {"unit": "bounds_share", "value": 0.5, "parameter": ""}
-    near_top = {"unit": "bounds_share", "value": 0.95, "parameter": ""}
-    for parameter, side, span in (("length", "+x", "centered"), ("length", "-x", "centered"), ("height", "+y", "from_base"), ("thickness", "+z", "centered"), ("thickness", "-z", "centered")):
-        shape.handle((x, y), parameter, side, span, at=[middle_of, near_top if parameter == "thickness" else middle_of, middle_of])
-        y += 70
+    wall_supplies(shape, connectors, length, height, thickness)
+    wall_properties(shape, length, height, thickness)
+    for parameter, side, span in ((length, "+x", "centered"), (length, "-x", "centered"), (height, "+y", "from_base"), (thickness, "+z", "centered"), (thickness, "-z", "centered")):
+        shape.handle(parameter, side, span, at=(0.5, 0.95 if parameter == thickness else 0.5, 0.5))
     return shape
 
 

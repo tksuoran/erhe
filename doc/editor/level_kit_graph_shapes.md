@@ -147,9 +147,9 @@ graph edits:
 - Prepared scenes key kit meshes by their triangles, so an edited shape reads
   as "does not match" there until the next export.
 
-A drag step with blocks (Debug, median): 1.1 ms with one piece, 4.5 ms with 500
-of one size and 4.9 ms with 500 sizes; after the release all are final in
-0.08 s and 2.3 s.
+A drag step with blocks (Debug, median): 0.9 ms with one piece, 4.5 ms with 500
+of one size and 4.4 ms with 500 sizes; after the release all are final in
+0.08 s and 1.9 s.
 
 `scripts/kit_shape_graph_verify.py` checks this in the headless editor.
 
@@ -194,12 +194,12 @@ meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
 | Shape | C++ | File |
 |---|---|---|
-| block | 1.43 | 1.53 |
-| wall | 3.04 | 3.16 |
-| cylinder | 2.45 | 2.61 |
-| ladder | 4.20 | 4.31 |
-| pillar | 5.37 | 5.42 |
+| block | 1.39 | 1.46 |
+| wall | 2.99 | 3.09 |
+| cylinder | 2.42 | 2.47 |
+| ladder | 4.11 | 4.22 |
+| pillar | 5.28 | 5.36 |
 
 `architecture.opening_wall`, a wall with an opening at any place, has no C++
-original. Its step takes 6.4 ms with one piece and 11.9 ms with 500 sizes, most
+original. Its step takes 5.6 ms with one piece and 10.8 ms with 500 sizes, most
 of it in its two booleans.

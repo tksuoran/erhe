@@ -276,6 +276,8 @@ schematic, whose joins and "rests on" links are kinds of their own. Hidden nodes
 and links lose their canvas selection, so Delete and Copy do not reach them.
 While an automatic layout waits, every node is shown. MCP: `hidden_pin_kinds` of
 `geometry_graph_set_view`, `texture_graph_set_view` and `schematic_set_view`.
+`scripts/schematic_verify.py --only-pin-kinds` drives the popup by mouse in the
+schematic, geometry, texture and render graph windows.
 
 ## Node layout
 
@@ -639,7 +641,7 @@ doing so.
 The two graph editors are covered by headless MCP smoke sweeps driven through the
 in-editor MCP server (headless Vulkan build):
 
-- `scripts/geometry_nodes_smoke_test.py` - **129 checks** (every node type,
+- `scripts/geometry_nodes_smoke_test.py` - (every node type,
   parameter sweeps with undo/redo, incremental-evaluation proof, multi-link join,
   structural churn with deep undo/redo, invalid-connect rejection, the Graph Mesh
   asset + binding create/bind/re-bake/physics/unbind + scene save/load

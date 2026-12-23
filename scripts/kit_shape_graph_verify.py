@@ -44,6 +44,7 @@ REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
 CODE_SHAPE = "basic.floor_slab"
 OPENING_WALL = "architecture.opening_wall"
+MEMBER_TYPES = ("handle", "map_property", "detail_count")
 KIT_WINDOW = "Level Kit"
 GRAPH_WINDOW = "Geometry Graph"
 PIECES = [
@@ -91,6 +92,19 @@ class Shape_session:
 
     def set(self, node, **parameters):
         self.editor.call("geometry_graph_set_parameter", {"node_id": node["id"], "parameters": parameters})
+
+    def links(self, sink, pin):
+        """The links to an input of a node, as the connect and disconnect tools take them."""
+        slot = next(entry["slot"] for entry in sink["inputs"] if entry["name"] == pin)
+        return [link for link in self.graph()["links"] if (link["sink_node_id"], link["sink_slot"]) == (sink["id"], slot)]
+
+    def unlink(self, link):
+        self.editor.call("geometry_graph_disconnect", link)
+
+    def value_sinks(self, node):
+        """(node id, slot) of the links that take the node's value: not those of members, which take the parameter itself."""
+        members = {member["id"] for type_name in MEMBER_TYPES for member in self.nodes(type_name)}
+        return [(link["sink_node_id"], link["sink_slot"]) for link in self.graph()["links"] if link["source_node_id"] == node["id"] and link["sink_node_id"] not in members]
 
     def width_factors(self):
         """The two math nodes the width goes through."""
@@ -481,9 +495,9 @@ def run_live(exe, work, screenshot):
 
     # Structural edits: the height goes through a factor of 1 and changes nothing; then the factor.
     height = session.input("height")["id"]
-    sinks = [(link["sink_node_id"], link["sink_slot"]) for link in session.graph()["links"] if link["source_node_id"] == height]
+    sinks = session.value_sinks({"id": height})
     factor = editor.call("geometry_graph_add_node", {"type": "math"})["id"]
-    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, 300.0]})
+    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, -480.0]})
     session.set({"id": factor}, operation=2, b=1.0)
     editor.call("geometry_graph_connect", {"source_node_id": height, "source_slot": 0, "sink_node_id": factor, "sink_slot": 0})
     editor.wait_idle()
@@ -508,13 +522,13 @@ def run_live(exe, work, screenshot):
 
     # A drag of the factor on the canvas: 0.01 a pixel.
     index = [node["id"] for node in session.nodes("math")].index(factor)
-    place = lambda: item_center(editor, "##b", index, GRAPH_WINDOW)
+    place = lambda: item_center(editor, "B", index, GRAPH_WINDOW)
     in_step = lambda: (lambda shown: len(set(shown.values())) == 1 and base_of(editor, first, "top") == base_of(editor, first, "rider") == heights(editor, second, ("other",))["other"] == shown["plain"])(heights(editor, first, names))
     before = everything()
     editor.call("clear_undo_history")
     x, y = place()
     seen = []
-    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    drag(editor, "B", 60.0, index, GRAPH_WINDOW)
     for to in (None, 90.0, 35.0):
         if to is not None:
             move_mouse(editor, x + to, y)
@@ -538,7 +552,7 @@ def run_live(exe, work, screenshot):
 
     def ended(label, end, expected=before, entries=0):
         count = undo_depth(editor)
-        drag(editor, "##b", 80.0, index, GRAPH_WINDOW)
+        drag(editor, "B", 80.0, index, GRAPH_WINDOW)
         moved = heights(editor, first, ("plain",)) != {"plain": 1.0}
         end()
         editor.wait_idle()
@@ -596,7 +610,7 @@ def run_live(exe, work, screenshot):
 
     # A play: the graph's edits are refused, and the shape stays.
     step(editor, "physics_play", {"scene_name": first})
-    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    drag(editor, "B", 60.0, index, GRAPH_WINDOW)
     playing = heights(editor, second, ("other",))
     release(editor)
     refused = files.call_error(editor, "geometry_graph_set_parameter", {"node_id": factor, "parameters": {"b": 3.0}})
@@ -604,7 +618,7 @@ def run_live(exe, work, screenshot):
     check("while a scene plays a drag and an edit change no piece", playing == {"other": 1.0} and bool(refused) and everything() == states[0], f"{playing}, {refused}, {states[0].difference(everything())}")
 
     # A scene closed in the middle.
-    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    drag(editor, "B", 60.0, index, GRAPH_WINDOW)
     moved = heights(editor, second, ("other",))
     editor.close(second)
     scenes = (first,)
@@ -658,18 +672,37 @@ def run_interface(exe, work, _screenshot):
     start = State()
     follows = lambda: all(piece["follows_kit"] for scene in scenes for piece in files.pieces_of(editor, scene).values())
     width, height, seed = session.input("width"), session.input("height"), session.input("seed")
-    handles = [node for node in session.nodes("handle") if node["parameters"]["parameter"] == "width"]
+    output = session.output()
     connectors = {node["parameters"]["name"]: node for node in session.nodes("connector")}
+    handles = [node for node in session.nodes("handle") if session.links(node, "parameter")[0]["source_node_id"] == width["id"]]
+    handle_parameters = lambda: [entry["parameter"] for entry in editor.call("level_get_piece_handles", {"scene_name": first, "node_id": ids["wide"]})["handles"]]
+    warnings_of = lambda node: next(entry for entry in session.graph()["nodes"] if entry["id"] == node["id"]).get("warnings", [])
 
-    # A rename: the handles name the input, so the shape stays until they have the new name too.
+    # What a member or an input refers to is a link: without it the last good shape stays, and the message names the node.
+    for label, node, pin, message in (("a handle without its parameter", handles[0], "parameter", "the pin 'parameter' has no link"),
+                                      ("an input with a derive rule without its seed", width, "seed", "the input 'width' can take its value from the seed")):
+        session.unlink(session.links(node, pin)[0])
+        editor.wait_idle()
+        shown = problems(editor, first).get(SHAPE, "")
+        check(f"{label} leaves the shape in use, and says so", message in shown and bool(warnings_of(node)) and State().scenes == start.scenes, f"{shown}; {warnings_of(node)}; {start.difference(State())}")
+        step(editor, "undo")
+        check("which the undo takes back", State() == start and not problems(editor, first), start.difference(State()))
+    link = next(link for link in session.links(output, "handles") if link["source_node_id"] == handles[0]["id"])
+    before = handle_parameters()
+    session.unlink(link)
+    editor.wait_idle()
+    check("a handle without its link to the Shape Output is not of the shape, and says so",
+          len(handle_parameters()) == len(before) - 1 and any("Not of the shape" in warning for warning in warnings_of(handles[0])) and follows() and not problems(editor, first), f"{handle_parameters()}, {warnings_of(handles[0])}")
+    step(editor, "undo")
+    check("the undo gives it back", handle_parameters() == before and State() == start, start.difference(State()))
+
+    # A rename is one edit: what is linked to the input has the new name with it.
+    count = undo_depth(editor)
     session.set(width, name="breadth")
     editor.wait_idle()
-    check("a rename that a handle does not know leaves the shape in use, and says so", "width" in problems(editor, first).get(SHAPE, "") and values(first, "wide")["width"] == 2.0, json.dumps(problems(editor, first)))
-    for handle in handles:
-        session.set(handle, parameter="breadth")
-    editor.wait_idle()
     wide = values(first, "wide")
-    check("once the handles know it, each piece has its value under the new name", wide.get("breadth") == 2.0 and "width" not in wide and values(second, "driven")["breadth"] == 2.0 and follows() and not problems(editor, first), json.dumps([wide, problems(editor, first)]))
+    check("after a rename each piece has its value under the new name", wide.get("breadth") == 2.0 and "width" not in wide and values(second, "driven")["breadth"] == 2.0 and follows() and not problems(editor, first) and undo_depth(editor) == count + 1, json.dumps([wide, problems(editor, first)]))
+    check("and its handles are of the new name", handle_parameters() == ["breadth" if name == "width" else name for name in before] and before.count("width") == 2, str(handle_parameters()))
     links = [(link["source_pin"], link["sink_pin"]) if "source_pin" in link else link for link in Schematic(editor, second).links]
     editor.call("schematic_set_parameter", {"scene_name": second, "node_id": number, "parameters": {"value": 3.0}})
     editor.wait_idle()
@@ -677,10 +710,8 @@ def run_interface(exe, work, _screenshot):
     slot = editor.call("get_inventory_slots", {})["hotbar"][0]["kit_item"]
     layout = editor.call("level_get_layouts", {"scene_name": first})["layouts"][0]
     check("the slots and the layout's item have it", "breadth" in slot["parameters"] and layout["items"][0]["parameters"].get("breadth") == 2.5 and not layout.get("problem"), json.dumps([slot, layout["items"]])[:500])
-    step(editor, "undo")  # the number
-    for _ in range(3):
-        editor.call("undo")
-    editor.wait_idle()
+    for _ in range(2):  # the number and the name
+        step(editor, "undo")
     check("the undo gives the name, the values, the links and the slots back", State() == start and "width" in editor.call("get_inventory_slots", {})["hotbar"][0]["kit_item"]["parameters"], start.difference(State()))
 
     connections = lambda name: sorted((c["connector"], c["other_name"], c["other_connector"], c["joined"]) for c in editor.call("level_get_connections", {"scene_name": first, "node_id": ids[name]})["connections"])
@@ -705,7 +736,6 @@ def run_interface(exe, work, _screenshot):
         extra["id"] = editor.call("geometry_graph_add_node", {"type": "group_input"})["id"]
 
     seed = session.input("seed")
-    output = session.output()
     edits = [
         lambda: session.set(seed, max=5),
         lambda: editor.call("level_set_piece_parameters", {"scene_name": first, "node_id": ids["plain"], "parameters": {"width": 1.25, "seed": 4}}),
@@ -717,8 +747,8 @@ def run_interface(exe, work, _screenshot):
         lambda: session.set(extra, name="more"),
         lambda: editor.call("delete_nodes", {"scene_name": first, "names": ["same"]}),
         lambda: session.set(session.input("width"), name="breadth"),
-        lambda: session.set(handles[0], parameter="breadth"),
-        lambda: session.set(handles[1], parameter="breadth"),
+        lambda: session.unlink(link),
+        lambda: editor.call("geometry_graph_connect", link),
         lambda: editor.call("level_place_pieces", {"scene_name": second, "pieces": [{"shape": SHAPE, "name": "late", "position": [6.0, 0.0, 0.0], "parameters": {"breadth": 3.0, "more": 0.75}}]}),
         lambda: session.set(next(node for node in session.nodes("connector") if node["parameters"]["name"] == "right"), name="east"),
         lambda: session.set(output, collision="none"),
@@ -798,9 +828,9 @@ LATE_COUNT = 300  # each of a size of its own: more brushes than the time of one
 def add_height_factor(editor, session):
     """A math node the height goes through, times 1. Returns its id and its index among the math nodes."""
     height = session.input("height")["id"]
-    sinks = [(link["sink_node_id"], link["sink_slot"]) for link in session.graph()["links"] if link["source_node_id"] == height]
+    sinks = session.value_sinks({"id": height})
     factor = editor.call("geometry_graph_add_node", {"type": "math"})["id"]
-    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, 300.0]})
+    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, -480.0]})
     session.set({"id": factor}, operation=2, b=1.0)
     editor.call("geometry_graph_connect", {"source_node_id": height, "source_slot": 0, "sink_node_id": factor, "sink_slot": 0})
     for node, slot in sinks:
@@ -840,8 +870,8 @@ def run_late(exe, work, _screenshot):
     editor.call("clear_undo_history")
     editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
     log_start = len(editor.read_log())
-    x, y = item_center(editor, "##b", index, GRAPH_WINDOW)
-    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    x, y = item_center(editor, "B", index, GRAPH_WINDOW)
+    drag(editor, "B", 60.0, index, GRAPH_WINDOW)
     seen = []
     for to in (None, 90.0, 35.0, 120.0):
         if to is not None:
@@ -860,7 +890,7 @@ def run_late(exe, work, _screenshot):
     step(editor, "redo")
     check("its redo the release", shown() == seen[-1][1], str(shown()))
     step(editor, "undo")
-    drag(editor, "##b", 80.0, index, GRAPH_WINDOW)
+    drag(editor, "B", 80.0, index, GRAPH_WINDOW)
     moved = shown() != start
     editor.call("key_press", {"key": "escape"})
     editor.wait_idle()
@@ -1264,7 +1294,7 @@ def keep_what_names_it(exe, work):
     show_graph(editor, scene)
     shown = lambda: widths(editor, scene, ("driven", "free"))
     check("the handle drives the piece", shown() == {"driven": 2.0, "free": 1.0}, str(shown()))
-    rename_width(session)
+    session.set(session.input("width"), name="breadth")
     editor.wait_idle()
     editor.call("schematic_set_parameter", {"scene_name": scene, "node_id": handle, "parameters": {"value": 3.0}})
     editor.wait_idle()
@@ -1274,7 +1304,7 @@ def keep_what_names_it(exe, work):
     factor = next(node["id"] for node in session.nodes("math") if node["parameters"]["b"] == 0.5 and node["id"] in {link["sink_node_id"] for link in session.graph()["links"] if link["source_node_id"] == session.input("breadth")["id"]})
     index = [node["id"] for node in session.nodes("math")].index(factor)
     before = shown()
-    drag(editor, "##b", 25.0, index, GRAPH_WINDOW)
+    drag(editor, "B", 25.0, index, GRAPH_WINDOW)
     held = shown()
     release(editor)
     released = shown()
@@ -1321,14 +1351,6 @@ def refuse_graph_writes(exe, work):
         os.chmod(user_shapes, stat.S_IRWXU)
 
 
-def rename_width(session):
-    """The parameter, and the handles that name it."""
-    handles = [node for node in session.nodes("handle") if node["parameters"]["parameter"] == "width"]
-    session.set(session.input("width"), name="breadth")
-    for handle in handles:
-        session.set(handle, parameter="breadth")
-
-
 def save_with_unsaved_graph(exe, work, extension):
     """The scene's records name what its shapes' files have, also when the editor ends without an exit."""
     workdir, kit_shapes = make_workdir(work, f"unsaved{extension[1:]}")
@@ -1353,7 +1375,7 @@ def save_with_unsaved_graph(exe, work, extension):
     scene = editor.load(scene_path)
     problem = files.pieces_of(editor, scene)["wide"]["problem"]  # a USD file gives the pieces meshes of their own
     show_graph(editor, scene)
-    rename_width(session)
+    session.set(session.input("width"), name="breadth")
     editor.wait_idle()
     check(f"{extension}: a rename in the open graph reaches the record, not the file", "breadth" in files.pieces_of(editor, scene)["wide"]["parameters"] and '"breadth"' not in open(file_path, encoding="utf-8").read(), "")
     editor.save(scene, scene_path)
@@ -1382,14 +1404,15 @@ def save_other_graphs(editor, scene, scene_path, file_path):
     status = editor.export(scene)
     exported = read()
     check("an export writes the graph as well", status.get("state") == "done" and exported != before and not session.level()[0]["unsaved_edits"], str(status.get("error")))
-    session.set(breadth, name="span")  # its handles do not know it
+    seed_link = session.links(breadth, "seed")[0]  # which its derive rule needs
+    session.unlink(seed_link)
     editor.wait_idle()
     save = lambda: editor.client.save("save_scene", {"scene_name": scene, "path": scene_path})
     job = save()
     check("a graph that gives no shape stays unwritten; the pieces are of the file, so nothing is said", read() == exported and session.level()[0]["unsaved_edits"] and job["state"] == "done" and "warning" not in job, str(job.get("warning")))
     step(editor, "undo")
     session.set(low, b=low["parameters"]["b"])
-    session.set(breadth, name="span")
+    session.unlink(seed_link)
     editor.wait_idle()
     job = save()
     check("with a good edit before it the warning says why", read() == exported and SHAPE in job.get("warning", ""), str(job.get("warning")))
@@ -1511,9 +1534,9 @@ def measure_drag(editor, session, factor, count, sizes, riders=False, shape=SHAP
     show_graph(editor, scene, shape, zoom)
     editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
     start_heights = set(heights(editor, scene, [piece["name"] for piece in pieces]).values())
-    index = [node["id"] for node in session.graph()["nodes"] if node["type"] in ("math", "compare")].index(factor)  # those with a "##b"
-    x, y = item_center(editor, "##b", index, GRAPH_WINDOW)
-    drag(editor, "##b", 40.0, index, GRAPH_WINDOW)
+    index = [node["id"] for node in session.graph()["nodes"] if node["type"] in ("math", "compare")].index(factor)  # those with a "B"
+    x, y = item_center(editor, "B", index, GRAPH_WINDOW)
+    drag(editor, "B", 40.0, index, GRAPH_WINDOW)
     start = len(editor.read_log())
     # A path in one call: the steps come frame by frame, as from a hand.
     editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 40.0 + 2.0 * (i % 20), "y": y} for i in range(1)]})

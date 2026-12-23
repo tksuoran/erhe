@@ -19,6 +19,8 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   connect-edit  connections made by a drag between connector pins and removed by the pin menu and Delete: which piece moves,
              refusals at the drag, one entry each; writes logs/schematic_connect_drag.png and others
   cut        one mouse stroke through several links in the schematic, geometry graph and texture graph windows: one entry each
+  pin-kinds  the pin kinds the canvas hides, with their links and nodes: schematic_set_view, and the Pins... popup by mouse in the
+             windows of the schematic, geometry graph, texture graph and render graph
   handles    the handle nodes: palette, anchor, link, a pointer drag that the wall follows, what ends and refuses one, frames,
              copies, save and load; writes logs/schematic_handle_hover.png, _drag.png and _views.png
   handle-angle  the angle handle: turns, limits, the wrap, snap, edge on, mirrored; writes logs/schematic_handle_angle_drag.png
@@ -2219,6 +2221,123 @@ def check_cut(editor, _work):
     open_window(editor, first_scene)
 
 
+def popup_kinds(editor):
+    """What the Pins... popup shows: {kind: checked}; empty without the popup."""
+    return {i["display_label"]: i["status"]["checked"] for i in editor.call("get_imgui_items", {"limit": 3000, "visible_only": True})["items"]
+            if str(i.get("window")).startswith("##Popup") and i["status"]["checkable"]}
+
+
+def click_popup(editor, label):
+    window = next(i["window"] for i in editor.call("get_imgui_items", {"limit": 3000, "visible_only": True})["items"] if str(i.get("window")).startswith("##Popup"))
+    editor.call("imgui_click", {"window": window, "label": label})
+    editor.wait_frames(3)
+
+
+def check_pin_popup(editor, window, kind, hidden_nodes=None):
+    """The popup by mouse: one kind, None, All, and the button beside it. hidden_nodes gives the nodes the window hides."""
+    frame = next(i for i in window_items(editor, window) if i["shown"] == window)
+
+    def drawn():
+        """The widgets, and the nodes, pins and links, which are items while the mouse is over the canvas: here over an empty corner."""
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": frame["center_x"] + 0.5 * frame["width"] - 20.0, "y": frame["center_y"] + 0.5 * frame["height"] - 20.0}]})
+        editor.wait_frames(3)
+        return sorted(str(i["id"]) for i in window_items(editor, window) if i["shown"] not in ("Pins...", "Show All Pins"))
+
+    has_button = lambda: any(i["shown"] == "Show All Pins" for i in window_items(editor, window))
+    before = drawn()
+    editor.call("imgui_click", {"window": window, "label": "Pins..."})
+    editor.wait_frames(3)
+    kinds = popup_kinds(editor)
+    check(f"{window}: Pins... lists the kinds, all shown", kind in kinds and all(kinds.values()) and not has_button(), str(kinds))
+    click_popup(editor, kind)
+    one = drawn()
+    check(f"{window}: a click hides the pins of one kind", popup_kinds(editor) == {**kinds, kind: False} and len(one) < len(before) and has_button(), f"{popup_kinds(editor)}, {len(before)} items, then {len(one)}")
+    click_popup(editor, kind)
+    check(f"{window}: and the next shows them again", popup_kinds(editor) == kinds and drawn() == before and not has_button(), str(popup_kinds(editor)))
+    click_popup(editor, "None")
+    check(f"{window}: None hides every kind", popup_kinds(editor) == dict.fromkeys(kinds, False) and len(drawn()) <= len(one), str(popup_kinds(editor)))
+    click_popup(editor, "All")
+    check(f"{window}: All shows every kind", popup_kinds(editor) == kinds and drawn() == before, str(popup_kinds(editor)))
+    click_popup(editor, kind)
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_frames(3)
+    hidden = hidden_nodes() if hidden_nodes else [True]
+    check(f"{window}: the choice stays when the popup closes", popup_kinds(editor) == {} and drawn() == one and bool(hidden), f"{hidden}, {len(one)} items, then {len(drawn())}")
+    editor.call("imgui_click", {"window": window, "label": "Show All Pins"})
+    editor.wait_frames(3)
+    check(f"{window}: Show All Pins shows every kind", drawn() == before and not has_button() and not (hidden_nodes and hidden_nodes()), "")
+
+
+def check_pin_kinds(editor, _work):
+    """The kinds of pins a canvas shows (doc/editor/graph_editor.md "Pin kinds")."""
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    top, below = place(editor, scene, ("basic.block", "top", [0.0, 3.0, 0.0], {}), ("architecture.wall", "below", [0.0, 0.0, 0.0], {}))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": top, "connector": "base", "to_piece_id": below, "to_connector": "top"})
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-900.0, -400.0])
+    twice = add_value(editor, scene, "math", {"operation": 2, "b": 1.5}, [-600.0, -400.0])
+    alone = add_value(editor, scene, "float", {"value": 1.0}, [-900.0, 200.0])
+    connect(editor, scene, number, twice)
+    drive(editor, scene, twice, "below", "height")
+    for name, position in (("top", [0.0, -400.0]), ("below", [400.0, 0.0])):
+        step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node(name)["id"], "position": position})
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}]})
+    open_window(editor, scene)
+
+    def view(**arguments):
+        reply = editor.call("schematic_set_view", {"scene_name": scene, "zoom": 0.6, **arguments})
+        editor.wait_frames(5)
+        return {kind["name"]: kind["shown"] for kind in reply["pin_kinds"]}, reply["hidden_node_ids"]
+
+    drawn = lambda: {name: [i["shown"] for i in window_items(editor, "Schematic")].count(name) for name in ("B", "height")}  # a row of the math node, one of a piece
+    selected = lambda: sorted(editor.call("get_schematic", {"scene_name": scene})["window"]["selected_node_ids"])
+    state = lambda: (shown_state(editor, scene), connections_of(editor, scene))
+    before, depth = state(), undo_depth(editor)
+    kinds, hidden = view()
+    check("the schematic lists its kinds of pins, joins and supports among them, and shows all", {"float", "int", "joins", "rests on"} <= kinds.keys() and all(kinds.values()) and hidden == [], f"{kinds}, {hidden}")
+    all_drawn = drawn()
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [number, alone]})
+    editor.wait_frames(3)
+    chosen = selected()
+    kinds, hidden = view(hidden_pin_kinds=["float"])
+    check("without float pins the value nodes that drive a piece are hidden; a node without links and the pieces stay",
+          hidden == sorted([number, twice]) and [name for name, shown in kinds.items() if not shown] == ["float"] and (all_drawn, drawn()) == ({"B": 1, "height": 2}, {"B": 0, "height": 2}), f"{hidden}, {kinds}, {all_drawn}, {drawn()}")
+    check("a hidden node is not selected", (chosen, selected()) == (sorted([number, alone]), [alone]), f"{chosen}, {selected()}")
+    check("a call without the names keeps the choice", view() == (kinds, hidden), "")
+    error = editor.refusal("schematic_set_view", {"scene_name": scene, "zoom": 0.6, "hidden_pin_kinds": ["joins", "ropes"]})
+    check("an unknown kind is refused, and the choice stays", "no pins of the kind 'ropes'" in (error or "") and view() == (kinds, hidden), str(error))
+    joins = len(connector_pins(editor, scene))
+    kinds, hidden = view(hidden_pin_kinds=["joins"])
+    check("without joins no piece has a connector pin and no node is hidden", joins > 0 and connector_pins(editor, scene) == {} and hidden == [] and drawn() == all_drawn, f"{joins}, {connector_pins(editor, scene)}, {hidden}")
+    kinds, hidden = view(hidden_pin_kinds=[])
+    check("an empty list shows all again", all(kinds.values()) and hidden == [] and len(connector_pins(editor, scene)) == joins and drawn() == all_drawn, f"{kinds}, {hidden}, {drawn()}")
+    check("the choice changes no graph and is no undo entry", state() == before and undo_depth(editor) == depth, difference(dict(enumerate(before)), dict(enumerate(state()))))
+    check_pin_popup(editor, "Schematic", "float", lambda: view()[1])
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+
+    for kind, window, types, pin_kind in (("geometry", "Geometry Graph", ("float", "math"), "float"), ("texture", "Texture Graph", ("perlin", "blend"), "rgba")):
+        asset = f"pins {kind}"
+        step(editor, f"create_graph_{'mesh' if kind == 'geometry' else 'texture'}", {"scene_name": scene, "name": asset})
+        editor.call(f"open_{kind}_graph_window", {"scene_name": scene, ("graph_mesh" if kind == "geometry" else "graph_texture"): asset})
+        editor.call("set_window_layout", {"placements": [{"window": window}]})
+        source, sink = (step(editor, f"{kind}_graph_add_node", {"type": type_name})["id"] for type_name in types)
+        step(editor, f"{kind}_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": 0})
+        for node_id, x in ((source, 0.0), (sink, 700.0)):
+            step(editor, f"{kind}_graph_set_node_layout", {"node_id": node_id, "position": [x, 0.0]})
+        editor.wait_frames(10)
+        hidden_nodes = lambda kind=kind: (editor.call(f"{kind}_graph_set_view", {"zoom": 0.6})["hidden_node_ids"], editor.wait_frames(3))[0]
+        hidden_nodes()  # the zoom the checks read the canvas at
+        check_pin_popup(editor, window, pin_kind, hidden_nodes)
+        editor.call("set_window_visibility", {"title": window, "visible": False})
+    editor.call("set_window_layout", {"placements": [{"window": "Render Graph"}]})
+    editor.wait_frames(10)  # its layout and the framing
+    check_pin_popup(editor, "Render Graph", "viewport texture")
+    editor.call("set_window_visibility", {"title": "Render Graph", "visible": False})
+    editor.close(scene)
+    open_window(editor, first_scene)
+
+
 def check_connection_scale(editor, work, count):
     """The cost of count walls in rows, each connected to the one before it."""
     scene = create_scene(editor)
@@ -2984,7 +3103,7 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "handle-angle": check_handle_angle, "handle-point": check_handle_point, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "pin-kinds": check_pin_kinds, "handles": check_handles, "handle-angle": check_handle_angle, "handle-point": check_handle_point, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():
