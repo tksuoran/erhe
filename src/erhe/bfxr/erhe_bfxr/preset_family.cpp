@@ -131,32 +131,32 @@ auto Preset_family::sample(Random& math_random) const -> Params
     const auto clamp  = [](const double value) -> double { return js::max(0.0, js::min(1.0, value)); };
 
     const double time = 0.85 + (math_random() * 0.3);
-    for (const std::string_view name : {"duration", "attack", "release"}) {
-        if (p.contains(name)) {
-            p.set(name, p.get_number(name) * time);
+    for (const std::string_view parameter_name : {"duration", "attack", "release"}) {
+        if (p.contains(parameter_name)) {
+            p.set(parameter_name, p.get_number(parameter_name) * time);
         }
     }
     constexpr std::array<std::pair<std::string_view, double>, 5> standard_extents{{
         {"pitch", 0.07}, {"tone", 0.1}, {"vibrato", 0.1}, {"level", 0.1}, {"morph", 0.06}
     }};
-    for (const auto& [name, standard_extent] : standard_extents) {
-        const Transition* const current = p.find_transition(name);
+    for (const auto& [parameter_name, standard_extent] : standard_extents) {
+        const Transition* const current = p.find_transition(parameter_name);
         if (current == nullptr) {
             continue;
         }
-        const double* const given  = variation.find(name);
+        const double* const given  = variation.find(parameter_name);
         const double        extent = (given != nullptr) ? *given : standard_extent;
         const double        shift  = offset(extent);
         Transition          value  = *current;
         value.start = clamp(value.start + shift);
         value.end   = clamp(value.end   + shift);
-        p.set(name, std::move(value));
+        p.set(parameter_name, std::move(value));
     }
-    for (const std::string_view name : {"resonance", "echo"}) {
-        if (p.contains(name)) {
+    for (const std::string_view parameter_name : {"resonance", "echo"}) {
+        if (p.contains(parameter_name)) {
             // Even a little echo adds a long tail to a dry click or static fleck
-            const bool is_dry = (name == "echo") && (anchor.get_number("echo") == 0.0);
-            p.set(name, is_dry ? 0.0 : clamp(p.get_number(name) + offset(0.08)));
+            const bool is_dry = (parameter_name == "echo") && (anchor.get_number("echo") == 0.0);
+            p.set(parameter_name, is_dry ? 0.0 : clamp(p.get_number(parameter_name) + offset(0.08)));
         }
     }
     constrain(p, *this);
