@@ -40,6 +40,8 @@ endif()
 # ImGuiItemStatusFlags_Openable / Opened / Checkable / Checked / Inputable
 # enumerators, so every translation unit must agree on it.
 target_compile_definitions(${_target} PUBLIC IMGUI_ENABLE_TEST_ENGINE)
+# The default of Windows is the system clipboard, also in a headless run; Imgui_renderer sets the one of the window system
+target_compile_definitions(${_target} PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/imgui)
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${_target} PUBLIC glm::glm-header-only)
