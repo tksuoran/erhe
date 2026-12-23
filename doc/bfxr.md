@@ -48,8 +48,8 @@ One window fills that of the system and has a fixed layout, that of the page. `M
 and calls it; a panel draws the tab it is given and knows no other panel.
 
 - Over all: the menu bar (`Menu_bar`) and the tabs (`Tab_bar`), wrapped into as many rows as the width needs.
-- Left: `Templates` (`Template_panel`), as high as its buttons up to about half of the column, its options under it, and
-  `Sounds` (`Sound_list`).
+- Left: `Templates` (`Template_panel`), as high as its buttons up to about half of the column, less where the sound list needs
+  the room, its options under it, and `Sounds` (`Sound_list`).
 - Middle: `Header`, on the tabs whose synth has header parameters or an editor of its own (`Morph_editor`,
   `Phrase_editor`, `Mix_editor`), then `Parameters` (`Parameter_panel`, with a `Transition_editor`).
 - Right: `Waveform` (`Waveform_panel`), `Volume` (`Volume_panel`) and `Commands` (`Command_panel`).
@@ -60,6 +60,35 @@ A panel scrolls when its content is higher than it is, and each tab keeps its sc
 The font is 16 pixels at 100 percent, times the scale of the display, and the sizes of the ImGui style follow it
 (`Bfxr::set_ui_scale()`). Sizes in the code of a panel are multiples of `ImGui::GetFontSize()`, never pixels. All tabs
 and panels fit into the first size of the window, 1280 x 800, at 200 percent too.
+
+## Parameters
+
+`Templates` has a button for each preset and template of the synth, Randomize and Mutate among them. With
+`Create new sound` each click adds a sound, without it the selected sound changes.
+
+`Parameters` has a row for each parameter in the order of the definition: a lock, the name and the control. Parameters with
+the `header` flag are in `Header`, those of `hide_params` nowhere. A row with a slider is absent while
+`Synth::param_is_hidden()` says so, and the slider is grey while `param_is_disabled()` does; its lock works all the same.
+A lock keeps the parameter from Randomize, Mutate and the presets, not from its own control.
+
+A slider (`Parameter_slider`) gives the values of the one of the page:
+
+- Steps of 0.01 from the minimum. Eleven ticks divide the range; a value within 0.005 of a tick becomes that of the tick,
+  and so does a click on the tick itself. The tick closest to the default is marked.
+- The value follows the mouse, and the sound is made at the release (`Sound_tab::preview_param()`, `commit_params()`). A
+  click makes a sound too when it changes nothing.
+- A slider that was clicked or reached with Tab takes the arrow keys: right and up add a step, left and down subtract one,
+  each with a sound. Where a synth rounds a parameter, a key goes to the next value it can have; the page needs up to 50
+  presses for that.
+- A click with Ctrl opens it for typing, which the page does not have.
+
+A choice with buttons has the columns of the definition, or fewer when the texts need the width.
+
+`Volume` has `Play on change`, without which an edit makes its sound silently, and the volume of the sound, which has no
+lock: Randomize and Mutate leave it alone.
+
+The keys L (all locks; the first one decides whether on or off), R (Randomize) and M (Mutate) work on the active tab while
+no text is being typed and no popup is open.
 
 ## Sound list
 
@@ -94,6 +123,8 @@ are taken 30 times a second, so a sound still starts. Runs with `--headless`, `-
 | --- | --- |
 | `{"open_path": "<path>"}`, `{"save_path": "<path>"}` | What the program does after a file dialog (`File_commands`); the extension, `.bfxr` or `.bcol`, tells what is read or written. The step fails when the file is refused; as `{"path": "<path>", "refused": true}` it fails when the file is not refused |
 | `{"wait": {...}}` | Waits for all of: `rendering` (any tab), `playing`, `min_play_count` (sounds started since the start, also without a device), and of the active tab: `tab` (the name of the synth, such as `Birdr`), `sound_count`, `selected_sound` (its name, or null for none), `modified` (the selected sound); `status` (text in the status line); `item` (as in `click`) |
+| `{"scroll_to": {"item", "window"}}` | Scrolls the panel until the item is in its middle; also finds a disabled item, but no text |
+| `{"hover": {"item", "window"}}` | Moves the pointer to an item; `item` of `wait` with the text of the tooltip then waits for that |
 | `{"view": "<path>"}` | Writes the state as JSON |
 
 A sound starts when its render is finished, so wait for `"rendering": false` before `playing`. A sound can also have ended
@@ -109,11 +140,14 @@ A view has:
   `failed`) and `window_size`;
 - `panels`: the `name` and the `rect` (left, top, right, bottom) of each panel that is shown;
 - `items`: each ImGui item with a label: its `window` (the panel), `label`, `rect`, `is_visible` (false when it is scrolled
-  out of view), `is_disabled`, and `is_checked` for a check box.
+  out of view), `is_disabled`, and `is_checked` for a check box, a lock and a button of a choice.
 
 Panels are named `Bfxr/<panel>`, as in `{"click": {"item": "Bird", "window": "Bfxr/Tabs"}}`. The labels are the texts on
-the page; `##` and what follows it is not part of a label.
+the page; `##` and what follows it is not part of a label. The parts of a parameter have the name it has in a `.bfxr` file:
+`attackTime.lock`, `attackTime.slider`, and `waveType.Square` for a button of a choice. The name beside them is a text with
+its own label, `Attack Time`.
 
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
-options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `files` the sound
+options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `inputs`
+the presence and effect of every input of every synth against the definition files, with its tooltip; `files` the sound
 list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow).

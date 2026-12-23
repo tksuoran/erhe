@@ -37,6 +37,10 @@ from the defaults; the case "defaults" lists all of them. samples holds 16
 samples at floor((2 i + 1) length / 32), rms 32 root mean squares of the
 segments from floor(i length / 32) to floor((i + 1) length / 32), as float32;
 both are empty when length is 0.
+disabled and hidden are the parameters for which param_is_disabled() and
+param_is_hidden() are true after the steps, left out when there are none.
+transition_values has, per transition parameter, the texts that
+format_transition_value() gives for values from its minimum to its maximum.
 A set case whose value is silent at the defaults has a step before it that makes
 it heard. same_as_defaults names the set cases that equal "defaults".
 all/min, all/max and all/random/<n> set every parameter (all/min and all/max have

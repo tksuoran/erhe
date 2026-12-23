@@ -77,8 +77,12 @@ erhe_target_sources_grouped(
     mix_editor.hpp
     morph_editor.cpp
     morph_editor.hpp
+    panel_widgets.cpp
+    panel_widgets.hpp
     parameter_panel.cpp
     parameter_panel.hpp
+    parameter_slider.cpp
+    parameter_slider.hpp
     phrase_editor.cpp
     phrase_editor.hpp
     sound_list.cpp

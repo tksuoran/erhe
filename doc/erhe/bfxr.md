@@ -133,6 +133,8 @@ per synth and kind:
 - `parameters`: the parameters after the steps of a case, exact, and the count of random numbers drawn. Randomize and
   Mutate of Bfxr use `Math.pow` and are held to 1e-12 relative.
 - `fingerprints`: length, draw count, 16 samples and 32 RMS values, within 1e-5.
+- `disabled_and_hidden_parameters` and `transition_texts`: what `param_is_disabled()`, `param_is_hidden()` and
+  `format_transition_value()` tell the editor, exact.
 - `parameters_are_migrated_as_by_the_page`: the `.bfxr` fixtures of the synth, with those of older versions, through
   `apply_params()`, exact.
 - `buffers`: every sample within 1e-5. It prints the largest difference with its case and the share of bit-equal samples.

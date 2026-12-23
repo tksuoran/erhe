@@ -11,6 +11,7 @@ add_executable(${_target}
     required_synths.hpp
     test_decoder.cpp
     test_definitions.cpp
+    test_editor_state.cpp
     test_file_formats.cpp
     test_js.cpp
     test_log.cpp

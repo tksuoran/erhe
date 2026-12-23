@@ -65,6 +65,7 @@ void Main_window::draw()
     ImGui::EndChild();
 
     Sound_tab& tab = m_model.get_active_tab();
+    press_keys(tab);
     ImGui::PushID(tab.get_synth().get_name().c_str()); // each tab keeps its scroll positions
 
     // The widths of the page, 150, 350 and 120 pixels with a font of 16; a wide window gives most to the parameters
@@ -84,11 +85,31 @@ void Main_window::draw()
     ImGui::End();
 }
 
+// ImGui gives no plain letter while a text field has the focus
+void Main_window::press_keys(Sound_tab& tab)
+{
+    if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
+        return;
+    }
+    if (ImGui::Shortcut(ImGuiKey_L, ImGuiInputFlags_RouteGlobal)) {
+        tab.toggle_all_locks();
+    }
+    if (ImGui::Shortcut(ImGuiKey_R, ImGuiInputFlags_RouteGlobal)) {
+        tab.click_template("randomize_params");
+    }
+    if (ImGui::Shortcut(ImGuiKey_M, ImGuiInputFlags_RouteGlobal) && (tab.get_selected_sound() != nullptr)) {
+        tab.click_template("mutate_params");
+    }
+}
+
 void Main_window::draw_left_column(Sound_tab& tab, const float width)
 {
     const float height = ImGui::GetContentRegionAvail().y;
     ImGui::BeginGroup();
-    begin_fitting_panel("Templates##", width, 0.55f * height);
+    // The sound list keeps room for about four sounds and its buttons
+    const float options_height   = ImGui::GetFrameHeight() + (2.0f * ImGui::GetStyle().ItemSpacing.y);
+    const float templates_height = std::min(0.55f * height, height - options_height - (9.0f * ImGui::GetFontSize()));
+    begin_fitting_panel("Templates##", width, std::max(ImGui::GetFrameHeightWithSpacing(), templates_height));
     m_template_panel.draw(tab);
     ImGui::EndChild();
     m_template_panel.draw_options(tab);
@@ -101,7 +122,7 @@ void Main_window::draw_left_column(Sound_tab& tab, const float width)
 void Main_window::draw_middle_column(Sound_tab& tab, const float width)
 {
     const float height               = ImGui::GetContentRegionAvail().y;
-    const bool  has_header_parameter = !tab.get_synth().get_definition().header_properties.empty();
+    const bool  has_header_parameter = Parameter_panel::has_header(tab.get_synth().get_definition());
     const bool  has_custom_editor    = tab.get_synth().get_custom_editor() != erhe::bfxr::Custom_editor::none;
     ImGui::BeginGroup();
     if (has_header_parameter || has_custom_editor) {

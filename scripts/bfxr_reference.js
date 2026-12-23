@@ -12,6 +12,7 @@ const seeds_to = last => Array.from({length: last}, (entry, i) => i + 1);
 const preset_seeds = name => seeds_to((name === 'Bfxr') ? 8 : 3);
 const change_seeds = name => seeds_to((name === 'Bfxr') ? 12 : 5);
 const c_random_case_count = 30;
+const c_transition_text_count = 40;
 
 // ---- Numbers and text ----
 
@@ -543,17 +544,40 @@ function synth_cases(page, name, log) {
     return {cases, same_as_defaults};
 }
 
+// What the editor asks after a case; an empty list is left out.
+function editor_state(synth) {
+    const names = is_true => {
+        const list = Object.keys(synth.params).filter(is_true);
+        return (list.length > 0) ? list : undefined;
+    };
+    return {disabled: names(name => synth.param_is_disabled(name)),
+        hidden: synth.param_is_hidden ? names(name => synth.param_is_hidden(name)) : undefined};
+}
+
+// The text of each transition parameter from its minimum to its maximum.
+function transition_texts(synth) {
+    const result = {};
+    for (const info of synth.param_info) {
+        if (info.type !== 'KNOB_TRANSITION') continue;
+        const at = i => info.min + (info.max - info.min) * i / c_transition_text_count;
+        const values = Array.from({length: c_transition_text_count + 1}, (entry, i) => at(i));
+        result[info.name] = {values: values.map(to_hex_float).join(' '), texts: values.map(value => synth.format_transition_value(info.name, value))};
+    }
+    return (Object.keys(result).length > 0) ? result : undefined;
+}
+
 function write_cases(page, commit, name, log) {
     const {cases, same_as_defaults} = synth_cases(page, name, log);
+    const transition_values = transition_texts(page.make_synth(name));
     const lines = cases.map(entry => {
         const defaults = (entry.id === 'defaults') ? null : entry.synth.default_params();
         if (entry.buffer.some(value => !Number.isFinite(value))) log.push(`${name}/${entry.id}: samples that are not finite`);
         return {id: entry.id, seed: entry.seed, steps: entry.steps, template_name: entry.template_name,
-            generate_draws: entry.generate_draws, params: encode_params(entry.synth, defaults),
+            generate_draws: entry.generate_draws, params: encode_params(entry.synth, defaults), ...editor_state(entry.synth),
             render_draws: entry.render_draws, ...fingerprint(entry.buffer)};
     });
     if (new Set(lines.map(entry => entry.id)).size !== lines.length) throw new Error(name + ': case ids are not unique');
-    return {[`cases/${name}.json`]: format_json({source_commit: commit, synth: name, same_as_defaults, cases: lines}) + '\n'};
+    return {[`cases/${name}.json`]: format_json({source_commit: commit, synth: name, same_as_defaults, transition_values, cases: lines}) + '\n'};
 }
 
 function buffer_record(page, golden_dir, full_id) {

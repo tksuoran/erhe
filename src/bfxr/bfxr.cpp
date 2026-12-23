@@ -141,6 +141,8 @@ public:
         erhe::imgui::Window_imgui_host& imgui_host = get_imgui_host();
         imgui_host.set_imgui_ini_path(""); // the layout is fixed, so there is nothing to keep
         imgui_host.set_status_bar_callback([this](erhe::imgui::Window_imgui_host&) -> void { m_main_window.draw_status_line(); });
+        constexpr ImWchar music_sharp_sign = 0x266f; // in the keys of Jinglr, and in no font of res/
+        m_imgui_renderer.primary_font()->AddRemapCodepoint(music_sharp_sign, '#');
         m_unscaled_style = imgui_host.get_imgui_context()->Style;
         set_ui_scale((options.scale > 0.0f) ? options.scale : m_window.get_scale_factor());
 

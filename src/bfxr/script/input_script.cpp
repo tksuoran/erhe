@@ -7,7 +7,10 @@
 
 #include "erhe_file/file.hpp"
 #include "erhe_imgui/imgui_host.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 namespace bfxr {
 
@@ -28,6 +31,8 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
 {
     if (step.contains("open_path")) { return run_file_command(step.at("open_path"), &File_commands::open_path); }
     if (step.contains("save_path")) { return run_file_command(step.at("save_path"), &File_commands::save_path); }
+    if (step.contains("hover"    )) { return run_hover       (step.at("hover"    )); }
+    if (step.contains("scroll_to")) { return run_scroll_to   (step.at("scroll_to")); }
     if (step.contains("view"     )) { return run_view        (step.at("view"     )); }
     return erhe::imgui::Input_script::run_step(step);
 }
@@ -72,6 +77,39 @@ auto Input_script::run_file_command(const nlohmann::json& arguments, bool (File_
     const bool        is_ok      = (m_context.file_commands.*command)(path);
     m_status = is_ok ? "it was not refused" : m_context.file_commands.get_status();
     return (is_ok != is_refused) ? Step_state::done : Step_state::failed;
+}
+
+auto Input_script::run_hover(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the item is not shown or disabled";
+    const std::optional<glm::vec2> position = find_item(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.move(position.value());
+    return Step_state::done;
+}
+
+// Also finds an item that its panel clips or that is disabled, but no text: ImGui scrolls to what has an ID
+auto Input_script::run_scroll_to(const nlohmann::json& arguments) -> Step_state
+{
+    erhe::imgui::Imgui_host&          imgui_host = m_context.imgui_host;
+    erhe::imgui::Imgui_item_recorder& recorder   = imgui_host.get_item_recorder();
+    if ((m_phase == 2) && recorder.take_scroll_to_item_result()) {
+        return Step_state::done;
+    }
+    if (m_phase == 1) {
+        const erhe::imgui::Item_record* const record = find_item_record(imgui_host, arguments.at("item").get<std::string>(), arguments.at("window").get<std::string>());
+        m_status = (record == nullptr) ? "there is no such item" : "it is a text";
+        if (record != nullptr) {
+            recorder.request_scroll_to_item(record->id, ImGuiScrollFlags_AlwaysCenterY | ImGuiScrollFlags_NoScrollParent);
+        }
+        m_phase = (record != nullptr) ? 2 : 1;
+    } else {
+        m_phase = 1;
+    }
+    imgui_host.request_item_recording();
+    return Step_state::running;
 }
 
 // The items are those of a frame that is recorded for it

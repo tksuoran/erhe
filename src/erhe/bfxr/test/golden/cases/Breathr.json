@@ -24,6 +24,7 @@
         "flutter": "0x1.3333333333333p-3",
         "space": "0x1.999999999999ap-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.1afcf4p-4 0x1.727fdcp-8 0x1.058244p-3 0x1.7a76c6p-5 0x1.e7f9bep-3 -0x1.1c75c8p-3 -0x1.395f8cp-4 0x1.30f57cp-3 -0x1.4e6b7cp-2 -0x1.9dca72p-6 -0x1.da5532p-5 -0x1.097496p-5 -0x1.2b07b8p-3 -0x1.61941p-4 0x1.87f236p-3 0x1.016b88p-8",
@@ -48,6 +49,7 @@
         "flutter": "0x1.c00bc353d70a4p-2",
         "space": "0x1.45fbcc15c28f6p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 41700,
       "samples": "-0x1.b46b98p-9 0x1.705a0cp-5 -0x1.5e7fc4p-6 -0x1.5716c4p-5 -0x1.6d5ea8p-5 -0x1.f18602p-5 -0x1.cf22cp-5 0x1.52c46p-3 -0x1.723d64p-5 -0x1.6b5fdp-5 0x1.730372p-7 -0x1.1f5306p-5 -0x1.ce1d54p-7 -0x1.09b446p-6 -0x1.360bd6p-7 -0x1.4ce91cp-5",
@@ -72,6 +74,7 @@
         "flutter": "0x1.236c98859eb86p-1",
         "space": "0x1.2aed64f5c28f6p-6"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 33691,
       "samples": "0x1.b771cp-9 -0x1.50209ap-3 -0x1.2cc40ep-12 -0x1.7955c4p-5 -0x1.ad0294p-7 -0x1.f67776p-6 -0x1.2f40ep-5 0x1.8a2ddep-3 -0x1.4c76f8p-6 -0x1.4b6ad8p-5 -0x1.a455d6p-4 -0x1.33bd5ap-6 -0x1.3c61a4p-7 -0x1.d1d94p-6 -0x1.6984d4p-7 -0x1.8ae644p-10",
@@ -96,6 +99,7 @@
         "flutter": "0x1.827668b0c28f6p-2",
         "space": "0x1.6a281b91eb852p-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 39344,
       "samples": "-0x1.5a946ep-10 -0x1.64bb7ep-7 -0x1.980106p-9 -0x1.a9c0eap-6 -0x1.0092a6p-6 0x1.b5c592p-4 0x1.6afb5cp-3 -0x1.8c8746p-6 -0x1.edd90ep-5 -0x1.ee4a0ap-6 -0x1.540042p-6 -0x1.1aa2ccp-7 -0x1.7a589ap-5 -0x1.6cf896p-6 0x1.0f85cep-5 0x1.1d2fb2p-7",
@@ -116,6 +120,7 @@
         "flutter": "0x1.3e9e34ab851ecp-4",
         "space": "0x1.2d38f97ae147bp-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 13290,
       "samples": "0x1.d77cccp-8 -0x1.90fdfp-4 -0x1.60be4p-3 -0x1.5d84a6p-4 -0x1.ebcefap-6 -0x1.83b286p-2 -0x1.5418aap-2 0x1.4287acp-5 0x1.a6317ep-5 -0x1.8b605ep-3 0x1.bcf244p-3 -0x1.3fe5bap-2 -0x1.30ba54p-3 -0x1.6843dcp-3 0x1.8b154ap-4 0x1.2187a4p-6",
@@ -136,6 +141,7 @@
         "flutter": "0x1.191228e251eb8p-3",
         "space": "0x1.eabc307eb851ep-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 20396,
       "samples": "0x1.3003b6p-5 0x1.7a754ep-7 -0x1.0ff592p-3 -0x1.89898ap-3 -0x1.270d3ep-3 -0x1.8435c8p-3 -0x1.081f04p-4 0x1.5d43fep-2 -0x1.0f142cp-2 -0x1.2f3f2ep-2 -0x1.979212p-6 -0x1.17bd0cp-5 -0x1.5e813cp-9 0x1.2064fep-3 -0x1.2c24d2p-4 -0x1.f791f6p-10",
@@ -156,6 +162,7 @@
         "flutter": "0x1.c9ef801bd70a4p-4",
         "space": "0x1.de79821333333p-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 14083,
       "samples": "0x1.03278p-4 0x1.22fb4ep-4 -0x1.d4646ap-6 0x1.7bf0d8p-3 0x1.7c42f6p-2 -0x1.2b831ep-6 0x1.1ecf46p-2 -0x1.01e9fap-3 -0x1.919bf2p-3 -0x1.c2a41ap-3 -0x1.46b776p-3 0x1.4e29bep-5 -0x1.cbc21p-7 0x1.19b9bap-4 -0x1.1d714p-3 0x1.49a9ep-5",
@@ -176,6 +183,7 @@
         "flutter": "0x1.0a24dca3d70a4p-4",
         "space": "0x1.2d38f97ae147bp-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 15507,
       "samples": "-0x1.6be2b2p-8 -0x1.f0c25ap-4 -0x1.1a11acp-5 -0x1.308d6cp-2 0x1.671b0cp-3 0x1.545b32p-7 -0x1.5e28e4p-4 0x1.9ec31ap-7 -0x1.6d8ca8p-5 -0x1.7bdb9p-4 0x1.0afb4p-8 0x1.090892p-4 -0x1.f12ef8p-3 -0x1.107f18p-5 -0x1.9f2a5p-5 0x1.dc45e2p-7",
@@ -196,6 +204,7 @@
         "flutter": "0x1.ef57cad99999ap-4",
         "space": "0x1.eabc307eb851ep-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 24034,
       "samples": "0x1.fc8e4ap-8 -0x1.ddae86p-4 0x1.8a4f06p-3 -0x1.d7083p-6 0x1.3ea92ep-5 0x1.45be36p-3 0x1.b0bd56p-5 0x1.6838a2p-3 -0x1.1008e4p-4 0x1.b8fddap-4 0x1.9ea8dep-3 0x1.046566p-9 -0x1.08d272p-6 -0x1.6cced4p-4 0x1.299972p-5 -0x1.0ad602p-6",
@@ -216,6 +225,7 @@
         "flutter": "0x1.8d4432b333334p-4",
         "space": "0x1.de79821333333p-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 16458,
       "samples": "0x1.232f34p-13 -0x1.3d774ap-3 0x1.df151ep-11 0x1.479e52p-5 0x1.442f66p-5 0x1.279998p-6 0x1.f28a8ep-4 0x1.240c82p-3 0x1.e6a6a2p-3 0x1.a01ae4p-3 -0x1.623c5ep-4 -0x1.d09c9cp-6 0x1.136f7ep-5 -0x1.2c76b6p-5 -0x1.ad8946p-5 0x1.a807fap-13",
@@ -236,6 +246,7 @@
         "flutter": "0x1.96f4bbf0a3d7p-3",
         "space": "0x1.788737d999999p-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28780,
       "samples": "-0x1.1790dcp-6 -0x1.6927f8p-11 0x1.a8ebd8p-4 -0x1.9f26f6p-5 -0x1.d1de48p-3 0x1.369808p-4 -0x1.5d6352p-4 0x1.0dd47p-3 -0x1.64ce44p-3 0x1.6ad4dep-3 0x1.043b94p-2 0x1.4214d4p-6 0x1.225c16p-4 -0x1.1bff02p-5 -0x1.3b0434p-6 -0x1.e0b13ep-6",
@@ -256,6 +267,7 @@
         "flutter": "0x1.2fc0a62fd70a4p-2",
         "space": "0x1.32b59e4f33333p-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 42281,
       "samples": "-0x1.86f29cp-6 -0x1.60bae6p-4 -0x1.163298p-4 -0x1.21d36ep-3 0x1.a83c0ap-3 -0x1.5678c8p-3 0x1.0850a8p-3 0x1.e5df32p-4 -0x1.ca0016p-5 -0x1.18e624p-5 -0x1.e80e6cp-5 0x1.eb278p-5 0x1.f976d4p-6 -0x1.1c4eaep-7 0x1.3768d4p-5 0x1.88cbap-6",
@@ -276,6 +288,7 @@
         "flutter": "0x1.04d8139f0a3d7p-2",
         "space": "0x1.2b0bf14cp-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 30285,
       "samples": "0x1.02e402p-5 0x1.1035fap-3 0x1.412c74p-3 -0x1.ef16b6p-5 -0x1.d68caap-4 -0x1.a3731ap-4 -0x1.62802cp-4 0x1.36127cp-3 0x1.32f73cp-2 0x1.024364p-3 0x1.f18edcp-3 0x1.2f3544p-5 0x1.5f533ap-8 0x1.7a1b7ap-6 -0x1.5614aap-5 -0x1.96b28p-6",
@@ -299,6 +312,7 @@
         "flutter": "0x1.17e5c7d88f5c3p-1",
         "space": "0x1.170cdfd70a3d7p-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 24345,
       "samples": "-0x1.cdc1cap-8 -0x1.f3ac26p-7 0x1.bcb29p-8 -0x1.b9f916p-5 0x1.19ee32p-3 -0x1.d9118ep-5 -0x1.9b72d4p-6 -0x1.49e996p-7 -0x1.c45fbcp-7 -0x1.4e84b8p-5 0x1.da6412p-4 -0x1.94892cp-6 0x1.163e84p-9 -0x1.defa1ap-7 0x1.e7da36p-8 0x1.ecf59cp-16",
@@ -322,6 +336,7 @@
         "flutter": "0x1.a612a6a2c28f6p-2",
         "space": "0x1.001c6df1eb852p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 35004,
       "samples": "-0x1.6ebfbap-10 -0x1.06ebeap-9 0x1.dc0092p-5 -0x1.910bc4p-4 -0x1.9ec8d6p-6 -0x1.b9f3fep-6 -0x1.e7d82p-7 -0x1.dbd998p-5 -0x1.7289aep-7 -0x1.3041d2p-6 -0x1.ecb712p-6 -0x1.6f05e8p-5 -0x1.5323acp-8 -0x1.8dd1d8p-8 -0x1.b80694p-10 0x1.0d7896p-10",
@@ -345,6 +360,7 @@
         "flutter": "0x1.5c05e33dae148p-2",
         "space": "0x1.590e25428f5c3p-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 25534,
       "samples": "-0x1.517cb4p-10 0x1.6ac6eep-14 0x1.c0bf76p-6 -0x1.c60e1p-6 -0x1.075fp-4 -0x1.20348p-6 -0x1.1b89a2p-4 0x1.d7759ep-10 -0x1.06c406p-4 -0x1.eea8dap-5 -0x1.85bf2ep-4 -0x1.cfd57ap-7 0x1.674e38p-2 -0x1.246e82p-6 -0x1.6de74ep-8 0x1.6cbf56p-7",
@@ -369,6 +385,7 @@
         "flutter": "0x1.989b0a699999ap-2",
         "space": "0x1.e8f9b220a3d7p-4"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 66307,
       "samples": "0x1.d42c3cp-2 0x1.52c44ap-4 0x1.e52f7p-2 -0x1.f91eaep-4 -0x1.573fap-6 0x1.52c68cp-3 -0x1.4bfe88p-2 -0x1.a8d314p-5 0x1.b82848p-6 0x1.64072ep-6 -0x1.e42c54p-2 -0x1.dca6bcp-2 -0x1.52755cp-3 0x1.e5aed8p-2 0x1.da6856p-2 -0x1.6f46aap-2",
@@ -393,6 +410,7 @@
         "flutter": "0x1.0c0f8c204ccccp-1",
         "space": "0x1.c0641770a3d7p-7"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 84782,
       "samples": "0x1.676848p-2 0x1.3dfad4p-10 -0x1.a3bfe8p-2 -0x1.be1052p-2 -0x1.ac32e2p-2 0x1.32ae5cp-13 0x1.b9c5c4p-4 0x1.b3245cp-2 -0x1.716cfp-3 0x1.da4e94p-9 -0x1.d657a8p-2 -0x1.5a5128p-2 -0x1.db99aap-2 -0x1.21c35ep-9 0x1.aa014ap-2 0x1.c8ede6p-2",
@@ -417,6 +435,7 @@
         "flutter": "0x1.5e59de3033333p-2",
         "space": "0x1.0f9e14ad70a3dp-4"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 68367,
       "samples": "-0x1.553724p-2 0x1.4846bap-6 0x1.78fccep-2 0x1.f808acp-3 -0x1.c216b2p-2 0x1.889ba6p-6 -0x1.e4cdecp-2 0x1.ce9de4p-2 0x1.e05f4ep-2 0x1.17352ep-8 -0x1.3ba782p-3 -0x1.ce081ep-2 0x1.e21f9cp-6 -0x1.04c3a6p-9 -0x1.59fa4ap-2 -0x1.12438ep-4",
@@ -439,6 +458,7 @@
         "flutter": "0x1.f6099fccccccdp-5",
         "space": "0x1.2737656p-4"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 173854,
       "samples": "-0x1.25758ep-4 -0x1.139a92p-3 -0x1.2c9b32p-2 0x1.c2fae4p-7 -0x1.f89888p-4 0x1.383316p-6 -0x1.dc7fe8p-14 -0x1.bcdf7cp-17 -0x1.bcdf7cp-17 0x1.e896ccp-5 -0x1.a836bp-8 0x1.7adb3ep-5 0x1.aa0206p-7 -0x1.51f266p-8 0x1.568c72p-5 0x1.6f0d0cp-13",
@@ -461,6 +481,7 @@
         "flutter": "0x1.98f228699999ap-5",
         "space": "0x1.24a7a2699999ap-5"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 184725,
       "samples": "0x1.0c868ep-11 -0x1.623908p-6 0x1.190752p-3 0x1.009a9ap-4 -0x1.3146d8p-2 -0x1.136502p-3 -0x1.83675p-17 -0x1.836114p-17 0x1.04bf2p-4 -0x1.6c39e8p-4 -0x1.48396ap-3 -0x1.940ebcp-3 -0x1.eff902p-7 0x1.e8922ep-6 0x1.d20cbep-7 -0x1.7cb0d4p-17",
@@ -483,6 +504,7 @@
         "flutter": "0x1.8eba971p-5",
         "space": "0x1.0918138cccccdp-6"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 183303,
       "samples": "0x1.6e0a92p-5 0x1.c9871p-4 0x1.504f0ep-3 0x1.c0ee86p-3 -0x1.0c8d7ep-2 -0x1.ba96a8p-3 0x1.e22f2ap-6 -0x1.a9069ep-17 0x1.a8692ep-7 0x1.0de50ep-3 0x1.c6193cp-5 -0x1.f07c08p-4 0x1.db6d74p-5 0x1.c4d502p-5 0x1.c39bccp-4 0x1.e0c844p-16",
@@ -505,6 +527,7 @@
         "flutter": "0x1.a02c6a4666666p-3",
         "space": "0x1.d858a23333333p-5"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 172210,
       "samples": "0x1.0cb26p-4 0x1.ebc122p-7 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.8312a6p-16 -0x1.baf34ap-6 0x1.436b36p-3 -0x1.d0afcep-4 0x1.af16a2p-15",
@@ -527,6 +550,7 @@
         "flutter": "0x1.65fdbfa866666p-3",
         "space": "0x1.d43f6a428f5c3p-6"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 183553,
       "samples": "-0x1.8bc752p-4 0x1.7ef716p-6 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 -0x1.69771p-16 0x1.93976p-5 -0x1.7dacf2p-5 0x1.c773f6p-7 0x1.3ac828p-3 0x1.848edep-7 -0x1.08dcdap-15",
@@ -549,6 +573,7 @@
         "flutter": "0x1.5f9b04d066666p-3",
         "space": "0x1.a82685ae147aep-7"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 182069,
       "samples": "0x1.e465dap-4 0x1.e03bbp-5 0x1.34e6p-6 -0x1.8150eep-16 -0x1.8150eep-16 -0x1.8150eep-16 -0x1.8150eep-16 -0x1.8150eep-16 -0x1.8150eep-16 -0x1.15518ap-9 -0x1.e51fdep-5 -0x1.3269b6p-3 0x1.784b2ep-7 0x1.d4abc4p-4 -0x1.7df202p-6 -0x1.fb76ccp-18",
@@ -572,6 +597,7 @@
         "flutter": "0x1.ae680be666666p-2",
         "space": "0x1.6ebb45987ae14p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 12430,
       "samples": "-0x1.1c24dcp-3 -0x1.e0ac3ep-4 -0x1.d743aep-2 0x1.c32392p-2 -0x1.7ff2a8p-3 -0x1.a07a04p-2 0x1.cb652p-7 -0x1.e4afb8p-2 0x1.c89a84p-2 -0x1.b58a6ep-2 -0x1.3b3436p-2 0x1.e3fe6ep-2 0x1.696bc8p-4 -0x1.72e534p-3 0x1.9ed858p-2 -0x1.b7f5aap-5",
@@ -595,6 +621,7 @@
         "flutter": "0x1.2011c4b733334p-1",
         "space": "0x1.504b11947ae14p-6"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 9760,
       "samples": "-0x1.9d6d18p-3 0x1.ba8b72p-2 -0x1.3f6498p-3 0x1.d7fe02p-3 0x1.de96dap-3 0x1.d9fb56p-2 -0x1.bfe828p-2 0x1.62264ep-2 -0x1.499bdcp-3 -0x1.ab281cp-2 0x1.527bb8p-3 0x1.e39b5cp-2 -0x1.9a08a6p-2 -0x1.24099p-3 -0x1.b19acap-2 0x1.f2d45p-3",
@@ -618,6 +645,7 @@
         "flutter": "0x1.6bd46ba4ccccdp-2",
         "space": "0x1.976d1f0428f5cp-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 11645,
       "samples": "0x1.bb2c18p-3 -0x1.90ef04p-2 0x1.5f544ep-2 0x1.bc11a4p-2 -0x1.5c5704p-2 0x1.d7ebe4p-3 0x1.d7e1aap-2 0x1.a5fa7ep-2 0x1.d999fcp-2 -0x1.e48106p-2 0x1.58f364p-3 0x1.494c7ap-2 -0x1.e3e67ap-2 -0x1.cce3c8p-2 0x1.911424p-4 -0x1.8d0f66p-3",
@@ -641,6 +669,7 @@
         "flutter": "0x1.43cff26e66667p-2",
         "space": "0x1.069aa1099999ap-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 181553,
       "samples": "0x1.1120fcp-10 -0x1.b80fbcp-7 0x1.214c8ep-3 -0x1.8e9d6ap-6 -0x1.2f678ep-8 -0x1.c9b0cep-18 -0x1.e9121p-18 -0x1.e9121p-18 -0x1.b7e37ep-9 -0x1.a6ce14p-6 -0x1.1130dep-5 0x1.7f80aep-2 0x1.3b1ef8p-3 -0x1.f66b8ep-6 -0x1.1b794ep-7 0x1.a31f0ep-13",
@@ -664,6 +693,7 @@
         "flutter": "0x1.a84a869c00001p-3",
         "space": "0x1.61afcf7e9999ap-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 191479,
       "samples": "-0x1.180f6ap-7 -0x1.9b6ffp-6 -0x1.09925p-8 -0x1.c26948p-7 0x1.445aa4p-18 0x1.8e70d2p-15 0x1.8e6b52p-15 -0x1.0019cep-6 -0x1.bb2a3p-6 -0x1.0f5646p-5 -0x1.6c5d4p-8 -0x1.c6c81cp-5 -0x1.6f09c6p-5 -0x1.c0ff34p-6 -0x1.172dacp-7 -0x1.71a8eep-10",
@@ -687,6 +717,7 @@
         "flutter": "0x1.3035d4219999ap-3",
         "space": "0x1.b9fcb9c133333p-3"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 190180,
       "samples": "-0x1.b2fe94p-7 -0x1.d5892ap-5 -0x1.1c0ae2p-5 0x1.a0cc6cp-9 -0x1.9c4f28p-18 -0x1.9c6e04p-18 -0x1.9c6e04p-18 -0x1.c28f18p-7 -0x1.7e28fep-6 0x1.2163acp-2 0x1.329938p-3 -0x1.91ebc2p-5 -0x1.bfdaap-6 0x1.3afb5ep-3 -0x1.a262aap-7 0x1.05512cp-14",
@@ -711,6 +742,7 @@
         "flutter": "0x1.d268dea666667p-4",
         "space": "0x1.659ad477p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 66367,
       "samples": "0x1.de344ap-2 0x1.c5ccacp-2 0x1.b84adep-4 -0x1.e62028p-2 -0x1.9ba696p-2 0x1.e25ea6p-4 -0x1.da326ap-2 0x1.3304eep-6 -0x1.2d5c1cp-3 -0x1.e128aap-2 0x1.437b7ap-2 0x1.d84218p-2 -0x1.f67496p-4 -0x1.021e86p-7 -0x1.d18264p-2 0x1.a4c15ep-3",
@@ -735,6 +767,7 @@
         "flutter": "0x1.56810d7933334p-3",
         "space": "0x1.bca16b6e66667p-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 91948,
       "samples": "-0x1.cfa3aep-5 0x1.c6063ap-5 -0x1.33d0dap-2 0x1.2d46dep-6 -0x1.0a3748p-2 -0x1.4f6e04p-2 0x1.c4a554p-2 -0x1.c7c3b4p-3 -0x1.dc749cp-2 0x1.8b5bfp-4 -0x1.29354p-2 -0x1.467a78p-8 0x1.11f58p-2 0x1.7c7d9cp-3 0x1.43a5b2p-2 -0x1.04b0b8p-3",
@@ -759,6 +792,7 @@
         "flutter": "0x1.6e8b6e44p-4",
         "space": "0x1.21ae3343p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 69219,
       "samples": "-0x1.ca1b0ep-2 0x1.e1fae6p-2 0x1.19fecep-2 -0x1.73b6e4p-7 -0x1.d217ap-3 0x1.6f8d8cp-2 0x1.7b8ff6p-3 0x1.7b32c6p-3 0x1.cfd6e2p-2 -0x1.4f729cp-4 -0x1.5adc3p-2 0x1.81b326p-5 0x1.5b319cp-2 -0x1.d9f986p-2 0x1.5dfbbap-2 0x1.3f005ap-5",
@@ -783,6 +817,7 @@
         "flutter": "0x1.5d9bbd8cccccdp-4",
         "space": "0x1.ff128068b3333p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 66391,
       "samples": "0x1.a451cap-2 0x1.de93cep-2 -0x1.24a216p-2 -0x1.6b5126p-2 -0x1.25b8aap-3 0x1.af52aep-4 -0x1.086886p-5 -0x1.a288b8p-5 0x1.05cca8p-2 0x1.e180f2p-2 -0x1.0002e4p-2 0x1.c4ea8ep-5 0x1.293cd8p-2 -0x1.434a84p-5 0x1.da8f48p-2 -0x1.ac11bap-2",
@@ -807,6 +842,7 @@
         "flutter": "0x1.0d87bd2b9999ap-3",
         "space": "0x1.613c07339999ap-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 94815,
       "samples": "-0x1.dcdef8p-2 0x1.546f68p-3 0x1.69a406p-4 0x1.86727p-2 -0x1.86786p-2 -0x1.5be4f6p-2 -0x1.d9bc78p-2 -0x1.02128p-2 -0x1.dc5ef4p-2 -0x1.5874d4p-2 0x1.afd602p-8 -0x1.af2112p-2 -0x1.6f2b2ep-2 0x1.91d464p-4 -0x1.d863eep-2 0x1.ca2f5ap-2",
@@ -831,6 +867,7 @@
         "flutter": "0x1.070f06d11eb85p-4",
         "space": "0x1.afd3c456b3333p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 69560,
       "samples": "-0x1.cdb8c6p-2 0x1.a59502p-3 -0x1.77beb6p-3 -0x1.d30fa8p-2 -0x1.358226p-10 -0x1.53be44p-2 0x1.b54e3p-4 0x1.98f3a6p-2 0x1.6bab5ap-6 -0x1.d3f194p-2 -0x1.16cf44p-3 -0x1.17a956p-4 0x1.2befb4p-2 0x1.032596p-3 0x1.f427cp-3 -0x1.c324cep-2",
@@ -855,6 +892,7 @@
         "flutter": "0x1.8a67392666666p-1",
         "space": "0x1.e556f92733333p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 97297,
       "samples": "-0x1.83e428p-4 -0x1.ad27c2p-5 0x1.570dd4p-9 0x1.8257a2p-6 -0x1.fd84b4p-6 0x1.5644e4p-5 -0x1.a5bfe8p-5 -0x1.a26ec2p-8 0x1.92c956p-6 -0x1.121514p-6 -0x1.203faep-10 0x1.19d016p-13 0x1.ef6b16p-6 -0x1.6db978p-8 -0x1.1d4c76p-6 -0x1.72c0dep-9",
@@ -878,6 +916,7 @@
         "flutter": "0x1.d344f7ea66666p-1",
         "space": "0x1.30f4257cccccdp-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 129985,
       "samples": "0x1.3f3d9ap-8 0x1.605d0ap-8 0x1.3a114cp-5 0x1.f465fp-12 0x1.490a9ap-13 0x1.b50288p-7 0x1.e2af22p-7 -0x1.db2834p-6 0x1.cacc64p-7 -0x1.9748eep-6 -0x1.48c23ap-5 0x1.beff1p-5 -0x1.0eb67ep-6 -0x1.926124p-7 -0x1.713434p-9 -0x1.7d83f8p-12",
@@ -901,6 +940,7 @@
         "flutter": "0x1.691d69059999ap-1",
         "space": "0x1.8ac6223733333p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 100942,
       "samples": "0x1.9a2706p-9 -0x1.7b022cp-7 -0x1.99220ep-5 0x1.9b3044p-9 0x1.ffde9ap-10 -0x1.baeb7p-7 0x1.eb59aep-9 -0x1.10b428p-7 -0x1.68a392p-6 -0x1.fbd7eep-6 -0x1.039aa6p-5 0x1.618ee8p-9 -0x1.8290d4p-6 0x1.4a598ep-8 0x1.4eef06p-5 0x1.75c6fp-9",
@@ -926,6 +966,7 @@
         "flutter": "0x1.1c8935e8p-3",
         "space": "0x1.9d6f4488p-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 213737,
       "samples": "-0x1.44475ep-5 -0x1.15a57ep-15 -0x1.900014p-4 -0x1.12aea8p-15 -0x1.99367cp-3 0x1.acceb4p-13 -0x1.dd102p-2 -0x1.c02a86p-13 -0x1.12babep-15 0x1.87f952p-7 -0x1.25ca6p-15 -0x1.cdebp-7 -0x1.13687cp-13 0x1.d0b6c8p-2 -0x1.0ce48cp-12 -0x1.2bc864p-2",
@@ -950,6 +991,7 @@
         "flutter": "0x1.b268369cp-2",
         "space": "0x1.ab84c912p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 193826,
       "samples": "0x1.c510c2p-9 0x1.3e3bcep-3 -0x1.3ed9bcp-4 -0x1.0d5accp-2 -0x1.1ff1cep-6 0x1.691fecp-6 0x1.397e4ap-4 0x1.5e4202p-2 0x1.9eea6cp-10 0x1.161edap-5 0x1.0f1082p-3 -0x1.c78278p-4 0x1.480b44p-5 0x1.1e587ep-3 0x1.061d12p-5 0x1.d7fa58p-5",
@@ -974,6 +1016,7 @@
         "flutter": "0x1.6d758a7ap-1",
         "space": "0x1.e82b651cp-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 169810,
       "samples": "0x1.7c53b6p-4 -0x1.5dbd5ap-3 -0x1.455186p-5 0x1.efe8ccp-5 -0x1.9210c2p-5 -0x1.7caf34p-5 0x1.3551ap-2 0x1.641e1ap-2 -0x1.d8c1c6p-2 -0x1.0832ep-2 0x1.829884p-2 0x1.e0c9b8p-4 -0x1.c1a482p-2 -0x1.f6ee9ep-3 -0x1.72678ap-4 0x1.2e0e9ep-6",
@@ -997,6 +1040,7 @@
         "flutter": "0x1.770992a6p-1",
         "space": "0x1.c072b254p-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 56664,
       "samples": "-0x1.1cfeacp-5 0x1.0d4f96p-4 -0x1.743616p-4 -0x1.4d67e6p-3 0x1.f6ef54p-6 -0x1.77808ep-3 0x1.fff50ap-3 -0x1.926c56p-2 -0x1.2d573cp-4 -0x1.bb8478p-5 0x1.a11396p-4 -0x1.0ae5b4p-6 -0x1.41816ep-2 0x1.7ee198p-3 0x1.b1384ap-4 -0x1.9edbbap-4",
@@ -1021,6 +1065,7 @@
         "flutter": "0x1.5234ed66p-1",
         "space": "0x1.c4e67a8p-7"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 24825,
       "samples": "-0x1.7f4a7ap-3 0x1.643332p-10 0x1.366c48p-4 -0x1.5b973p-5 0x1.b850fap-15 0x1.454704p-3 0x1.4f5c8p-3 -0x1.ea1f7ap-5 0x1.25690ap-12 0x1.174acap-2 -0x1.77dc78p-5 -0x1.c2e0cp-6 -0x1.8a4996p-3 -0x1.e9d7bp-3 0x1.baaaaap-3 -0x1.90e254p-13",
@@ -1045,6 +1090,7 @@
         "flutter": "0x1.dea1972b0a3d7p-2",
         "space": "0x1.45fbcc15c28f6p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 41700,
       "samples": "-0x1.b4dcf4p-9 0x1.9ffc1ap-5 -0x1.74d688p-6 -0x1.517facp-5 -0x1.6f66f8p-5 -0x1.f5d822p-5 -0x1.cb9fd6p-5 0x1.53eaf6p-3 -0x1.74d0d8p-5 -0x1.6a4d1ep-5 0x1.9fb3c8p-4 -0x1.f6b524p-6 -0x1.e4fe86p-7 -0x1.0673e6p-6 -0x1.348d4cp-7 -0x1.35375ap-5",
@@ -1069,6 +1115,7 @@
         "flutter": "0x1.3c6e49e09eb86p-1",
         "space": "0x1.2aed64f5c28f6p-6"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 33691,
       "samples": "0x1.a33b6p-9 -0x1.578aa6p-3 -0x1.81eb3p-12 -0x1.70c87cp-5 0x1.2a1c0ep-5 -0x1.ddbf12p-6 -0x1.22d13p-5 0x1.69f6ap-3 -0x1.310fa8p-6 -0x1.403dbep-5 -0x1.bd5ac8p-4 -0x1.53035cp-6 -0x1.312bfap-7 -0x1.c2557ap-6 -0x1.5e844p-7 -0x1.6f8f4cp-10",
@@ -1093,6 +1140,7 @@
         "flutter": "0x1.5f10edbf28f5cp-2",
         "space": "0x1.6a281b91eb852p-4"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 39344,
       "samples": "-0x1.5fe1dap-5 -0x1.b42244p-8 -0x1.274fcp-6 -0x1.d6e2cap-8 -0x1.195794p-7 -0x1.6295fap-4 -0x1.d4675ap-3 0x1.8fa3p-3 -0x1.c3d4cap-5 0x1.07551cp-4 -0x1.4566bep-5 -0x1.81930cp-6 0x1.df877p-3 0x1.bba2cep-4 0x1.16cd46p-8 -0x1.b3890ep-8",
@@ -1116,6 +1164,7 @@
         "flutter": "0x1.0d7aa004p-1",
         "space": "0x1.5133029f851ecp-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 16730,
       "samples": "0x1.8bd4bep-5 0x1.26731p-5 -0x1.34d2d8p-2 -0x1.2e13ccp-3 0x1.efd838p-4 -0x1.2c885p-2 0x1.fc586ep-4 -0x1.98159ep-2 0x1.145dd8p-3 -0x1.a7c6eap-4 -0x1.e907eap-3 0x1.90424p-3 -0x1.47b5ep-3 -0x1.20ebf8p-2 -0x1.0d37dap-2 -0x1.fda614p-5",
@@ -1140,6 +1189,7 @@
         "flutter": "0x1.2de39dfb9999ap-1",
         "space": "0x1.2cb796a8f5c29p-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 26992,
       "samples": "-0x1.02d89ap-10 -0x1.58c97p-4 -0x1.56dcd2p-8 -0x1.04b25ap-5 -0x1.86ac52p-4 -0x1.0200fep-5 -0x1.440f7p-4 -0x1.1159ccp-6 -0x1.c8fa7ep-5 -0x1.2d6cc6p-5 0x1.714938p-3 -0x1.25a244p-5 -0x1.af1934p-7 -0x1.1b7f0ap-6 -0x1.dd3d9p-7 0x1.942b0ep-10",
@@ -1158,6 +1208,7 @@
         "throat": "0x1.d2329828p-2",
         "flutter": "0x1.1c8935e8p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 213737,
       "samples": "-0x1.566012p-9 -0x1.a90b42p-2 -0x1.b3b744p-11 0x1.e323fp-2 0x1.e1c3fap-2 0x1.d42842p-2 -0x1.dcc542p-3 -0x1.ae3bd6p-2 0x1.51556ap-2 0x1.29c018p-2 -0x1.c8dbe8p-4 -0x1.cd466cp-2 0x1.7f11fep-2 -0x1.5e955ep-4 -0x1.289508p-3 -0x1.ab1cf4p-8",
@@ -1176,6 +1227,7 @@
         "throat": "0x1.4408af8d70a3ep-1",
         "flutter": "0x1.dea1972b0a3d7p-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 41700,
       "samples": "0x1.4909e6p-5 0x1.0ba2cep-7 -0x1.bb2de4p-7 -0x1.55e138p-3 -0x1.af897ap-5 -0x1.4e8c22p-5 0x1.2dbc74p-6 -0x1.815398p-6 -0x1.83bf34p-9 0x1.9a83a2p-4 -0x1.5e041ep-9 0x1.52a6bep-7 -0x1.3d6edep-5 -0x1.a9e6fap-6 0x1.d69a6ap-8 0x1.584dc2p-10",
@@ -1187,6 +1239,7 @@
       "steps": [{"lock":["seed","mode","direction","effort","hold","rasp","space"]},{"call":"generate_inhale"}],
       "generate_draws": 8,
       "params": {"duration":"0x1.3499c6c533333p-2","throat":"0x1.48eb5330ccccdp-1","flutter":"0x1.3e9e34ab851ecp-4"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 13290,
       "samples": "-0x1.2f13fep-4 0x1.b70314p-4 -0x1.03ace2p-6 -0x1.90e0a6p-5 0x1.2ed64ep-3 0x1.9d4042p-4 -0x1.6569aep-3 0x1.4754eep-4 0x1.f1088ep-6 0x1.e1621p-3 -0x1.f3c8fep-7 -0x1.84e834p-5 0x1.c8d93cp-5 0x1.54f082p-4 0x1.e213bep-6 -0x1.8bb958p-7",
@@ -1198,6 +1251,7 @@
       "steps": [{"set":"masterVolume","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"masterVolume":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
@@ -1209,6 +1263,7 @@
       "steps": [{"set":"masterVolume","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"masterVolume":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.1afcf4p-3 0x1.727fdcp-7 0x1.058244p-2 0x1.7a76c6p-4 0x1.e7f9bep-2 -0x1.1c75c8p-2 -0x1.395f8cp-3 0x1.30f57cp-2 -0x1.4e6b7cp-1 -0x1.9dca72p-5 -0x1.da5532p-4 -0x1.097496p-4 -0x1.2b07b8p-2 -0x1.61941p-3 0x1.87f236p-2 0x1.016b88p-7",
@@ -1220,6 +1275,7 @@
       "steps": [{"set":"seed","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"seed":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.02b516p-6 -0x1.a66f34p-6 -0x1.ee7826p-5 0x1.c65afep-4 0x1.bc38dep-3 0x1.0db052p-2 0x1.22552ep-3 -0x1.69e124p-5 -0x1.ba54e4p-3 -0x1.876798p-3 0x1.967142p-3 0x1.11183p-3 0x1.49d17p-4 -0x1.df5cd2p-9 -0x1.9d662cp-5 -0x1.b07e54p-6",
@@ -1231,6 +1287,7 @@
       "steps": [{"set":"seed","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"seed":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.6c6944p-4 -0x1.c9f932p-9 -0x1.51dc64p-4 0x1.09dac6p-6 0x1.03643ap-2 -0x1.8f454p-3 -0x1.4049fep-5 -0x1.571e52p-3 0x1.b2dec6p-5 0x1.13931ep-3 0x1.cadd06p-3 0x1.ad509ap-5 -0x1.a7ac74p-3 0x1.6f9b5ap-4 -0x1.49ba76p-4 -0x1.204596p-5",
@@ -1242,6 +1299,7 @@
       "steps": [{"set":"source","value":1}],
       "generate_draws": 0,
       "params": {"source":1},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "-0x1.25d93p-3 0x1.1672bcp-2 0x1.bf94ecp-2 0x1.11d696p-2 -0x1.b93396p-2 -0x1.d8dfb6p-2 -0x1.62fff8p-3 0x1.c79cb4p-2 -0x1.b1950ap-2 0x1.19929ep-3 0x1.87e08ap-2 0x1.deb9aep-2 0x1.7d28cp-2 0x1.5db69cp-6 0x1.228b56p-3 -0x1.60c266p-4",
@@ -1253,6 +1311,7 @@
       "steps": [{"set":"source","value":2}],
       "generate_draws": 0,
       "params": {"source":2},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.752846p-6 0x1.7128cap-12 0x1.0274a4p-5 0x1.1b4becp-7 0x1.02099ap-4 -0x1.5e984ep-5 -0x1.1a4c16p-6 0x1.ed18p-4 -0x1.e87b2p-3 -0x1.78919ap-7 -0x1.46f06cp-6 -0x1.759ffcp-7 -0x1.403aeep-5 -0x1.83cbd6p-6 0x1.fff06cp-5 0x1.6b1b22p-10",
@@ -1264,6 +1323,7 @@
       "steps": [{"set":"mode","value":1}],
       "generate_draws": 0,
       "params": {"mode":1},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.b0bbe6p-4 -0x1.1fbb14p-3 0x1.1efd5p-4 -0x1.2721d6p-5 0x1.063336p-2 -0x1.cb265ap-4 0x1.dd69ap-11 0x1.00970ap-4 -0x1.1c197cp-2 -0x1.98a934p-6 -0x1.102b94p-4 -0x1.876a12p-5 -0x1.8a3a6ap-3 -0x1.cdeb5cp-4 0x1.af1396p-3 0x1.3a140ap-9",
@@ -1275,6 +1335,7 @@
       "steps": [{"set":"duration","value":"0x1.3333333333333p-3"}],
       "generate_draws": 0,
       "params": {"duration":"0x1.3333333333333p-3"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 6615,
       "samples": "-0x1.cd177ep-5 -0x1.93d05cp-4 0x1.cd94bap-5 -0x1.58e28ep-10 -0x1.2a358ep-2 -0x1.8452c4p-3 0x1.62d9e2p-9 -0x1.72ab14p-8 -0x1.e4891cp-8 0x1.dde2a4p-3 0x1.6dfd2ep-3 0x1.583598p-2 -0x1.09efa4p-3 0x1.1aa4e2p-3 0x1.c0575ap-6 -0x1.12b3e2p-7",
@@ -1286,6 +1347,7 @@
       "steps": [{"set":"duration","value":"0x1.4p+2"}],
       "generate_draws": 0,
       "params": {"duration":"0x1.4p+2"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 220500,
       "samples": "-0x1.aaeb7ep-7 0x1.bb56ap-4 0x1.c3d772p-4 0x1.e790cp-4 -0x1.e42a84p-3 0x1.5496f8p-7 0x1.477feap-2 -0x1.737274p-3 0x1.8beea2p-4 0x1.ad535ep-7 0x1.3c9374p-5 -0x1.6ea0c6p-3 -0x1.5f9b92p-7 -0x1.5565c4p-4 0x1.b91042p-6 0x1.3b93cep-7",
@@ -1297,6 +1359,7 @@
       "steps": [{"set":"direction","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"direction":"-0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.7c01ep-5 -0x1.d3d04cp-5 0x1.4a5d8ap-5 -0x1.59ca8ap-6 0x1.0d4e7cp-2 -0x1.4af386p-2 0x1.b7eep-5 0x1.0eddfp-3 -0x1.a53df2p-9 -0x1.5a1234p-4 0x1.7939eap-5 -0x1.daef3cp-3 -0x1.2c54c6p-3 -0x1.ce347ep-4 0x1.d28ec4p-4 -0x1.af360ep-8",
@@ -1308,6 +1371,7 @@
       "steps": [{"set":"mode","value":1},{"set":"cycles","value":"0x1.4p+3"}],
       "generate_draws": 0,
       "params": {"mode":1,"cycles":"0x1.4p+3"},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "-0x1.1187fcp-2 0x1.12460cp-4 0x1.d3ec4ap-4 -0x1.e3f776p-3 0x1.638024p-4 -0x1.125496p-5 0x1.00a54ap-5 0x1.8a2302p-3 0x1.e6d548p-3 0x1.87d9fcp-6 0x1.42de7p-2 -0x1.7eaf52p-2 -0x1.3eb744p-3 -0x1.d86cbp-7 -0x1.4a2ce2p-2 -0x1.f61154p-7",
@@ -1319,6 +1383,7 @@
       "steps": [{"set":"effort","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"effort":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.a561d6p-6 0x1.02412p-7 0x1.dabd9ep-5 0x1.3b4a98p-6 0x1.102c76p-4 -0x1.506ff8p-5 -0x1.11fd04p-4 0x1.f6913ap-5 -0x1.8f3c78p-3 -0x1.36a44ap-7 -0x1.0e7f6p-5 0x1.2d8deep-7 -0x1.023d2ep-4 -0x1.baf61cp-6 0x1.ba64ep-4 0x1.f883aap-9",
@@ -1330,6 +1395,7 @@
       "steps": [{"set":"effort","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"effort":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.af48a6p-4 -0x1.f86e8p-7 0x1.4ed09cp-3 0x1.b2f81p-5 0x1.58bd4ap-2 -0x1.ecac4p-3 -0x1.23221ep-4 0x1.9cd414p-3 -0x1.78b80ap-2 -0x1.e20dacp-5 -0x1.0735ep-4 -0x1.7a206ap-4 -0x1.a82d1p-3 -0x1.07640cp-3 0x1.e90464p-3 -0x1.29bf22p-12",
@@ -1341,6 +1407,7 @@
       "steps": [{"set":"mode","value":1},{"set":"inhale","value":"0x1.999999999999ap-4"}],
       "generate_draws": 0,
       "params": {"mode":1,"inhale":"0x1.999999999999ap-4"},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.20d1fp-2 -0x1.12e8e4p-7 0x1.69746ap-6 0x1.c121aap-6 0x1.768d84p-3 -0x1.e5b812p-4 -0x1.2dd95ep-4 0x1.2edf2ap-3 -0x1.544ec2p-2 -0x1.b48d0ap-6 -0x1.f13fa2p-5 -0x1.1b2aep-5 -0x1.30714p-3 -0x1.539ad6p-4 0x1.48d39cp-3 0x1.d25ac2p-10",
@@ -1352,6 +1419,7 @@
       "steps": [{"set":"mode","value":1},{"set":"inhale","value":"0x1.ccccccccccccdp-1"}],
       "generate_draws": 0,
       "params": {"mode":1,"inhale":"0x1.ccccccccccccdp-1"},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.d17ac8p-5 -0x1.267a84p-4 0x1.870094p-5 -0x1.aac61ap-6 0x1.2d35d2p-2 -0x1.64fab8p-2 0x1.d3415p-5 0x1.0f3708p-3 -0x1.1678a6p-7 -0x1.e1b676p-5 0x1.9efd02p-6 -0x1.740e7p-4 0x1.fa0e1ap-9 -0x1.8ac08p-5 0x1.97fddep-2 0x1.a3ce66p-8",
@@ -1363,6 +1431,7 @@
       "steps": [{"set":"mode","value":1},{"set":"hold","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"mode":1,"hold":"0x0p+0"},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.a29fecp-4 -0x1.166f44p-3 0x1.1bc018p-4 -0x1.292042p-5 0x1.16ae6cp-2 -0x1.54026ap-3 -0x1.a12bep-9 0x1.489c8cp-4 -0x1.2b5892p-2 -0x1.a8ebf2p-6 -0x1.1154dcp-4 -0x1.7f59cap-5 -0x1.8215dep-3 -0x1.c19062p-4 0x1.a4bf86p-3 0x1.2c657ep-9",
@@ -1374,6 +1443,7 @@
       "steps": [{"set":"mode","value":1},{"set":"hold","value":"0x1.6666666666666p-1"}],
       "generate_draws": 0,
       "params": {"mode":1,"hold":"0x1.6666666666666p-1"},
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.f86736p-3 -0x1.fd12c2p-4 -0x1.95fdaap-10 -0x1.21087ep-14 -0x1.f8392ep-15 -0x1.fbc2c8p-15 -0x1.fbc39p-15 -0x1.fbc38cp-15 -0x1.fbc38cp-15 -0x1.fbc38cp-15 -0x1.fbc38cp-15 -0x1.fbc38cp-15 -0x1.75ab88p-4 -0x1.6b4f92p-3 0x1.6d1b86p-2 0x1.44f97p-8",
@@ -1385,6 +1455,7 @@
       "steps": [{"set":"throat","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"throat":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.2ce33ap-4 0x1.a5ed96p-9 0x1.c4873cp-4 0x1.6dfea6p-5 0x1.21cc14p-2 -0x1.60cd1ap-3 -0x1.a4a88cp-6 0x1.545a8ap-3 -0x1.1735dp-2 -0x1.1d9642p-5 -0x1.7f8924p-6 -0x1.431182p-4 -0x1.364ee8p-3 -0x1.aad59ap-4 0x1.4befbap-3 -0x1.8234b4p-9",
@@ -1396,6 +1467,7 @@
       "steps": [{"set":"throat","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"throat":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.ca0e94p-5 0x1.163df8p-8 0x1.cebcc2p-4 0x1.3f2376p-5 0x1.3919eep-3 -0x1.3e169cp-3 -0x1.fe3428p-4 0x1.ecea26p-4 -0x1.34c86cp-2 -0x1.82fea4p-10 -0x1.a57b7cp-5 0x1.0b8b9ap-6 -0x1.047824p-3 -0x1.e8b16cp-5 0x1.9b75bp-3 0x1.a215p-9",
@@ -1407,6 +1479,7 @@
       "steps": [{"set":"rasp","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"rasp":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.20a8ccp-4 0x1.7aa52ap-8 0x1.0b174ep-3 0x1.82e6d2p-5 0x1.f0f2dp-3 -0x1.226b0cp-3 -0x1.4132e2p-4 0x1.335eeep-3 -0x1.508952p-2 -0x1.a7293cp-6 -0x1.e4c59cp-5 -0x1.0f7556p-5 -0x1.316f3cp-3 -0x1.6967e6p-4 0x1.8f2d64p-3 0x1.06767ep-8",
@@ -1418,6 +1491,7 @@
       "steps": [{"set":"rasp","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"rasp":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.cf795ep-5 0x1.292f8cp-8 0x1.a4f202p-4 0x1.2e5f6ap-5 0x1.9244f4p-3 -0x1.cbaa8ap-4 -0x1.e5026p-5 0x1.1b114ap-3 -0x1.3a439cp-2 -0x1.496854p-6 -0x1.7c163cp-5 -0x1.a6c05p-6 -0x1.e0510cp-4 -0x1.1aa086p-4 0x1.44997cp-3 0x1.a8117p-9",
@@ -1429,6 +1503,7 @@
       "steps": [{"set":"flutter","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"flutter":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.160e44p-4 0x1.74c994p-8 0x1.06105cp-3 0x1.7f33f2p-5 0x1.e90dd4p-3 -0x1.1a49fep-3 -0x1.481186p-4 0x1.27b4a6p-3 -0x1.531d54p-2 -0x1.a92318p-6 -0x1.e70eccp-5 -0x1.f7b5dp-6 -0x1.28f05p-3 -0x1.6e2e7ap-4 0x1.861494p-3 0x1.023c5p-8",
@@ -1440,6 +1515,7 @@
       "steps": [{"set":"flutter","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"flutter":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.37197p-4 0x1.6b0deap-8 0x1.023f44p-3 0x1.5f2638p-5 0x1.e5a716p-3 -0x1.2d697cp-3 -0x1.12f866p-4 0x1.5ca418p-3 -0x1.1d19aep-2 -0x1.6120dap-6 -0x1.936faep-5 -0x1.56cde4p-5 -0x1.371918p-3 -0x1.2b679ap-4 0x1.b315p-3 0x1.f76eacp-9",
@@ -1451,6 +1527,7 @@
       "steps": [{"set":"space","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"space":"0x0p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.1afe3ap-4 0x1.9d018ep-8 0x1.0d8acap-3 0x1.8af43p-5 0x1.ea2db4p-3 -0x1.16b8f2p-3 -0x1.6395b6p-4 0x1.213d2p-3 -0x1.50ae46p-2 -0x1.30ef24p-6 -0x1.63c3dep-5 -0x1.096746p-5 -0x1.321d48p-3 -0x1.661eb8p-4 0x1.86c158p-3 0x1.9bdb54p-10",
@@ -1462,6 +1539,7 @@
       "steps": [{"set":"space","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"space":"0x1p+0"},
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 28665,
       "samples": "0x1.1b0b22p-4 0x1.9dd482p-8 0x1.04d82ap-3 0x1.eb1f94p-6 0x1.b50072p-3 -0x1.3fe978p-6 -0x1.87868cp-3 0x1.ed4794p-4 -0x1.5602d6p-2 -0x1.428b74p-6 -0x1.d0b64ap-5 -0x1.87debap-4 -0x1.ede28p-4 -0x1.166f96p-3 0x1.116e52p-3 -0x1.08a866p-4",
@@ -1500,6 +1578,7 @@
         "flutter": "0x0p+0",
         "space": "0x0p+0"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 6615,
       "samples": "0x1.94d63p-7 -0x1.a4c5d8p-3 -0x1.5a484cp-2 0x1.435d5ap-5 0x1.7a22f6p-3 0x1.5249e8p-2 -0x1.2698cep-5 -0x1.8d2258p-2 0x1.750404p-3 -0x1.d6ee44p-2 -0x1.91761ap-3 0x1.d0261p-4 -0x1.a458c4p-3 0x1.345e1cp-4 0x1.9e31dcp-4 -0x1.18fc3ap-5",
@@ -1540,6 +1619,7 @@
         "flutter": "0x1p+0",
         "space": "0x1p+0"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 220500,
       "samples": "-0x1.2d59aap-4 0x1.4c0842p-1 -0x1.3be1c8p-6 0x1.53ade4p-1 0x1.7a3254p-8 -0x1.e24c62p-7 -0x1.2c739ep-4 -0x1.d7da58p-7 -0x1.5a146p-4 -0x1.333daep-4 0x1.d1fec8p-6 -0x1.6b4606p-4 -0x1.5f25p-10 -0x1.9d3084p-8 -0x1.daeb28p-4 0x1.747868p-5",
@@ -1581,6 +1661,7 @@
         "flutter": "0x1.1cp-3",
         "space": "0x1.9dp-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 213739,
       "samples": "-0x1.47bdcp-6 -0x1.75f6a8p-13 0x1.1f10aep-1 -0x1.555036p-13 0x1.e30e5ap-3 0x1.84f9ccp-12 0x1.25934ep-1 0x1.284482p-14 -0x1.76a792p-13 -0x1.01b55p-2 -0x1.7cc012p-13 0x1.1d6316p-1 -0x1.7a797ap-14 -0x1.0cc1e4p-1 -0x1.56fd02p-11 -0x1.08e3bep-2",
@@ -1621,6 +1702,7 @@
         "flutter": "0x1.b2p-2",
         "space": "0x1.ab8p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 193842,
       "samples": "-0x1.d5c5f4p-5 -0x1.483e5p-2 0x1.fe6684p-4 0x1.dfbf6ep-3 -0x1.1efa2ap-1 -0x1.2b1e3ep-4 0x1.d2d076p-6 -0x1.ab9ea6p-3 0x1.70baecp-5 0x1.2a18ap-6 -0x1.781584p-3 0x1.026954p-8 -0x1.f49172p-3 -0x1.44c6e8p-3 -0x1.387fb4p-4 -0x1.6fbb82p-3",
@@ -1661,6 +1743,7 @@
         "flutter": "0x1.6d8p-1",
         "space": "0x1.e8p-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 169811,
       "samples": "0x1.ea26e8p-3 0x1.6cab26p-3 -0x1.2569ep-7 -0x1.2efb56p-1 -0x1.2cfdfap-2 -0x1.dac6ccp-2 0x1.14f178p-1 0x1.8aca1ap-2 0x1.5afc28p-1 0x1.7886f4p-3 -0x1.4cd56cp-1 0x1.36c1cap-3 0x1.0e52d2p-1 0x1.11b562p-1 0x1.634536p-2 0x1.1f8812p-3",
@@ -1700,6 +1783,7 @@
         "flutter": "0x1.77p-1",
         "space": "0x1.c08p-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 56675,
       "samples": "-0x1.0ae94ap-2 -0x1.0a1118p-4 0x1.8558e8p-3 0x1.14c42ap-1 -0x1.02699cp-6 0x1.1e1dfcp-2 0x1.083484p-5 -0x1.76b326p-1 0x1.b29a4ep-4 0x1.49cdb2p-1 -0x1.4bc23cp-2 -0x1.8356a2p-1 -0x1.330adp-4 0x1.9db646p-2 -0x1.be9282p-5 -0x1.09cdap-8",
@@ -1740,6 +1824,7 @@
         "flutter": "0x1.52p-1",
         "space": "0x1.cp-7"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 24806,
       "samples": "-0x1.846e7p-7 -0x1.6df904p-11 0x1.1491e2p-5 0x1.1330ecp-4 -0x1.93e734p-18 -0x1.3c9aap-4 0x1.5d1e6ep-4 -0x1.a2011ap-2 -0x1.29bb24p-12 0x1.a9fc46p-3 -0x1.3a608ep-4 0x1.283566p-9 0x1.05247ap-2 -0x1.4f2f5p-3 -0x1.418c1cp-5 0x1.0cb874p-10",
@@ -1779,6 +1864,7 @@
         "flutter": "0x1.7p-6",
         "space": "0x1.a8p-5"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 122567,
       "samples": "0x1.522fp-7 0x1.f5b436p-3 -0x1.e0b95cp-2 -0x1.82e0cap-4 0x1.6f0342p-3 -0x1.fde7fap-2 0x1.05c9ecp-3 0x1.f9dd42p-2 -0x1.fec4a8p-2 -0x1.b7109p-2 -0x1.0b62cap-6 -0x1.de4828p-6 -0x1.d0fc94p-2 -0x1.f769f6p-2 0x1.ae1dbcp-2 -0x1.713dbcp-5",
@@ -1820,6 +1906,7 @@
         "flutter": "0x1.87p-1",
         "space": "0x1.098p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 118131,
       "samples": "0x1.1dcaeep-11 0x1.79742cp-17 -0x1.e2ef6cp-11 0x1.05958ap-12 -0x1.1d371ep-18 -0x1.52b73ap-19 -0x1.3e50c4p-12 -0x1.f750a4p-13 -0x1.7995aep-19 0x1.08fdb8p-12 0x1.d83c8cp-16 -0x1.f441e4p-20 0x1.4c0f82p-10 -0x1.48d83ap-12 -0x1.a69846p-17 0x1.cae86p-10",
@@ -1860,6 +1947,7 @@
         "flutter": "0x1.238p-1",
         "space": "0x1.c4p-3"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 131740,
       "samples": "0x1.30f968p-5 -0x1.651978p-5 -0x1.74de74p-4 -0x1.72165ap-5 0x1.147326p-4 0x1.1f9bccp-8 -0x1.8c084ap-5 0x1.367fa6p-6 -0x1.4be34p-4 -0x1.46c9eap-9 -0x1.e4728ap-7 0x1.0108ep-4 0x1.37050ap-6 -0x1.c25b9ep-12 -0x1.f6ef74p-5 -0x1.af1564p-5",
@@ -1900,6 +1988,7 @@
         "flutter": "0x1.22p-2",
         "space": "0x1.ep-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 161413,
       "samples": "0x1.97488cp-8 -0x1.1986dep-7 -0x1.497438p-11 0x1.1d35dep-4 -0x1.67d994p-4 -0x1.b70d0cp-4 -0x1.b7c712p-8 -0x1.bbc394p-13 -0x1.193eaep-4 0x1.79db0ap-8 -0x1.a4f4a8p-7 -0x1.a1c71cp-11 0x1.4b8586p-11 -0x1.31cb62p-7 -0x1.34d852p-4 0x1.084fdep-7",
@@ -1941,6 +2030,7 @@
         "flutter": "0x1.92p-2",
         "space": "0x1.8dp-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 104436,
       "samples": "-0x1.43bb6p-7 0x1.3c9cc2p-13 0x1.35865cp-14 0x1.35823ep-14 -0x1.5a434p-6 0x1.e200ecp-5 0x1.6963eep-17 0x1.3667acp-14 0x1.35824cp-14 -0x1.e5c0b8p-9 -0x1.a63f66p-8 -0x1.1df18ep-14 0x1.3070b2p-14 0x1.358144p-14 -0x1.44d25ap-11 -0x1.ba310ap-7",
@@ -1982,6 +2072,7 @@
         "flutter": "0x1.aep-2",
         "space": "0x1.57p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 188588,
       "samples": "0x1.9f4bf6p-2 -0x1.e9642ap-2 0x1.2a4e5cp-2 -0x1.2c72d4p-9 -0x1.b966a8p-16 0x1.e1d618p-5 -0x1.ea6234p-2 0x1.5679f2p-2 -0x1.923934p-2 -0x1.7144ep-2 -0x1.e67498p-6 0x1.e1d424p-9 -0x1.11e314p-15 -0x1.016c6cp-2 -0x1.ea9c24p-2 -0x1.8354ecp-3",
@@ -2023,6 +2114,7 @@
         "flutter": "0x1.4ep-2",
         "space": "0x1.08p-1"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 39277,
       "samples": "-0x1.f5bc8cp-6 -0x1.de5454p-4 -0x1.bdd4f4p-4 -0x1.22cf0cp-6 0x1.f06858p-9 0x1.290872p-5 -0x1.06e84p-2 0x1.7bdf7ep-5 0x1.c32a9ap-8 0x1.fa11a2p-3 -0x1.c4f36ep-8 -0x1.4212fap-7 0x1.a3ed9ap-12 0x1.7ee36ap-3 0x1.ef1598p-8 -0x1.be5eap-3",
@@ -2062,6 +2154,7 @@
         "flutter": "0x1.2ap-2",
         "space": "0x1.54p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 14470,
       "samples": "-0x1.ca8cbp-5 0x1.900b2cp-4 -0x1.707eeep-4 -0x1.e0351cp-4 0x1.73d73cp-5 -0x1.3e74acp-3 -0x1.2be356p-2 0x1.105292p-7 -0x1.285f32p-2 0x1.8d0b3cp-3 0x1.554192p-2 -0x1.d34f7p-3 -0x1.3c8506p-3 -0x1.c08266p-4 -0x1.b8ef96p-3 0x1.ad7348p-4",
@@ -2102,6 +2195,7 @@
         "flutter": "0x1.85p-1",
         "space": "0x1.6p-7"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 48191,
       "samples": "-0x1.62043p-4 -0x1.27c4c6p-5 -0x1.63f12cp-3 0x1.72ff86p-2 -0x1.630d9ap-3 0x1.05d836p-5 -0x1.749bd2p-2 0x1.70c194p-2 0x1.662bf6p-2 0x1.852662p-3 -0x1.57d18ep-5 0x1.7d79aap-2 0x1.43f3a6p-2 0x1.c7864ap-3 -0x1.d2a88ep-3 0x1.23554ap-4",
@@ -2142,6 +2236,7 @@
         "flutter": "0x1.6p-6",
         "space": "0x1.72p-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 54264,
       "samples": "-0x1.1e28bap-5 -0x1.5814bep-6 0x1.a5d1eep-3 0x1.b7e2d2p-3 0x1.4aa61ep-3 0x1.944e6ap-5 -0x1.7ccb54p-4 -0x1.bc21b6p-3 0x1.cb1e2ep-3 0x1.8e312ap-3 -0x1.8ae8b2p-3 0x1.b61c42p-4 0x1.69c1c6p-3 0x1.bcac1p-5 0x1.69a2d6p-11 0x1.bd153ep-5",
@@ -2182,6 +2277,7 @@
         "flutter": "0x1.18p-2",
         "space": "0x1.acp-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 79285,
       "samples": "0x1.d20dp-7 -0x1.4ffdf6p-7 0x1.e9b744p-5 0x1.66fa18p-8 0x1.4b4478p-4 -0x1.53722p-7 0x1.96ececp-3 -0x1.276eacp-3 0x1.ec1aeap-4 0x1.9de6a2p-4 0x1.6cc5eap-3 -0x1.9b2ddp-5 0x1.c2c6aep-5 -0x1.694e4cp-4 -0x1.4c1d82p-9 -0x1.50e05p-5",
@@ -2222,6 +2318,7 @@
         "flutter": "0x1.e4p-3",
         "space": "0x1.96p-3"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 25409,
       "samples": "-0x1.a49958p-3 -0x1.2ed294p-1 0x1.cccbd2p-2 -0x1.7b3adcp-4 -0x1.466bc6p-1 0x1.44c62ap-1 0x1.ac51f2p-4 0x1.3e9a26p-1 -0x1.46ec7p-1 0x1.5bc62p-2 -0x1.3df964p-1 0x1.3bf5e8p-1 0x1.0fa61ep-1 -0x1.a83182p-2 0x1.b5f57cp-4 0x1.2c304ap-4",
@@ -2262,6 +2359,7 @@
         "flutter": "0x1.9ep-3",
         "space": "0x1.e2p-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 178510,
       "samples": "-0x1.b4ba94p-6 0x1.38d808p-6 0x1.3f7d6ap-2 0x1.5abd38p-2 -0x1.5358aap-6 -0x1.4ea47p-3 0x1.9a27f8p-10 -0x1.618762p-2 -0x1.782afp-2 -0x1.70adcep-2 0x1.3a6c12p-2 -0x1.b16766p-3 -0x1.a28644p-4 0x1.3497dap-5 0x1.d16494p-3 0x1.c1860ep-5",
@@ -2303,6 +2401,7 @@
         "flutter": "0x1.278p-1",
         "space": "0x1.97p-2"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 217615,
       "samples": "-0x1.e3d3ap-9 0x1.4bd718p-19 0x1.8130dap-5 0x1.d7a6ap-18 -0x1.26e48ep-7 -0x1.409598p-13 -0x1.24ab62p-6 -0x1.55c516p-9 0x1.625b6cp-19 -0x1.c4eb8cp-5 0x1.c7a386p-19 -0x1.09c136p-9 -0x1.12fea6p-15 0x1.77d39p-7 -0x1.c99a5ap-15 -0x1.77675ep-8",
@@ -2343,6 +2442,7 @@
         "flutter": "0x1.1dp-2",
         "space": "0x1.1ep-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 98019,
       "samples": "-0x1.82f79p-2 0x1.4c0d58p-1 -0x1.1efb12p-1 0x1.7a1a64p-2 0x1.468768p-2 0x1.5b26f6p-1 -0x1.67f7f2p-1 0x1.8290dap-3 0x1.582268p-1 -0x1.6ccd0ep-1 0x1.6c3028p-1 -0x1.6cd334p-1 0x1.1693ep-1 -0x1.73026ep-2 0x1.efd004p-4 0x1.6de5eep-3",
@@ -2382,6 +2482,7 @@
         "flutter": "0x1.3ap-1",
         "space": "0x1.5cp-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 108570,
       "samples": "-0x1.8135ecp-5 -0x1.3430bp-9 0x1.9c932cp-3 -0x1.d002f6p-4 -0x1.cc0a3cp-6 0x1.0857dcp-2 -0x1.2bc3aap-2 -0x1.4b9fe4p-3 -0x1.683a4ap-4 -0x1.f3dc5cp-4 0x1.693c94p-7 0x1.4840d2p-3 -0x1.b72c98p-8 -0x1.a0a52ap-7 -0x1.05fe6cp-5 0x1.3c8e4ap-6",
@@ -2421,6 +2522,7 @@
         "flutter": "0x1.76p-3",
         "space": "0x1.fep-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 84582,
       "samples": "0x1.370fa4p-5 0x1.9f6af8p-4 -0x1.436838p-2 0x1.68716ep-4 -0x1.2c35e2p-4 0x1.a26354p-2 0x1.7da7fcp-3 -0x1.7dfb36p-3 -0x1.c35d08p-2 0x1.42159ep-2 -0x1.28e43ep-2 0x1.6d7dd6p-5 0x1.aa114p-3 0x1.20c8bap-5 0x1.b513ap-4 -0x1.0e8ff8p-6",
@@ -2461,6 +2563,7 @@
         "flutter": "0x1.6p-4",
         "space": "0x1.f88p-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 75926,
       "samples": "-0x1.4af0ep-11 -0x1.ca823p-12 -0x1.aef36ep-6 0x1.8f293cp-5 -0x1.0d0c6p-4 0x1.67df34p-4 -0x1.687bcp-4 0x1.576382p-4 -0x1.607836p-4 -0x1.3dd60cp-4 0x1.052122p-6 0x1.6c7ea8p-6 0x1.ba9abep-5 0x1.d0c284p-7 0x1.56001ap-11 0x1.33d824p-13",
@@ -2500,6 +2603,7 @@
         "flutter": "0x1.7p-4",
         "space": "0x1.c1p-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 118949,
       "samples": "-0x1.f7c822p-7 0x1.2a778p-5 -0x1.46d552p-5 -0x1.0c2e26p-4 -0x1.d8a34p-4 0x1.6386fcp-3 -0x1.346c66p-3 0x1.0f339ep-3 -0x1.48c898p-3 0x1.d1b226p-5 -0x1.e5eb08p-7 -0x1.8ddb86p-5 -0x1.653d7ap-6 -0x1.91d3acp-6 0x1.d77ec4p-8 0x1.61276ap-6",
@@ -2541,6 +2645,7 @@
         "flutter": "0x1.0dp-1",
         "space": "0x1.62p-3"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 65116,
       "samples": "-0x1.20dbcap-1 -0x1.eea792p-4 -0x1.e0974cp-3 -0x1.1fd1eap-1 -0x1.782af4p-11 -0x1.0a2b3cp-1 -0x1.109e68p-3 -0x1.8950c8p-5 -0x1.1285a2p-1 0x1.53949ep-6 -0x1.7e76d4p-5 0x1.41f5eep-2 0x1.f32316p-2 -0x1.f3816ep-7 0x1.f3cdf8p-3 0x1.1dc2f6p-5",
@@ -2581,6 +2686,7 @@
         "flutter": "0x1.b5p-1",
         "space": "0x1.acp-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 182472,
       "samples": "-0x1.bbf64ap-13 -0x1.b33a34p-2 -0x1.7a9456p-3 -0x1.e502c2p-2 -0x1.b1697p-2 -0x1.84d4e2p-2 -0x1.f1bbdap-2 -0x1.ab03a2p-2 -0x1.e4f328p-2 0x1.f15bb2p-2 -0x1.ef9ad8p-2 -0x1.262ac6p-2 -0x1.c73eb4p-2 0x1.723bccp-2 0x1.3e4804p-2 -0x1.0420acp-2",
@@ -2620,6 +2726,7 @@
         "flutter": "0x1.d5p-2",
         "space": "0x1.61p-2"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 184367,
       "samples": "0x1.107368p-7 -0x1.8c7a7p-6 0x1.72360cp-9 -0x1.814724p-5 -0x1.648fecp-6 0x1.37a6dcp-3 -0x1.7850dep-3 -0x1.53cf5p-6 0x1.1b9826p-4 0x1.2db19ap-4 0x1.852cbap-4 -0x1.4cfbep-3 -0x1.4ca7bcp-6 -0x1.05fcb2p-3 -0x1.dcd85ap-5 -0x1.d1fe9cp-7",
@@ -2661,6 +2768,7 @@
         "flutter": "0x1.c68p-1",
         "space": "0x1p-4"
       },
+      "hidden": ["direction"],
       "render_draws": 0,
       "length": 65461,
       "samples": "-0x1.87f71p-6 -0x1.176ce4p-7 -0x1.1f10d2p-11 -0x1.85b1ecp-8 -0x1.2569a6p-6 -0x1.19cd3ap-11 -0x1.2ab862p-9 -0x1.ae6cd2p-6 -0x1.222f4ap-11 -0x1.b65246p-11 -0x1.5bb08ep-5 -0x1.ee54f4p-12 -0x1.0711bcp-6 0x1.d9ba8ap-5 -0x1.834432p-10 -0x1.1f0e48p-11",
@@ -2700,6 +2808,7 @@
         "flutter": "0x1.398p-1",
         "space": "0x1.7bp-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 89449,
       "samples": "-0x1.506b8ep-9 0x1.5a167cp-5 -0x1.00e4fp-7 -0x1.35c31p-4 -0x1.ab0788p-5 0x1.47833ap-4 0x1.e077e8p-5 0x1.16fe6cp-3 -0x1.119ffp-4 -0x1.16825cp-4 0x1.637d52p-5 -0x1.1ac242p-5 0x1.47c9f4p-6 0x1.25f888p-4 0x1.f33554p-6 -0x1.ce0814p-6",
@@ -2740,6 +2849,7 @@
         "flutter": "0x1.bcp-1",
         "space": "0x1.768p-1"
       },
+      "hidden": ["cycles","inhale","hold"],
       "render_draws": 0,
       "length": 40569,
       "samples": "-0x1.e3f9ap-3 -0x1.183c2ep-2 0x1.3f99eap-1 -0x1.91691cp-4 -0x1.1afbc6p-1 -0x1.eef31cp-5 0x1.9fefa6p-1 -0x1.97a33p-1 -0x1.3d2888p-4 0x1.0c2f2ap-1 0x1.9e2c2cp-3 -0x1.19f06cp-1 -0x1.6b2042p-1 -0x1.6c24dap-1 0x1.1f6a34p-4 -0x1.83bd54p-5",

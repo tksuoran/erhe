@@ -47,6 +47,7 @@
         "interference": "0x1.e8f9b220a3d7p-6",
         "echo": "0x1.9e62743a33333p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 61993,
       "samples": "-0x1.0f44ccp-7 0x1.cddd36p-4 -0x1.374888p-4 0x1.879a5ep-5 -0x1.05de3p-5 -0x1.4cf43cp-3 -0x1.937682p-4 0x1.9bab8ap-4 0x1.f11984p-5 -0x1.001db6p-7 -0x1.23a952p-4 -0x1.3d3592p-3 -0x1.b1f034p-3 -0x1.0cdc44p-4 0x1.709ce8p-4 0x1.179e92p-3",
@@ -119,6 +120,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.2c1380115c28fp-2"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 27057,
       "samples": "0x1.571a1cp-3 -0x1.8ec388p-4 0x1.c6a35ep-6 -0x1.5552fep-8 -0x1.b763dep-8 0x1.5ada86p-6 -0x1.d05f8cp-6 0x1.de88c2p-6 -0x1.a54c9cp-6 0x1.80cf26p-6 -0x1.48004cp-6 0x1.09a70ep-6 -0x1.9285bap-7 0x1.252c7ap-7 -0x1.86f00ap-8 0x1.e7f65p-9",
@@ -141,6 +143,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.171ad8ace147ap-2"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 29420,
       "samples": "0x1.87fb0cp-3 0x1.ad8428p-3 0x1.04b6d8p-3 0x1.3f019p-4 0x1.b4f2e8p-6 -0x1.20f7bap-5 -0x1.c01bc8p-5 -0x1.f14478p-5 -0x1.b9b898p-5 -0x1.1212e8p-5 -0x1.e22bb4p-7 0x1.f47e3ap-9 0x1.156bc6p-6 0x1.661e3p-6 0x1.46debp-6 0x1.e19p-7",
@@ -163,6 +166,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.fb9ea53666666p-3"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 29111,
       "samples": "-0x1.03c854p-3 -0x1.b1b61p-3 -0x1.0d7d0ep-3 -0x1.b23e0ep-4 0x1.5d03dep-7 0x1.0ef87ap-4 0x1.94b7e4p-4 0x1.4dc032p-4 0x1.67ba44p-5 -0x1.2e8836p-8 -0x1.4432ap-5 -0x1.a80e48p-5 -0x1.6ac7c6p-5 -0x1.5681bcp-6 0x1.2e429ap-8 0x1.6d3882p-6",
@@ -186,6 +190,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.79828ed99999ap-4"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 33112,
       "samples": "-0x1.a2a79p-4 -0x1.d92152p-6 -0x1.da2ed2p-7 -0x1.8c4746p-7 0x1.ae5cbap-9 0x1.e4d8b2p-8 0x1.9b6c28p-7 0x1.547aacp-7 -0x1.7e46b8p-3 -0x1.0b5c58p-3 -0x1.2a5d86p-4 -0x1.f6738ap-9 0x1.965e34p-6 0x1.5e826ep-5 0x1.3e077ap-5 0x1.d8f508p-6",
@@ -209,6 +214,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.28312716p-3"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 35002,
       "samples": "-0x1.91cc22p-3 0x1.751e4cp-3 -0x1.11d044p-3 0x1.5ec49p-4 -0x1.af8c4p-5 0x1.38b732p-6 -0x1.2fce44p-8 -0x1.382694p-8 0x1.64a624p-4 0x1.355726p-4 -0x1.a2a2d6p-4 0x1.522ffp-4 -0x1.0381eap-4 0x1.3ec1bap-5 -0x1.407536p-9 -0x1.501992p-6",
@@ -232,6 +238,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.f46fef8800001p-4"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 34755,
       "samples": "-0x1.91ec32p-3 0x1.561d9p-3 -0x1.0b539p-4 -0x1.b8868p-5 0x1.a554bap-4 -0x1.12c70ap-4 -0x1.817bdcp-9 0x1.6f8bf4p-5 -0x1.25bc3ap-3 0x1.257e2ap-3 0x1.7def1ap-3 -0x1.ffc2e4p-5 -0x1.a232dcp-4 -0x1.dd5344p-6 0x1.9b9718p-5 0x1.cfeff4p-5",
@@ -535,6 +542,7 @@
         "interference": "0x1.a2934fc28f5c2p-7",
         "echo": "0x1.ff128068b3333p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 119813,
       "samples": "0x1.4395e8p-4 0x1.4ceddap-5 0x1.2536bep-4 0x1.8bcc3p-6 0x1.478032p-3 0x1.cb678ep-6 -0x1.8ad24ap-5 -0x1.6a1f12p-5 -0x1.2c89cp-3 0x1.21d748p-3 0x1.b073fap-5 -0x1.fd8f74p-4 0x1.8ed2eep-5 -0x1.08599p-3 -0x1.b5ce9p-5 -0x1.541856p-7",
@@ -559,6 +567,7 @@
         "interference": "0x1.802aa4eae147bp-6",
         "echo": "0x1.613c07339999ap-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 129739,
       "samples": "0x1.776ef2p-3 0x1.165d94p-4 0x1.75e1fp-5 0x1.8eeb38p-6 0x1.8e9dfp-3 0x1.1d72d4p-4 0x1.7eafa4p-5 0x1.8a17eap-6 0x1.86ebfap-3 0x1.1bd88cp-4 0x1.7be7dcp-5 0x1.3bd8ccp-6 0x1.805cdp-3 0x1.0851b2p-4 0x1.1ea1cp-5 0x1.d83068p-7",
@@ -583,6 +592,7 @@
         "interference": "0x1.02ca9bf1eb852p-7",
         "echo": "0x1.afd3c456b3333p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 128440,
       "samples": "0x1.73e486p-3 -0x1.e20facp-3 0x1.3bf7dep-3 -0x1.f961fep-5 0x1.081ecap-3 -0x1.0d450ep-3 0x1.4a757ap-4 -0x1.f15478p-5 0x1.ac7e24p-4 -0x1.6d3e52p-5 -0x1.a58168p-6 0x1.4b7492p-5 -0x1.4b124p-5 0x1.13a114p-3 -0x1.25b486p-3 0x1.1dd3e2p-4",
@@ -936,6 +946,7 @@
         "interference": "0x1.e92b77c9eb852p-5",
         "echo": "0x1.9e62743a33333p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 61993,
       "samples": "-0x1.0f44ccp-7 0x1.cddd36p-4 -0x1.374888p-4 0x1.879a5ep-5 -0x1.05de3p-5 -0x1.4cf43cp-3 -0x1.937682p-4 0x1.9bab8ap-4 0x1.f11984p-5 -0x1.001db6p-7 -0x1.23a952p-4 -0x1.3d3592p-3 -0x1.b1f034p-3 -0x1.0cdc44p-4 0x1.709ce8p-4 0x1.179e92p-3",
@@ -1033,6 +1044,7 @@
         "interference": "0x0p+0",
         "echo": "0x1.d88d30aaccccdp-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 128772,
       "samples": "0x1.a5682cp-4 0x1.3c6684p-4 -0x1.e8aad8p-6 -0x1.4fae12p-7 0x1.82bafp-7 0x1.dd06aep-5 -0x1.6f135cp-4 -0x1.a928bap-5 0x1.38d29p-5 0x1.2e51eep-7 -0x1.f030ccp-7 -0x1.30d408p-3 0x1.fa09b6p-5 0x1.052aa4p-3 0x1.c1f356p-5 -0x1.88f2fp-7",
@@ -1070,6 +1082,7 @@
         "corruption": "0x1.170cdfd70a3d7p-7",
         "echo": "0x1.9e62743a33333p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 61740,
       "samples": "-0x1.b1c9acp-3 -0x1.df7d3ep-5 0x1.808b68p-3 0x1.cf0aa4p-5 -0x1.6c259ep-4 0x1.18c7aep-3 -0x1.61af72p-5 -0x1.e5bac4p-4 0x1.a23cep-6 0x1.211fe8p-4 0x1.345064p-6 0x1.c30bfcp-4 0x1.a0ab2ep-4 -0x1.e22e98p-4 -0x1.f58ce2p-5 0x1.e7f34ap-6",
@@ -1081,6 +1094,7 @@
       "steps": [{"lock":["seed","duration","deviation","packets","drift","interference"]},{"call":"generate_radar_blip"}],
       "generate_draws": 6,
       "params": {"encoding":4,"carrier":"0x1.cd801695ccccdp-2","gap":"0x1.96b07e649999ap-1","corruption":"0x0p+0","echo":"0x1.2c1380115c28fp-2"},
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 61740,
       "samples": "0x1.41244p-3 -0x1.ca8306p-5 0x1.54286ep-6 -0x1.64f20cp-11 -0x1.cbba7cp-8 0x1.8868d4p-7 0x1.14420ap-4 -0x1.d771c6p-5 0x1.4527fap-5 -0x1.b71a0ep-6 0x1.12593cp-6 0x1.310aa6p-3 -0x1.b29d8ap-4 0x1.c852bp-5 -0x1.dae96ap-6 0x1.b0e06ap-7",
@@ -1169,6 +1183,7 @@
       "steps": [{"set":"encoding","value":4}],
       "generate_draws": 0,
       "params": {"encoding":4},
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 61740,
       "samples": "0x1.ea60b4p-4 0x1.45d738p-3 0x1.e00cdp-4 0x1.699f4ep-4 0x1.885a72p-4 0x1.121712p-3 0x1.2c224ap-3 0x1.1a2a4cp-4 0x1.4a0f1cp-4 0x1.c2f74p-5 0x1.8508c4p-5 -0x1.95b154p-3 -0x1.157f7cp-3 -0x1.b96d02p-4 -0x1.a516b8p-4 -0x1.4e669ep-4",
@@ -1466,6 +1481,7 @@
         "interference": "0x1p+0",
         "echo": "0x1p+0"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 220500,
       "samples": "-0x1.508eep-2 0x1.945ea2p-3 0x1.46f486p-5 -0x1.8d8d16p-3 -0x1.0ba21ep-5 0x1.2ac0acp-2 -0x1.267f0ap-4 -0x1.174c9ep-4 0x1.279f6ep-2 0x1.cc5f0cp-4 -0x1.bd3212p-7 -0x1.2cb864p-7 -0x1.d1cb7p-4 0x1.ef99c8p-3 0x1.9df514p-4 -0x1.b57fbp-3",
@@ -1738,6 +1754,7 @@
         "interference": "0x1.4p-3",
         "echo": "0x1.87p-1"
       },
+      "disabled": ["symbols","corruption","interference"],
       "render_draws": 0,
       "length": 156116,
       "samples": "-0x1.5cabfap-8 0x1.2ba1fap-9 -0x1.783808p-13 -0x1.764bc8p-12 0x1.8af10cp-11 0x1.7471ccp-10 0x1.1cd338p-10 0x1.5a4258p-15 0x1.5c6a72p-10 0x1.7d08a2p-10 0x1.09e67cp-15 -0x1.ecee7ep-12 -0x1.331564p-9 -0x1.900ab4p-10 0x1.710b6p-11 0x1.b3a086p-12",

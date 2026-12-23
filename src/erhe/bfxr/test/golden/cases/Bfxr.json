@@ -61,6 +61,7 @@
         "bitCrush": "0x0p+0",
         "bitCrushSweep": "0x0p+0"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-5 0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -80,6 +81,7 @@
         "squareDuty": "0x1.44103f00ccccdp-2",
         "lpFilterCutoff": "0x1.9cc7e15733334p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 8147,
       "samples": "-0x1.0c6b98p-3 -0x1.d1b0c2p-4 -0x1.e53856p-4 0x1.f1e15p-4 -0x1.e5d3fp-4 0x1.aa3f1ap-5 -0x1.2fcb58p-3 0x1.54a136p-4 0x1.b70b74p-4 -0x1.70fafp-4 0x1.3f6684p-6 -0x1.54cd96p-5 -0x1.4d68ecp-6 0x1.58fc14p-9 0x1.e404aap-10 0x1.23862ap-12",
@@ -98,6 +100,7 @@
         "frequency_start": "0x1.41a84278p-2",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 5409,
       "samples": "0x1.72745cp-5 0x1p-2 -0x1.fd7624p-4 0x1.26f6eap-7 0x1.84f5ecp-3 -0x1.3f21f4p-3 -0x1.14484p-5 0x1.febc7ap-4 -0x1.3bd41ap-3 -0x1.b0cbf2p-5 0x1.8d68b4p-5 0x1.02b51cp-3 -0x1.60018p-5 0x1.1ac5fcp-7 0x1.3a6ddp-5 -0x1.2fe6ecp-7",
@@ -116,6 +119,7 @@
         "squareDuty": "0x1.1848d3e333333p-2",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 4032,
       "samples": "-0x1.11c512p-3 -0x1.7bb7aap-4 -0x1.37bbdcp-4 -0x1.07d388p-4 -0x1.c0be52p-5 -0x1.7ded44p-5 0x1.766544p-3 0x1.3eb1cep-3 0x1.0f47c4p-3 0x1.cdd722p-4 -0x1.10fd58p-3 -0x1.d0c018p-4 -0x1.7a47b4p-4 -0x1.ceb3b2p-5 -0x1.df1278p-6 -0x1.222102p-7",
@@ -137,6 +141,7 @@
         "pitch_jump_amount": "0x1.65bfe28960956p-2",
         "pitch_jump_onset_percent": "0x1.39d7a0181072p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 14687,
       "samples": "-0x1.9c4ef2p-3 -0x1.21b3d8p-5 0x1.22a722p-3 -0x1.2be83cp-5 -0x1.a73b16p-4 0x1.2b599cp-3 0x1.469d0ep-5 -0x1.7e00a4p-4 -0x1.2cebecp-7 0x1.6b026cp-4 -0x1.1daabap-8 -0x1.49978ap-5 0x1.9f26aap-5 -0x1.de53fep-6 0x1.4eb064p-7 -0x1.61c77ep-8",
@@ -158,6 +163,7 @@
         "pitch_jump_amount": "0x1.7202920d898b3p-2",
         "pitch_jump_onset_percent": "0x1.4d8a7c42e392ep-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 11845,
       "samples": "-0x1.43ec52p-2 -0x1.5a232cp-4 -0x1.bda81p-6 -0x1.539d0cp-3 -0x1.29c1a4p-3 -0x1.b46fbp-6 -0x1.15b9c6p-4 -0x1.1eeba6p-3 -0x1.c74212p-5 -0x1.ed0fd4p-7 -0x1.68f43p-4 -0x1.9b19aep-6 -0x1.aaa2a8p-5 -0x1.c9d128p-10 -0x1.60dc1cp-6 -0x1.17d87ap-8",
@@ -179,6 +185,7 @@
         "pitch_jump_amount": "0x1.7f46bb32d1394p-2",
         "pitch_jump_onset_percent": "0x1.3628d5b374fb5p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 11412,
       "samples": "0x1.32fda2p-2 0x1.7adb1ep-4 -0x1.056dc4p-6 -0x1.72a4a6p-4 -0x1.5d1b9ap-3 0x1.90ccp-6 -0x1.3538aap-3 -0x1.8970fcp-8 0x1.f4096ap-4 -0x1.ae246p-7 0x1.2bc9a8p-4 -0x1.ef151ep-7 0x1.5c5b04p-5 -0x1.87c866p-7 0x1.16326cp-6 -0x1.3628a4p-8",
@@ -200,6 +207,7 @@
         "pitch_jump_amount": "0x1.771433ffeff19p-2",
         "pitch_jump_onset_percent": "0x1.457e7ee7753f8p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3701,
       "samples": "-0x1.1311d2p-2 0x1.8a38b8p-5 0x1.fa01a4p-5 -0x1.24dd5ap-3 0x1.75e57ep-3 0x1.9339bp-9 -0x1.3a8c36p-3 0x1.a59046p-4 0x1.1b60ap-4 -0x1.86f24ap-4 0x1.740efep-6 0x1.1a940cp-4 -0x1.e261ccp-6 -0x1.bf06f4p-7 0x1.aade3cp-6 0x1.2ad66cp-11",
@@ -221,6 +229,7 @@
         "pitch_jump_amount": "0x1.6eca930ea8438p-2",
         "pitch_jump_onset_percent": "0x1.4627e828fc8f3p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 16579,
       "samples": "0x1.e7e9b8p-3 -0x1.c6cb8cp-3 0x1.928cdep-4 0x1.2e266p-3 0x1.5abe34p-3 0x1.40d628p-4 0x1.251ae2p-3 -0x1.b42f94p-4 0x1.8b42c2p-57 -0x1.e3559ap-6 -0x1.5c80bp-4 0x1.e810d6p-6 0x1.c8c142p-5 -0x1.32a9bp-5 0x1.2f4782p-6 0x1.e2dd32p-9",
@@ -242,6 +251,7 @@
         "pitch_jump_amount": "0x1.76b19a6ddb76bp-2",
         "pitch_jump_onset_percent": "0x1.3a40cca8dc14p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3087,
       "samples": "0x1.b7b194p-5 -0x1.c15c08p-3 -0x1.41c99p-6 -0x1.c2b19cp-6 -0x1.be6666p-4 0x1.45781ap-4 -0x1.21f1ap-3 -0x1.ef5faep-4 0x1.5202f8p-4 -0x1.c2b02ep-5 -0x1.ae270cp-5 0x1.38c99p-5 0x1.49f7dcp-6 -0x1.1c9e7ep-7 -0x1.3173b2p-10 0x1.55e4e6p-8",
@@ -258,6 +268,7 @@
         "decayTime": "0x1.497632d4b466cp-2",
         "frequency_start": "0x1.5a738bf9ccccdp-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 10580,
       "samples": "0x1.1e87aep-3 -0x1.e201ap-4 -0x1.c14b84p-4 0x1.a0a20ep-4 -0x1.7ff89ap-4 0x1.5f4f24p-4 0x1.3e9908p-4 -0x1.1def92p-4 0x1.fa8c3ap-5 -0x1.b9395p-5 -0x1.19d9d2p-5 0x1.367a2ep-5 -0x1.ea4e84p-6 0x1.67a8aep-6 0x1.c9a07ep-7 -0x1.88a9a6p-8",
@@ -274,6 +285,7 @@
         "decayTime": "0x1.c44573c5f6f15p-2",
         "frequency_start": "0x1.4e7e7ecfccccdp-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 19659,
       "samples": "0x1.fbd436p-4 0x1.db96a8p-4 0x1.bb5fdp-4 -0x1.9b2242p-4 -0x1.7ae4b4p-4 0x1.5aaddcp-4 0x1.3a704ep-4 0x1.1a32cp-4 -0x1.f3f7d2p-5 -0x1.b37cb4p-5 -0x1.730198p-5 0x1.3293eap-5 0x1.e4319cp-6 -0x1.633b62p-6 -0x1.c4c00cp-7 -0x1.85a732p-8",
@@ -298,6 +310,7 @@
         "flangerSweep": "-0x1.958b0cp-5",
         "hpFilterCutoff": "0x1.2c87aeb199999p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1454,
       "samples": "-0x1.bd5842p-4 0x1.01db2p-2 -0x1.461b5ap-2 -0x1.88ac68p-3 0x1.4224a6p-2 -0x1.ba6d24p-3 0x1.3e2858p-2 -0x1.aa1196p-4 -0x1.b323e2p-3 0x1.382dep-2 -0x1.4192a6p-6 -0x1.192502p-3 -0x1.0940aep-3 -0x1.a1a04ep-4 -0x1.2f9e82p-4 0x1.2c3e8ep-2",
@@ -378,6 +391,7 @@
         "dutySweep": "-0x1.4493228866666p-1",
         "hpFilterCutoff": "0x1.1df14fe0ccccdp-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2867,
       "samples": "0x1.646752p-3 -0x1.3ac29ap-5 0x1.2aa14cp-4 -0x1.1c65eep-3 0x1.cf4ac8p-9 0x1.7ac6d6p-3 -0x1.6393e8p-3 0x1.51ca2ep-4 0x1.7ffbe8p-5 -0x1.8a6914p-4 -0x1.76251p-5 -0x1.448fb4p-7 -0x1.a70d74p-12 0x1.2c4d58p-8 0x1.978fc6p-7 0x1.638164p-6",
@@ -399,6 +413,7 @@
         "dutySweep": "0x1.793621d99999ap-3",
         "hpFilterCutoff": "0x1.faa9e55999999p-7"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2410,
       "samples": "0x1.dc3644p-3 -0x1.3e1c84p-3 0x1.e42a2p-4 0x1.e0fd2ap-7 0x1.0a0ec2p-5 0x1.2d5e8p-3 -0x1.5a598ap-3 0x1.1cc56cp-4 -0x1.014f9cp-3 0x1p-2 0x1.795174p-4 -0x1.616316p-7 -0x1.266c8cp-4 -0x1.a5e06p-4 -0x1.cba47ep-4 -0x1.b5074ap-4",
@@ -462,6 +477,7 @@
         "flangerOffset": "0x1.1e88dd4b33334p-3",
         "flangerSweep": "-0x1.557173e333333p-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 14507,
       "samples": "0x1.42c35ap-1 0x1.304262p-1 0x1.1dc6a2p-1 0x1.0b45a8p-1 0x1.f1896p-2 -0x1.cc91ep-4 0x0p+0 0x1.828dfap-2 0x0p+0 -0x1.389488p-2 0x1.139296p-2 0x1.cffc26p-3 -0x1.69c178p-3 0x1.0386cap-3 0x1.3ad1eep-4 -0x1.b97246p-6",
@@ -482,6 +498,7 @@
         "flangerOffset": "0x1.a10e15a133333p-2",
         "flangerSweep": "-0x1.ef515efccccccp-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 9414,
       "samples": "0x1.232e5p-1 0x1.1309e2p-1 0x1.02e572p-1 0x1.e573fap-2 0x1.c52b1cp-2 0x1.a4d432p-2 0x1.848b54p-2 0x1.644278p-2 0x1.43eb8cp-2 0x1.23a2bp-2 0x0p+0 -0x1.abb216p-3 0x0p+0 0x0p+0 0x0p+0 -0x1.9a48ap-6",
@@ -502,6 +519,7 @@
         "pitch_jump_amount": "-0x1.5e44ee5333334p-2",
         "pitch_jump_onset_percent": "0x1.400a34b3p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 6707,
       "samples": "0x1.b0f19ap-3 0x1.a4419ep-3 -0x1.9791ap-3 0x1.8ad9e4p-3 0x1.7e29e8p-3 0x1.7179ecp-3 0x1.64c9fp-3 -0x1.5819f4p-3 0x1.4b6236p-3 0x1.3eb23ap-3 -0x1.32023ep-3 0x1.255242p-3 0x1.18a246p-3 -0x1.0bea8ap-3 -0x1.ecbcaap-4 0x1.53c708p-5",
@@ -520,6 +538,7 @@
         "frequency_start": "0x1.2398bfc73eb5ep-5",
         "frequency_slide": "-0x1.1382fdp-4"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24860,
       "samples": "0x1.8f7bb8p-3 0x1.ee7e9cp-4 -0x1.ccf394p-4 0x1.ab688cp-4 0x1.89e30ap-4 -0x1.685802p-4 -0x1.46ccfap-4 0x1.2541f2p-4 0x1.03bc72p-4 0x1.c462d2p-5 0x1.814cc2p-6 -0x1.3e36b4p-5 0x1.f6576p-6 -0x1.702b4p-6 0x1.d3fe42p-7 0x1.8f4c04p-8",
@@ -539,6 +558,7 @@
         "flangerOffset": "0x1.9b85a9d4ccccdp-2",
         "flangerSweep": "-0x1.c70852b599999p-3"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 15203,
       "samples": "-0x1.3540b6p-1 -0x1.2326c2p-1 0x0p+0 0x0p+0 0x0p+0 0x1.b5741ep-2 0x1.914034p-2 0x0p+0 -0x1.48d862p-2 0x0p+0 -0x1.007092p-2 0x1.a489c4p-3 -0x1.48013ep-3 0x0p+0 0x0p+0 -0x1.933d7p-6",
@@ -558,6 +578,7 @@
         "frequency_slide": "-0x1.3981ab8p-6",
         "repeatSpeed": "0x1.3585fbe533333p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 37342,
       "samples": "0x1.992e6p-3 -0x1.7da9d4p-3 0x1.622546p-3 0x1.46a0bap-3 0x1.2b1c2ep-3 -0x1.0f97a2p-3 0x1.ea0758p-4 0x1.b74e3ep-4 0x1.849ab2p-4 -0x1.51e198p-4 -0x1.1f287cp-4 -0x1.d8dec2p-5 -0x1.736c8ap-5 0x1.0dfa54p-5 -0x1.51103cp-6 -0x1.0c579cp-7",
@@ -578,6 +599,7 @@
         "pitch_jump_amount": "-0x1.b0af53a666668p-2",
         "pitch_jump_onset_percent": "0x1.4b2756d5p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 1028,
       "length": 7125,
       "samples": "-0x1.dc76f6p-2 0x1.4807aap-2 -0x1.89637cp-3 -0x1.7b97c4p-2 0x1.da6f14p-3 0x1.20f622p-3 0x1.7c4542p-2 0x1.d4457ep-3 -0x1.0db8ep-2 -0x1.d0907ap-3 0x1.2ef3aep-2 0x1.0c0aa2p-3 0x1.2a22a4p-6 -0x1.0f71fap-5 0x1.3eee24p-4 0x1.23e83ap-7",
@@ -598,6 +620,7 @@
         "flangerOffset": "0x1.4d5802a59999ap-3",
         "flangerSweep": "-0x1.6892443333333p-6"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 388,
       "length": 13371,
       "samples": "-0x1.1d9cfep-2 -0x1.858636p-2 0x1.d4e8fep-2 -0x1.ae536p-4 0x1.f70faap-6 0x1.8b29d4p-2 0x1.79fab6p-2 0x1.b81eeep-6 -0x1.689b54p-2 -0x1.3fd51ap-2 0x1.60e22p-5 0x1.19a196p-3 0x1.447552p-5 -0x1.0e5c74p-2 -0x1.c305c6p-3 -0x1.31d242p-4",
@@ -617,6 +640,7 @@
         "vibratoSpeed": "0x1.bad3181p-2",
         "squareDuty": "0x1.ae4aaf3333333p-10"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 25503,
       "samples": "-0x1p-3 -0x1p-3 -0x1.e9a4f2p-4 0x1.c8bd88p-4 -0x1.a7d62p-4 -0x1.86eeb6p-4 0x1.66074ep-4 0x1.451fe4p-4 0x1.24387ap-4 -0x1.035112p-5 0x1.c4d352p-7 -0x1.83048p-5 -0x1.4135aep-6 -0x1.fecdb6p-6 0x0p+0 0x1.ef24dcp-8",
@@ -635,6 +659,7 @@
         "squareDuty": "0x1.8f5baab666666p-3",
         "repeatSpeed": "0x1.4dfea29733334p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 9804,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-4 0x1p-3 -0x1.cb69dp-6 0x0p+0 0x0p+0 0x1.2c2e34p-4 0x1.ee25e4p-5 0x0p+0 0x1.19b8d8p-5 0x1.5f5d5cp-6 0x1.15e0a4p-8",
@@ -653,6 +678,7 @@
         "squareDuty": "0x1.7c10834p-6",
         "repeatSpeed": "0x1.2f58830b33334p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 6471,
       "samples": "-0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1.f6695cp-4 -0x1.3fd78ap-4 0x1.5e4ff6p-4 -0x1.125b54p-4 -0x1.8ccd64p-5 0x1.e907bap-6 0x1.726a64p-7",
@@ -671,6 +697,7 @@
         "squareDuty": "0x1.993f2ccp-3",
         "repeatSpeed": "0x1.34f0ae0cp-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 23688,
       "samples": "0x1.f23f4cp-4 -0x1.d2a43ap-4 -0x1.b303b2p-4 0x1.9368a2p-4 -0x1.73c81ap-4 -0x1.542d0ap-4 -0x1.348c82p-4 -0x1.14f172p-4 -0x1.eaa1d4p-5 0x1.ab6bb4p-5 -0x1.6c2aa4p-5 0x1.2cf482p-5 0x1.db66e6p-6 -0x1.5cfaa4p-6 -0x1.bcf10ap-7 -0x1.80310cp-8",
@@ -689,6 +716,7 @@
         "squareDuty": "0x1.dac601f0cccccp-2",
         "repeatSpeed": "0x1.46134c1666667p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 16202,
       "samples": "0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x0p+0 0x1p-3 -0x1p-3 -0x1.ec3d9p-4 0x1.abbc38p-4 -0x1.6b2a8ep-4 -0x1.2a98e4p-4 0x1.d42f16p-5 -0x1.530bc2p-5 -0x1.a3d0dap-6 -0x1.4396fp-7",
@@ -708,6 +736,7 @@
         "vibratoSpeed": "0x1.1ae8996333333p-1",
         "squareDuty": "0x1.709ba66666666p-10"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 18415,
       "samples": "0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1.b9e6dcp-4 0x1.0c63dp-4 -0x1.7b8314p-6",
@@ -726,6 +755,7 @@
         "frequency_slide": "0x1.84b8df5666666p-2",
         "repeatSpeed": "0x1.37978cb8ccccdp-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 10755,
       "samples": "0x1.a8a8a8p-4 -0x1.284e7p-5 0x1.07da4ep-4 0x1.b2f934p-7 0x1.c21232p-6 -0x1.29190ap-5 0x1.318ffp-3 0x1.5b6f2cp-5 -0x1.079088p-5 0x1.162cb8p-59 -0x1.be9056p-6 -0x1.0a88p-4 -0x1.755a94p-6 0x1.35172ep-8 0x1.6ec934p-6 -0x1.66b98ep-8",
@@ -743,6 +773,7 @@
         "frequency_start": "0x1.292a065d33333p-2",
         "frequency_slide": "0x1.83767f0b33334p-3"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 21358,
       "samples": "-0x1.710abcp-4 -0x1.83p-4 -0x1.40e1c2p-4 -0x1.0698aep-4 -0x1.b3ff54p-4 0x1.2a6874p-3 -0x1.d92d2cp-4 0x1.257dbcp-3 -0x1.953a34p-4 0x1.9e361p-8 0x1.99ecd4p-4 -0x1.2aa1aap-5 -0x1.cebbb2p-6 0x1.6c974ep-6 -0x1.481b78p-7 0x1.3bbaa8p-7",
@@ -813,6 +844,7 @@
         "frequency_start": "0x1.996c632cccccdp-2",
         "frequency_slide": "-0x1.8dfec39b33333p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2824,
       "samples": "0x1.05aac6p-3 0x1.a9d67cp-4 -0x1.ce20aap-4 0x1.4458a8p-5 -0x1.5e3d2ep-4 -0x1.cd9678p-4 0x1.2202c4p-4 0x1.57c24cp-5 0x1.fec894p-5 -0x1.218238p-4 -0x1.77229ap-7 -0x1.e793eap-6 -0x1.bd2e44p-5 0x1.c6cc02p-7 -0x1.4e375p-6 0x1.51d954p-9",
@@ -848,6 +880,7 @@
         "frequency_slide": "-0x1p-1",
         "hpFilterCutoff": "0x1.64ded13333333p-10"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 4287,
       "samples": "0x1.e58c0ep-5 -0x1.21f992p-3 -0x1.8fa322p-3 -0x1.6c59dap-3 -0x1.0f8bf4p-3 -0x1.4f3f22p-4 -0x1.2bb482p-5 -0x1.26e10cp-10 0x1.845bf4p-6 0x1.3db5fap-5 0x1.7641cep-5 0x1.56c482p-5 0x1.ec65eap-6 0x1.476ccep-6 0x1.7b7842p-7 0x1.39e2acp-8",
@@ -866,6 +899,7 @@
         "frequency_slide": "-0x1p-1",
         "hpFilterCutoff": "0x1.1e740d6599999p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 324,
       "length": 4634,
       "samples": "0x1.ca583ep-5 -0x1.5f97e2p-7 -0x1.250b3ap-3 -0x1.e5defp-6 0x1.1058bap-5 0x1.725a8ep-5 0x1.2a0436p-4 -0x1.32053p-3 0x1.32c8b2p-9 0x1.7e345ep-6 -0x1.82b166p-7 0x1.20288ep-8 -0x1.eac748p-9 0x1.efbf82p-10 0x1.a2a9d2p-17 0x1.2231bcp-16",
@@ -884,6 +918,7 @@
         "frequency_slide": "-0x1.ae5a2a9e66666p-2",
         "hpFilterCutoff": "0x1.f70bbe1733333p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 1316,
       "length": 4829,
       "samples": "-0x1.a19beep-4 0x1.6591fap-4 0x1.fe30bep-4 0x1.4a99fep-5 0x1.496388p-3 -0x1.4d671cp-3 0x1.35446cp-3 0x1.10f7dap-5 0x1.22bf62p-9 -0x1.45c836p-10 0x1.34e018p-5 0x1.2a9fdp-6 0x1.3cce74p-5 -0x1.0d85dp-7 -0x1.3435d2p-5 -0x1.c887c4p-12",
@@ -902,6 +937,7 @@
         "frequency_slide": "0x1.2f51b99733334p-2",
         "squareDuty": "0x1.ae4aaf3333333p-10"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 17545,
       "samples": "0x1.f24bfep-3 -0x1.7d19aep-3 -0x1.d611a8p-3 -0x1.7b9612p-3 0x1.01f446p-3 0x1.bc14e6p-3 0x1.bacf92p-9 0x1.29e412p-3 -0x1p-3 0x1.4a5294p-3 0x1.642c86p-5 0x1.e1e1e2p-7 -0x1.3b13b2p-8 0x1.99999ap-7 0x1.78664p-6 0x1.26ceaap-7",
@@ -921,6 +957,7 @@
         "squareDuty": "0x1.8f5baab666666p-3",
         "hpFilterCutoff": "0x1.b6fb739e66666p-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 18213,
       "samples": "0x1.c9739ep-5 0x1.f57472p-4 -0x1.bc1416p-5 -0x1.662e24p-4 0x1.da4f8cp-4 -0x1.f9bfcap-3 0x1.e6fc14p-4 0x1.164d1ep-5 -0x1.2b7f4p-3 0x1.ed331cp-4 0x1.4b503ep-14 -0x1.2724cp-3 0x1.839f56p-6 -0x1.12d0c4p-3 -0x1.5ff718p-5 -0x1.b9322ap-6",
@@ -941,6 +978,7 @@
         "lpFilterCutoff": "0x1.563d33139999ap-1",
         "hpFilterCutoff": "0x1.8da41d5333333p-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 14635,
       "samples": "0x1.032ceap-4 0x1.798458p-4 0x1.5b8048p-4 -0x1.2a5878p-6 0x1.b16534p-4 0x1.0ad1dp-4 -0x1.998142p-5 0x1.d9526ap-4 -0x1.51d9c4p-6 0x1.eaee1ap-4 -0x1.6c0386p-3 0x1.819602p-4 -0x1.0e9394p-3 0x1.1b4b62p-4 -0x1.2ac4aep-5 0x1.04af2ep-6",
@@ -960,6 +998,7 @@
         "squareDuty": "0x1.993f2ccp-3",
         "hpFilterCutoff": "0x1.2b2b9e28p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 6908,
       "samples": "-0x1.c67326p-6 0x1.ef7f66p-4 -0x1.32eec2p-7 -0x1.7b548p-5 -0x1.8b0804p-5 0x1.070e92p-4 0x1.f5a3a8p-4 0x1.13c2ecp-4 -0x1.340edep-6 -0x1.a649cap-5 -0x1.796024p-6 0x1.924be6p-6 0x1.665474p-5 0x1.bc8a5ep-6 0x1.389388p-11 -0x1.894f54p-8",
@@ -979,6 +1018,7 @@
         "squareDuty": "0x1.dac601f0cccccp-2",
         "lpFilterCutoff": "0x1.d3960df19999ap-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 6311,
       "samples": "0x1.f3af02p-4 -0x1.9d8342p-5 0x1.534c38p-4 0x1.f1e7b2p-4 0x1.462398p-4 0x1.17ceacp-9 0x1.5a4f1p-4 0x1.5080e2p-4 0x1.32f0f2p-4 -0x1.7f79b8p-6 0x1.173a4ap-5 0x1.0b229ap-5 -0x1.546b8ep-6 0x1.976c82p-6 0x1.d45e78p-7 -0x1.9d9e74p-9",
@@ -998,6 +1038,7 @@
         "squareDuty": "0x1.709ba66666666p-10",
         "hpFilterCutoff": "0x1.1ae8996333333p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 8191,
       "samples": "0x1.6a3ab4p-3 -0x1.0572c8p-4 0x1.cb656p-3 -0x1.ea916cp-4 -0x1.7b1eaep-4 -0x1.8679ap-4 -0x1.04236p-3 0x1.428bb8p-3 -0x1.7f0b2p-4 0x1.85f938p-5 0x1.876684p-3 0x1.95b1e6p-3 0x1.085c3ap-4 -0x1.5a00eep-4 0x1.c6270ep-4 -0x1.c52ac4p-6",
@@ -1016,6 +1057,7 @@
         "squareDuty": "0x1.308987cp-5",
         "hpFilterCutoff": "0x1.26d1f00199999p-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 9813,
       "samples": "-0x1.f13de2p-4 -0x1.edb686p-4 0x1.0373dep-3 -0x1.ef4d9p-4 0x1.09eef2p-3 -0x1.f0cfd8p-4 -0x1.f7c7p-4 0x1.17dab8p-4 0x1.070218p-3 0x1.037306p-3 0x1.0ab4bep-3 0x1.c3f5b4p-4 0x1.607f8ep-4 -0x1.6a557p-5 -0x1.b95068p-6 0x1.c6d0bp-7",
@@ -1034,6 +1076,7 @@
         "squareDuty": "0x1.801e3d74p-2",
         "lpFilterCutoff": "0x1.645df72f9999ap-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 11157,
       "samples": "-0x1.fae552p-4 -0x1.f10ee2p-4 0x1.0bda82p-3 -0x1.ded62cp-4 0x1.cdbc06p-4 0x1.18cda6p-3 -0x1.ebcb46p-4 0x1.1f89aep-3 -0x1.b8c662p-4 -0x1.b21d32p-4 0x1.2bf3fap-3 -0x1.746968p-4 -0x1.1f4834p-4 -0x1.54af8p-5 0x1.73d2ecp-5 -0x1.122626p-7",
@@ -1051,6 +1094,7 @@
         "frequency_start": "0x1.9bd7528333334p-3",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 6107,
       "samples": "-0x1.7f451cp-5 -0x1.7a5e7ap-3 0x1.f1585p-4 -0x1.010a32p-4 0x1.58b99cp-5 -0x1.e2b5fcp-6 0x1.91bb1ap-4 -0x1.3d284p-4 0x1.662acep-4 0x1.81ffeep-5 0x1.20ca78p-5 -0x1.4d5034p-5 -0x1.4c319ap-5 0x1.11dfp-5 0x1.52e034p-10 -0x1.eba508p-9",
@@ -1068,6 +1112,7 @@
         "frequency_start": "0x1.51eb5b099999ap-2",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2792,
       "samples": "0x1.bee1e4p-4 0x1.163946p-4 -0x1.8e1916p-3 0x1.5f9e8ep-7 -0x1.47aa6ap-3 -0x1.dc50d2p-5 -0x1.b430dap-6 -0x1.628d18p-4 0x1.7c79dp-4 -0x1.2f0916p-4 0x1.afd7d4p-4 -0x1.f384e8p-7 0x1.0b82b8p-4 0x1.2798a4p-5 0x1.8d3c4ap-6 0x1.c7c3f4p-8",
@@ -1085,6 +1130,7 @@
         "frequency_start": "0x1.b945a4899999ap-3",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2332,
       "samples": "0x1.cfe8c8p-5 -0x1.4c46c2p-3 -0x1.78280ap-6 -0x1.8494dap-4 -0x1.6c2b0cp-4 0x1.7f27acp-4 -0x1.0ec75ap-4 0x1.00a1d4p-3 0x1.67fd24p-5 0x1.741898p-4 0x1.3f69dap-7 -0x1.003d04p-10 -0x1.26c856p-3 -0x1.4e0466p-4 0x1.16f3dcp-4 -0x1.c501c8p-5",
@@ -1102,6 +1148,7 @@
         "frequency_start": "0x1.5537310cccccdp-2",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2219,
       "samples": "-0x1.3d6402p-3 -0x1.1dffd6p-4 0x1.f140d6p-4 0x1.4dc43ep-3 -0x1.5d76ccp-3 -0x1.79f9ep-3 0x1.e0be66p-5 0x1.502f3ap-3 -0x1.1a309ep-5 -0x1.b339d2p-4 0x1.e06806p-4 0x1.ef0f42p-4 -0x1.88740cp-4 -0x1.d8573ap-3 0x1.10789p-4 0x1.56f184p-4",
@@ -1119,6 +1166,7 @@
         "frequency_start": "0x1.04a8670cp-1",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3021,
       "samples": "-0x1.780f96p-4 -0x1.6fe568p-3 -0x1.19091cp-3 0x1.a8dfc4p-4 0x1.580678p-5 -0x1.c81b4p-5 -0x1.4650a4p-4 -0x1.3dd0dcp-4 -0x1.53f3c6p-6 0x1.b79c7ap-7 0x1.faf1c4p-5 0x1.00d3cap-4 0x1.bf3df8p-5 0x1.09853p-5 0x1.783e0cp-7 -0x1.d074a6p-8",
@@ -1136,6 +1184,7 @@
         "frequency_start": "0x1.9b8513ccccccdp-3",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2937,
       "samples": "0x1.cbc91ep-6 -0x1.2bf558p-3 -0x1.8211e2p-4 0x1.07e932p-3 0x1.88bb6ap-4 0x1.5391cp-7 -0x1.86bf1ap-5 -0x1.61bd98p-4 0x1.ee4d86p-4 0x1.c9be06p-4 -0x1.c3b0d6p-6 0x1.106beap-6 -0x1.0c9992p-4 0x1.bb8fdcp-4 -0x1.de03fp-5 -0x1.0ab6fcp-5",
@@ -1153,6 +1202,7 @@
         "squareDuty": "0x1.308987cp-5",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 3967,
       "samples": "0x1.da1df4p-4 0x1.f03ee6p-4 0x1.f80e7ap-4 0x1.fdf406p-4 0x1.01d1f4p-3 0x1.04ad2p-3 0x1.078fb8p-3 0x1.0a7a64p-3 0x1.0d6d52p-3 0x1.106898p-3 0x1.136c52p-3 0x1.167896p-3 0x1.ef5f48p-5 -0x1.0d337ap-4 -0x1.4ca22ep-5 -0x1.e8faa6p-7",
@@ -1170,6 +1220,7 @@
         "squareDuty": "0x1.801e3d74p-2",
         "hpFilterCutoff": "0x1.999999999999ap-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 4240,
       "samples": "0x1.3c87bcp-3 0x1.270236p-3 -0x1.6e877p-4 -0x1.2ba48ep-4 -0x1.f34622p-5 0x1.71877ep-3 0x1.34035p-3 -0x1.6fa524p-4 -0x1.327106p-4 -0x1.f6bdaep-5 0x1.7a21fp-3 0x1.0ff02ep-3 -0x1.0186c8p-4 -0x1.2fe1fap-5 -0x1.34dc36p-6 0x1.490a2cp-6",
@@ -1208,6 +1259,7 @@
         "bitCrush": "0x1.d7a693f13221ep-3",
         "bitCrushSweep": "-0x1.9e37a73fdb319p-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 55817,
       "samples": "-0x1.6624fcp-2 0x1.623348p-2 -0x1.5e4148p-2 0x1.181a1ap-8 0x1.f8b65p-3 -0x1.ac714p-3 0x1.4e79dep-2 -0x1.28943ep-3 0x1.b6ae3p-6 -0x1.ebca46p-5 -0x1.bb794cp-8 0x1.cfdf36p-7 0x1.885642p-8 -0x1.34a062p-8 0x1.3e2426p-10 -0x1.ba9a78p-11",
@@ -1247,6 +1299,7 @@
         "bitCrush": "0x1.09babc6b62cap-1",
         "bitCrushSweep": "0x1.94cb1d63ab1a4p-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 75411,
       "samples": "-0x1.505cc2p-4 0x1.41132ap-4 0x1.b37d5p-3 -0x1.938782p-3 0x1.0571f8p-3 -0x1.539f5ep-3 0x1.33ab4cp-3 -0x1.c59b8ap-9 0x1.365886p-6 0x1.a79ab8p-4 -0x1.0c6a2ep-5 0x1.27ca72p-4 -0x1.cfc49ep-5 0x1.a27672p-6 -0x1.a03a4p-6 0x1.413368p-7",
@@ -1285,6 +1338,7 @@
         "bitCrush": "0x1.341763564732ep-1",
         "bitCrushSweep": "-0x1.2383ee12c824dp-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 22991,
       "samples": "0x1.ae8704p-8 -0x1.2f2582p-4 0x1.f9248cp-5 -0x1.752188p-9 -0x1.2c8624p-9 -0x1.53f646p-6 -0x1.d5eca2p-7 0x1.55ba32p-5 -0x1.2f6118p-6 -0x1.2684aep-7 -0x1.20c536p-5 -0x1.980c52p-9 -0x1.bbbf5ep-9 0x1.d4b552p-8 0x1.0a3bd4p-7 0x1.daabdep-9",
@@ -1324,6 +1378,7 @@
         "bitCrush": "0x1.ddecade6321aep-1",
         "bitCrushSweep": "0x1.1079856d1b0fbp-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 10914,
       "samples": "0x1.4d7abp-2 -0x1.469dfep-2 -0x1.3fc14cp-2 -0x1.38e49ap-2 -0x1.3207e8p-2 -0x1.2b2b34p-2 -0x1.244e82p-2 -0x1.1d71dp-2 -0x1.16928cp-2 -0x1.0fb5dap-2 -0x1.08d928p-2 -0x1.01fc76p-2 -0x1.aa6504p-3 -0x1.31c4d2p-3 -0x1.72493ep-4 0x1.0211aep-5",
@@ -1363,6 +1418,7 @@
         "bitCrush": "0x1.fc7ff7e5c8bep-1",
         "bitCrushSweep": "-0x1.5d7659f123951p-8"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 2406564,
       "length": 97165,
       "samples": "0x1.3dc134p-3 0x1.7a526ap-5 -0x1.a09d9ap-7 0x1.6f43ecp-4 0x1.13c1aap-4 -0x1.03adecp-6 -0x1.b0db3cp-5 0x1.ec1866p-6 0x1.a8f2bp-4 0x1.6e99p-7 0x1.9e173p-5 -0x1.efc68ep-5 0x1.0e58bep-5 0x1.4c78d4p-6 -0x1.8fad54p-6 0x1.1699e2p-11",
@@ -1401,6 +1457,7 @@
         "bitCrush": "0x1.186a9ca1a0b59p-14",
         "bitCrushSweep": "-0x1.0c6048d70561p-18"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 118957,
       "samples": "-0x1.3b4352p-10 0x1.eaf93ap-5 0x1.535d86p-4 -0x1.2a8ec4p-8 -0x1.95eecep-3 -0x1.6afe44p-8 0x1.4a25cp-4 0x1.ed4578p-6 0x1.0eb79ap-19 -0x1.7bb39ep-9 -0x1.715cdcp-8 -0x1.600b2ep-16 0x1.68680cp-8 0x1.66f98p-10 -0x1.f70bfp-16 0x1.63e374p-17",
@@ -1440,6 +1497,7 @@
         "bitCrush": "0x1.a57db2bab771bp-7",
         "bitCrushSweep": "-0x1.33324033e38e1p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 140,
       "length": 110303,
       "samples": "0x1.ee9782p-13 0x1.0982eap-7 0x1.a9836cp-5 0x1.0330c6p-6 0x1.7ef648p-4 -0x1.d41092p-4 0x1.36398cp-7 0x1.22a3dcp-6 0x1.69afb6p-3 -0x1.943cdap-3 -0x1.bec9fep-3 0x1.e95724p-3 -0x1.01b4a8p-2 -0x1.012412p-2 -0x1.00937ep-2 0x1.117296p-4",
@@ -1480,6 +1538,7 @@
         "bitCrush": "0x1.14813f284ac55p-13",
         "bitCrushSweep": "0x1.a807420eb26ap-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 77775,
       "samples": "-0x1.d5ff68p-9 -0x1.9e63f8p-4 -0x1.e4f384p-4 0x1.8bf494p-5 -0x1.776d7ap-5 -0x1.0e91c2p-7 0x1.178b18p-7 0x1.f5600ap-8 0x1.bbacecp-8 0x1.81f6c6p-8 0x1.48409ep-8 -0x1.01ecaep-4 0x1.b0c4bap-6 -0x1.5aaaecp-6 0x1.2a22p-5 -0x1.ecc1ep-13",
@@ -1518,6 +1577,7 @@
         "bitCrush": "0x1.7d14f7dae5ec8p-3",
         "bitCrushSweep": "0x1.4cd84f1e885e9p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 11394,
       "samples": "0x1.f6ed66p-6 0x1.273556p-6 0x1.e90fbap-8 0x1.1eaf16p-8 -0x1.e6ac5ap-8 -0x1.c7c1b2p-8 -0x1.a8d70cp-8 -0x1.89ec64p-8 -0x1.6af69ep-8 -0x1.4c0bf8p-8 -0x1.2d215p-8 -0x1.0e36aap-8 -0x1.de9804p-9 -0x1.a0c2b6p-9 -0x1.62ed66p-9 -0x1.251818p-9",
@@ -1556,6 +1616,7 @@
         "bitCrush": "0x1.452b242f1b15ap-7",
         "bitCrushSweep": "0x1.aa4d0b332e6ccp-16"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 29997,
       "samples": "0x1.703886p-5 -0x1.dbb8c8p-4 -0x1.56378ap-5 -0x1.e5c3aap-4 0x1.548074p-4 0x1.d20a4p-10 0x1.dcaa78p-7 0x1.3bf982p-7 -0x1.1ecd24p-7 0x1.46fc24p-8 -0x1.28b544p-9 -0x1.438afep-10 0x1.89bf66p-17 -0x1.3a94fep-13 0x1.735022p-15 0x1.467796p-13",
@@ -1596,6 +1657,7 @@
         "bitCrush": "0x1.e0bd2090323abp-1",
         "bitCrushSweep": "0x1.68b589bb86691p-6"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 58917,
       "samples": "-0x1.f84242p-3 0x1.7f6f1ap-3 0x1.0cdabep-8 -0x1.ceb576p-10 -0x1.8791bap-5 -0x1.45dfeap-7 0x1.702dbcp-11 -0x1.94fca8p-5 -0x1.50cbdep-6 0x1.295258p-9 0x1.eb3444p-15 -0x1.6a8704p-5 0x1.24be46p-9 0x1.c3dd7p-10 -0x1.a5d03cp-7 -0x1.128302p-9",
@@ -1634,6 +1696,7 @@
         "bitCrush": "0x1.5010d641f075ep-2",
         "bitCrushSweep": "-0x1.974d309abbb4fp-26"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 13727,
       "samples": "-0x1.8af57p-15 -0x1.af977p-12 0x1.00428p-2 -0x1.dfcd8cp-11 -0x1.11f46ep-12 -0x1.321616p-5 -0x1.4de1a2p-11 -0x1.20d6bcp-11 -0x1.e41b44p-12 -0x1.751b62p-12 -0x1.f9f162p-4 -0x1.80abbp-3 0x1.65fecap-6 0x1.8537acp-7 0x1.afbc98p-8 0x1.9f2f66p-9",
@@ -1660,6 +1723,7 @@
         "hpFilterCutoffSweep": "0x1.2ba3f64333333p-4",
         "bitCrushSweep": "0x1.65abce2p-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 8300,
       "samples": "0x1.c62fcep-3 0x1.9e1ca8p-3 -0x1.6d8c42p-3 -0x1.4f027p-3 0x1.65ep-3 -0x1.149c04p-3 -0x1.e3c32cp-4 -0x1.ab1638p-4 -0x1.752f9p-4 -0x1.4101e4p-4 0x1.9f0fep-5 0x1.5baf7ap-5 0x1.5cbde6p-6 0x1.3d165cp-7 0x1.dc4c88p-6 0x1.6e1466p-7",
@@ -1689,6 +1753,7 @@
         "bitCrush": "0x1.893d83c99999ap-5",
         "bitCrushSweep": "0x1.cff277ccccccdp-6"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 4845,
       "samples": "0x1.ea082ap-2 0x1.ff6764p-3 -0x1.05ee26p-3 -0x1.50a442p-2 -0x1.1d748ap-2 0x1.ec7a3p-3 0x1.c707dap-5 -0x1.c2d768p-4 -0x1.61fcf4p-3 0x1.33c632p-3 0x1.00b71cp-3 0x1.500fd6p-7 -0x1.cf7a2ap-5 -0x1.ec48dp-5 0x1.336dc6p-5 0x1.ea4aeep-7",
@@ -1718,6 +1783,7 @@
         "hpFilterCutoffSweep": "0x1.0daf2b8p-5",
         "bitCrushSweep": "0x1.476f03ap-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 4873,
       "samples": "-0x1.4f330cp-2 -0x1.f616ccp-3 -0x1.d75996p-6 -0x1.0bee88p-2 0x1.ebfa56p-3 -0x1.1bf702p-2 -0x1.bffa6ap-3 0x1.357b58p-2 0x1.21c152p-2 -0x1.6f290ep-3 0x1.46c044p-3 -0x1.426dp-3 -0x1.9d9d0cp-4 0x1.bfd9c2p-4 -0x1.b8e4f2p-5 -0x1.06fa6p-6",
@@ -1751,6 +1817,7 @@
         "hpFilterCutoffSweep": "0x1.29d2bd6p-4",
         "bitCrush": "0x1.5ad9fe3333334p-6"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24731,
       "samples": "-0x1.28348cp-2 -0x1.27fbaep-2 -0x1.27c2dp-2 -0x1.2789fap-2 -0x1.22ce66p-2 -0x1.0c1beap-2 -0x1.ea680cp-3 -0x1.bc10eap-3 -0x1.851ecp-3 -0x1.3f9ddcp-3 -0x1.f89832p-4 0x1.f83638p-4 0x1.91c5eep-4 0x1.ffb45p-5 -0x1.7f4bfep-5 -0x1.e79cd6p-7",
@@ -1775,6 +1842,7 @@
         "lpFilterCutoffSweep": "0x1.fcaf16p-7",
         "hpFilterCutoff": "0x1.c66aeb58p-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3570,
       "samples": "-0x1.0a937p-2 0x1.bc78e2p-3 -0x1.092c5ap-2 0x1.cc58ap-4 -0x1.1c8f8p-4 -0x1.99a1a6p-3 0x1.065d5ep-2 -0x1.05a9d2p-2 0x1.04f646p-2 -0x1.0442bap-2 0x1.6ed62cp-3 0x1.e581f4p-4 -0x1.6cd398p-3 0x1.0173bep-2 -0x1.d0ecb8p-3 0x1.e8cac8p-3",
@@ -1804,6 +1872,7 @@
         "flangerSweep": "0x1.fc7fa66p-5",
         "hpFilterCutoff": "0x1.d3dc937b33333p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 388,
       "length": 4231,
       "samples": "-0x1.2f4094p-3 0x1.b70452p-3 0x1.0548f4p-2 0x1.12c1dp-2 0x1.12be8cp-2 0x1.7ed988p-6 -0x1.7dc628p-4 0x1.12b4bap-2 -0x1.12b178p-2 0x1.01cfd6p-2 -0x1.12aaeep-2 -0x1.12a7a6p-2 0x1.f2238ep-6 -0x1.b0d61p-4 -0x1.ca382p-5 -0x1.7ec32ep-6",
@@ -1832,6 +1901,7 @@
         "bitCrush": "0x1.445f006666667p-8",
         "bitCrushSweep": "0x1.86b44cecccccdp-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 6223,
       "samples": "0x1.0af716p-2 -0x1.e54aa8p-3 -0x1.c4192p-3 0x1.a2e798p-3 0x1.81b61p-3 -0x1.608488p-3 0x1.3f53p-3 0x1.1e2178p-3 -0x1.fa0b92p-4 0x1.b7a882p-4 0x1.754572p-4 -0x1.32e262p-4 0x1.e0fea6p-5 0x1.5c3886p-5 -0x1.aee4ccp-6 -0x1.4ab11ap-7",
@@ -1856,6 +1926,7 @@
         "flangerOffset": "0x1.070a8d4cccccdp-5",
         "flangerSweep": "-0x1.870ef928p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1956,
       "samples": "-0x1.30de9p-2 -0x1.332f4ep-2 -0x1.b1b32cp-5 0x1.39b564p-2 0x1.3122d8p-2 0x1.28a224p-2 -0x1.098324p-3 -0x1.17a0bap-2 0x1.0f0e2cp-2 -0x1.068d78p-2 0x1.fcbd6p-3 -0x1.5367f6p-6 -0x1.df27eep-3 -0x1.54432ap-5 0x1.c1b164p-3 0x1.5a976p-3",
@@ -1890,6 +1961,7 @@
         "hpFilterCutoffSweep": "0x1.e28bb0e666667p-5",
         "bitCrushSweep": "0x1.76831c8666667p-4"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1846,
       "samples": "0x1.ccfa3ap-5 0x1.20917cp-2 0x1.da5da8p-6 -0x1.16cf5ep-2 0x1.83d856p-2 -0x1.086a18p-2 0x1.7b36e8p-2 0x1.b16fc8p-3 -0x1.30dap-4 -0x1.0fdcaep-2 -0x1.2a9048p-2 -0x1.321474p-2 -0x1.879caep-3 -0x1.78a1c8p-6 0x1.3afd7ep-2 -0x1.543a0ap-2",
@@ -1909,6 +1981,7 @@
         "frequency_slide": "-0x1p-1",
         "hpFilterCutoff": "0x1.9ab86ec666666p-6"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3779,
       "samples": "0x1.e50c3p-4 -0x1.189f0ap-3 0x1.67fc34p-4 0x1.39ddaap-4 -0x1.f0552ep-4 0x1.01be6cp-4 0x1.9ee9b4p-5 0x1.66753ap-5 0x1.320fe2p-5 0x1.d8c5dp-6 0x1.af695p-6 0x1.779376p-6 0x1.061636p-6 -0x1.032048p-5 0x1.0f145cp-7 0x1.815c5cp-9",
@@ -1936,6 +2009,7 @@
         "lpFilterCutoffSweep": "-0x1.1f6c233333333p-11",
         "hpFilterCutoff": "0x1.75e93a1cccccdp-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 5343,
       "samples": "0x1.d32ff4p-11 -0x1.33f48ap-8 -0x1.208d62p-7 -0x1.fc5dacp-7 -0x1.a0cdd4p-6 -0x1.ee2958p-7 -0x1.d67c92p-6 -0x1.cf3dcep-6 -0x1.028c5p-5 -0x1.90511cp-5 -0x1.cb8492p-5 0x1.6e740ep-4 -0x1.d61a8p-7 0x1.1e1e3ep-6 0x1.02b65p-9 -0x1.838502p-8",
@@ -1959,6 +2033,7 @@
         "flangerSweep": "-0x1.f87aa28666666p-4",
         "hpFilterCutoffSweep": "-0x1.6f8a303333334p-6"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 9220,
       "length": 16165,
       "samples": "0x1.188c58p-5 0x1.95d6ecp-3 -0x1.eb0abcp-5 0x1p-2 -0x1.45c696p-3 0x1.440c58p-3 0x1p-2 -0x1.7d23d2p-3 0x1.0d60f2p-3 0x1.554d2cp-7 -0x1.14ca1ep-5 0x1.3e89cep-4 -0x1.5e15c4p-4 0x1.97dacap-5 -0x1.1f25c8p-6 0x1.31d5cp-6",
@@ -2048,6 +2123,7 @@
         "overtones": "0x1.951f4c099999ap-5",
         "squareDuty": "0x1.20e9d846a8f5cp-2"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 23987,
       "samples": "-0x1.c35c4ep-3 0x1.9fde52p-3 -0x1.7c6058p-3 0x1.58dc4cp-3 -0x1.355e5p-3 -0x1.11e054p-3 0x1.e83d26p-4 0x1.b84d02p-5 0x0p+0 -0x1.024b68p-4 -0x1.287468p-4 -0x1.f1088ap-7 -0x1.912844p-5 0x1.31379cp-7 0x1.a2aeacp-7 0x0p+0",
@@ -2081,6 +2157,7 @@
       ],
       "generate_draws": 33,
       "params": {"sustainPunch":"0x1.8cf704bdfb938p-2","frequency_slide":"0x1.8dcc0fe194079p-6","pitch_jump_amount":"0x1.65bfe28960956p-2"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "0x1.b56f5ep-3 -0x1.93516ep-3 -0x1.71338p-3 0x1.4f0feap-3 -0x1.2cf1fcp-3 -0x1.0ad40cp-3 0x1.de42d6p-4 0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2092,6 +2169,7 @@
       "steps": [{"set":"masterVolume","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"masterVolume":"0x0p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 11,
       "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
@@ -2103,6 +2181,7 @@
       "steps": [{"set":"masterVolume","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"masterVolume":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24947,
       "samples": "-0x1p-1 0x1p-1 0x1p-1 -0x1p-1 0x1p-1 0x1p-1 -0x1.dbc442p-2 0x1.a9e8eap-2 -0x1.78056p-2 -0x1.462a06p-2 0x1.144eacp-2 -0x1.c4e6a4p-3 0x1.612ffp-5 0x1.fad1bap-4 -0x1.336452p-4 0x1.afdbacp-6",
@@ -2114,6 +2193,7 @@
       "steps": [{"set":"waveType","value":4}],
       "generate_draws": 0,
       "params": {"waveType":4},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24801,
       "samples": "-0x1.65a768p-3 -0x1.cad76ep-6 -0x1.e5e316p-4 -0x1.e0c1fcp-3 -0x1.68eb04p-4 -0x1.df5bdcp-5 -0x1.87f44ap-3 -0x1.fb9e88p-4 -0x1.34e12ep-10 -0x1.7dac78p-4 -0x1.d1a104p-4 -0x1.c5c1a4p-6 -0x1.e9d4bp-6 -0x1.e41f74p-5 -0x1.3c21f4p-6 -0x1.90ac32p-10",
@@ -2125,6 +2205,7 @@
       "steps": [{"set":"waveType","value":2}],
       "generate_draws": 0,
       "params": {"waveType":2},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24881,
       "samples": "-0x1.b97cb4p-3 -0x1.390a4p-6 0x1.c8e8a4p-3 -0x1.98fc76p-3 -0x1.95e12ap-6 0x1.e0430cp-3 -0x1.761068p-3 -0x1.69c18ep-5 0x1.64a72ep-3 -0x1.f87a36p-4 -0x1.041cf8p-5 0x1.b26912p-4 -0x1.ed9a72p-5 -0x1.0793eep-6 0x1.3522d8p-5 -0x1.39e8cap-7",
@@ -2136,6 +2217,7 @@
       "steps": [{"set":"waveType","value":1}],
       "generate_draws": 0,
       "params": {"waveType":1},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24855,
       "samples": "-0x1.34b132p-4 -0x1.e47cf8p-3 0x1.a2bd52p-4 -0x1.e316dap-5 -0x1.b3fe22p-3 0x1.01dd7ep-3 -0x1.0d50e4p-5 -0x1.4361ep-3 0x1.c3de1cp-4 -0x1.e7679ep-8 -0x1.80a6c2p-4 0x1.3cd252p-4 0x1.1453ecp-8 -0x1.344a26p-5 0x1.f5411ep-6 0x1.110c0ep-9",
@@ -2147,6 +2229,7 @@
       "steps": [{"set":"waveType","value":8}],
       "generate_draws": 0,
       "params": {"waveType":8},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24817,
       "samples": "-0x1.b19d6ap-3 -0x1.bdf94p-5 -0x1.03c308p-5 -0x1.303fe2p-3 -0x1.1712dp-3 -0x1.5e2656p-7 -0x1.89abbcp-4 -0x1.79dffcp-3 -0x1.26639cp-10 -0x1.5a4e24p-5 -0x1.e09632p-4 -0x1.0357e4p-6 -0x1.7cf0d8p-7 -0x1.4cb4d8p-5 -0x1.537d5cp-6 -0x1.b6d7fap-11",
@@ -2158,6 +2241,7 @@
       "steps": [{"set":"waveType","value":6}],
       "generate_draws": 0,
       "params": {"waveType":6},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 764,
       "length": 24883,
       "samples": "-0x1p-2 -0x1.3c98aep-7 0x1p-2 -0x1p-2 -0x1.9a8ab4p-7 0x1p-2 -0x1.dc991ep-3 -0x1.a4b20ap-7 0x1.791bbap-3 -0x1.47612p-3 -0x1.44b5e8p-7 0x1.c7d7d6p-4 -0x1.6462ap-4 -0x1.5bbb34p-8 0x1.3acfaep-5 -0x1.cf951p-7",
@@ -2169,6 +2253,7 @@
       "steps": [{"set":"waveType","value":7}],
       "generate_draws": 0,
       "params": {"waveType":7},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24873,
       "samples": "-0x1.ae012cp-4 -0x1.31f3cp-4 0x1.db3676p-3 -0x1.808418p-3 0x1.8e1c62p-9 0x1.098016p-3 -0x1.ece9ccp-5 -0x1.3f25eep-5 0x1.26e358p-3 -0x1.61cc3cp-4 -0x1.a8cd14p-6 0x1.9bde8ep-4 -0x1.38377ep-5 -0x1.bc98e6p-6 0x1.3fd53cp-6 -0x1.664b0ep-11",
@@ -2180,6 +2265,7 @@
       "steps": [{"set":"waveType","value":3}],
       "generate_draws": 0,
       "params": {"waveType":3},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 5860,
       "length": 24859,
       "samples": "-0x1.a69fb4p-4 -0x1.a392cep-3 0x1.e96b56p-3 -0x1.8ddebp-3 -0x1.4ab45cp-3 0x1.51f03ep-3 0x1.aad582p-4 -0x1.12153ep-6 0x1.0ffbf4p-4 -0x1.18d13p-6 -0x1.23c26ap-5 0x1.e4caep-5 -0x1.1285dep-4 0x1.2167bp-5 -0x1.888118p-9 0x1.94a436p-7",
@@ -2191,6 +2277,7 @@
       "steps": [{"set":"waveType","value":11}],
       "generate_draws": 0,
       "params": {"waveType":11},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24879,
       "samples": "-0x1.ce01p-4 -0x1.789cp-6 -0x1.9f2p-5 -0x1.3cae8p-3 -0x1.d09p-6 -0x1.178p-3 -0x1.2c5ec6p-3 -0x1.6e0f7cp-5 -0x1.1ef30ep-3 -0x1.899d2ep-4 -0x1.7479dp-5 -0x1.76e6ep-4 -0x1.8d0026p-5 -0x1.788096p-6 -0x1.2a2a02p-5 -0x1.f81a2ap-8",
@@ -2202,6 +2289,7 @@
       "steps": [{"set":"waveType","value":9}],
       "generate_draws": 0,
       "params": {"waveType":9},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24755,
       "samples": "0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1.de42d6p-4 -0x1.acc9bap-4 0x1.7b487p-4 0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -2213,6 +2301,7 @@
       "steps": [{"set":"waveType","value":5}],
       "generate_draws": 0,
       "params": {"waveType":5},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24882,
       "samples": "0x1p-20 -0x1.aa8p-10 -0x1.9c54p-4 -0x1p-19 -0x1.f3p-9 -0x1.036a8p-3 0x1.dc991ep-21 -0x1.282ea4p-8 -0x1.4950dap-3 -0x1.47695p-19 -0x1.49bf76p-15 -0x1.9e1d88p-4 0x1.37d64cp-17 -0x1.71554ap-18 -0x1.270394p-5 0x1.d0180cp-24",
@@ -2224,6 +2313,7 @@
       "steps": [{"set":"waveType","value":10}],
       "generate_draws": 0,
       "params": {"waveType":10},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24831,
       "samples": "-0x1.8b1p-6 -0x1.3c3fp-4 0x1.a86fp-4 -0x1.43e4p-4 -0x1.de37p-3 0x1.f189p-4 -0x1.24632ep-4 0x1.ae3f3p-7 0x1.5d38d6p-4 -0x1.2bf374p-6 0x1.84f8e6p-5 0x1.97ecd6p-6 0x1.f2af5cp-7 -0x1.75bbp-8 -0x1.788c2ep-7 0x1.91a56ap-8",
@@ -2235,6 +2325,7 @@
       "steps": [{"set":"attackTime","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"attackTime":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 124755,
       "samples": "0x1.3f67f4p-8 0x1.df1172p-7 0x1.8f3776p-6 -0x1.1775b8p-5 -0x1.674d16p-5 0x1.b72474p-5 0x1.037deap-4 0x1.2b6998p-4 -0x1.535696p-4 -0x1.7b4246p-4 0x0p+0 0x1.cb19a4p-4 0x1.f30554p-4 -0x1p-3 -0x1.7e39ap-4 -0x1.09c1p-5",
@@ -2246,6 +2337,7 @@
       "steps": [{"set":"sustainTime","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"sustainTime":"0x0p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 15765,
       "samples": "-0x1.f09e1cp-4 -0x1.d11e08p-4 -0x1.b195c4p-4 0x1.9215aep-4 0x1.72959ap-4 0x1.530d56p-4 -0x1.338d42p-4 -0x1.140d2cp-4 0x1.e909d2p-5 0x1.aa09a8p-5 0x1.6b098p-5 -0x1.2bf8f6p-5 -0x1.d9f19cp-6 -0x1.5bf14ap-6 0x1.bba072p-7 0x1.7f3f9cp-8",
@@ -2257,6 +2349,7 @@
       "steps": [{"set":"sustainTime","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"sustainTime":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 115755,
       "samples": "0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1.634416p-4 0x1.ef8ff2p-6",
@@ -2268,6 +2361,7 @@
       "steps": [{"set":"sustainPunch","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"sustainPunch":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1.6a033p-2 -0x1.3e0246p-2 0x1.12015ep-2 0x1.cbf258p-3 -0x1.73f086p-3 0x1.1beeb4p-5 0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -2279,6 +2373,7 @@
       "steps": [{"set":"decayTime","value":"0x1.eb851eb851eb8p-6"}],
       "generate_draws": 0,
       "params": {"decayTime":"0x1.eb851eb851eb8p-6"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 9100,
       "samples": "0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3",
@@ -2290,6 +2385,7 @@
       "steps": [{"set":"decayTime","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"decayTime":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 107411,
       "samples": "0x1p-3 0x1.fa884ap-4 0x1.d82a4ep-4 0x1.b5cb04p-4 0x1.936d08p-4 0x1.710f0cp-4 -0x1.4eb11p-4 -0x1.2c5314p-4 -0x1.09f3c8p-4 -0x1.cf2b9ap-5 -0x1.8a6fa2p-5 0x1.45b3acp-5 0x1.00f7b4p-5 0x1.78723ap-6 0x1.ddf496p-7 0x1.96096ep-8",
@@ -2301,6 +2397,7 @@
       "steps": [{"set":"compressionAmount","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"compressionAmount":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 25010,
       "samples": "-0x1.51cb46p-1 0x1.51cb46p-1 0x1.51cb46p-1 -0x1.51cb46p-1 0x1.51cb46p-1 -0x1.51cb46p-1 0x1.4cc154p-1 0x1.456fap-1 -0x1.3d6468p-1 0x1.34706ep-1 -0x1.2a4e9p-1 -0x1.1e934cp-1 0x1.1085dap-1 -0x1.fd95d2p-2 0x1.cc1e3ap-2 -0x1.717348p-2",
@@ -2312,6 +2409,7 @@
       "steps": [{"set":"frequency_start","value":"0x0p+0"}],
       "generate_draws": 0,
       "params": {"frequency_start":"0x0p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2323,6 +2421,7 @@
       "steps": [{"set":"frequency_start","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"frequency_start":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-5 0x1p-3 -0x1.8p-4 -0x1p-3 -0x1p-3 -0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2345,6 +2444,7 @@
       "steps": [{"set":"frequency_slide","value":"0x1p-1"}],
       "generate_draws": 0,
       "params": {"frequency_slide":"0x1p-1"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 3839,
       "samples": "0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1.8p-4 -0x1p-3 -0x1.8p-4 -0x1p-4 -0x1p-5",
@@ -2367,6 +2467,7 @@
       "steps": [{"set":"frequency_acceleration","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"frequency_acceleration":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 3097,
       "samples": "-0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1p-5 -0x1p-3 0x1p-4 0x1p-5",
@@ -2378,6 +2479,7 @@
       "steps": [{"set":"waveType","value":9},{"set":"min_frequency_relative_to_starting_frequency","value":"0x1.fae147ae147aep-1"}],
       "generate_draws": 0,
       "params": {"waveType":9,"min_frequency_relative_to_starting_frequency":"0x1.fae147ae147aep-1"},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 0,
       "samples": "",
@@ -2389,6 +2491,7 @@
       "steps": [{"set":"vibratoSpeed","value":"0x1p+0"},{"set":"vibratoDepth","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"vibratoDepth":"0x1p+0","vibratoSpeed":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 0x1.0783eap-7",
@@ -2400,6 +2503,7 @@
       "steps": [{"set":"vibratoDepth","value":"0x1p+0"},{"set":"vibratoSpeed","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"vibratoDepth":"0x1p+0","vibratoSpeed":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 0x1.0783eap-7",
@@ -2411,6 +2515,7 @@
       "steps": [{"set":"pitch_jump_amount","value":"-0x1p+0"},{"set":"pitch_jump_repeat_speed","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_repeat_speed":"0x1p+0","pitch_jump_amount":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1.de42d6p-4 0x1.acc9bap-4 0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 0x1.cdba38p-5 0x1.6ac8p-5 -0x1.07c56ap-5 0x1.49a664p-6 0x1.0783eap-7",
@@ -2422,6 +2527,7 @@
       "steps": [{"set":"pitch_jump_amount","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_amount":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2433,6 +2539,7 @@
       "steps": [{"set":"pitch_jump_amount","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_amount":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 0x1p-3 -0x1p-3 0x1.8p-4 -0x1p-3 -0x1p-3 0x1.66b22p-4 -0x1.acc9bap-4 0x1.7b487p-4 -0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x0p+0 0x1.0783eap-7",
@@ -2444,6 +2551,7 @@
       "steps": [{"set":"pitch_jump_amount","value":"0x1p+0"},{"set":"pitch_jump_onset_percent","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_amount":"0x1p+0","pitch_jump_onset_percent":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 0x1p-3 -0x1p-3 0x1.8p-4 -0x1p-3 -0x1p-3 0x1.66b22p-4 -0x1.acc9bap-4 0x1.7b487p-4 -0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x0p+0 0x1.0783eap-7",
@@ -2455,6 +2563,7 @@
       "steps": [{"set":"pitch_jump_2_amount","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_2_amount":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2466,6 +2575,7 @@
       "steps": [{"set":"pitch_jump_2_amount","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_2_amount":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 0x1p-3 -0x1p-3 0x1.8p-4 -0x1p-3 -0x1p-3 0x1.66b22p-4 -0x1.acc9bap-4 0x1.7b487p-4 -0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x0p+0 0x1.0783eap-7",
@@ -2477,6 +2587,7 @@
       "steps": [{"set":"pitch_jump_2_amount","value":"0x1p+0"},{"set":"pitch_jump_onset2_percent","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"pitch_jump_2_amount":"0x1p+0","pitch_jump_onset2_percent":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 0x1p-3 -0x1p-3 0x1.8p-4 -0x1p-3 -0x1p-3 0x1.66b22p-4 -0x1.acc9bap-4 0x1.7b487p-4 -0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 0x0p+0 0x1.0783eap-7",
@@ -2488,6 +2599,7 @@
       "steps": [{"set":"overtones","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"overtones":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24873,
       "samples": "-0x1.8p-4 -0x1p-2 0x1.8p-4 -0x1p-3 -0x1p-2 0x1p-3 -0x1.dcb9dep-4 -0x1.aaff44p-3 0x1.794cdap-6 -0x1.47923ep-3 -0x1.15dfd4p-5 -0x1.c84a74p-5 0x1.64d53ep-5 -0x1.017068p-5 0x1.3bf668p-6 0x1.5f8638p-8",
@@ -2499,6 +2611,7 @@
       "steps": [{"set":"overtones","value":"0x1p+0"},{"set":"overtoneFalloff","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"overtones":"0x1p+0","overtoneFalloff":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-5 0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -2510,6 +2623,7 @@
       "steps": [{"set":"squareDuty","value":"0x1.fae147ae147aep-1"}],
       "generate_draws": 0,
       "params": {"squareDuty":"0x1.fae147ae147aep-1"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 0x1p-5 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2521,6 +2635,7 @@
       "steps": [{"set":"squareDuty","value":"0x1.fae147ae147aep-1"},{"set":"dutySweep","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"squareDuty":"0x1.fae147ae147aep-1","dutySweep":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-5 0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -2532,6 +2647,7 @@
       "steps": [{"set":"dutySweep","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"dutySweep":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 -0x1p-3 0x1p-5 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2543,6 +2659,7 @@
       "steps": [{"set":"waveType","value":9},{"set":"repeatSpeed","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"waveType":9,"repeatSpeed":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 24755,
       "samples": "0x1p-3 -0x1p-3 0x1p-3 -0x1p-3 0x1p-3 0x1p-3 0x1.de42d6p-4 0x1.acc9bap-4 0x1.7b487p-4 0x1.49cf54p-4 -0x1.185638p-4 0x1.cdba38p-5 0x1.6ac8p-5 0x1.07c56ap-5 -0x1.49a664p-6 0x1.0783eap-7",
@@ -2554,6 +2671,7 @@
       "steps": [{"set":"flangerOffset","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"flangerOffset":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24883,
       "samples": "-0x1p-2 0x0p+0 0x1p-2 -0x1p-2 0x0p+0 0x1p-2 -0x1.dc991ep-3 0x0p+0 0x1.791bbap-3 -0x1.47612p-3 0x0p+0 0x1.c7d7d6p-4 -0x1.6462ap-4 0x0p+0 0x1.3acfaep-5 -0x1.cf951p-7",
@@ -2565,6 +2683,7 @@
       "steps": [{"set":"flangerOffset","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"flangerOffset":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24883,
       "samples": "-0x1p-2 0x0p+0 0x1p-2 -0x1p-2 0x0p+0 0x1p-2 -0x1.dc991ep-3 0x0p+0 0x1.791bbap-3 -0x1.47612p-3 0x0p+0 0x1.c7d7d6p-4 -0x1.6462ap-4 0x0p+0 0x1.3acfaep-5 -0x1.cf951p-7",
@@ -2576,6 +2695,7 @@
       "steps": [{"set":"flangerSweep","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"flangerSweep":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24883,
       "samples": "-0x1p-2 -0x1p-2 0x0p+0 -0x1p-2 -0x1p-2 0x0p+0 -0x1.dc991ep-3 -0x1.aade84p-3 0x0p+0 -0x1.47612p-3 -0x1.15a686p-3 0x0p+0 -0x1.6462ap-4 -0x1.00dd0cp-4 0x0p+0 -0x1.cf951p-7",
@@ -2587,6 +2707,7 @@
       "steps": [{"set":"flangerSweep","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"flangerSweep":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24883,
       "samples": "-0x1p-2 -0x1p-2 0x0p+0 -0x1p-2 0x0p+0 0x1p-2 -0x1.dc991ep-3 0x0p+0 0x1.791bbap-3 -0x1.47612p-3 0x0p+0 0x1.c7d7d6p-4 -0x1.6462ap-4 0x0p+0 0x1.3acfaep-5 -0x1.cf951p-7",
@@ -2598,6 +2719,7 @@
       "steps": [{"set":"lpFilterCutoff","value":"0x1.47ae147ae147bp-7"}],
       "generate_draws": 0,
       "params": {"lpFilterCutoff":"0x1.47ae147ae147bp-7"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 11,
       "samples": "0x0p+0 0x1.c7f482p-21 0x1.c7f482p-21 0x1.c7f482p-21 0x1.bc23c2p-19 0x1.bc23c2p-19 0x1.bc23c2p-19 0x1.b5734ep-18 0x1.b5734ep-18 0x1.b5734ep-18 0x1.5178f4p-17 0x1.5178f4p-17 0x1.5178f4p-17 0x1.cd129cp-17 0x1.cd129cp-17 0x1.cd129cp-17",
@@ -2609,6 +2731,7 @@
       "steps": [{"set":"lpFilterCutoff","value":"0x1.028f5c28f5c29p-1"},{"set":"lpFilterCutoffSweep","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"lpFilterCutoff":"0x1.028f5c28f5c29p-1","lpFilterCutoffSweep":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 9335,
       "samples": "0x1.ffa4d8p-4 0x1.fe0e66p-4 -0x1.002334p-3 -0x1.0058bcp-3 0x1.608dcep-4 0x1.db3cdap-4 -0x1.740764p-9 -0x1.1056eep-4 -0x1.1a53b6p-6 0x1.7e8ab2p-6 0x1.618f3ep-7 -0x1.29ab96p-7 -0x1.558872p-8 0x1.8c75a6p-9 0x1.bfc5a4p-10 -0x1.86fc24p-10",
@@ -2620,6 +2743,7 @@
       "steps": [{"set":"lpFilterCutoff","value":"0x1.028f5c28f5c29p-1"},{"set":"lpFilterCutoffSweep","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"lpFilterCutoff":"0x1.028f5c28f5c29p-1","lpFilterCutoffSweep":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24845,
       "samples": "-0x1.00f6cp-3 -0x1.ffe78p-4 0x1.fecb7cp-4 -0x1.012c0ep-3 -0x1.ffe39p-4 0x1.ff765ep-4 -0x1.d38252p-4 -0x1.ab6712p-4 0x1.79cedcp-4 0x1.470298p-4 -0x1.168a0ep-4 0x1.c9cc7ap-5 0x1.655ed8p-5 -0x1.032c68p-5 0x1.52935p-6 0x1.e1c1fp-8",
@@ -2631,6 +2755,7 @@
       "steps": [{"set":"lpFilterCutoff","value":"0x1.028f5c28f5c29p-1"},{"set":"lpFilterResonance","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"lpFilterCutoff":"0x1.028f5c28f5c29p-1","lpFilterResonance":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24867,
       "samples": "-0x1.643a9cp-3 -0x1.1d02f4p-3 0x1.78c9e4p-4 -0x1.8ed752p-3 -0x1.36b72ep-4 0x1.b01592p-3 0x1.6f01c4p-6 -0x1.24fd06p-3 0x1.3c46eap-5 -0x1.34c408p-3 -0x1.138d5p-4 0x1.9dbd78p-4 0x1.1ac31ap-6 -0x1.6c292ep-5 0x1.ce23e8p-8 -0x1.ccc896p-7",
@@ -2642,6 +2767,7 @@
       "steps": [{"set":"hpFilterCutoff","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"hpFilterCutoff":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24707,
       "samples": "-0x1.835156p-23 -0x1.ee0decp-65 0x1.ae5a6p-23 0x1.127984p-64 -0x1.de2b86p-23 -0x1.c4185ep-67 0x1.70522cp-25 0x1.a560d2p-67 -0x1.44d968p-25 -0x1.688b38p-67 0x1.0b2b8p-25 0x1.18f326p-67 -0x1.8141eep-26 -0x1.668526p-68 0x1.890c4cp-27 0x1.9c086p-70",
@@ -2653,6 +2779,7 @@
       "steps": [{"set":"hpFilterCutoff","value":"0x1p+0"},{"set":"hpFilterCutoffSweep","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"hpFilterCutoff":"0x1p+0","hpFilterCutoffSweep":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24754,
       "samples": "-0x1.0726d2p-20 -0x1.2d48ap-35 0x1.ddaa08p-12 0x1.d60836p-17 -0x1.7fc204p-7 0x1.320bbp-3 0x1.aaebfep-5 -0x1.38830ep-3 -0x1.24ffbcp-4 0x1.84c134p-4 0x1.f84adep-5 -0x1.e81056p-5 -0x1.571b5cp-5 0x1.0bd496p-5 0x1.410a42p-6 -0x1.087eecp-7",
@@ -2678,6 +2805,7 @@
         "hpFilterCutoff": "0x1.2c87aeb199999p-3",
         "hpFilterCutoffSweep": "0x1p+0"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1454,
       "samples": "-0x1.be6fecp-4 0x1.fd21e8p-3 -0x1.461b5ap-2 -0x1.8a939ap-3 0x1.4224a6p-2 -0x1.adb9d2p-3 0x1.3e2858p-2 -0x1.d61cd4p-4 -0x1.7267a6p-3 0x1.382dep-2 -0x1.ac74d4p-5 -0x1.d2c9bep-4 -0x1.7d5cd8p-4 -0x1.17531ap-4 -0x1.80d20cp-5 0x1.1d658cp-2",
@@ -2689,6 +2817,7 @@
       "steps": [{"set":"bitCrush","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"bitCrush":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 11,
       "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
@@ -2700,6 +2829,7 @@
       "steps": [{"set":"bitCrush","value":"0x1p-1"},{"set":"bitCrushSweep","value":"-0x1p+0"}],
       "generate_draws": 0,
       "params": {"bitCrush":"0x1p-1","bitCrushSweep":"-0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 0x1p-3 0x1p-3 -0x1p-3 0x1p-5 0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 0x1.49cf54p-4 0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 0x1.07c56ap-5 0x1.49a664p-6 -0x1.0783eap-7",
@@ -2711,6 +2841,7 @@
       "steps": [{"set":"bitCrushSweep","value":"0x1p+0"}],
       "generate_draws": 0,
       "params": {"bitCrushSweep":"0x1p+0"},
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 24755,
       "samples": "-0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1p-3 -0x1.de42d6p-4 -0x1.acc9bap-4 -0x1.7b487p-4 -0x1.49cf54p-4 -0x1.185638p-4 -0x1.cdba38p-5 -0x1.6ac8p-5 -0x1.07c56ap-5 -0x1.49a664p-6 -0x1.0783eap-7",
@@ -2772,6 +2903,7 @@
         "hpFilterCutoffSweep": "-0x1p+0",
         "bitCrushSweep": "-0x1p+0"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 11,
       "samples": "0x0p+0 -0x1.8db956p-31 -0x1.8db956p-31 -0x1.8db956p-31 -0x1.9c84a8p-28 -0x1.9c84a8p-28 -0x1.9c84a8p-28 -0x1.4143e8p-26 -0x1.4143e8p-26 -0x1.4143e8p-26 -0x1.5826p-25 -0x1.5826p-25 -0x1.5826p-25 -0x1.2f56bap-24 -0x1.2f56bap-24 -0x1.2f56bap-24",
@@ -2848,6 +2980,7 @@
         "bitCrush": "0x1p+0",
         "bitCrushSweep": "0x1p+0"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 300010,
       "samples": "-0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 0x1.9508p-6 0x1.8a1ddcp-6 0x1.7dd6fap-6 0x1.6fbe74p-6 0x1.5f1558p-6 0x1.4a7bf4p-6 0x1.3b98d6p-6 0x1.2c2088p-6 0x1.18984ep-6 0x1.fab028p-7 0x1.96c04cp-7",
@@ -2925,6 +3058,7 @@
         "bitCrush": "0x1.848p-1",
         "bitCrushSweep": "-0x1.3a8p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 20855,
       "samples": "-0x1.a3f496p-3 -0x1.6e0a9ap-3 -0x1.f12c34p-8 -0x1.d3dac6p-8 0x1.115fd6p-10 0x1.0f38b2p-8 -0x1.223dd4p-8 -0x1.50fb8ep-8 -0x1.41d7fcp-8 0x1.32dea8p-10 0x1.6053f8p-9 -0x1.6f9a8cp-9 -0x1.a35868p-9 -0x1.89ceep-9 -0x1.62bbfap-9 -0x1.335f3p-9",
@@ -3002,6 +3136,7 @@
         "bitCrush": "0x1.dfp-2",
         "bitCrushSweep": "-0x1.37p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1532,
       "samples": "-0x1.b1799ep-4 0x1.b1a3e6p-3 -0x1.012032p-2 0x1.1faf9p-2 0x1.389dbcp-2 -0x1.4e518ep-2 0x1.6185eep-2 0x1.6e0fbep-2 0x1.82871p-2 0x1.310d28p-2 -0x1.7f52dep-2 -0x1.aba6ccp-2 0x1.b79e7ap-2 -0x1.c315fap-2 -0x1.cdffa2p-2 -0x1.6429e8p-2",
@@ -3079,6 +3214,7 @@
         "bitCrush": "0x1.3cp-3",
         "bitCrushSweep": "-0x1.0ep-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 9653,
       "samples": "-0x1.70be7cp-6 0x1.8600dcp-4 0x1.ae61bap-4 0x1.ec89bep-4 0x1.b258bcp-4 0x1.9e4f2p-4 -0x1.924b64p-4 -0x1.317a4cp-3 0x1.fe9ba2p-4 -0x1.b82d6ep-4 0x1.0f2968p-3 -0x1.9f9d6cp-4 0x1.f573b4p-4 -0x1.8a14ecp-4 0x1.3d9afep-4 -0x1.0e254ep-3",
@@ -3156,6 +3292,7 @@
         "bitCrush": "0x1.f1p-2",
         "bitCrushSweep": "0x1.48p-4"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 32461,
       "samples": "-0x1.bc780ap-3 0x1.a8c16ep-3 0x1p+0 -0x1.b2588ap-1 0x1.9a420ap-5 -0x1.7f77p-15 -0x1.ca9a64p-15 -0x1.c3955p-15 -0x1.b5e29p-15 -0x1.f3a854p-15 -0x1.bb3c9ep-15 0x1.7e375cp-2 0x1.1eb89ep-3 -0x1.de3c2ap-3 -0x1.0776dp-3 -0x1.8dc5b4p-10",
@@ -3233,6 +3370,7 @@
         "bitCrush": "0x1.b28p-1",
         "bitCrushSweep": "-0x1.77p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 0,
       "samples": "",
@@ -3310,6 +3448,7 @@
         "bitCrush": "0x1.cp-3",
         "bitCrushSweep": "0x1.bp-4"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 10744,
       "samples": "0x1.372018p-9 0x1.f77004p-14 -0x1.477742p-12 0x1.959edep-13 0x1.0c6b36p-9 -0x1.aae1dap-12 0x1.c9d874p-37 0x1.077134p-36 0x1.29d274p-36 0x1.4c2ceep-36 0x1.f5e886p-12 -0x1.32cbfep-9 -0x1.591872p-5 0x1.92972cp-7 0x1.1bdfa6p-8 0x1.3e9bc6p-5",
@@ -3387,6 +3526,7 @@
         "bitCrush": "0x1.1b8p-1",
         "bitCrushSweep": "0x1.f2p-3"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 10500,
       "samples": "-0x1.309fcep-8 -0x1.6b5da4p-8 0x1.7d5a3ap-8 -0x1.cd28d6p-9 -0x1.35aabp-7 -0x1.88e626p-9 -0x1.96f588p-7 -0x1.877f8cp-7 -0x1.ca3d0ep-7 -0x1.2f4ab2p-7 0x1.d3905ep-7 0x1.71726ep-7 0x1.2b002ep-7 0x1.6eff56p-7 0x1.10dffp-8 0x1.996628p-10",
@@ -3464,6 +3604,7 @@
         "bitCrush": "0x1p-3",
         "bitCrushSweep": "0x1.718p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 164,
       "length": 1245,
       "samples": "-0x1.e054d4p-4 -0x1.3691d6p-3 0x1.5e00eap-3 0x1.2e868p-3 -0x1.919ccap-3 -0x1.a4b0f6p-3 -0x1.b57fc2p-3 -0x1.a0b028p-3 0x1.d1e4dcp-3 -0x1.a0b47ap-4 -0x1.74cde4p-3 0x1.daf98ep-3 0x1.fdd478p-3 0x1.dfd602p-3 -0x1.07f102p-2 0x1.f2c69p-3",
@@ -3541,6 +3682,7 @@
         "bitCrush": "0x1.fap-2",
         "bitCrushSweep": "-0x1.b38p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 592,
       "samples": "-0x1.a60d62p-8 -0x1.adb0bp-8 -0x1.3e653p-6 0x1.34c46p-6 0x1.2d7666p-6 -0x1.723558p-7 -0x1.beb99ap-7 -0x1.88e41p-7 0x1.398f7ep-6 0x1.2204f2p-6 -0x1.8d5cf2p-7 -0x1.8d0e7cp-6 0x1.32c776p-7 0x1.ea11a2p-6 -0x1.a05eaap-6 0x1.df9b78p-6",
@@ -3618,6 +3760,7 @@
         "bitCrush": "0x1.38p-5",
         "bitCrushSweep": "-0x1.b4p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 64,
       "samples": "0x1.7f3852p-12 0x1.9730c6p-9 0x1.29cb2ap-8 0x1.61809cp-8 0x1.92dc98p-8 0x1.bfbf82p-8 0x1.e941a6p-8 0x1.080be4p-7 0x1.1a5f62p-7 0x1.2bc89p-7 0x1.3c699p-7 0x1.4c5cd8p-7 0x1.5bb774p-7 0x1.6a8a74p-7 0x1.78e3eap-7 0x1.86cf9ap-7",
@@ -3695,6 +3838,7 @@
         "bitCrush": "0x1.02p-2",
         "bitCrushSweep": "-0x1.c68p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 9532,
       "samples": "0x1.3405eep-7 0x1.61ef52p-6 -0x1.cb78f8p-6 -0x1.879da6p-6 0x1.96933p-5 -0x1.7011c4p-6 0x1.0c997ap-4 -0x1.a62fe2p-7 0x1.5396d8p-5 -0x1.884fdp-5 0x1.8237ccp-4 -0x1.95e6c4p-4 -0x1.b8b67cp-4 -0x1.d32d1p-4 0x1.b3b10cp-4 -0x1.f323a4p-5",
@@ -3772,6 +3916,7 @@
         "bitCrush": "0x1.4cp-2",
         "bitCrushSweep": "-0x1.52p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 95655,
       "samples": "0x1.c73ec2p-4 -0x1.2c52f2p-6 -0x1.1f9206p-9 -0x1.e516d8p-10 -0x1.8444b8p-10 -0x1.2dbd3cp-10 -0x1.d99f5p-11 -0x1.97c17ep-11 -0x1.731ca4p-11 -0x1.437096p-11 -0x1.1202bep-11 -0x1.d5cb3ep-12 -0x1.9898bap-12 -0x1.bf97eap-4 -0x1.7fda52p-9 -0x1.2c5012p-9",
@@ -3849,6 +3994,7 @@
         "bitCrush": "0x1.28p-2",
         "bitCrushSweep": "0x1.a88p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1172,
       "samples": "-0x1.e29dap-6 -0x1.a24a66p-5 -0x1.57a838p-3 -0x1.b71b8ap-3 -0x1.07bf3ep-2 -0x1.316328p-2 -0x1.5995bcp-2 -0x1.7fa2cp-2 -0x1.a45c26p-2 -0x1.d2fcd4p-2 -0x1.cd537ep-2 -0x1.c7b762p-2 -0x1.c214dp-2 -0x1.b5c9b4p-2 -0x1.2beaap-2 -0x1.0c9622p-3",
@@ -3926,6 +4072,7 @@
         "bitCrush": "0x1.ep-3",
         "bitCrushSweep": "-0x1.62p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 129944,
       "length": 37060,
       "samples": "0x1.1cdp-2 -0x1.7f99fp-2 0x1.b8958ep-2 0x1.e2abbcp-2 0x1.025c84p-1 0x1.10cee8p-1 -0x1.1d7316p-1 0x1.28be4ap-1 -0x1.32fdd6p-1 0x1.3c6418p-1 -0x1.45183ep-1 0x1.68f7cap-1 0x1.63b92ap-1 -0x1.5e43cp-1 0x1.589138p-1 0x1.529ad6p-1",
@@ -4003,6 +4150,7 @@
         "bitCrush": "0x1.44p-1",
         "bitCrushSweep": "0x1.4ep-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 973,
       "samples": "-0x1.dbe02cp-5 -0x1.851072p-4 0x1.ded288p-4 -0x1.085b14p-3 0x1.efe716p-4 0x1.01af9p-3 -0x1.202642p-3 -0x1.a9348cp-4 0x1.06a818p-3 -0x1.38542ap-3 0x1.2ef462p-3 -0x1.3e00acp-3 0x1.2a3becp-3 -0x1.32125p-3 0x1.25b762p-3 -0x1.28cadap-3",
@@ -4080,6 +4228,7 @@
         "bitCrush": "0x1.bc8p-1",
         "bitCrushSweep": "-0x1.6dp-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 27872,
       "samples": "-0x1.36cf26p-2 0x1.b9d9b4p-2 -0x1.065e3ep-4 -0x1.4d758cp-5 -0x1.5f5964p-5 -0x1.6e684ap-5 -0x1.7b8204p-5 -0x1.871648p-5 -0x1.918684p-5 -0x1.9b02eep-5 -0x1.a3bdc6p-5 -0x1.a8ef8p-5 -0x1.a3f01p-5 -0x1.9e6ec2p-5 -0x1.98a128p-5 -0x1.926ef8p-5",
@@ -4233,6 +4382,7 @@
         "bitCrush": "0x1.3ap-2",
         "bitCrushSweep": "-0x1.aap-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 132,
       "length": 1594,
       "samples": "-0x1.edaaf4p-4 -0x1.bb05bep-4 -0x1.fb5114p-4 -0x1.45c912p-3 0x1.24c682p-3 0x1.9d3c12p-4 0x1.a0abfap-4 -0x1.15e1b2p-3 0x1.c72b28p-5 -0x1.372f06p-3 0x1.9792a4p-3 0x1.cde68ep-3 0x1.6404dep-3 -0x1.4d4956p-3 -0x1.daa704p-3 0x1.02b11cp-3",
@@ -4310,6 +4460,7 @@
         "bitCrush": "0x1.e28p-1",
         "bitCrushSweep": "-0x1.98p-5"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 5811,
       "samples": "0x1.5d7214p-5 0x1.c72b44p-5 -0x1.67c8cp-4 0x1.8af744p-4 0x1.a76256p-4 -0x1.bf8ac8p-4 -0x1.ca7ccap-4 -0x1.7f7b18p-5 -0x1.dfacbap-5 0x1.b3bdccp-5 0x1.b0037p-6 -0x1.726d7cp-6 0x1.ab732ap-6 0x1.94e08p-5 -0x1.5bd4d8p-6 0x1.76401ep-8",
@@ -4387,6 +4538,7 @@
         "bitCrush": "0x1.e2p-3",
         "bitCrushSweep": "-0x1.138p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 48630,
       "samples": "0x1.01b7f8p-2 0x1.cfcdbap-7 0x1.084bc4p-6 0x1.1ffafp-6 0x1.3325e6p-6 0x1.434fc6p-6 0x1.517384p-6 0x1.5de8e4p-6 0x1.6952a8p-6 0x1.73b78ep-6 0x1.7d4e2p-6 0x1.d5e1dcp-5 -0x1.cd4a4ap-6 -0x1.b45a8cp-6 -0x1.955dbap-6 -0x1.322b6ep-6",
@@ -4464,6 +4616,7 @@
         "bitCrush": "0x1.78p-3",
         "bitCrushSweep": "-0x1.57p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 169036,
       "length": 48739,
       "samples": "-0x1.e64a4ap-2 -0x1.36ade2p-1 -0x1.5c3112p-1 0x1.90ae4ap-1 0x1.86466p-1 -0x1.7acc76p-1 -0x1.6df892p-1 -0x1.60116p-1 -0x1.5d083p-1 -0x1.59e6bcp-1 -0x1.56ab34p-1 -0x1.53534cp-1 -0x1.4fdd48p-1 -0x1.4c464cp-1 -0x1.488b66p-1 -0x1.44a934p-1",
@@ -4617,6 +4770,7 @@
         "bitCrush": "0x1.e48p-1",
         "bitCrushSweep": "0x1.0f8p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 1706,
       "samples": "-0x0p+0 -0x1.c7a59ep-6 0x1.5743dcp-6 0x1.736ff8p-5 0x1.93232cp-5 -0x1.b8144ep-6 -0x1.62b916p-5 -0x1.7e0aaap-5 -0x1.bbc1a6p-5 -0x1.018ff6p-4 0x1.df2a6p-5 -0x1.8bc308p-5 -0x1.96ac1ap-5 0x1.e1f66cp-5 0x1.ed6f44p-5 0x1.ba5a4p-5",
@@ -4694,6 +4848,7 @@
         "bitCrush": "0x1.8ap-3",
         "bitCrushSweep": "-0x1.238p-1"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 11476,
       "samples": "-0x1.4a499ap-5 0x1.a2d568p-7 -0x1.7309e2p-7 -0x1.39a7dap-8 0x1.e493eep-8 0x1.ae08e2p-9 0x1.9105c6p-4 0x1.9be0aap-5 0x1.e5a38p-6 -0x1.c6b12p-7 0x1.1a3f1p-7 0x1.116996p-7 -0x1.83153ep-6 0x1.0afdacp-3 0x1.85051cp-5 -0x1.f50e6ap-7",
@@ -4771,6 +4926,7 @@
         "bitCrush": "0x1.538p-1",
         "bitCrushSweep": "-0x1.a3p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 2492,
       "samples": "0x1.b1311p-5 0x1.c30638p-4 0x1.dcf048p-5 -0x1.37c46p-4 -0x1.5204aep-3 -0x1.032afp-3 0x1.31baa4p-3 -0x1.780ea6p-3 -0x1.ab60e6p-3 -0x1.454676p-3 0x1.16388ap-3 -0x1.dddc62p-3 0x1.a7618cp-3 0x1.8e72d4p-3 -0x1.043d2ep-2 -0x1.f5bed6p-3",
@@ -4848,6 +5004,7 @@
         "bitCrush": "0x1.98p-4",
         "bitCrushSweep": "-0x1.1cp-3"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency","squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 56557,
       "samples": "-0x1.84794ap-3 0x1.95f656p-6 0x1.1d228p-5 0x1.8bad24p-5 -0x1.1db4eap-7 -0x1.29804p-7 -0x1.cbbb12p-2 0x1.f51ce2p-6 0x1.2f4db4p-5 0x1.7b705ap-5 -0x1.1fefdcp-7 -0x1.1485e4p-7 -0x1.06dd52p-7 -0x1.3fa9c4p-2 0x1.555fd8p-6 -0x1.ead8fep-7",
@@ -4925,6 +5082,7 @@
         "bitCrush": "0x1.4p-1",
         "bitCrushSweep": "0x1.46p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 65,
       "samples": "-0x0p+0 -0x1.2f9d6cp-7 -0x1.793a46p-7 -0x1.cdf926p-6 -0x1.02c252p-5 -0x1.845accp-5 -0x1.a371d6p-5 -0x1.0b02ep-4 -0x1.1b09acp-4 -0x1.5036c8p-4 -0x1.605b48p-4 -0x1.554032p-3 -0x1.551b7ap-3 -0x1.804ff8p-3 -0x1.80268ap-3 -0x1.9e4d4cp-3",
@@ -5002,6 +5160,7 @@
         "bitCrush": "0x1.16p-3",
         "bitCrushSweep": "-0x1.72p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 94707,
       "samples": "0x1.e872e6p-4 0x1.10d032p-22 -0x1.4061b2p-22 0x1.746906p-22 -0x1.048e4p-22 0x1.b7a83ep-22 -0x1.2a3b5cp-22 0x1.ecb40ap-22 -0x1.491d4ap-22 -0x1.29e9dp-21 -0x1.867374p-22 -0x1.215c7p-21 -0x1.7ac942p-22 -0x1.18595p-21 0x1.1f3786p-21 0x1.8a51bp-2",
@@ -5079,6 +5238,7 @@
         "bitCrush": "0x1.3ep-3",
         "bitCrushSweep": "-0x1.7fp-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 932,
       "samples": "0x1.39a5f8p-6 -0x1.31f536p-5 0x1.78f54p-5 -0x1.cd1a3ap-5 0x1.bea2e4p-5 -0x1.03218ap-4 0x1.d6d9dep-5 -0x1.2cca1p-5 0x1.605c86p-5 0x1.8f66f8p-5 -0x1.ed4ecap-5 0x1.10af5cp-4 -0x1.3bf628p-4 0x1.bf56p-5 0x1.bbad46p-6 0x1.135956p-5",
@@ -5156,6 +5316,7 @@
         "bitCrush": "0x1.dcp-1",
         "bitCrushSweep": "0x1.2p-2"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 42128,
       "samples": "0x1.3162bap-2 -0x1.f65174p-3 -0x1.197cb8p-2 -0x1.2f705p-2 -0x1.40f1c8p-2 -0x1.4fa522p-2 -0x1.5c6538p-2 -0x1.70ad5p-2 -0x1.5feaa4p-2 -0x1.54dae2p-2 -0x1.486192p-2 -0x1.39ffd4p-2 -0x1.28df94p-2 -0x1.1365fep-2 0x1.379368p-5 0x1.e7b4f2p-6",
@@ -5177,6 +5338,7 @@
         "dutySweep": "0x1.4648857666667p-3",
         "hpFilterCutoff": "0x1.29260208p-3"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 3452,
       "samples": "-0x1.70e3bcp-9 -0x1.0c233ep-4 -0x1.07eaa8p-4 -0x1.a065fap-6 -0x1.e9c7aep-5 -0x1.dda2e4p-5 -0x1.4ba59p-5 -0x1.bca2aep-5 0x1.1c5bc6p-2 -0x1.5ae4f4p-5 -0x1.8f60dcp-5 0x1.80cca2p-3 -0x1.2208c6p-5 -0x1.df84b8p-6 0x1.3093bap-4 -0x1.a8be18p-8",
@@ -5213,6 +5375,7 @@
         "lpFilterCutoff": "0x1.9555e45bcac08p-4",
         "lpFilterCutoffSweep": "0x1.6666666666666p-1"
       },
+      "disabled": ["squareDuty","dutySweep"],
       "render_draws": 36,
       "length": 13452,
       "samples": "-0x1.352592p-10 -0x1.020944p-8 0x1.539ff6p-6 0x1.80468ap-3 -0x1.42b98ep-6 -0x1.23a256p-5 0x1.000912p-2 0x1.e4f25ep-3 0x1.31beaap-3 0x1.ad33bcp-4 0x1.3fbeb6p-3 0x1.04cd48p-5 -0x1.a32232p-4 0x1.17b59ep-6 0x1.83cc1cp-5 0x1.2108cep-7",
@@ -5242,6 +5405,7 @@
         "flangerOffset": "-0x1.f74b224p-5",
         "flangerSweep": "-0x1.2c92ffp-7"
       },
+      "disabled": ["min_frequency_relative_to_starting_frequency"],
       "render_draws": 36,
       "length": 22501,
       "samples": "-0x1.008c94p-2 -0x1.00755ep-2 -0x1.005e28p-2 -0x1.0046eep-2 -0x1.002fbap-2 0x1.c02ae6p-3 -0x1.00014ap-2 -0x1.257ap-3 -0x1.a8994p-4 -0x1.7ba27ep-4 -0x1.4ea38cp-5 -0x1.21accap-5 -0x1.e96c1p-6 -0x1.8f6e2cp-6 -0x1.3580a8p-6 -0x1.b72648p-7",

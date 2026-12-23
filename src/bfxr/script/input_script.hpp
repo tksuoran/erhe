@@ -38,6 +38,8 @@ private:
     [[nodiscard]] auto is_condition_met(const std::string& name, const nlohmann::json& value) -> bool override;
 
     [[nodiscard]] auto run_file_command(const nlohmann::json& arguments, bool (File_commands::*command)(const std::string&)) -> Step_state;
+    [[nodiscard]] auto run_hover       (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_scroll_to   (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_view        (const nlohmann::json& arguments) -> Step_state;
 
     Context m_context;

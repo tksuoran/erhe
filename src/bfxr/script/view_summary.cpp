@@ -134,6 +134,19 @@ using Json = nlohmann::ordered_json;
 
 }
 
+auto find_item_record(erhe::imgui::Imgui_host& imgui_host, const std::string_view label, const std::string_view panel) -> const erhe::imgui::Item_record*
+{
+    const erhe::imgui::Scoped_imgui_context imgui_context{imgui_host};
+    const erhe::imgui::Imgui_item_recorder& recorder = imgui_host.get_item_recorder();
+    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        const ImGuiWindow* const window = ImGui::FindWindowByID(record.window_id);
+        if ((window != nullptr) && (get_shown_text(window->Name) == panel) && (get_shown_text(recorder.get_label(record)) == label)) {
+            return &record;
+        }
+    }
+    return nullptr;
+}
+
 auto make_view_summary(
     const Collection_model&  model,
     const File_commands&     file_commands,

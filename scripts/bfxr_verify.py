@@ -3,11 +3,15 @@
 Starts bfxr with --script (doc/bfxr.md "Script"), gives it steps and compares the views it answers with. The steps, the
 views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
-    python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-files] [--only-waveform]
+    python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-inputs] [--only-files]
+                                    [--only-waveform]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
                  a screenshot of each, open_path and save_path
+  --only-inputs  every input of every synth, from the definition files: a name with its tooltip, a lock and a control for each
+                 parameter, a button for each preset and template; every slider at both ends, every choice, lock and button,
+                 the options, and the keys L, R and M
   --only-files   the sound list: rename, duplicate, delete, modified mark, apply, revert, clear all, a long list, names
                  with any text; screenshots at 100 and 200 percent
   --only-waveform  the drawn waveform of a short and a long sound against the silhouette, from screenshots (needs
@@ -18,9 +22,11 @@ no file of the user is read or written. ERHE_BFXR names another executable; with
 """
 
 import argparse
+import concurrent.futures
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -193,6 +199,14 @@ def get_items(view, panel):
     return [item for item in view["items"] if item["window"] == f"Bfxr/{panel}"]
 
 
+def hover(item, window):
+    return {"hover": {"item": item, "window": window}}
+
+
+def scroll_to(item, window):
+    return {"scroll_to": {"item": item, "window": window}}
+
+
 def get_panels(view):
     """The rectangle of each panel that is shown."""
     return {panel["name"].removeprefix("Bfxr/"): panel["rect"] for panel in view["panels"]}
@@ -336,6 +350,351 @@ def check_tabs_again(program):
     for name, label in [*TABS[1:], TABS[0]]:
         program.play(click_tab(label), {"wait": {"tab": name}}, IDLE)
     return program.play(click_tab("Bfxr"), IDLE)
+
+
+DEFINITIONS = os.path.join(REPO_ROOT, "src", "erhe", "bfxr", "data", "definitions")
+LOCK_TOOLTIP = "Lock/unlock parameter. This prevents it from being changed when you hit Randomize/Mutate. Press L to toggle lock on *all* parameters."
+VOLUME_TOOLTIP = "Adjust the volume of the currently selected sound."
+SLIDER_STEP = 0.01
+
+# Inputs that only the UI code of the page has: the synth, the panel and the names of the items. A unit that builds one takes
+# it out of NOT_YET_BUILT and gives its items here the names it uses.
+HAND_LISTED = {
+    "transition editor (U24)": lambda definitions: [
+        ("Transfxr", "Parameters", [f"{parameter['name']}.{part}" for part in ("start", "end", "both", *parameter["curves"])])
+        for parameter in definitions["Transfxr"]["parameters"] if parameter["type"] == "KNOB_TRANSITION"],
+    "morph editor (U24)": lambda definitions: [("Transfxr", "Header", ["Morph to"])],
+    "phrase editor (U25)": lambda definitions: [
+        ("Jinglr", "Header", ["Seed", "Reseed melody", *[choice["name"] for choice in get_parameter(definitions["Jinglr"], "instrument")["values"]]])],
+    "mix editor (U25)": lambda definitions: [("Mixr", "Header", ["Synth A", "Synth B", "Regen A", "Regen B", "Regen Both"])],
+}
+NOT_YET_BUILT = ["transition editor (U24)", "morph editor (U24)", "phrase editor (U25)", "mix editor (U25)"]
+
+
+def load_definitions():
+    result = {}
+    for name, _ in TABS:
+        with open(os.path.join(DEFINITIONS, f"{name}.json"), encoding="utf-8") as file:
+            result[name] = json.load(file)
+    return result
+
+
+def get_parameter(definition, name):
+    return next(parameter for parameter in definition["parameters"] if parameter["name"] == name)
+
+
+def get_control_names(parameter):
+    """The items of the control, as doc/bfxr.md "Script" names them."""
+    if parameter["type"] == "RANGE":
+        return [f"{parameter['name']}.slider"]
+    if parameter["type"] == "BUTTONSELECT":
+        return [f"{parameter['name']}.{choice['name']}" for choice in parameter["values"]]
+    return []  # HAND_LISTED
+
+
+class Synth_inputs:
+    """The inputs of one synth in a program of its own. The results are kept, since several synths run at the same time."""
+
+    def __init__(self, group, definition, display_name, definitions):
+        self.definition = definition
+        self.definitions = definitions
+        self.name = definition["name"]
+        self.shown = [parameter for parameter in definition["parameters"] if parameter["name"] not in definition["hide_params"]]
+        self.program = group.start(self.name)
+        self.results = []
+        self.view = self.program.play(click_tab(display_name), {"wait": {"tab": self.name}}, IDLE)
+
+    def check(self, condition, text):
+        self.results.append((bool(condition), f"{self.name}: {text}"))
+
+    def check_none(self, problems, text):
+        self.check(not problems, text + (f"; not so: {', '.join(problems[:8])}" if problems else ""))
+
+    def params(self):
+        return get_tab(self.view)["params"]
+
+    def play(self, *steps):
+        self.view = self.program.play(*steps)
+        return self.view
+
+    def play_each(self, step_lists):
+        """Plays the lists one after the other; returns the view after each."""
+        paths = [self.program.group.path(f"{self.name}_view_{self.program.request_count}_{i}.json") for i in range(len(step_lists))]
+        if step_lists:
+            self.play(*[step for steps, path in zip(step_lists, paths) for step in (*steps, {"view": path})])
+        views = []
+        for path in paths:
+            with open(path, encoding="utf-8") as file:
+                views.append(json.load(file))
+        return views
+
+    def panel(self, parameter):
+        return "Header" if parameter.get("header") else "Parameters"
+
+    def click_control(self, parameter, item, across=0.5):
+        window = f"Bfxr/{self.panel(parameter)}"
+        return [scroll_to(item, window), click(item, window, across=across)]
+
+    def is_enabled(self, parameter):
+        """Shown, and not disabled by the synth."""
+        tab = get_tab(self.view)
+        return parameter["type"] != "RANGE" or parameter["name"] not in tab["hidden"] + tab["disabled"]
+
+    # ---- What there is
+
+    def check_presence(self):
+        """The rows of both panels against the definition, for the values the synth has now."""
+        tab = get_tab(self.view)
+        problems = []
+        for panel in ("Header", "Parameters"):
+            items = get_items(self.view, panel)
+            labels = [item["label"] for item in items]
+            here = [parameter for parameter in self.shown if self.panel(parameter) == panel and (parameter["type"] != "RANGE" or parameter["name"] not in tab["hidden"])]
+            tops = []
+            for parameter in here:
+                name, title = parameter["name"], parameter["display_name"]
+                wanted = [f"{name}.lock", *get_control_names(parameter), *([title] if title else [])]
+                problems += [f"no {label} in {panel}" for label in wanted if labels.count(label) != 1]
+                lock = next((item for item in items if item["label"] == f"{name}.lock"), None)
+                if lock is not None:
+                    tops.append(lock["rect"][1])
+                    if lock["is_disabled"]:
+                        problems.append(f"{name}.lock is disabled")
+                slider = next((item for item in items if item["label"] == f"{name}.slider"), None)
+                if slider is not None and slider["is_disabled"] != (name in tab["disabled"]):
+                    problems.append(f"{name}.slider is_disabled")
+            if tops != sorted(tops):
+                problems.append(f"the order in {panel}")
+            known = {label for parameter in here for label in [f"{parameter['name']}.lock", *get_control_names(parameter)]}
+            hand_listed = {item for entry in HAND_LISTED.values() for synth, _, names in entry(self.definitions) if synth == self.name for item in names}
+            problems += [f"{label} is one too many" for label in labels if re.search(r"\w\.(lock|slider)$", label) and label not in known | hand_listed]
+        return problems
+
+    def check_all_there(self):
+        self.check_none(self.check_presence(), f"a lock, a name and a control for each of the {len(self.shown)} parameters, in order")
+        labels = [item["label"] for item in get_items(self.view, "Templates")]
+        self.check(labels == [template["name"] for template in self.definition["templates"]], f"the {len(labels)} buttons for presets and templates")
+        volume = [item["label"] for item in get_items(self.view, "Volume")]
+        self.check(volume == ["Play on change", "Sound Volume", "masterVolume.slider"], "Play on change and Sound Volume")
+        for name, entry in HAND_LISTED.items():
+            for synth, panel, wanted in entry(self.definitions):
+                if synth != self.name:
+                    continue
+                items = [item["label"] for item in get_items(self.view, panel)]
+                missing = [label for label in wanted if label not in items]
+                if name in NOT_YET_BUILT:
+                    self.check(missing, f"not yet built, {name}: {', '.join(missing)}")
+                else:
+                    self.check_none(missing, f"{name}: {', '.join(wanted)}")
+
+    def check_tooltips(self):
+        # A name is a text, which ImGui does not scroll to; its lock is beside it
+        texts = [("Templates", template["name"], template["tooltip"], template["name"]) for template in self.definition["templates"]]
+        first = next((parameter for parameter in self.shown if self.is_enabled(parameter)), None)
+        for parameter in self.shown:
+            if parameter["type"] == "RANGE" and parameter["name"] in get_tab(self.view)["hidden"]:
+                continue
+            texts.append((self.panel(parameter), parameter["display_name"], parameter["tooltip"], f"{parameter['name']}.lock"))
+            if parameter["type"] == "BUTTONSELECT":
+                texts += [(self.panel(parameter), f"{parameter['name']}.{choice['name']}", choice["tooltip"], f"{parameter['name']}.{choice['name']}") for choice in parameter["values"]]
+        slider = next((parameter for parameter in self.shown if parameter["type"] == "RANGE" and self.is_enabled(parameter)), None)
+        if slider:
+            texts.append((self.panel(slider), f"{slider['name']}.slider", slider["tooltip"], f"{slider['name']}.slider"))
+        if first:
+            texts.append((self.panel(first), f"{first['name']}.lock", LOCK_TOOLTIP, f"{first['name']}.lock"))
+        texts += [("Volume", "Sound Volume", VOLUME_TOOLTIP, "masterVolume.slider"),
+                  ("Volume", "Play on change", "Whether the sound should play whenever a parameter is changed.", "Play on change")]
+        texts = [entry for entry in texts if entry[1] and entry[2]]
+        for panel, item, text, neighbour in texts:
+            window = f"Bfxr/{panel}"
+            self.play(scroll_to(neighbour, window), hover(item, window), {"wait": {"item": text}, "timeout_s": 5})
+        self.check(True, f"{len(texts)} tooltips")
+
+    # ---- What it does
+
+    def check_options(self):
+        """Turns both options off and leaves them so."""
+        self.check(get_tab(self.view)["create_new_sound"] and get_tab(self.view)["play_on_change"], "the options are on at the start")
+        self.play(click("Create new sound", "Bfxr"), click("Play on change", "Bfxr/Volume"))
+        boxes = {item["label"]: item.get("is_checked") for item in self.view["items"] if item["label"] in ("Create new sound", "Play on change")}
+        tab = get_tab(self.view)
+        self.check(not tab["create_new_sound"] and not tab["play_on_change"] and boxes == {"Create new sound": False, "Play on change": False}, "a click turns each off")
+
+    def drive_choices(self):
+        """Each choice of each selector; the sliders that a choice shows or enables are used while it is on."""
+        volume = get_parameter(self.definition, "masterVolume")
+        driven = set()
+        problems = self.drive_slider(volume, "Bfxr/Volume")
+        self.drive_sliders(driven, problems)
+        for parameter in self.shown:
+            if parameter["type"] != "BUTTONSELECT":
+                continue
+            names = [choice["name"] for choice in parameter["values"]]
+            for choice in [*parameter["values"][1:], *parameter["values"]]:
+                self.play(*self.click_control(parameter, f"{parameter['name']}.{choice['name']}"))
+                items = {item["label"]: item for item in get_items(self.view, self.panel(parameter))}
+                checked = [name for name in names if items[f"{parameter['name']}.{name}"].get("is_checked")]
+                if self.params()[parameter["name"]] != choice["value"] or checked != [choice["name"]]:
+                    problems.append(f"{parameter['name']}.{choice['name']} gives {self.params()[parameter['name']]}")
+                problems += self.check_presence()
+                self.drive_sliders(driven, problems)
+        ranges = [parameter["name"] for parameter in self.shown if parameter["type"] == "RANGE"]
+        problems += [f"{name} was never enabled" for name in ranges if name not in driven]
+        self.check_none(problems, f"every choice, and {len(driven) + 1} sliders at the maximum, a middle value and the minimum")
+
+    def drive_sliders(self, driven, problems):
+        while True:
+            parameter = next((entry for entry in self.shown if entry["type"] == "RANGE" and entry["name"] not in driven and self.is_enabled(entry)), None)
+            if parameter is None:
+                return
+            driven.add(parameter["name"])
+            problems += self.drive_slider(parameter, f"Bfxr/{self.panel(parameter)}")
+
+    def drive_slider(self, parameter, window):
+        name, low, high = parameter["name"], parameter["min"], parameter["max"]
+        item = f"{name}.slider"
+        views = self.play_each([[scroll_to(item, window), click(item, window, across=across)] for across in (0.999, 0.37, 0.001)])
+        values = [get_tab(view)["params"][name] for view in views]
+        problems = []
+        if values[0] != high or values[2] != low:
+            problems.append(f"{name} goes from {values[2]} to {values[0]}")
+        # A step of the page: two decimals, or a tick that is closer than half a step
+        ticks = [low + (high - low) * i / 10 for i in range(11)]
+        is_whole = values[1] == round(values[1])  # some synths round
+        is_step = abs(values[1] * 100 - round(values[1] * 100)) < 1e-9 or any(abs(values[1] - tick) < 1e-12 for tick in ticks)
+        rect = next(entry["rect"] for entry in views[1]["items"] if entry["label"] == item)
+        width = rect[2] - rect[0]
+        reach = max(1.5 * (high - low) / width, SLIDER_STEP) + (0.5 if is_whole else 0)
+        if not is_step or abs(values[1] - (low + (high - low) * (0.37 * width - 2.5) / (width - 5))) > reach:
+            problems.append(f"{name} at 0.37 of its width gives {values[1]}")
+        return problems
+
+    def check_locks(self):
+        names = [parameter["name"] for parameter in self.shown if parameter["type"] != "RANGE" or parameter["name"] not in get_tab(self.view)["hidden"]]
+        locks = [self.click_control(get_parameter(self.definition, name), f"{name}.lock") for name in names]
+        permanent = set(self.definition["permalocked"])
+        everything = {parameter["name"] for parameter in self.definition["parameters"]}
+        self.check(set(get_tab(self.view)["locked"]) == permanent, "only the permanent locks are on at the start")
+        self.play(*[step for steps in locks for step in steps])
+        checked = {item["label"].removesuffix(".lock") for item in self.view["items"] if item["label"].endswith(".lock") and item["is_visible"] and item.get("is_checked")}
+        visible = {item["label"].removesuffix(".lock") for item in self.view["items"] if item["label"].endswith(".lock") and item["is_visible"]}
+        self.check(set(get_tab(self.view)["locked"]) == permanent | set(names) and checked == visible, "a click on each lock turns it on")
+        self.play({"key": "l"})
+        self.check(set(get_tab(self.view)["locked"]) == permanent, "the key L turns all off, except the permanent ones")
+        self.play({"key": "l"})
+        self.check(set(get_tab(self.view)["locked"]) == everything, "the key L turns all on, those without a button too")
+        before = self.params()
+        self.play({"key": "r"}, IDLE)
+        # Jinglr makes a new phrase, instrument and seeds all the same, as on the page
+        self.check(all(self.params()[parameter["name"]] == before[parameter["name"]] for parameter in self.shown), "Randomize leaves what is locked")
+        self.play(*[step for steps in locks for step in steps])
+        self.play({"key": "l"}, {"key": "l"})
+        self.check(set(get_tab(self.view)["locked"]) == permanent, "a click on each lock turns it off")
+        self.play({"key": "r"}, IDLE)
+        changed = {name for name, value in self.params().items() if value != before[name]}
+        self.check(changed and not changed & permanent, f"the key R changes {len(changed)} parameters")
+        before = self.params()
+        self.play({"key": "m"}, IDLE)
+        self.check(self.params() != before, "the key M changes the sound")
+
+    def check_templates(self):
+        templates = self.definition["templates"]
+        names = [template["name"] for template in templates]
+        self.check(len(get_tab(self.view)["sounds"]) == 1, "without Create new sound the selected sound changes")
+        first = get_tab(self.view)["sounds"][0]["name"]
+        self.play(click("Create new sound", "Bfxr"))
+        views = self.play_each([[scroll_to(name, "Bfxr/Templates"), click(name, "Bfxr/Templates")] for name in names])
+        problems = []
+        previous = first
+        for template, view, count in zip(templates, views, range(2, len(templates) + 2)):
+            tab = get_tab(view)
+            wanted = previous if template["generator"] == "mutate_params" else template["file_name"]
+            name = tab["sounds"][-1]["name"]
+            is_named = name.rstrip("0123456789") == re.sub(r"[^a-zA-Z0-9_-]", "", wanted).rstrip("0123456789")
+            if len(tab["sounds"]) != count or tab["selected_index"] != count - 1 or not is_named:
+                problems.append(f"{template['name']} gives {name}")
+            previous = name
+        self.check_none(problems, f"each of the {len(names)} buttons makes a sound")
+        self.view = views[-1]
+
+    def run(self):
+        try:
+            self.check_all_there()
+            self.check_tooltips()
+            self.check_options()
+            self.drive_choices()
+            self.check_locks()
+            self.check_templates()
+            self.check(self.program.quit() == 0, "the exit code is 0 after quit")
+        except (RuntimeError, KeyError, StopIteration, subprocess.TimeoutExpired) as error:
+            self.check(False, f"{type(error).__name__}: {error}")
+        return self.results
+
+
+def check_slider_gestures(group):
+    """What a slider does with the mouse and the keyboard, and when it makes a sound."""
+    program = group.start("gestures")
+    name, item, window = "sustainTime", "sustainTime.slider", "Bfxr/Parameters"
+    count = 0
+
+    def play(*steps, sounds):
+        nonlocal count
+        count += sounds
+        view = program.play(*steps, IDLE)
+        check(view["play_count"] == count, f"{sounds} sound(s) of {json.dumps(steps[-1])}")
+        return get_tab(view)["params"][name], view
+
+    value, view = play(IDLE, click(item, window, across=0.5), sounds=1)
+    check(value == 0.5 and get_tab(view)["sounds"][0]["is_modified"], f"a click on the track sets the value: {value}")
+    value, _ = play({"drag_item": {"item": item, "window": window, "by": 150}}, sounds=1)
+    check(0.7 < value < 0.8, f"a drag sets the value and makes one sound at its end: {value}")
+    before = value
+    value, _ = play({"key": "right"}, sounds=1)
+    check(abs(value - before - SLIDER_STEP) < 1e-9, f"the right arrow key adds a step: {value}")
+    value, _ = play({"key": "up"}, IDLE, {"key": "left"}, IDLE, {"key": "down"}, IDLE, {"key": "down"}, sounds=4)
+    check(abs(value - before + SLIDER_STEP) < 1e-9, f"up adds, left and down subtract: {value}")
+    _, view = play(click(item, window, across=0.5), sounds=1)
+    before = get_tab(view)["params"]
+    # After a click the first Tab only shows where the focus is
+    _, view = play({"key": "tab"}, {"key": "tab"}, {"key": "tab"}, {"key": "right"}, sounds=1)
+    after = get_tab(view)["params"]
+    changed = [other for other in after if after[other] != before[other]]
+    check(changed == ["sustainPunch"], f"Tab goes on to the lock and the slider of the next row, which then takes the arrow keys: {changed}")
+    value, _ = play({"enter": {"item": item, "window": window, "text": "0.25"}}, sounds=1)
+    check(value == 0.25, f"a click with Ctrl takes a typed value: {value}")
+    value, _ = play({"enter": {"item": item, "window": window, "text": "7"}}, sounds=1)
+    check(value == 1, f"a typed value stays in the range: {value}")
+    view = program.play(*[{"key": "l"}, click("Play on change", "Bfxr/Volume"), click(item, window, across=0.3)], IDLE)
+    check(view["play_count"] == count and get_tab(view)["is_sound_current"] and get_tab(view)["params"][name] != 1,
+          "without Play on change an edit makes the sound and does not play it, and a lock does not stop an edit")
+    # The ticks of a range from 0 to 0.99 are no whole steps. Only a square wave has a duty.
+    slider = "squareDuty.slider"
+    view = program.play(click("waveType.Square", "Bfxr/Header"), scroll_to(slider, window), click(slider, window, across=0.1), IDLE)
+    value = get_tab(view)["params"]["squareDuty"]
+    check(abs(value - 0.099) < 1e-12, f"a tick catches a value near it: {value}")
+    before = get_tab(view)
+    view = start_typing(program, group, selected_name(view) + "*", "typed")
+    check(sounds_item(view, "Name") is not None, "the name of the sound is being typed")
+    view = program.play({"key": "l"}, {"key": "r"}, {"key": "m"}, IDLE)
+    after = get_tab(view)
+    check((after["locked"], after["params"], len(after["sounds"])) == (before["locked"], before["params"], len(before["sounds"])), "the keys L, R and M do nothing there")
+    check(program.quit() == 0, "the exit code is 0 after quit")
+    rounded = group.start("rounded")
+    slider = "syllables.slider"
+    view = rounded.play(click_tab("Bird"), IDLE, click(slider, window, across=0.4), IDLE)
+    before = get_tab(view)["params"]["syllables"]
+    view = rounded.play({"key": "right"}, IDLE)
+    check(get_tab(view)["params"]["syllables"] == before + 1, "an arrow key gives the next whole number where the synth rounds")
+    check(rounded.quit() == 0, "the exit code is 0 after quit")
+
+
+def check_inputs(group):
+    definitions = load_definitions()
+    check_slider_gestures(group)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, min(6, (os.cpu_count() or 2) // 3))) as executor:
+        for results in executor.map(lambda tab: Synth_inputs(group, definitions[tab[0]], tab[1], definitions).run(), TABS):
+            for condition, text in results:
+                check(condition, text)
 
 
 def sounds_click(label, index=0):
@@ -596,6 +955,7 @@ def check_waveform(group):
 
 GROUPS = {
     "shell": check_shell,
+    "inputs": check_inputs,
     "files": check_files,
     "waveform": check_waveform,
 }

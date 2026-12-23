@@ -28,8 +28,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U20 parameter panel and the input check. U22 commands,
-    menus, shortcuts, dialogs. U24 transition and
+  - U22 commands, menus, shortcuts, dialogs. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
   - U26 notices and documents. U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
@@ -52,8 +51,8 @@ R3. Acceptance (user, 2026-12-23: "we should be able to use all the same
 audio creation features - all inputs"). Every input that shapes a sound in
 bfxr2 exists in `bfxr` with the same range, default, step, choices and
 effect. Two checks enforce it and fail on a missing or differing input:
-the definition check (B2, owned by U2) and the input check (B10, owned by
-U20). Inputs that exist only in UI code are in "Inventory" by hand.
+the definition check (B2, owned by U2) and the input check (B10).
+Inputs that exist only in UI code are in "Inventory" by hand.
 
 R4. Math parity (user, 2026-12-23: "We accept small deviations - proceed
 as recommended"; was D2). The C library is behind `js_math`, and samples
@@ -235,15 +234,12 @@ script made (a `.bfxr`, a `.bcol`, a screenshot) against what
 `erhe::bfxr` gives for the same seed. Waits are script `wait` steps on
 reported state.
 
-B10. The input check, group `inputs` of the verify script. For every
-synth it opens the tab and, from the definition files, requires: a control
-for every parameter that is not hidden (found by its label through the
-ImGui item recorder), a lock for each, a button for every preset and
-template, and for the hand-listed inputs I12 - I16 and I28 - I31 their
-items. It then drives one control of each kind per synth (slider to
-minimum and maximum, each choice, a transition handle and curve) and
-requires the exported parameters to hold the value. A parameter without a
-control fails it.
+B10. The input check is the group `inputs` of the verify script
+(`doc/bfxr.md` "Script"): from the definition files it requires and uses
+every input of every synth. The inputs that exist only in UI code (I28 - I31)
+are in its list `HAND_LISTED` with the names of their items. `NOT_YET_BUILT`
+names the ones whose absence it expects: U24 and U25 take theirs out, give
+the items the names their code uses, and drive each of them.
 
 B11. The decoder interface of `erhe::bfxr`, usable without knowing the
 synth classes: parse the text of a `.bfxr` file into a sound and write it
@@ -268,16 +264,6 @@ Synths (DSP, parameters, presets, overrides):
 
 Inputs that exist only in UI code (`js/Tab.js`, the editors):
 
-- I12 Preset and template buttons (each makes a new sound or changes the
-  selected one, by "Create new sound"); Randomize and Mutate among them;
-  keys R and M: U20.
-- I13 Sliders: step 0.01, eleven ticks with snapping within 0.005, the
-  default tick marked, two-decimal value, sound made at release, disabled
-  state from `param_is_disabled`, hidden parameters; button grids
-  (columns, header row): U20.
-- I14 Lock per parameter, permanent locks, key L toggles all: U20.
-- I15 Sound volume slider (`masterVolume`) in the right panel: U20.
-- I16 "Create new sound" and "Play on change" checkboxes: U20.
 - I28 Transition editor, for every transition parameter: A and B handles,
   middle drag moves both, arrow keys, Shift for fine steps, curve choice,
   readouts by `format_transition_value`; the sound is made at release:
@@ -340,12 +326,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U20 Parameter panel (I12 - I16), driven by the definitions, and the
-  input check (B10). The golden cases gain what `param_is_disabled()`,
-  `param_is_hidden()` and Transfxr's `format_transition_value()` give, which
-  no case covers. An edit calls the collection model at the edit (no
-  per-frame compare). Check: `--only-inputs`; it fails with one parameter
-  removed from the panel.
 - U22 Commands (I19 - I26). Open and Save use `SDL_ShowOpenFileDialog` and
   `SDL_ShowSaveFileDialog` as the editor does (`Operations::load_scene()`),
   with filters and a proposed name; the callback may come later and on
@@ -403,16 +383,16 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U20, U22, U24.
+- Models. `opus`: U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U25, U26.
-- Order and dependencies: U24 and U25 on U20; U26 on all.
+- Order and dependencies: U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U22 runs in a lane beside U20.
+  a lane's first build is small. U22 runs in a lane.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U20 - U25 the other files of `src/bfxr/`
+  U22 - U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick

@@ -28,6 +28,7 @@ public:
     void draw_status_line();
 
 private:
+    void press_keys        (Sound_tab& tab); // L, R and M
     void draw_left_column  (Sound_tab& tab, float width);
     void draw_middle_column(Sound_tab& tab, float width);
     void draw_right_column (Sound_tab& tab, float width);
