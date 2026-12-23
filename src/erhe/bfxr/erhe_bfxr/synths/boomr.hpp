@@ -9,8 +9,9 @@ class Boomr final : public Preset_synth
 public:
     Boomr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
-    [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
+    void               apply_params    (const Params& params, Locks locks) override;
+    void               randomize_params(Random& math_random) override;
+    [[nodiscard]] auto render          (Random& math_random) const -> std::vector<float> override;
 };
 
 } // namespace erhe::bfxr

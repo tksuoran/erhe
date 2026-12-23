@@ -9,7 +9,6 @@ class Clonkr final : public Preset_synth
 public:
     Clonkr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
     [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
 };
 
