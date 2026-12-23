@@ -12,7 +12,7 @@ coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
 F1 - F16, the shared units S0 - S5, the data flow with its order and the
 harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). B1 - B7 and B9 - B12 are built; the current document is
+(the overview). B1 - B12 are built; the current document is
 `doc/editor/level_kit_graph_shapes.md`.
 
 ## Requirements
@@ -464,7 +464,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B5 | Built: the shape files, failed shapes, `get_reference_shape()`, the near miss check, which six C++ shapes do not pass (`get_kit_near_miss_shapes()`) | M | opus | B4 |
 | B6 | Built: `basic.block`, `scripts/kit_shape_author.py`, the comparison over the directory. For B7: a save registers the shape, clears `m_record_connectors` and calls `Kit_thumbnails::on_shapes_changed()`; opening a shape keeps the author's node places. For B8: `get_static_connector_name()` keeps each text, so a rename applies at the commit | S | opus | B5 |
 | B7 | Built (`doc/editor/level_kit_graph_shapes.md` "Editing a shape") | M | opus | B6, S3 |
-| B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7 |
+| B8 | Built (`doc/editor/level_kit_graph_shapes.md` "Editing a shape"). For B14: `make_state()` takes any `Kit_graph_shape`; the id comes from the path in `find_shape_id()` alone | L | opus | B7 |
 | B9 | Built: `architecture.wall` | M | opus | B6 |
 | B10 | Built: `basic.cylinder`, `prism`, the normal style of payloads | M | opus | B6 |
 | B11 | Built: `traversal.ladder` | M | opus | B10 |

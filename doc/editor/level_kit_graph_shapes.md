@@ -80,29 +80,45 @@ Edit Shape in the Level Kit window, or the MCP tool `level_edit_kit_shape`,
 opens a file's group in the Geometry Graph window; it is disabled with the
 reason for a C++ shape. `Kit_shape_edits` owns the graph, which is in no scene.
 
-A save writes the file and registers its shape:
+Every edit is live; Save writes the file alone. `Kit_shape_edits` follows the
+graph edits:
 
-1. The file is read, its instances are built and the placed pieces checked.
-2. With equal declarations (`is_same_kit_shape_declaration()`) the instances
-   are swapped in the holder, else a new definition goes into the table. The
-   mesh revision goes up; it is part of the mesh key and in no file.
-3. `Level_kits::on_shape_changed()` sends `Kit_shape_changed_message` to the
-   holders of definitions, and queues the placed pieces and the thumbnail. At
-   most one brush is made per frame. A piece that an undo gives back with an
-   old mesh is queued too.
-
-- A valid group is always written, also one that gives no shape. The shape in
-  use then stays for the session, the graph window shows why
-  (`kit_shape_problem`), and the Level Kit window lists the file with Edit
-  Shape and Read File Again. At the next start such a file is a failed shape.
-- Placed pieces that a changed parameter or slot list does not fit keep the
-  shape in use, with a message; Read File Again takes the file once they fit.
-- Undo is that of group edits (`doc/editor/geometry_nodes.md` "Undo of group
-  edits"); a save is no step. The exit writes unsaved edits.
-- Pieces joined to an edited shape do not follow a moved connector, and an open
-  foliage stroke keeps the former shape.
+- A recorded edit builds the shape from the open group in the follow-up of its
+  undo entry (`doc/editor/operations.md` "Follow-up of an entry") and adds a
+  `Kit_shape_change_operation` to that entry. With equal declarations
+  (`is_same_kit_shape_declaration()`) the instances are swapped in the holder,
+  else a new definition goes into the table. Undo puts the former definition
+  object back.
+- `Level_kits::on_shape_changed()` sends `Kit_shape_changed_message` to the
+  holders of definitions and queues the placed pieces and the thumbnail; at
+  most one brush is made per frame. The mesh revision is part of the mesh key
+  and in no file. Pieces joined to or resting on a changed piece follow in the
+  same entry.
+- A changed declaration carries the placed pieces by name, as Replace does.
+  Values the new shape refuses take its defaults, with a warning in the log. A
+  parameter or connector is renamed when the same node states another name;
+  values, connector switches, connection records, layout items and schematic
+  links go with it. A slot is renamed when it is the one difference between
+  lists of equal length; a renamed enum label takes the default.
+- A drag of a value (`Kit_shape_drag`, the `IParameter_preview` of the graph)
+  shows at every step on the pieces, the thumbnail, connectors, handles and
+  joined pieces. Selected pieces change first, then those in view, then the
+  rest, 3 ms per frame. Collision bodies, and what changes the declaration
+  (names, input defaults, most `shape_output` fields), wait for the release.
+- A graph that gives no shape leaves the last good one in use, with the message
+  on the node it names, in the graph window and in the Level Kit window. Save
+  writes it all the same. At the next start such a file is a failed shape,
+  which Edit Shape opens; Read File Again registers a file changed outside.
+- Nothing registers while a scene plays or a save runs. Exit writes unsaved
+  edits.
+- Layout spacing does not follow a changed extent, and a group file nested in a
+  shape reaches it at its next edit.
 - Prepared scenes key kit meshes by their triangles, so an edited shape reads
   as "does not match" there until the next export.
+
+A drag step with blocks (Debug, median): 1.1 ms with one piece, 4.5 ms with 500
+of one size and 4.9 ms with 500 sizes; after the release all are final in
+0.08 s and 2.3 s.
 
 `scripts/kit_shape_graph_verify.py` checks this in the headless editor.
 
