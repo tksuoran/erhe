@@ -3,17 +3,20 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "graph_editor/embedded_group.hpp"
 
+#include <imgui/imgui.h>
+
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace editor {
 
 class App_context;
-class Geometry_graph_level;
+class Geometry_graph;
 class Geometry_graph_node;
-class Geometry_graph_window;
 class Group_node;
 
 // Group Selected and Ungroup (doc/editor/geometry_nodes.md "Group Selected and Ungroup"). Main thread.
@@ -33,13 +36,29 @@ public:
     std::vector<std::shared_ptr<Geometry_graph_node>> left_out; // selected nodes that stay in the level
 };
 
-// Both change nothing and return the refusal, else empty. window tells the positions and sizes of nodes.
+// What the plans read of the level.
+class Geometry_grouping_level
+{
+public:
+    class Place
+    {
+    public:
+        ImVec2 position{0.0f, 0.0f};
+        float  width   {0.0f}; // 0: not drawn yet
+    };
+
+    const std::vector<std::shared_ptr<Geometry_graph_node>>&         nodes;
+    Geometry_graph&                                                  graph;
+    Embedded_group_table                                             groups;     // without the unused ones
+    std::function<std::optional<Place>(const Geometry_graph_node&)>  find_place; // unset for a node that no canvas has placed yet
+};
+
+// Both change nothing and return the refusal, else empty.
 
 // A new entry of the selected nodes, and an instance of it in their place. label may be empty.
 [[nodiscard]] auto plan_group_selected(
     App_context&                                             context,
-    Geometry_graph_window&                                   window,
-    const Geometry_graph_level&                              level,
+    const Geometry_grouping_level&                           level,
     const std::vector<std::shared_ptr<Geometry_graph_node>>& selected,
     const std::string&                                       label,
     Geometry_node_replacement&                               out_replacement
@@ -48,8 +67,7 @@ public:
 // The nodes of the group in the place of its instance.
 [[nodiscard]] auto plan_ungroup(
     App_context&                       context,
-    Geometry_graph_window&             window,
-    const Geometry_graph_level&        level,
+    const Geometry_grouping_level&     level,
     const std::shared_ptr<Group_node>& group,
     Geometry_node_replacement&         out_replacement
 ) -> std::string;

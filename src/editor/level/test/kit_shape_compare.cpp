@@ -187,6 +187,7 @@ void compare_handles(Comparison& comparison, const std::vector<Kit_parameter_han
     for (const Kit_detail_count& count : shape.detail_counts) {
         texts.push_back(fmt::format("{} by {} step {} least {}", count.parameter, count.dimensions, count.step, count.least));
     }
+    std::ranges::sort(texts); // one count per parameter: their order tells nothing
     return texts;
 }
 

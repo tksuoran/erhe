@@ -347,10 +347,8 @@ site on 2026-12-06.
   template in the descriptor and an `arity` on the node, so one node type
   serves every layer count, as in Material Maker. The arity has an upper
   bound of 16, lowered per type to what fits `erhe::graph::max_pin_count`
-  (16 pins per side; orchestrator ruling, 2026-12-06: the pin count stays
-  16, so `blend2` takes 7 layers and the 2 of 1569 sampled `blend2` nodes
-  at 8 layers are left out); an import above it is left out with reason
-  `generic_arity`.
+  (32 pins per side, so `blend2` takes 15 layers); an import above it is
+  left out with reason `generic_arity`.
 
 ### SDF bridge
 

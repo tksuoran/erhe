@@ -179,6 +179,12 @@ void Graph_editor_node::note_layout_built()
 void Graph_editor_node::on_dirty()
 {
     m_dirty = true;
+    ++m_dirty_mark_count;
+}
+
+auto Graph_editor_node::get_dirty_mark_count() const -> std::uint64_t
+{
+    return m_dirty_mark_count;
 }
 
 void Graph_editor_node::invalidate_expression_readers() const

@@ -18,7 +18,8 @@ with one `shape_output` node.
   `random` node is used. An input with a derive rule has a pin `seed`, which
   takes a link from the input `seed`; without it the shape is refused. `finish_kit_shape_definition()` adds `shading` and
   `detail`, for C++ shapes too, so no input has these names. A shape has at
-  most 16 inputs.
+  most 32 parameters, `shading` and `detail` included, as its schematic node has
+  a pin for each.
 - `shape_output` states the id, kit, texts, slots, normal style and the other
   constant fields. Its inputs are the mesh (a `part`), the collision kind, the
   ceiling scale and six seam sides; an unlinked input is the constant of its
@@ -36,6 +37,12 @@ with one `shape_output` node.
   `order` field alone gives the place of a connector or handle in its list, and
   equal orders are refused. Records name connectors, so their names are part of
   the shape's interface.
+- The definition and its instances take the members from one function,
+  `find_shape_members()`. A supply names a connector of the shape: one that is
+  linked to the supply alone is refused.
+- The order of the links to `shape_output` says nothing: property mappings are
+  listed by property, detail counts by parameter and supplies by connector and
+  property. Two detail counts on one input and two equal mappings are refused.
 - `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it

@@ -151,9 +151,11 @@ TEST(Generic_arity, max_arity_follows_the_pin_capacity)
         return (generic_info != nullptr) ? generic_info->get_max_arity() : 1;
     };
     static_assert(erhe::texgen::max_generic_arity == 16);
-    EXPECT_EQ(max_arity_of("blend"),        7);  // 1 + 2 * 7 inputs
-    EXPECT_EQ(max_arity_of("mwf_mix"),      3);  // 5 * 3 inputs
-    EXPECT_EQ(max_arity_of("sdboolean_v"),  15);
+    static_assert(erhe::graph::max_pin_count == 32);
+    EXPECT_EQ(max_arity_of("blend"),        15); // 1 + 2 * 15 inputs
+    EXPECT_EQ(max_arity_of("normal_blend2"), 15);
+    EXPECT_EQ(max_arity_of("mwf_mix"),      6);  // 5 * 6 inputs
+    EXPECT_EQ(max_arity_of("sdboolean_v"),  16);
     EXPECT_EQ(max_arity_of("mwf_mix_maps"), 16);
     EXPECT_EQ(max_arity_of("color_pick"),   16); // one output per index
     EXPECT_EQ(max_arity_of("perlin"),       1);

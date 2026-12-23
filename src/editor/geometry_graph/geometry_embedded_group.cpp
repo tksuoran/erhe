@@ -69,7 +69,7 @@ using json = nlohmann::json;
         if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() || !entry.contains("type") || !entry["type"].is_string()) {
             return false;
         }
-        const std::optional<std::size_t> pin_key = geometry_pin_key_from_type_name(entry["type"].get_ref<const std::string&>());
+        const std::optional<std::size_t> pin_key = geometry_group_pin_key_from_type_name(entry["type"].get_ref<const std::string&>());
         if (!pin_key.has_value()) {
             return false;
         }
@@ -127,10 +127,10 @@ auto get_geometry_pin_type_names() -> const std::vector<std::string>&
     // Index i is Geometry_pin_key value i + 1.
     static const std::vector<std::string> s_names{
         "geometry", "float", "int", "bool", "vec3", "vec4", "mat4", "material", "points", "instances", "sdf", "sdf_function", "part", "profile",
-        "connector", "handle", "supply", "property", "detail_count"
+        "connector", "handle", "supply", "property", "detail_count", "seed"
     };
     static_assert(Geometry_pin_key::geometry == 1);
-    static_assert(Geometry_pin_key::kit_detail_count == 19);
+    static_assert(Geometry_pin_key::kit_seed == 20);
     return s_names;
 }
 
@@ -139,9 +139,23 @@ auto geometry_pin_type_name(const std::size_t key) -> const std::string&
     return get_geometry_pin_type_names().at(key - 1);
 }
 
-auto geometry_pin_key_from_type_name(const std::string_view name) -> std::optional<std::size_t>
+auto get_geometry_group_pin_type_names() -> const std::vector<std::string>&
 {
-    const std::vector<std::string>& names = get_geometry_pin_type_names();
+    static const std::vector<std::string> s_names{
+        get_geometry_pin_type_names().begin(), get_geometry_pin_type_names().begin() + static_cast<std::ptrdiff_t>(Geometry_pin_key::profile)
+    };
+    static_assert(Geometry_pin_key::kit_connector == (Geometry_pin_key::profile + 1)); // the first that no group has
+    return s_names;
+}
+
+auto is_geometry_group_pin_type(const std::size_t key) -> bool
+{
+    return (key >= Geometry_pin_key::geometry) && (key <= Geometry_pin_key::profile);
+}
+
+auto geometry_group_pin_key_from_type_name(const std::string_view name) -> std::optional<std::size_t>
+{
+    const std::vector<std::string>& names = get_geometry_group_pin_type_names();
     const std::vector<std::string>::const_iterator i = std::find(names.begin(), names.end(), name);
     if (i == names.end()) {
         return std::nullopt;
@@ -202,9 +216,9 @@ auto read_geometry_group_pin(const json& parameters, const Geometry_group_direct
         out_pin.name = name->get<std::string>();
     }
     if (const json::const_iterator type = parameters.find("type"); type != parameters.end()) {
-        const std::optional<std::size_t> key = type->is_string() ? geometry_pin_key_from_type_name(type->get_ref<const std::string&>()) : std::nullopt;
+        const std::optional<std::size_t> key = type->is_string() ? geometry_group_pin_key_from_type_name(type->get_ref<const std::string&>()) : std::nullopt;
         if (!key.has_value()) {
-            return fmt::format("type {} is not one of {}", type->dump(), fmt::join(get_geometry_pin_type_names(), ", "));
+            return fmt::format("type {} is not one of {}", type->dump(), fmt::join(get_geometry_group_pin_type_names(), ", "));
         }
         out_pin.key = key.value();
     }

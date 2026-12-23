@@ -48,27 +48,25 @@ public:
     // The nodes that state the shape, the connectors in their order.
     void find_nodes()
     {
-        connectors            .clear();
         connector_names       .clear();
-        supplies              .clear();
         supply_connector_names.clear();
         for (const std::shared_ptr<Geometry_graph_node>& node : group->get_subgraph_nodes()) {
             if (const Shape_output_node* const shape_output = dynamic_cast<const Shape_output_node*>(node.get()); shape_output != nullptr) {
                 output = shape_output;
-            } else if (const Connector_node* const connector = dynamic_cast<const Connector_node*>(node.get()); connector != nullptr) {
-                connectors.push_back(connector);
-            } else if (const Supply_node* const supply = dynamic_cast<const Supply_node*>(node.get()); supply != nullptr) {
-                supplies.push_back(supply);
             }
         }
-        std::ranges::sort(connectors, {}, [](const Connector_node* const node) { return node->get_fields().order; });
-        for (const Connector_node* const node : connectors) {
+        if (output == nullptr) {
+            return; // the group did not load
+        }
+        const erhe::graph::Node* problem_node = nullptr;
+        ERHE_VERIFY(find_shape_members(*output, members, problem_node).empty()); // the definition has the same links
+        for (const Connector_node* const node : members.connectors) {
             connector_names.push_back(get_static_connector_name(node->get_fields().name));
         }
-        for (const Supply_node* const node : supplies) {
-            Kit_supply_fields fields;
-            static_cast<void>(node->make_fields(fields)); // the definition has refused what has no connector
-            supply_connector_names.push_back(get_static_connector_name(fields.connector));
+        for (const Supply_node* const node : members.supplies) {
+            const Connector_node* connector = nullptr;
+            ERHE_VERIFY(node->find_connector(connector).empty());
+            supply_connector_names.push_back(get_static_connector_name(connector->get_fields().name));
         }
     }
 
@@ -111,6 +109,8 @@ public:
         if (!products.error.empty()) {
             products.problem_node_index = get_asset_node_index(output);
         }
+        const std::vector<const Connector_node*>& connectors = members.connectors;
+        const std::vector<const Supply_node*>&    supplies   = members.supplies;
         products.connectors.resize(connectors.size());
         for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
             if (std::string refusal = connectors[i]->make_connector(connector_names[i], products.connectors[i]); !refusal.empty() && products.error.empty()) {
@@ -142,9 +142,8 @@ public:
     std::shared_ptr<Group_node>               group;
     const std::vector<std::size_t>&           asset_node_indices; // of the pool
     const Shape_output_node*                  output{nullptr};
-    std::vector<const Connector_node*>        connectors;
+    Shape_member_nodes                        members;
     std::vector<const char*>                  connector_names;
-    std::vector<const Supply_node*>           supplies;
     std::vector<const char*>                  supply_connector_names;
     std::vector<Kit_parameter_value>          inputs;   // of the last run; empty: none
     std::shared_ptr<const Kit_shape_products> products; // null: never run, or running now

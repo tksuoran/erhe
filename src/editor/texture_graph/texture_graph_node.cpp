@@ -207,8 +207,8 @@ auto Texture_graph_node::refuse_parameters(const nlohmann::json&) const -> std::
 void Texture_graph_node::clear_pins()
 {
     ERHE_VERIFY(!has_links());
-    m_input_pins.clear();
-    m_output_pins.clear();
+    base_clear_input_pins();
+    base_clear_output_pins();
     m_input_payloads.clear();
     m_output_payloads.clear();
 }

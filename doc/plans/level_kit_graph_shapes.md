@@ -55,8 +55,8 @@ Started by the user on 2026-12-23 ("Proceed"). This replaces the non-goal
 
 ### State of unit 0
 
-Built: the links in place of names, `map_property` and `detail_count` (Shape
-Output has 16 pins at most, so these are nodes), the pin kinds of all graph
+Built: the links in place of names, `map_property` and `detail_count` as
+nodes, the fixes of the Fable review, the pin kinds of all graph
 editors (`doc/editor/graph_editor.md` "Pin kinds"), the seven shape files.
 `editor_geometry_graph_tests` and `editor_level_tests` pass, and so do the whole
 runs of `kit_shape_graph_verify.py`, `geometry_nodes_smoke_test.py`,
@@ -65,15 +65,12 @@ makes the six shipped graphs. The drag steps are in
 `doc/editor/level_kit_graph_shapes.md`; over the 5 ms of D9 are the pillar
 (its C++ original is too) and the opening wall (two booleans). Left to do:
 
-1. The fixes of the Fable review of unit 0, then the user's look at the canvas.
-   Two choices made on it, for the user's review: `max_pin_count` of
-   `erhe::graph` goes up, so Shape Output keeps one named pin per kind of
-   member (OB10); connectors, handles and supplies that several shapes have
-   alike are written by helpers of `kit_shape_author.py`, and a nested group
-   does not pass members up.
-2. Cosmetic: the status text "1 kinds of pins"
-   (`graph_editor_window_base.cpp`), the underscore of `detail_count` in the
-   Pins... popup, whose unchecked boxes hardly show on its background.
+- The user's look at the canvas.
+- Two choices for the user's review: `max_pin_count` of `erhe::graph` is 32, so
+  Shape Output keeps one named pin per kind of member (OB10; a node takes
+  3.3 KB more); connectors, handles and supplies that several shapes have alike
+  are written by helpers of `kit_shape_author.py`, and a nested group does not
+  pass members up.
 
 `basic.block.json` has the user's own node layout: keep it. The four decisions
 below were not answered; "Proceed" came after them, so ask before the originals
@@ -251,8 +248,8 @@ and slot). Nothing touches a mesh until a sink.
   presence. Range and unit also serve the instance value rows of every
   group. `seed`, `shading` and `detail` are inputs every shape declares
   last, in that order.
-- Pins: a group has at most 16 inputs (overview F2), and no shape has
-  more than 13 parameters (G8). A definition with more than 16 inputs is
+- Pins: a node has at most 32 inputs (overview F2), and no shape has
+  more than 13 parameters (G8). A shape with more than 32 parameters is
   refused when it is registered, with the count; raising
   `erhe::graph::max_pin_count` is "Later". `shape_output` has 9 inputs:
   `mesh` (part, several links), `collision` (int, the kind), `ceiling
@@ -647,9 +644,9 @@ recommended and wait for the user's review (U8).
   each step (GS10). With many distinct parameter sets a step regenerates
   that many brushes; recommended: all of them, through the refresh queue,
   so a large scene follows a few frames behind the pointer.
-- OB10 A planner's choice: a shape with more than 16 parameters is
-  refused (D3). No shape has more than 13; the alternative raises the pin
-  limit of `erhe::graph` for every graph.
+- OB10 Built: the pin limit of `erhe::graph` is 32 for every graph, and a
+  shape with more than 32 parameters, `shading` and `detail` included, is
+  refused (D3). No shape has more than 13.
 
 ## Later
 
@@ -658,4 +655,3 @@ recommended and wait for the user's review (U8).
   `add_extrusion()` and `add_sweep()`.
 - Wind data per vertex; foliage shapes.
 - Independent nodes of one graph evaluated at the same time (D9).
-- A higher pin limit (OB10).

@@ -274,7 +274,11 @@ hidden links and nodes alone, or it has no output and all its links are hidden
 (`find_hidden_nodes()`). A node without links stays, as do the kit pieces of the
 schematic, whose joins and "rests on" links are kinds of their own. Hidden nodes
 and links lose their canvas selection, so Delete and Copy do not reach them.
-While an automatic layout waits, every node is shown. MCP: `hidden_pin_kinds` of
+While an automatic layout waits, every node is shown. The hidden nodes are found
+again when the graph (`erhe::graph::Graph::get_change_count()`) or the choice
+has changed (`Hidden_nodes`). The popup writes the name of a kind with spaces,
+MCP as it is (`detail_count`). The seed links of a kit shape are a kind of their
+own, `seed`. MCP: `hidden_pin_kinds` of
 `geometry_graph_set_view`, `texture_graph_set_view` and `schematic_set_view`.
 `scripts/schematic_verify.py --only-pin-kinds` drives the popup by mouse in the
 schematic, geometry, texture and render graph windows.

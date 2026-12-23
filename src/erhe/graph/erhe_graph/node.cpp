@@ -22,8 +22,8 @@ Node& Node::operator=(const Node& other)
     }
     Item::operator=(other);
     // Keep this node's own graph id: assignment replaces contents, not identity.
-    m_input_pins.clear();
-    m_output_pins.clear();
+    base_clear_input_pins();
+    base_clear_output_pins();
     copy_pins_from(other);
     return *this;
 }
@@ -89,12 +89,38 @@ void Node::base_make_input_pin(std::size_t key, std::string_view name)
 {
     const std::size_t slot = m_input_pins.size();
     m_input_pins.emplace_back(erhe::graph::Pin{this, slot, false, key, name});
+    note_pin_change();
 }
 
 void Node::base_make_output_pin(std::size_t key, std::string_view name)
 {
     const std::size_t slot = m_output_pins.size();
     m_output_pins.emplace_back(erhe::graph::Pin{this, slot, true, key, name});
+    note_pin_change();
+}
+
+void Node::base_clear_input_pins()
+{
+    m_input_pins.clear();
+    note_pin_change();
+}
+
+void Node::base_clear_output_pins()
+{
+    m_output_pins.clear();
+    note_pin_change();
+}
+
+auto Node::get_graph_change_count() const -> std::uint64_t
+{
+    return m_graph_change_count ? m_graph_change_count->value : 0;
+}
+
+void Node::note_pin_change()
+{
+    if (m_graph_change_count) {
+        ++m_graph_change_count->value;
+    }
 }
 
 } // namespace erhe::graph

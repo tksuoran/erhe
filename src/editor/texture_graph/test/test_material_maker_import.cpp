@@ -354,7 +354,7 @@ TEST(Material_maker_import, generic_size_is_the_arity)
         {"name": "mask", "type": "uniform", "node_position": {"x": 0, "y": 200}},
         {"name": "mix", "type": "blend2", "generic_size": 3, "node_position": {"x": 100, "y": 0},
          "parameters": {"amount1": 0.25, "amount3": 0.75, "blend_type3": 2}},
-        {"name": "wide", "type": "blend2", "generic_size": 9, "node_position": {"x": 100, "y": 300}}
+        {"name": "wide", "type": "blend2", "generic_size": 16, "node_position": {"x": 100, "y": 300}}
     ], "connections": [
         {"from": "bg", "from_port": 0, "to": "mix", "to_port": 0},
         {"from": "top", "from_port": 0, "to": "mix", "to_port": 5},

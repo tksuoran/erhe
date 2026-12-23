@@ -1,10 +1,9 @@
 #include "geometry_graph/geometry_node_grouping.hpp"
 
 #include "geometry_graph/geometry_embedded_group.hpp"
-#include "geometry_graph/geometry_graph_level.hpp"
+#include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
-#include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
@@ -48,13 +47,6 @@ constexpr float c_column_gap        = 60.0f;
 [[nodiscard]] auto get_shared(const erhe::graph::Pin& pin) -> std::shared_ptr<Geometry_graph_node>
 {
     return std::dynamic_pointer_cast<Geometry_graph_node>(pin.get_owner_node()->node_from_this());
-}
-
-// Unset for a node that no canvas has placed yet.
-[[nodiscard]] auto find_node_position(Geometry_graph_window& window, const Geometry_graph_node& node) -> std::optional<ImVec2>
-{
-    const ImVec2 position = window.get_node_position(node);
-    return ((position.x == FLT_MAX) || (position.y == FLT_MAX)) ? std::optional<ImVec2>{} : position;
 }
 
 class Bounds
@@ -193,15 +185,14 @@ auto make_unique_group_label(const std::string& label, const Embedded_group_tabl
 
 auto plan_group_selected(
     App_context&                                             context,
-    Geometry_graph_window&                                   window,
-    const Geometry_graph_level&                              level,
+    const Geometry_grouping_level&                           level,
     const std::vector<std::shared_ptr<Geometry_graph_node>>& selected,
     const std::string&                                       label,
     Geometry_node_replacement&                               out_replacement
 ) -> std::string
 {
     out_replacement = Geometry_node_replacement{};
-    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes  = level.nodes();
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes  = level.nodes;
     const Geometry_group_lookup&                             lookup = get_geometry_group_lookup();
 
     // The level as plain data.
@@ -211,7 +202,7 @@ auto plan_group_selected(
     std::vector<const erhe::graph::Link*>           links; // parallel to boundary_links
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
         node_index.emplace(node.get(), boundary_nodes.size());
-        const ImVec2        position = find_node_position(window, *node).value_or(ImVec2{0.0f, 0.0f});
+        const ImVec2        position = level.find_place(*node).value_or(Geometry_grouping_level::Place{}).position;
         Group_boundary_node boundary_node{
             .id        = node->get_id(),
             .name      = node->get_name(),
@@ -251,6 +242,17 @@ auto plan_group_selected(
     if (std::string refusal = find_group_boundary(boundary_nodes, boundary_links, erhe::graph::max_pin_count, boundary); !refusal.empty()) {
         return refusal;
     }
+    for (const std::vector<Group_interface_pin>* const pins : {&boundary.inputs, &boundary.outputs}) {
+        for (const Group_interface_pin& pin : *pins) {
+            if (!is_geometry_group_pin_type(pin.key)) {
+                const Group_boundary_link& link = boundary_links[pin.links.front()];
+                return fmt::format(
+                    "the link of '{}' to '{}' is of type {}, which goes through no group; select both nodes or neither",
+                    boundary_nodes[link.source_node].name, boundary_nodes[link.sink_node].name, geometry_pin_type_name(pin.key)
+                );
+            }
+        }
+    }
     for (const std::size_t i : boundary.members) {
         out_replacement.removed.push_back(nodes[i]);
     }
@@ -264,13 +266,12 @@ auto plan_group_selected(
     std::map<std::size_t, std::size_t> member_index; // by index in the level
     for (const std::shared_ptr<Geometry_graph_node>& node : out_replacement.removed) {
         member_index.emplace(node_index.at(node.get()), member_index.size());
-        if (const std::optional<ImVec2> position = find_node_position(window, *node); position.has_value()) {
-            const float width = window.get_node_size(*node).x;
-            bounds.add(position.value());
-            right_edge = std::max(right_edge, position->x + ((width > 0.0f) ? width : c_column_width));
+        if (const std::optional<Geometry_grouping_level::Place> place = level.find_place(*node); place.has_value()) {
+            bounds.add(place->position);
+            right_edge = std::max(right_edge, place->position.x + ((place->width > 0.0f) ? place->width : c_column_width));
         }
     }
-    json asset = write_graph_asset_json(out_replacement.removed, level.graph());
+    json asset = write_graph_asset_json(out_replacement.removed, level.graph);
     const auto add_interface_nodes = [&](const Geometry_group_direction direction, const std::vector<Group_interface_pin>& pins, const float x) {
         float next_y = -FLT_MAX;
         for (std::size_t i = 0, end = pins.size(); i < end; ++i) {
@@ -309,9 +310,7 @@ auto plan_group_selected(
         asset["links"].push_back(std::move(link_json));
     }
 
-    if (std::string refusal = level.make_groups(Unused_geometry_groups::drop, out_replacement.groups); !refusal.empty()) {
-        return refusal;
-    }
+    out_replacement.groups = level.groups;
     const std::string wanted_label = label.empty() ? std::string{"Group"} : label;
     const bool        is_free      = std::ranges::none_of(out_replacement.groups.get_entries(), [&wanted_label](const std::shared_ptr<const Embedded_group>& entry) {
         return get_embedded_group_label(*entry) == wanted_label;
@@ -355,9 +354,9 @@ namespace {
 class Ungrouper
 {
 public:
-    Ungrouper(App_context& context, Geometry_graph_window& window, const std::shared_ptr<Group_node>& group, Geometry_node_replacement& replacement)
+    Ungrouper(App_context& context, const Geometry_grouping_level& level, const std::shared_ptr<Group_node>& group, Geometry_node_replacement& replacement)
         : m_context    {context}
-        , m_window     {window}
+        , m_level      {level}
         , m_group      {group}
         , m_replacement{replacement}
     {
@@ -409,7 +408,8 @@ private:
             const bool        is_input     = (type_name == "group_input");
             const bool        is_interface = is_input || (type_name == "group_output");
             const json        parameters   = node_json.value("parameters", json::object());
-            m_slots.push_back(0);
+            m_input_slots .push_back({});
+            m_output_slots.push_back({});
             m_positions.push_back({});
             if (node_json.contains("x") && node_json.contains("y")) {
                 m_positions.back() = ImVec2{node_json["x"].get<float>(), node_json["y"].get<float>()};
@@ -418,7 +418,7 @@ private:
             if (is_interface) {
                 Geometry_group_pin pin;
                 static_cast<void>(read_geometry_group_pin(parameters, is_input ? Geometry_group_direction::input : Geometry_group_direction::output, pin)); // it loaded
-                m_slots.back() = find_slot(is_input ? m_group->get_group_pins().inputs : m_group->get_group_pins().outputs, pin.name);
+                (is_input ? m_input_slots : m_output_slots).back() = find_slot(is_input ? m_group->get_group_pins().inputs : m_group->get_group_pins().outputs, pin.name);
                 m_nodes.push_back({});
                 continue;
             }
@@ -429,7 +429,7 @@ private:
             m_replacement.added.push_back(node);
         }
         // The middle of the nodes comes where the instance is, which is where Group Selected puts an instance.
-        const ImVec2 position = find_node_position(m_window, *m_group).value_or(ImVec2{0.0f, 0.0f});
+        const ImVec2 position = m_level.find_place(*m_group).value_or(Geometry_grouping_level::Place{}).position;
         const ImVec2 middle   = (bounds.is_empty ? interface_bounds : bounds).get_middle();
         m_offset = ImVec2{position.x - middle.x, position.y - middle.y};
         std::size_t unplaced_count = 0;
@@ -489,7 +489,7 @@ private:
             add_link(source->get_output_pins().at(link.source_slot), sink, choose(link.routing));
             return;
         }
-        const std::size_t slot = m_slots[link.source_node];
+        const std::size_t slot = m_input_slots[link.source_node].value(); // the only interface nodes with an output
         const std::vector<erhe::graph::Link*>& outer_links = m_group->get_input_pins().at(slot).get_links();
         for (const erhe::graph::Link* const outer_link : outer_links) {
             add_link(*outer_link->get_source(), sink, choose(get_graph_link_routing(*outer_link)));
@@ -565,7 +565,7 @@ private:
                     continue;
                 }
                 for (const Inner_link& link : m_links) {
-                    if (!m_nodes[link.sink_node] && (m_slots[link.sink_node] == source.get_slot())) {
+                    if (m_output_slots[link.sink_node] == source.get_slot()) { // a group_input has links to its seed pin
                         const Graph_link_routing outer_routing = get_graph_link_routing(*outer_link);
                         connect(link, *sink, (outer_routing == Graph_link_routing{}) ? link.routing : outer_routing);
                     }
@@ -586,11 +586,12 @@ private:
     }
 
     App_context&                                                m_context;
-    Geometry_graph_window&                                      m_window;
+    const Geometry_grouping_level&                              m_level;
     std::shared_ptr<Group_node>                                 m_group;
     Geometry_node_replacement&                                  m_replacement;
     std::vector<std::shared_ptr<Geometry_graph_node>>           m_nodes;     // parallel to the nodes of the asset
-    std::vector<std::size_t>                                    m_slots;     // of the pin an interface node is
+    std::vector<std::optional<std::size_t>>                     m_input_slots;  // of the pin a group_input is; unset for the other nodes
+    std::vector<std::optional<std::size_t>>                     m_output_slots; // of the pin a group_output is
     std::vector<std::optional<ImVec2>>                          m_positions; // in the level
     std::vector<Inner_link>                                     m_links;
     ImVec2                                                      m_offset{0.0f, 0.0f};
@@ -603,8 +604,7 @@ private:
 
 auto plan_ungroup(
     App_context&                       context,
-    Geometry_graph_window&             window,
-    const Geometry_graph_level&        level,
+    const Geometry_grouping_level&     level,
     const std::shared_ptr<Group_node>& group,
     Geometry_node_replacement&         out_replacement
 ) -> std::string
@@ -616,10 +616,8 @@ auto plan_ungroup(
     if (std::string refusal = refuse_group_content(*group); !refusal.empty()) {
         return refusal;
     }
-    std::string refusal = level.make_groups(Unused_geometry_groups::drop, out_replacement.groups);
-    if (!refusal.empty()) {
-        return refusal;
-    }
+    out_replacement.groups = level.groups;
+    std::string refusal;
     // A file names its entries by itself; they join the level under content names, as at an Embed.
     const Geometry_group_definition       definition = group->get_definition();
     std::shared_ptr<const Embedded_group> entry      = definition.entry;
@@ -641,7 +639,7 @@ auto plan_ungroup(
     }
     out_replacement.removed.push_back(group);
     out_replacement.description = fmt::format("Geometry graph ungroup '{}'", group->get_name());
-    return Ungrouper{context, window, group, out_replacement}.plan(entry->asset);
+    return Ungrouper{context, level, group, out_replacement}.plan(entry->asset);
 }
 
 } // namespace editor

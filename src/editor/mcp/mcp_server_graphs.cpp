@@ -1606,14 +1606,12 @@ namespace {
         }
     }
     std::vector<Graph_editor_window_base::Pin_kind> kinds;
-    std::vector<std::size_t>                        hidden_nodes;
     window.collect_pin_kinds(kinds);
-    window.collect_hidden_nodes(hidden_nodes);
     result["pin_kinds"] = json::array();
     for (const Graph_editor_window_base::Pin_kind& kind : kinds) {
         result["pin_kinds"].push_back({{"name", kind.name}, {"shown", !window.get_pin_filter().is_hidden(kind.key)}});
     }
-    result["hidden_node_ids"] = hidden_nodes;
+    result["hidden_node_ids"] = window.get_hidden_nodes();
     return make_json_content(result).dump();
 }
 
@@ -1723,7 +1721,7 @@ auto Mcp_server::action_geometry_graph_select_nodes(const json& args) -> std::st
         if (graph_link == nullptr) {
             return make_error_content("No link between the given pins");
         }
-        window->get_node_editor()->SelectLink(ax::NodeEditor::LinkId{graph_link}, !node_ids.empty());
+        window->add_link_to_canvas_selection(*graph_link);
         selected_link_count = 1;
     }
 

@@ -209,4 +209,27 @@ void write_geometry_group_parameter(const Geometry_group_parameter& parameter, c
     }
 }
 
+auto make_geometry_group_label_edit(const Geometry_group_parameter& parameter, const std::string_view text) -> json
+{
+    json labels = json::array();
+    for (std::size_t begin = 0; begin <= text.size(); ) {
+        const std::size_t end   = std::min(text.find(',', begin), text.size());
+        const std::size_t first = text.find_first_not_of(' ', begin);
+        if (first < end) {
+            labels.push_back(std::string{text.substr(first, text.find_last_not_of(' ', end - 1) + 1 - first)});
+        }
+        begin = end + 1;
+    }
+    const bool has_labels = !labels.empty();
+    json       edit{{"labels", has_labels ? std::move(labels) : json{}}};
+    if (has_labels == parameter.labels.empty()) {
+        edit["derive"] = nullptr; // a rule has a range exactly when there are no labels
+    }
+    if (has_labels) {
+        edit["min"] = nullptr; // the labels state the range
+        edit["max"] = nullptr;
+    }
+    return edit;
+}
+
 } // namespace editor

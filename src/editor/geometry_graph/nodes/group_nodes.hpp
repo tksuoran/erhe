@@ -45,15 +45,21 @@ public:
     [[nodiscard]] auto get_group_pin() const -> const Geometry_group_pin&;
     [[nodiscard]] auto get_direction() const -> Geometry_group_direction;
 
+protected:
+    void pin_imgui         ();
+    void edit_refusal_imgui(); // why the last parameter change changed nothing, below the other rows
+
 private:
     // The pin after a partial parameter change; returns the refusal, else empty.
     [[nodiscard]] auto apply_parameters(const nlohmann::json& in, Geometry_group_pin& out_pin) const -> std::string;
     void rebuild_pin();
     void update_seed_pin();
+    void on_dirty() override;
 
     Geometry_group_direction m_direction;
     Geometry_group_pin       m_pin;
     std::string              m_name_edit;
+    std::string              m_edit_refusal; // of the last parameter change, shown until the next one
 };
 
 // Outputs what its group hands in; its default in a graph that is no group.
@@ -75,6 +81,7 @@ public:
 
 private:
     void edit_parameters(const nlohmann::json& in); // of a widget
+    void node_imgui     (); // the rows of the canvas
     void default_imgui  ();
     void parameter_imgui();
     void derive_imgui   ();

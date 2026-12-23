@@ -51,5 +51,7 @@ public:
 [[nodiscard]] auto read_geometry_group_parameter (const nlohmann::json& in, std::string_view pin_name, std::size_t pin_key, Geometry_group_parameter& out) -> std::string;
 // Writes what is stated alone, so a group without any saves as before.
 void               write_geometry_group_parameter(const Geometry_group_parameter& parameter, std::size_t pin_key, nlohmann::json& out);
+// The edit that gives an int input the labels of a text with commas; an empty text takes them away.
+[[nodiscard]] auto make_geometry_group_label_edit(const Geometry_group_parameter& parameter, std::string_view text) -> nlohmann::json;
 
 } // namespace editor

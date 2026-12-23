@@ -69,6 +69,7 @@ auto get_geometry_pin_color(const std::size_t key) -> ImU32
         case Geometry_pin_key::kit_supply:       return IM_COL32(172, 124,  92, 255); // clay
         case Geometry_pin_key::kit_property:     return IM_COL32(228, 128, 190, 255); // rose
         case Geometry_pin_key::kit_detail_count: return IM_COL32(120, 210, 170, 255); // mint
+        case Geometry_pin_key::kit_seed:         return IM_COL32(178, 214,  90, 255); // lime
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }
@@ -123,7 +124,12 @@ void process_for_graph(erhe::geometry::Geometry& geometry)
 
 void graph_show_warnings(const Geometry_graph_node& node)
 {
-    for (const std::string& warning : node.get_warnings()) {
+    graph_show_warnings(node.get_warnings());
+}
+
+void graph_show_warnings(const std::span<const std::string> warnings)
+{
+    for (const std::string& warning : warnings) {
         graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, warning.c_str());
     }
 }
@@ -266,15 +272,15 @@ void Geometry_graph_node::make_output_pin(const std::size_t key, const std::stri
 void Geometry_graph_node::clear_input_pins()
 {
     ERHE_VERIFY(std::ranges::all_of(m_input_pins, [](const erhe::graph::Pin& pin) { return pin.get_links().empty(); }));
-    m_input_pins.clear();
+    base_clear_input_pins();
     m_input_payloads.clear();
 }
 
 void Geometry_graph_node::clear_pins()
 {
     ERHE_VERIFY(!has_links());
-    m_input_pins.clear();
-    m_output_pins.clear();
+    base_clear_input_pins();
+    base_clear_output_pins();
     m_input_payloads.clear();
     m_output_payloads.clear();
 }
@@ -316,10 +322,14 @@ auto Geometry_graph_node::is_scene_output() const -> bool
     return false;
 }
 
+auto Geometry_graph_node::tells_use_problem() -> bool
+{
+    return std::ranges::any_of(get_warnings(), [this](const std::string& warning) { return m_use_problem.ends_with(warning); });
+}
+
 void Geometry_graph_node::after_node_content(App_context& context)
 {
-    const auto is_told = [this](const std::string& warning) { return m_use_problem.ends_with(warning); };
-    if (!m_use_problem.empty() && std::ranges::none_of(get_warnings(), is_told)) {
+    if (!m_use_problem.empty() && !tells_use_problem()) {
         graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_use_problem.c_str());
     }
     // Houdini-style display ("D") / ghost ("G") designation badges. Hidden

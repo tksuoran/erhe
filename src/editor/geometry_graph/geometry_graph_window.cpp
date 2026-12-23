@@ -820,6 +820,33 @@ auto Geometry_graph_window::replace_nodes(const std::shared_ptr<Geometry_graph_l
     return {};
 }
 
+auto Geometry_graph_window::plan_replacement(
+    const Geometry_graph_level&                                                                    level,
+    const std::function<std::string(const Geometry_grouping_level&, Geometry_node_replacement&)>& plan,
+    Geometry_node_replacement&                                                                     out_replacement
+) -> std::string
+{
+    Geometry_grouping_level grouping_level{
+        .nodes      = level.nodes(),
+        .graph      = level.graph(),
+        .groups     = {},
+        .find_place = [this](const Geometry_graph_node& node) {
+            const ImVec2 position  = get_node_position(node);
+            const bool   is_placed = (position.x != FLT_MAX) && (position.y != FLT_MAX);
+            return is_placed
+                ? std::optional<Geometry_grouping_level::Place>{Geometry_grouping_level::Place{.position = position, .width = get_node_size(node).x}}
+                : std::nullopt;
+        }
+    };
+    if (std::string refusal = level.make_groups(Unused_geometry_groups::drop, grouping_level.groups); !refusal.empty()) {
+        return refusal;
+    }
+    if (std::string refusal = plan(grouping_level, out_replacement); !refusal.empty()) {
+        return refusal;
+    }
+    return refuse_replacement(level, out_replacement);
+}
+
 auto Geometry_graph_window::group_nodes(
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
     const std::string&                                       label,
@@ -834,10 +861,11 @@ auto Geometry_graph_window::group_nodes(
         return {};
     }
     Geometry_node_replacement replacement;
-    out_refusal = plan_group_selected(m_app_context, *this, *level, nodes, label, replacement);
-    if (out_refusal.empty()) {
-        out_refusal = refuse_replacement(*level, replacement);
-    }
+    out_refusal = plan_replacement(
+        *level,
+        [&](const Geometry_grouping_level& grouping_level, Geometry_node_replacement& out) { return plan_group_selected(m_app_context, grouping_level, nodes, label, out); },
+        replacement
+    );
     if (!out_refusal.empty()) {
         return {};
     }
@@ -863,10 +891,11 @@ auto Geometry_graph_window::ungroup_node(const std::shared_ptr<Geometry_graph_no
         return false;
     }
     Geometry_node_replacement replacement;
-    out_refusal = plan_ungroup(m_app_context, *this, *level, group, replacement);
-    if (out_refusal.empty()) {
-        out_refusal = refuse_replacement(*level, replacement);
-    }
+    out_refusal = plan_replacement(
+        *level,
+        [&](const Geometry_grouping_level& grouping_level, Geometry_node_replacement& out) { return plan_ungroup(m_app_context, grouping_level, group, out); },
+        replacement
+    );
     if (!out_refusal.empty()) {
         return false;
     }

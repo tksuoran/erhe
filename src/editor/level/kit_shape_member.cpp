@@ -292,20 +292,13 @@ auto check_kit_handle_fields(const Kit_shape_definition& shape, const std::vecto
     return {};
 }
 
-auto check_kit_supply_fields(
-    const Kit_shape_definition&              shape,
-    const std::vector<Kit_connector_fields>& connectors,
-    const std::vector<Kit_supply_fields>&    supplies
-) -> std::string
+auto check_kit_supply_fields(const Kit_shape_definition& shape, const std::vector<Kit_supply_fields>& supplies) -> std::string
 {
     for (std::size_t i = 0, end = supplies.size(); i < end; ++i) {
         const Kit_supply_fields& supply = supplies[i];
         const auto refuse = [&supply](const std::string_view cause) {
             return fmt::format("the supply of '{}' over '{}': {}", c_str(supply.property), supply.connector, cause);
         };
-        if (std::ranges::find(connectors, supply.connector, &Kit_connector_fields::name) == connectors.end()) {
-            return refuse("there is no such connector");
-        }
         if ((get_kind(supply.property) == Kit_property_kind::length) != supply.slot.empty()) {
             return refuse(supply.slot.empty() ? "a material needs a slot" : "a length has no slot");
         }

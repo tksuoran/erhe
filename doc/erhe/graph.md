@@ -22,6 +22,9 @@ execution. Used as the base for the render graph system.
 - `link.set_source(pin)` / `link.set_sink(pin)` -- For a node that rebuilds its pins: move a link to the new pin of the same node; the caller also moves it between the pins' link lists.
 - `graph.sort()` -- Topological sort of nodes.
 - `node.base_make_input_pin(key, name)` / `base_make_output_pin(key, name)` -- Create pins on a node.
+- `node.base_clear_input_pins()` / `base_clear_output_pins()` -- For derived classes: remove the pins, which have no links. Pins come and go through these four calls alone, which tell the graph.
+- `max_pin_count` -- 32, the most input pins and the most output pins of a node. The pins are held in the node itself (`etl::vector`), since links point at them: a pin takes 104 bytes, a node 7 KB (64 bit).
+- `graph.get_change_count()` -- Advances with each node, link and pin that comes, goes or, a link at its sink pin, moves; not with `sort()`. State derived from a graph is of the graph as it is while the count and `get_graph_id()` are the same. `node.get_graph_change_count()` gives that of the node's graph.
 - `pin.get_links()` -- Get all links connected to a pin.
 
 ## Dependencies

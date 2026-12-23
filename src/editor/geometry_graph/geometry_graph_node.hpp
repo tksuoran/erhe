@@ -48,6 +48,7 @@ void process_for_graph(erhe::geometry::Geometry& geometry);
 
 // Draws Geometry_graph_node::get_warnings() at the end of a node's content.
 void graph_show_warnings(const Geometry_graph_node& node);
+void graph_show_warnings(std::span<const std::string> warnings);
 
 // By Geometry_pin_key.
 [[nodiscard]] auto get_geometry_pin_color(std::size_t key) -> ImU32;
@@ -307,6 +308,9 @@ protected:
     // click executes an undoable Geometry_graph_display_designation_operation
     // instead.
     void after_node_content(App_context& context) override;
+
+    // Whether a warning the node shows says the use problem too.
+    [[nodiscard]] virtual auto tells_use_problem() -> bool;
 
     // Draws the preview thumbnail (see the preview block above); called
     // from after_node_content() when the owning asset has previews on.

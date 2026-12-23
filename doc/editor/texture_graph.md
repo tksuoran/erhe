@@ -1271,7 +1271,7 @@ the node's `group` entry of the MCP node listing (`state`: `empty`,
 is not a valid graph, when it contains itself directly or through nested
 groups (the key of every asset being loaded is on a per-thread stack), when
 groups nest deeper than `texture_group_max_depth` (8), when a group inside
-it fails, when it has more than 16 inputs or outputs, when an exposed
+it fails, when it has more than 32 inputs or outputs, when an exposed
 parameter names a node or parameter the asset lacks, when its interface
 differs from pins that are linked, and, at a graph load or paste, when its
 interface differs from the saved `interface` (the saved links name pins by
@@ -1878,9 +1878,8 @@ in `#`) repeats a set of ports and parameters per index up to its
   `mwf_mix_maps`; a new node has arity 1, whose descriptor is the one these
   types had before.
 - Bound: an arity is 1 to `max_generic_arity` (16), lowered per type to the
-  largest arity whose pins fit `erhe::graph::max_pin_count` (16 per side):
-  `blend` and `normal_blend2` 7, `mwf_mix` 3, `sdboolean_v` and
-  `sdsmoothboolean_v` 15, the others 16 (`texture_node_max_arity()`). The
+  largest arity whose pins fit `erhe::graph::max_pin_count` (32 per side):
+  `blend` and `normal_blend2` 15, `mwf_mix` 6, the others 16 (`texture_node_max_arity()`). The
   largest `generic_size` in Material Maker's examples is 4 and in the 200
   stored site materials 9 (an inline shader; `blend2` and `sdboolean_v`
   reach 8).
@@ -2104,7 +2103,7 @@ state, and library groups arrive through
   when a node of it is upstream of a node of the geometry graph (a
   revolution's or extrusion's profile),
   when a portal of its own pairs with a portal outside it, when a port has
-  a type a group pin lacks or a port list exceeds 16, when its widgets
+  a type a group pin lacks or a port list exceeds 32, when its widgets
   repeat a name or use `path`, `interface` or `arity`, or when its kept
   groups would nest deeper than `texture_group_max_depth`, counting the
   nesting the library groups among its nodes add at load. A link into a

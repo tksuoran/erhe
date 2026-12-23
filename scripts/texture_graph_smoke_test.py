@@ -4384,7 +4384,7 @@ def section_generic_arity():
     global _scene_name_cache
     S = "generic-arity"
     types = {t["type"]: t for t in call("texture_graph_list_node_types")["types"]}
-    check(S, "blend lists its largest arity", types.get("blend", {}).get("max_arity") == 7, str(types.get("blend", {}).get("max_arity")))
+    check(S, "blend lists its largest arity", types.get("blend", {}).get("max_arity") == 15, str(types.get("blend", {}).get("max_arity")))
     check(S, "a node without ports that grow lists none", "max_arity" not in types.get("perlin", {"max_arity": 0}))
 
     fresh_graph()
@@ -4396,7 +4396,7 @@ def section_generic_arity():
         set_param(uniform, {"color": color})
         uniforms.append(uniform)
     layered = add_node("blend")
-    check(S, "a new blend has arity 1", (layered.get("arity") == 1) and (layered.get("max_arity") == 7) and (len(layered["inputs"]) == 3), str(layered.get("arity")))
+    check(S, "a new blend has arity 1", (layered.get("arity") == 1) and (layered.get("max_arity") == 15) and (len(layered["inputs"]) == 3), str(layered.get("arity")))
     layered = layered["id"]
     grown = call("texture_graph_set_arity", {"node_id": layered, "arity": 3})
     check(S, "arity 3 gives b and three l, a pairs",
@@ -4452,7 +4452,7 @@ def section_generic_arity():
     check(S, "redo drops the link of l3 again", node_links(layered) == expected_at_2, f"{node_links(layered)} expected {expected_at_2}")
     undo()
     check(S, "a second undo restores the links again", node_links(layered) == links_at_3, str(node_links(layered)))
-    check(S, "an arity above the largest is refused", call_expect_error("texture_graph_set_arity", {"node_id": layered, "arity": 8}) is not None)
+    check(S, "an arity above the largest is refused", call_expect_error("texture_graph_set_arity", {"node_id": layered, "arity": 16}) is not None)
     check(S, "a node without ports that grow refuses an arity", call_expect_error("texture_graph_set_arity", {"node_id": downstream, "arity": 2}) is not None)
 
     # Save and load: the arity is in the node's parameters, absent at arity 1.

@@ -15,6 +15,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -46,6 +47,7 @@ namespace editor {
 class App_context;
 class Geometry_graph_level;
 class Geometry_graph_node;
+class Geometry_grouping_level;
 class Geometry_node_replacement;
 class Graph_mesh;
 class Group_node;
@@ -266,6 +268,12 @@ private:
     void group_selected_menu_item();
     // Makes the replacement one undo entry and selects the new nodes; returns the refusal, else empty.
     [[nodiscard]] auto refuse_replacement(const Geometry_graph_level& level, const Geometry_node_replacement& replacement) const -> std::string;
+    // Runs a plan of geometry_node_grouping.hpp on the level. Returns the refusal, else empty.
+    [[nodiscard]] auto plan_replacement(
+        const Geometry_graph_level&                                                                    level,
+        const std::function<std::string(const Geometry_grouping_level&, Geometry_node_replacement&)>& plan,
+        Geometry_node_replacement&                                                                     out_replacement
+    ) -> std::string;
     [[nodiscard]] auto replace_nodes     (const std::shared_ptr<Geometry_graph_level>& level, Geometry_node_replacement&& replacement) -> std::string;
     enum class Own_entry : unsigned int
     {

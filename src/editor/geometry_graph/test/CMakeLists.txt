@@ -88,6 +88,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph_timing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_file.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_parameter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_node_grouping.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_payload.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh_serialization.cpp
@@ -185,6 +186,7 @@ add_executable(${_target}
     test_group_threads.cpp
     test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
+    test_node_grouping.cpp
     test_nodes.cpp
     test_part_nodes.cpp
     test_pin_filter.cpp

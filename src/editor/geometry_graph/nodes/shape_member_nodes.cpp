@@ -2,6 +2,7 @@
 
 #include "editor_log.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
@@ -12,8 +13,11 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <iterator>
+#include <string_view>
+#include <utility>
 
 namespace editor {
 
@@ -44,15 +48,50 @@ void add_member_warning(const Geometry_graph_node& node, const std::string& refu
     }
 }
 
-// The row of an input that takes a parameter: the parameter's name.
-void parameter_input_row(const Geometry_graph_node& node, const std::size_t slot)
+// The name of the input linked to a pin, or what is there in its place.
+[[nodiscard]] auto get_input_text(const Geometry_graph_node& node, const std::size_t slot) -> std::string
 {
-    const erhe::graph::Pin& pin = node.get_input_pins()[slot];
-    std::string             name;
-    graph_input_row(pin, !is_linked(pin) ? "not linked" : (get_linked_parameter(node, slot, name).empty() ? name.c_str() : "no Group Input"));
+    std::string name;
+    if (!is_linked(node.get_input_pins()[slot])) {
+        return "not linked";
+    }
+    return get_linked_parameter(node, slot, name).empty() ? name : std::string{"no Group Input"};
 }
 
 } // anonymous namespace
+
+auto Shape_member_node::get_shown() -> const Shown&
+{
+    Shown_state state{.graph_change_count = get_graph_change_count(), .dirty_mark_count = get_dirty_mark_count(), .output_revision = get_output_revision()};
+    for (const erhe::graph::Pin& pin : get_input_pins()) {
+        for (const erhe::graph::Link* const link : pin.get_links()) {
+            state.dirty_mark_count += static_cast<const Geometry_graph_node*>(link->get_source()->get_owner_node())->get_dirty_mark_count();
+        }
+    }
+    if (m_shown_state != state) {
+        m_shown       = Shown{};
+        m_shown_state = state;
+        make_shown(m_shown);
+    }
+    return m_shown;
+}
+
+auto Shape_member_node::get_warnings() const -> std::vector<std::string>
+{
+    Shown shown;
+    make_shown(shown);
+    return shown.warnings;
+}
+
+auto Shape_member_node::tells_use_problem() -> bool
+{
+    return std::ranges::any_of(get_shown().warnings, [this](const std::string& warning) { return get_use_problem().ends_with(warning); });
+}
+
+void Shape_member_node::show_input_name(const std::size_t slot)
+{
+    graph_input_row(get_input_pins()[slot], get_shown().inputs[slot].c_str());
+}
 
 auto get_linked_parameter(const Geometry_graph_node& node, const std::size_t slot, std::string& out_name) -> std::string
 {
@@ -70,7 +109,7 @@ auto get_linked_parameter(const Geometry_graph_node& node, const std::size_t slo
 }
 
 Connector_node::Connector_node()
-    : Geometry_graph_node{"Connector"}
+    : Shape_member_node{"Connector"}
 {
     make_input_pin(Geometry_pin_key::vec3_value,  "position");
     make_input_pin(Geometry_pin_key::float_value, "x");
@@ -102,23 +141,22 @@ auto Connector_node::make_connector(const char* const name, Kit_connector& out_c
     );
 }
 
-auto Connector_node::get_warnings() const -> std::vector<std::string>
+void Connector_node::make_shown(Shown& out) const
 {
-    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    Kit_connector            connector;
-    add_member_warning(*this, {}, warnings);
+    out.title = fmt::format("{}: {}", m_fields.order, m_fields.name.empty() ? "(no name)" : m_fields.name.c_str());
+    add_member_warning(*this, {}, out.warnings);
+    Kit_connector connector;
     for (std::string warning : {check_kit_connector_fields({m_fields}), make_connector(m_fields.name.c_str(), connector)}) {
         if (!warning.empty()) {
-            warnings.push_back(std::move(warning));
+            out.warnings.push_back(std::move(warning));
         }
     }
-    return warnings;
 }
 
 void Connector_node::imgui()
 {
     graph_text_line();
-    ImGui::Text("%d: %s", m_fields.order, m_fields.name.empty() ? "(no name)" : m_fields.name.c_str());
+    ImGui::TextUnformatted(get_shown().title.c_str());
     const auto is_slot_linked = [this](const std::size_t slot) { return is_linked(get_input_pins()[slot]); };
     // The rows of x, y and z hold the constant of the position.
     const bool      has_position = is_slot_linked(c_position_slot);
@@ -137,7 +175,7 @@ void Connector_node::imgui()
     if (is_changed) {
         mark_dirty();
     }
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 void Connector_node::properties_widgets()
@@ -171,7 +209,7 @@ void Connector_node::properties_widgets()
     if (is_changed) {
         mark_dirty();
     }
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 auto Connector_node::refuse_parameters(const nlohmann::json& in) const -> std::string
@@ -195,7 +233,7 @@ void Connector_node::read_parameters(const nlohmann::json& in)
 }
 
 Handle_node::Handle_node()
-    : Geometry_graph_node{"Handle"}
+    : Shape_member_node{"Handle"}
 {
     make_input_pin(Geometry_pin_key::float_value, "parameter");
     make_input_pin(Geometry_pin_key::float_value, "starts at");
@@ -247,12 +285,20 @@ auto Handle_node::make_fields(Kit_handle_fields& out_fields) const -> std::strin
     return {};
 }
 
-auto Handle_node::get_warnings() const -> std::vector<std::string>
+auto Handle_node::get_fields() const -> const Kit_handle_fields&
 {
-    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    Kit_handle_fields        fields;
-    add_member_warning(*this, make_fields(fields), warnings);
-    return warnings;
+    return m_fields;
+}
+
+void Handle_node::make_shown(Shown& out) const
+{
+    for (std::size_t slot = 0, end = get_input_pins().size(); slot < end; ++slot) {
+        out.inputs.push_back(get_input_text(*this, slot));
+    }
+    Kit_handle_fields fields;
+    add_member_warning(*this, make_fields(fields), out.warnings);
+    const std::string& parameter = fields.handle.parameter;
+    out.title = fmt::format("{}: {} {}", m_fields.order, parameter.empty() ? "(no parameter)" : parameter.c_str(), c_str(m_fields.handle.side));
 }
 
 void Handle_node::evaluate(Geometry_graph&)
@@ -261,16 +307,14 @@ void Handle_node::evaluate(Geometry_graph&)
 
 void Handle_node::imgui()
 {
-    const Kit_parameter_handle& handle = m_fields.handle;
     graph_text_line();
-    std::string name;
-    ImGui::Text("%d: %s %s", m_fields.order, get_linked_parameter(*this, c_parameter_slot, name).empty() ? name.c_str() : "(no parameter)", c_str(handle.side));
+    ImGui::TextUnformatted(get_shown().title.c_str());
     for (std::size_t slot = 0, end = get_input_pins().size(); slot < end; ++slot) {
         if (is_pin_shown(get_input_pins()[slot])) {
-            parameter_input_row(*this, slot);
+            show_input_name(slot);
         }
     }
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 void Handle_node::properties_widgets()
@@ -325,27 +369,34 @@ void Handle_node::read_parameters(const nlohmann::json& in)
 }
 
 Supply_node::Supply_node()
-    : Geometry_graph_node{"Supply"}
+    : Shape_member_node{"Supply"}
 {
     make_input_pin(Geometry_pin_key::kit_connector, "connector");
     make_input_pin(Geometry_pin_key::float_value,   "length");
     make_output_pin(Geometry_pin_key::kit_supply, "supply");
 }
 
-auto Supply_node::make_fields(Kit_supply_fields& out_fields) const -> std::string
+auto Supply_node::find_connector(const Connector_node*& out_connector) const -> std::string
 {
-    out_fields = m_fields;
+    out_connector = nullptr;
     const erhe::graph::Pin& pin = get_input_pins()[c_connector_slot];
     if (!is_linked(pin)) {
         return "the pin 'connector' has no link";
     }
-    const erhe::graph::Node* const source    = pin.get_links().front()->get_source()->get_owner_node();
-    const Connector_node* const    connector = dynamic_cast<const Connector_node*>(source);
-    if (connector == nullptr) {
-        return fmt::format("the link of the pin 'connector' comes from a Connector and not from '{}'", source->get_name());
+    const erhe::graph::Node* const source = pin.get_links().front()->get_source()->get_owner_node();
+    out_connector = dynamic_cast<const Connector_node*>(source);
+    return (out_connector != nullptr) ? std::string{} : fmt::format("the link of the pin 'connector' comes from a Connector and not from '{}'", source->get_name());
+}
+
+auto Supply_node::make_fields(Kit_supply_fields& out_fields) const -> std::string
+{
+    out_fields = m_fields;
+    const Connector_node* connector = nullptr;
+    std::string           refusal   = find_connector(connector);
+    if (connector != nullptr) {
+        out_fields.connector = connector->get_fields().name;
     }
-    out_fields.connector = connector->get_fields().name;
-    return {};
+    return refusal;
 }
 
 auto Supply_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
@@ -353,12 +404,14 @@ auto Supply_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
     return pin.is_source() || (pin.get_slot() != c_length_slot) || (get_kind(m_fields.property) == Kit_property_kind::length);
 }
 
-auto Supply_node::get_warnings() const -> std::vector<std::string>
+void Supply_node::make_shown(Shown& out) const
 {
-    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    Kit_supply_fields        fields;
-    add_member_warning(*this, make_fields(fields), warnings);
-    return warnings;
+    Kit_supply_fields fields;
+    std::string       refusal = make_fields(fields);
+    out.title = c_str(m_fields.property);
+    out.inputs.resize(get_input_pins().size());
+    out.inputs[c_connector_slot] = refusal.empty() ? fields.connector : "not linked";
+    add_member_warning(*this, refusal, out.warnings);
 }
 
 void Supply_node::evaluate(Geometry_graph&)
@@ -379,9 +432,8 @@ auto Supply_node::get_length() const -> float
 void Supply_node::imgui()
 {
     graph_text_line();
-    ImGui::TextUnformatted(c_str(m_fields.property));
-    Kit_supply_fields fields;
-    graph_input_row(get_input_pins()[c_connector_slot], make_fields(fields).empty() ? fields.connector.c_str() : "not linked");
+    ImGui::TextUnformatted(get_shown().title.c_str());
+    show_input_name(c_connector_slot);
     const erhe::graph::Pin& pin = get_input_pins()[c_length_slot];
     if (is_pin_shown(pin)) {
         const float length = get_length();
@@ -389,7 +441,7 @@ void Supply_node::imgui()
             mark_dirty();
         }
     }
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 void Supply_node::properties_widgets()
@@ -431,7 +483,7 @@ void Supply_node::read_parameters(const nlohmann::json& in)
 }
 
 Map_property_node::Map_property_node()
-    : Geometry_graph_node{"Map Property"}
+    : Shape_member_node{"Map Property"}
 {
     make_input_pin (Geometry_pin_key::float_value,  "parameter");
     make_output_pin(Geometry_pin_key::kit_property, "property");
@@ -458,22 +510,22 @@ auto Map_property_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
     return pin.is_source() || (get_kind(m_fields.property) == Kit_property_kind::length);
 }
 
-auto Map_property_node::get_warnings() const -> std::vector<std::string>
+void Map_property_node::make_shown(Shown& out) const
 {
-    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    Kit_property_mapping     mapping;
-    add_member_warning(*this, make_mapping(mapping), warnings);
-    return warnings;
+    Kit_property_mapping mapping;
+    out.title = c_str(m_fields.property);
+    out.inputs.push_back(get_input_text(*this, 0));
+    add_member_warning(*this, make_mapping(mapping), out.warnings);
 }
 
 void Map_property_node::imgui()
 {
     graph_text_line();
-    ImGui::TextUnformatted(c_str(m_fields.property));
+    ImGui::TextUnformatted(get_shown().title.c_str());
     if (is_pin_shown(get_input_pins()[0])) {
-        parameter_input_row(*this, 0);
+        show_input_name(0);
     }
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 void Map_property_node::properties_widgets()
@@ -510,7 +562,7 @@ void Map_property_node::read_parameters(const nlohmann::json& in)
 }
 
 Detail_count_node::Detail_count_node()
-    : Geometry_graph_node{"Detail Count"}
+    : Shape_member_node{"Detail Count"}
 {
     make_input_pin (Geometry_pin_key::int_value,        "parameter");
     make_output_pin(Geometry_pin_key::kit_detail_count, "detail count");
@@ -526,19 +578,18 @@ auto Detail_count_node::make_detail_count(Kit_detail_count& out_count) const -> 
     return get_linked_parameter(*this, 0, out_count.parameter);
 }
 
-auto Detail_count_node::get_warnings() const -> std::vector<std::string>
+void Detail_count_node::make_shown(Shown& out) const
 {
-    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    Kit_detail_count         count;
-    add_member_warning(*this, make_detail_count(count), warnings);
-    return warnings;
+    Kit_detail_count count;
+    out.inputs.push_back(get_input_text(*this, 0));
+    add_member_warning(*this, make_detail_count(count), out.warnings);
 }
 
 void Detail_count_node::imgui()
 {
-    parameter_input_row(*this, 0);
+    show_input_name(0);
     properties_widgets();
-    graph_show_warnings(*this);
+    graph_show_warnings(get_shown().warnings);
 }
 
 void Detail_count_node::properties_widgets()
@@ -574,6 +625,67 @@ void Detail_count_node::read_parameters(const nlohmann::json& in)
         return;
     }
     mark_dirty();
+}
+
+namespace {
+
+template <typename T>
+[[nodiscard]] auto collect_members(
+    const Shape_output_node&  output,
+    const std::size_t         slot,
+    const std::string_view    type_name,
+    std::vector<const T*>&    out,
+    const erhe::graph::Node*& out_problem_node
+) -> std::string
+{
+    out.clear();
+    for (const erhe::graph::Link* const link : output.get_input_pins()[slot].get_links()) {
+        const erhe::graph::Node* const source = link->get_source()->get_owner_node();
+        const T* const                 member = dynamic_cast<const T*>(source);
+        if (member == nullptr) {
+            out_problem_node = source;
+            return fmt::format("{}: '{}' is no node of that type; link the node itself to the shape_output", type_name, source->get_name());
+        }
+        out.push_back(member);
+    }
+    return {};
+}
+
+} // anonymous namespace
+
+auto find_shape_members(const Shape_output_node& output, Shape_member_nodes& out, const erhe::graph::Node*& out_problem_node) -> std::string
+{
+    using Output = Shape_output_node;
+    out_problem_node = nullptr;
+    if (std::string refusal = collect_members(output, Output::c_connectors_slot,    c_connector_node_type,    out.connectors,        out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_handles_slot,       c_handle_node_type,       out.handles,           out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_supplies_slot,      c_supply_node_type,       out.supplies,          out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_properties_slot,    c_map_property_node_type, out.property_mappings, out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_detail_counts_slot, c_detail_count_node_type, out.detail_counts,     out_problem_node); !refusal.empty()) { return refusal; }
+    std::ranges::stable_sort(out.connectors, {}, [](const Connector_node* const node) { return node->get_fields().order; });
+    std::ranges::stable_sort(out.handles,    {}, [](const Handle_node*    const node) { return node->get_fields().order; });
+
+    const auto find_place = [&out](const Supply_node* const supply) { // of its connector and property
+        const Connector_node* connector = nullptr;
+        static_cast<void>(supply->find_connector(connector));
+        return std::pair{std::ranges::find(out.connectors, connector) - out.connectors.begin(), supply->get_fields().property};
+    };
+    for (const Supply_node* const supply : out.supplies) {
+        const Connector_node* connector = nullptr;
+        if (const std::string refusal = supply->find_connector(connector); !refusal.empty()) {
+            out_problem_node = supply;
+            return fmt::format("{}: {}", c_supply_node_type, refusal);
+        }
+        if (std::ranges::find(out.connectors, connector) == out.connectors.end()) {
+            out_problem_node = connector;
+            return fmt::format(
+                "the supply of '{}': the connector '{}' is not of the shape; link it to the shape_output",
+                c_str(supply->get_fields().property), connector->get_fields().name
+            );
+        }
+    }
+    std::ranges::stable_sort(out.supplies, {}, find_place);
+    return {};
 }
 
 }

@@ -1,5 +1,7 @@
 #include "material_maker_import_test_support.hpp"
 
+#include "erhe_graph/node.hpp"
+
 // Inline graphs kept as group nodes (doc/plans/material_maker_import_groups.md G2 - G7).
 
 namespace editor {
@@ -220,9 +222,9 @@ TEST(Material_maker_import_groups, geometry_profile_flattens)
 
 TEST(Material_maker_import_groups, limits_flatten)
 {
-    // 17 inputs exceed a group's pins.
+    // One input more than a node has pins.
     nlohmann::json ports = nlohmann::json::array();
-    for (int i = 0; i < 17; ++i) {
+    for (std::size_t i = 0; i <= erhe::graph::max_pin_count; ++i) {
         ports.push_back({{"name", fmt::format("in{}", i)}, {"type", "f"}});
     }
     const nlohmann::json wide = {
@@ -233,7 +235,7 @@ TEST(Material_maker_import_groups, limits_flatten)
         }}
     };
     const Material_maker_import_result wide_result = import_json(wide.dump());
-    EXPECT_TRUE(has_note_text(wide_result.report, "Wide", "over the group limit of 16"));
+    EXPECT_TRUE(has_note_text(wide_result.report, "Wide", fmt::format("over the group limit of {}", erhe::graph::max_pin_count)));
     EXPECT_EQ(wide_result.report.group_count, 0u);
 
     // A chain of 10 nested graphs: the innermost 8 are kept, the outer two flattened.

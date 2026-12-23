@@ -16,6 +16,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::geometry`: `Geometry::get_byte_count()` gives the heap bytes of a geometry's mesh, attributes and connectivity lists (`doc/erhe/geometry.md`).
 - `erhe::primitive`: `Buffer_mesh::get_allocated_byte_count()` gives the bytes of the pool allocations of a mesh.
 - `erhe::graph`: `Graph::get_graph_id()` identifies a graph beyond its lifetime, for state kept per graph.
+- `erhe::graph`: `Graph::get_change_count()` advances with each change of the nodes, links and pins, and `Node::get_graph_change_count()` gives that of the node's graph; `Node::base_clear_input_pins()` and `base_clear_output_pins()` remove pins (`doc/erhe/graph.md`).
 - `erhe::graph`: `Graph::set_sink_index()` gives a link its place among the links of its sink pin, for an undo that brings it back (`doc/erhe/graph.md`).
 - `erhe::graph`: `Link::set_source()` and `Link::set_sink()` move a link to a rebuilt pin of the same node; it keeps its id, routing and place in the graph.
 - `erhe::imgui`: `Imgui_windows::is_iterating()` tells whether the windows are being drawn, in which what changes their state has to wait.
@@ -891,6 +892,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graph`: `max_pin_count`, the most input pins and output pins of a node, is 32 instead of 16 (`doc/erhe/graph.md`).
 - `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` take a `Boolean_mode`: `fast` is the way they ran before, `repeatable` gives equal meshes for equal inputs, to the bit, on the calling thread.
 - `erhe::geometry`: `transform_attribute()` transforms the elements of an `Element_range` in place; the form with a source and a destination is gone.
 

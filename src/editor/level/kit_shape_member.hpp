@@ -78,11 +78,7 @@ void               write_kit_supply_fields   (const Kit_supply_fields& fields, n
 // Why the lists, sorted by order, are not those of the shape, of which the parameters and slots are there; empty: they are.
 [[nodiscard]] auto check_kit_connector_fields(const std::vector<Kit_connector_fields>& connectors) -> std::string;
 [[nodiscard]] auto check_kit_handle_fields   (const Kit_shape_definition& shape, const std::vector<Kit_handle_fields>& handles) -> std::string;
-[[nodiscard]] auto check_kit_supply_fields   (
-    const Kit_shape_definition&              shape,
-    const std::vector<Kit_connector_fields>& connectors,
-    const std::vector<Kit_supply_fields>&    supplies
-) -> std::string;
+[[nodiscard]] auto check_kit_supply_fields   (const Kit_shape_definition& shape, const std::vector<Kit_supply_fields>& supplies) -> std::string;
 
 // The connector at the values: unit axes, up made normal to outward. Returns why they make no frame, else empty.
 [[nodiscard]] auto make_kit_connector(

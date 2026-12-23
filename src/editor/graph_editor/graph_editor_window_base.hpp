@@ -60,8 +60,10 @@ public:
     virtual auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool = 0;
     virtual void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) = 0;
 
-    // Clears the canvas selection and selects the nodes, each drawn at least once before (MCP select_nodes tools).
+    // Clears the canvas selection and selects the nodes, each drawn at least once before (MCP select_nodes tools). What the
+    // canvas hides is not selected.
     void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
+    void add_link_to_canvas_selection(const erhe::graph::Link& link);
 
     // Shows the window in front of its dock tab at that zoom, without an animation (MCP set_view tools).
     void set_node_editor_zoom(float zoom);
@@ -202,6 +204,7 @@ public:
     public:
         std::size_t key{0};
         std::string name;
+        std::string label; // the name in words, for the popup
         ImU32       color{0};
     };
     // Those of the shown graph and those that are hidden, by key.
@@ -210,7 +213,7 @@ public:
     // Hides the kinds of the names and shows all others. Returns the refusal, else empty.
     [[nodiscard]] auto set_hidden_pin_kinds(const std::vector<std::string>& names) -> std::string;
     // The nodes of the shown graph that are hidden with their pins.
-    void collect_hidden_nodes(std::vector<std::size_t>& out_node_ids);
+    [[nodiscard]] auto get_hidden_nodes() -> const std::vector<std::size_t>&;
 
     // Title row fill of a node: the color of its palette category (IM_COL32), 0 for a type outside the palette.
     [[nodiscard]] auto get_node_header_color(const Graph_editor_node& node) -> unsigned int;
@@ -239,7 +242,7 @@ protected:
     virtual void collect_canvas_pin_kinds(std::vector<Pin_kind>& out) const;
     // The button of the choice, in a line of its own above the canvas.
     void pin_filter_imgui();
-    // Before the canvas draws; the nodes that became hidden lose their canvas selection.
+    // Before the canvas draws; nodes and links that became hidden lose their canvas selection.
     void update_hidden_nodes();
     [[nodiscard]] auto is_on_canvas(const erhe::graph::Link& link) const -> bool;
     [[nodiscard]] virtual auto get_link_color(const erhe::graph::Link& link) const -> ImVec4;
@@ -533,10 +536,11 @@ private:
     bool                                            m_paste_pending{false};
     bool                                            m_focus_requested{false};
 
-    // Graph hover -> scene highlight: what the canvas hovers, and what update_graph_hover_flags() has flagged for it.
     Graph_pin_filter                                m_pin_filter;
-    Graph_node_set                                  m_hidden_nodes; // of m_pin_filter, by update_hidden_nodes()
+    Hidden_nodes                                    m_hidden_nodes; // of m_pin_filter, by update_hidden_nodes()
     std::vector<Pin_kind>                           m_pin_kinds_scratch;
+
+    // Graph hover -> scene highlight: what the canvas hovers, and what update_graph_hover_flags() has flagged for it.
     std::weak_ptr<erhe::scene::Node>                m_canvas_hovered_scene_node;
     bool                                            m_canvas_hover_fresh{false};
     std::weak_ptr<erhe::scene::Node>                m_graph_hover_flagged_node;

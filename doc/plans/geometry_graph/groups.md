@@ -20,7 +20,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - Reuse across graphs and scenes is a group file named by `path`, the form that exists today, loaded through the same node code as an entry.
 - One becomes the other per node, each as one undo step: `Embed` copies a file's asset into the table; `Save As...` in the open definition writes a file; `Make Unique` gives one instance its own copy under a new label.
 - Each instance builds its own subgraph from the shared definition, so inputs, cached payloads and dirty state are per instance; only the definition text is shared.
-- Interface: `group_input` / `group_output` nodes get `name`, `type` (any `Geometry_pin_key`) and `order`; the group node has one pin per interface node, at most 16 each way, as the texture graph.
+- Interface: `group_input` / `group_output` nodes get `name`, `type` (`is_geometry_group_pin_type()`) and `order`; the group node has one pin per interface node, at most `erhe::graph::max_pin_count` each way, as the texture graph.
 - Per-instance parameters are value-typed inputs (float, int, bool, vec3, vec4, material) with a default in the definition; an unlinked pin of the group node holds the instance's value, edited in Node Properties.
 - The texture graph's linked-target and configuration parameters are not copied: geometry nodes take numbers through value pins (box, transform, SDF functions); a parameter that has no pin is not exposable in this plan.
 - Saving an edited definition reloads every instance in the owning graph (or every user of the file); links rebind by pin name and type, and instance values survive where the input still exists with its type.

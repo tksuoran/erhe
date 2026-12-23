@@ -446,12 +446,27 @@ templates over the window and the tool name prefix
 ### Link types
 
 An output feeds an input of its own type; an int output also feeds a float
-input, and a bool output an int input as 0 or 1
+input and a `seed` input, and a bool output an int input as 0 or 1
 (`are_geometry_pin_keys_compatible()`). The value converts where the input
 reads it; an output keeps its type. A group pin converts on either side and
 keeps its own type, and its identity is its name and type. Group Selected
 gives an input the type of its outer source. Ungroup refuses when one link
 would have to convert bool to float.
+
+Six pin types are of level kit shapes (`doc/editor/level_kit_graph_shapes.md`).
+Over a link of type `connector`, `handle`, `supply`, `property` or
+`detail_count` no value flows: it makes its source a member of the shape, or
+names the connector of a supply. `seed` is the pin of a `group_input` with a
+seed rule ("Format" in "Groups: reference"). None of the six goes through a
+group (`is_geometry_group_pin_type()`), so a `group_input` or `group_output`
+has none of them as its type, and Group Selected refuses to cut such a link.
+
+### Pin rows
+
+A pin that has no meaning at the node's parameters is not shown, unless it has
+a link: a node says so by `Graph_editor_node::uses_pin()`, as a Handle does for
+the pin `only if` while it has no labels. A Math or Compare input with a link
+shows the value the link gives, read only, as the inputs of the part nodes do.
 
 ## Node types
 
@@ -668,8 +683,9 @@ The first half of this section is for the user of the editor, the second
   settled). The display and ghost flags stay with their node, so the scene falls
   back to the wired input while that node is in the group.
   Refused: an output node, a failed or outdated group, a group with unsaved
-  edits, and a node outside the selection between two selected ones, which the
-  refusal names.
+  edits, a link into or out of the group whose type goes through no group
+  ("Link types"), and a node outside the selection between two selected ones,
+  which the refusal names.
   In an entered group the `group_input` and `group_output` nodes stay where
   they are, linked to the instance.
 - **Ungroup** (node context menu, `ungroup_node()`) is the inverse of Group
@@ -883,15 +899,21 @@ An entry in the graph JSON, and an instance of it:
   table that breaks this is refused as a whole. A table holds at most
   `embedded_group_max_count` = 20000 entries.
 - **Interface.** Each `group_input` / `group_output` node of the definition is
-  one pin of the group node: `name`, `type` (`geometry`, `float`, `int`, `bool`,
-  `vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
-  `sdf_function`) and `order`. The pins sort by `order`, equal orders by node
-  index, at most 16 inputs and 16 outputs (`erhe::graph::max_pin_count`). Names
-  are unique per direction, also after replacing every character that is no
-  letter or digit by `_`, since USD names links by pin. The type of a linked
-  interface node does not change. In a graph that is no group a `group_input`
-  outputs its default. The `values` object of a group node holds the instance
-  values; setting it replaces the whole set.
+  one pin of the group node: `name`, `type` (`geometry`, `float`, `int`,
+  `bool`, `vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
+  `sdf_function`, `part`, `profile`) and `order`. The pins sort by `order`,
+  equal orders by node index, at most 32 inputs and 32 outputs
+  (`erhe::graph::max_pin_count`). Names are unique per direction, also after
+  replacing every character that is no letter or digit by `_`, since USD names
+  links by pin. The type of a linked interface node does not change. In a graph
+  that is no group a `group_input` outputs its default. A `group_input` with a
+  `derive` rule, by which a level kit piece takes the value from its seed, has
+  an input pin `seed` in every group; the pin takes one int output, the
+  `group_input` named `seed` in a kit shape. Its link gives the node no value:
+  it states where the value of a piece comes from. While it is there the rule
+  cannot be removed; the node shows why such an edit changed nothing. The
+  `values` object of a group node holds the instance values; setting it
+  replaces the whole set.
 - **Failed state.** A group node saves the names and types of its pins as
   `interface`. When the definition is missing, unreadable or has other pins than
   the saved interface or than the linked node, the node keeps its pins, links and

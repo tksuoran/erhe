@@ -115,6 +115,7 @@ auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::s
     return
         (source_key == sink_key) ||
         ((source_key == Geometry_pin_key::int_value ) && (sink_key == Geometry_pin_key::float_value)) ||
+        ((source_key == Geometry_pin_key::int_value ) && (sink_key == Geometry_pin_key::kit_seed   )) ||
         ((source_key == Geometry_pin_key::bool_value) && (sink_key == Geometry_pin_key::int_value  ));
 }
 

@@ -2268,6 +2268,62 @@ def check_pin_popup(editor, window, kind, hidden_nodes=None):
     check(f"{window}: Show All Pins shows every kind", drawn() == before and not has_button() and not (hidden_nodes and hidden_nodes()), "")
 
 
+def check_seed_pin_kind(editor, scene):
+    """The seed links of a graph are a kind of their own, and a graph that changes while they are hidden."""
+    step(editor, "create_graph_mesh", {"scene_name": scene, "name": "seed links"})
+    editor.call("open_geometry_graph_window", {"scene_name": scene, "graph_mesh": "seed links"})
+    editor.call("set_window_layout", {"placements": [{"window": "Geometry Graph"}, {"window": "Node Properties", "target": "Geometry Graph", "direction": "right", "fraction": 0.3}]})
+
+    def add(type_name, **parameters):
+        node_id = step(editor, "geometry_graph_add_node", {"type": type_name})["id"]
+        if parameters:
+            step(editor, "geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
+        return node_id
+
+    seed = add("group_input", name="seed", type="int")
+    width = add("group_input", name="width", type="float", min=0.0, max=4.0, derive={"min": 1.0, "max": 2.0})
+    count = add("group_input", name="count", type="int", order=1)
+    number = add("math")
+    link = lambda source, sink: {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": 0}
+    step(editor, "geometry_graph_connect", link(seed, width))
+    step(editor, "geometry_graph_connect", link(count, number))
+    editor.wait_frames(10)
+
+    def view(**arguments):
+        reply = editor.call("geometry_graph_set_view", {"zoom": 0.6, **arguments})
+        editor.wait_frames(3)
+        return {kind["name"]: kind["shown"] for kind in reply["pin_kinds"]}, reply["hidden_node_ids"]
+
+    kinds, hidden = view(hidden_pin_kinds=["seed"])
+    check("without the seed links the input that feeds them alone is hidden, and no other int input", hidden == [seed] and kinds["int"] and not kinds["seed"], f"{hidden}, {seed}, {kinds}")
+    editor.call("geometry_graph_select_nodes", {"node_ids": [seed, width], "link": link(seed, width)})
+    editor.wait_frames(3)
+    chosen = [i["shown"] for i in window_items(editor, "Node Properties") if i["shown"].startswith(("Node Group", "Link"))]
+    check("a hidden node and link are not selected", chosen == ["Node Group Input"], str(chosen))
+    step(editor, "geometry_graph_connect", {**link(seed, number), "sink_slot": 1})
+    check("a new link of a shown kind brings the node back at once", view()[1] == [], "")
+    step(editor, "undo")
+    check("and its undo hides it again", view()[1] == [seed], "")
+    view(hidden_pin_kinds=[])
+
+
+def check_shape_pin_kinds(editor):
+    """The kinds that only the graph of a kit shape has. Nothing is edited: an exit would write it to the shape's file."""
+    editor.call("level_edit_kit_shape", {"shape": "basic.cylinder"})
+    editor.call("set_window_layout", {"placements": [{"window": "Geometry Graph"}]})
+    editor.wait_frames(10)
+    kinds = {kind["name"] for kind in editor.call("geometry_graph_set_view", {"zoom": 0.6})["pin_kinds"]}
+    check("a shape's graph has the kinds of its members and of the seed links", {"connector", "handle", "detail_count", "seed"} <= kinds, str(sorted(kinds)))
+    editor.call("imgui_click", {"window": "Geometry Graph", "label": "Pins..."})
+    editor.wait_frames(3)
+    shown = popup_kinds(editor)
+    check("the popup writes the names in words", {"detail count", "seed"} <= shown.keys() and all(shown.values()), str(shown))
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_frames(3)
+    for title in ("Geometry Graph", "Node Properties"):
+        editor.call("set_window_visibility", {"title": title, "visible": False})
+
+
 def check_pin_kinds(editor, _work):
     """The kinds of pins a canvas shows (doc/editor/graph_editor.md "Pin kinds")."""
     first_scene = editor.scene_names()[0]
@@ -2330,6 +2386,8 @@ def check_pin_kinds(editor, _work):
         hidden_nodes()  # the zoom the checks read the canvas at
         check_pin_popup(editor, window, pin_kind, hidden_nodes)
         editor.call("set_window_visibility", {"title": window, "visible": False})
+    check_seed_pin_kind(editor, scene)
+    check_shape_pin_kinds(editor)
     editor.call("set_window_layout", {"placements": [{"window": "Render Graph"}]})
     editor.wait_frames(10)  # its layout and the framing
     check_pin_popup(editor, "Render Graph", "viewport texture")

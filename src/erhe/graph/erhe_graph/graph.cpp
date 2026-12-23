@@ -21,6 +21,8 @@ void Graph::register_node(Node* node)
     }
 #endif
     m_nodes.push_back(node);
+    node->m_graph_change_count = m_change_count;
+    ++m_change_count->value;
     m_is_sorted = false;
     log_graph->trace("Registered Node {} {}", node->get_name(), node->get_id());
 }
@@ -54,6 +56,10 @@ void Graph::unregister_node(Node* node)
     }
 
     m_nodes.erase(i);
+    if (node->m_graph_change_count == m_change_count) {
+        node->m_graph_change_count.reset();
+    }
+    ++m_change_count->value;
     m_is_sorted = false;
 
     log_graph->trace("Unregistered Node {} {}", node->get_name(), node->get_id());
@@ -112,6 +118,7 @@ auto Graph::connect(Pin* source_pin, Pin* sink_pin) -> Link*
     Link* link = m_links.back().get();
     sink_pin  ->add_link(link);
     source_pin->add_link(link);
+    ++m_change_count->value;
     m_is_sorted = false;
 
     log_graph->trace("Connected {} {} to {} {} ", source_pin->get_name(), source_pin->get_id(), sink_pin->get_name(), sink_pin->get_id());
@@ -129,6 +136,7 @@ void Graph::disconnect(Link* link)
     }
     link->disconnect();
     m_links.erase(i);
+    ++m_change_count->value;
     m_is_sorted = false;
 }
 
@@ -150,6 +158,7 @@ void Graph::set_sink_index(Link* link, const std::size_t index)
     std::unique_ptr<Link> owned_link = std::move(*i);
     m_links.erase(i);
     m_links.insert(find_entry(next_link), std::move(owned_link)); // no next link: the end
+    ++m_change_count->value;
 }
 
 auto Graph::are_keys_compatible(const std::size_t source_key, const std::size_t sink_key) const -> bool
@@ -228,6 +237,11 @@ void Graph::sort()
 auto Graph::get_graph_id() const -> int
 {
     return m_graph_id;
+}
+
+auto Graph::get_change_count() const -> std::uint64_t
+{
+    return m_change_count->value;
 }
 
 auto Graph::get_nodes() const -> const std::vector<Node*>&

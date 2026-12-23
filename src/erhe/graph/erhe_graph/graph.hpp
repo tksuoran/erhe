@@ -3,7 +3,9 @@
 #include "erhe_item/item.hpp"
 #include "erhe_item/item_host.hpp"
 
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,6 +23,13 @@ class Graph;
     static std::atomic<int> counter{1};
     return counter++;
 }
+
+// How often the nodes, links and pins of a graph have changed. The graph and its nodes share it, as either may go first.
+class Graph_change_count
+{
+public:
+    std::uint64_t value{0};
+};
 
 class Graph : public erhe::Item_host
 {
@@ -49,6 +58,9 @@ public:
 
     // Not 0, and never that of another graph, also not of one at the address of a destroyed graph.
     [[nodiscard]] auto get_graph_id() const -> int;
+    // Advances with each node, link and pin that comes, goes or, a link at its sink pin, moves. With get_graph_id() it
+    // tells whether what was derived from a graph is still of the graph as it is.
+    [[nodiscard]] auto get_change_count() const -> std::uint64_t;
     [[nodiscard]] auto get_nodes() const -> const std::vector<Node*>&;
     [[nodiscard]] auto get_nodes()       -> std::vector<Node*>&;
     [[nodiscard]] auto get_links()       -> std::vector<std::unique_ptr<Link>>&;
@@ -58,7 +70,8 @@ public:
     bool                               m_is_sorted{false};
 
 private:
-    int                                m_graph_id{make_graph_id()};
+    int                                 m_graph_id    {make_graph_id()};
+    std::shared_ptr<Graph_change_count> m_change_count{std::make_shared<Graph_change_count>()};
 };
 
 } // namespace erhe::graph

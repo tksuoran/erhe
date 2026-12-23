@@ -11,6 +11,8 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+
 namespace {
 
 using editor::Geometry_group_direction;
@@ -111,6 +113,50 @@ TEST(Geometry_group_parameter, a_change_keeps_the_rest_and_the_whole_state_repla
     EXPECT_EQ(get_parameters(*node)["type"], "vec3");
     EXPECT_FALSE(get_parameters(*node).contains("min"));
     EXPECT_EQ(get_parameters(*node)["description"], "Size");
+}
+
+TEST(Geometry_group_parameter, a_pin_of_a_group_has_no_type_of_a_shape_member)
+{
+    for (const std::string& type : editor::get_geometry_pin_type_names()) {
+        const bool is_of_group = type != "connector" && type != "handle" && type != "supply" && type != "property" && type != "detail_count" && type != "seed";
+        const json result      = round_trip({{"type", type}});
+        EXPECT_EQ(result.is_object(), is_of_group) << result;
+        EXPECT_EQ(std::ranges::find(editor::get_geometry_group_pin_type_names(), type) != editor::get_geometry_group_pin_type_names().end(), is_of_group) << type;
+    }
+}
+
+TEST(Geometry_group_parameter, an_edit_of_labels_keeps_the_seed_rule_until_they_appear_or_vanish)
+{
+    const std::shared_ptr<editor::Geometry_graph_node> seed = make_input();
+    const std::shared_ptr<editor::Geometry_graph_node> node = make_input();
+    editor::Geometry_graph                             graph;
+    graph.register_node(seed.get());
+    graph.register_node(node.get());
+    seed->read_parameters({{"name", "seed"}, {"type", "int"}});
+    node->read_parameters({{"name", "form"}, {"type", "int"}, {"labels", {"low", "high"}}, {"derive", {{"by_default", true}}}});
+    ASSERT_NE(graph.connect(&seed->get_output_pins()[0], &node->get_input_pins()[0]), nullptr);
+    const auto edit = [&node](const char* const text) {
+        const json change = editor::make_geometry_group_label_edit(static_cast<const editor::Group_input_node&>(*node).get_group_pin().parameter, text);
+        const std::string refusal = node->refuse_parameters(change);
+        node->read_parameters(change);
+        return refusal;
+    };
+    EXPECT_EQ(edit("low, middle,high"), "");
+    EXPECT_EQ(get_parameters(*node)["labels"], json({"low", "middle", "high"}));
+    EXPECT_EQ(get_parameters(*node)["derive"], json({{"by_default", true}}));
+    // Without labels the rule needs a range, so it goes, and the link holds it.
+    EXPECT_EQ(edit(""), "the seed is linked; disconnect it first");
+    EXPECT_EQ(get_parameters(*node)["labels"].size(), 3u);
+    graph.disconnect(graph.get_links().front().get());
+    EXPECT_EQ(edit(""), "");
+    EXPECT_FALSE(get_parameters(*node).contains("labels"));
+    EXPECT_FALSE(get_parameters(*node).contains("derive"));
+    node->read_parameters({{"min", 0}, {"max", 4}, {"derive", {{"min", 1}, {"max", 2}}}});
+    EXPECT_EQ(edit("one"), "");
+    EXPECT_FALSE(get_parameters(*node).contains("min"));
+    EXPECT_FALSE(get_parameters(*node).contains("derive"));
+    graph.unregister_node(node.get());
+    graph.unregister_node(seed.get());
 }
 
 TEST(Geometry_group_parameter, the_ranges_of_instance_values_allocate_no_owner_type)

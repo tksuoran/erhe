@@ -77,7 +77,7 @@ Read in the source and the documents at the head of `hextiles` on
   cycles. `are_keys_compatible()` is virtual (default: equal keys);
   `Geometry_graph_window::handle_link_create()` compares keys itself and
   does not call it. `Graph::sort()` orders the nodes topologically. A node
-  has at most 16 input and 16 output pins (`max_pin_count`,
+  has at most 32 input and 32 output pins (`max_pin_count`,
   `src/erhe/graph/erhe_graph/`). The kit shapes with the most parameters
   (`architecture.window_wall`, `architecture.tower`) have 13 with `shading`
   and `detail`.
@@ -173,8 +173,8 @@ Read in the source and the documents at the head of `hextiles` on
   `Group_node::make_shadow()` copies a subgraph through
   `make_evaluation_snapshot()` (`geometry_graph_snapshot.cpp`). A node's
   `evaluate()` is written to run on a worker's private clone. The node
-  factory and `Group_node` take `App_context&`; a group has at most 16
-  inputs and 16 outputs (F2). The undo traits and
+  factory and `Group_node` take `App_context&`; a group has at most 32
+  inputs and 32 outputs (F2). The undo traits and
   `commit_parameter_operation()` of geometry nodes name
   `Geometry_graph_window` and `Graph_mesh`
   (`geometry_graph_operations.hpp`).

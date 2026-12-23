@@ -12,7 +12,7 @@ units still to build is `doc/plans/schematic_view.md`.
   it. Its computed default is true for a level kit piece that is no foliage
   item and no generated child of a kit layout.
 - A piece node (`Schematic_piece_node`) has an input and an output pin per
-  parameter of its shape, at most 16. An output has the value the piece shows,
+  parameter of its shape, at most 32. An output has the value the piece shows,
   during a parameter preview the previewed one. A node that is no kit piece has no pins.
 - The value nodes a schematic offers (`get_schematic_kind()`): float, integer,
   vector, bool, math, compare, random, frame and the float, int and vec3

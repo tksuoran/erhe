@@ -97,6 +97,8 @@ public:
     // Storage written outside a property write (a canvas widget, read_parameters): also re-evaluates
     // every expression reading this node, as no single property is named.
     void mark_dirty();
+    // How often the node was marked dirty: with each change of its parameters.
+    [[nodiscard]] auto get_dirty_mark_count() const -> std::uint64_t;
     // Storage written by a property write (a bridge set): the property system notifies that property's readers.
     void mark_dirty_by_property_write();
     void clear_dirty();
@@ -304,7 +306,8 @@ protected:
     float       m_pin_label_width{default_pin_label_width}; // canvas units
     int         m_input_pin_edge {Node_edge::left};
     int         m_output_pin_edge{Node_edge::right};
-    bool        m_dirty{true};
+    bool          m_dirty{true};
+    std::uint64_t m_dirty_mark_count{0};
     enum class Gesture_source : unsigned int { widget, caller };
     bool           m_parameter_edit_in_progress{false};
     Gesture_source m_gesture_source   {Gesture_source::widget};

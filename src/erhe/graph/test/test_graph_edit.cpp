@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
+
 namespace erhe::graph::test {
 
 TEST(GraphEdit, DisconnectRemovesExactlyThatLink)
@@ -69,6 +71,44 @@ TEST(GraphEdit, SinkIndexMovesTheLinkOnThePinAndInTheGraph)
     for (Node* node : {static_cast<Node*>(&a), static_cast<Node*>(&b), static_cast<Node*>(&c), static_cast<Node*>(&sink)}) {
         graph.unregister_node(node);
     }
+}
+
+// What is derived from a graph is made again when its count has advanced.
+TEST(GraphEdit, EachChangeAdvancesTheChangeCount)
+{
+    Simple_node a{"a"};
+    Simple_node b{"b"};
+    EXPECT_EQ(a.get_graph_change_count(), 0u);
+    {
+        Graph         graph{};
+        std::uint64_t last        = graph.get_change_count();
+        const auto    has_changed = [&graph, &last]() {
+            const std::uint64_t before = std::exchange(last, graph.get_change_count());
+            return last > before;
+        };
+        graph.register_node(&a);
+        EXPECT_TRUE(has_changed());
+        graph.register_node(&b);
+        EXPECT_TRUE(has_changed());
+        Link* const link = graph.connect(a.output_pin(0), b.input_pin(0));
+        EXPECT_TRUE(has_changed());
+        EXPECT_EQ(b.get_graph_change_count(), graph.get_change_count());
+        EXPECT_EQ(graph.connect(b.output_pin(0), a.input_pin(0)), nullptr);
+        graph.sort();
+        EXPECT_FALSE(has_changed()); // a refused link and the order of the nodes are no change
+        graph.set_sink_index(link, 0);
+        EXPECT_TRUE(has_changed());
+        a.base_make_output_pin(1, "more");
+        EXPECT_TRUE(has_changed());
+        graph.disconnect(link);
+        EXPECT_TRUE(has_changed());
+        a = Simple_node{"c"}; // it stays in the graph, with other pins
+        EXPECT_TRUE(has_changed());
+        graph.unregister_node(&b);
+        EXPECT_TRUE(has_changed());
+        EXPECT_EQ(b.get_graph_change_count(), 0u);
+    }
+    a.base_make_output_pin(1, "beyond"); // a node may outlive its graph
 }
 
 TEST(GraphEdit, UnregisterNodeLeavesNoDanglingLinksOnPeers)

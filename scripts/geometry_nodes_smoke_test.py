@@ -3001,10 +3001,12 @@ def group_refusals(S):
         ("two inputs of one name",
          {"asset": group_asset("Twice", [("group_input", {}), ("group_input", {"order": 1})], []), "name": "smoke_twice"}, "two inputs"),
         ("an unknown pin type", {"asset": group_asset("Odd", [("group_input", {"type": "mesh"})], []), "name": "smoke_odd"}, "not one of"),
+        ("a pin type of kit shape members",
+         {"asset": group_asset("Member", [("group_output", {"type": "connector"})], []), "name": "smoke_member"}, "not one of"),
         ("a default of the wrong type",
          {"asset": group_asset("Bad", [("group_input", {"type": "int", "default": "x"})], []), "name": "smoke_bad"}, "is not a int"),
-        ("more than 16 inputs",
-         {"asset": group_asset("Many", [("group_input", {"name": f"in{i}"}) for i in range(17)], []), "name": "smoke_many"}, "over the limit"),
+        ("more than 32 inputs",
+         {"asset": group_asset("Many", [("group_input", {"name": f"in{i}"}) for i in range(33)], []), "name": "smoke_many"}, "over the limit"),
     ]
     # A source type, one per kind of factory entry: a table row, an operator, an SDF function, the group nodes.
     for type_name in ("mesh_box", "float", "join", "bool", "frame", "switch_float", "conway", "conway_ambo", "sdf_grid_sphere", "sdf3d_sphere", "output", "group", "group_input", "group_output"):

@@ -14,6 +14,7 @@
 #include "level/kit_shape_instances.hpp"
 #include "level/kit_shape_member.hpp"
 #include "level/kit_shapes.hpp"
+#include "schematic/schematic_properties.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -27,6 +28,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -274,14 +276,14 @@ constexpr std::string_view c_node_types[] = {
     return {};
 }
 
-// What the member nodes linked to the shape_output state.
+// What the members of the shape state.
 class Shape_members
 {
 public:
     std::vector<Kit_connector_fields> connectors;
     std::vector<Kit_handle_fields>    handles;
     std::vector<Kit_supply_fields>    supplies;
-    std::vector<Kit_property_mapping> property_mappings; // in the order of the links, as the detail counts
+    std::vector<Kit_property_mapping> property_mappings;
     std::vector<Kit_detail_count>     detail_counts;
 };
 
@@ -316,59 +318,62 @@ public:
     return {};
 }
 
-// nodes are the live ones of the group, by their index in its asset.
+// The fields of the members, with what their links name. The mappings are by property and the counts by parameter, as the
+// order of their links says nothing.
 [[nodiscard]] auto read_members(
-    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
-    const Shape_output_node&                                 output,
-    Shape_members&                                           out,
-    std::optional<std::size_t>&                              out_problem_node_index
+    const Kit_shape_definition& shape,
+    const Shape_member_nodes&   nodes,
+    Shape_members&              out,
+    const erhe::graph::Node*&   out_problem_node
 ) -> std::string
 {
-    std::string refusal;
-    const auto  visit = [&](const std::size_t slot, const char* const type_label, const auto& take) {
-        for (const erhe::graph::Link* const link : output.get_input_pins()[slot].get_links()) {
-            const erhe::graph::Node* const source = link->get_source()->get_owner_node();
-            if (refusal.empty()) {
-                refusal = take(source);
-                if (!refusal.empty()) {
-                    refusal                = fmt::format("{}: {}", type_label, refusal);
-                    out_problem_node_index = static_cast<std::size_t>(
-                        std::ranges::find(nodes, source, [](const std::shared_ptr<Geometry_graph_node>& node) { return static_cast<const erhe::graph::Node*>(node.get()); }) - nodes.begin()
-                    );
-                }
-            }
-        }
+    const auto refuse = [&out_problem_node](const erhe::graph::Node* const node, const std::string_view type_name, const std::string_view cause) {
+        out_problem_node = node;
+        return fmt::format("{}: {}", type_name, cause);
     };
-    const auto refuse_source = [](const erhe::graph::Node* const source) {
-        return fmt::format("'{}' is no node of that type; link the node itself to the shape_output", source->get_name());
-    };
-    visit(Shape_output_node::c_connectors_slot, "connector", [&](const erhe::graph::Node* const source) -> std::string {
-        const Connector_node* const node = dynamic_cast<const Connector_node*>(source);
-        if (node == nullptr) {
-            return refuse_source(source);
-        }
+    for (const Connector_node* const node : nodes.connectors) {
         out.connectors.push_back(node->get_fields());
-        return {};
-    });
-    visit(Shape_output_node::c_handles_slot, "handle", [&](const erhe::graph::Node* const source) {
-        const Handle_node* const node = dynamic_cast<const Handle_node*>(source);
-        return (node == nullptr) ? refuse_source(source) : node->make_fields(out.handles.emplace_back());
-    });
-    visit(Shape_output_node::c_supplies_slot, "supply", [&](const erhe::graph::Node* const source) {
-        const Supply_node* const node = dynamic_cast<const Supply_node*>(source);
-        return (node == nullptr) ? refuse_source(source) : node->make_fields(out.supplies.emplace_back());
-    });
-    visit(Shape_output_node::c_properties_slot, "map_property", [&](const erhe::graph::Node* const source) {
-        const Map_property_node* const node = dynamic_cast<const Map_property_node*>(source);
-        return (node == nullptr) ? refuse_source(source) : node->make_mapping(out.property_mappings.emplace_back());
-    });
-    visit(Shape_output_node::c_detail_counts_slot, "detail_count", [&](const erhe::graph::Node* const source) {
-        const Detail_count_node* const node = dynamic_cast<const Detail_count_node*>(source);
-        return (node == nullptr) ? refuse_source(source) : node->make_detail_count(out.detail_counts.emplace_back());
-    });
-    std::ranges::stable_sort(out.connectors, {}, &Kit_connector_fields::order);
-    std::ranges::stable_sort(out.handles,    {}, &Kit_handle_fields::order);
-    return refusal;
+    }
+    for (const Handle_node* const node : nodes.handles) {
+        if (const std::string refusal = node->make_fields(out.handles.emplace_back()); !refusal.empty()) {
+            return refuse(node, c_handle_node_type, refusal);
+        }
+    }
+    for (const Supply_node* const node : nodes.supplies) {
+        if (const std::string refusal = node->make_fields(out.supplies.emplace_back()); !refusal.empty()) {
+            return refuse(node, c_supply_node_type, refusal);
+        }
+    }
+    for (std::size_t i = 0, end = nodes.property_mappings.size(); i < end; ++i) {
+        const Map_property_node* const node = nodes.property_mappings[i];
+        Kit_property_mapping           mapping;
+        if (const std::string refusal = node->make_mapping(mapping); !refusal.empty()) {
+            return refuse(node, c_map_property_node_type, refusal);
+        }
+        if (const std::size_t same = static_cast<std::size_t>(std::ranges::find(out.property_mappings, mapping) - out.property_mappings.begin()); same < i) {
+            return refuse(node, c_map_property_node_type, fmt::format(
+                "the nodes '{}' and '{}' both map '{}' onto '{}'", nodes.property_mappings[same]->get_name(), node->get_name(), c_str(mapping.property), mapping.target
+            ));
+        }
+        out.property_mappings.push_back(std::move(mapping));
+    }
+    for (std::size_t i = 0, end = nodes.detail_counts.size(); i < end; ++i) {
+        const Detail_count_node* const node = nodes.detail_counts[i];
+        Kit_detail_count               count;
+        if (const std::string refusal = node->make_detail_count(count); !refusal.empty()) {
+            return refuse(node, c_detail_count_node_type, refusal);
+        }
+        const std::size_t same = static_cast<std::size_t>(std::ranges::find(out.detail_counts, count.parameter, &Kit_detail_count::parameter) - out.detail_counts.begin());
+        if (same < i) {
+            return refuse(node, c_detail_count_node_type, fmt::format(
+                "the nodes '{}' and '{}' both scale the input '{}'", nodes.detail_counts[same]->get_name(), node->get_name(), count.parameter
+            ));
+        }
+        out.detail_counts.push_back(std::move(count));
+    }
+    std::ranges::sort(out.property_mappings, {}, [](const Kit_property_mapping& mapping) { return std::tie(mapping.property, mapping.target); });
+    std::ranges::sort(out.detail_counts,     {}, [&shape](const Kit_detail_count& count) { return shape.find_parameter(count.parameter); });
+    return {};
 }
 
 // An input with a seed range takes its value from the seed, and has the link that says so.
@@ -397,7 +402,7 @@ public:
     for (const std::string& refusal : {
         check_kit_connector_fields(members.connectors),
         check_kit_handle_fields   (io_shape, members.handles),
-        check_kit_supply_fields   (io_shape, members.connectors, members.supplies)
+        check_kit_supply_fields   (io_shape, members.supplies)
     }) {
         if (!refusal.empty()) {
             return refusal;
@@ -568,8 +573,16 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         return refusal;
     }
     const Shape_output_node& shape_output = static_cast<const Shape_output_node&>(*live_nodes[output_index.value()]);
-    if (std::string refusal = read_members(live_nodes, shape_output, members, out_problem_node_index); !refusal.empty()) {
-        return refusal;
+    Shape_member_nodes       member_nodes;
+    const erhe::graph::Node* problem_node   = nullptr;
+    std::string              member_refusal = find_shape_members(shape_output, member_nodes, problem_node);
+    if (member_refusal.empty()) {
+        member_refusal = read_members(shape, member_nodes, members, problem_node);
+    }
+    if (!member_refusal.empty()) {
+        const auto get_node = [](const std::shared_ptr<Geometry_graph_node>& node) { return static_cast<const erhe::graph::Node*>(node.get()); };
+        out_problem_node_index = static_cast<std::size_t>(std::ranges::find(live_nodes, problem_node, get_node) - live_nodes.begin());
+        return member_refusal;
     }
     if (std::string refusal = refuse_references(shape, members); !refusal.empty()) {
         return refusal;
@@ -589,6 +602,9 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     const std::shared_ptr<Kit_shape_instances_holder> instances = std::make_shared<Kit_shape_instances_holder>(pool);
     set_callbacks(instances, members, shape);
     finish_kit_shape_definition(shape);
+    if (shape.parameters.size() > c_schematic_piece_pin_limit) {
+        return fmt::format("it has {} parameters with '{}' and '{}', over the limit of {}", shape.parameters.size(), c_kit_shading_parameter, c_kit_detail_parameter, c_schematic_piece_pin_limit);
+    }
 
     const Kit_lengths          lengths;
     const Kit_parameter_values values = make_default_values(shape, lengths.module, lengths.wall_height);

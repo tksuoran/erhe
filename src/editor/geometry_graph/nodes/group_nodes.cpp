@@ -209,7 +209,7 @@ void Group_interface_node::update_seed_pin()
     }
     const bool has_pin = !get_input_pins().empty();
     if (m_pin.parameter.derive.has_value() && !has_pin) {
-        make_input_pin(Geometry_pin_key::int_value, "seed");
+        make_input_pin(Geometry_pin_key::kit_seed, "seed");
     } else if (!m_pin.parameter.derive.has_value() && has_pin) {
         clear_input_pins();
     }
@@ -227,6 +227,12 @@ auto Group_interface_node::get_direction() const -> Geometry_group_direction
 
 void Group_interface_node::imgui()
 {
+    pin_imgui();
+    edit_refusal_imgui();
+}
+
+void Group_interface_node::pin_imgui()
+{
     graph_parameter_row("Name");
     ImGui::InputText("##name", &m_name_edit);
     if (ImGui::IsItemDeactivatedAfterEdit() && (m_name_edit != m_pin.name)) {
@@ -243,14 +249,28 @@ void Group_interface_node::imgui()
     } else {
         int type_index = static_cast<int>(m_pin.key) - 1;
         graph_parameter_row("Type");
-        if (imgui_enum_combo("type", type_index, get_geometry_pin_type_names(), content_scale())) {
-            read_parameters(nlohmann::json{{"type", get_geometry_pin_type_names().at(static_cast<std::size_t>(type_index))}});
+        if (imgui_enum_combo("type", type_index, get_geometry_group_pin_type_names(), content_scale())) {
+            read_parameters(nlohmann::json{{"type", get_geometry_group_pin_type_names().at(static_cast<std::size_t>(type_index))}});
         }
     }
     graph_parameter_row("Order");
     if (ImGui::DragInt("##order", &m_pin.order, 0.1f)) {
         mark_dirty();
     }
+}
+
+void Group_interface_node::edit_refusal_imgui()
+{
+    if (!m_edit_refusal.empty()) {
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_edit_refusal.c_str());
+    }
+}
+
+// A change of the node or of a link to it, which may be what the refusal asks for.
+void Group_interface_node::on_dirty()
+{
+    m_edit_refusal.clear();
+    Geometry_graph_node::on_dirty();
 }
 
 void Group_interface_node::write_parameters(nlohmann::json& out) const
@@ -262,7 +282,7 @@ auto Group_interface_node::apply_parameters(const nlohmann::json& in, Geometry_g
 {
     // What write_parameters() writes is the whole state: an undo also removes optional fields.
     const std::optional<std::size_t> whole_key = (in.contains("name") && in.contains("order") && in.contains("type") && in["type"].is_string())
-        ? geometry_pin_key_from_type_name(in["type"].get_ref<const std::string&>())
+        ? geometry_group_pin_key_from_type_name(in["type"].get_ref<const std::string&>())
         : std::nullopt;
     const bool is_whole = whole_key.has_value() && (
         in.contains("default") || (m_direction == Geometry_group_direction::output) || !is_geometry_group_value_type(whole_key.value())
@@ -302,8 +322,9 @@ auto Group_interface_node::refuse_parameters(const nlohmann::json& in) const -> 
 void Group_interface_node::read_parameters(const nlohmann::json& in)
 {
     Geometry_group_pin pin;
-    if (const std::string refusal = apply_parameters(in, pin); !refusal.empty()) {
+    if (std::string refusal = apply_parameters(in, pin); !refusal.empty()) {
         log_graph_editor->warn("{} node: {}; its parameters stay as they were", get_name(), refusal);
+        m_edit_refusal = fmt::format("Not changed: {}", refusal);
         return;
     }
     const bool is_retyped = (pin.key != m_pin.key);
@@ -331,7 +352,13 @@ Group_input_node::Group_input_node(App_context& context)
 
 void Group_input_node::imgui()
 {
-    Group_interface_node::imgui();
+    node_imgui();
+    edit_refusal_imgui();
+}
+
+void Group_input_node::node_imgui()
+{
+    pin_imgui();
     default_imgui();
     if (!get_input_pins().empty()) {
         graph_input_row(get_input_pins()[0], get_input_pins()[0].get_links().empty() ? "not linked" : "gives a random value");
@@ -340,8 +367,9 @@ void Group_input_node::imgui()
 
 void Group_input_node::properties_widgets()
 {
-    imgui();
+    node_imgui();
     parameter_imgui();
+    edit_refusal_imgui();
 }
 
 void Group_input_node::read_parameters(const nlohmann::json& in)
@@ -403,22 +431,7 @@ void Group_input_node::parameter_imgui()
         ImGui::InputText("##labels", &m_labels_edit);
         ImGui::SetItemTooltip("%s", "The names of the values from 0, with commas between them");
         if (ImGui::IsItemDeactivatedAfterEdit()) {
-            nlohmann::json labels = nlohmann::json::array();
-            for (std::size_t begin = 0; begin <= m_labels_edit.size(); ) {
-                const std::size_t end   = std::min(m_labels_edit.find(',', begin), m_labels_edit.size());
-                const std::size_t first = m_labels_edit.find_first_not_of(' ', begin);
-                if (first < end) {
-                    labels.push_back(m_labels_edit.substr(first, m_labels_edit.find_last_not_of(' ', end - 1) + 1 - first));
-                }
-                begin = end + 1;
-            }
-            const bool has_labels = !labels.empty();
-            nlohmann::json in{{"labels", has_labels ? std::move(labels) : nlohmann::json{}}, {"derive", nullptr}};
-            if (has_labels) {
-                in["min"] = nullptr; // the labels state the range
-                in["max"] = nullptr;
-            }
-            edit_parameters(in);
+            edit_parameters(make_geometry_group_label_edit(parameter, m_labels_edit));
         }
     } else {
         constexpr const char* c_scales[] = {"Meters", "Modules", "Wall heights"};

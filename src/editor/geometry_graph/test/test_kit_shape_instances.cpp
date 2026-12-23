@@ -428,6 +428,79 @@ TEST(Kit_graph_shape, a_member_without_a_link_to_the_output_is_not_of_the_shape)
     EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(get_reference(), make_shape(block, 1)), "");
 }
 
+// The definition and the instances have the same connectors: those linked to the shape_output.
+TEST(Kit_graph_shape, a_connector_that_only_a_supply_names_is_no_member)
+{
+    for (const char* const name : {"top", "odd"}) { // the name of a member, and another
+        Block_builder     block = make_full_block();
+        const std::size_t other = block.builder.add_node("connector", {{"name", name}, {"order", 9}, {"outward", {0, 1, 0}}, {"up", {0, 0, 1}}});
+        block.builder.add_link(other, block.add_member("supply", {{"property", "room.height"}}), 0);
+        EXPECT_NE(block.refuse().find(std::string{"the connector '"} + name + "' is not of the shape; link it to the shape_output"), std::string::npos) << block.refuse();
+    }
+}
+
+// What a new link order changes: nothing where the order says nothing.
+TEST(Kit_graph_shape, the_order_of_the_links_changes_no_declaration)
+{
+    const auto make = [](const bool is_reversed) {
+        json              fields = wall_fields();
+        std::vector<json> counts{{{"parameter", "rows"}, {"least", 2}}, {{"parameter", "columns"}}};
+        json&             mappings = fields["property_mappings"];
+        if (is_reversed) {
+            std::reverse(mappings.begin(), mappings.end());
+            std::reverse(counts.begin(), counts.end());
+        }
+        fields["detail_counts"] = counts;
+        Block_builder block{fields, wall_inputs()};
+        for (const char* const name : {"columns", "rows"}) {
+            block.builder.add_node("group_input", {{"name", name}, {"type", "int"}, {"order", name[0] - 'a' + 10}, {"default", 3}, {"min", 1}, {"max", 9}});
+        }
+        block.add_member("connector", {{"name", "end"},   {"order", 1}});
+        block.add_member("connector", {{"name", "start"}, {"order", 0}});
+        std::vector<json> supplies{
+            {{"connector", "start"}, {"property", "room.height"},   {"length", 1.0f}}, {{"connector", "start"}, {"property", "wall.thickness"}, {"length", 2.0f}},
+            {{"connector", "end"},   {"property", "wall.material"}, {"slot", "wall"}}
+        };
+        if (is_reversed) {
+            std::reverse(supplies.begin(), supplies.end());
+        }
+        for (const json& supply : supplies) {
+            block.add_member("supply", supply);
+        }
+        return make_graph_shape(block, 1);
+    };
+    const Kit_graph_shape a = make(false);
+    const Kit_graph_shape b = make(true);
+    ASSERT_EQ(a.definition.property_mappings.size(), 4u);
+    ASSERT_EQ(a.definition.detail_counts.size(), 2u);
+    EXPECT_TRUE(is_same_kit_shape_declaration(a.definition, b.definition));
+    const auto get_supply = [](const Kit_graph_shape& shape) {
+        std::vector<std::string> supply;
+        for (const Kit_shape_supply& entry : shape.instances->evaluate(make_default_values(shape.definition, 1.0f, 3.0f))->supply) {
+            supply.push_back(std::string{entry.connector} + " " + c_str(entry.property));
+        }
+        return supply;
+    };
+    EXPECT_EQ(get_supply(a), (std::vector<std::string>{"start room.height", "start wall.thickness", "end wall.material"}));
+    EXPECT_EQ(get_supply(b), get_supply(a));
+}
+
+TEST(Kit_graph_shape, two_members_that_state_the_same_are_refused_by_name)
+{
+    {
+        Block_builder block;
+        block.builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 4}, {"default", 3}, {"min", 1}, {"max", 9}});
+        block.add_member("detail_count", {{"parameter", "count"}, {"least", 2}});
+        block.add_member("detail_count", {{"parameter", "count"}});
+        EXPECT_NE(block.refuse().find("the nodes 'Detail Count' and 'Detail Count' both scale the input 'count'"), std::string::npos) << block.refuse();
+    }
+    {
+        Block_builder block{wall_fields(), wall_inputs()};
+        block.add_member("map_property", {{"property", "room.height"}, {"parameter", "height"}});
+        EXPECT_NE(block.refuse().find("the nodes 'Map Property' and 'Map Property' both map 'room.height' onto 'height'"), std::string::npos) << block.refuse();
+    }
+}
+
 TEST(Kit_graph_shape, a_parameter_is_the_input_a_link_comes_from)
 {
     {
@@ -688,10 +761,17 @@ TEST(Kit_graph_shape, refusals_name_the_cause)
     }
     {
         Block_builder block;
-        for (int i = 4; i < 17; ++i) {
-            block.builder.add_node("group_input", {{"name", "p" + std::to_string(i)}, {"type", "float"}, {"order", i}, {"min", 0}, {"max", 1}});
-        }
-        expect(block.refuse(), "kit shape 'basic.block': the group has 17 inputs, over the limit of 16");
+        const auto add_inputs = [&block](const int first, const int end) {
+            for (int i = first; i < end; ++i) {
+                block.builder.add_node("group_input", {{"name", "p" + std::to_string(i)}, {"type", "float"}, {"order", i}, {"min", 0}, {"max", 1}});
+            }
+        };
+        add_inputs(4, 30);
+        EXPECT_EQ(block.refuse(), "");
+        add_inputs(30, 31); // the schematic node of a piece has a pin for each parameter
+        expect(block.refuse(), "kit shape 'basic.block': it has 33 parameters with 'shading' and 'detail', over the limit of 32");
+        add_inputs(31, 33);
+        expect(block.refuse(), "kit shape 'basic.block': the group has 33 inputs, over the limit of 32");
     }
     {
         Block_builder block;
