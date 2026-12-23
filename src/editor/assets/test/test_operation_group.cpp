@@ -5,6 +5,7 @@
 #include "operations/follow_up.hpp"
 #include "operations/live_edit.hpp"
 #include "operations/operation_group.hpp"
+#include "operations/operation_record.hpp"
 
 #include <gtest/gtest.h>
 
@@ -52,6 +53,56 @@ TEST(operation_follow_up, two_that_wait_become_one_that_joins_the_newest_entry)
     EXPECT_EQ(merge_follow_ups(Follow_up::is_entry,   Follow_up::joins_last), Follow_up::joins_last); // part of the second
     EXPECT_EQ(merge_follow_ups(Follow_up::joins_last, Follow_up::is_entry),   Follow_up::joins_last); // part of the first
     EXPECT_EQ(merge_follow_ups(Follow_up::is_entry,   Follow_up::is_entry),   Follow_up::is_entry);
+}
+
+TEST(operation_record, an_entry_beside_one_that_waits_for_its_follow_up_joins_it)
+{
+    editor::App_context      context{};
+    std::vector<std::string> log;
+    editor::Operation_record record;
+    const auto make = [&log, &context](const char* name) -> std::shared_ptr<editor::Operation> {
+        std::shared_ptr<editor::Operation> operation = std::make_shared<Logging_operation>(log, name);
+        operation->execute(context);
+        return operation;
+    };
+    record.add(make("before"));
+    record.add(make("a"));
+    record.await_follow_up();
+    record.add(make("b"));
+    EXPECT_TRUE(record.is_waiting());
+    record.add_follow_up(make("follow-up"));
+    EXPECT_FALSE(record.is_waiting());
+    record.add(make("after"));
+    ASSERT_EQ(record.get_entries().size(), 3u);
+
+    log.clear();
+    record.take_newest()->undo(context);
+    const std::shared_ptr<editor::Operation> pair = record.take_newest();
+    pair->undo(context);
+    pair->execute(context);
+    EXPECT_EQ(log, (std::vector<std::string>{"-after", "-follow-up", "-b", "-a", "+a", "+b", "+follow-up"}));
+    EXPECT_EQ(record.get_entries().size(), 1u);
+}
+
+TEST(operation_record, an_undo_a_clear_and_an_empty_follow_up_end_the_wait)
+{
+    std::vector<std::string> log;
+    editor::Operation_record record;
+    const auto make = [&log](const char* name) { return std::make_shared<Logging_operation>(log, name); };
+    record.add(make("a"));
+    record.add(make("b"));
+    record.await_follow_up();
+    static_cast<void>(record.take_newest());
+    record.add(make("c"));
+    EXPECT_EQ(record.get_entries().size(), 2u);
+    record.await_follow_up();
+    record.end_wait(); // the entry caused nothing
+    record.add(make("d"));
+    EXPECT_EQ(record.get_entries().size(), 3u);
+    record.await_follow_up();
+    record.clear();
+    record.add(make("e"));
+    EXPECT_EQ(record.get_entries().size(), 1u);
 }
 
 TEST(operation_group, empty_group_records_nothing)

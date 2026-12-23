@@ -789,6 +789,8 @@ erhe_target_sources_grouped(
     operations/live_edit.hpp
     operations/operation_group.cpp
     operations/operation_group.hpp
+    operations/operation_record.cpp
+    operations/operation_record.hpp
     operations/operation_stack_selection.cpp
     operations/operation_stack_selection.hpp
     operations/operation_stack.cpp

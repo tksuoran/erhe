@@ -4,6 +4,7 @@
 #include "operations/live_edit.hpp"
 #include "operations/operation.hpp"
 #include "operations/operation_group.hpp"
+#include "operations/operation_record.hpp"
 #include "operations/operation_stack_selection.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -212,7 +213,8 @@ public:
 
     // What a new entry causes and its undo has to take back: called after each entry's first execute, it executes the change
     // and returns it, or null for none. It becomes the last part of the entry. For an entry made while the ImGui windows are
-    // drawn it runs before the next one, undo or redo, at the latest in update() (doc/editor/operations.md).
+    // drawn it runs before the next one, undo or redo, at the latest in update(); a second entry in the same draw joins the
+    // first, and it is the last part of both (doc/editor/operations.md).
     using Follow_up_hook = std::function<std::shared_ptr<Operation>()>;
     void set_follow_up_hook(Follow_up_hook hook);
 
@@ -278,8 +280,10 @@ private:
     void begin_recording();
     void end_recording(const Operation& operation);
     void mark_prepared_status_stale();
+    void record(std::shared_ptr<Operation> entry); // on the undo stack; the redo history ends
     void request_follow_up(Follow_up follow_up, const Operation& cause);
     void run_follow_up();
+    void renew_follow_up(); // of an entry whose follow-up went with a cancelled live edit
     void settle();
     [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
 
@@ -291,7 +295,7 @@ private:
     bool                                    m_executing{false};
     bool                                    m_recording{false};
     std::size_t                             m_recording_serial{0};
-    std::vector<std::shared_ptr<Operation>> m_executed;
+    Operation_record                        m_executed;
     std::vector<std::shared_ptr<Operation>> m_undone;
     std::vector<std::shared_ptr<Operation>> m_queued;
     std::string                             m_refusal_notice;

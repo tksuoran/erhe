@@ -21,6 +21,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/live_edit.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_group.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_record.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_stack_selection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/world_space_validity.cpp
     test_derived_data_cache.cpp

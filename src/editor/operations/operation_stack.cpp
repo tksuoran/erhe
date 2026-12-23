@@ -6,7 +6,6 @@
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
 #include "level/level_kits.hpp"
-#include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
@@ -317,8 +316,7 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
     if (m_group.is_open()) {
         m_group.add(entry);
     } else {
-        m_executed.push_back(entry);
-        m_undone.clear();
+        record(entry);
     }
     request_follow_up(Follow_up::joins_last, *operation);
     return Operation_outcome::executed;
@@ -328,6 +326,7 @@ void Operation_stack::begin_group()
 {
     verify_main_thread();
     ERHE_VERIFY(!m_executing);
+    run_follow_up();
     m_group.open();
 }
 
@@ -338,8 +337,7 @@ auto Operation_stack::end_group() -> std::size_t
     std::shared_ptr<Operation> entry = m_group.close();
     // An empty group records nothing and keeps the redo history.
     if (entry) {
-        m_executed.push_back(std::move(entry));
-        m_undone.clear();
+        record(std::move(entry));
     }
     return count;
 }
@@ -377,6 +375,7 @@ auto Operation_stack::begin_live_edit(std::string reason, std::function<void()> 
     if (!out_refusal.empty()) {
         return {};
     }
+    run_follow_up();
     return m_live_edit.begin(std::move(reason), std::move(on_abandoned));
 }
 
@@ -437,8 +436,7 @@ auto Operation_stack::end_live_edit(Live_edit_token& token) -> Live_edit_end
     if (m_group.is_open()) {
         m_group.add(entry); // inside a batch the edit is a member of the batch's entry
     } else {
-        m_executed.push_back(std::move(entry));
-        m_undone.clear();
+        record(std::move(entry));
     }
     return Live_edit_end::recorded;
 }
@@ -467,6 +465,7 @@ auto Operation_stack::cancel_live_edit(Live_edit_token& token) -> bool
     m_executing = false;
     settle();
     mark_prepared_status_stale();
+    renew_follow_up();
     return true;
 }
 
@@ -484,6 +483,7 @@ void Operation_stack::abandon_live_edit()
     m_executing = false;
     settle();
     mark_prepared_status_stale();
+    renew_follow_up();
     if (on_abandoned) {
         on_abandoned();
     }
@@ -518,6 +518,11 @@ void Operation_stack::update()
         return;
     }
 
+    // An entry made in the draw that began a live edit gets its follow-up before the edit has parts.
+    if (m_live_edit.is_open() && !is_held() && !is_any_scene_playing()) {
+        run_follow_up();
+    }
+
     // A save, a live edit or a play holds the queued operations (queue() adds none during a play); undo and redo are declined.
     if (get_admission(Operation_request::queue_from_thread) == Operation_admission::hold) {
         if (m_undo_requested || m_redo_requested) {
@@ -548,7 +553,6 @@ void Operation_stack::update()
 
     // Index loop with a per-iteration copy: an executing operation may
     // queue() follow-up operations, growing (and reallocating) m_queued.
-    bool recorded = false;
     for (std::size_t i = 0; i < m_queued.size(); ++i) {
         std::shared_ptr<Operation> operation = m_queued[i];
         begin_recording();
@@ -562,16 +566,11 @@ void Operation_stack::update()
         std::shared_ptr<Operation> entry = make_entry(operation);
         const Follow_up            follow_up = entry ? Follow_up::joins_last : Follow_up::is_entry;
         if (entry) {
-            m_executed.push_back(std::move(entry));
-            recorded = true;
+            record(std::move(entry));
         }
         request_follow_up(follow_up, *operation);
     }
     m_queued.clear();
-    // A refused change leaves the redo history as it was.
-    if (recorded) {
-        m_undone.clear();
-    }
 }
 
 auto Operation_stack::get_undo_block_reason() const -> const char*
@@ -617,7 +616,7 @@ void Operation_stack::undo()
     verify_main_thread();
     ERHE_VERIFY(!m_executing);
 
-    if (m_executed.empty()) {
+    if (m_executed.is_empty()) {
         return;
     }
     if (const char* const reason = get_undo_block_reason(); reason != nullptr) {
@@ -630,13 +629,12 @@ void Operation_stack::undo()
         return;
     }
     run_follow_up(); // it is part of the entry to undo
-    if (const std::string refusal = m_executed.back()->get_undo_refusal(m_context); !refusal.empty()) {
-        note_refusal(fmt::format("Undo of '{}' refused: {}", m_executed.back()->describe(), refusal));
+    if (const std::string refusal = m_executed.get_newest()->get_undo_refusal(m_context); !refusal.empty()) {
+        note_refusal(fmt::format("Undo of '{}' refused: {}", m_executed.get_newest()->describe(), refusal));
         return;
     }
     end_live_previews();
-    auto operation = m_executed.back(); // intentionally not a reference, otherwise pop_back() below will invalidate
-    m_executed.pop_back();
+    const std::shared_ptr<Operation> operation = m_executed.take_newest();
     m_executing = true;
     operation->undo(m_context);
     m_executing = false;
@@ -723,12 +721,13 @@ void Operation_stack::request_follow_up(const Follow_up follow_up, const Operati
     if (!m_follow_up_hook) {
         return;
     }
-    // Two entries in one draw of the windows; in a live edit or a group both are one entry.
-    if ((m_follow_up != Follow_up::none) && !m_live_edit.is_open() && !m_group.is_open()) {
-        log_operations->error(
-            "Two entries in one draw of the windows, '{}' and '{}': what the first one causes joins the newest entry, and its undo does not take it back",
-            m_follow_up_cause, cause.describe()
-        );
+    // In a live edit or a group both are one entry anyway.
+    const bool is_on_stack = !m_live_edit.is_open() && !m_group.is_open();
+    if ((m_follow_up != Follow_up::none) && (is_on_stack || m_executed.is_waiting())) {
+        log_operations->error("Two entries in one draw of the windows, '{}' and '{}': one undo takes both back", m_follow_up_cause, cause.describe());
+    }
+    if ((follow_up == Follow_up::joins_last) && is_on_stack) {
+        m_executed.await_follow_up();
     }
     m_follow_up       = merge_follow_ups(m_follow_up, follow_up);
     m_follow_up_cause = cause.describe();
@@ -750,19 +749,40 @@ void Operation_stack::run_follow_up()
     m_executing = false;
     m_recording = false;
     if (!operation) {
+        m_executed.end_wait();
         return;
     }
     mark_prepared_status_stale();
-    if (m_live_edit.is_open()) {
-        m_live_edit.add(operation);
+    const std::size_t part_count = m_live_edit.is_open() ? m_live_edit.get_size() : (m_group.is_open() ? m_group.get_size() : 0);
+    if (m_executed.is_waiting() && (part_count == 0)) {
+        m_executed.add_follow_up(std::move(operation));
+    } else if (m_live_edit.is_open()) {
+        m_live_edit.add(operation); // an entry that waits waits on: the edit joins it at its end
     } else if (m_group.is_open()) {
         m_group.add(operation);
-    } else if ((follow_up == Follow_up::is_entry) || m_executed.empty()) {
-        m_executed.push_back(std::move(operation));
-        m_undone.clear();
+    } else if ((follow_up == Follow_up::is_entry) || m_executed.is_empty()) {
+        record(std::move(operation));
     } else {
-        std::shared_ptr<Operation>& entry = m_executed.back();
-        entry = std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {entry, std::move(operation)}});
+        m_executed.add_follow_up(std::move(operation));
+    }
+}
+
+void Operation_stack::record(std::shared_ptr<Operation> entry)
+{
+    m_executed.add(std::move(entry));
+    m_undone.clear();
+    if (m_follow_up == Follow_up::joins_last) {
+        m_executed.await_follow_up(); // that of a part of a group or a live edit
+    } else {
+        m_executed.end_wait();
+    }
+}
+
+void Operation_stack::renew_follow_up()
+{
+    if (m_executed.is_waiting()) {
+        m_follow_up = Follow_up::joins_last;
+        run_follow_up();
     }
 }
 
@@ -797,7 +817,7 @@ auto Operation_stack::discard_queued() -> std::size_t
 void Operation_stack::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
 {
     verify_main_thread();
-    for (const std::shared_ptr<Operation>& operation : m_executed) {
+    for (const std::shared_ptr<Operation>& operation : m_executed.get_entries()) {
         operation->collect_item_references(out_items);
     }
     for (const std::shared_ptr<Operation>& operation : m_undone) {
@@ -845,7 +865,7 @@ void Operation_stack::redo()
     m_executing = false;
     settle();
     mark_prepared_status_stale();
-    m_executed.push_back(operation);
+    m_executed.add(operation);
 }
 
 auto Operation_stack::get_play_refusal(const std::string_view action) const -> std::string
@@ -912,7 +932,7 @@ auto Operation_stack::can_undo() const -> bool
 {
     verify_main_thread();
 
-    return !m_executed.empty() && (get_undo_block_reason() == nullptr) && !is_any_scene_playing();
+    return !m_executed.is_empty() && (get_undo_block_reason() == nullptr) && !is_any_scene_playing();
 }
 
 auto Operation_stack::can_redo() const -> bool
@@ -937,7 +957,7 @@ auto Operation_stack::is_any_scene_playing() const -> bool
 
 auto Operation_stack::get_undo_stack() const -> const std::vector<std::shared_ptr<Operation>>&
 {
-    return m_executed;
+    return m_executed.get_entries();
 }
 
 auto Operation_stack::get_redo_stack() const -> const std::vector<std::shared_ptr<Operation>>&
@@ -970,7 +990,7 @@ void Operation_stack::imgui()
 {
     ERHE_PROFILE_FUNCTION();
 
-    imgui("Executed", m_executed);
+    imgui("Executed", m_executed.get_entries());
     imgui("Undone",   m_undone);
 }
 

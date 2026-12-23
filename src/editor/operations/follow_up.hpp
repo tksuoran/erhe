@@ -5,7 +5,7 @@ namespace editor {
 // Where Operation_stack puts what the follow-up hook makes for an entry (doc/editor/operations.md "Follow-up of an entry").
 enum class Follow_up : unsigned int {
     none = 0,
-    joins_last, // the newest entry, group member or live edit part
+    joins_last, // the newest entry, group member or live edit part; two entries that wait are one (Operation_record)
     is_entry    // what caused it is recorded elsewhere
 };
 
