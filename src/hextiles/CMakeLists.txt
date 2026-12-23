@@ -104,8 +104,6 @@ erhe_target_sources_grouped(
     map_editor/terrain_palette_window.hpp
     script/input_script.cpp
     script/input_script.hpp
-    script/script_input.cpp
-    script/script_input.hpp
     script/view_summary.cpp
     script/view_summary.hpp
     map_generator/biome.cpp

@@ -11,7 +11,6 @@ std::shared_ptr<spdlog::logger> log_map_editor;
 std::shared_ptr<spdlog::logger> log_new_game;
 std::shared_ptr<spdlog::logger> log_image;
 std::shared_ptr<spdlog::logger> log_tile_renderer;
-std::shared_ptr<spdlog::logger> log_script;
 std::shared_ptr<spdlog::logger> log_sound;
 
 void initialize_logging()
@@ -25,7 +24,6 @@ void initialize_logging()
     log_new_game      = make_logger      ("hextiles.new_game"     );
     log_image         = make_logger      ("hextiles.image"        );
     log_tile_renderer = make_logger      ("hextiles.tile_renderer");
-    log_script        = make_logger      ("hextiles.script"       );
     log_sound         = make_logger      ("hextiles.sound"        );
 }
 

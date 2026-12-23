@@ -1,7 +1,6 @@
 #include "script/input_script.hpp"
 
 #include "game/game.hpp"
-#include "hextiles_log.hpp"
 #include "map_window.hpp"
 #include "menu_window.hpp"
 #include "player_control.hpp"
@@ -12,53 +11,17 @@
 
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
-#include "erhe_window/window.hpp"
 
 #include <fmt/format.h>
-#include <imgui/imgui.h>
-#include <imgui/imgui_internal.h>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
-#include <string_view>
-#include <utility>
 
 namespace hextiles {
 
 namespace {
-
-constexpr double default_timeout_s        = 30.0;
-constexpr int    screenshot_settle_frames = 3;
-
-// The part of an ImGui label that is shown
-[[nodiscard]] auto get_shown_label(const std::string_view label) -> std::string_view
-{
-    const std::size_t end = label.find("##");
-    return (end == std::string_view::npos) ? label : label.substr(0, end);
-}
-
-[[nodiscard]] auto find_window(const ImGuiContext& context, const ImGuiID id) -> const ImGuiWindow*
-{
-    for (const ImGuiWindow* const window : context.Windows) {
-        if (window->ID == id) {
-            return window;
-        }
-    }
-    return nullptr;
-}
-
-[[nodiscard]] auto is_in_window(const ImGuiWindow* window, const std::string_view name) -> bool
-{
-    for (; window != nullptr; window = window->ParentWindow) {
-        if (get_shown_label(window->Name) == name) {
-            return true;
-        }
-    }
-    return false;
-}
 
 void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
 {
@@ -84,112 +47,35 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
 }
 
 Input_script::Input_script(const Context& context, const std::string& path)
-    : m_context{context}
-    , m_input  {context.context_window, *context.imgui_host.get_imgui_context()}
-{
-    if (!load_steps(path)) {
-        m_has_failed = true;
-        return;
+    : erhe::imgui::Input_script{
+        erhe::imgui::Input_script::Context{
+            .context_window   = context.context_window,
+            .imgui_host       = context.imgui_host,
+            .write_screenshot = context.write_screenshot
+        },
+        path
     }
-    begin_step();
+    , m_context{context}
+{
 }
 
-auto Input_script::is_finished() const -> bool
+auto Input_script::is_ready() -> bool
 {
-    return m_has_failed || (m_steps.empty() && !m_input.is_busy());
-}
-
-auto Input_script::has_failed() const -> bool
-{
-    return m_has_failed;
-}
-
-auto Input_script::load_steps(const std::string& path) -> bool
-{
-    std::ifstream        file{path};
-    const nlohmann::json steps = nlohmann::json::parse(file, nullptr, false);
-    if (!steps.is_array()) {
-        log_script->error("{} is not a JSON list of steps", path);
-        return false;
-    }
-    m_steps.insert(m_steps.begin(), steps.begin(), steps.end());
-    return true;
-}
-
-void Input_script::begin_step()
-{
-    m_phase      = 0;
-    m_item_phase = Item_phase::record;
-    m_item_position.reset();
-    m_status.clear();
-    if (m_steps.empty()) {
-        return;
-    }
-    ++m_step_number;
-    const nlohmann::json& step      = m_steps.front();
-    const double          timeout_s = step.is_object() ? step.value("timeout_s", default_timeout_s) : default_timeout_s;
-    m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{static_cast<int64_t>(timeout_s * 1000.0)};
-    log_script->info("Step {}: {}", m_step_number, step.dump());
-}
-
-void Input_script::fail(const std::string& reason)
-{
-    log_script->error("Step {} failed: {}: {}", m_step_number, m_steps.front().dump(), reason);
-    m_has_failed = true;
-}
-
-void Input_script::update()
-{
-    if (is_finished()) {
-        return;
-    }
-    if (m_input.is_busy()) {
-        m_input.update();
-        return;
-    }
-    if (std::chrono::steady_clock::now() > m_deadline) {
-        fail(m_status.empty() ? "out of time" : fmt::format("out of time, {}", m_status));
-        return;
-    }
     if (m_context.menu_window.get_game().has_request()) {
         m_status = "the session is not replaced yet";
-        return;
+        return false;
     }
     if (m_context.menu_window.get_game().get_control().is_busy()) {
         m_status = "a command has no result";
-        return;
+        return false;
     }
-    Step_state state = Step_state::failed;
-    try {
-        state = run_step(m_steps.front());
-    } catch (const nlohmann::json::exception& e) {
-        m_status = e.what();
-    }
-    if (m_has_failed) {
-        return;
-    }
-    if (state == Step_state::failed) {
-        fail(m_status);
-        return;
-    }
-    if (state == Step_state::done) {
-        m_steps.pop_front();
-        begin_step();
-    }
-    m_input.update();
+    return true;
 }
 
 auto Input_script::run_step(const nlohmann::json& step) -> Step_state
 {
     if (step.contains("host"      )) { return run_host      (step.at("host"      )); }
     if (step.contains("join"      )) { return run_join      (step.at("join"      )); }
-    if (step.contains("wait"      )) { return run_wait      (step.at("wait"      )); }
-    if (step.contains("click"     )) { return run_click     (step.at("click"     )); }
-    if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
-    if (step.contains("drag_item" )) { return run_drag_item (step.at("drag_item" )); }
-    if (step.contains("paste"     )) { return run_paste     (step.at("paste"     )); }
-    if (step.contains("load_clipboard")) { return run_load_clipboard(step.at("load_clipboard")); }
-    if (step.contains("save_clipboard")) { return run_save_clipboard(step.at("save_clipboard")); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
@@ -199,22 +85,13 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
-    if (step.contains("wheel"     )) { return run_wheel     (step.at("wheel"     )); }
-    if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
-    if (step.contains("hold_shift")) { return run_hold_shift(step.at("hold_shift")); }
     if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
-    if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
     if (step.contains("open_recording")) { return run_open_recording(step.at("open_recording")); }
     if (step.contains("continue"      )) { return run_continue      (step.at("continue"      )); }
     if (step.contains("drag_timeline" )) { return run_drag_timeline (step.at("drag_timeline" )); }
-    if (step.contains("quit"      )) { m_steps.resize(1); return Step_state::done; }
-    if (step.contains("run")) {
-        return run_run(step.at("run"));
-    }
-    m_status = "there is no such step";
-    return Step_state::failed;
+    return erhe::imgui::Input_script::run_step(step);
 }
 
 auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
@@ -283,9 +160,6 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     const Map_view_source&   source  = game.get_view_source();
     const Replay_control&    replay  = game.get_replay_control();
     const Player_view* const view    = source.get_view();
-    if (name == "item") {
-        return find_item(value).has_value();
-    }
     if (name == "state") {
         return value.get<std::string>() == ((session != nullptr) ? c_str(session->get_session_state()) : "none");
     }
@@ -377,182 +251,7 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "game_over") {
         return (view != nullptr) && ((view->winner != no_player) == value.get<bool>());
     }
-    fail(fmt::format("there is no condition {}", name));
-    return false;
-}
-
-auto Input_script::run_wait(const nlohmann::json& conditions) -> Step_state
-{
-    for (const auto& [name, value] : conditions.items()) {
-        if (!is_condition_met(name, value)) {
-            m_status = fmt::format("waiting for {}", name);
-            return Step_state::running;
-        }
-    }
-    return Step_state::done;
-}
-
-auto Input_script::find_record_now(const nlohmann::json& arguments) const -> const erhe::imgui::Item_record*
-{
-    const bool                              is_label_only = arguments.is_string();
-    const std::string                       label         = is_label_only ? arguments.get<std::string>() : arguments.at("item").get<std::string>();
-    const std::string                       window_name   = is_label_only ? std::string{} : arguments.value("window", "");
-    int                                     index         = is_label_only ? 0 : arguments.value("index", 0);
-    const erhe::imgui::Imgui_item_recorder& recorder      = m_context.imgui_host.get_item_recorder();
-    const ImGuiContext&                     imgui_context = *m_context.imgui_host.get_imgui_context();
-    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
-        const bool is_usable =
-            ((record.status_flags & ImGuiItemStatusFlags_Visible) != 0) &&
-            ((record.item_flags & ImGuiItemFlags_Disabled) == 0);
-        if (!is_usable || (get_shown_label(recorder.get_label(record)) != label)) {
-            continue;
-        }
-        if (!window_name.empty() && !is_in_window(find_window(imgui_context, record.window_id), window_name)) {
-            continue;
-        }
-        if (index == 0) {
-            return &record;
-        }
-        --index;
-    }
-    return nullptr;
-}
-
-auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::optional<glm::vec2>
-{
-    const erhe::imgui::Item_record* const record = find_record_now(arguments);
-    if (record == nullptr) {
-        return std::nullopt;
-    }
-    const float across = arguments.is_object() ? arguments.value("across", 0.5f) : 0.5f; // of the width; the row of a table has other items in its middle
-    return glm::vec2{record->x0 + (across * (record->x1 - record->x0)), 0.5f * (record->y0 + record->y1)};
-}
-
-auto Input_script::list_items(const Item_filter filter) const -> nlohmann::json
-{
-    const erhe::imgui::Imgui_item_recorder& recorder = m_context.imgui_host.get_item_recorder();
-    nlohmann::json                          items    = nlohmann::json::array();
-    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
-        if ((filter == Item_filter::disabled) && ((record.item_flags & ImGuiItemFlags_Disabled) == 0)) {
-            continue;
-        }
-        const ImGuiWindow* const window = find_window(*m_context.imgui_host.get_imgui_context(), record.window_id);
-        const std::string_view   label  = get_shown_label(recorder.get_label(record));
-        if ((window != nullptr) && !label.empty()) {
-            items.push_back(nlohmann::json::array({get_shown_label(window->RootWindow->Name), label}));
-        }
-    }
-    return items;
-}
-
-auto Input_script::find_item(const nlohmann::json& arguments) -> std::optional<glm::vec2>
-{
-    if (m_item_phase == Item_phase::record) {
-        m_context.imgui_host.request_item_recording();
-        m_item_phase = Item_phase::look;
-        return std::nullopt;
-    }
-    m_item_phase = Item_phase::record;
-    const std::optional<glm::vec2> previous_position = m_item_position;
-    m_item_position = find_item_now(arguments);
-    return (m_item_position == previous_position) ? m_item_position : std::nullopt;
-}
-
-auto Input_script::run_click(const nlohmann::json& arguments) -> Step_state
-{
-    m_status = "the item is not shown or disabled";
-    const std::optional<glm::vec2> position = find_item(arguments);
-    if (!position.has_value()) {
-        return Step_state::running;
-    }
-    m_input.click(position.value(), erhe::window::Mouse_button_left);
-    return Step_state::done;
-}
-
-auto Input_script::run_drag_item(const nlohmann::json& arguments) -> Step_state
-{
-    m_status = "the item is not shown or disabled";
-    const std::optional<glm::vec2> position = find_item(arguments);
-    if (!position.has_value()) {
-        return Step_state::running;
-    }
-    m_input.drag(position.value(), position.value() + glm::vec2{arguments.at("by").get<float>(), 0.0f}, erhe::window::Mouse_button_left);
-    return Step_state::done;
-}
-
-// Replaces the value of a text or number field
-auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
-{
-    m_status = "the item is not shown or disabled";
-    if (m_phase == 0) {
-        const std::optional<glm::vec2> position = find_item(arguments);
-        if (position.has_value()) {
-            m_input.click(position.value(), erhe::window::Mouse_button_left, imgui_shortcut_modifier);
-            m_phase = 1;
-        }
-        return Step_state::running;
-    }
-    if (m_phase == 1) {
-        m_input.press_key(erhe::window::Key_a, imgui_shortcut_modifier);
-        m_phase = 2;
-        return Step_state::running;
-    }
-    if (m_phase == 2) {
-        m_input.enter_text(arguments.at("text").get<std::string>());
-        m_phase = 3;
-        return Step_state::running;
-    }
-    m_input.press_key(erhe::window::Key_enter);
-    return Step_state::done;
-}
-
-// Replaces the value of a text field with the clipboard; the log does not tell the text, unlike with run_enter()
-auto Input_script::run_paste(const nlohmann::json& arguments) -> Step_state
-{
-    m_status = "the item is not shown or disabled";
-    if (m_phase == 0) {
-        const std::optional<glm::vec2> position = find_item(arguments);
-        if (position.has_value()) {
-            m_input.click(position.value(), erhe::window::Mouse_button_left);
-            m_phase = 1;
-        }
-        return Step_state::running;
-    }
-    if (m_phase == 1) {
-        m_input.press_key(erhe::window::Key_a, imgui_shortcut_modifier);
-        m_phase = 2;
-        return Step_state::running;
-    }
-    m_input.press_key(erhe::window::Key_v, imgui_shortcut_modifier);
-    return Step_state::done;
-}
-
-auto Input_script::run_load_clipboard(const nlohmann::json& arguments) -> Step_state
-{
-    std::ifstream     file{arguments.get<std::string>()};
-    const std::string text{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
-    if (!file.is_open()) {
-        m_status = "the file could not be read";
-        return Step_state::failed;
-    }
-    ImGuiContext* const previous = ImGui::GetCurrentContext();
-    ImGui::SetCurrentContext(m_context.imgui_host.get_imgui_context());
-    ImGui::SetClipboardText(text.c_str());
-    ImGui::SetCurrentContext(previous);
-    return Step_state::done;
-}
-
-auto Input_script::run_save_clipboard(const nlohmann::json& arguments) -> Step_state
-{
-    ImGuiContext* const previous = ImGui::GetCurrentContext();
-    ImGui::SetCurrentContext(m_context.imgui_host.get_imgui_context());
-    const char* const text = ImGui::GetClipboardText();
-    ImGui::SetCurrentContext(previous);
-    std::ofstream file{arguments.get<std::string>()};
-    file << ((text != nullptr) ? text : "");
-    file.close();
-    m_status = "the file could not be written";
-    return file.good() ? Step_state::done : Step_state::failed;
+    return erhe::imgui::Input_script::is_condition_met(name, value);
 }
 
 // Scrolls the hex into view and moves the pointer onto it; empty until the map has found the hex under the pointer
@@ -707,29 +406,6 @@ auto Input_script::run_drag_map(const nlohmann::json& arguments) -> Step_state
     return Step_state::done;
 }
 
-auto Input_script::run_wheel(const nlohmann::json& arguments) -> Step_state
-{
-    m_input.wheel(arguments.get<float>());
-    return Step_state::done;
-}
-
-auto Input_script::run_hold_shift(const nlohmann::json& arguments) -> Step_state
-{
-    m_input.hold_shift(arguments.get<bool>() ? erhe::window::Key_modifier_bit_shift : 0);
-    return Step_state::done;
-}
-
-auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
-{
-    const erhe::window::Keycode key = erhe::window::keycode_from_string(arguments.get<std::string>());
-    if (key == erhe::window::Key_unknown) {
-        m_status = "there is no such key";
-        return Step_state::failed;
-    }
-    m_input.press_key(key);
-    return Step_state::done;
-}
-
 auto Input_script::run_replay_to(const nlohmann::json& arguments) -> Step_state
 {
     Replay_control&   replay   = m_context.menu_window.get_game().get_replay_control();
@@ -798,16 +474,6 @@ auto Input_script::run_presentation_time(const nlohmann::json& arguments) -> Ste
     return Step_state::failed;
 }
 
-auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state
-{
-    if (m_phase < screenshot_settle_frames) {
-        ++m_phase;
-        return Step_state::running;
-    }
-    m_status = "the screenshot could not be written";
-    return m_context.write_screenshot(arguments.get<std::string>()) ? Step_state::done : Step_state::failed;
-}
-
 // Written under another name first, so that nobody reads half of it
 auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
 {
@@ -848,21 +514,6 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     std::filesystem::rename(partial_path, path, error);
     m_status = error.message();
     return error ? Step_state::failed : Step_state::done;
-}
-
-auto Input_script::run_run(const nlohmann::json& arguments) -> Step_state
-{
-    const std::string path = arguments.get<std::string>();
-    std::error_code   error;
-    if (!std::filesystem::exists(path, error)) {
-        m_status = "waiting for the file";
-        return Step_state::running;
-    }
-    const nlohmann::json step = std::move(m_steps.front());
-    m_steps.pop_front();
-    const bool is_loaded = load_steps(path);
-    m_steps.push_front(step); // removed when this step is done
-    return is_loaded ? Step_state::done : Step_state::failed;
 }
 
 } // namespace hextiles

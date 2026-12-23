@@ -17,6 +17,7 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - `Imgui_settings` -- font paths, sizes, scale factor configuration
 - `Scoped_imgui_context` -- RAII guard for switching the active ImGui context
 - `File_dialog_window` -- simple file browser dialog window
+- `Input_script` -- plays a JSON list of steps (clicks, text, waits, screenshots) through the window events ("Input script"); `Script_input` injects the events of one gesture
 - Helper functions in `imgui_helpers.hpp`: `make_button()`, `make_combo()`, `make_scalar_button()`, `draw_spinner()`, etc.
 
 ## Public API
@@ -32,7 +33,7 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - `erhe::window` -- `Input_event_handler`, `Context_window`
 - `erhe::math` -- `Viewport`
 - `erhe::dataformat` -- vertex format for ImGui geometry
-- External: Dear ImGui, glm
+- External: Dear ImGui, glm, nlohmann_json (the steps of `Input_script`)
 
 ## Notes
 - Each `Imgui_host` has its own `ImGuiContext`, enabling multiple independent ImGui viewports (e.g., main window + VR render targets).
@@ -166,6 +167,49 @@ over it.
   `Viewport_window` does so for its child window, and lets an ImGui drag and
   drop over the viewport drive its hover (for the drop preview) without
   requesting input (`doc/editor/windows.md`).
+
+## Input script
+
+`Input_script` (`erhe_imgui/input_script.{hpp,cpp}`) plays a JSON list of steps
+in a program that runs without a person. The program calls `update()` once per
+frame before the window polls its events, ends when `is_finished()`, and
+reports `has_failed()`. Mouse and keyboard steps are gestures of
+`Script_input`, which injects window events like those of a user, spread over
+frames. A step waits until what it needs is there, at most `timeout_s` seconds
+(30 unless the step has another value). The log category
+`erhe.imgui.input_script` names each step at level `info`, and the reason at
+level `error` when one fails.
+
+| Step | Does |
+| --- | --- |
+| `{"wait": {"<condition>": <value>}}` | Waits for all of the conditions. `item` (as in `click`) is an item that is shown and enabled; the program adds others |
+| `{"click": {"item", "window", "index", "across"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows, in its middle or at the part `across` of its width (0 to 1) |
+| `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field; the log has the text |
+| `{"drag_item": {"item", "window", "index", "by"}}` | Drags from an item to the right by this many pixels, for a number field |
+| `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard |
+| `{"save_clipboard": "<path>"}`, `{"load_clipboard": "<path>"}` | Writes the clipboard to a file, or the text of a file to the clipboard; a headless window has a clipboard of the process |
+| `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
+| `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
+| `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
+| `{"screenshot": "<path>"}` | The window as a PNG file, by `Context::write_screenshot` of the program; `Device::capture_last_frame()` needs a headless window |
+| `{"run": "<path>"}` | Waits for the file and plays its steps next |
+| `{"quit": true}` | Ends the script |
+
+A program with steps of its own derives from `Input_script` and overrides:
+
+- `run_step()`: runs its own steps and passes the others to the base, which
+  fails the script for a name it does not have. It is called each frame until
+  it returns `done` or `failed`; `m_phase` is 0 at the start of a step, and
+  `m_status` is the reason given when the step fails or its time is over.
+- `is_condition_met()`: the same for the conditions of `wait`.
+- `is_ready()`: false, with `m_status` set, while no step may go on.
+
+Steps find items in a frame recorded on request ("Item recorder").
+`find_item()` gives the place of an item that is shown, enabled and has stayed
+in place for a frame. `list_items()` gives the window and the label of every
+item of the recorded frame, also of the clipped and, with
+`Item_filter::disabled`, only of the disabled ones, so it tells whether an item
+exists. `hextiles` is the example (`src/hextiles/script/input_script.cpp`).
 
 ## Item recorder
 

@@ -19,8 +19,12 @@ erhe_target_sources_grouped(
     erhe_imgui/imgui_window.hpp
     erhe_imgui/imgui_windows.cpp
     erhe_imgui/imgui_windows.hpp
+    erhe_imgui/input_script.cpp
+    erhe_imgui/input_script.hpp
     erhe_imgui/scoped_imgui_context.cpp
     erhe_imgui/scoped_imgui_context.hpp
+    erhe_imgui/script_input.cpp
+    erhe_imgui/script_input.hpp
     erhe_imgui/window_imgui_host.cpp
     erhe_imgui/window_imgui_host.hpp
 
@@ -71,6 +75,7 @@ target_link_libraries(${_target}
         erhe::window
         glm::glm-header-only
         imgui
+        nlohmann_json::nlohmann_json
     PRIVATE
         erhe::codegen
         erhe::file

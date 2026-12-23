@@ -13,7 +13,7 @@ struct ImGuiContext;
 
 namespace erhe::window { class Context_window; }
 
-namespace hextiles {
+namespace erhe::imgui {
 
 // What ImGui takes for Ctrl: it exchanges Ctrl and Cmd on macOS (doc/agents/macos.md)
 #if defined(__APPLE__)
@@ -75,4 +75,4 @@ private:
     bool                          m_has_entered {false};
 };
 
-} // namespace hextiles
+} // namespace erhe::imgui

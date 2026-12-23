@@ -27,7 +27,7 @@ holds what is built; this plan holds what is left.
   - U4 Bfxr. U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
     preset synths in four groups. U12 Mixr. U13 file formats. U14
     collection model. Review C2.
-  - U15 ImGui input script in `erhe::imgui`. U16 file drop event. U17 file
+  - U16 file drop event. U17 file
     dialogs with filters. U18 audio output. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
@@ -68,8 +68,8 @@ R5. The remaining recommendations of the plan are accepted (user,
 - Look: erhe's ImGui style and font with the source's layout (templates
   and sound list left, parameters in the middle, waveform and commands
   right).
-- Input script: the generic steps of hextiles move into `erhe::imgui`
-  (U15), since a copy of about 500 lines would drift.
+- Input script: `bfxr` derives its steps from `erhe::imgui::Input_script`
+  (`doc/erhe/imgui.md` "Input script"), which hextiles uses too.
 - Rendering runs on the main thread (B8). If U18 logs a preset above
   100 ms in a Debug build, the plan gains a unit for a worker thread with a
   mutex and a condition variable.
@@ -363,12 +363,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   toggling, `mix_sound`). Behavior cases follow
   `tests/sound-deletion.test.js` and `tests/startup-lazy-tabs.test.js`.
   Check: its filter.
-- U15 Input script (R5): `Script_input` and the steps `click`, `enter`,
-  `drag_item`, `paste`, `save_clipboard`, `load_clipboard`, `wait` on an
-  item, `screenshot` move from `src/hextiles/script/` into `erhe::imgui`;
-  hextiles keeps its game steps and uses the shared ones. Check: builds of
-  `hextiles` and `editor`; one group of `scripts/hextiles_verify.py`.
-  `CHANGELOG.md` line.
 - U16 File drop event in `erhe::window` (SDL `SDL_EVENT_DROP_FILE`),
   delivered like the other input events. Check: build of `editor`,
   `hextiles`, `example`, `hello_swap`; a script step that injects the
@@ -396,7 +390,8 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U22 Commands (I19 - I26). Check: `--only-commands` (exported WAV bytes
   equal the core's; save and open round trip of `.bfxr` and `.bcol`;
   copy and paste through the script clipboard; each key; drop; Export All
-  zip contents; Mix this sound).
+  zip contents; Mix this sound). The script step `key` of
+  `erhe::imgui::Input_script` gains modifiers here, for the Ctrl keys.
 - U23 Waveform display (I18): `generateSilhouette` and `drawWaveform` on
   an `ImDrawList`. Check: silhouette values against the U1 fixtures;
   `--only-waveform` screenshot.
@@ -446,13 +441,13 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U1, U2, U3, U5, U12, U15, U16, U17, U18, U19, U20, U24.
+- Models. `opus`: U1, U2, U3, U5, U12, U16, U17, U18, U19, U20, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U22, U23,
   U25, U26.
 - Order and dependencies: U1, U2, U3, then C1. After C1, U4 - U11, U13,
   U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U3 - U11.
-  U15, U16, U17 depend on nothing here. U18 on U2. U19 on U15 and U18;
+  U16, U17 depend on nothing here. U18 on U2. U19 on U18;
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U16, U17, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
@@ -460,7 +455,7 @@ medium effort, in the worktree of this branch.
   a lane's first build is small. U4 - U11, U13, U14 run two at a time in
   the lanes; their files do not overlap, because U2 created and listed
   every file and the parity test takes its cases from the golden files.
-  U15 - U17 may take a lane while a synth unit takes the other; they need
+  U16 and U17 may take a lane while a synth unit takes the other; they need
   the full tree. U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U1 `scripts/bfxr_reference*`, `res/bfxr/`,
@@ -469,7 +464,7 @@ medium effort, in the worktree of this branch.
   U3 - U12 their `core/synths/<name>.cpp` and `.hpp` (U5 also
   `core/puredata*`, U6 `core/preset_family*` and `core/bfxr_waveforms*`,
   U4 `core/akwf*`). U13 `core/file_formats*`, `core/wav*`, `core/zip*`.
-  U14 `core/collection*`. U15 `src/erhe/imgui/`, `src/hextiles/script/`.
+  U14 `core/collection*`.
   U16 `src/erhe/window/`. U17 `src/erhe/file/`. U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
   outside `core/`, `config/bfxr/`, `scripts/bfxr_verify.py`.
@@ -492,11 +487,11 @@ medium effort, in the worktree of this branch.
   - C3 after U25: R3 against `Tab.js` and the three editor files, input by
     input, and whether B10 would catch each one missing; audio thread and
     mutex use; that every derived value is updated at its edit; the erhe
-    API changes of U15 - U17 and their callers. Then "User checks".
+    API changes (input script, U16, U17) and their callers. Then "User checks".
 - Final pass, U27, in this order, stopping at the first failure: build
   `bfxr`, `editor`, `hextiles`, `example`, `hello_swap` and `erhe_tests`
   in the Vulkan tree and the OpenGL tree; check each binary is newer than
   the head commit; `bfxr_core_tests` whole, with `ERHE_BFXR2_CLONE` set
   and zero skipped; `scripts/bfxr_verify.py` whole; the
-  `hextiles_verify.py` group of U15; `scripts/check_doc_links.py`;
+  `hextiles_verify.py --only-invitation`; `scripts/check_doc_links.py`;
   "Inventory" read against the source; then "User checks".

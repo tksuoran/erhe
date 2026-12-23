@@ -15,6 +15,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graph`: `Graph::set_sink_index()` gives a link its place among the links of its sink pin, for an undo that brings it back (`doc/erhe/graph.md`).
 - `erhe::graph`: `Link::set_source()` and `Link::set_sink()` move a link to a rebuilt pin of the same node; it keeps its id, routing and place in the graph.
 - `erhe::imgui`: `EditorContext::GetViewScroll()` and `SetView()` of the node editor read the scroll of a canvas and return to a view (`doc/editor/graph_editor.md`).
+- `erhe::imgui`: `Input_script` plays a JSON list of steps through the windows, and a program derives from it to add steps and wait conditions; `Script_input` injects the window events of one gesture (`doc/erhe/imgui.md` "Input script"). New public dependency nlohmann_json.
 - `erhe::imgui`: `recorded_text()` takes a `Recorded_text_name`; `widget_and_text` keeps the line's text in the item's recorded name inside a widget that names its items (`doc/erhe/imgui.md` "Item recorder").
 - `erhe::net`: `get_ipv4_scope()` (`local_address.hpp`) tells whether an IPv4 address is private or one of the Internet (`doc/erhe/net.md` "Addresses").
 - `erhe::net`: `Port_mapping` (`port_mapping.hpp`) opens a port in the router by NAT-PMP or UPnP, renews it and closes it; not on Android (`doc/erhe/net.md` "Port mapping"). New dependencies miniupnpc and libnatpmp, from vcpkg.

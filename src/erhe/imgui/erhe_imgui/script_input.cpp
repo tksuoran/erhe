@@ -1,4 +1,4 @@
-#include "script/script_input.hpp"
+#include "erhe_imgui/script_input.hpp"
 
 #include "erhe_window/window.hpp"
 
@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <chrono>
 
-namespace hextiles {
+namespace erhe::imgui {
 
 namespace {
 
@@ -208,4 +208,4 @@ auto Script_input::is_busy() const -> bool
     return !m_events.empty();
 }
 
-} // namespace hextiles
+} // namespace erhe::imgui
