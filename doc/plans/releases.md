@@ -115,10 +115,18 @@ hextiles and bfxr do not link it, and no program shows a version or has `--versi
 
 ### Licences
 
-P17. `License.txt` names 8 of about 55 fetched dependencies, misattributes Mango's contact, and names no asset.
+P17. `cmake/third_party_licenses.json` lists the dependencies, the copied code and the files below `res/`;
+`License.txt`, `res/NOTICES.md` and configure's `THIRD_PARTY_NOTICES_<program>.txt` come from it
+(`doc/cmake_conventions.md` "Third-party licences").
 P18. Geogram is built without TetGen (GNU Affero GPL 3) and Triangle (no commercial use without an arrangement),
 D11; erhe calls neither (its Delaunay is `BDEL`, `src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
-P19. Assets with a stated licence: the Source fonts (`res/fonts/OFL.txt`), the texture graph library
+Terms that bind a package of the Linux Vulkan build (the table states each): Geogram's HLBFGS is free for
+non-commercial purposes only (`GEOGRAM_WITH_HLBFGS` is `ON`, all three programs, D15); Mango compiles UnRAR (its
+licence forbids re-creating RAR compression and its text goes into the documentation); libdwarf, linked statically
+through cpptrace, is LGPL 2.1 (a package offers the source and the means to relink); one texture graph shader
+function is CC BY-SA 3.0; several shader snippets and `erhe_hash/xxhash.hpp` state no licence; FreeType (FTL),
+the BSD and Apache parts ask for their notices in the documentation, which the notices file is.
+P19. Assets with a stated licence: the icon font (`res/fonts/MaterialDesignIcons-LICENSE.txt`), the Source fonts (`res/fonts/OFL.txt`), the texture graph library
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
 shader headers (`res/shaders/pnanovdb/openvdb_license.txt`), bfxr's material (`src/erhe/bfxr/LICENSE`).
 P20. Origins of the assets that state none (the user, 2026-12-23, and the sources named):
@@ -131,7 +139,7 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
   (https://netlib.org/polyhedra/), which states no terms of its own; Netlib says of its contents that most have no
   restrictions and that the authors are to be asked (https://netlib.org/misc/faq.html).
 - `res/editor/assets/textures/grid.png`: by the user.
-- `res/fonts/materialdesignicons-webfont.ttf`: Pictogrammers; its licence text is not in the tree.
+- `res/fonts/materialdesignicons-webfont.ttf`: Pictogrammers, Material Design Icons 7.4.47, Apache 2.0.
 - The footstep patches of bfxr (`src/erhe/bfxr/data/puredata/`): by Andy Farnell (obiwannabe). Bfxr2 took them from
   Farnell's `footsteps-poly.pd` of 2007 (https://gist.github.com/increpare/dc5d54d7484211b259de9ef9fb0d140c; `dirt.pd` is in it
   word for word but for the canvas line, the others are edited). Neither the gist, bfxr2 nor the code download of
@@ -188,6 +196,9 @@ that the repository renders too, no viewer to write.
 D14. Publishing. Recommended: the workflow makes a draft release; the user publishes it after "Package test".
 Reason: two of three platforms cannot be run on a hosted runner (P14).
 
+D15. HLBFGS (P18). Recommended: `GEOGRAM_WITH_HLBFGS` `OFF` for every build, after a test of the geometry
+operations that remesh. Reason: its non-commercial term is no part of an open source licence.
+
 ## Design
 
 ### Directories
@@ -224,10 +235,8 @@ R9. Resource files come from a `git archive` of the built commit, never from the
 R10. A release build is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
 Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8, FreeType with its optional system
 libraries off (P12). Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
-R11. `THIRD_PARTY_NOTICES.txt` is generated at configure time from a table in `cmake/` with a row per CPM and
-vcpkg package and per directory of vendored code in `src/`: name, licence file, the programs that contain it.
-Configure fails when a package of the build has no row. Asset notices are a tracked `res/NOTICES.md` with a row
-per directory of `res/`, checked the same way by the package test.
+R11. A package's `THIRD_PARTY_NOTICES.txt` is the `THIRD_PARTY_NOTICES_<program>.txt` that configure writes
+(P17). `res/NOTICES.md` names every group of files below `res/`, which the package test checks.
 R12. `scripts/package.py` runs the release configure, the build of the three targets, the install per
 component, CPack and `SHA256SUMS`; the workflow and a developer run the same script.
 
@@ -319,8 +328,7 @@ that the user starts.
 1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Left: the
-   notices, `res/editor/models/` and the test scenes out of the package set, Footsteppr.
+2. Assets: apply D12. Left: `res/editor/models/` and the test scenes out of the package set, Footsteppr.
 3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6 but for the
    version). Not verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
 4. Directories for the editor (R5 and the editor's read sites), and `--mcp` (D9). Check: one MCP query of an
@@ -331,7 +339,7 @@ that the user starts.
    - The editor must not write `config/editor/erhe_graphics.json`: the file tells a resource root.
 5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
    the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
-6. Notices (R11) and a corrected `License.txt`. Check: configure fails with one row removed.
+6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
 7. Install rules, release wrappers and `scripts/package.py` on Linux (R7 - R10, R12). Check: three archives, their
    file lists against P4, `readelf -d` shows `$ORIGIN`.
    - The install rules write the marker `erhe_package.txt` into the resource root (R2).

@@ -259,6 +259,7 @@ flowchart TD
 - [erhe/item.md](erhe/item.md) (stable): Foundational entity system for erhe
 - [erhe/khr_physics_rigid_bodies_support.md](erhe/khr_physics_rigid_bodies_support.md) (mostly stable): KHR_physics_rigid_bodies and KHR_implicit_shapes glTF support and limitations
 - [erhe/layout.md](erhe/layout.md) (stable): Layout nodes (Stack / Grid / Flow) design and behavior
+- [erhe/licenses.md](erhe/licenses.md) (experimental): The third-party licence data a program carries
 - [erhe/log.md](erhe/log.md) (stable): Logging infrastructure built on spdlog
 - [erhe/math.md](erhe/math.md) (stable): Collection of math utilities for 3D graphics: AABB and bounding sphere types, viewport projection/unprojection, input axis smoothing, and various vector/matrix helper functions used throughout erhe
 - [erhe/mesh_memory.md](erhe/mesh_memory.md) (stable): Mesh_memory GPU vertex / index pools

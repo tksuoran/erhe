@@ -10,6 +10,7 @@ endif()
 
 include(codegen/erhe_codegen_generate.cmake)
 
+add_subdirectory(licenses)
 add_subdirectory(log)
 add_subdirectory(utility)
 add_subdirectory(property)

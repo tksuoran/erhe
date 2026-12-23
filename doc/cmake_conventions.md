@@ -41,6 +41,33 @@ dependencies. The configure options themselves are tabulated in
   `src/editor/level/level_repeat.cpp`, `doc/editor/level_tools.md` "Scatter
   layouts").
 
+## Third-party licences
+
+`cmake/third_party_licenses.json` is the one list of other people's code and
+of the files below `res/`. Each dependency has a row: every CPM package,
+vcpkg package and vendored directory of `src/`, and also code bundled inside
+a package or copied into a source file when it has its own terms.
+
+Adding a dependency:
+
+1. Add its row, reading the licence file of the pinned version. `targets`
+   names the CMake targets that carry the code into a program (for a
+   header-only or source-only package, the erhe target that compiles it);
+   `files` names the licence texts, as a path in the package, as
+   `path::<first line has>::<last line has>` for a text inside a source
+   file, or as `cmake:<template>` (`cmake/licenses/`).
+2. Run `scripts/third_party_licenses.py`; it rewrites `License.txt`,
+   `res/NOTICES.md` and the library list of `Readme.md`. Commit them with the
+   table. `--check` reports whether they are up to date.
+
+Configure (`cmake/third_party_licenses.cmake`) fails when a package or
+vendored directory of the build has no row or a licence file is missing, and
+writes `THIRD_PARTY_NOTICES_<program>.txt` for editor, hextiles and bfxr into
+the build directory. A program contains a row when the build has the package
+and one of the row's targets is in the program's link closure; assets name
+their programs in the table. The editor's "Open Source Licenses" window shows
+the same data (`erhe_licenses/licenses.hpp`, generated into the editor).
+
 ## Dependencies
 
 - External dependencies are fetched at configure time via CPM

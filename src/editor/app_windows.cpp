@@ -8,6 +8,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "tools/selection_tool.hpp"
+#include "windows/licenses_window.hpp"
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 #   include "xr/headset_view.hpp"
 #endif
@@ -214,6 +215,15 @@ void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
                 for (const auto& window : windows) {
                     window->show_window();
                 }
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Help")) {
+            Licenses_window* licenses_window = m_context.licenses_window;
+            if ((licenses_window != nullptr) && ImGui::MenuItem("Open Source Licenses")) {
+                licenses_window->set_imgui_host(&imgui_host);
+                licenses_window->show_window();
+                licenses_window->request_window_focus();
             }
             ImGui::EndMenu();
         }

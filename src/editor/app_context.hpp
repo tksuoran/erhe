@@ -109,6 +109,7 @@ class Id_renderer;
 class Imgui_window_scene_views;
 class Inventory_window;
 class Material_maker_import_window;
+class Licenses_window;
 class Input_bindings_store;
 class Item_tree_state_store;
 class Input_bindings_window;
@@ -394,6 +395,7 @@ public:
     Clipboard*                         clipboard            {nullptr};
     Viewport_context_menu*             viewport_context_menu{nullptr};
     Clipboard_window*                  clipboard_window     {nullptr};
+    Licenses_window*                   licenses_window      {nullptr};
     Create*                            create               {nullptr};
     App_message_bus*                   app_message_bus      {nullptr};
     App_rendering*                     app_rendering        {nullptr};

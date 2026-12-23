@@ -42,6 +42,7 @@
 #include "render_thread.hpp"
 #include "editor_settings_store.hpp"
 #include "input_bindings_store.hpp"
+#include "windows/licenses_window.hpp"
 #include "windows/item_tree_state_store.hpp"
 #include "app_message_bus.hpp"
 #include "app_rendering.hpp"
@@ -3799,6 +3800,7 @@ public:
                 m_sheet_window           = std::make_unique<Sheet_window                    >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_animation_window       = std::make_unique<Animation_window                >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_timeline_window        = std::make_unique<Timeline_window                 >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
+                m_licenses_window        = std::make_unique<Licenses_window                 >(*m_imgui_renderer.get(), *m_imgui_windows.get());
                 m_layers_window          = std::make_unique<Layers_window                   >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_network_window         = std::make_unique<Network_window                  >(m_editor_settings.network, *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_operations             = std::make_unique<Operations                      >(m_editor_settings.scene, *m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
@@ -4876,6 +4878,7 @@ public:
         m_app_context.clipboard                = m_clipboard             .get();
         m_app_context.viewport_context_menu    = m_viewport_context_menu .get();
         m_app_context.clipboard_window         = m_clipboard_window      .get();
+        m_app_context.licenses_window          = m_licenses_window       .get();
         m_app_context.create                   = m_create                .get();
         m_app_context.app_message_bus          = m_app_message_bus       .get();
         m_app_context.app_rendering            = m_app_rendering         .get();
@@ -6399,6 +6402,7 @@ public:
     std::unique_ptr<Node_properties_window          >        m_node_properties_window;
     std::unique_ptr<Gradient_editor                 >        m_gradient_editor;
     std::unique_ptr<Icon_browser                    >        m_icon_browser;
+    std::unique_ptr<Licenses_window                 >        m_licenses_window;
     std::unique_ptr<Thumbnails                      >        m_thumbnails;
     std::unique_ptr<Texture_file_loader             >        m_texture_file_loader;
     std::unique_ptr<Sheet_window                    >        m_sheet_window;

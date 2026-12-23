@@ -1623,6 +1623,10 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 add_subdirectory(src)
 
+# After every target is defined: the notices follow the link graph
+include(third_party_licenses)
+erhe_third_party_licenses()
+
 if (MSVC)
     set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT "editor")
 endif ()

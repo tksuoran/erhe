@@ -1367,6 +1367,8 @@ erhe_target_sources_grouped(
     windows/controller_inputs_window.hpp
     windows/frame_pacing_window.cpp
     windows/frame_pacing_window.hpp
+    windows/licenses_window.cpp
+    windows/licenses_window.hpp
     windows/lightmap_texture_window.cpp
     windows/lightmap_texture_window.hpp
     windows/lightmap_window.cpp
@@ -2018,6 +2020,7 @@ target_link_libraries(
         erhe::graphics
         erhe::hash
         erhe::imgui
+        erhe::licenses
         erhe::log
         erhe::math
         erhe::message_bus
