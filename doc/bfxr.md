@@ -90,6 +90,25 @@ A choice with buttons has the columns of the definition, or fewer when the texts
 `Volume` has `Play on change`, without which an edit makes its sound silently, and the volume of the sound, which has no
 lock: Randomize and Mutate leave it alone.
 
+### Transitions
+
+A transition parameter, which Transfxr has, goes from A to B along a curve. `Transition_editor` draws its readouts
+(`Synth::format_transition_value()`), a graph with the two handles, and a button for each curve. It calculates in the units
+of the page, whose graph is 320 x 42, so the same place of the mouse gives the same value.
+
+- A press takes the handle that is closer than 14 units, else A in the left quarter, B in the right one and both between
+  them. A handle goes to the pointer at once; the middle moves both and keeps their distance. B is where the curve reaches
+  it, for Triangle and Pulse in the middle.
+- The value follows the mouse, and the sound is made once at the release, or not at all when nothing has changed. Escape
+  undoes nothing. A drag also ends when a key hides the graph or opens another tab (`finish_hidden_drag()`).
+- The graph, A and B are three items for the keyboard; the graph stands for both. Up and Down are steps of 0.01, with Shift
+  0.001, Home and End go to the limits. Each press makes a sound, and so does each click on a curve, also when it changes
+  nothing.
+- A lock does not stop an edit, and `param_is_disabled()` is for sliders only.
+
+`Morph_editor` has `Morph to`, the list of the target waveforms, in `Header` and under it the row of `morph` while a target
+is chosen. A choice makes a sound, the one that is chosen does nothing.
+
 The keys L (all locks; the first one decides whether on or off), R (Randomize) and M (Mutate) work on the active tab while
 no text is being typed and no popup is open.
 
@@ -166,7 +185,8 @@ are taken 30 times a second, so a sound still starts. Runs with `--headless`, `-
 | `{"answer_dialog": "<path>"}` | Answers the open file dialog; `null` cancels it, and `{"error": "<text>"}` tells that there was none. The step fails without an open dialog |
 | `{"wait": {...}}` | Waits for all of: `rendering` (any tab), `playing`, `min_play_count` (sounds started since the start, also without a device), and of the active tab: `tab` (the name of the synth, such as `Birdr`), `sound_count`, `selected_sound` (its name, or null for none), `modified` (the selected sound); `status` (text in the status line); `dialog` (`open`, `save_sound`, `save_collection`, or null for no file dialog); `item` (as in `click`) |
 | `{"scroll_to": {"item", "window"}}` | Scrolls the panel until the item is in its middle; also finds a disabled item, but no text |
-| `{"hover": {"item", "window"}}` | Moves the pointer to an item; `item` of `wait` with the text of the tooltip then waits for that |
+| `{"hover": {"item", "window", "at"}}` | Moves the pointer to an item; `item` of `wait` with the text of the tooltip then waits for that. `at` is a place in it as parts of its width and height, `[0.5, 0.5]` without it; it can be outside |
+| `{"hold_mouse": true}` | Presses the left button where the pointer is and holds it until `false` releases it, for a drag with looks at it on the way |
 | `{"view": "<path>"}` | Writes the state as JSON |
 
 A sound starts when its render is finished, so wait for `"rendering": false` before `playing`. A sound can also have ended
@@ -188,11 +208,13 @@ A view has:
 
 Panels are named `Bfxr/<panel>`, as in `{"click": {"item": "Bird", "window": "Bfxr/Tabs"}}`. The labels are the texts on
 the page; `##` and what follows it is not part of a label. The parts of a parameter have the name it has in a `.bfxr` file:
-`attackTime.lock`, `attackTime.slider`, and `waveType.Square` for a button of a choice. The name beside them is a text with
-its own label, `Attack Time`.
+`attackTime.lock`, `attackTime.slider`, and `waveType.Square` for a button of a choice. A transition has `pitch.start` (A),
+`pitch.end` (B), `pitch.both` (the graph) and `pitch.Ease In` for a curve. The list of `Morph to` is `waveTo.choice`, with
+`waveTo.Triangle` in it. The name beside them is a text with its own label, `Attack Time`.
 
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
 options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `inputs`
 the presence and effect of every input of every synth against the definition files, with its tooltip; `files` the sound
 list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow);
+`transition` the transition graphs and the morph target, with the drawn curves (it needs Pillow too);
 `commands` the buttons, menus, keys, file dialogs, drops and About.

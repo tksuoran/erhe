@@ -38,6 +38,18 @@ void draw_padlock(const ImVec2 center, const float height, const bool is_locked)
 
 }
 
+void begin_row_style()
+{
+    const float em = ImGui::GetFontSize();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{std::round(0.25f * em), std::round(0.0625f * em)});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,  ImVec2{std::round(0.25f * em), std::round(0.125f * em)});
+}
+
+void end_row_style()
+{
+    ImGui::PopStyleVar(2);
+}
+
 void draw_tooltip(const std::string_view text)
 {
     if (text.empty() || !ImGui::BeginItemTooltip()) {

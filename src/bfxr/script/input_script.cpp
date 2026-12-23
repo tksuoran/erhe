@@ -9,9 +9,13 @@
 #include "erhe_file/file.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_window/window.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
+
+#include <chrono>
+#include <cstdint>
 
 namespace bfxr {
 
@@ -34,6 +38,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("save_path")) { return run_file_command(step.at("save_path"), &File_commands::save_path); }
     if (step.contains("hover"    )) { return run_hover       (step.at("hover"    )); }
     if (step.contains("scroll_to")) { return run_scroll_to   (step.at("scroll_to")); }
+    if (step.contains("hold_mouse")) { return run_hold_mouse(step.at("hold_mouse")); }
     if (step.contains("answer_dialog")) { return run_answer_dialog(step.at("answer_dialog")); }
     if (step.contains("view"     )) { return run_view        (step.at("view"     )); }
     return erhe::imgui::Input_script::run_step(step);
@@ -100,8 +105,39 @@ auto Input_script::run_hover(const nlohmann::json& arguments) -> Step_state
     if (!position.has_value()) {
         return Step_state::running;
     }
-    m_input.move(position.value());
+    if (arguments.contains("at")) { // a part of the width and of the height, also beyond the item
+        const erhe::imgui::Item_record& record = *find_record_now(arguments);
+        const float x = arguments.at("at").at(0).get<float>();
+        const float y = arguments.at("at").at(1).get<float>();
+        m_input.move(glm::vec2{record.x0 + (x * (record.x1 - record.x0)), record.y0 + (y * (record.y1 - record.y0))});
+    } else {
+        m_input.move(position.value());
+    }
     return Step_state::done;
+}
+
+// Presses the left button where the pointer is, or releases it
+auto Input_script::run_hold_mouse(const nlohmann::json& arguments) -> Step_state
+{
+    constexpr int settle_frame_count = 3;
+    if (m_phase == 0) {
+        const int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        m_context.context_window.inject_input_event(
+            erhe::window::Input_event{
+                .type         = erhe::window::Input_event_type::mouse_button_event,
+                .timestamp_ns = timestamp_ns,
+                .u = {
+                    .mouse_button_event = {
+                        .button        = erhe::window::Mouse_button_left,
+                        .pressed       = arguments.get<bool>(),
+                        .modifier_mask = 0
+                    }
+                }
+            }
+        );
+    }
+    ++m_phase;
+    return (m_phase > settle_frame_count) ? Step_state::done : Step_state::running;
 }
 
 // Also finds an item that its panel clips or that is disabled, but no text: ImGui scrolls to what has an ID

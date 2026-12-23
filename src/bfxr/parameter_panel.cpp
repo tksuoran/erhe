@@ -1,8 +1,10 @@
 #include "parameter_panel.hpp"
+#include "morph_editor.hpp"
 #include "panel_widgets.hpp"
 #include "sound_tab.hpp"
 
 #include "erhe_imgui/imgui_helpers.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
 
@@ -31,6 +33,15 @@ auto Parameter_panel::is_in(const Synth_definition& definition, const Parameter_
         (std::ranges::find(definition.hide_params, parameter.name) == definition.hide_params.end());
 }
 
+auto Parameter_panel::is_drawn(const erhe::bfxr::Synth& synth, const Parameter_definition& parameter, const Place place) -> bool
+{
+    if (!is_in(synth.get_definition(), parameter, place) || Morph_editor::has_curve(synth, parameter)) {
+        return false;
+    }
+    // On the page only a slider can hide
+    return (parameter.type != Parameter_type::range) || !synth.param_is_hidden(parameter.name);
+}
+
 void Parameter_panel::draw_header(Sound_tab& tab)
 {
     draw_rows(tab, Place::header);
@@ -41,14 +52,17 @@ void Parameter_panel::draw(Sound_tab& tab)
     draw_rows(tab, Place::body);
 }
 
+void Parameter_panel::finish_hidden_drag()
+{
+    m_transition_editor.finish_hidden_drag();
+}
+
 void Parameter_panel::draw_rows(Sound_tab& tab, const Place place)
 {
     const erhe::bfxr::Synth& synth      = tab.get_synth();
     const Synth_definition&  definition = synth.get_definition();
-    const float              em         = ImGui::GetFontSize();
-    const float              row_gap    = std::round(0.125f * em);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{std::round(0.25f * em), std::round(0.0625f * em)});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,  ImVec2{std::round(0.25f * em), row_gap});
+    begin_row_style();
+    const float row_gap = ImGui::GetStyle().ItemSpacing.y;
 
     float label_width = 0.0f;
     for (const Parameter_definition& parameter : definition.parameters) {
@@ -63,12 +77,13 @@ void Parameter_panel::draw_rows(Sound_tab& tab, const Place place)
 
     ImDrawList& draw_list = *ImGui::GetWindowDrawList();
     draw_list.ChannelsSplit(2);
-    int row = 0;
+    int  row            = 0;
+    bool has_transition = false;
     for (const Parameter_definition& parameter : definition.parameters) {
-        // On the page only a slider can hide
-        if (!is_in(definition, parameter, place) || ((parameter.type == Parameter_type::range) && synth.param_is_hidden(parameter.name))) {
+        if (!is_drawn(synth, parameter, place)) {
             continue;
         }
+        has_transition = has_transition || (parameter.type == Parameter_type::transition);
         draw_list.ChannelsSetCurrent(1);
         ImGui::PushID(parameter.name.c_str());
         ImGui::BeginGroup();
@@ -97,7 +112,20 @@ void Parameter_panel::draw_rows(Sound_tab& tab, const Place place)
         ++row;
     }
     draw_list.ChannelsMerge();
-    ImGui::PopStyleVar(2);
+    if (has_transition) {
+        draw_hint();
+    }
+    end_row_style();
+}
+
+void Parameter_panel::draw_hint()
+{
+    ImGui::Spacing();
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    erhe::imgui::recorded_text("Drag A / B to set the endpoints. Drag the middle to move both. Triangle and Pulse return to A.");
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
 }
 
 void Parameter_panel::draw_control(Sound_tab& tab, const Parameter_definition& parameter)

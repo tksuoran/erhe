@@ -44,6 +44,8 @@ Main_window::Main_window(Collection_model& model, File_commands& file_commands, 
 void Main_window::draw()
 {
     m_menu_bar.draw();
+    m_parameter_panel.finish_hidden_drag();
+    m_morph_editor   .finish_hidden_drag();
 
     const ImGuiViewport& viewport          = *ImGui::GetMainViewport();
     const float          status_bar_height = ImGui::GetFrameHeight(); // Window_imgui_host draws it at the bottom

@@ -28,8 +28,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U24 transition and
-    morph editors. U25 phrase and mix editors. Review C3.
+  - U25 phrase and mix editors. Review C3.
   - U26 notices and documents. U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
   checks"). Everything else is checked by tests and a headless script.
@@ -236,10 +235,10 @@ reported state.
 
 B10. The input check is the group `inputs` of the verify script
 (`doc/bfxr.md` "Script"): from the definition files it requires and uses
-every input of every synth. The inputs that exist only in UI code (I28 - I31)
+every input of every synth. The inputs that exist only in UI code (the editors)
 are in its list `HAND_LISTED` with the names of their items. `NOT_YET_BUILT`
-names the ones whose absence it expects: U24 and U25 take theirs out, give
-the items the names their code uses, and drive each of them.
+names the ones whose absence it expects: U25 takes its own out, gives
+the items the names its code uses, and drives each of them.
 
 B11. The decoder interface of `erhe::bfxr`, usable without knowing the
 synth classes: parse the text of a `.bfxr` file into a sound and write it
@@ -264,12 +263,6 @@ Synths (DSP, parameters, presets, overrides):
 
 Inputs that exist only in UI code (`js/Tab.js`, the editors):
 
-- I28 Transition editor, for every transition parameter: A and B handles,
-  middle drag moves both, arrow keys, Shift for fine steps, curve choice,
-  readouts by `format_transition_value`; the sound is made at release:
-  U24.
-- I29 Morph editor of Transfxr: "Morph to" choice, the morph curve shown
-  when a target is chosen: U24.
 - I30 Phrase editor of Jinglr: ten digit seed field (melody, instrument),
   Reseed melody, one reseed button per instrument, edits pass locks,
   Ctrl+Enter plays: U25.
@@ -313,9 +306,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U24 Transition and morph editors (I28, I29; `TransitionEditor.js`,
-  `MorphEditor` in `Transfxr.js`). Check: `--only-transition`, and the
-  `inputs` group for Transfxr.
 - U25 Phrase and mix editors (I30, I31; `PhraseEditor.js`,
   `MixEditor.js`). Check: `--only-editors`, and the `inputs` group for
   Jinglr and Mixr.
@@ -364,8 +354,7 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U24.
-  `sonnet` (the interface is U2's headers and the source is the
+- Models. `sonnet` (the interface is U2's headers and the source is the
   specification): U25, U26.
 - Order and dependencies: U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
@@ -373,7 +362,7 @@ medium effort, in the worktree of this branch.
   a lane's first build is small.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U24, U25 the other files of `src/bfxr/`
+  U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick

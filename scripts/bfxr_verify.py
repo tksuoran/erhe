@@ -4,7 +4,7 @@ Starts bfxr with --script (doc/bfxr.md "Script"), gives it steps and compares th
 views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
     python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-inputs] [--only-files]
-                                    [--only-waveform] [--only-commands]
+                                    [--only-waveform] [--only-transition] [--only-commands]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
@@ -16,6 +16,9 @@ Groups; without an --only-* option all of them run:
                  with any text; screenshots at 100 and 200 percent
   --only-waveform  the drawn waveform of a short and a long sound against the silhouette, from screenshots (needs
                  Pillow)
+  --only-transition  the transition graphs and the morph target of Transfxr: each handle and the middle, the keys, every
+                 curve and target, the values of the page, the readouts and the sounds; the drawn curves from
+                 screenshots (needs Pillow); screenshots at 100 and 200 percent
   --only-commands  play, stop, copy, paste, mix, save and open by button, menu item and key, with the answers of the file
                  dialog; what a key does in a text field, a dialog, a menu and on a focused item; drops; About; Exit;
                  screenshots at 100 and 200 percent
@@ -28,6 +31,7 @@ import argparse
 import concurrent.futures
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -210,6 +214,19 @@ def scroll_to(item, window):
     return {"scroll_to": {"item": item, "window": window}}
 
 
+def hold_mouse(is_held):
+    return {"hold_mouse": is_held}
+
+
+def point_graph(graph, window, point):
+    """Moves the pointer to a place in a transition graph, in the units of the page."""
+    return {"hover": {"item": graph, "window": window, "at": [point[0] / GRAPH_WIDTH, point[1] / GRAPH_HEIGHT]}}
+
+
+def drag_graph(graph, window, start, *points):
+    return [point_graph(graph, window, start), hold_mouse(True), *[point_graph(graph, window, point) for point in points], hold_mouse(False)]
+
+
 def get_panels(view):
     """The rectangle of each panel that is shown."""
     return {panel["name"].removeprefix("Bfxr/"): panel["rect"] for panel in view["panels"]}
@@ -358,20 +375,24 @@ def check_tabs_again(program):
 DEFINITIONS = os.path.join(REPO_ROOT, "src", "erhe", "bfxr", "data", "definitions")
 LOCK_TOOLTIP = "Lock/unlock parameter. This prevents it from being changed when you hit Randomize/Mutate. Press L to toggle lock on *all* parameters."
 VOLUME_TOOLTIP = "Adjust the volume of the currently selected sound."
+GRAPH_TOOLTIP = ("Drag A or B to set its level. Drag the middle to move both. Arrow keys adjust a focused handle; "
+                 "Shift makes fine adjustments.")
 SLIDER_STEP = 0.01
+GRAPH_WIDTH, GRAPH_HEIGHT = 320, 42  # the units of TransitionEditor.js, for a graph of any size
+GRAPH_LEFT, GRAPH_RIGHT = 8, 312
 
 # Inputs that only the UI code of the page has: the synth, the panel and the names of the items. A unit that builds one takes
 # it out of NOT_YET_BUILT and gives its items here the names it uses.
 HAND_LISTED = {
-    "transition editor (U24)": lambda definitions: [
-        ("Transfxr", "Parameters", [f"{parameter['name']}.{part}" for part in ("start", "end", "both", *parameter["curves"])])
+    "transition editor": lambda definitions: [
+        ("Transfxr", "Header" if parameter["name"] == "morph" else "Parameters", [f"{parameter['name']}.{part}" for part in ("start", "end", "both", *parameter["curves"])])
         for parameter in definitions["Transfxr"]["parameters"] if parameter["type"] == "KNOB_TRANSITION"],
-    "morph editor (U24)": lambda definitions: [("Transfxr", "Header", ["Morph to"])],
+    "morph editor": lambda definitions: [("Transfxr", "Header", ["Morph to", "waveTo.choice"])],
     "phrase editor (U25)": lambda definitions: [
         ("Jinglr", "Header", ["Seed", "Reseed melody", *[choice["name"] for choice in get_parameter(definitions["Jinglr"], "instrument")["values"]]])],
     "mix editor (U25)": lambda definitions: [("Mixr", "Header", ["Synth A", "Synth B", "Regen A", "Regen B", "Regen Both"])],
 }
-NOT_YET_BUILT = ["transition editor (U24)", "morph editor (U24)", "phrase editor (U25)", "mix editor (U25)"]
+NOT_YET_BUILT = ["phrase editor (U25)", "mix editor (U25)"]
 
 
 def load_definitions():
@@ -403,6 +424,7 @@ class Synth_inputs:
         self.definitions = definitions
         self.name = definition["name"]
         self.shown = [parameter for parameter in definition["parameters"] if parameter["name"] not in definition["hide_params"]]
+        self.has_morph = definition["name"] == "Transfxr"
         self.program = group.start(self.name)
         self.results = []
         self.view = self.program.play(click_tab(display_name), {"wait": {"tab": self.name}}, IDLE)
@@ -431,8 +453,17 @@ class Synth_inputs:
                 views.append(json.load(file))
         return views
 
+    def is_morph_curve(self, parameter):
+        return self.has_morph and parameter["name"] == "morph"
+
     def panel(self, parameter):
-        return "Header" if parameter.get("header") else "Parameters"
+        return "Header" if parameter.get("header") or self.is_morph_curve(parameter) else "Parameters"
+
+    def is_there(self, parameter):
+        """A slider can hide, and the morph curve is there while a target is chosen."""
+        if self.is_morph_curve(parameter):
+            return self.params()["waveTo"] != -1
+        return parameter["type"] != "RANGE" or parameter["name"] not in get_tab(self.view)["hidden"]
 
     def click_control(self, parameter, item, across=0.5):
         window = f"Bfxr/{self.panel(parameter)}"
@@ -452,7 +483,7 @@ class Synth_inputs:
         for panel in ("Header", "Parameters"):
             items = get_items(self.view, panel)
             labels = [item["label"] for item in items]
-            here = [parameter for parameter in self.shown if self.panel(parameter) == panel and (parameter["type"] != "RANGE" or parameter["name"] not in tab["hidden"])]
+            here = [parameter for parameter in self.shown if self.panel(parameter) == panel and self.is_there(parameter)]
             tops = []
             for parameter in here:
                 name, title = parameter["name"], parameter["display_name"]
@@ -495,11 +526,14 @@ class Synth_inputs:
         texts = [("Templates", template["name"], template["tooltip"], template["name"]) for template in self.definition["templates"]]
         first = next((parameter for parameter in self.shown if self.is_enabled(parameter)), None)
         for parameter in self.shown:
-            if parameter["type"] == "RANGE" and parameter["name"] in get_tab(self.view)["hidden"]:
+            if not self.is_there(parameter):
                 continue
             texts.append((self.panel(parameter), parameter["display_name"], parameter["tooltip"], f"{parameter['name']}.lock"))
             if parameter["type"] == "BUTTONSELECT":
                 texts += [(self.panel(parameter), f"{parameter['name']}.{choice['name']}", choice["tooltip"], f"{parameter['name']}.{choice['name']}") for choice in parameter["values"]]
+            if parameter["type"] == "KNOB_TRANSITION":
+                texts += [(self.panel(parameter), f"{parameter['name']}.{part}", text, f"{parameter['name']}.{part}")
+                          for part, text in (("both", GRAPH_TOOLTIP), *((curve, curve) for curve in parameter["curves"]))]
         slider = next((parameter for parameter in self.shown if parameter["type"] == "RANGE" and self.is_enabled(parameter)), None)
         if slider:
             texts.append((self.panel(slider), f"{slider['name']}.slider", slider["tooltip"], f"{slider['name']}.slider"))
@@ -511,6 +545,12 @@ class Synth_inputs:
         for panel, item, text, neighbour in texts:
             window = f"Bfxr/{panel}"
             self.play(scroll_to(neighbour, window), hover(item, window), {"wait": {"item": text}, "timeout_s": 5})
+        if self.has_morph:
+            self.play(click("waveTo.choice", "Bfxr/Header"))
+            for choice in get_parameter(self.definition, "waveTo")["values"]:
+                self.play({"hover": {"item": f"waveTo.{choice['name']}"}}, {"wait": {"item": choice["tooltip"]}, "timeout_s": 5})
+                texts.append(choice)
+            self.play({"key": "escape"})
         self.check(True, f"{len(texts)} tooltips")
 
     # ---- What it does
@@ -572,8 +612,49 @@ class Synth_inputs:
             problems.append(f"{name} at 0.37 of its width gives {values[1]}")
         return problems
 
+    def choose_target(self, name):
+        """The morph target of Transfxr."""
+        self.play(click("waveTo.choice", "Bfxr/Header"), click(f"waveTo.{name}"))
+
+    def drive_morph(self):
+        """Every morph target; leaves one on, so that the curve is there."""
+        choices = get_parameter(self.definition, "waveTo")["values"]
+        problems = []
+        for choice in [*choices, choices[1]]:
+            if self.params()["waveTo"] != choice["value"]:
+                self.choose_target(choice["name"])
+            if self.params()["waveTo"] != choice["value"]:
+                problems.append(f"{choice['name']} gives {self.params()['waveTo']}")
+            problems += self.check_presence()
+            problems += [item["label"] for item in self.view["items"] if choice["value"] == -1 and item["label"].startswith("morph.")]
+        self.check_none(problems, f"every one of the {len(choices)} morph targets, and the curve only with one")
+
+    def drive_transitions(self):
+        """Each handle, the middle and each curve of each transition; the group transition has the exact values."""
+        transitions = [parameter for parameter in self.shown if parameter["type"] == "KNOB_TRANSITION"]
+        problems = []
+        for parameter in transitions:
+            name, window = parameter["name"], f"Bfxr/{self.panel(parameter)}"
+            graph = f"{name}.both"
+            for curve in [*parameter["curves"][1:], parameter["curves"][0]]:
+                self.play(*self.click_control(parameter, f"{name}.{curve}"))
+                if self.params()[name]["curve"] != curve:
+                    problems.append(f"{name}.{curve} gives {self.params()[name]['curve']}")
+            for x, side, other in ((GRAPH_LEFT, "start", "end"), (GRAPH_RIGHT, "end", "start")):
+                before = self.params()[name][other]
+                self.play(scroll_to(graph, window), *drag_graph(graph, window, (x, 21), (x, 13)))
+                if abs(self.params()[name][side] - 23 / 30) > 0.05 or self.params()[name][other] != before:
+                    problems.append(f"{name}.{side} gives {self.params()[name]}")
+            before = self.params()[name]
+            self.play(*drag_graph(graph, window, (160, 21), (160, 30)))
+            after = self.params()[name]
+            if any(abs(after[side] - before[side] + 0.3) > 0.05 for side in ("start", "end")):
+                problems.append(f"{name}.both gives {after}")
+        if transitions:
+            self.check_none(problems, f"both handles, the middle and every curve of {len(transitions)} transitions")
+
     def check_locks(self):
-        names = [parameter["name"] for parameter in self.shown if parameter["type"] != "RANGE" or parameter["name"] not in get_tab(self.view)["hidden"]]
+        names = [parameter["name"] for parameter in self.shown if self.is_there(parameter)]
         locks = [self.click_control(get_parameter(self.definition, name), f"{name}.lock") for name in names]
         permanent = set(self.definition["permalocked"])
         everything = {parameter["name"] for parameter in self.definition["parameters"]}
@@ -622,10 +703,15 @@ class Synth_inputs:
 
     def run(self):
         try:
+            if self.has_morph and self.params()["waveTo"] == -1:
+                self.choose_target("Triangle")
             self.check_all_there()
             self.check_tooltips()
             self.check_options()
             self.drive_choices()
+            if self.has_morph:
+                self.drive_morph()
+            self.drive_transitions()
             self.check_locks()
             self.check_templates()
             self.check(self.program.quit() == 0, "the exit code is 0 after quit")
@@ -957,6 +1043,343 @@ def check_waveform(group):
                   f"{name}, {100 * scale} percent: the {bar_count} bars of the silhouette are drawn, {missing:.1f} pixels missing, {beyond:.1f} beyond")
         check(counts["long"] > 5 * counts["short"], f"the sounds are short and long: {counts['short']} and {counts['long']} samples")
         check(program.quit() == 0, "the exit code is 0 after quit")
+
+
+# Transfxr_DSP.curves
+CURVES = {
+    "Linear": lambda t: t,
+    "Ease In": lambda t: t * t,
+    "Ease Out": lambda t: 1 - (1 - t) * (1 - t),
+    "Smooth": lambda t: t * t * (3 - 2 * t),
+    "Triangle": lambda t: 1 - abs(2 * t - 1),
+    "Pulse": lambda t: (1 - math.cos(2 * math.pi * t)) / 2,
+    "Bounce": lambda t: (7.5625 * t * t if t < 1 / 2.75 else 7.5625 * (t - 1.5 / 2.75) ** 2 + 0.75 if t < 2 / 2.75 else
+                         7.5625 * (t - 2.25 / 2.75) ** 2 + 0.9375 if t < 2.5 / 2.75 else 7.5625 * (t - 2.625 / 2.75) ** 2 + 0.984375),
+    "Steps": lambda t: min(1, math.floor(t * 5) / 4),
+}
+
+
+def js_round(x):
+    return math.floor(x + 0.5)
+
+
+def format_transition_value(name, value):
+    """That of js/synths/Transfxr.js."""
+    if name == "pitch":
+        return f"{js_round(40 * 2 ** (value * 7))} Hz"
+    if name == "tone":
+        hz = 100 * 160 ** value
+        return f"{js_round(hz)} Hz" if hz < 1000 else f"{hz / 1000:.1f} kHz"
+    return f"{js_round(value * 100)}%"
+
+
+def is_close(value, wanted):
+    """Equal but for the last bits."""
+    return abs(value - wanted) < 1e-12
+
+
+class Transition_gestures:
+    """One transition of Transfxr, and what js/TransitionEditor.js makes of a place of the mouse."""
+
+    def __init__(self, program, name, panel):
+        self.program = program
+        self.name = name
+        self.panel = panel
+        self.window = f"Bfxr/{panel}"
+        self.graph = f"{name}.both"
+        self.view = program.play(IDLE, scroll_to(self.graph, self.window))
+        self.play_count = self.view["play_count"]
+
+    def value(self):
+        return get_tab(self.view)["params"][self.name]
+
+    def item(self, part):
+        return next(item for item in get_items(self.view, self.panel) if item["label"] == f"{self.name}.{part}")
+
+    def play(self, *steps):
+        self.view = self.program.play(*steps, IDLE)
+        return self.value()
+
+    def take_sounds(self):
+        count = self.view["play_count"] - self.play_count
+        self.play_count += count
+        return count
+
+    def pointer(self, point):
+        """The place in the units of the page: the pointer has whole pixels."""
+        left, top, right, bottom = self.item("both")["rect"]
+        x, y = math.floor(left + point[0] / GRAPH_WIDTH * (right - left)), math.floor(top + point[1] / GRAPH_HEIGHT * (bottom - top))
+        return (x - left) / (right - left) * GRAPH_WIDTH, (y - top) / (bottom - top) * GRAPH_HEIGHT
+
+    def level(self, point):
+        return max(0, min(1, (36 - self.pointer(point)[1]) / 30))
+
+    def point(self, point):
+        return point_graph(self.graph, self.window, point)
+
+    def read_texts(self):
+        """What the line over the graph says."""
+        left, top = self.item("both")["rect"][:2]
+        line = [item for item in get_items(self.view, self.panel) if item["rect"][0] >= left and top - 1.5 * (item["rect"][3] - item["rect"][1]) < item["rect"][1] < top
+                and "." not in item["label"].replace(".", "", 1 if "kHz" in item["label"] else 0)]
+        return [item["label"] for item in sorted(line, key=lambda item: item["rect"][0])]
+
+    def has_readouts(self):
+        value = self.value()
+        return self.read_texts() == ["A", format_transition_value(self.name, value["start"]), "B", format_transition_value(self.name, value["end"])]
+
+    def has_handles(self):
+        """Each handle is at its value, B at the time at which the curve reaches it."""
+        value = self.value()
+        left, top, right, bottom = self.item("both")["rect"]
+        end_x = 160 if value["curve"] in ("Triangle", "Pulse") else GRAPH_RIGHT
+        for part, x, level in (("start", GRAPH_LEFT, value["start"]), ("end", end_x, value["end"])):
+            rect = self.item(part)["rect"]
+            center = (left + x / GRAPH_WIDTH * (right - left), top + (36 - 30 * level) / GRAPH_HEIGHT * (bottom - top))
+            if abs((rect[0] + rect[2]) / 2 - center[0]) > 0.01 or abs((rect[1] + rect[3]) / 2 - center[1]) > 0.01:
+                return False
+        return True
+
+
+def open_transition(group, program, name, value, **params):
+    """Opens a sound in which the transition has this value (start, end, curve)."""
+    path = group.path(f"{name}.bfxr")
+    program.play(IDLE, {"save_path": path})
+    sound = read_json(path)
+    sound["params"].update({name: dict(zip(("start", "end", "curve"), value))}, **params)
+    program.play({"open_path": write_json(path, sound)}, IDLE)
+
+
+def check_transition_drags(gestures, text):
+    """Each handle and the middle: live values and readouts, one sound at the release."""
+    for part, other, x in (("start", "end", GRAPH_LEFT), ("end", "start", GRAPH_RIGHT)):
+        kept = gestures.value()[other]
+        gestures.take_sounds()
+        points = [(x, 30.5), (160, 14.5), (x, -30), (x, 80), (x, 24.5)]  # it stays the handle wherever the pointer goes, and in the range
+        steps = [[gestures.point(points[0]), hold_mouse(True)], *[[gestures.point(point)] for point in points[1:]]]
+        problems = []
+        for point, step in zip(points, steps):
+            value = gestures.play(*step)
+            if not is_close(value[part], gestures.level(point)) or value[other] != kept or not gestures.has_readouts() or not gestures.has_handles():
+                problems.append(f"{point} gives {value} {gestures.read_texts()}")
+        check(not problems, f"{text}: {part} follows the pointer, with its readout, before the release{'; not so: ' if problems else ''}{'; '.join(problems)}")
+        check(gestures.take_sounds() == 0 and not get_tab(gestures.view)["is_sound_current"], f"{text}: {part} makes no sound while it is held")
+        before = gestures.value()
+        value = gestures.play(hold_mouse(False))
+        check(value == before and gestures.take_sounds() == 1 and get_tab(gestures.view)["is_sound_current"], f"{text}: {part} makes one sound at the release")
+        gestures.play(gestures.point((x, 6)))
+        check(gestures.value() == before and gestures.take_sounds() == 0, f"{text}: {part} does not follow after it")
+
+    # The middle keeps the interval and stops when one end is at a limit
+    before = gestures.value()
+    start = (170, 20.5)
+    gestures.play(gestures.point(start), hold_mouse(True))
+    problems = [] if gestures.value() == before else ["the press"]
+    for point in ((170, 17.5), (8, 25.5), (170, -40), (170, 90), (170, 18.5)):
+        value = gestures.play(gestures.point(point))
+        amount = (gestures.pointer(start)[1] - gestures.pointer(point)[1]) / 30
+        low, high = min(before["start"], before["end"]), max(before["start"], before["end"])
+        delta = max(-low, min(1 - high, amount))
+        if not is_close(value["start"], before["start"] + delta) or not is_close(value["end"], before["end"] + delta) or not gestures.has_readouts() or not gestures.has_handles():
+            problems.append(f"{point} gives {value}")
+    check(not problems, f"{text}: the middle moves both, as far as both can go{'; not so: ' if problems else ''}{'; '.join(problems)}")
+    check(gestures.take_sounds() == 0, f"{text}: the middle makes no sound while it is held")
+    gestures.play(hold_mouse(False))
+    check(gestures.take_sounds() == 1, f"{text}: the middle makes one sound at the release")
+
+
+def check_transition_places(group, program):
+    """Which part a press takes, and a press that changes nothing."""
+    problems = []
+    for curve, cases in (("Smooth", (((79, 21), "start"), ((81, 21), "both"), ((239, 21), "both"), ((241, 21), "end"), ((16, 18), "start"), ((160, 12), "both"))),
+                         ("Triangle", (((160, 12), "end"), ((172, 12), "end"), ((160, 28), "both"), ((178, 12), "both"), ((300, 21), "end"), ((60, 12), "start")))):
+        open_transition(group, program, "pitch", (0.2, 0.8, curve))
+        gestures = Transition_gestures(program, "pitch", "Parameters")
+        for point, part in cases:
+            before = gestures.play()
+            value = gestures.play(gestures.point(point), hold_mouse(True))
+            wanted = dict(before) if part == "both" else {**before, part: gestures.level(point)}
+            moved = gestures.play(gestures.point((point[0], point[1] - 3)))
+            is_both = moved["start"] != before["start"] and moved["end"] != before["end"]
+            program.play(hold_mouse(False), IDLE)
+            open_transition(group, program, "pitch", (0.2, 0.8, curve))
+            if any(not is_close(value[side], wanted[side]) for side in ("start", "end")) or is_both != (part == "both"):
+                problems.append(f"{curve} {point} takes not {part}: {value}")
+    check(not problems, f"a press takes the close handle, or the part of the graph{'; not so: ' if problems else ''}{'; '.join(problems)}")
+
+    gestures = Transition_gestures(program, "pitch", "Parameters")
+    before = gestures.value()
+    gestures.play(gestures.point((120, 21)), hold_mouse(True), hold_mouse(False), hold_mouse(True), hold_mouse(False))
+    check(gestures.value() == before and gestures.take_sounds() == 0, "a click and a double click in the middle do nothing")
+    gestures.play(*drag_graph(gestures.graph, gestures.window, (120, 21), (120, 15), (120, 21)))
+    check(gestures.value() == before and gestures.take_sounds() == 1, "a drag that comes back makes a sound")
+
+    gestures.play(gestures.point((8, 21)), hold_mouse(True), {"key": "escape"}, {"key": "up"})
+    held = gestures.value()
+    check(is_close(held["start"], gestures.level((8, 21))) and held["end"] == before["end"], "Escape undoes nothing during a drag")
+    value = gestures.play(gestures.point((8, 12)))
+    check(is_close(value["start"], gestures.level((8, 12))) and gestures.take_sounds() == 0, "the drag goes on after Escape")
+    gestures.play(hold_mouse(False))
+    check(gestures.value() == value and gestures.take_sounds() == 1, "its release makes the sound")
+    gestures.play({"key": "escape"})
+    check(gestures.value() == value and gestures.take_sounds() == 0, "Escape undoes nothing after a drag")
+
+
+def check_transition_keys(group, program):
+    open_transition(group, program, "pitch", (0.2, 0.8, "Smooth"))
+    gestures = Transition_gestures(program, "pitch", "Parameters")
+
+    def press_all(part):
+        gestures.take_sounds()
+        problems = []
+        for key, amount in (("up", 0.01), ("down", -0.01), ("shift+up", 0.001), ("shift+down", -0.001), ("shift+down", -0.001), ("home", -1), ("down", -0.01), ("end", 1), ("up", 0.01), ("down", -0.01)):
+            before = gestures.value()
+            value = gestures.play({"key": key})
+            if part == "both":
+                delta = max(-min(before["start"], before["end"]), min(1 - max(before["start"], before["end"]), amount))
+                wanted = {"start": before["start"] + delta, "end": before["end"] + delta, "curve": before["curve"]}
+            else:
+                wanted = {**before, part: max(0, min(1, before[part] + amount))}
+            sounds = gestures.take_sounds()
+            if value != wanted or sounds != 1 or not gestures.has_readouts():
+                problems.append(f"{key} gives {value} and {sounds} sounds")
+        check(not problems, f"the keys on {part}: up, down, with Shift, Home and End, each with a sound{'; not so: ' if problems else ''}{'; '.join(problems)}")
+
+    gestures.play(gestures.point((120, 21)), hold_mouse(True), hold_mouse(False))
+    press_all("both")
+    gestures.play(*drag_graph(gestures.graph, gestures.window, (8, 21)))
+    press_all("start")
+    gestures.play(*drag_graph(gestures.graph, gestures.window, (312, 21)))
+    press_all("end")
+    # Tab goes from the graph to A and to B. After a click the first Tab only shows where the focus is.
+    open_transition(group, program, "pitch", (0.2, 0.8, "Smooth"))
+    gestures.play(gestures.point((120, 21)), hold_mouse(True), hold_mouse(False), {"key": "tab"}, {"key": "tab"}, {"key": "up"})
+    value = gestures.play({"key": "tab"}, {"key": "up"}, IDLE, {"key": "up"})
+    check(value == {"start": 0.2 + 0.01, "end": 0.8 + 0.01 + 0.01, "curve": "Smooth"}, f"Tab goes from the graph to A and to B: {value}")
+
+
+def compare_curve(path, gestures, scale):
+    """How far the drawn line is from the curve, in pixels."""
+    from PIL import Image
+    image = Image.open(path).convert("L")
+    left, top, right, bottom = gestures.item("both")["rect"]
+    value, curve = gestures.value(), CURVES[gestures.value()["curve"]]
+    distance = 0
+    # Not at a jump of Steps, which the page draws as a slope between two of its 160 samples
+    for unit in (20, 40, 60, 75, 95, 115, 125, 145, 175, 183, 205, 220, 245, 265, 280, 300):
+        x = round(left + unit / GRAPH_WIDTH * (right - left))
+        column = [image.getpixel((x, y)) for y in range(math.ceil(top) + 1, math.floor(bottom) - 1)]
+        brightest = max(column)
+        rows = [math.ceil(top) + 1 + i + 0.5 for i, level in enumerate(column) if level > 0.8 * brightest]
+        ys = []
+        for step in range(-10, 11):  # a steep curve passes many rows in the width of a line
+            t = ((x + 0.5 + step * 0.2 * scale - left) / (right - left) * GRAPH_WIDTH - GRAPH_LEFT) / (GRAPH_RIGHT - GRAPH_LEFT)
+            ys.append(top + (36 - 30 * (value["start"] + (value["end"] - value["start"]) * curve(max(0, min(1, t))))) / GRAPH_HEIGHT * (bottom - top))
+        distance = max(distance, min(ys) - min(rows), max(rows) - max(ys))
+    return distance
+
+
+def check_transition_curves(group, program, curves, scale):
+    open_transition(group, program, "pitch", (0.1, 0.9, curves[0]))
+    gestures = Transition_gestures(program, "pitch", "Parameters")
+    for curve in [*curves[1:], curves[0], curves[0]]:
+        value = gestures.play(click(f"pitch.{curve}", gestures.window), {"hover": {"item": "Transfxr", "window": "Bfxr/Tabs"}})
+        chosen = [name for name in curves if gestures.item(name)["is_checked"]]
+        check(value == {"start": 0.1, "end": 0.9, "curve": curve} and chosen == [curve] and gestures.take_sounds() == 1 and gestures.has_handles(),
+              f"{curve}: a click chooses it, with one sound, also when it is chosen")
+        distance = compare_curve(program.screenshot(f"curve_{curve.replace(' ', '_')}_{100 * scale}"), gestures, scale)
+        check(distance <= 2 * scale, f"{curve}, {100 * scale} percent: the line is that of the curve, {distance:.1f} pixels off")
+
+
+def check_morph(group, program, definition):
+    choices = get_parameter(definition, "waveTo")["values"]
+    open_transition(group, program, "morph", (0.2, 0.8, "Smooth"), waveTo=-1)
+    view = program.play(IDLE)
+    count = view["play_count"]
+    check(not any(item["label"].startswith("morph.") for item in view["items"]), "without a target there is no morph curve")
+    problems = []
+    for choice in [*choices[1:], choices[0], choices[2]]:
+        view = program.play(click("waveTo.choice", "Bfxr/Header"), click(f"waveTo.{choice['name']}"), IDLE)
+        count += 1
+        has_curve = any(item["label"] == "morph.both" for item in get_items(view, "Header"))
+        if get_tab(view)["params"]["waveTo"] != choice["value"] or view["play_count"] != count or has_curve != (choice["value"] != -1):
+            problems.append(f"{choice['name']} gives {get_tab(view)['params']['waveTo']} and {view['play_count'] - count + 1} sounds")
+            count = view["play_count"]
+    check(not problems, f"each morph target is set with one sound, and shows the curve{'; not so: ' if problems else ''}{'; '.join(problems)}")
+    before = get_tab(view)["params"]
+    view = program.play(click("waveTo.choice", "Bfxr/Header"), click(f"waveTo.{choices[2]['name']}"), IDLE)
+    check(get_tab(view)["params"] == before and view["play_count"] == count, "the target that is chosen does nothing")
+    view = program.play(click("waveTo.choice", "Bfxr/Header"), {"key": "escape"}, IDLE)
+    check(get_tab(view)["params"] == before and view["play_count"] == count, "Escape closes the list and changes nothing")
+    check_transition_drags(Transition_gestures(program, "morph", "Header"), "morph")
+    view = program.play(click("morph.lock", "Bfxr/Header"))
+    check("morph" in get_tab(view)["locked"], "the lock of the morph curve")
+
+
+def check_hidden_drag(group, program):
+    """A sound of another synth is pasted while the mouse holds a handle."""
+    program.play(click_tab("Bird"), {"wait": {"tab": "Birdr"}}, IDLE, {"key": "ctrl+c"}, click_tab("Transfxr"), {"wait": {"tab": "Transfxr"}})
+    open_transition(group, program, "pitch", (0.2, 0.8, "Smooth"))
+    gestures = Transition_gestures(program, "pitch", "Parameters")
+    level = gestures.level((8, 12))
+    view = program.play(gestures.point((8, 21)), hold_mouse(True), gestures.point((8, 12)), {"key": "ctrl+v"}, {"wait": {"tab": "Birdr"}}, IDLE)
+    tab = get_tab(view, "Transfxr")
+    check(is_close(tab["params"]["pitch"]["start"], level) and tab["sounds"][tab["selected_index"]]["is_modified"], "a drag whose tab is left keeps its value in the sound")
+    before = tab["params"]
+    program.play(hold_mouse(False), IDLE)
+    view = program.play(click_tab("Transfxr"), {"wait": {"tab": "Transfxr"}}, IDLE)
+    count = view["play_count"]
+    view = program.play(gestures.point((8, 30)), IDLE)
+    check(get_tab(view)["params"] == before and view["play_count"] == count, "it is over when the tab comes back")
+
+
+def show_transitions(group, program, text):
+    """The rows are inside their panels; a screenshot with and one without a morph target."""
+    for name, target in (("no_target", -1), ("target", 8)):
+        open_transition(group, program, "morph", (0.1, 0.9, "Smooth"), waveTo=target)
+        view = program.play({"hover": {"item": "Transfxr", "window": "Bfxr/Tabs"}}, IDLE)
+        panels = get_panels(view)
+        parts = [item for item in view["items"] if re.match(r"(pitch|tone|vibrato|level|morph)\.", item["label"])]
+        outside = [item["label"] for item in parts if item["rect"][0] < panels[item["window"].removeprefix("Bfxr/")][0] or item["rect"][2] > panels[item["window"].removeprefix("Bfxr/")][2]]
+        check(parts and not outside, f"{text} percent, {name}: the {len(parts)} parts of the transitions fit into the width {outside or ''}")
+        program.screenshot(f"transfxr_{name}_{text}")
+
+
+def check_transition(group):
+    definition = load_definitions()["Transfxr"]
+    curves = get_parameter(definition, "pitch")["curves"]
+    check(list(CURVES) == curves, "the curves are those of the definition")
+    program = group.start("transition")
+    view = program.play(click_tab("Transfxr"), {"wait": {"tab": "Transfxr"}}, IDLE)
+    hint = "Drag A / B to set the endpoints. Drag the middle to move both. Triangle and Pulse return to A."
+    check([item["label"] for item in get_items(view, "Parameters")][-1] == hint, "the hint is under the parameters")
+    for name in ("pitch", "tone", "vibrato", "level"):
+        open_transition(group, program, name, (0.2, 0.8, "Smooth"))
+        check_transition_drags(Transition_gestures(program, name, "Parameters"), name)
+    check_transition_places(group, program)
+    check_transition_keys(group, program)
+    check_transition_curves(group, program, curves, 1)
+    check_morph(group, program, definition)
+
+    open_transition(group, program, "pitch", (0.2, 0.8, "Smooth"))
+    gestures = Transition_gestures(program, "pitch", "Parameters")
+    gestures.play(click("pitch.lock", gestures.window), click("Play on change", "Bfxr/Volume"), *drag_graph(gestures.graph, gestures.window, (8, 21), (8, 12)))
+    check(is_close(gestures.value()["start"], gestures.level((8, 12))) and gestures.take_sounds() == 0 and get_tab(gestures.view)["is_sound_current"],
+          "a lock does not stop a drag, and without Play on change it makes the sound and does not play it")
+    gestures.play(sounds_click("Clear All"), click("OK", "Clear All"))
+    gestures.play(*drag_graph(gestures.graph, gestures.window, (312, 21), (312, 12)))
+    check(sound_names(gestures.view) == ["Sfx"] and is_close(gestures.value()["end"], gestures.level((312, 12))), "without a sound a drag makes one")
+    check_hidden_drag(group, program)
+    show_transitions(group, program, "100")
+    check(program.quit() == 0, "the exit code is 0 after quit")
+
+    large = group.start("transition_large", "--scale", "2")
+    large.play(click_tab("Transfxr"), {"wait": {"tab": "Transfxr"}}, IDLE)
+    open_transition(group, large, "pitch", (0.2, 0.8, "Smooth"))
+    check_transition_drags(Transition_gestures(large, "pitch", "Parameters"), "200 percent, pitch")
+    check_transition_curves(group, large, curves, 2)
+    show_transitions(group, large, "200")
+    check(large.quit() == 0, "the exit code is 0 after quit")
 
 
 COMMAND_BUTTONS = ["Play", "Stop", "Save .bfxr", "Save .bcol", "Open Data", "Copy", "Paste", "Mix this sound"]
@@ -1327,6 +1750,7 @@ GROUPS = {
     "inputs": check_inputs,
     "files": check_files,
     "waveform": check_waveform,
+    "transition": check_transition,
     "commands": check_commands,
 }
 

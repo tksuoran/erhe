@@ -10,6 +10,10 @@ class Sound_tab;
 
 enum class Item_choice { other, chosen };
 
+// The distances in and between the rows of parameters
+void begin_row_style();
+void end_row_style  ();
+
 // For the item before it. Nothing for an empty text.
 void draw_tooltip(std::string_view text);
 
