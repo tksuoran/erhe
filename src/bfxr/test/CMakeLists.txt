@@ -2,8 +2,12 @@ set(_target "bfxr_model_tests")
 add_executable(${_target}
     recording_output.cpp
     recording_output.hpp
+    render_gate.cpp
+    render_gate.hpp
     test_collection.cpp
     test_collection_files.cpp
+    test_render_thread.cpp
+    test_sound_renderer.cpp
     test_sound_tab.cpp
 )
 

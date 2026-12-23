@@ -10,10 +10,10 @@ Sound_preview::Sound_preview(ISound_output& output)
 {
 }
 
-void Sound_preview::play(const erhe::bfxr::Synth& synth)
+void Sound_preview::play(const erhe::bfxr::Synth& synth, const std::shared_ptr<const std::vector<float>>& samples)
 {
     m_synth = &synth;
-    m_output.play(synth.get_sound(), synth.get_definition().loop_preview ? Playback::loop : Playback::once);
+    m_output.play(samples, synth.get_definition().loop_preview ? Playback::loop : Playback::once);
 }
 
 void Sound_preview::stop(const erhe::bfxr::Synth& synth)

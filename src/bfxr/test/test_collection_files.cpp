@@ -1,5 +1,6 @@
 #include "collection.hpp"
 #include "recording_output.hpp"
+#include "render_gate.hpp"
 
 #include "erhe_bfxr/decoder.hpp"
 
@@ -16,6 +17,8 @@ class Files_test : public testing::Test
 {
 protected:
     [[nodiscard]] auto get_tab(const std::string_view name) const -> Sound_tab& { return *model.find_tab(name); }
+
+    void finish() { ASSERT_TRUE(model.finish_renders(time_limit)); }
 
     Recording_output output;
     Collection_model model{1, output};
@@ -34,8 +37,10 @@ TEST_F(Files_test, a_sound_survives_copy_and_paste)
 
     bfxr.toggle_create_new_sound(); // a paste makes a new sound all the same
     model.click_tab(get_tab("Clonkr"));
+    finish();
     output.reset();
     ASSERT_TRUE(model.open_sound(text.value(), error)) << error;
+    finish();
     EXPECT_EQ(&model.get_active_tab(), &bfxr);
     ASSERT_EQ(bfxr.get_sounds().size(), 2u);
     EXPECT_EQ(bfxr.get_selected_index(), 1);
@@ -76,6 +81,7 @@ TEST_F(Files_test, a_saved_collection_opens_as_it_was)
     Recording_output other_output;
     Collection_model other{2, other_output};
     ASSERT_TRUE(other.open_collection(text, error)) << error;
+    ASSERT_TRUE(other.finish_renders(time_limit));
     EXPECT_EQ(other.save_collection(), text);
     EXPECT_EQ(other_output.play_count, 0);
 
@@ -89,7 +95,7 @@ TEST_F(Files_test, a_saved_collection_opens_as_it_was)
     EXPECT_FALSE(opened.is_create_new_sound());
     EXPECT_FALSE(opened.is_play_on_change());
     EXPECT_TRUE(opened.get_synth().get_params() == clonkr.get_synth().get_params());
-    EXPECT_TRUE(opened.get_synth().is_sound_current());
+    EXPECT_TRUE(opened.is_sound_current());
     EXPECT_TRUE(other.find_tab("Birdr")->get_sounds().empty());
     EXPECT_EQ(other.find_tab("Birdr")->get_selected_index(), -1);
 }
@@ -108,6 +114,7 @@ TEST_F(Files_test, a_partial_collection_leaves_the_rest)
             error
         )
     ) << error;
+    finish();
     EXPECT_EQ(model.get_active_tab().get_synth().get_name(), "Bfxr");
     EXPECT_EQ(clonkr.get_synth().get_number("seed"), 0.271);
     EXPECT_EQ(clonkr.get_selected_sound()->file.name, "Imported");
@@ -115,7 +122,7 @@ TEST_F(Files_test, a_partial_collection_leaves_the_rest)
     EXPECT_FALSE(clonkr.is_create_new_sound());
     EXPECT_FALSE(clonkr.is_play_on_change());
     EXPECT_TRUE(clonkr.get_synth().locked_param("seed")); // the file has no such lock
-    EXPECT_EQ(clonkr.get_synth().get_sound(), nullptr);   // it is not shown yet
+    EXPECT_EQ(clonkr.get_samples(), nullptr);   // it is not shown yet
     EXPECT_EQ(birdr.get_selected_sound()->file.name, birdr_name);
     EXPECT_TRUE(birdr.get_synth().locked_param("seed"));
     EXPECT_TRUE(birdr.is_create_new_sound());
@@ -126,13 +133,17 @@ TEST_F(Files_test, opening_a_collection_ends_the_sound_it_replaces)
 {
     const std::string text = model.save_collection();
     get_tab("Bfxr").play();
+    finish();
+    EXPECT_NE(output.playing, nullptr);
     ASSERT_TRUE(model.open_collection(text, error)) << error;
+    finish();
     EXPECT_EQ(output.playing, nullptr);
 }
 
 TEST_F(Files_test, records_of_retired_synths_are_written_back)
 {
     ASSERT_TRUE(model.open_collection(R"({"Weathr":{"files":[["Old weather","{}","{}"]]},"active_tab_index":28})", error)) << error;
+    finish();
     EXPECT_EQ(model.get_active_tab().get_synth().get_name(), "Pluckr");
     EXPECT_EQ(output.play_count, 0);
     ASSERT_TRUE(model.open_collection(R"({"Rollr":{"files":[]},"Weathr":{"files":[["New","{}","{}"]]}})", error)) << error;
@@ -148,15 +159,17 @@ TEST_F(Files_test, a_failure_leaves_everything_as_it_was)
 {
     Sound_tab& clonkr = get_tab("Clonkr");
     model.click_tab(clonkr);
+    finish();
     output.reset();
     const std::string                               before  = model.save_collection();
-    const std::shared_ptr<const std::vector<float>> samples = clonkr.get_synth().get_sound();
+    const std::shared_ptr<const std::vector<float>> samples = clonkr.get_samples();
     const auto expect_unchanged = [this, &before, &samples, &clonkr](const bool is_open) {
+        finish();
         EXPECT_FALSE(is_open);
         EXPECT_FALSE(error.empty());
         error.clear();
         EXPECT_EQ(model.save_collection(), before);
-        EXPECT_EQ(clonkr.get_synth().get_sound(), samples);
+        EXPECT_EQ(clonkr.get_samples(), samples);
         EXPECT_EQ(output.play_count, 0);
         EXPECT_EQ(output.stop_count, 0);
     };

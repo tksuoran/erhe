@@ -18,15 +18,39 @@ using erhe::bfxr::Sound;
 using erhe::bfxr::Synth;
 using erhe::bfxr::Synth_collection;
 
-Collection_model::Collection_model(const std::uint32_t random_seed, ISound_output& output)
+Collection_model::Collection_model(const std::uint32_t random_seed, ISound_output& output, Render_function render_function)
     : m_math_random{random_seed}
     , m_preview    {output}
+    , m_renderer   {std::move(render_function)}
 {
     for (const std::string_view name : erhe::bfxr::get_synth_names()) {
-        m_tabs.push_back(std::make_unique<Sound_tab>(name, m_math_random, m_preview));
+        m_tabs.push_back(std::make_unique<Sound_tab>(name, m_math_random, m_renderer, m_preview));
     }
     m_active_tab = m_tabs.front().get();
     m_active_tab->show();
+}
+
+void Collection_model::take_finished_renders()
+{
+    m_renderer.take_finished(m_finished_renders);
+    for (Render_result& result : m_finished_renders) {
+        Sound_tab* const tab = find_tab(result.synth_name);
+        ERHE_VERIFY(tab != nullptr);
+        tab->finish_render(std::move(result));
+    }
+    m_finished_renders.clear();
+}
+
+auto Collection_model::finish_renders(const std::chrono::milliseconds timeout) -> bool
+{
+    const bool is_idle = m_renderer.wait_until_idle(timeout);
+    take_finished_renders();
+    return is_idle;
+}
+
+auto Collection_model::is_rendering() const -> bool
+{
+    return std::ranges::any_of(m_tabs, [](const std::unique_ptr<Sound_tab>& tab) { return tab->is_rendering(); });
 }
 
 auto Collection_model::get_tabs() const -> const std::vector<std::unique_ptr<Sound_tab>>&
@@ -183,11 +207,11 @@ auto Collection_model::open_data(const std::string_view file_name, const std::st
     return false;
 }
 
-// set_active_tab() without the preview: only a loop ends when its tab is left
+// set_active_tab() without the preview: a sound that plays goes on unless it is a loop
 void Collection_model::activate(Sound_tab& tab)
 {
-    if ((&tab != m_active_tab) && m_active_tab->get_synth().get_definition().loop_preview) {
-        m_active_tab->stop();
+    if (&tab != m_active_tab) {
+        m_active_tab->leave();
     }
     m_active_tab = &tab;
 }

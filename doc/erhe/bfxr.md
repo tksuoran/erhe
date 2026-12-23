@@ -58,8 +58,10 @@ saved state, the selection, the two flags and the locks, and the active tab. `fi
 ## Key types
 
 - `Synth` (`synth.hpp`): a synth with its parameters and locks: `set_param()`, `apply_params()` (with the migration of
-  older files), presets by `call_generator()`, `randomize_params()`, `mutate_params()`, `render()`. `Preset_synth` is the
-  base of the synths whose presets are recipes. `make_synth(name)` and `get_synth_names()` are in `synth_registry.hpp`.
+  older files), presets by `call_generator()`, `randomize_params()`, `mutate_params()`, `render()`. A synth keeps no
+  samples: an editor renders on another thread with a second `Synth` that has the same parameters (`set_params()`).
+  `Preset_synth` is the base of the synths whose presets are recipes. `make_synth(name)` and `get_synth_names()` are in
+  `synth_registry.hpp`.
 - `IPhrase_synth`, `IMix_synth` (`synth_interfaces.hpp`): what only the editors of Jinglr and Mixr call.
 - `Params`, `Parameter_value`, `Transition` (`parameter_value.hpp`): parameter values in insertion order.
 - `Definitions`, `Synth_definition` (`definitions.hpp`): names, tooltips, parameters, templates and recipes.

@@ -1,5 +1,6 @@
 #include "collection.hpp"
 #include "recording_output.hpp"
+#include "render_gate.hpp"
 
 #include "erhe_bfxr/synth_registry.hpp"
 
@@ -18,11 +19,13 @@ class Collection_test : public testing::Test
 protected:
     [[nodiscard]] auto get_tab(const std::string_view name) const -> Sound_tab& { return *model.find_tab(name); }
 
+    void finish() { ASSERT_TRUE(model.finish_renders(time_limit)); }
+
     [[nodiscard]] auto count_rendered() const -> std::ptrdiff_t
     {
         return std::ranges::count_if(
             model.get_tabs(),
-            [](const std::unique_ptr<Sound_tab>& tab) { return tab->get_synth().get_sound() != nullptr; }
+            [](const std::unique_ptr<Sound_tab>& tab) { return tab->get_samples() != nullptr; }
         );
     }
 
@@ -36,6 +39,7 @@ protected:
 
 TEST_F(Collection_test, starts_silently_with_one_sound_per_synth_and_one_rendered_tab)
 {
+    finish();
     ASSERT_EQ(model.get_tabs().size(), erhe::bfxr::get_synth_names().size());
     for (std::size_t i = 0; i < model.get_tabs().size(); ++i) {
         const Sound_tab& tab = *model.get_tabs()[i];
@@ -55,7 +59,9 @@ TEST_F(Collection_test, the_same_seed_gives_the_same_sounds)
     Collection_model other{2, other_output};
     EXPECT_EQ(same.save_collection(), model.save_collection());
     EXPECT_NE(other.save_collection(), model.save_collection());
-    EXPECT_EQ(*same.get_active_tab().get_synth().get_sound(), *model.get_active_tab().get_synth().get_sound());
+    finish();
+    ASSERT_TRUE(same.finish_renders(time_limit));
+    EXPECT_EQ(*same.get_active_tab().get_samples(), *model.get_active_tab().get_samples());
 }
 
 TEST_F(Collection_test, a_click_on_a_tab_plays_even_with_play_on_change_off)
@@ -64,27 +70,33 @@ TEST_F(Collection_test, a_click_on_a_tab_plays_even_with_play_on_change_off)
     Sound_tab& clonkr = get_tab("Clonkr");
     clonkr.toggle_play_on_change();
     bfxr.play();
+    finish();
     output.reset();
 
     model.click_tab(clonkr);
+    finish();
     EXPECT_EQ(&model.get_active_tab(), &clonkr);
     EXPECT_EQ(output.stop_count, 1);
     EXPECT_EQ(output.play_count, 1);
     EXPECT_EQ(output.playback, Playback::once);
-    EXPECT_EQ(output.playing, clonkr.get_synth().get_sound());
+    EXPECT_EQ(output.playing, clonkr.get_samples());
     EXPECT_EQ(clonkr.get_sounds().size(), 1u);
 }
 
 TEST_F(Collection_test, a_click_on_the_active_tab_does_not_play_and_a_return_uses_the_same_samples)
 {
     Sound_tab& bfxr    = get_tab("Bfxr");
-    const Samples first = bfxr.get_synth().get_sound();
+    finish();
+    const Samples first = bfxr.get_samples();
     model.click_tab(bfxr);
+    finish();
     EXPECT_EQ(output.play_count, 0);
-    EXPECT_EQ(bfxr.get_synth().get_sound(), first);
+    EXPECT_EQ(bfxr.get_samples(), first);
 
     model.click_tab(get_tab("Clonkr"));
+    finish();
     model.click_tab(bfxr);
+    finish();
     EXPECT_EQ(output.play_count, 2);
     EXPECT_EQ(output.playing, first);
 }
@@ -92,11 +104,14 @@ TEST_F(Collection_test, a_click_on_the_active_tab_does_not_play_and_a_return_use
 TEST_F(Collection_test, a_tab_is_rendered_again_when_its_parameters_differ)
 {
     Sound_tab& bfxr    = get_tab("Bfxr");
-    const Samples first = bfxr.get_synth().get_sound();
+    finish();
+    const Samples first = bfxr.get_samples();
     bfxr.preview_param("masterVolume", 0.125);
+    EXPECT_FALSE(bfxr.is_sound_current());
     model.click_tab(bfxr);
-    EXPECT_NE(bfxr.get_synth().get_sound(), first);
-    EXPECT_TRUE(bfxr.get_synth().is_sound_current());
+    finish();
+    EXPECT_NE(bfxr.get_samples(), first);
+    EXPECT_TRUE(bfxr.is_sound_current());
     EXPECT_EQ(output.play_count, 0);
 }
 
@@ -104,9 +119,11 @@ TEST_F(Collection_test, a_click_on_an_empty_tab_plays_nothing)
 {
     Sound_tab& clonkr = get_tab("Clonkr");
     clonkr.play();
+    finish();
     clonkr.clear();
     output.reset();
     model.click_tab(clonkr);
+    finish();
     EXPECT_EQ(&model.get_active_tab(), &clonkr);
     EXPECT_EQ(output.play_count, 0);
 }
@@ -145,8 +162,10 @@ TEST_F(Collection_test, mix_this_sound_fills_both_slots_and_then_starts_a_new_mi
     const std::string name = clonkr.get_selected_sound()->file.name;
     const auto mix = [this, &clonkr]() {
         model.click_tab(clonkr);
+        finish();
         output.reset();
         model.mix_sound();
+        finish();
         EXPECT_EQ(output.play_count, 1);
     };
 
@@ -173,6 +192,7 @@ TEST_F(Collection_test, mix_this_sound_fills_both_slots_and_then_starts_a_new_mi
 
     output.reset();
     model.mix_sound(); // Mixr itself is active
+    finish();
     EXPECT_EQ(mixr.get_sounds().size(), 2u);
     EXPECT_EQ(output.play_count, 0);
 }

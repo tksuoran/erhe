@@ -1,11 +1,13 @@
 #pragma once
 
 #include "sound_preview.hpp"
+#include "sound_renderer.hpp"
 #include "sound_tab.hpp"
 
 #include "erhe_bfxr/file_formats.hpp"
 #include "erhe_bfxr/random.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -21,8 +23,14 @@ class ISound_output;
 class Collection_model
 {
 public:
-    // The same seed and actions give the same sounds. The first tab is active and rendered, and nothing plays.
-    Collection_model(std::uint32_t random_seed, ISound_output& output);
+    // The same seed and actions give the same sounds. The first tab is active and is rendered, and nothing plays.
+    Collection_model(std::uint32_t random_seed, ISound_output& output, Render_function render_function = render_samples);
+
+    // Once per frame: brings the finished renders to their tabs, which updates the waveforms and plays
+    void take_finished_renders();
+    // Waits for all renders and takes them; false when the time runs out. For a test, not for a frame.
+    [[nodiscard]] auto finish_renders(std::chrono::milliseconds timeout) -> bool;
+    [[nodiscard]] auto is_rendering  () const -> bool; // any tab
 
     [[nodiscard]] auto get_tabs      () const -> const std::vector<std::unique_ptr<Sound_tab>>&; // in tab order, never changes
     [[nodiscard]] auto get_active_tab() const -> Sound_tab&;
@@ -48,6 +56,8 @@ private:
 
     erhe::bfxr::Random                      m_math_random;
     Sound_preview                           m_preview;
+    Sound_renderer                          m_renderer;
+    std::vector<Render_result>              m_finished_renders; // empty between calls, keeps its capacity
     std::vector<std::unique_ptr<Sound_tab>> m_tabs;
     Sound_tab*                              m_active_tab{nullptr};
     erhe::bfxr::Collection                  m_loaded; // retired and key_order of the files opened, for the next save

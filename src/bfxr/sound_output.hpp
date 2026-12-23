@@ -7,7 +7,7 @@ namespace bfxr {
 
 enum class Playback { once, loop };
 
-// What the model needs from the audio device. Called on the main thread, during the edit.
+// What the model needs from the audio device. Called on the main thread.
 class ISound_output
 {
 public:

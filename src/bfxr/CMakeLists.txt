@@ -8,6 +8,8 @@ erhe_target_sources_grouped(
     sound_output.hpp
     sound_preview.cpp
     sound_preview.hpp
+    sound_renderer.cpp
+    sound_renderer.hpp
     sound_tab.cpp
     sound_tab.hpp
 )

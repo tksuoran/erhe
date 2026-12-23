@@ -1,13 +1,13 @@
 #include "sound_tab.hpp"
 #include "sound_preview.hpp"
 
-#include "erhe_bfxr/silhouette.hpp"
 #include "erhe_bfxr/synth_registry.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
 #include <utility>
 
@@ -46,8 +46,9 @@ constexpr std::string_view c_default_name = "Sfx";
 
 } // anonymous namespace
 
-Sound_tab::Sound_tab(const std::string_view synth_name, Random& math_random, Sound_preview& preview)
+Sound_tab::Sound_tab(const std::string_view synth_name, Random& math_random, Sound_renderer& renderer, Sound_preview& preview)
     : m_math_random{math_random}
+    , m_renderer   {renderer}
     , m_preview    {preview}
     , m_synth      {erhe::bfxr::make_synth(synth_name)}
 {
@@ -90,6 +91,21 @@ auto Sound_tab::is_play_on_change() const -> bool
 auto Sound_tab::get_silhouette() const -> const std::vector<double>&
 {
     return m_silhouette;
+}
+
+auto Sound_tab::get_samples() const -> const std::shared_ptr<const std::vector<float>>&
+{
+    return m_samples;
+}
+
+auto Sound_tab::is_rendering() const -> bool
+{
+    return m_is_rendering;
+}
+
+auto Sound_tab::is_sound_current() const -> bool
+{
+    return m_is_sound_current;
 }
 
 auto Sound_tab::get_mix_sources() const -> const std::vector<std::optional<erhe::bfxr::Mix_source>>&
@@ -232,6 +248,8 @@ void Sound_tab::remove(const int index)
     if (m_selected_index >= 0) {
         apply_params(get_entry(m_selected_index).file.current);
         finish_change();
+    } else {
+        m_is_play_wanted = false;
     }
 }
 
@@ -239,6 +257,7 @@ void Sound_tab::clear()
 {
     m_sounds.clear();
     m_selected_index = -1;
+    m_is_play_wanted = false;
 }
 
 void Sound_tab::duplicate()
@@ -287,6 +306,7 @@ void Sound_tab::play()
 
 void Sound_tab::stop()
 {
+    m_is_play_wanted = false;
     m_preview.stop(*m_synth);
 }
 
@@ -310,6 +330,7 @@ void Sound_tab::add_sound(const std::string_view desired_name, const Params& par
 // load_serialized_collection() for one tab
 void Sound_tab::replace(const Synth_collection& record)
 {
+    m_is_play_wanted = false;
     m_sounds.clear();
     m_sounds.reserve(record.files.size());
     for (const Sound_file& file : record.files) {
@@ -336,14 +357,41 @@ void Sound_tab::replace(const Synth_collection& record)
 void Sound_tab::show()
 {
     m_scroll_to_selected = true;
-    if ((m_selected_index >= 0) && !m_synth->is_sound_current()) {
+    if (m_selected_index < 0) {
+        return;
+    }
+    if (!m_is_sound_current) {
         render();
+    } else if (m_is_rendering) {
+        m_renderer.move_to_front(m_synth->get_name());
+    }
+}
+
+void Sound_tab::leave()
+{
+    m_is_play_wanted = false;
+    if (m_synth->get_definition().loop_preview) {
+        stop();
     }
 }
 
 void Sound_tab::play_rendered()
 {
-    m_preview.play(*m_synth);
+    if (m_is_rendering) {
+        m_is_play_wanted = true;
+    } else {
+        m_preview.play(*m_synth, m_samples);
+    }
+}
+
+void Sound_tab::finish_render(Render_result&& result)
+{
+    m_samples      = std::move(result.samples);
+    m_silhouette   = std::move(result.silhouette);
+    m_is_rendering = false;
+    if (std::exchange(m_is_play_wanted, false)) {
+        m_preview.play(*m_synth, m_samples);
+    }
 }
 
 auto Sound_tab::to_record() const -> Synth_collection
@@ -413,6 +461,8 @@ void Sound_tab::apply_params(const Params& params)
 
 void Sound_tab::params_changed()
 {
+    m_is_sound_current = false;
+
     // Reading the sources parses text, so it is not left to the drawing
     erhe::bfxr::IMix_synth* const mix_synth = m_synth->get_mix_synth();
     if (mix_synth != nullptr) {
@@ -431,8 +481,15 @@ void Sound_tab::store_params()
 void Sound_tab::render()
 {
     stop();
-    m_synth->generate_sound(m_math_random);
-    erhe::bfxr::generate_silhouette(*m_synth->get_sound(), waveform_bar_count, m_silhouette);
+    m_renderer.submit(
+        Render_request{
+            .synth_name  = m_synth->get_name(),
+            .params      = m_synth->get_params(),
+            .random_seed = static_cast<std::uint32_t>(m_math_random() * 4294967296.0)
+        }
+    );
+    m_is_rendering     = true;
+    m_is_sound_current = true;
 }
 
 void Sound_tab::finish_change()

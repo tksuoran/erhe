@@ -92,7 +92,6 @@ void Synth::apply_params(const Params& params, const Locks locks)
             write_param(entry.name, entry.value);
         }
     }
-    m_sound_params.reset();
 }
 
 auto Synth::accepts_unknown_params() const -> bool
@@ -288,22 +287,6 @@ void Synth::set_locked_params(Locked_params locked_params)
     m_locked_params = std::move(locked_params);
 }
 
-void Synth::generate_sound(Random& math_random)
-{
-    m_sound        = std::make_shared<const std::vector<float>>(render(math_random));
-    m_sound_params = js::stringify(m_params);
-}
-
-auto Synth::get_sound() const -> const std::shared_ptr<const std::vector<float>>&
-{
-    return m_sound;
-}
-
-auto Synth::is_sound_current() const -> bool
-{
-    return m_sound && m_sound_params.has_value() && (m_sound_params.value() == js::stringify(m_params));
-}
-
 auto Synth::get_definition() const -> const Synth_definition&
 {
     return m_definition;
@@ -374,7 +357,6 @@ auto Synth::find_generator(const std::string_view name) const -> const Named_gen
 void Synth::write_param(const std::string_view name, Parameter_value value)
 {
     m_params.set(name, std::move(value));
-    m_sound_params.reset();
 }
 
 auto Synth::is_lock_set(const std::string_view name) const -> bool

@@ -1,4 +1,5 @@
 #include "recording_output.hpp"
+#include "render_gate.hpp"
 #include "sound_preview.hpp"
 #include "sound_tab.hpp"
 
@@ -29,6 +30,20 @@ protected:
         return params;
     }
 
+    // Brings the render that an action asked for to its tab, as the next frames do
+    void finish(Sound_tab& rendered_tab)
+    {
+        ASSERT_TRUE(renderer.wait_until_idle(time_limit));
+        std::vector<Render_result> results;
+        renderer.take_finished(results);
+        for (Render_result& result : results) {
+            ASSERT_EQ(result.synth_name, rendered_tab.get_synth().get_name());
+            rendered_tab.finish_render(std::move(result));
+        }
+        EXPECT_FALSE(rendered_tab.is_rendering());
+    }
+    void finish() { finish(tab); }
+
     // Sounds A, B and C with the seeds 0.1, 0.2 and 0.3
     void set_up_three(const int selected)
     {
@@ -37,12 +52,13 @@ protected:
         tab.add_sound("B", make_params(0.2));
         tab.add_sound("C", make_params(0.3));
         tab.select(selected);
+        finish();
         output.reset();
         static_cast<void>(tab.take_scroll_to_selected());
-        before = tab.get_synth().get_sound();
+        before = tab.get_samples();
     }
 
-    [[nodiscard]] auto is_rendered() const -> bool { return tab.get_synth().get_sound() != before; }
+    [[nodiscard]] auto is_rendered() const -> bool { return tab.get_samples() != before; }
 
     void expect_selected(const int index, const std::string& name, const double seed) const
     {
@@ -55,7 +71,8 @@ protected:
     Random           math_random{1};
     Recording_output output;
     Sound_preview    preview{output};
-    Sound_tab        tab{"Clonkr", math_random, preview};
+    Sound_renderer   renderer;
+    Sound_tab        tab{"Clonkr", math_random, renderer, preview};
     Samples          before;
 };
 
@@ -69,7 +86,7 @@ TEST_F(Tab_test, starts_with_one_sound_that_is_not_rendered)
     EXPECT_TRUE(tab.get_selected_sound()->file.current == tab.get_synth().get_params());
     EXPECT_TRUE(tab.is_create_new_sound());
     EXPECT_TRUE(tab.is_play_on_change());
-    EXPECT_EQ(tab.get_synth().get_sound(), nullptr);
+    EXPECT_EQ(tab.get_samples(), nullptr);
     EXPECT_EQ(output.play_count, 0);
 }
 
@@ -79,11 +96,13 @@ TEST_F(Tab_test, deleting_another_sound_does_not_replay_or_reload_the_selection)
 {
     set_up_three(1);
     tab.remove(0);
+    finish();
     expect_selected(0, "B", 0.2);
     EXPECT_FALSE(is_rendered());
 
     set_up_three(1);
     tab.remove(2);
+    finish();
     expect_selected(1, "B", 0.2);
     EXPECT_FALSE(is_rendered());
     EXPECT_EQ(output.play_count, 0);
@@ -94,24 +113,28 @@ TEST_F(Tab_test, deleting_the_selected_sound_previews_its_replacement_when_enabl
 {
     set_up_three(1);
     tab.remove(1);
+    finish();
     expect_selected(0, "A", 0.1);
     EXPECT_TRUE(is_rendered());
     EXPECT_EQ(output.play_count, 1);
-    EXPECT_EQ(output.playing, tab.get_synth().get_sound());
+    EXPECT_EQ(output.playing, tab.get_samples());
 
     set_up_three(0);
     tab.remove(0);
+    finish();
     expect_selected(0, "B", 0.2);
     EXPECT_EQ(output.play_count, 1);
 
     set_up_three(2);
     tab.remove(2);
+    finish();
     expect_selected(1, "B", 0.2);
     EXPECT_EQ(output.play_count, 1);
 
     set_up_three(1);
     tab.toggle_play_on_change();
     tab.remove(1);
+    finish();
     expect_selected(0, "A", 0.1);
     EXPECT_TRUE(is_rendered());
     EXPECT_EQ(output.play_count, 0);
@@ -120,30 +143,34 @@ TEST_F(Tab_test, deleting_the_selected_sound_previews_its_replacement_when_enabl
 TEST_F(Tab_test, deleting_the_final_sound_has_nothing_to_preview)
 {
     tab.remove(0);
+    finish();
     EXPECT_EQ(tab.get_selected_index(), -1);
     EXPECT_TRUE(tab.get_sounds().empty());
     EXPECT_EQ(tab.get_selected_sound(), nullptr);
     EXPECT_EQ(output.play_count, 0);
-    EXPECT_EQ(tab.get_synth().get_sound(), nullptr);
+    EXPECT_EQ(tab.get_samples(), nullptr);
 }
 
 TEST_F(Tab_test, select_loads_and_plays_another_sound_only)
 {
     set_up_three(0);
     tab.select(0);
+    finish();
     EXPECT_FALSE(is_rendered());
     EXPECT_EQ(output.play_count, 0);
 
     tab.select(2);
+    finish();
     expect_selected(2, "C", 0.3);
     EXPECT_EQ(output.play_count, 1);
     EXPECT_FALSE(tab.take_scroll_to_selected()); // the click was on a visible line
 
     tab.toggle_play_on_change();
-    const Samples played = tab.get_synth().get_sound();
+    const Samples played = tab.get_samples();
     tab.select(1);
+    finish();
     expect_selected(1, "B", 0.2);
-    EXPECT_NE(tab.get_synth().get_sound(), played);
+    EXPECT_NE(tab.get_samples(), played);
     EXPECT_EQ(output.play_count, 1);
     EXPECT_EQ(output.playing, nullptr); // the sound it replaced no longer plays
 }
@@ -152,6 +179,7 @@ TEST_F(Tab_test, change_param_marks_the_sound_and_plays)
 {
     set_up_three(1);
     tab.change_param("seed", 0.7);
+    finish();
     expect_selected(1, "B", 0.7);
     EXPECT_TRUE(tab.get_selected_sound()->is_modified);
     EXPECT_FALSE(tab.get_sounds()[0].is_modified);
@@ -159,16 +187,18 @@ TEST_F(Tab_test, change_param_marks_the_sound_and_plays)
     EXPECT_EQ(output.play_count, 1);
 
     tab.change_param("seed", 0.2); // back by hand
+    finish();
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
 
     tab.toggle_play_on_change();
     output.play_count = 0;
-    before = tab.get_synth().get_sound();
+    before = tab.get_samples();
     tab.change_param("masterVolume", 0.25); // a permanent lock is for generation only
+    finish();
     EXPECT_TRUE(is_rendered());
     EXPECT_EQ(output.play_count, 0);
     EXPECT_EQ(tab.get_selected_sound()->file.current.get_number("masterVolume"), 0.25);
-    EXPECT_GE(tab.get_silhouette().size(), 2u * Sound_tab::waveform_bar_count);
+    EXPECT_GE(tab.get_silhouette().size(), 2u * Sound_renderer::waveform_bar_count);
 }
 
 TEST_F(Tab_test, a_drag_makes_its_sound_at_the_release)
@@ -182,6 +212,7 @@ TEST_F(Tab_test, a_drag_makes_its_sound_at_the_release)
     EXPECT_EQ(tab.get_selected_sound()->file.current.get_number("seed"), 0.2);
 
     tab.commit_params();
+    finish();
     expect_selected(1, "B", 0.6);
     EXPECT_TRUE(tab.get_selected_sound()->is_modified);
     EXPECT_EQ(output.play_count, 1);
@@ -195,6 +226,7 @@ TEST_F(Tab_test, a_change_without_a_sound_makes_one)
     EXPECT_EQ(output.play_count, 0);
 
     tab.change_param("seed", 0.4);
+    finish();
     ASSERT_EQ(tab.get_sounds().size(), 1u);
     expect_selected(0, "Sfx", 0.4);
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
@@ -205,6 +237,7 @@ TEST_F(Tab_test, a_template_makes_a_new_sound_or_changes_the_selected_one)
 {
     set_up_three(0);
     ASSERT_TRUE(tab.click_template("randomize_params"));
+    finish();
     ASSERT_EQ(tab.get_sounds().size(), 4u);
     EXPECT_EQ(tab.get_selected_index(), 3);
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
@@ -214,8 +247,10 @@ TEST_F(Tab_test, a_template_makes_a_new_sound_or_changes_the_selected_one)
 
     tab.toggle_create_new_sound();
     tab.select(0);
+    finish();
     output.reset();
     ASSERT_TRUE(tab.click_template("randomize_params"));
+    finish();
     ASSERT_EQ(tab.get_sounds().size(), 4u);
     EXPECT_EQ(tab.get_selected_index(), 0);
     EXPECT_EQ(get_name(0), "A");
@@ -231,12 +266,15 @@ TEST_F(Tab_test, mutate_names_the_new_sound_after_the_selected_one)
 {
     set_up_three(1);
     ASSERT_TRUE(tab.click_template("mutate_params"));
+    finish();
     EXPECT_EQ(tab.get_selected_sound()->file.name, "B1");
     ASSERT_TRUE(tab.click_template("mutate_params"));
+    finish();
     EXPECT_EQ(tab.get_selected_sound()->file.name, "B2");
 
     tab.clear();
     ASSERT_TRUE(tab.click_template("mutate_params"));
+    finish();
     EXPECT_EQ(tab.get_selected_sound()->file.name, "Mutant");
 }
 
@@ -244,17 +282,21 @@ TEST_F(Tab_test, apply_and_revert)
 {
     set_up_three(1);
     tab.change_param("seed", 0.7);
+    finish();
     tab.apply();
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
     EXPECT_EQ(tab.get_selected_sound()->file.saved.get_number("seed"), 0.7);
 
     output.reset();
     tab.revert(); // nothing to revert
+    finish();
     EXPECT_EQ(output.play_count, 0);
 
     tab.change_param("seed", 0.9);
+    finish();
     output.reset();
     tab.revert();
+    finish();
     expect_selected(1, "B", 0.7);
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
     EXPECT_EQ(output.play_count, 1);
@@ -262,16 +304,20 @@ TEST_F(Tab_test, apply_and_revert)
     // Without "Play on change" the page keeps the old samples until they are needed
     tab.toggle_play_on_change();
     tab.change_param("seed", 0.9);
-    before = tab.get_synth().get_sound();
+    finish();
+    before = tab.get_samples();
     tab.revert();
+    finish();
     expect_selected(1, "B", 0.7);
     EXPECT_FALSE(is_rendered());
     tab.show();
+    finish();
     EXPECT_TRUE(is_rendered());
 
     tab.clear();
     tab.apply();
     tab.revert();
+    finish();
     EXPECT_TRUE(tab.get_sounds().empty());
 }
 
@@ -279,9 +325,11 @@ TEST_F(Tab_test, duplicate_follows_the_selected_sound_silently)
 {
     set_up_three(1);
     tab.change_param("seed", 0.7);
+    finish();
     output.reset();
-    before = tab.get_synth().get_sound();
+    before = tab.get_samples();
     tab.duplicate();
+    finish();
     ASSERT_EQ(tab.get_sounds().size(), 4u);
     expect_selected(2, "B1", 0.7);
     EXPECT_FALSE(tab.get_selected_sound()->is_modified);
@@ -320,8 +368,10 @@ TEST_F(Tab_test, locks_stay_across_sounds)
     tab.toggle_lock("seed");
     EXPECT_TRUE(tab.get_synth().locked_param("seed"));
     ASSERT_TRUE(tab.click_template("randomize_params"));
+    finish();
     EXPECT_EQ(get_seed(), 0.1);
     tab.select(2);
+    finish();
     EXPECT_TRUE(tab.get_synth().locked_param("seed"));
     EXPECT_EQ(get_seed(), 0.3); // a lock does not hold back a selection
     tab.toggle_lock("seed");
@@ -359,11 +409,12 @@ TEST_F(Tab_test, play_renders_again_and_stop_ends_only_the_own_sound)
 {
     set_up_three(0);
     tab.play();
+    finish();
     EXPECT_TRUE(is_rendered());
     EXPECT_EQ(output.play_count, 1);
     EXPECT_EQ(output.playback, Playback::once);
 
-    Sound_tab other{"Birdr", math_random, preview};
+    Sound_tab other{"Birdr", math_random, renderer, preview};
     other.stop();
     EXPECT_NE(output.playing, nullptr);
     tab.stop();
@@ -372,7 +423,7 @@ TEST_F(Tab_test, play_renders_again_and_stop_ends_only_the_own_sound)
 
 TEST_F(Tab_test, an_edit_of_the_phrase_passes_the_locks)
 {
-    Sound_tab jinglr{"Jinglr", math_random, preview};
+    Sound_tab jinglr{"Jinglr", math_random, renderer, preview};
     jinglr.toggle_lock("phrase");
     jinglr.toggle_lock("seed");
     const std::string phrase{jinglr.get_synth().get_params().get_text("phrase")};
@@ -380,6 +431,7 @@ TEST_F(Tab_test, an_edit_of_the_phrase_passes_the_locks)
         {"phrase", "seed"},
         [](Synth& synth, Random& random) { synth.get_phrase_synth()->generate_fresh_phrase(random); }
     );
+    finish(jinglr);
     EXPECT_NE(jinglr.get_synth().get_params().get_text("phrase"), phrase);
     EXPECT_TRUE(jinglr.get_synth().locked_param("phrase"));
     EXPECT_TRUE(jinglr.get_synth().locked_param("seed"));

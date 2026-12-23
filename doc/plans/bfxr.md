@@ -28,7 +28,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - Review C2. U28 render thread. U19 application shell. U20
+  - Review C2. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
@@ -203,13 +203,28 @@ B8. Playback and threads. An edit (slider release, button, preset) asks for
 a render, as in the JavaScript, and a worker thread makes it (R5): 21 of
 263 presets take over 100 ms in a Debug build and 6 in Release, the slowest
 nearly a second. The worker waits on a condition variable; a request is a
-synth's name, its parameters and a seed, so it shares nothing with the
-main thread. A newer request of the same tab replaces one that has not
-started, and a result that has been overtaken is dropped. The main thread
-takes finished results once per frame, when the worker has signalled one,
-and then updates the waveform and plays. `Audio_output` (library
-`bfxr_audio`) plays on a miniaudio device whose thread reads under a mutex:
-44100 Hz mono, play, loop and stop. `--sound standard|none|silent|missing`
+synth's name, its parameters and a seed drawn from the model's `Random` at
+the edit, so it shares nothing with the main thread. Which requests are made
+depends on the actions alone, so `--seed` gives the same sounds however long
+a render takes. The rules (`Sound_renderer`, `Sound_tab`):
+
+- A newer request of the same tab replaces one that has not started, and a
+  result that has been overtaken is dropped. The newest request goes first,
+  and a return to a tab brings its waiting request to the front. One worker
+  is enough: an edit waits for one running render at most, where the page
+  stands still for each.
+- The main loop calls `Collection_model::take_finished_renders()` once per
+  frame, which updates the waveform and plays. Until then the waveform is the
+  one before, and `is_rendering()` of the tab is true.
+- An edit ends the sound of its tab at once, as on the page, and the new
+  sound starts when its render is taken.
+- Stop, a silent edit, the deletion of the sound and leaving the tab end the
+  wish to play. The result still becomes the waveform and the samples of its
+  tab, and a return by a click plays it without another render.
+- The end of the model waits for the render that runs and drops the others.
+
+`Audio_output` (library `bfxr_audio`) plays on a miniaudio device whose
+thread reads under a mutex: 44100 Hz mono, play, loop and stop. `--sound standard|none|silent|missing`
 as hextiles has; `standard` is `none` with `--headless`.
 
 B9. Running without a person. `bfxr` takes `--headless`, `--frames`,
@@ -334,9 +349,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U28 Render thread (B8). Check: `bfxr_model_tests`, with cases for the
-  order and the replacement of requests; a render that takes long leaves
-  the main thread free.
 - U19 Application shell: `main.cpp` options (B9), window, ImGui host,
   `config/bfxr/`, logging, the tab bar (I11), three empty panels, the
   script hookup with bfxr steps (`wait` on playing, selected sound, sound
@@ -411,23 +423,21 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U28, U19, U20, U22, U24.
+- Models. `opus`: U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U21, U23,
   U25, U26.
-- Order and dependencies: U28 first; U19 on U28;
+- Order and dependencies:
   U20 on U19; U21 on U20; U22 on U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U28 runs
-  beside review C2.
+  a lane's first build is small.
   U19 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U28 the model and
-  its tests in `src/bfxr/`. U19 - U25 the other files of `src/bfxr/`
+  U19 - U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick

@@ -94,34 +94,6 @@ TEST(Synth, lerp_moves_ranges_only)
     EXPECT_EQ(synth.get_number("masterVolume"), 0.5);
 }
 
-TEST(Synth, a_set_parameter_outdates_the_sound)
-{
-    Plain_synth<Preset_synth> synth{"Birdr"};
-    Random                    math_random{1};
-    EXPECT_FALSE(synth.is_sound_current());
-    synth.generate_sound(math_random);
-    EXPECT_TRUE(synth.is_sound_current());
-    synth.set_param("pitch", synth.get_number("pitch"), Locks::ignore);
-    EXPECT_FALSE(synth.is_sound_current());
-    synth.generate_sound(math_random);
-    EXPECT_TRUE(synth.is_sound_current());
-    EXPECT_EQ(synth.get_sound()->size(), 1u);
-}
-
-TEST(Synth, the_sound_is_compared_as_json_text)
-{
-    Plain_synth<Synth> synth{"Bfxr"};
-    Random             math_random{1};
-    Params             params = synth.get_params();
-    params.set("frequency_start", js::nan);
-    synth.set_params(params);
-    synth.generate_sound(math_random);
-    EXPECT_TRUE(synth.is_sound_current());
-    params.set("frequency_start", 0.5);
-    synth.set_params(params);
-    EXPECT_FALSE(synth.is_sound_current());
-}
-
 // The Pickup/Coin preset of Bfxr comes from a .bcol file and runs without a line of Bfxr's own
 TEST(Synth, bcol_template_matches_javascript)
 {
