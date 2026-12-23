@@ -27,10 +27,11 @@ with one `shape_output` node.
   `order` field alone gives the place of a connector or handle in its list, and
   equal orders are refused. Records name connectors, so their names are part of
   the shape's interface.
-- `box`, `transform_part`, `repeat_part` and `switch_part` make the mesh
+- `box`, `prism`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `is_kit_shape_node_type()` lists the node types a shape may hold: those that
-  give the same result in two instances at once.
+  give the same result in two instances at once. None of them calls a callback
+  of a shape. A nested group is an embedded one, not a file named by path.
 
 `make_kit_shape_definition()` turns the group into a `Kit_shape_definition` or
 says why not. An evaluation that fails at some values gives the message in
@@ -50,7 +51,8 @@ runs their part list on a builder of its own.
 The callbacks reach the instances through `Kit_shape_instances_holder`.
 `swap()` puts other instances in place while calls finish on the old ones.
 `Kit_shape_instances::apply()` changes a node of every instance once the runs
-of the moment have ended, and forgets the stored products.
+of the moment have ended, and forgets the stored products but not the inputs, so the next run evaluates
+what depends on the change.
 
 ## Shape files
 
@@ -58,6 +60,9 @@ of the moment have ended, and forgets the stored products.
 startup, sorted by name. A file is a geometry graph group file as Save As
 writes it, with its nested groups embedded, and its name is the shape's id.
 
+- A field no node reads, or that a node reads as another value, refuses the
+  file, naming the node and the field. Pins, enum values and material slots are
+  only ever appended; `math.operation` is saved by index.
 - A file takes the table place of the C++ shape with its id.
   `Kit_shape_library::get_reference_shape()` still gives the C++ one, for the
   comparison.
@@ -76,7 +81,7 @@ MCP tools: it builds the graph, places the nodes and saves. The test
 `Kit_shape_files.every_file_matches_the_code_shape_of_its_id` compares each
 file with the C++ shape of its id through `compare_kit_shapes_over_sweep()`:
 mesh, declarations, connectors, handles, collision and supply at the defaults,
-the range corners, the enum values and several seeds. `editor_level_tests`
+the range corners, a value inside each range, the enum values and several seeds. `editor_level_tests`
 loads the shipped files too, so its cases check the file's shape. Mesh keys are
 the id and the parameter text, so a conversion with equal meshes leaves
 prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
@@ -85,3 +90,7 @@ failure and the switch from C++ to a file in the headless editor.
 Baseline of `basic.block` (Debug, medians of two runs): a handle drag step
 takes 0.95 and 1.05 ms with the C++ shape, 0.91 and 0.90 ms with the file, of
 which the graph run is 26 us and the mesh 73 us (C++ mesh 74 us).
+
+`architecture.wall` and `basic.cylinder` are files too. Their drag steps were
+measured on a busy machine only (Debug, C++ and file): wall 2.86 and 3.69 ms,
+cylinder 2.66 and 3.36 ms.

@@ -564,12 +564,18 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `transform_part`, `repeat_part` and `switch_part` pass a
+- **Parts**: `box`, `prism`, `transform_part`, `repeat_part` and `switch_part` pass a
   `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
   parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
+- **Normal style**: a geometry payload says whether its corner normals fit its
+  surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
+  normals; transform, passthrough, realize and a join of like geometry keep
+  the style, and every other operator falls back to point normals. Previews
+  and `output` render by it, so a kit mesh joined with a `mesh_box` looks
+  faceted.
 - **Transform** applies its `matrix` input after its own values.
   `transform_mesh()` carries every attribute of the mesh, custom ones too.
 - **Join has a single multi-link input pin.** Multi-link accumulation in
@@ -798,6 +804,11 @@ or a graph, that an undo brings back after its file was saved reloads the file
 before it evaluates. A scene file holds the interface, links and values of an
 outdated instance and its path, not the old definition: after a load it is
 failed. Embed keeps the old definition.
+
+A link in a group file names its pins as well as their slots, and a read
+follows the names; a name no pin has refuses the file. A file without names
+has slots alone, as the groups embedded in a scene do
+(`make_geometry_group_file_text()`, `parse_geometry_group_file()`).
 
 ## Groups: reference
 

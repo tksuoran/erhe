@@ -12,7 +12,7 @@ coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
 F1 - F16, the shared units S0 - S5, the data flow with its order and the
 harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). B1 - B6 are built; the current document is
+(the overview). B1 - B6, B9 and B10 are built; the current document is
 `doc/editor/level_kit_graph_shapes.md`.
 
 ## Requirements
@@ -465,8 +465,8 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B6 | Built: `basic.block`, `scripts/kit_shape_author.py`, the comparison over the directory. For B7: a save registers the shape, clears `m_record_connectors` and calls `Kit_thumbnails::on_shapes_changed()`; opening a shape keeps the author's node places. For B8: `get_static_connector_name()` keeps each text, so a rename applies at the commit | S | opus | B5 |
 | B7 | `Level_kits` keeps each shape's instance holder; the mesh revision and the clearing of the record connector cache (D6). Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
 | B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7 |
-| B9 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B6 |
-| B10 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B6 |
+| B9 | Built: `architecture.wall` | M | opus | B6 |
+| B10 | Built: `basic.cylinder`, `prism`, the normal style of payloads | M | opus | B6 |
 | B11 | `traversal.ladder`: `repeat` on parts with leaning frames; D8 test | M | opus | B10 |
 | B12 | `architecture.pillar`: S5 first (U4), then `profile`, `lathe`, `switch` on profiles, collision and seam sides per values; D8 test | M | opus | B11 |
 | B13 | The Geometry a part holds is one no later run writes. `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
