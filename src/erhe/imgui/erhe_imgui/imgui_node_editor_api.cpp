@@ -209,9 +209,9 @@ ImDrawList* EditorContext::GetNodeBackgroundDrawList(NodeId nodeId)
         return nullptr;
 }
 
-bool EditorContext::Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color/* = ImVec4(1, 1, 1, 1)*/, float thickness/* = 1.0f*/)
+bool EditorContext::Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color/* = ImVec4(1, 1, 1, 1)*/, float thickness/* = 1.0f*/, LinkFlags flags/* = LinkFlags_None*/)
 {
-    return m_impl->DoLink(id, startPinId, endPinId, ImColor(color), thickness);
+    return m_impl->DoLink(id, startPinId, endPinId, ImColor(color), thickness, flags);
 }
 
 void EditorContext::Flow(LinkId linkId, FlowDirection direction)
@@ -693,6 +693,15 @@ NodeId EditorContext::GetHoveredNode()
 PinId EditorContext::GetHoveredPin()
 {
     return m_impl->GetHoveredPin();
+}
+
+bool EditorContext::GetPinCenter(PinId pinId, ImVec2& position)
+{
+    const auto pin = m_impl->FindPin(pinId);
+    if (!pin || !pin->m_IsLive)
+        return false;
+    position = pin->m_Pivot.GetCenter();
+    return true;
 }
 
 LinkId EditorContext::GetHoveredLink()

@@ -170,6 +170,7 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
     handle_deletions();
     node_context_menu();
     node_background_context_menu();
+    extra_context_menus();
     m_node_editor->End();
 
     // From here on the graph may be another one: a menu item can turn the window to it.
@@ -507,6 +508,10 @@ void Graph_editor_window_base::add_nodes_from_palette(const std::vector<std::str
     for (const std::string& type_name : type_names) {
         add_node_from_palette(type_name, nullptr);
     }
+}
+
+void Graph_editor_window_base::extra_context_menus()
+{
 }
 
 void Graph_editor_window_base::background_context_menu_extra_items()

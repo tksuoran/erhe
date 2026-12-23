@@ -7,6 +7,7 @@
 #include "erhe_message_bus/message_bus.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -22,6 +23,8 @@ class Geometry_graph_node;
 class Kit_parameter;
 class Scene_root;
 class Scene_schematic;
+class Schematic_connection;
+class Schematic_piece_node;
 
 // The canvas of the active scene's schematic (doc/editor/schematic_view.md "The window").
 class Schematic_window : public Graph_editor_window_base
@@ -63,7 +66,9 @@ public:
 private:
     // Implements Graph_editor_window_base
     void draw_node(App_context& context, Graph_editor_node& node) override;
+    void draw_links(erhe::graph::Graph& graph) override; // and the connections, which are no links of the graph
     void apply_canvas_selection() override;
+    void extra_context_menus() override;
     [[nodiscard]] auto is_on_canvas(const erhe::graph::Node& node) const -> bool override;
     [[nodiscard]] auto get_link_color(const erhe::graph::Link& link) const -> ImVec4 override; // red for a refused value
     [[nodiscard]] auto can_copy(const Graph_editor_node& node) const -> bool override;
@@ -91,6 +96,8 @@ private:
     void write_scene_selection(Unshown_items unshown_items);
     void reveal_node();
     void refusal_tooltip(); // of the link or pin under the pointer
+    void draw_connection(const Schematic_piece_node& owner, const Schematic_piece_node& target, const Schematic_connection& connection);
+    void connector_menu(); // of the connector pin it was opened on
 
     class Canvas_view
     {
@@ -108,6 +115,7 @@ private:
     std::weak_ptr<Geometry_graph_node>   m_revealed_value_node; // as m_revealed_node
     Play_hold                            m_play_hold{};
     int                                  m_spawn_count{0};
+    std::uintptr_t                       m_menu_pin_id{0};
     bool                                 m_scene_selection_changed{true};
     bool                                 m_is_empty{false}; // at the last draw
     erhe::message_bus::Subscription<Selection_message>   m_selection_subscription;

@@ -7,6 +7,7 @@
 #include "graph_editor/graph_asset.hpp"
 #include "graph_editor/graph_operations.hpp"
 #include "level/kit_shape.hpp"
+#include "schematic/schematic_connections.hpp"
 #include "schematic/schematic_piece_node.hpp"
 #include "schematic/schematic_shown_system.hpp"
 
@@ -63,6 +64,12 @@ public:
     // True when something had changed.
     auto update() -> bool;
 
+    // The connections of the scene's nodes as the records have them now, for who draws or lists them; after update().
+    void update_connections();
+    [[nodiscard]] auto get_connections() const -> const Schematic_connections&;
+    // The node on the canvas of a scene node: in the graph and not hidden; null for none.
+    [[nodiscard]] auto find_canvas_piece(std::size_t scene_node_id) const -> const Schematic_piece_node*;
+
     // Evaluates the dirty nodes and what depends on them, and visits no other node.
     void evaluate();
 
@@ -81,6 +88,8 @@ public:
         std::size_t change_count{0};   // of the last update() that found changes
         double      apply_ms    {0.0};
         double      evaluate_ms {0.0};
+        std::size_t connection_change_count{0};   // of the last update_connections() that found changes
+        double      connections_ms         {0.0};
     };
     // False: no value can reach a piece.
     [[nodiscard]] auto has_links() -> bool;
@@ -167,6 +176,12 @@ private:
     std::unordered_set<const Geometry_graph_node*>               m_visited;       // scratch
     bool                                                         m_has_loaded{false}; // until the first update()
     Update_statistics                                            m_statistics;
+    Schematic_connections                                        m_connections;
+    bool                                                         m_has_read_connections{false}; // of the whole scene, once
+    std::vector<std::size_t>                                     m_new_pieces;       // scene node ids: their ends are not set yet
+    std::vector<Schematic_connection_change>                     m_connection_changes; // scratch of update_connections()
+    std::vector<std::size_t>                                     m_connection_node_ids; // scratch
+    std::vector<Schematic_connection_end>                        m_connection_ends;     // scratch
     std::vector<Schematic_node_change>                           m_changes; // scratch of update()
     Kit_parameter_values                                         m_values;  // scratch of refresh_piece()
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;

@@ -43,6 +43,13 @@ struct PinId;
 
 
 //------------------------------------------------------------------------------
+enum LinkFlags
+{
+    LinkFlags_None       = 0,
+    LinkFlags_Dashed     = 1 << 0,
+    LinkFlags_FixedRoute = 1 << 1 // a double-click adds no routing mid point
+};
+
 enum class PinKind
 {
     Input,
@@ -335,7 +342,7 @@ public:
     // TODO: Add a way to manage node background channels
     ImDrawList* GetNodeBackgroundDrawList(NodeId nodeId);
 
-    bool Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color = ImVec4(1, 1, 1, 1), float thickness = 1.0f);
+    bool Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color = ImVec4(1, 1, 1, 1), float thickness = 1.0f, LinkFlags flags = LinkFlags_None);
 
     void Flow(LinkId linkId, FlowDirection direction = FlowDirection::Forward);
 
@@ -443,6 +450,8 @@ public:
 
     NodeId GetHoveredNode();
     PinId GetHoveredPin();
+    // The center of the pivot, where links end, in canvas units; false for a pin that no node of this frame has.
+    bool GetPinCenter(PinId pinId, ImVec2& position);
     LinkId GetHoveredLink();
     NodeId GetDoubleClickedNode();
     PinId GetDoubleClickedPin();

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -67,6 +68,27 @@ void graph_text_line();
 void graph_line_pin(const erhe::graph::Pin& pin);
 // Center of the line pin sits beside, in canvas units from the content top; none when no line states it.
 [[nodiscard]] auto graph_find_line_pin(const erhe::graph::Pin& pin) -> std::optional<float>;
+enum class Graph_canvas_pin_form : unsigned int {
+    filled = 0,
+    hollow,
+    stub,     // filled, with the start of a link to something the canvas does not show
+    invisible // links may end there
+};
+// A pin that is no pin of the graph: the node draws it as a diamond beside its line, and the canvas knows it by the id,
+// which no graph pin has (doc/editor/graph_editor.md "Node layout").
+class Graph_canvas_pin
+{
+public:
+    std::uintptr_t        id      {0};
+    int                   edge    {0};    // Node_edge
+    ImU32                 color   {0};
+    Graph_canvas_pin_form form    {Graph_canvas_pin_form::filled};
+    float                 center_y{0.0f}; // set by graph_line_canvas_pin(): canvas units from the content top
+};
+// States that the pin sits beside the line placed last; nothing outside the canvas.
+void graph_line_canvas_pin(const Graph_canvas_pin& pin);
+// Those of the content laid out last.
+[[nodiscard]] auto graph_canvas_pins() -> std::span<const Graph_canvas_pin>;
 // Text wrapped to the content width, placed and drawn.
 void graph_wrapped_text(const ImVec4& color, const char* text);
 // A box of a canvas-unit size at the start of a line; returns its snapped

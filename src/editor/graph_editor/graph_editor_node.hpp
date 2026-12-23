@@ -81,6 +81,7 @@ public:
     public:
         std::uint64_t version   {1}; // not 0
         int           line_count{0};
+        bool          needs_pins{false}; // the canvas draws links to pins of the node that are no pins of the graph
     };
     [[nodiscard]] virtual auto get_canvas_content() const -> std::optional<Canvas_content> { return {}; } // none: always drawn
     // Stands for node_editor() while the node is out of view; false: draw it.
@@ -252,6 +253,8 @@ protected:
         int                                                             edge,
         Pin_label_display                                               label_display
     );
+
+    static void show_canvas_pins(ax::NodeEditor::EditorContext& node_editor, ImDrawList& draw_list, const Node_layout& layout);
 
     // Per-editor hooks.
     [[nodiscard]] virtual auto pin_key_color(std::size_t key) const -> ImU32 = 0;

@@ -34,17 +34,9 @@ namespace editor {
 
 namespace {
 
-// The nodes of a scene carrying one uid: the first of them and how many there are.
-class Uid_lookup
+[[nodiscard]] auto find_uid(const Scene_root& scene_root, const std::string_view uid) -> Kit_uid_lookup
 {
-public:
-    std::shared_ptr<erhe::scene::Node> node;
-    std::size_t                        count{0};
-};
-
-[[nodiscard]] auto find_uid(const Scene_root& scene_root, const std::string_view uid) -> Uid_lookup
-{
-    Uid_lookup lookup;
+    Kit_uid_lookup lookup;
     scene_root.get_scene().for_each_node(
         [&lookup, uid](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
             if (node->get_gltf_uid() == uid) {
@@ -304,7 +296,23 @@ auto is_surface_attached(const Kit_surface_attachment_state state) -> bool
     return (state == Kit_surface_attachment_state::active) || (state == Kit_surface_attachment_state::off_surface);
 }
 
+namespace {
+
+[[nodiscard]] auto make_scene_uid_finder(const erhe::scene::Node& node) -> Kit_uid_finder
+{
+    return [scene_root = dynamic_cast<const Scene_root*>(node.get_item_host())](const std::string_view uid) -> Kit_uid_lookup {
+        return (scene_root != nullptr) ? find_uid(*scene_root, uid) : Kit_uid_lookup{};
+    };
+}
+
+} // anonymous namespace
+
 auto Level_kits::get_surface_attachment_status(const erhe::scene::Node& node) const -> Kit_surface_attachment_status
+{
+    return get_surface_attachment_status(node, make_scene_uid_finder(node));
+}
+
+auto Level_kits::get_surface_attachment_status(const erhe::scene::Node& node, const Kit_uid_finder& find) const -> Kit_surface_attachment_status
 {
     Kit_surface_attachment_status status;
     std::string problem;
@@ -331,8 +339,7 @@ auto Level_kits::get_surface_attachment_status(const erhe::scene::Node& node) co
         }
         return status;
     }
-    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(node.get_item_host());
-    const Uid_lookup target = (scene_root != nullptr) ? find_uid(*scene_root, status.attachment.target) : Uid_lookup{};
+    const Kit_uid_lookup target = (node.get_item_host() != nullptr) ? find(status.attachment.target) : Kit_uid_lookup{};
     status.target = (target.count == 1) ? target.node : std::shared_ptr<erhe::scene::Node>{};
     status.reason = !parent
         ? std::string{"the piece has no parent; the record names its support"}
@@ -342,19 +349,23 @@ auto Level_kits::get_surface_attachment_status(const erhe::scene::Node& node) co
 
 auto Level_kits::get_attachment_status(const erhe::scene::Node& node, const Kit_attachment& attachment) const -> Kit_attachment_status
 {
+    return get_attachment_status(node, attachment, make_scene_uid_finder(node));
+}
+
+auto Level_kits::get_attachment_status(const erhe::scene::Node& node, const Kit_attachment& attachment, const Kit_uid_finder& find) const -> Kit_attachment_status
+{
     Kit_attachment_status status;
     status.attachment = attachment;
     status.state      = Kit_attachment_state::dormant;
-    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(node.get_item_host());
-    if (scene_root == nullptr) {
+    if (node.get_item_host() == nullptr) {
         status.reason = "the piece is not in a scene";
         return status;
     }
-    if (find_uid(*scene_root, node.get_gltf_uid()).count > 1) {
+    if (find(node.get_gltf_uid()).count > 1) {
         status.reason = "ambiguous owner: the piece's uid names more than one node of the scene (the copies are inert)";
         return status;
     }
-    const Uid_lookup target = find_uid(*scene_root, status.attachment.target);
+    const Kit_uid_lookup target = find(status.attachment.target);
     if (target.count > 1) {
         status.reason = c_target_ambiguous;
         return status;
@@ -662,7 +673,7 @@ void Level_kits::append_replace_connection_drops(const Scene_root& scene_root, K
                     if (!owner_index.has_value() && !target_index.has_value()) {
                         return false;
                     }
-                    const Uid_lookup target = find_uid(scene_root, entry.target);
+                    const Kit_uid_lookup target = find_uid(scene_root, entry.target);
                     const Kit_connector* const own   = connector_of(*owner, entry.connector, own_scratch);
                     const Kit_connector* const other = (target.count == 1) ? connector_of(*target.node, entry.target_connector, other_scratch) : nullptr;
                     std::string reason;
@@ -813,10 +824,10 @@ void Level_kits::gather_attachments(const Scene_root& scene_root, std::vector<At
         return;
     }
     // Each uid once: a target is looked up in the map, and a uid of more than one node is ambiguous.
-    std::unordered_map<std::string_view, Uid_lookup> uids;
+    std::unordered_map<std::string_view, Kit_uid_lookup> uids;
     scene_root.get_scene().for_each_node(
         [&out_attached, &uids](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
-            Uid_lookup& lookup = uids[std::string_view{node->get_gltf_uid()}];
+            Kit_uid_lookup& lookup = uids[std::string_view{node->get_gltf_uid()}];
             if (lookup.count == 0) {
                 lookup.node = node;
             }
@@ -851,7 +862,7 @@ void Level_kits::gather_attachments(const Scene_root& scene_root, std::vector<At
         return nullptr;
     };
     for (Attached_piece& piece : out_attached) {
-        const std::unordered_map<std::string_view, Uid_lookup>::const_iterator target = uids.find(std::string_view{piece.attachment.target});
+        const std::unordered_map<std::string_view, Kit_uid_lookup>::const_iterator target = uids.find(std::string_view{piece.attachment.target});
         if (target == uids.end()) {
             piece.link_dormant = c_target_missing;
         } else if (target->second.count > 1) {

@@ -366,6 +366,9 @@ protected:
     // time would otherwise take one Ctrl+Z per node to back out).
     virtual void add_nodes_from_palette(const std::vector<std::string>& type_names);
 
+    // Menus of what only one editor has on its canvas; inside Begin / End. The base has none.
+    virtual void extra_context_menus();
+
     // Extra items appended to the canvas background context menu, after the
     // palette submenus. Empty by default; an editor overrides it to offer
     // actions that only make sense there. Runs inside the open popup, with the

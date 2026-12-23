@@ -14,9 +14,12 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   priority   everything that writes a driven parameter: tools, rows, seed, flow, wall fit, Paste, Replace, copies, layouts,
              a load; the driven row in three windows; writes logs/schematic_driven_row.png
   unread     the driving checks with the window closed and nothing that reads the schematic between the steps
+  connections  connector joins and surface attachments as links: undo, cycles, dormant ones, stubs, a drag held, nodes out
+             of view, a load; writes logs/schematic_connections.png, _unfolded.png and logs/schematic_twenty_walls.png
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
+  connection-scale  not in the full run: --pieces connected walls: load, one change, frame times
   canvas     not in the full run: the frame times of the Schematic window over --pieces pieces
 
 Usage: python3 scripts/schematic_verify.py [--editor PATH] [--only-<group>] [--jobs N] [--cwd DIR]
@@ -24,6 +27,7 @@ Exit code 0 = pass.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -1676,14 +1680,262 @@ def check_unread(editor, work):
     editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "roundtrip": check_roundtrip, "usd": check_usd}
+def connections_of(editor, scene):
+    """What get_schematic lists, by names: (kind, owner, connector, target, target connector, state, drawn)."""
+    return sorted((c["kind"], c["owner_name"], c["connector"], str(c["target_name"]), c["target_connector"], c["state"], c["drawn"])
+                  for c in editor.call("get_schematic", {"scene_name": scene, "include_nodes": False})["connections"])
+
+
+def connector_pins(editor, scene):
+    """{(scene node id, connector, side): window pixel} of the connector pins on the canvas."""
+    window = editor.call("get_schematic", {"scene_name": scene, "include_nodes": False, "include_connector_pins": True}).get("window", {})
+    return {(p["scene_node_id"], p["connector"], p["side"]): tuple(p["position"]) for p in window.get("connector_pins", [])}
+
+
+def check_connections(editor, work):
+    """Connections as the records have them, drawn on the canvas (doc/editor/schematic_view.md "Connections")."""
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    title = next(v for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene)["title"]
+    names = ("a", "b", "c", "d")
+    ids = dict(zip(names, place(editor, scene, *[("architecture.wall", name, [6.0 * i, 0.0, 0.0], {}) for i, name in enumerate(names)])))
+    join = lambda node, connector, to, to_connector: step(editor, "level_connect_pieces", {
+        "scene_name": scene, "node_id": ids[node], "connector": connector, "to_piece_id": ids[to], "to_connector": to_connector})
+    row = lambda *ends, state="active", drawn="link", kind="connector": (kind, *ends, state, drawn)
+
+    check("a scene without connections lists none", connections_of(editor, scene) == [])
+    before = Schematic(editor, scene).graph()
+    join("b", "start", "a", "end")
+    join("c", "start", "b", "end")
+    chain = [row("b", "start", "a", "end"), row("c", "start", "b", "end")]
+    check("each record is one connection", connections_of(editor, scene) == chain, str(connections_of(editor, scene)))
+    check("no connection is a link of the graph", Schematic(editor, scene).links == [] and Schematic(editor, scene).graph()["links"] == before["links"])
+    step(editor, "undo")
+    check("the undo of a join takes it away", connections_of(editor, scene) == chain[:1])
+    step(editor, "redo")
+    check("and the redo brings it back", connections_of(editor, scene) == chain)
+
+    # A cycle, which the graph would refuse.
+    entry(editor, scene, "a join that closes a cycle", "level_connect_pieces", {
+        "scene_name": scene, "node_id": ids["a"], "connector": "start", "to_piece_id": ids["c"], "to_connector": "end", "auto_connect": False})
+    cycle = connections_of(editor, scene)
+    check("a cycle is drawn whole", len(cycle) == 3 and all(c[5:] == ("active", "link") for c in cycle), str(cycle))
+    step(editor, "undo")
+
+    # What the records of level_get_connections say, from both ends.
+    for name in ("a", "b", "c"):
+        listed = {(c["connector"], c["other_name"], c["other_connector"]) for c in editor.call("level_get_connections", {"scene_name": scene, "node_id": ids[name]})["connections"]}
+        drawn = {(c[2], c[3], c[4]) for c in chain if c[1] == name} | {(c[4], c[1], c[2]) for c in chain if c[3] == name}
+        check(f"the connections of '{name}' are those level_get_connections has", listed == drawn, f"{listed}, {drawn}")
+
+    # Dormant: a switched off connector; hidden and missing ends.
+    entry(editor, scene, "a connector switched off", "level_set_piece_connectors", {"scene_name": scene, "node_id": ids["a"], "connectors": {"end": False}})
+    dormant = next(c for c in editor.call("get_schematic", {"scene_name": scene})["connections"] if c["owner_name"] == "b")
+    check("a connection to it is dormant and says why", dormant["state"] == "dormant" and "disabled" in dormant["reason"] and dormant["drawn"] == "link", str(dormant))
+    step(editor, "undo")
+    check("until the undo", connections_of(editor, scene) == chain)
+    step(editor, "set_item_property", {"item_id": ids["a"], "property": SHOWN, "value": False})
+    check("an end that is not shown is a stub", connections_of(editor, scene) == [row("b", "start", "a", "end", drawn="stub"), chain[1]], str(connections_of(editor, scene)))
+    step(editor, "undo")
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [ids["a"]]})
+    listed = connections_of(editor, scene)
+    check("a missing target leaves a dormant stub", listed == [row("b", "start", "None", "end", state="dormant", drawn="stub"), chain[1]], str(listed))
+    step(editor, "undo")
+    check("until it is back", connections_of(editor, scene) == chain, str(connections_of(editor, scene)))
+    step(editor, "set_item_property", {"item_id": ids["a"], "property": "name", "value": "renamed"})
+    check("a rename shows", ("connector", "b", "start", "renamed", "end", "active", "link") in connections_of(editor, scene), str(connections_of(editor, scene)))
+    step(editor, "undo")
+    entry(editor, scene, "a removed connection", "level_remove_connection", {"scene_name": scene, "node_id": ids["b"], "connector": "end"})
+    check("is gone, whichever end is named", connections_of(editor, scene) == chain[:1])
+    step(editor, "undo")
+
+    # A floor layout and a surface attachment.
+    floor = step(editor, "level_create_layout", {"scene_name": scene, "name": "floor", "position": [12.0, 0.0, 6.0], "pattern": {"kind": "floor"}})
+    ids["floor"] = floor.get("id", floor.get("layout_id"))
+    join("d", "base", "floor", "edge_0")
+    record = next(c for c in connections_of(editor, scene) if "floor" in (c[1], c[3]))
+    check("a floor layout that does not show is a stub", record[6] == "stub" and {record[1], record[3]} == {"d", "floor"}, str(record))
+    step(editor, "set_item_property", {"item_id": ids["floor"], "property": SHOWN, "value": True})
+    record = next(c for c in connections_of(editor, scene) if "floor" in (c[1], c[3]))
+    check("shown, it is an end of a link", record[6] == "link", str(record))
+    table, lamp = place(editor, scene, ("basic.block", "table", [0.0, 0.0, 5.0], {"width": 3.0, "depth": 3.0}), ("basic.block", "lamp", [0.0, 1.3, 5.0], {"width": 0.5, "height": 0.5, "depth": 0.5}))
+    step(editor, "level_snap_to_surface", {"scene_name": scene, "node_ids": [lamp], "attach": True})
+    ids["table"], ids["lamp"] = table, lamp
+    surface = [c for c in connections_of(editor, scene) if c[0] == "surface"]
+    check("a surface attachment links the piece to its support", surface == [("surface", "lamp", "", "table", "", "active", "link")], str(surface))
+
+    # The canvas.
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("lamp")["id"], "position": [360.0, 640.0]})
+    editor.call("set_window_layout", {"placements": [{"window": title}, {"window": "Schematic", "target": title, "direction": "left", "fraction": 0.7}]})
+    open_window(editor, scene)
+    pins = connector_pins(editor, scene)
+    check("connected connectors have pins on both sides, free ones none",
+          {(ids["b"], "start", "left"), (ids["b"], "start", "right"), (ids["a"], "end", "right")} <= pins.keys() and (ids["a"], "start", "left") not in pins, str(sorted(k[1:] for k in pins if k[0] in (ids["a"], ids["b"]))))
+    check("the support and the piece on it have one each", {(ids["lamp"], "rests on", "left"), (ids["table"], "carries", "right")} <= pins.keys())
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_connections.png")})
+    depth = undo_depth(editor)
+    heads = [i for i in window_items(editor, "Schematic") if i["shown"] == "connectors"]
+    a_pin = pins[(ids["a"], "end", "left")]
+    head = min(heads, key=lambda i: abs(i["center_x"] - a_pin[0]) + abs(i["center_y"] - a_pin[1]))
+    editor.call("mouse_click", {"x": head["center_x"], "y": head["center_y"]})
+    editor.wait_frames(5)
+    unfolded = connector_pins(editor, scene)
+    check("unfolded, a node has its free connectors too, and that is no undo entry", (ids["a"], "start", "left") in unfolded and undo_depth(editor) == depth, str(sorted(k[1:] for k in unfolded if k[0] == ids["a"])))
+    check("the connected ones keep their places", all(abs(unfolded[k][1] - pins[k][1]) < 1.0 for k in pins if k[0] == ids["a"]))
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_connections_unfolded.png")})
+    editor.call("mouse_click", {"x": head["center_x"], "y": head["center_y"]})
+    editor.wait_frames(5)
+    check("and folds again", (ids["a"], "start", "left") not in connector_pins(editor, scene))
+
+    # A stub's menu shows its node.
+    step(editor, "set_item_property", {"item_id": ids["a"], "property": SHOWN, "value": False})
+    editor.wait_frames(5)
+    x, y = connector_pins(editor, scene)[(ids["b"], "start", "right")]
+    editor.call("mouse_click", {"x": x + 4.0, "y": y, "button": "right"})
+    editor.wait_frames(3)
+    editor.call("imgui_click", {"label": "Show 'a'"})
+    editor.wait_idle()
+    editor.wait_frames(5)
+    check("the menu of a stub shows the node", connections_of(editor, scene)[0] == chain[0] and selected_names(editor, scene)[0] == ["a"], str(connections_of(editor, scene)[0]))
+    step(editor, "undo", {"count": 2})
+
+    # A drag: the canvas has what the preview has, at each step.
+    open_window(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [ids["c"]]})
+    at_start = connections_of(editor, scene)
+    editor.call("drag_selection", {"translation": [0.0, 0.0, 4.0], "frames": 3, "release": False})
+    editor.wait_frames(2)
+    held = connections_of(editor, scene)
+    held_records = {(c["connector"], c["other_name"]) for c in editor.call("level_get_connections", {"scene_name": scene, "node_id": ids["c"]})["connections"]}
+    check("held, the canvas shows the preview's connections", {(c[2], c[3]) for c in held if c[1] == "c"} == {c for c in held_records}, f"{held_records}, {[c for c in held if c[1] == 'c']}")
+    editor.call("drag_selection", {"action": "release"})
+    editor.wait_idle()
+    released = connections_of(editor, scene)
+    check("a release has what the last step showed", released == held, f"{held}, {released}")
+    step(editor, "undo")
+    check("its undo gives the connections back", connections_of(editor, scene) == at_start)
+
+    # Out of view: the nodes keep their pins' places, and a change of the connections reaches them.
+    reference = connector_pins(editor, scene)
+    editor.call("schematic_set_view", {"scene_name": scene, "zoom": 3.0})
+    open_window(editor, scene, scene_node_id=ids["lamp"])
+    editor.wait_frames(5)
+    far = connector_pins(editor, scene)
+    offset = lambda pins: (pins[(ids["b"], "start", "left")][0] - pins[(ids["a"], "end", "left")][0], pins[(ids["b"], "start", "left")][1] - pins[(ids["a"], "end", "left")][1])
+    ratio = offset(far)[0] / offset(reference)[0]
+    check("the pins of nodes out of view are where the nodes are", abs(offset(far)[1] - ratio * offset(reference)[1]) < 2.0, f"{offset(far)}, {offset(reference)}")
+    step(editor, "level_remove_connection", {"scene_name": scene, "node_id": ids["b"], "connector": "start"})
+    editor.wait_frames(3)
+    after = connector_pins(editor, scene)
+    check("a connection removed out of view takes its pins", (ids["a"], "end", "left") not in after and (ids["b"], "start", "left") not in after and (ids["b"], "end", "left") in after)
+    step(editor, "undo")
+    editor.wait_frames(3)
+    check("and the undo brings them back", {(ids["a"], "end", "left"), (ids["b"], "start", "left")} <= connector_pins(editor, scene).keys())
+
+    # A load.
+    path = os.path.join(work, "connections.glb")
+    listed = [c[:6] for c in connections_of(editor, scene)]
+    editor.save(scene, path)
+    editor.close(scene)
+    scene = load(editor, path)
+    check("a load gives the connections back", [c[:6] for c in connections_of(editor, scene)] == listed, str(connections_of(editor, scene)))
+    editor.close(scene)
+
+    # Twenty joined walls, to look at.
+    scene = create_scene(editor)
+    walls = place(editor, scene, *[("architecture.wall", f"wall {i}", [6.0 * (i % 5), 0.0, 6.0 * (i // 5)], {}) for i in range(20)])
+    calls = [{"tool": "set_item_property", "arguments": {"item_id": walls[i], "property": "Kit_piece.attachment", "value": attachment_text(editor, scene, walls[i], "start", walls[i - 1], "end")}} for i in range(1, 20)]
+    step(editor, "batch", {"calls": calls})
+    number = add_value(editor, scene, "float", {"value": 2.5}, [-500.0, 200.0])
+    for name in ("wall 0", "wall 6", "wall 12"):
+        drive(editor, scene, number, name, "height")
+    open_window(editor, scene)
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}]})
+    step(editor, "level_set_piece_connectors", {"scene_name": scene, "node_id": walls[8], "connectors": {"end": False}})
+    step(editor, "set_item_property", {"item_id": walls[18], "property": SHOWN, "value": False})
+    open_window(editor, scene)
+    editor.call("schematic_set_view", {"scene_name": scene, "zoom": 0.7})
+    editor.wait_frames(5)
+    check("twenty walls have a link per connection but to the hidden one", sum(c[6] == "link" for c in connections_of(editor, scene)) == 17, str(connections_of(editor, scene)))
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_twenty_walls.png")})
+    editor.close(scene)
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    open_window(editor, first_scene)
+
+
+def check_connection_scale(editor, work, count):
+    """The cost of count walls in rows, each connected to the one before it."""
+    scene = create_scene(editor)
+    side = int(count ** 0.5) + 1
+    walls = [("architecture.wall", f"wall {i}", [6.0 * (i % side), 0.0, 6.0 * (i // side)], {}) for i in range(count)]
+    ids = [node for first in range(0, count, 500) for node in place(editor, scene, *walls[first:first + 500])]
+    calls = [{"tool": "set_item_property", "arguments": {"item_id": ids[i], "property": "Kit_piece.attachment", "value": attachment_text(editor, scene, ids[i], "start", ids[i - 1], "end")}}
+             for i in range(count) if i % side != 0]
+    for first in range(0, len(calls), 500):
+        step(editor, "batch", {"calls": calls[first:first + 500]})
+    listing = lambda: editor.call("get_schematic", {"scene_name": scene, "include_nodes": False})
+    reply = listing()
+    check(f"the {count} walls have their connections", len(reply["connections"]) == len(calls), str(len(reply["connections"])))
+    path = os.path.join(work, "connection_scale.glb")
+    editor.save(scene, path)
+    editor.close(scene)
+    scene, load_ms = timed(lambda: load(editor, path))
+    reply = listing()
+    check("a load has them", len(reply["connections"]) == len(calls), str(len(reply["connections"])))
+    print(f"MEASURE: {count} walls, {len(calls)} connections: load {load_ms:.0f} ms, then the first update {reply['last_update']}")
+    ids = {p["name"]: p["id"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]}
+    step(editor, "level_remove_connection", {"scene_name": scene, "node_id": ids["wall 5"], "connector": "start"})
+    print(f"MEASURE: one connection removed: {listing()['last_update']}")
+    step(editor, "undo")
+    print(f"MEASURE: its undo: {listing()['last_update']}")
+
+    def frame_ms(label):
+        editor.wait_frames(10)
+        latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+        editor.wait_frames(120)
+        ticks = sorted(tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"])
+        print(f"MEASURE: {count} walls, {label}: median frame {ticks[len(ticks) // 2]:.2f} ms", flush=True)
+
+    editor.call("set_window_layout", {"placements": [{"window": "$primary_viewport"}]})
+    frame_ms("no Schematic window")
+    editor.call("set_window_layout", {"placements": [{"window": "$primary_viewport"}, {"window": "Schematic", "target": "$primary_viewport", "direction": "left", "fraction": 0.7}]})
+    latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+    open_window(editor, scene)
+    ticks = [tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"]]
+    print(f"MEASURE: the longest frame of the opening: {max(ticks):.0f} ms")
+    frame_ms("all in view")
+    open_window(editor, scene, scene_node_id=ids["wall 5"])
+    editor.call("schematic_set_view", {"scene_name": scene, "zoom": 1.0})
+    frame_ms("at zoom 1, nearly all out of view")
+    latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+    step(editor, "level_remove_connection", {"scene_name": scene, "node_id": ids["wall 5"], "connector": "start"})
+    editor.wait_frames(5)
+    ticks = [tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"]]
+    print(f"MEASURE: the longest frame of a removed connection: {max(ticks):.0f} ms")
+    editor.close(scene)
+
+
+def attachment_text(editor, scene, node, connector, target, target_connector):
+    """A Kit_piece.attachment record between two nodes that stay where they are."""
+    uids = attachment_text.uids.setdefault(scene, {})
+    if not uids:
+        uids.update({p["id"]: p["uid"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]})
+    return json.dumps({"connector": connector, "gap": "0x0p+0", "owner": uids[node], "target": uids[target], "target_connector": target_connector, "twist_steps": 0}, separators=(",", ":"), sort_keys=True)
+
+
+attachment_text.uids = {}
+
+
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale and canvas groups")
-    for name in (*GROUPS, "scale", "canvas"):
+    for name in (*GROUPS, "scale", "canvas", "connection-scale"):
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the {name} group alone")
     verify_jobs.add_arguments(parser)
     args = parser.parse_args()
@@ -1693,11 +1945,13 @@ def main():
 
     work = tempfile.mkdtemp(prefix="schematic_verify_")
     chosen = [name for name in GROUPS if getattr(args, "only_" + name.replace("-", "_"))]
-    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas) else GROUPS))]
+    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas or args.only_connection_scale) else GROUPS))]
     if args.only_scale:
         groups.append(("scale", check_scale, work, args.pieces))
     if args.only_canvas:
         groups.append(("canvas", check_canvas, work, args.pieces))
+    if args.only_connection_scale:
+        groups.append(("connection-scale", check_connection_scale, work, args.pieces))
     start = time.monotonic()
     try:
         editor = pav.Editor(args.editor)

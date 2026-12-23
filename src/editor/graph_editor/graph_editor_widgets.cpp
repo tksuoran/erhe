@@ -71,6 +71,7 @@ public:
     std::size_t                                          line_pin_count{0};
 };
 Content_layout s_content_layout{};
+std::vector<Graph_canvas_pin> s_canvas_pins; // of the node being laid out; keeps its capacity
 
 [[nodiscard]] auto snap(const float value) -> float
 {
@@ -97,6 +98,7 @@ auto place_line(const float height) -> ImVec2
 
 void graph_content_begin(const Graph_content_frame& frame)
 {
+    s_canvas_pins.clear();
     s_content_layout = Content_layout{
         .active       = true,
         .origin       = frame.origin,
@@ -153,6 +155,22 @@ auto graph_find_line_pin(const erhe::graph::Pin& pin) -> std::optional<float>
         }
     }
     return {};
+}
+
+void graph_line_canvas_pin(const Graph_canvas_pin& pin)
+{
+    const Content_layout& layout = s_content_layout;
+    if (!layout.active) {
+        return;
+    }
+    ERHE_VERIFY(layout.has_line);
+    s_canvas_pins.push_back(pin);
+    s_canvas_pins.back().center_y = layout.line_center_y;
+}
+
+auto graph_canvas_pins() -> std::span<const Graph_canvas_pin>
+{
+    return s_canvas_pins;
 }
 
 void graph_wrapped_text(const ImVec4& color, const char* text)

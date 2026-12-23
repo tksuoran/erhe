@@ -1789,6 +1789,9 @@ void Scene_root::on_curve_changed(const std::shared_ptr<erhe::scene::Curve>& cur
         return;
     }
     const bool shape = (change == erhe::scene::Curve_change::shape);
+    if (shape && m_schematic_shown_system) {
+        m_schematic_shown_system->note_connections_changed(*curve);
+    }
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_curves_mutex};
     for (std::size_t i = 0, end = m_changed_curves.size(); i < end; ++i) {
         if (m_changed_curves[i] == curve) {

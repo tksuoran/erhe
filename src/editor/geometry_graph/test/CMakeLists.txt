@@ -67,6 +67,8 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/scene_schematic.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_connections.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_connector_rows.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_piece_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_properties.cpp

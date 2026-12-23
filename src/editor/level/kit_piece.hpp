@@ -7,6 +7,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -94,6 +95,15 @@ public:
 
     [[nodiscard]] auto operator==(const Kit_attachment& other) const -> bool = default;
 };
+
+// The nodes of a scene carrying one uid: the first of them and how many there are.
+class Kit_uid_lookup
+{
+public:
+    std::shared_ptr<erhe::scene::Node> node;
+    std::size_t                        count{0};
+};
+using Kit_uid_finder = std::function<Kit_uid_lookup(std::string_view)>;
 
 // A Transform tool drag released connector-snapped (step 41): the moved piece's connector and the target's.
 class Kit_snap_pair

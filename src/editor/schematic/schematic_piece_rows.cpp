@@ -2,6 +2,7 @@
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_parameter_rows.hpp"
+#include "level/kit_piece.hpp"
 #include "level/kit_shape_library.hpp"
 #include "level/level_kits.hpp"
 #include "scene/scene_root.hpp"
@@ -103,6 +104,65 @@ auto Schematic_level_kits::settle_values(const erhe::scene::Node& node, Kit_para
         problem = io_values.get_shape()->check_combination(io_values);
     }
     return problem;
+}
+
+void Schematic_level_kits::read_connections(const erhe::scene::Node& node, const Kit_uid_finder& find, std::vector<Schematic_connection>& out) const
+{
+    out.clear();
+    const Level_kits& level_kits = *m_context.level_kits;
+    if (node.has_local_value(Kit_piece::attachment_property.get())) {
+        for (const Kit_attachment& attachment : read_kit_attachments(node)) {
+            const Kit_attachment_status status = level_kits.get_attachment_status(node, attachment, find);
+            out.push_back(
+                Schematic_connection{
+                    .kind             = Schematic_connection_kind::connector,
+                    .state            = (status.state == Kit_attachment_state::active) ? Schematic_connection_state::active : Schematic_connection_state::dormant,
+                    .connector        = attachment.connector,
+                    .target_uid       = attachment.target,
+                    .target_connector = attachment.target_connector,
+                    .target           = status.target,
+                    .target_id        = status.target ? status.target->get_id() : 0,
+                    .reason           = status.reason
+                }
+            );
+        }
+    }
+    if (node.has_local_value(Kit_piece::surface_attachment_property.get())) {
+        const Kit_surface_attachment_status status = level_kits.get_surface_attachment_status(node, find);
+        if (status.state != Kit_surface_attachment_state::none) {
+            out.push_back(
+                Schematic_connection{
+                    .kind             = Schematic_connection_kind::surface,
+                    .state            = is_surface_attached(status.state) ? Schematic_connection_state::active : Schematic_connection_state::dormant,
+                    .connector        = {},
+                    .target_uid       = status.attachment.target,
+                    .target_connector = {},
+                    .target           = status.target,
+                    .target_id        = status.target ? status.target->get_id() : 0,
+                    .reason           = status.reason
+                }
+            );
+        }
+    }
+}
+
+void Schematic_level_kits::read_connectors(const erhe::scene::Node& node, std::vector<Schematic_connector>& out) const
+{
+    out.clear();
+    std::vector<Kit_connector> connectors;
+    if (!m_context.level_kits->get_local_connectors(node, connectors, Kit_connector_set::all).empty()) {
+        return;
+    }
+    const Kit_connector_switches switches = m_context.level_kits->get_connector_switches(node, connectors);
+    for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
+        out.push_back(
+            Schematic_connector{
+                .name  = connectors[i].name,
+                .types = connectors[i].types,
+                .state = switches.is_enabled(connectors[i].name, i) ? Kit_connector_state::enabled : Kit_connector_state::disabled
+            }
+        );
+    }
 }
 
 auto Schematic_level_kits::make_rows() -> std::unique_ptr<ISchematic_piece_rows>

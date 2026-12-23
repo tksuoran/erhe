@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_payload.hpp"
 #include "level/kit_shape.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_connector_rows.hpp"
 #include "schematic/schematic_driver.hpp"
 #include "schematic/schematic_piece_node.hpp"
 #include "schematic/test/schematic_test_host.hpp"
@@ -86,6 +87,25 @@ public:
         const bool is_slender = (io_values.get_shape()->id == "block") && (io_values.get_float("height") > 10.0f * io_values.get_float("width"));
         return is_slender ? std::string{"too slender"} : io_values.validate();
     }
+    // The records as they read; active when the target's uid names one node.
+    void read_connections(const Node& node, const Kit_uid_finder& find, std::vector<Schematic_connection>& out) const override
+    {
+        ++connection_reads;
+        out.clear();
+        for (const Kit_attachment& attachment : read_kit_attachments(node)) {
+            const Kit_uid_lookup target = find(attachment.target);
+            out.push_back(Schematic_connection{
+                .state            = (target.count == 1) ? Schematic_connection_state::active : Schematic_connection_state::dormant,
+                .connector        = attachment.connector,
+                .target_uid       = attachment.target,
+                .target_connector = attachment.target_connector,
+                .target           = (target.count == 1) ? target.node : std::shared_ptr<Node>{},
+                .target_id        = (target.count == 1) ? target.node->get_id() : 0
+            });
+        }
+    }
+    void read_connectors(const Node&, std::vector<Schematic_connector>& out) const override { out.clear(); }
+    mutable std::size_t connection_reads{0};
     [[nodiscard]] auto make_rows() -> std::unique_ptr<ISchematic_piece_rows> override { return {}; }
     [[nodiscard]] auto get_value_preview() -> IParameter_preview* override { return nullptr; }
 
@@ -445,6 +465,116 @@ TEST_F(Scene_schematic_test, a_hidden_piece_stays_in_the_graph_while_it_has_a_li
     EXPECT_FALSE(loaded_node->is_dormant());
     EXPECT_EQ(loaded->write_graph(), saved);
     loaded->detach();
+}
+
+class Schematic_connections_test : public Scene_schematic_test
+{
+protected:
+    static void join(Node& node, const char* const connector, const Node& target, const char* const target_connector)
+    {
+        std::vector<Kit_attachment> attachments = read_kit_attachments(node);
+        attachments.push_back(
+            Kit_attachment{.owner = node.get_gltf_uid(), .target = target.get_gltf_uid(), .connector = connector, .target_connector = target_connector}
+        );
+        node.set_value(Kit_piece::attachment_property, make_attachments_text(attachments));
+    }
+
+    // "<connector> <other node>.<its connector>", with ! before a dormant one.
+    [[nodiscard]] auto ends(const Node& node) -> std::vector<std::string>
+    {
+        const std::shared_ptr<Schematic_piece_node> piece = find(node);
+        schematic->update_connections();
+        std::vector<std::string> result;
+        for (const Schematic_connection_end& end : piece->get_connector_rows().get_ends()) {
+            const std::shared_ptr<Node> other = end.other.lock();
+            result.push_back(
+                std::string{(end.state == Schematic_connection_state::dormant) ? "!" : ""} + end.connector + " " + (other ? other->get_name() : "?") + "." + end.other_connector
+            );
+        }
+        return result;
+    }
+    using Texts = std::vector<std::string>;
+};
+
+TEST_F(Schematic_connections_test, both_ends_have_the_connection_of_one_record)
+{
+    const std::shared_ptr<Mesh> a = place("a");
+    const std::shared_ptr<Mesh> b = place("b");
+    join(*b, "start", *a, "end");
+    EXPECT_EQ(ends(*b), (Texts{"start a.end"}));
+    EXPECT_EQ(ends(*a), (Texts{"end b.start"}));
+    join(*a, "start", *b, "end"); // after the first reading; a cycle
+    EXPECT_EQ(ends(*a), (Texts{"end b.start", "start b.end"}));
+    EXPECT_EQ(ends(*b), (Texts{"end a.start", "start a.end"}));
+    b->clear_value(Kit_piece::attachment_property);
+    EXPECT_EQ(ends(*a), (Texts{"start b.end"}));
+    EXPECT_EQ(ends(*b), (Texts{"end a.start"}));
+}
+
+TEST_F(Schematic_connections_test, a_target_that_goes_or_is_not_the_only_one_makes_it_dormant)
+{
+    const std::shared_ptr<Mesh> a = place("a");
+    const std::shared_ptr<Mesh> b = place("b");
+    join(*b, "start", *a, "end");
+    EXPECT_EQ(ends(*b), (Texts{"start a.end"}));
+    a->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    EXPECT_EQ(ends(*b), (Texts{"!start ?.end"}));
+    a->set_parent(host.scene.get_root_node());
+    EXPECT_EQ(ends(*b), (Texts{"start a.end"}));
+    EXPECT_EQ(ends(*a), (Texts{"end b.start"}));
+    const std::shared_ptr<Mesh> twin = make_piece("twin");
+    twin->set_gltf_uid(a->get_gltf_uid());
+    twin->set_parent(host.scene.get_root_node());
+    schematic->update();
+    EXPECT_EQ(ends(*b), (Texts{"!start ?.end"}));
+    twin->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    EXPECT_EQ(ends(*b), (Texts{"start a.end"}));
+}
+
+TEST_F(Schematic_connections_test, a_change_reads_the_node_and_those_that_name_it)
+{
+    std::vector<std::shared_ptr<Mesh>> pieces;
+    for (int i = 0; i < 50; ++i) {
+        pieces.push_back(place("piece"));
+        if (i > 0) {
+            join(*pieces[i], "start", *pieces[i - 1], "end");
+        }
+    }
+    schematic->update();
+    schematic->update_connections();
+    kits_of_schematic->connection_reads = 0;
+    schematic->update_connections();
+    EXPECT_EQ(kits_of_schematic->connection_reads, 0u);
+    const std::uint64_t version_far = find(*pieces[30])->get_canvas_content().value().version;
+    const std::uint64_t version     = find(*pieces[10])->get_canvas_content().value().version;
+    pieces[10]->clear_value(Kit_piece::attachment_property);
+    schematic->update_connections();
+    EXPECT_EQ(kits_of_schematic->connection_reads, 2u);
+    EXPECT_NE(find(*pieces[10])->get_canvas_content().value().version, version);
+    EXPECT_EQ(find(*pieces[30])->get_canvas_content().value().version, version_far);
+    EXPECT_TRUE(find(*pieces[10])->get_canvas_content().value().needs_pins);
+
+    // A node that comes and goes between two readings is nothing to read.
+    kits_of_schematic->connection_reads = 0;
+    const std::shared_ptr<Mesh> passing = place("passing");
+    passing->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update_connections();
+    EXPECT_EQ(kits_of_schematic->connection_reads, 0u);
+}
+
+TEST(Schematic_connector_ids, name_the_node_and_are_no_addresses)
+{
+    const std::uintptr_t left  = make_connector_pin_id(123456, "end",   Schematic_side::left);
+    const std::uintptr_t right = make_connector_pin_id(123456, "end",   Schematic_side::right);
+    const std::uintptr_t other = make_connector_pin_id(123456, "start", Schematic_side::left);
+    EXPECT_NE(left, right);
+    EXPECT_NE(left, other);
+    EXPECT_TRUE(is_connector_id(left));
+    EXPECT_TRUE(is_connector_id(right));
+    EXPECT_EQ(get_connector_scene_node_id(right), 123456u);
+    EXPECT_EQ(get_connection_side(0.0f, 500.0f), Schematic_side::right);
+    EXPECT_EQ(get_connection_side(0.0f, -500.0f), Schematic_side::left);
+    EXPECT_EQ(get_connection_side(0.0f, -20.0f), Schematic_side::right); // above each other
 }
 
 class Schematic_driver_test : public Scene_schematic_test

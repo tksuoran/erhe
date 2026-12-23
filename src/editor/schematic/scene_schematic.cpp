@@ -135,6 +135,51 @@ auto Scene_schematic::update() -> bool
     return has_changes;
 }
 
+void Scene_schematic::update_connections()
+{
+    if (m_shown_system == nullptr) {
+        return;
+    }
+    m_shown_system->take_connection_changes(m_connection_changes);
+    const bool reads_scene = !std::exchange(m_has_read_connections, true);
+    if (m_connection_changes.empty() && m_new_pieces.empty() && !reads_scene) {
+        return;
+    }
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    erhe::scene::Scene_host* const host = dynamic_cast<erhe::scene::Scene_host*>(get_item_host());
+    ERHE_VERIFY(host != nullptr);
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{host->item_host_mutex};
+    if (reads_scene) {
+        m_connection_changes.clear();
+        host->get_hosted_scene()->for_each_node([this](const Scene_node& node) -> bool {
+            m_connection_changes.push_back(Schematic_connection_change{.node_id = node->get_id(), .node = node});
+            return true;
+        });
+    }
+    m_connections.apply(*m_services, *host, m_connection_changes, m_connection_node_ids);
+    m_connection_node_ids.insert(m_connection_node_ids.end(), m_new_pieces.begin(), m_new_pieces.end());
+    m_new_pieces.clear();
+    for (const std::size_t node_id : m_connection_node_ids) {
+        if (const auto i = m_pieces.find(node_id); i != m_pieces.end()) {
+            m_connections.get_ends(node_id, m_connection_ends);
+            i->second->set_connection_ends(m_connection_ends);
+        }
+    }
+    m_statistics.connection_change_count = m_connection_changes.size();
+    m_statistics.connections_ms          = milliseconds_since(begin);
+}
+
+auto Scene_schematic::get_connections() const -> const Schematic_connections&
+{
+    return m_connections;
+}
+
+auto Scene_schematic::find_canvas_piece(const std::size_t scene_node_id) const -> const Schematic_piece_node*
+{
+    const auto i = m_pieces.find(scene_node_id);
+    return ((i != m_pieces.end()) && !i->second->is_dormant() && !i->second->is_hidden()) ? i->second.get() : nullptr; // show_piece() put it in the graph
+}
+
 void Scene_schematic::evaluate()
 {
     // Depth first from the dirty nodes along the links: a node is in m_order after everything that depends on it.
@@ -236,6 +281,7 @@ void Scene_schematic::show_piece(const Piece& piece, const Scene_node& node)
     if (!was_in_scene) {
         piece->set_state(Schematic_piece_state::active);
         add_to_index(*piece);
+        m_new_pieces.push_back(node->get_id());
     }
     refresh_piece(piece, *node);
 }

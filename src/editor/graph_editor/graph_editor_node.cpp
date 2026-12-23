@@ -627,6 +627,8 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         }
     }
 
+    show_canvas_pins(node_editor, draw_list, layout);
+
     // Title, with a drop shadow, clipped to the header.
     const float  header_bottom = node_padding.y + font_size + (0.5f * spacing_y);
     const ImVec2 title_pos     = layout.to_screen(node_editor, ImVec2{node_padding.x + layout.pin_column_width, node_padding.y});
@@ -677,7 +679,7 @@ auto Graph_editor_node::keep_out_of_view(ax::NodeEditor::EditorContext& node_edi
     };
     ImVec2     estimated_size{0.0f, 0.0f}; // none: the canvas has the size, or a link needs the places of the pins
     const bool is_measured = m_drawn_content_version == content->version;
-    if (!is_measured && !has_link(get_input_pins()) && !has_link(get_output_pins())) {
+    if (!is_measured && !content->needs_pins && !has_link(get_input_pins()) && !has_link(get_output_pins())) {
         const ImGuiStyle& style       = ImGui::GetStyle();
         const ImVec4      padding     = node_editor.GetStyle().NodePadding;
         const float       fixed_width = padding.x + padding.z + (2.0f * ((m_pin_label_width > 0.0f) ? m_pin_label_width : 4.0f));
@@ -745,6 +747,65 @@ auto Graph_editor_node::layout_pins(const Node_layout& layout) const -> Pin_layo
         }
     }
     return result;
+}
+
+void Graph_editor_node::show_canvas_pins(ax::NodeEditor::EditorContext& node_editor, ImDrawList& draw_list, const Node_layout& layout)
+{
+    // Diamonds with their center on the node border, in canvas units as the discs of show_pins() are.
+    constexpr float c_radius      = 5.0f;
+    constexpr float c_half_height = 8.0f;  // hit rect: lines of text height are close
+    constexpr float c_stub_length = 14.0f; // within what KeepNode() allows a node to stand out
+    if (graph_canvas_pins().empty()) {
+        return;
+    }
+    ImVec2 canvas_min{};
+    ImVec2 canvas_max{};
+    node_editor.GetCanvasScreenRect(canvas_min, canvas_max);
+    draw_list.PushClipRect(canvas_min, canvas_max, false);
+    node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowSize,  0.0f);
+    node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowWidth, 0.0f);
+    for (const Graph_canvas_pin& pin : graph_canvas_pins()) {
+        const bool   is_right  = (pin.edge == Node_edge::right);
+        const float  direction = is_right ? 1.0f : -1.0f;
+        const float  center_x  = is_right ? layout.width : 0.0f;
+        const float  center_y  = layout.body_top + pin.center_y;
+        const ImVec2 position{layout.position.x + center_x, layout.position.y + center_y};
+        const bool   is_stub   = pin.form == Graph_canvas_pin_form::stub;
+        const float  outside   = is_stub ? (c_radius + c_stub_length) : 9.0f;
+        node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{direction, 0.0f});
+        node_editor.BeginPin(ax::NodeEditor::PinId{pin.id}, ax::NodeEditor::PinKind::Output);
+        node_editor.PinRect(
+            ImVec2{position.x - (is_right ? 6.0f : outside), position.y - c_half_height},
+            ImVec2{position.x + (is_right ? outside : 6.0f), position.y + c_half_height}
+        );
+        const ImVec2 pivot{position.x + (direction * c_radius), position.y};
+        node_editor.PinPivotRect(pivot, pivot);
+        node_editor.EndPin();
+        node_editor.PopStyleVar(1);
+
+        if (pin.form == Graph_canvas_pin_form::invisible) {
+            continue;
+        }
+        const bool   is_hollow = pin.form == Graph_canvas_pin_form::hollow;
+        const ImVec2 center = layout.to_screen(node_editor, ImVec2{center_x, center_y});
+        const float  radius = c_radius * layout.zoom;
+        const ImVec2 top   {center.x,          center.y - radius};
+        const ImVec2 right {center.x + radius, center.y};
+        const ImVec2 bottom{center.x,          center.y + radius};
+        const ImVec2 left  {center.x - radius, center.y};
+        draw_list.AddQuadFilled(top, right, bottom, left, is_hollow ? IM_COL32(30, 30, 30, 255) : pin.color);
+        if (is_hollow) {
+            draw_list.AddQuad(top, right, bottom, left, pin.color, 1.5f * layout.zoom);
+        }
+        if (is_stub) {
+            const float thickness = 2.0f * layout.zoom;
+            const float end_x     = center.x + (direction * (c_radius + c_stub_length) * layout.zoom);
+            draw_list.AddLine(ImVec2{center.x + (direction * radius), center.y}, ImVec2{end_x, center.y}, pin.color, thickness);
+            draw_list.AddLine(ImVec2{end_x, center.y - radius}, ImVec2{end_x, center.y + radius}, pin.color, thickness);
+        }
+    }
+    node_editor.PopStyleVar(2);
+    draw_list.PopClipRect();
 }
 
 auto Graph_editor_node::get_pin_color(const erhe::graph::Pin& pin) const -> ImU32

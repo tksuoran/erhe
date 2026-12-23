@@ -3,6 +3,8 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "graph_editor/graph_layout_operation.hpp"
 #include "level/kit_shape.hpp"
+#include "schematic/schematic_connections.hpp"
+#include "schematic/schematic_connector_rows.hpp"
 
 #include <imgui/imgui.h>
 
@@ -41,6 +43,10 @@ public:
     [[nodiscard]] virtual auto read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string = 0;
     // Derives the values that follow the seed; returns why the piece cannot have these values, empty when it can.
     [[nodiscard]] virtual auto settle_values(const erhe::scene::Node& node, Kit_parameter_values& io_values) const -> std::string = 0;
+    // The node's connection records, resolved with find, which names the nodes of a uid; out is cleared first.
+    virtual void read_connections(const erhe::scene::Node& node, const Kit_uid_finder& find, std::vector<Schematic_connection>& out) const = 0;
+    // The connectors of a kit piece at the values it shows, or of a floor layout; none for another node.
+    virtual void read_connectors(const erhe::scene::Node& node, std::vector<Schematic_connector>& out) const = 0;
     [[nodiscard]] virtual auto make_rows() -> std::unique_ptr<ISchematic_piece_rows> = 0;
     // Of a drag of a value node; null: the pieces follow the drag's entry alone.
     [[nodiscard]] virtual auto get_value_preview() -> IParameter_preview* = 0;
@@ -133,6 +139,11 @@ public:
     [[nodiscard]] auto get_shape_text() const -> const std::string&; // the shape's display name, else the record's id
     [[nodiscard]] auto get_problem   () const -> const std::string&;
 
+    // The ends of the connections of the scene node; the section below the parameters shows them.
+    void set_connection_ends(const std::vector<Schematic_connection_end>& ends);
+    [[nodiscard]] auto get_connector_rows() const -> const Schematic_connector_rows&;
+    [[nodiscard]] auto get_services() const -> const ISchematic_piece_services&;
+
     // The layout differs from the one the schematic or the canvas chose.
     [[nodiscard]] auto has_layout_edit() const -> bool;
 
@@ -157,6 +168,7 @@ private:
     std::uint64_t                          m_canvas_version{1};
     int                                    m_driven_count  {0}; // at the last evaluation: each has a line of its own on the canvas
     Graph_node_layout                      m_built_layout;
+    Schematic_connector_rows               m_connector_rows;
     std::unique_ptr<ISchematic_piece_rows> m_rows;
 };
 

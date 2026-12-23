@@ -1,6 +1,7 @@
 #include "schematic/schematic_window.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
+#include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "operations/operation_stack.hpp"
@@ -15,6 +16,7 @@
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
+#include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -102,6 +104,7 @@ void Schematic_window::imgui()
     if (schematic->update()) {
         m_scene_selection_changed = true; // a node that is new on the canvas may be selected
     }
+    schematic->update_connections();
     if (schematic->get_nodes().empty()) {
         m_is_empty = true;
     } else if (std::exchange(m_is_empty, false)) {
@@ -159,6 +162,9 @@ void Schematic_window::draw_node(App_context& context, Graph_editor_node& node)
 
 auto Schematic_window::is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool
 {
+    if (is_connector_id(lhs.Get()) || is_connector_id(rhs.Get())) {
+        return false;
+    }
     return (m_play_hold != Play_hold::playing) && Graph_editor_window_base::is_link_allowed(lhs, rhs);
 }
 
@@ -222,6 +228,88 @@ namespace {
 }
 
 } // anonymous namespace
+
+void Schematic_window::draw_links(erhe::graph::Graph& graph)
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    // Below the links of parameters.
+    for (const auto& [owner_id, owner] : schematic->get_connections().get_owners()) {
+        const Schematic_piece_node* const piece = schematic->find_canvas_piece(owner_id);
+        if (piece == nullptr) {
+            continue;
+        }
+        for (const Schematic_connection& connection : owner.records) {
+            if (const Schematic_piece_node* const target = schematic->find_canvas_piece(connection.target_id); target != nullptr) {
+                draw_connection(*piece, *target, connection);
+            } // else the owner's row has a stub
+        }
+    }
+    Graph_editor_window_base::draw_links(graph);
+}
+
+void Schematic_window::draw_connection(const Schematic_piece_node& owner, const Schematic_piece_node& target, const Schematic_connection& connection)
+{
+    const Schematic_side owner_side    = get_connection_side(owner.get_canvas_x(),   target.get_canvas_x());
+    const Schematic_side target_side   = get_connection_side(target.get_canvas_x(), owner.get_canvas_x());
+    const bool           is_surface    = connection.kind == Schematic_connection_kind::surface;
+    const bool           is_dormant    = connection.state == Schematic_connection_state::dormant;
+    ImVec4 color = ImGui::ColorConvertU32ToFloat4(is_surface ? c_surface_color : c_connector_color);
+    color.w = is_dormant ? 0.55f : 0.9f;
+    m_node_editor->Link(
+        ax::NodeEditor::LinkId{connection.link_id},
+        ax::NodeEditor::PinId{connection.owner_pin_ids [static_cast<std::size_t>(owner_side)]},
+        ax::NodeEditor::PinId{connection.target_pin_ids[static_cast<std::size_t>(target_side)]},
+        color, 2.5f,
+        static_cast<ax::NodeEditor::LinkFlags>(ax::NodeEditor::LinkFlags_FixedRoute | (is_dormant ? ax::NodeEditor::LinkFlags_Dashed : 0))
+    );
+}
+
+void Schematic_window::extra_context_menus()
+{
+    m_node_editor->Suspend();
+    ax::NodeEditor::PinId pin_id{};
+    if (m_node_editor->ShowPinContextMenu(&pin_id) && is_connector_id(pin_id.Get())) {
+        m_menu_pin_id = pin_id.Get();
+        ImGui::OpenPopup("schematic_connector_menu");
+    }
+    if (ImGui::BeginPopup("schematic_connector_menu")) {
+        connector_menu();
+        ImGui::EndPopup();
+    }
+    m_node_editor->Resume();
+}
+
+void Schematic_window::connector_menu()
+{
+    const std::size_t                 scene_node_id = get_connector_scene_node_id(m_menu_pin_id);
+    const Schematic_piece_node* const piece         = m_schematic.lock()->find_canvas_piece(scene_node_id);
+    bool                              has_item      = false;
+    if (piece != nullptr) {
+        for (const Schematic_connection_end& end : piece->get_connector_rows().get_ends()) {
+            const std::string_view name = get_pin_name(end);
+            if ((make_connector_pin_id(scene_node_id, name, Schematic_side::left ) != m_menu_pin_id) &&
+                (make_connector_pin_id(scene_node_id, name, Schematic_side::right) != m_menu_pin_id)) {
+                continue;
+            }
+            const std::shared_ptr<erhe::scene::Node> other = end.other.lock();
+            if (!other) {
+                continue;
+            }
+            has_item = true;
+            if (ImGui::MenuItem(fmt::format("Show '{}'###show {}", other->get_name(), end.other_id).c_str())) {
+                m_app_context.imgui_windows->queue([this, weak_other = end.other]() {
+                    const std::shared_ptr<erhe::scene::Node> node = weak_other.lock();
+                    if (node && m_app_context.app_scenes->is_host_registered(node->get_item_host())) {
+                        show_node(node);
+                    }
+                });
+            }
+        }
+    }
+    if (!has_item) {
+        ImGui::TextDisabled("Not connected");
+    }
+}
 
 auto Schematic_window::get_link_color(const erhe::graph::Link& link) const -> ImVec4
 {

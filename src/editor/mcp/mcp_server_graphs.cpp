@@ -1287,6 +1287,72 @@ auto Mcp_server::action_geometry_graph_disconnect(const json& args) -> std::stri
     return graph_tool_disconnect<Geometry_graph_tools>(m_context, args);
 }
 
+namespace {
+
+// One entry per connection record of the scene, by owner.
+[[nodiscard]] auto schematic_connections_json(const Scene_schematic& schematic) -> json
+{
+    std::vector<std::size_t> owner_ids;
+    for (const auto& [owner_id, owner] : schematic.get_connections().get_owners()) {
+        owner_ids.push_back(owner_id);
+    }
+    std::ranges::sort(owner_ids);
+    json connections = json::array();
+    for (const std::size_t owner_id : owner_ids) {
+        const Schematic_connections::Owner&      owner = *schematic.get_connections().find_owner(owner_id);
+        const std::shared_ptr<erhe::scene::Node> node  = owner.node.lock();
+        for (const Schematic_connection& record : owner.records) {
+            const std::shared_ptr<erhe::scene::Node> target      = record.target.lock();
+            const bool                               shows_owner  = schematic.find_canvas_piece(owner_id) != nullptr;
+            const bool                               shows_target = schematic.find_canvas_piece(record.target_id) != nullptr;
+            connections.push_back({
+                {"kind",             (record.kind == Schematic_connection_kind::surface) ? "surface" : "connector"},
+                {"state",            (record.state == Schematic_connection_state::dormant) ? "dormant" : "active"},
+                {"reason",           record.reason},
+                {"owner_id",         owner_id},
+                {"owner_name",       node ? json(node->get_name()) : json(nullptr)},
+                {"connector",        record.connector},
+                {"target_id",        target ? json(record.target_id) : json(nullptr)},
+                {"target_name",      target ? json(target->get_name()) : json(nullptr)},
+                {"target_connector", record.target_connector},
+                {"drawn",            (shows_owner && shows_target) ? "link" : (shows_owner || shows_target) ? "stub" : "none"}
+            });
+        }
+    }
+    return connections;
+}
+
+// The connector pins the canvas has, with their places in window pixels.
+[[nodiscard]] auto schematic_connector_pins_json(const Scene_schematic& schematic, ax::NodeEditor::EditorContext& node_editor) -> json
+{
+    json pins = json::array();
+    for (const std::shared_ptr<Geometry_graph_node>& node : schematic.get_nodes()) {
+        const Schematic_piece_node* const        piece      = dynamic_cast<const Schematic_piece_node*>(node.get());
+        const std::shared_ptr<erhe::scene::Node> scene_node = (piece != nullptr) ? piece->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
+        if (!scene_node) {
+            continue;
+        }
+        for (const std::string& name : piece->get_connector_rows().get_pin_names()) {
+            for (const Schematic_side side : {Schematic_side::left, Schematic_side::right}) {
+                ImVec2 position{};
+                if (!node_editor.GetPinCenter(ax::NodeEditor::PinId{make_connector_pin_id(scene_node->get_id(), name, side)}, position)) {
+                    continue;
+                }
+                const ImVec2 screen = node_editor.CanvasToScreen(position);
+                pins.push_back({
+                    {"scene_node_id", scene_node->get_id()},
+                    {"connector",     (name.front() == '\x01') ? name.substr(1) : name},
+                    {"side",          (side == Schematic_side::left) ? "left" : "right"},
+                    {"position",      {screen.x, screen.y}}
+                });
+            }
+        }
+    }
+    return pins;
+}
+
+} // anonymous namespace
+
 auto Mcp_server::query_schematic(const json& args) -> std::string
 {
     std::string error;
@@ -1294,6 +1360,7 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
     if (schematic == nullptr) {
         return make_error_content(error);
     }
+    schematic->update_connections();
     std::size_t piece_count   = 0;
     std::size_t dormant_count = 0;
     const bool  include_nodes = args.value("include_nodes", true);
@@ -1329,8 +1396,10 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
         {"dormant_count", dormant_count},
         {"links",         geometry_graph_links_json(schematic->graph())},
         {"waiting_links", schematic->describe_waiting_links()},
-        {"last_update",   {{"change_count", statistics.change_count}, {"apply_ms", statistics.apply_ms}, {"evaluate_ms", statistics.evaluate_ms}}}
+        {"last_update",   {{"change_count", statistics.change_count}, {"apply_ms", statistics.apply_ms}, {"evaluate_ms", statistics.evaluate_ms},
+                           {"connection_change_count", statistics.connection_change_count}, {"connections_ms", statistics.connections_ms}}}
     };
+    result["connections"] = schematic_connections_json(*schematic);
     std::size_t link_index = 0;
     for (const std::unique_ptr<erhe::graph::Link>& link : schematic->graph().get_links()) { // in the order of the links above
         const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(link->get_sink()->get_owner_node());
@@ -1350,6 +1419,9 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
             selected_ids.push_back(node->get_id());
         }
         result["window"]["layout_pending"] = m_context.schematic_window->is_layout_pending();
+        if (args.value("include_connector_pins", false)) {
+            result["window"]["connector_pins"] = schematic_connector_pins_json(*schematic, *m_context.schematic_window->get_node_editor());
+        }
     }
     return make_json_content(result).dump();
 }

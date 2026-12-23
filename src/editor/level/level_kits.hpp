@@ -888,6 +888,9 @@ public:
     void get_attachment_statuses(const erhe::scene::Node& node, std::vector<Kit_attachment_status>& out_statuses) const;
     // The status of one entry of the node's record: its target and whether it is followed.
     [[nodiscard]] auto get_attachment_status(const erhe::scene::Node& node, const Kit_attachment& attachment) const -> Kit_attachment_status;
+    // With an index of the scene's uids: the statuses without one search the scene.
+    [[nodiscard]] auto get_attachment_status(const erhe::scene::Node& node, const Kit_attachment& attachment, const Kit_uid_finder& find) const -> Kit_attachment_status;
+    [[nodiscard]] auto get_surface_attachment_status(const erhe::scene::Node& node, const Kit_uid_finder& find) const -> Kit_surface_attachment_status;
     // S1.2: the node's surface attachment is active while its parent is the mesh node the record names. Allocates.
     [[nodiscard]] auto get_surface_attachment_status(const erhe::scene::Node& node) const -> Kit_surface_attachment_status;
     // Whether the node may record an attachment to the target.

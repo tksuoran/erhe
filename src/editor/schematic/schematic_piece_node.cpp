@@ -275,6 +275,7 @@ void Schematic_piece_node::imgui()
     if (m_rows) {
         m_rows->imgui(*this);
     }
+    m_connector_rows.imgui(*this);
     ImGui::EndDisabled();
 }
 
@@ -327,7 +328,8 @@ auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_co
 {
     return Canvas_content{
         .version    = m_canvas_version,
-        .line_count = static_cast<int>(1 + m_input_pins.size()) + m_driven_count + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
+        .line_count = static_cast<int>(1 + m_input_pins.size()) + m_driven_count + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2) + m_connector_rows.get_line_count(),
+        .needs_pins = !m_connector_rows.get_ends().empty()
     };
 }
 
@@ -473,6 +475,25 @@ auto Schematic_piece_node::get_shape_text() const -> const std::string&
 auto Schematic_piece_node::get_problem() const -> const std::string&
 {
     return m_problem;
+}
+
+void Schematic_piece_node::set_connection_ends(const std::vector<Schematic_connection_end>& ends)
+{
+    // A connector may be new, gone or switched off although no connection changed.
+    m_connector_rows.mark_connectors_dirty();
+    if ((m_connector_rows.set_ends(ends) == Schematic_connector_rows::Change::changed) || m_connector_rows.is_unfolded()) {
+        note_layout_changed();
+    }
+}
+
+auto Schematic_piece_node::get_connector_rows() const -> const Schematic_connector_rows&
+{
+    return m_connector_rows;
+}
+
+auto Schematic_piece_node::get_services() const -> const ISchematic_piece_services&
+{
+    return m_services;
 }
 
 auto Schematic_piece_node::has_layout_edit() const -> bool

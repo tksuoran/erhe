@@ -444,6 +444,7 @@ struct Link final: Object
     ImU32  m_Color;
     ImU32  m_HighlightColor;
     float  m_Thickness;
+    LinkFlags m_Flags;
     ImVec2 m_Start;
     ImVec2 m_End;
 
@@ -480,6 +481,7 @@ struct Link final: Object
         , m_EndPin(nullptr)
         , m_Color(IM_COL32_WHITE)
         , m_Thickness(1.0f)
+        , m_Flags(LinkFlags_None)
         , m_MidPoints()
         , m_DraggedMidPoint(-1)
         , m_MidPointDragStart(0.0f, 0.0f)
@@ -1418,7 +1420,7 @@ public:
     void Begin(const char* id, const ImVec2& size = ImVec2(0, 0));
     void End();
 
-    bool DoLink(LinkId id, PinId startPinId, PinId endPinId, ImU32 color, float thickness);
+    bool DoLink(LinkId id, PinId startPinId, PinId endPinId, ImU32 color, float thickness, LinkFlags flags);
 
 
     NodeBuilder& GetNodeBuilder() { return m_NodeBuilder; }

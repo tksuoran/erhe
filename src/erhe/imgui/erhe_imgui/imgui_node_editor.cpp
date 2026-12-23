@@ -512,6 +512,39 @@ static void ImDrawList_AddBezierWithArrows(ImDrawList* drawList, const ImCubicBe
 
 
 
+// erhe: the curve as dashes of about that length; at a low zoom, where they would be too small to see, longer ones.
+static void ImDrawList_AddDashedBezier(ImDrawList* drawList, const ImCubicBezierPoints& curve, float thickness, float dash, float gap, ImU32 color)
+{
+    constexpr int   c_StepCount     = 64;
+    constexpr float c_MinimumLength = 3.0f; // pixels
+    const float     scale           = ImMax(1.0f, c_MinimumLength / gap);
+    float           remaining       = dash * scale; // of the dash or gap being walked
+    bool            isDash          = true;
+    ImVec2          from            = curve.P0;
+    for (int step = 1; step <= c_StepCount; ++step)
+    {
+        const ImVec2 to       = ImCubicBezier(curve.P0, curve.P1, curve.P2, curve.P3, static_cast<float>(step) / static_cast<float>(c_StepCount));
+        ImVec2       position = from;
+        float        length   = ImSqrt(ImLengthSqr(to - from));
+        while (length > 0.0f)
+        {
+            const float  part = ImMin(length, remaining);
+            const ImVec2 next = position + (to - position) * (part / length);
+            if (isDash)
+                drawList->AddLine(position, next, color, thickness);
+            position   = next;
+            length    -= part;
+            remaining -= part;
+            if (remaining <= 0.0f)
+            {
+                isDash    = !isDash;
+                remaining = (isDash ? dash : gap) * scale;
+            }
+        }
+        from = to;
+    }
+}
+
 //------------------------------------------------------------------------------
 //
 // Pin
@@ -961,6 +994,12 @@ void ed::Link::Draw(ImDrawList* drawList, ImU32 color, float extraThickness) con
             Editor->DrawPos(curve.P0), Editor->DrawPos(curve.P1),
             Editor->DrawPos(curve.P2), Editor->DrawPos(curve.P3)
         };
+
+        if ((m_Flags & LinkFlags_Dashed) != 0)
+        {
+            ImDrawList_AddDashedBezier(drawList, screenCurve, Editor->DrawLen(m_Thickness + extraThickness), Editor->DrawLen(9.0f), Editor->DrawLen(6.0f), color);
+            continue;
+        }
 
         ImDrawList_AddBezierWithArrows(drawList, screenCurve, Editor->DrawLen(m_Thickness + extraThickness),
             isFirst && m_StartPin && m_StartPin->m_ArrowSize  > 0.0f ? Editor->DrawLen(m_StartPin->m_ArrowSize  + extraThickness) : 0.0f,
@@ -1691,7 +1730,7 @@ void ed::EditorContext::End()
         }
         else if (midPointIndex >= 0)
             link->RemoveMidPoint(midPointIndex);
-        else
+        else if ((link->m_Flags & LinkFlags_FixedRoute) == 0)
             link->InsertMidPoint(clickPos);
         control.DoubleClickedObject = nullptr;
         control.DoubleClickedLink   = nullptr;
@@ -2021,7 +2060,7 @@ void ed::EditorContext::End()
     m_IsFirstFrame = false;
 }
 
-bool ed::EditorContext::DoLink(LinkId id, PinId startPinId, PinId endPinId, ImU32 color, float thickness)
+bool ed::EditorContext::DoLink(LinkId id, PinId startPinId, PinId endPinId, ImU32 color, float thickness, LinkFlags flags)
 {
     //auto& editorStyle = GetStyle();
 
@@ -2040,6 +2079,7 @@ bool ed::EditorContext::DoLink(LinkId id, PinId startPinId, PinId endPinId, ImU3
     link->m_Color         = color;
     link->m_HighlightColor= GetColor(StyleColor_HighlightLinkBorder);
     link->m_Thickness     = thickness;
+    link->m_Flags         = flags;
     link->m_IsLive        = true;
 
     link->UpdateEndpoints();

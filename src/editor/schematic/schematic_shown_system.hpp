@@ -1,5 +1,7 @@
 #pragma once
 
+#include "schematic/schematic_connections.hpp"
+
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/node_system.hpp"
 
@@ -53,6 +55,12 @@ public:
     // The values a node shows changed without a write of its record (a parameter preview).
     void note_values_changed(erhe::scene::Node& node);
 
+    // Clears out and gives it, by id, the nodes whose connection records, connectors or place in the hierarchy changed since
+    // the last call, those new in the scene and those gone. The first call gives none: the reader reads the whole scene.
+    void take_connection_changes(std::vector<Schematic_connection_change>& out);
+    // The outline of a floor layout, whose edges are connectors, changed.
+    void note_connections_changed(erhe::scene::Node& node);
+
 private:
     enum class Default_change : unsigned int {
         none = 0,
@@ -61,6 +69,7 @@ private:
     [[nodiscard]] auto store_default(const erhe::scene::Node& node, bool shown) -> Default_change;
 
     void note(erhe::scene::Node& node, Schematic_presence presence);
+    void note_connections_below(erhe::scene::Node& node); // and of the node
 
     ERHE_PROFILE_MUTEX(std::mutex, m_mutex); // load workers register nodes
     std::unordered_set<const erhe::scene::Node*> m_shown_by_default; // the nodes of the scene whose default is true
@@ -69,6 +78,15 @@ private:
     bool                                                   m_is_reader_known{false};
     std::unordered_map<std::size_t, Schematic_node_change> m_changes;
     std::unordered_set<std::size_t>                        m_followed;
+
+    class Connection_change
+    {
+    public:
+        std::weak_ptr<erhe::scene::Node> node;
+        bool                             is_new{false}; // the reader has not heard of the node
+    };
+    bool                                                   m_is_connection_reader_known{false};
+    std::unordered_map<std::size_t, Connection_change>     m_connection_changes;
 };
 
 } // namespace editor
