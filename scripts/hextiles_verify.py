@@ -130,7 +130,7 @@ def make_working_directory(path):
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
     for name in ("res", "src", "spirv_cache", "pipeline_cache"):
         if os.path.exists(os.path.join(REPO_ROOT, name)):
-            os.symlink(os.path.join(REPO_ROOT, name), os.path.join(path, name))
+            editor_build.link(os.path.join(REPO_ROOT, name), os.path.join(path, name))
 
 
 def find_free_port():
@@ -3107,17 +3107,17 @@ def make_tileset_working_directory(path):
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
     for name in ("src", "spirv_cache", "pipeline_cache"):
         if os.path.exists(os.path.join(REPO_ROOT, name)) and not os.path.lexists(os.path.join(path, name)):
-            os.symlink(os.path.join(REPO_ROOT, name), os.path.join(path, name))
+            editor_build.link(os.path.join(REPO_ROOT, name), os.path.join(path, name))
     # res, res/hextiles and res/hextiles/tilesets are directories; what is in them links to the repository
     for parts, own in (((), "hextiles"), (("hextiles",), "tilesets"), (("hextiles", "tilesets"), None)):
         directory = os.path.join(path, "res", *parts)
-        if os.path.islink(directory):
+        if editor_build.is_link(directory):
             raise RuntimeError(f"{directory} links to the repository; the set would be written there")
         os.makedirs(directory, exist_ok=True)
         source = os.path.join(REPO_ROOT, "res", *parts)
         for name in os.listdir(source):
             if name != own and not os.path.lexists(os.path.join(directory, name)):
-                os.symlink(os.path.join(source, name), os.path.join(directory, name))
+                editor_build.link(os.path.join(source, name), os.path.join(directory, name))
     return os.path.join(path, "res", "hextiles", "tilesets")
 
 
@@ -3132,7 +3132,7 @@ TILESET_SPRITES = [{"x": 56, "y": 40, "offset": [3.37, -2.81], "shape": [42, 0],
 def use_first_scale_of_classic(sets):
     """The set classic of the run has scale 1 only, the reference for the sets that enlarge.py makes from it."""
     directory = os.path.join(sets, "classic")
-    if os.path.islink(directory):
+    if editor_build.is_link(directory):
         os.unlink(directory)
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(REPO_ROOT, "res", "hextiles", "tilesets", "classic", "terrain_1.png"), os.path.join(directory, "terrain_1.png"))
@@ -3381,14 +3381,14 @@ def check_tileset(executable, base_directory, players):
     directory = base_directory + "_tileset"
     sets = make_tileset_working_directory(directory)
     targets = [os.path.join(sets, name) for name in (TILESET_NAME, TILESET_MARKED)]
-    links = [target for target in targets if os.path.islink(target)]
+    links = [target for target in targets if editor_build.is_link(target)]
     if links:
         check(False, f"the sets are not written over the links {links}")
         return
     for target in targets:
         shutil.rmtree(target, ignore_errors=True)
     classic_directory = directory + "_classic"
-    if os.path.islink(os.path.join(classic_directory, "res")):  # of a run before it had sets of its own
+    if editor_build.is_link(os.path.join(classic_directory, "res")):  # of a run before it had sets of its own
         os.unlink(os.path.join(classic_directory, "res"))
     classic_sets = make_tileset_working_directory(classic_directory)
     for directory_of_sets in (sets, classic_sets):
@@ -3399,7 +3399,7 @@ def check_tileset(executable, base_directory, players):
             return
         for target, link in zip(targets, links):
             if not os.path.lexists(link):
-                os.symlink(target, link)
+                editor_build.link(target, link)
         classic = Player("classic", executable, preset_tile_set(classic_directory, "classic"), "hextiles_verify_tileset")
         players.append(classic)
         enlarged = Player("enlarged", executable, preset_tile_set(directory, TILESET_NAME), "hextiles_verify_tileset")
@@ -3423,10 +3423,10 @@ def check_tileset(executable, base_directory, players):
         check(marked.quit() == 0, f"{marked.name} ends without a failed step")
     finally:
         for link in links:
-            if os.path.islink(link):
+            if editor_build.is_link(link):
                 os.unlink(link)
         for target in targets:
-            if not os.path.islink(target):
+            if not editor_build.is_link(target):
                 shutil.rmtree(target, ignore_errors=True)
 
 def zoom_map(host, client, players):
@@ -4243,8 +4243,12 @@ def play_continued_games(host, client, players):
     host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     view = host.play({"continue": {"path": path, "port": port}}, {"wait": {"replays_message": "is over"}})
     check("Ann has won it" in view["replays"]["message"] and view["state"] == "closed", f"a game with a winner is refused: {view['replays']['message']}")
-    result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
-    check(result.returncode != 0 and "The game is over" in result.stdout, f"and the program ends without a window: {result.stdout.strip().splitlines()[-1]}")
+    log_path = os.path.join(host.directory, "refused_log.txt")  # on Windows the log does not go to the standard output
+    result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory, env={**os.environ, "ERHE_LOG_FILE": log_path},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    with open(log_path, encoding="utf-8", errors="replace") as file:
+        refusals = [line.strip() for line in file if "The game is over" in line]
+    check(result.returncode != 0 and len(refusals) > 0, f"and the program ends without a window: {result.returncode}, {refusals}")
     continue_bots(host)
     check_own_definitions(host, client, players)
     check(host.quit() == 0, "the host quits")
@@ -4274,12 +4278,12 @@ def make_directory_with_other_definitions(path):
     """A working directory whose res/hextiles is a copy with other Engineers; returns the hit points of the shipped one."""
     make_working_directory(path)
     resources = os.path.join(path, "res")
-    if os.path.islink(resources):
+    if editor_build.is_link(resources):
         os.unlink(resources)
         os.makedirs(resources)
         for name in os.listdir(os.path.join(REPO_ROOT, "res")):
             if name != "hextiles":
-                os.symlink(os.path.join(REPO_ROOT, "res", name), os.path.join(resources, name))
+                editor_build.link(os.path.join(REPO_ROOT, "res", name), os.path.join(resources, name))
     shutil.copytree(os.path.join(REPO_ROOT, "res", "hextiles"), os.path.join(resources, "hextiles"), dirs_exist_ok=True)
     types_path = os.path.join(resources, "hextiles", "unit_types_v2.json")
     with open(types_path, encoding="utf-8") as file:

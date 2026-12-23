@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -72,6 +73,25 @@ def log_path(working_directory=REPO_ROOT, environment=None):
     """The editor log for the given launch environment, defaulting to the verify log."""
     relative_log = LOG_FILE if environment is None else (environment.get("ERHE_LOG_FILE") or os.path.join("logs", "log.txt"))
     return os.path.join(working_directory, relative_log)
+
+
+def link(source, target):
+    """Links target to source. Windows refuses a symbolic link without a privilege: then a junction, or the copy of a file."""
+    try:
+        os.symlink(source, target, target_is_directory=os.path.isdir(source))
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:  # ERROR_PRIVILEGE_NOT_HELD
+            raise
+        if os.path.isdir(source):
+            import _winapi  # of Windows only
+            _winapi.CreateJunction(source, target)
+        else:
+            shutil.copy2(source, target)
+
+
+def is_link(path):
+    """Whether what is written below path lands elsewhere: a symbolic link or a junction."""
+    return os.path.islink(path) or (sys.platform == "win32" and os.path.isjunction(path))
 
 
 def default_editor():
