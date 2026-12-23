@@ -641,7 +641,7 @@ doing so.
 The two graph editors are covered by headless MCP smoke sweeps driven through the
 in-editor MCP server (headless Vulkan build):
 
-- `scripts/geometry_nodes_smoke_test.py` - (every node type,
+- `scripts/geometry_nodes_smoke_test.py` (every node type,
   parameter sweeps with undo/redo, incremental-evaluation proof, multi-link join,
   structural churn with deep undo/redo, invalid-connect rejection, the Graph Mesh
   asset + binding create/bind/re-bake/physics/unbind + scene save/load

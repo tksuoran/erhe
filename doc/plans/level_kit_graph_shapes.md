@@ -65,7 +65,12 @@ makes the six shipped graphs. The drag steps are in
 `doc/editor/level_kit_graph_shapes.md`; over the 5 ms of D9 are the pillar
 (its C++ original is too) and the opening wall (two booleans). Left to do:
 
-1. The Fable review of unit 0, then the user's look at the canvas.
+1. The fixes of the Fable review of unit 0, then the user's look at the canvas.
+   Two choices made on it, for the user's review: `max_pin_count` of
+   `erhe::graph` goes up, so Shape Output keeps one named pin per kind of
+   member (OB10); connectors, handles and supplies that several shapes have
+   alike are written by helpers of `kit_shape_author.py`, and a nested group
+   does not pass members up.
 2. Cosmetic: the status text "1 kinds of pins"
    (`graph_editor_window_base.cpp`), the underscore of `detail_count` in the
    Pins... popup, whose unchecked boxes hardly show on its background.
