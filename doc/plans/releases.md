@@ -88,7 +88,8 @@ P12. Linux, measured on the binaries of an Ubuntu 24.04 clang tree with `readelf
 - The Release editor with Tracy and USD is 139 MB, 101 MB stripped. Release sizes of hextiles and bfxr are
   unverified (Debug: 406 MB and 274 MB).
 - `hextiles_agent` needs `libz` and the C and C++ runtimes only.
-P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`), oneTBB is a DLL in `bin/`, the Vulkan loader
+P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`): `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, and for the
+editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (measured with `dumpbin`), the Vulkan loader
 is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), so a double
 click opens a console window too. macOS: no bundle, Xcode signing is switched off (`CMakeLists.txt:125`), no
 deployment target or architecture is set, and the Vulkan build looks for an installed Vulkan SDK
@@ -104,9 +105,9 @@ builds the Release configuration on Windows or macOS. The runners have no GPU; l
 device. Reusable as they are: the CPM cache step, the Linux package list, the lavapipe setup,
 `scripts/ci_run_tests.py`.
 P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release and run; the hextiles groups `game` and
-`animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened). Windows: the three
-programs and `erhe_tests` build in Debug with fixes that are on the Windows clone only; Release is not built and
-no program was run there. The map of hextiles has not run on OpenGL.
+`animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened). Windows (MSVC 14.52, Vulkan): the three programs build in Debug and Release, run headless in Release and
+draw; `game`, `animation`, `rejoin`, `continue` and `tileset` of `hextiles_verify.py` and all of `bfxr_verify.py` pass, and so does
+each deviceless test suite in Debug (nobody listened; the headless wrapper is not built; steps 3 to 5 are not built there). The map of hextiles has not run on OpenGL.
 P16. Version: `project(erhe VERSION 0.1.0)`; the editor, hextiles and bfxr have `--version`, every program's first
 log line has the version, and the title of hextiles and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
 tag exists. `CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs. The Android package
@@ -430,8 +431,7 @@ package and its test, before the workflow), and in step 12 before the first tag.
 
 - That nothing reads `src/` (P3): step 8's trace of the hextiles and editor checks shows it.
 - That USD builds on macOS (D8): step 9.
-- The names of the C runtime DLLs of the VS 2026 toolset, and whether `InstallRequiredSystemLibraries` finds
-  them (R8): step 9.
+- Whether `InstallRequiredSystemLibraries` finds the C runtime DLLs of P13 (R8): step 9.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current
   macOS, which is one reason for D3: start one from the Downloads folder and read the roots in the log.
 - Whether the hosted runners allow `strace` and have a Metal or Vulkan device (R13, "Package test"): the first
