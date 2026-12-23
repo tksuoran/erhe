@@ -30,8 +30,8 @@ if (sound.has_value()) {
 
 - A bad asset gives no value and a message in `error`. A parameter out of its range is clamped, an unknown one ignored.
 - Some synths draw random numbers while they render. The same sound and seed give the same samples.
-- All functions run on any thread and side by side. The only shared state is `get_definitions()`, which is made once at
-  its first use and never changes.
+- All functions run on any thread and side by side. The only shared state is `get_definitions()` and the
+  PureData patches (`get_patch()`), which are made once at their first use and never change.
 - No set-up comes first. `initialize_logging()` (`bfxr_log.hpp`) is optional: it sends the library's log lines, which add
   detail to an error value, to the sinks of `erhe::log`; without it they are dropped. It needs `erhe::log` and
   `erhe::file` set up, as for the other erhe libraries.
