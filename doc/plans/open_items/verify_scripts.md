@@ -8,6 +8,9 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
 ## An agent can close
 
+- `geometry_nodes_smoke_test.py --jobs 2`: `group_convert` ends with an
+  IndexError in the jobs' 1536 x 960 window on an edited `config/editor`
+  (developer mode on among the edits), and passes on the committed one.
 - Injected clicks in a windowed editor: a click at the last injected position
   sends no pointer move (`mcp_server_ui.cpp`, the `m_pointer_known` test), so it
   misses its item after the real cursor moved or left the window.

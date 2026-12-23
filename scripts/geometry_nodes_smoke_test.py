@@ -866,9 +866,15 @@ def shape_group_fields(S):
     call("geometry_graph_select_nodes", {"node_ids": [instance]})
     wait_frames(30)
     screenshot("logs/smoke_shape_values.png")
-    for name, distance, expected in (("width", 200, 0.75), ("width", -300, 0.25), ("plain", 300, 90.0)):
+    def find_row(name):
         rows = call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"]
-        field = next((i for i in rows if (i.get("label") or "").removeprefix("* ") == name), None)
+        return next((i for i in rows if (i.get("label") or "").removeprefix("* ") == name), None), rows
+
+    for name, distance, expected in (("width", 200, 0.75), ("width", -300, 0.25), ("plain", 300, 90.0)):
+        field, rows = find_row(name)
+        if field is not None:  # it may be below the edge of a small window
+            call("imgui_scroll_to_item", {"window": "Node Properties", "label": field["label"]})
+            field, rows = find_row(name)
         if not check(S, f"the row of '{name}' is shown", field is not None, str([i.get("label") for i in rows])):
             continue
         depth = undo_depth()
@@ -939,7 +945,7 @@ def shape_group_output(S):
 
 def shape_group_canvas_rows(S, shape):
     """The rows of the inputs on the canvas, named as their pins; a constant is dragged there."""
-    call("geometry_graph_set_view", {"zoom": 0.4})
+    call("geometry_graph_set_view", {"zoom": 0.25})
     wait_frames(5)
     screenshot("logs/smoke_shape_canvas.png")
     rows = {(i.get("label") or "").removeprefix("* "): i for i in call("get_imgui_items", {"window": GRAPH_WINDOW, "limit": 4000})["items"]}
@@ -958,7 +964,7 @@ def shape_group_canvas_rows(S, shape):
 def shape_group_pin_kinds(S):
     """The kinds of pins the canvas hides, with their links and nodes (the popup: scripts/schematic_verify.py --only-pin-kinds)."""
     def view(**arguments):
-        reply = call("geometry_graph_set_view", {"zoom": 0.4, **arguments})
+        reply = call("geometry_graph_set_view", {"zoom": 0.25, **arguments})
         wait_frames(5)
         return [kind["name"] for kind in reply["pin_kinds"] if not kind["shown"]], reply["hidden_node_ids"]
 
@@ -966,7 +972,7 @@ def shape_group_pin_kinds(S):
     rows = lambda: {(i.get("label") or "").removeprefix("* ") for i in call("get_imgui_items", {"window": GRAPH_WINDOW, "limit": 4000})["items"]}
     before, depth = graph_shape(), undo_depth()
     check(S, "all kinds of pins are shown at first", view() == ([], []), str(view()))
-    kinds = {kind["name"] for kind in call("geometry_graph_set_view", {"zoom": 0.4})["pin_kinds"]}
+    kinds = {kind["name"] for kind in call("geometry_graph_set_view", {"zoom": 0.25})["pin_kinds"]}
     check(S, "the kinds are those of the graph's pins", {"float", "int", "part", "connector", "handle", "supply", "property", "detail_count", "check", "light_frame"} <= kinds and "curve" not in kinds, str(sorted(kinds)))
     for name, type_name in (("handle", "handle"), ("property", "map_property"), ("detail_count", "detail_count"), ("connector", "connector"),
                             ("check", "check"), ("light_frame", "light_frame")):
@@ -982,7 +988,7 @@ def shape_group_pin_kinds(S):
     check(S, "the rows of the hidden nodes are not on the canvas", "length" not in rows() and {"ceiling scale", "low x"} <= rows(), str(sorted(rows())))
     deleted = call("delete_selected_graph_items", {"graph_mesh": _current_graph_name, "scene_name": scene_name_of_test()})
     check(S, "a hidden node loses its selection, so Delete does not reach it", selected == len(members) and not deleted["deleted"] and graph_shape() == before, f"{selected}, {deleted}")
-    error = call_expect_error("geometry_graph_set_view", {"zoom": 0.4, "hidden_pin_kinds": ["float", "rope"]})
+    error = call_expect_error("geometry_graph_set_view", {"zoom": 0.25, "hidden_pin_kinds": ["float", "rope"]})
     check(S, "an unknown kind is refused, and the choice stays", error is not None and "no pins of the kind 'rope'" in error and view() == hidden, str(error))
     check(S, "an empty list shows all again", view(hidden_pin_kinds=[]) == ([], []) and "length" in rows(), str(view()))
     check(S, "the choice changes no graph and is no undo entry", graph_shape() == before and undo_depth() == depth, first_difference(graph_shape(), before))
