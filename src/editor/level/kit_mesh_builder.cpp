@@ -262,6 +262,11 @@ void get_planar_directions(const glm::vec3& n, const Kit_texture_frame& frame, g
 // Facets whose unit normals have a dot above this are one plane to float noise (0.08 degrees).
 constexpr float c_coplanar = 1.0f - 1.0e-6f;
 
+[[nodiscard]] auto make_edge_key(const uint32_t a, const uint32_t b) -> uint64_t
+{
+    return (static_cast<uint64_t>(std::min(a, b)) << 32) | static_cast<uint64_t>(std::max(a, b));
+}
+
 } // anonymous namespace
 
 void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_frame& frame)
@@ -285,6 +290,79 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
         m_facet_texture_kinds[f] = Kit_texture_kind::planar;
         m_facet_periods[f]       = glm::vec2{0.0f};
         corner_offset += count;
+    }
+}
+
+void Kit_mesh_builder::map_facet(const uint32_t facet, const glm::vec3& normal, const Kit_texture_frame& frame, const Kit_texture_kind kind)
+{
+    glm::vec3 u_dir{0.0f};
+    glm::vec3 v_dir{0.0f};
+    get_planar_directions(normal, frame, u_dir, v_dir);
+    const std::vector<uint32_t>& corners = m_facets[facet];
+    const std::size_t            first   = m_facet_corner_offsets[facet];
+    for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
+        const glm::vec3 d = m_positions[corners[c]] - frame.origin;
+        m_corner_params[first + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
+    }
+    m_facet_texture_kinds[facet] = kind;
+    m_facet_periods[facet]       = glm::vec2{0.0f};
+}
+
+void Kit_mesh_builder::map_faces(const uint32_t first_facet, const Kit_texture_frame& frame)
+{
+    const uint32_t end = static_cast<uint32_t>(m_facets.size());
+    std::unordered_map<uint64_t, std::vector<uint32_t>> edge_facets;
+    std::vector<glm::vec3>                              normals;
+    for (uint32_t f = first_facet; f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
+            edge_facets[make_edge_key(corners[c], corners[(c + 1) % count])].push_back(f);
+        }
+        normals.push_back(get_facet_normal(m_positions, corners));
+    }
+    std::vector<bool>     is_mapped(normals.size(), false);
+    std::vector<uint32_t> face;
+    for (uint32_t first = first_facet; first < end; ++first) {
+        if (is_mapped[first - first_facet]) {
+            continue;
+        }
+        const glm::vec3 normal = normals[first - first_facet];
+        is_mapped[first - first_facet] = true;
+        face.assign(1, first);
+        while (!face.empty()) {
+            const uint32_t f = face.back();
+            face.pop_back();
+            map_facet(f, normal, frame, Kit_texture_kind::planar);
+            const std::vector<uint32_t>& corners = m_facets[f];
+            for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
+                for (const uint32_t neighbor : edge_facets[make_edge_key(corners[c], corners[(c + 1) % count])]) {
+                    if (!is_mapped[neighbor - first_facet] && (glm::dot(normals[neighbor - first_facet], normal) >= c_coplanar)) {
+                        is_mapped[neighbor - first_facet] = true;
+                        face.push_back(neighbor);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void Kit_mesh_builder::map_projected_sides(const uint32_t first_facet, const Kit_texture_frame& frame)
+{
+    const glm::vec3 up = glm::normalize(frame.up_axis);
+    const glm::vec3 x  = glm::normalize(frame.x_axis - (up * glm::dot(frame.x_axis, up)));
+    const std::array<glm::vec3, 3> axes{x, up, glm::cross(x, up)};
+    for (uint32_t f = first_facet, end = static_cast<uint32_t>(m_facets.size()); f < end; ++f) {
+        const glm::vec3 normal = get_facet_normal(m_positions, m_facets[f]);
+        glm::vec3 side     = axes[0];
+        float     furthest = 0.0f;
+        for (const glm::vec3& axis : axes) {
+            const float along = glm::dot(normal, axis);
+            if (std::abs(along) > (furthest + 1.0e-4f)) { // a facet between two sides goes to the first whatever its last bits
+                furthest = std::abs(along);
+                side     = (along > 0.0f) ? axis : -axis;
+            }
+        }
+        map_facet(f, side, frame, Kit_texture_kind::metric);
     }
 }
 
@@ -704,6 +782,47 @@ void Kit_mesh_builder::add_mesh(const GEO::Mesh& mesh)
     }
 }
 
+void Kit_mesh_builder::add_mesh(const Kit_mesh_copy& mesh, const Kit_frame& frame)
+{
+    const uint32_t base        = static_cast<uint32_t>(m_positions.size());
+    const uint32_t first_facet = get_facet_count();
+    const uint32_t saved_slot  = m_slot;
+    for (const glm::vec3& position : mesh.positions) {
+        add_vertex(frame.at(position));
+    }
+    // A normal goes by the cofactors of the frame, which may stretch.
+    const glm::mat3 normal_matrix{glm::cross(frame.y, frame.z), glm::cross(frame.z, frame.x), glm::cross(frame.x, frame.y)};
+    std::vector<uint32_t> facet;
+    for (std::size_t f = 0, end = mesh.get_facet_count(); f < end; ++f) {
+        facet.clear();
+        for (uint32_t c = mesh.first_corners[f]; c < mesh.first_corners[f + 1]; ++c) {
+            facet.push_back(base + mesh.corner_vertices[c]);
+        }
+        if (!mesh.facet_slots.empty()) {
+            m_slot = mesh.facet_slots[f];
+        }
+        add_polygon(facet);
+        const bool        is_fitted = (mesh.facet_texture_kinds[f] == Kit_texture_kind::fitted);
+        const float       metres    = is_fitted ? 1.0f : c_kit_metres_per_tile;
+        const std::size_t first     = m_facet_corner_offsets.back();
+        m_facet_texture_kinds.back() = mesh.facet_texture_kinds[f];
+        m_facet_periods      .back() = metres * mesh.facet_periods[f];
+        for (std::size_t c = 0; c < facet.size(); ++c) {
+            const std::size_t               corner   = mesh.first_corners[f] + c;
+            const std::optional<glm::vec2>& texcoord = mesh.corner_texcoords[corner];
+            m_corner_params[first + c] = texcoord.has_value() ? std::optional<glm::vec2>{metres * texcoord.value()} : std::nullopt;
+            if (!mesh.corner_normals.empty() && mesh.corner_normals[corner].has_value()) {
+                m_corner_normals.resize(m_corner_params.size());
+                m_corner_normals[first + c] = glm::normalize(normal_matrix * mesh.corner_normals[corner].value());
+            }
+        }
+    }
+    m_slot = saved_slot;
+    if (mesh.edges == Kit_mesh_edges::hard) {
+        add_hard_creases(first_facet);
+    }
+}
+
 void Kit_mesh_builder::add_beam(const glm::vec3& a, const glm::vec3& b, const float width, const float height)
 {
     ERHE_VERIFY(glm::length(b - a) > 0.0f); // a beam has a length
@@ -754,11 +873,6 @@ auto get_kit_corner_angle(const glm::vec3& previous, const glm::vec3& corner, co
 }
 
 namespace {
-
-[[nodiscard]] auto make_edge_key(const uint32_t a, const uint32_t b) -> uint64_t
-{
-    return (static_cast<uint64_t>(std::min(a, b)) << 32) | static_cast<uint64_t>(std::max(a, b));
-}
 
 [[nodiscard]] auto make_directed_key(const uint32_t from, const uint32_t to) -> uint64_t
 {
@@ -949,7 +1063,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
         }
         i = run_end;
     }
-    if (m_hard_edges.empty() && m_smooth_ranges.empty()) {
+    if (m_hard_edges.empty() && m_smooth_ranges.empty() && m_corner_normals.empty()) {
         return;
     }
 
@@ -1005,7 +1119,13 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
     for (std::size_t f = 0, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
-            const uint32_t vertex = corners[c];
+            const uint32_t    vertex = corners[c];
+            const std::size_t given  = m_facet_corner_offsets[f] + c;
+            if ((given < m_corner_normals.size()) && m_corner_normals[given].has_value()) {
+                const glm::vec3& n = m_corner_normals[given].value();
+                corner_normal.set(mesh.facets.corner(first_facet + static_cast<GEO::index_t>(f), static_cast<GEO::index_t>(c)), GEO::vec3f{n.x, n.y, n.z});
+                continue;
+            }
             if (!builder_shaded[vertex]) {
                 continue;
             }
@@ -1051,6 +1171,101 @@ auto Kit_mesh_builder::get_positions() const -> const std::vector<glm::vec3>&
     return m_positions;
 }
 
+auto c_str(const Kit_mesh_slots slots) -> const char*
+{
+    switch (slots) {
+        case Kit_mesh_slots::of_part:   return "of_part";
+        case Kit_mesh_slots::of_facets: return "of_facets";
+        default:                        return "?";
+    }
+}
+
+auto c_str(const Kit_mesh_edges edges) -> const char*
+{
+    switch (edges) {
+        case Kit_mesh_edges::by_angle: return "by_angle";
+        case Kit_mesh_edges::hard:     return "hard";
+        case Kit_mesh_edges::as_given: return "as_given";
+        default:                       return "?";
+    }
+}
+
+Kit_mesh_copy::Kit_mesh_copy(const GEO::Mesh& mesh, const Kit_mesh_slots slots, const Kit_mesh_edges in_edges)
+    : edges{in_edges}
+{
+    using erhe::geometry::Attribute_descriptors;
+    using erhe::geometry::Attribute_present;
+    // Binding reads only, as the attributes are defined.
+    GEO::Mesh&              source            = const_cast<GEO::Mesh&>(mesh);
+    GEO::AttributesManager& corner_attributes = source.facet_corners.attributes();
+    GEO::AttributesManager& vertex_attributes = source.vertices.attributes();
+    std::optional<Attribute_present<GEO::vec2f>> texcoord;
+    if (corner_attributes.is_defined(Attribute_descriptors::s_texcoord_0.present_name)) {
+        texcoord.emplace(corner_attributes, Attribute_descriptors::s_texcoord_0);
+    }
+    std::optional<Attribute_present<GEO::vec3f>> corner_normal;
+    std::optional<Attribute_present<GEO::vec3f>> vertex_normal;
+    std::optional<Attribute_present<GEO::vec3f>> smooth_normal;
+    if (edges == Kit_mesh_edges::as_given) {
+        if (corner_attributes.is_defined(Attribute_descriptors::s_normal.present_name)) {
+            corner_normal.emplace(corner_attributes, Attribute_descriptors::s_normal);
+        }
+        if (vertex_attributes.is_defined(Attribute_descriptors::s_normal.present_name)) {
+            vertex_normal.emplace(vertex_attributes, Attribute_descriptors::s_normal);
+        }
+        if (vertex_attributes.is_defined(Attribute_descriptors::s_normal_smooth.present_name)) {
+            smooth_normal.emplace(vertex_attributes, Attribute_descriptors::s_normal_smooth);
+        }
+    }
+    const auto find_normal = [&](const GEO::index_t corner, const GEO::index_t vertex) -> std::optional<glm::vec3> {
+        const std::array<std::pair<const std::optional<Attribute_present<GEO::vec3f>>*, GEO::index_t>, 3> sources{{{&corner_normal, corner}, {&vertex_normal, vertex}, {&smooth_normal, vertex}}};
+        for (const auto& [attribute, element] : sources) {
+            if (attribute->has_value() && attribute->value().has(element)) {
+                const GEO::vec3f n = attribute->value().get(element);
+                if (GEO::length(n) > 0.0f) {
+                    return glm::normalize(glm::vec3{n.x, n.y, n.z});
+                }
+            }
+        }
+        return std::nullopt;
+    };
+
+    constexpr uint32_t    c_unused = std::numeric_limits<uint32_t>::max();
+    std::vector<uint32_t> new_vertices(mesh.vertices.nb(), c_unused);
+    first_corners.reserve(mesh.facets.nb() + 1);
+    first_corners.push_back(0);
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+            if (new_vertices[vertex] == c_unused) {
+                const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
+                new_vertices[vertex] = static_cast<uint32_t>(positions.size());
+                positions.push_back(glm::vec3{p.x, p.y, p.z});
+            }
+            corner_vertices.push_back(new_vertices[vertex]);
+            std::optional<glm::vec2>& coordinates = corner_texcoords.emplace_back();
+            if (texcoord.has_value() && texcoord->has(corner)) {
+                const GEO::vec2f t = texcoord->get(corner);
+                coordinates = glm::vec2{t.x, t.y};
+            }
+            if (edges == Kit_mesh_edges::as_given) {
+                corner_normals.push_back(find_normal(corner, vertex));
+            }
+        }
+        first_corners.push_back(static_cast<uint32_t>(corner_vertices.size()));
+    }
+    if ((slots == Kit_mesh_slots::of_facets) && mesh.facets.attributes().is_defined(c_kit_slot_attribute)) {
+        read_kit_facet_slots(mesh, facet_slots);
+    }
+    read_kit_facet_texture_kinds  (mesh, facet_texture_kinds);
+    read_kit_facet_texture_periods(mesh, facet_periods);
+}
+
+auto Kit_mesh_copy::get_highest_slot() const -> uint32_t
+{
+    return facet_slots.empty() ? 0u : *std::ranges::max_element(facet_slots);
+}
+
 void read_kit_facet_slots(const GEO::Mesh& mesh, std::vector<uint32_t>& out_slots)
 {
     out_slots.assign(mesh.facets.nb(), 0u);
@@ -1084,6 +1299,35 @@ void read_kit_facet_texture_periods(const GEO::Mesh& mesh, std::vector<glm::vec2
     }
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
         out_periods[f] = glm::vec2{periods[f].x, periods[f].y};
+    }
+}
+
+void copy_kit_facet_slots(const GEO::Mesh& source, GEO::Mesh& mesh)
+{
+    ERHE_VERIFY(source.facets.nb() == mesh.facets.nb());
+    if (!source.facets.attributes().is_defined(c_kit_slot_attribute)) {
+        return;
+    }
+    std::vector<uint32_t> source_slots;
+    read_kit_facet_slots(source, source_slots);
+    GEO::Attribute<GEO::index_t> slots{mesh.facets.attributes(), c_kit_slot_attribute};
+    for (const GEO::index_t facet : mesh.facets) {
+        slots[facet] = static_cast<GEO::index_t>(source_slots[facet]);
+    }
+}
+
+void copy_kit_facet_texture_kinds(const GEO::Mesh& source, GEO::Mesh& mesh)
+{
+    ERHE_VERIFY(source.facets.nb() == mesh.facets.nb());
+    std::vector<Kit_texture_kind> source_kinds;
+    std::vector<glm::vec2>        source_periods;
+    read_kit_facet_texture_kinds  (source, source_kinds);
+    read_kit_facet_texture_periods(source, source_periods);
+    GEO::Attribute<GEO::index_t> texture_kinds{mesh.facets.attributes(), c_kit_texture_kind_attribute};
+    GEO::Attribute<GEO::vec2f>   periods      {mesh.facets.attributes(), c_kit_texture_period_attribute};
+    for (const GEO::index_t facet : mesh.facets) {
+        texture_kinds[facet] = static_cast<GEO::index_t>(source_kinds[facet]);
+        periods      [facet] = GEO::vec2f{source_periods[facet].x, source_periods[facet].y};
     }
 }
 

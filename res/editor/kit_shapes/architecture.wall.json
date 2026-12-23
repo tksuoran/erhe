@@ -202,6 +202,7 @@
                 "longest_ratio": 4.0,
                 "map_axis": "x",
                 "map_mode": "upright",
+                "map_space": "part",
                 "offset": [
                     0.0,
                     0.0

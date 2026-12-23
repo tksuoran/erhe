@@ -67,7 +67,7 @@ public:
 // The corner positions of each facet, sorted, and the facets sorted: in positions and facet_sizes alone.
 [[nodiscard]] auto get_facet_set   (const erhe::geometry::Geometry& geometry) -> Mesh_content;
 
-// Geogram's booleans and repair number the elements of one solid differently on each run, also on one thread.
+// Geogram's repair numbers the elements of one solid differently on each run.
 enum class Mesh_comparison : unsigned int
 {
     exact = 0,
@@ -116,8 +116,9 @@ private:
 [[nodiscard]] auto make_general_definition() -> std::shared_ptr<const Embedded_group>;
 // The part nodes: 31 nodes, two posts and repeated rungs that lean, and a plate, on one mesh; inputs width, height, depth, lean.
 [[nodiscard]] auto make_part_definition() -> std::shared_ptr<const Embedded_group>;
-// The boolean operations and repair, which run geogram algorithms; inputs size, offset.
+// The boolean operations and repair, which run geogram algorithms; inputs size, offset and size.
 [[nodiscard]] auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>;
+[[nodiscard]] auto make_repair_definition () -> std::shared_ptr<const Embedded_group>;
 
 [[nodiscard]] auto get_log() -> spdlog::logger&; // measured times
 

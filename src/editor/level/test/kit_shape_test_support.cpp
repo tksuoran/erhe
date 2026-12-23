@@ -354,6 +354,7 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.bevel_gear",
         "machine.worm",
         "machine.pulley",
+        "architecture.opening_wall",
         "architecture.window_wall",
         "architecture.pediment",
         "architecture.railing",
@@ -392,6 +393,7 @@ auto get_all_rows() -> const std::vector<Kit_shape_rows>&
     static const std::vector<Kit_shape_rows> all = [] {
         std::vector<Kit_shape_rows> batches{
         get_starter_rows(),
+        get_graph_rows(),
         get_build_13_16_rows(),
         get_build_17_20_rows(),
         get_build_21_24_rows(),

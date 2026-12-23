@@ -226,6 +226,9 @@ SWITCH_SHAPES = [
 ]
 
 
+GRAPH_SHAPES = {"architecture.opening_wall"}  # files without a code shape to compare with
+
+
 def read_meshes(path):
     """(node name, [(attribute name, component type, bytes)]) of each mesh of a saved scene, by the node that has it."""
     with open(path, encoding="utf-8") as file:
@@ -450,7 +453,7 @@ def run_switch(exe, work):
         difference = first_difference([code_shape, code_thumbnail], [file_shape, file_thumbnail])
         check(f"{name}: the catalog says the same of both, and the thumbnails have one key", not difference, difference)
     shipped = {name.removesuffix(".json") for name in os.listdir(os.path.join(REPO_ROOT, "res", "editor", "kit_shapes")) if name.endswith(".json")}
-    check("every shipped file is compared", shipped == {entry.shape for entry in SWITCH_SHAPES}, str(sorted(shipped)))
+    check("every shipped file of a code shape is compared", shipped - GRAPH_SHAPES == {entry.shape for entry in SWITCH_SHAPES}, str(sorted(shipped)))
     for expected, other, label in ((code["scene"], file["scene"], "made with the file"), (loaded_code_scene, loaded_scene, "loaded with the file")):
         for key, value in expected.items():
             difference = first_difference(value, other[key])

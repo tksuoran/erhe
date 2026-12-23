@@ -12,10 +12,12 @@ Each headless editor runs in a working directory with its own copy of the files 
   interface  edits of the declaration: the pieces, layouts, connections, switches, slots and schematic links are carried, by name
         and by a rename; undo and redo of a run of them; a drive before the last piece has its mesh; plays, drags and closes
   late  a drag with more pieces than a step has time for: a pile stands on the meshes that show in the end
+  geometry  a shape made by geometry nodes (architecture.opening_wall): placed, saved, prepared and loaded; the opening moved in the
+        graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-geometry] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -39,6 +41,7 @@ from schematic_verify import Schematic, add_value, difference, drag, item_center
 REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
 CODE_SHAPE = "basic.floor_slab"
+OPENING_WALL = "architecture.opening_wall"
 KIT_WINDOW = "Level Kit"
 GRAPH_WINDOW = "Geometry Graph"
 PIECES = [
@@ -440,14 +443,14 @@ def base_of(editor, scene, name):
     return round(files.pieces_of(editor, scene)[name]["world_aabb"]["min"][1], 4)
 
 
-def show_graph(editor, scene):
+def show_graph(editor, scene, shape=SHAPE, zoom=0.6):
     """The Geometry Graph window beside the scene's view, all of its nodes in it."""
     title = next(view for view in editor.call("get_viewports")["viewports"] if view["scene"] == scene)["title"]
     editor.call("set_window_layout", {"placements": [{"window": title}, {"window": GRAPH_WINDOW, "target": title, "direction": "left", "fraction": 0.7}]})
-    editor.call("level_edit_kit_shape", {"shape": SHAPE})
+    editor.call("level_edit_kit_shape", {"shape": shape})
     editor.wait_idle()
     editor.wait_frames(5)
-    editor.call("geometry_graph_set_view", {"zoom": 0.6})
+    editor.call("geometry_graph_set_view", {"zoom": zoom})
     editor.wait_frames(5)
 
 
@@ -873,6 +876,56 @@ TOWER = "user.round_tower"
 GATE = "user.town_gate"
 
 
+def run_geometry(exe, work, screenshot):
+    """architecture.opening_wall: a wall that geometry nodes cut an opening into."""
+    workdir, _ = make_workdir(work, "geometry")
+    scene_path = os.path.join(work, "openings.gltf")
+    openings = {"window": {}, "left": {"opening_x": -1.2, "opening_width": 0.6}, "door": {"opening_x": 0.3, "sill_height": 0.0, "opening_height": 2.2}, "wide": {"length": 6.0, "opening_width": 5.0, "opening_height": 0.8, "sill_height": 1.8}}
+    pieces = [{"shape": OPENING_WALL, "name": name, "position": [5.0 * (i % 2) - 2.5, 0.0, -4.0 * (i // 2)], "parameters": values} for i, (name, values) in enumerate(openings.items())]
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_saved_scene(editor, pieces, scene_path)
+    placed = files.pieces_of(editor, scene)
+    names = tuple(openings)
+    check("the walls stand at their sizes", widths(editor, scene, names) == {"window": 4.0, "left": 4.0, "door": 4.0, "wide": 6.0} and heights(editor, scene, names) == dict.fromkeys(names, 3.0), json.dumps(widths(editor, scene, names)))
+    at = lambda name: next(entry["position"] for entry in editor.call("level_get_connectors", {"scene_name": scene, "node_ids": [placed[name]["id"]]})["pieces"][0]["connectors"] if entry["name"] == "opening_front")
+    check("the opening's connector is at its foot", [round(value, 4) for value in at("left")] == [round(value, 4) for value in (-2.5 + 5.0 - 1.2, 0.9, 0.125)], str(at("left")))
+    exported = editor.export(scene)
+    check("the scene is prepared", exported.get("state") == "done" and editor.status(scene)["matches"], json.dumps(exported)[:300])
+    keys = set(pav.mesh_items(editor.status(scene)["prepared_asset"]))
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    editor.stop()
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = editor.load(scene_path)
+    status = editor.status(scene)
+    check("a later session makes the same meshes: the prepared scene matches", status["matches"] and set(pav.mesh_items(status["prepared_asset"])) == keys and len(keys) >= 4, json.dumps(status.get("mismatch")))
+
+    show_graph(editor, scene, OPENING_WALL)
+    log_start = len(editor.read_log())
+    # A geometry that is no part: the disc is open.
+    part = session.nodes("geometry_part")[0]["id"]
+    disc = editor.call("geometry_graph_add_node", {"type": "mesh_disc"})["id"]
+    good = Everything(editor, session, (scene,), with_graph=False)
+    editor.call("geometry_graph_connect", {"source_node_id": disc, "source_slot": 0, "sink_node_id": part, "sink_slot": 0})
+    editor.wait_idle()
+    message = problems(editor, scene).get(OPENING_WALL, "")
+    marked = [node["type"] for node in session.graph()["nodes"] if any("open at" in warning for warning in node.get("warnings", []))]
+    check("an open geometry gives no shape: the message names the node, and the pieces keep the last good one",
+          "the node 'Geometry Part': the geometry is open at 32 edges" in message and "geometry_part" in marked and good == Everything(editor, session, (scene,), with_graph=False), f"{message}; {marked}; {good.difference(Everything(editor, session, (scene,), with_graph=False))}")
+    step(editor, "undo")
+    check("its undo gives the shape back", OPENING_WALL not in problems(editor, scene) and good == Everything(editor, session, (scene,), with_graph=False), good.difference(Everything(editor, session, (scene,), with_graph=False)))
+    check("geogram throws nothing", "cannot be cut" not in editor.read_log()[log_start:], "")
+
+    factor, _ = add_height_factor(editor, session)
+    editor.close(scene)
+    for count, sizes in ((1, "one size"), (500, "one size"), (500, "all different")):
+        measure_drag(editor, session, factor, count, sizes, shape=OPENING_WALL, vary=("length", 2.5), step_x=6.0, zoom=0.35)
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
 def catalog(editor, scene):
     return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})
 
@@ -1164,8 +1217,8 @@ def check_run(editor, everything, edits, states, label):
     check(f"{label}: undone as a whole it leaves the start", everything() == states[0], states[0].difference(everything()))
 
 
-def measure_drag(editor, session, factor, count, sizes, riders=False):
-    pieces = [{"shape": SHAPE, "name": f"b{i}", "position": [2.0 * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.002 * i} if sizes != "one size" else {}} for i in range(count)]
+def measure_drag(editor, session, factor, count, sizes, riders=False, shape=SHAPE, vary=("width", 0.5), step_x=2.0, zoom=0.6):
+    pieces = [{"shape": shape, "name": f"b{i}", "position": [step_x * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {vary[0]: vary[1] + 0.002 * i} if sizes != "one size" else {}} for i in range(count)]
     if riders:  # one more on each
         pieces += [dict(piece, name=f"r{i}", position=[piece["position"][0], 1.5, piece["position"][2]]) for i, piece in enumerate(pieces)]
     scene = make_scene(editor, pieces)
@@ -1173,9 +1226,10 @@ def measure_drag(editor, session, factor, count, sizes, riders=False):
         placed = files.pieces_of(editor, scene)
         editor.call("level_snap_to_surface", {"scene_name": scene, "node_ids": [placed[f"r{i}"]["id"] for i in range(count)], "attach": True})
         editor.wait_idle()
-    show_graph(editor, scene)
+    show_graph(editor, scene, shape, zoom)
     editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
-    index = [node["id"] for node in session.nodes("math")].index(factor)
+    start_heights = set(heights(editor, scene, [piece["name"] for piece in pieces]).values())
+    index = [node["id"] for node in session.graph()["nodes"] if node["type"] in ("math", "compare")].index(factor)  # those with a "##b"
     x, y = item_center(editor, "##b", index, GRAPH_WINDOW)
     drag(editor, "##b", 40.0, index, GRAPH_WINDOW)
     start = len(editor.read_log())
@@ -1194,9 +1248,9 @@ def measure_drag(editor, session, factor, count, sizes, riders=False):
     settled = 1000.0 * (time.monotonic() - begin)
     editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     shown = set(heights(editor, scene, [piece["name"] for piece in pieces]).values())
-    check(f"{count} blocks, {sizes}: the release reaches every piece", len(shown) == 1 and shown != {1.0}, str(sorted(shown))[:200])
+    check(f"{count} of {shape}, {sizes}: the release reaches every piece", len(shown) == 1 and shown != start_heights, str(sorted(shown))[:200])
     sizes += ", a rider on each" if riders else ""
-    print(f"MEASURE a drag with {count} blocks, {sizes}: a step {statistics.median(steps):.1f} ms, the slowest {max(steps):.1f} ms ({len(steps)} steps); the button at rest to every piece {rest:.0f} ms, the release to every piece {settled:.0f} ms", flush=True)
+    print(f"MEASURE a drag with {count} of {shape}, {sizes}: a step {statistics.median(steps):.1f} ms, the slowest {max(steps):.1f} ms ({len(steps)} steps); the button at rest to every piece {rest:.0f} ms, the release to every piece {settled:.0f} ms", flush=True)
     step(editor, "undo")
     editor.close(scene)
 
@@ -1249,7 +1303,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "geometry": run_geometry, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

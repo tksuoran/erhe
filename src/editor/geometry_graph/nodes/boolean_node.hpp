@@ -4,6 +4,9 @@
 
 #include "erhe_property/dependency_property.hpp"
 
+#include <string>
+#include <vector>
+
 namespace editor {
 
 // CSG boolean of two geometries (experimental Geogram backend).
@@ -20,6 +23,8 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_warnings          () const -> std::vector<std::string> override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -30,7 +35,10 @@ public:
     static const erhe::property::Property<Boolean_operation> operation_property;
 
 private:
+    void run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination) const;
+
     Boolean_operation m_operation{Boolean_operation::union_operation};
+    std::string       m_problem; // of the last evaluation
 };
 
 }

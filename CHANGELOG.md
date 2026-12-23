@@ -891,6 +891,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` give equal meshes for equal inputs, to the bit: geogram runs on the calling thread, and the elements are sorted.
 - `erhe::geometry`: `transform_attribute()` transforms the elements of an `Element_range` in place; the form with a source and a destination is gone.
 
 - `erhe::geometry`: `transform_mesh()` (and `transform()`, `bake_transform()`, `Geometry::copy_with_transform()`) with a transform that is not the identity carries every attribute, custom and integer ones too; it carried the attributes of a fixed list. The form that takes `Mesh_attributes` has lost its `source_attributes` parameter, and `copy_attributes()` is gone (`doc/erhe/geometry.md`).

@@ -185,6 +185,41 @@ private:
     Kit_mesh_builder& m_builder;
 };
 
+// What Kit_mesh_copy takes from a mesh besides its polygons and texture coordinates.
+enum class Kit_mesh_slots : unsigned int {
+    of_part = 0, // the slot of the part
+    of_facets    // each facet's c_kit_slot_attribute; the part's where the mesh has none
+};
+[[nodiscard]] auto c_str(Kit_mesh_slots slots) -> const char*;
+
+enum class Kit_mesh_edges : unsigned int {
+    by_angle = 0, // an edge is hard beyond the shape's hard edge angle
+    hard,         // every edge between faces of two planes
+    as_given      // the mesh's normals
+};
+[[nodiscard]] auto c_str(Kit_mesh_edges edges) -> const char*;
+
+// The polygons of a mesh in arrays of its own: reading a GEO::Mesh binds its attributes, which one thread at a time may
+// do, where several read a copy. Vertices that no facet uses are left out.
+class Kit_mesh_copy
+{
+public:
+    Kit_mesh_copy(const GEO::Mesh& mesh, Kit_mesh_slots slots, Kit_mesh_edges edges);
+
+    [[nodiscard]] auto get_facet_count () const -> std::size_t { return first_corners.size() - 1; }
+    [[nodiscard]] auto get_highest_slot() const -> uint32_t; // of facet_slots; 0 when they are empty
+
+    std::vector<glm::vec3>                positions;
+    std::vector<uint32_t>                 first_corners;    // per facet, and the end
+    std::vector<uint32_t>                 corner_vertices;
+    std::vector<std::optional<glm::vec2>> corner_texcoords; // set 0
+    std::vector<std::optional<glm::vec3>> corner_normals;   // empty: edges is not as_given
+    std::vector<uint32_t>                 facet_slots;      // empty: the part's
+    std::vector<Kit_texture_kind>         facet_texture_kinds;
+    std::vector<glm::vec2>                facet_periods;    // tiles
+    Kit_mesh_edges                        edges{Kit_mesh_edges::by_angle};
+};
+
 // Collects positions and convex counter-clockwise facets, then writes them into a GEO::Mesh.
 class Kit_mesh_builder
 {
@@ -223,6 +258,11 @@ public:
     // Maps the facets from first_facet on in their own planes from the frame, marked planar; never applied unless
     // called (doc/editor/level_kit_shapes.md "Builder").
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
+    // As map_planar(), one direction for the facets that lie in one plane and join: the triangles of a face read as one.
+    void map_faces          (uint32_t first_facet, const Kit_texture_frame& frame);
+    // Projects each facet along the one of the frame's six directions it faces most, marked metric: up to sqrt(3)
+    // stretch, and a seam where the direction changes.
+    void map_projected_sides(uint32_t first_facet, const Kit_texture_frame& frame);
     // As map_planar(), each facet moved along v to continue the facet before it across their shared edge along u (one u
     // direction): a strip bent about level lines reads unrolled.
     void map_unrolled       (uint32_t first_facet, const Kit_texture_frame& frame);
@@ -250,6 +290,8 @@ public:
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
+    // The polygons as they are, placed by the frame, with their slots, texture coordinates, normals and hard edges.
+    void add_mesh    (const Kit_mesh_copy& mesh, const Kit_frame& frame);
     // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it;
     // mapped along a - b.
     void add_beam    (const glm::vec3& a, const glm::vec3& b, float width, float height);
@@ -288,6 +330,8 @@ private:
     void finish_facet();
     // Index into m_corner_params of the facet's first corner; the end of m_corner_params for facet == facet count.
     [[nodiscard]] auto get_corner_offset(uint32_t facet) const -> std::size_t;
+    // The facet's coordinates on the plane of the normal, as map_planar() directs them.
+    void map_facet(uint32_t facet, const glm::vec3& normal, const Kit_texture_frame& frame, Kit_texture_kind kind);
     // The 8 corners in add_box() order; extent is the length of each side along the frame's axes.
     void add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map);
 
@@ -297,6 +341,7 @@ private:
     std::vector<Kit_texture_kind>         m_facet_texture_kinds;
     std::vector<glm::vec2>                m_facet_periods; // s and t, metres, 0 for none
     std::vector<std::optional<glm::vec2>> m_corner_params; // the corners of every facet in order
+    std::vector<std::optional<glm::vec3>> m_corner_normals; // as given with a mesh, by corner; may end before the last one
     std::vector<std::size_t>              m_facet_corner_offsets; // per facet, its first corner in m_corner_params
     std::vector<std::optional<glm::vec2>> m_vertex_params; // parallel to m_positions once set
     float                                 m_s_period{0.0f};
@@ -334,6 +379,10 @@ void read_kit_facet_texture_kinds(const GEO::Mesh& mesh, std::vector<Kit_texture
 
 // The stated periods of s and t of every facet of a generated mesh in tiles; 0 for a mesh without c_kit_texture_period_attribute.
 void read_kit_facet_texture_periods(const GEO::Mesh& mesh, std::vector<glm::vec2>& out_periods);
+
+// Give the facets of `mesh` the slots, or the texture kinds and periods, of those of `source`, which has as many.
+void copy_kit_facet_slots        (const GEO::Mesh& source, GEO::Mesh& mesh); // nothing when `source` has none
+void copy_kit_facet_texture_kinds(const GEO::Mesh& source, GEO::Mesh& mesh);
 
 // The facets of one slot with the vertices they use, their corner normals, texture coordinate 0 and wind attributes,
 // into an empty mesh.

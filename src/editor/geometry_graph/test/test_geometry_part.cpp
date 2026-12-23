@@ -1,0 +1,241 @@
+#include "geometry_graph/test/group_instance.hpp"
+
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "level/kit_part_list.hpp"
+#include "level/kit_shape_checks.hpp"
+#include "level/test/kit_mesh_bits.hpp"
+
+#include "erhe_geometry/geometry.hpp"
+
+#include <geogram/mesh/mesh.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace editor;
+using json = nlohmann::json;
+
+// Nodes in a row: the first output of each feeds the first input of the next.
+class Chain
+{
+public:
+    using Step = std::pair<std::string, json>;
+
+    explicit Chain(const std::vector<Step>& steps)
+    {
+        for (const Step& step : steps) {
+            add(step.first, step.second);
+            if (m_nodes.size() > 1) {
+                link(m_nodes.size() - 2, m_nodes.size() - 1, 0);
+            }
+        }
+    }
+    ~Chain() noexcept
+    {
+        for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+            m_graph.unregister_node(node.get());
+        }
+    }
+
+    auto add(const std::string& type, const json& parameters = json::object()) -> std::size_t
+    {
+        const std::shared_ptr<Geometry_graph_node> node = make_geometry_graph_node(test::get_empty_context(), type);
+        EXPECT_EQ(node->refuse_parameters(parameters), "") << type;
+        node->read_parameters(parameters);
+        m_nodes.push_back(node);
+        m_graph.register_node(node.get());
+        return m_nodes.size() - 1;
+    }
+    void link(const std::size_t source, const std::size_t sink, const std::size_t slot)
+    {
+        ASSERT_NE(m_graph.connect(&m_nodes[source]->get_output_pins().at(0), &m_nodes[sink]->get_input_pins().at(slot)), nullptr);
+    }
+    auto run() -> Geometry_graph_node& // the last node
+    {
+        m_graph.evaluate();
+        return *m_nodes.back();
+    }
+    [[nodiscard]] auto get_node(const std::size_t index) const -> Geometry_graph_node& { return *m_nodes[index]; }
+
+private:
+    Geometry_graph                                    m_graph;
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_nodes;
+};
+
+void write_part(const Geometry_graph_node& node, GEO::Mesh& mesh)
+{
+    const std::shared_ptr<const Kit_part_list> part = node.get_output(0).get_part();
+    ASSERT_TRUE(part);
+    Kit_mesh_builder builder;
+    run_kit_part_list(*part, builder);
+    builder.write(mesh);
+}
+
+} // anonymous namespace
+
+TEST(Geometry_part, geometry_is_a_part_or_the_node_says_why)
+{
+    class Case
+    {
+    public:
+        std::vector<Chain::Step> steps;
+        const char*              problem; // null: a valid mesh
+    };
+    const json none = json::object();
+    const std::vector<Case> cases{
+        {{{"mesh_box", none}},                                                       nullptr},
+        {{{"mesh_box", {{"subdivisions", {0, 0, 0}}}}, {"conway_chamfer", none}},     nullptr},
+        {{{"mesh_sphere", none}, {"triangulate", none}},                             nullptr},
+        {{{"mesh_torus", none}},                                                     nullptr},
+        {{{"mesh_cone", none}},                                                      nullptr},
+        {{{"prism", none}, {"part_to_geometry", none}, {"conway_kis", none}},        nullptr},
+        {{{"mesh_box", none}, {"subdivide", none}, {"subdivide", none}},             "faces are not flat; put a Triangulate node before it"},
+        {{{"mesh_box", none}, {"subdivide", {{"iterations", 2}}}, {"triangulate", none}}, nullptr},
+        {{{"mesh_box", none}, {"subdivide", {{"iterations", 5}}}},                   "triangles; a part takes at most 4000"},
+        {{{"mesh_disc", none}},                                                      "the geometry is open at 32 edges, where a part is closed all around"},
+        {{{"mesh_box", none}, {"conway_gyro", none}},                                "a corner that is straight or points inward"},
+        {{{"mesh_box", none}, {"reverse", none}},                                    "the faces look inward; put a Reverse node before it"},
+        {{{"kit_map", none}},                                                        "no geometry reaches it"},
+    };
+    for (const Case& entry : cases) {
+        std::vector<Chain::Step> steps = entry.steps;
+        steps.push_back({"geometry_part", none});
+        std::string name;
+        for (const Chain::Step& step : steps) {
+            name += step.first + " ";
+        }
+        Chain                      chain{steps};
+        const Geometry_graph_node& node    = chain.run();
+        const std::string          problem = node.get_evaluation_problem();
+        const std::shared_ptr<const Kit_part_list> part = node.get_output(0).get_part();
+        ASSERT_TRUE(part) << name;
+        if (entry.problem != nullptr) {
+            EXPECT_NE(problem.find(entry.problem), std::string::npos) << name << problem;
+            ASSERT_NE(part->get_refusal(), nullptr) << name;
+            EXPECT_EQ(*part->get_refusal(), problem) << name;
+            EXPECT_EQ(node.get_warnings().size(), 1u) << name;
+            continue;
+        }
+        EXPECT_EQ(problem, "") << name;
+        GEO::Mesh mesh{3, true};
+        write_part(node, mesh);
+        const Kit_mesh_report report = check_kit_mesh(mesh);
+        EXPECT_TRUE(report.is_valid()) << name << (report.problems.empty() ? "" : report.problems.front());
+    }
+    Chain surface{{{"mesh_disc", {{"inner_radius", 0.5f}}}, {"geometry_part", {{"mesh_kind", "surface"}}}}};
+    EXPECT_EQ(surface.run().get_evaluation_problem(), "");
+}
+
+TEST(Geometry_part, bodies_of_one_point_are_named)
+{
+    // Two boxes that share a corner point only as positions.
+    Chain chain{{{"box", json::object()}, {"part_to_geometry", json::object()}, {"join", json::object()}, {"geometry_part", json::object()}}};
+    const std::size_t box  = chain.add("box", {{"lo", {0.5f, 1.0f, 0.5f}}, {"hi", {1.0f, 2.0f, 1.0f}}});
+    const std::size_t mesh = chain.add("part_to_geometry");
+    chain.link(box, mesh, 0);
+    chain.link(mesh, 2, 0);
+    static_cast<void>(chain.run());
+    const std::string problem = chain.get_node(3).get_evaluation_problem();
+    EXPECT_NE(problem.find("a Mesh Boolean node joins bodies that touch"), std::string::npos) << problem;
+}
+
+TEST(Geometry_part, polygons_slots_and_normals_stay)
+{
+    Chain chain{{
+        {"box", {{"slot", 2}}}, {"part_to_geometry", json::object()}, {"kit_map", json::object()}, {"geometry_part", {{"slots", "of_facets"}, {"slot", 5}}}
+    }};
+    const Geometry_graph_node& node = chain.run();
+    EXPECT_EQ(node.get_output(0).get_part()->get_slot_count(), 3u);
+    GEO::Mesh mesh{3, true};
+    write_part(node, mesh);
+    EXPECT_EQ(mesh.facets.nb(), 6u);
+    EXPECT_EQ(mesh.vertices.nb(), 8u);
+    std::vector<uint32_t> slots;
+    read_kit_facet_slots(mesh, slots);
+    EXPECT_EQ(slots, (std::vector<uint32_t>(6, 2u)));
+    std::vector<Kit_texture_kind> kinds;
+    read_kit_facet_texture_kinds(mesh, kinds);
+    EXPECT_EQ(kinds, (std::vector<Kit_texture_kind>(6, Kit_texture_kind::planar)));
+
+    Chain no_slots{{{"mesh_box", json::object()}, {"geometry_part", {{"slots", "of_facets"}, {"slot", 5}}}}};
+    EXPECT_EQ(no_slots.run().get_output(0).get_part()->get_slot_count(), 6u);
+
+    // The normals of the geometry, turned with the frame.
+    Chain smooth{{{"mesh_box", {{"subdivisions", {0, 0, 0}}}}, {"smooth_normals", json::object()}, {"geometry_part", {{"edges", "as_given"}}}}};
+    const std::size_t frame = smooth.add("frame", {{"form", 1}, {"direction", {0.0f, 0.0f, -1.0f}}});
+    smooth.link(frame, 2, 1);
+    static_cast<void>(smooth.run());
+    GEO::Mesh round{3, true};
+    write_part(smooth.get_node(2), round);
+    const erhe::geometry::Mesh_attributes attributes{round};
+    for (const GEO::index_t corner : round.facet_corners) {
+        ASSERT_TRUE(attributes.corner_normal.has(corner));
+        const GEO::vec3f normal   = attributes.corner_normal.get(corner);
+        const GEO::vec3f position = erhe::geometry::get_pointf(round.vertices, round.facet_corners.vertex(corner));
+        EXPECT_NEAR(GEO::dot(normal, GEO::normalize(position)), 1.0f, 1.0e-5f); // a cube about the origin
+    }
+}
+
+// What a user of the map gets: no seam on flat faces, whose edges are hard; on a round form a seam where the side changes.
+TEST(Geometry_part, maps)
+{
+    const auto check = [](const std::vector<Chain::Step>& source, const char* const map, const char* const edges) -> Kit_texcoord_report {
+        std::vector<Chain::Step> steps = source;
+        steps.push_back({"kit_map", {{"map", map}}});
+        steps.push_back({"geometry_part", {{"edges", edges}}});
+        Chain chain{steps};
+        const Geometry_graph_node& node = chain.run();
+        EXPECT_EQ(node.get_evaluation_problem(), "");
+        GEO::Mesh mesh{3, true};
+        write_part(node, mesh);
+        return check_kit_texcoords(mesh, c_kit_default_hard_edge_degrees);
+    };
+    const json none = json::object();
+    for (const char* const type : {"conway_chamfer", "conway_kis", "conway_dual"}) {
+        const Kit_texcoord_report report = check({{"mesh_box", {{"subdivisions", {0, 0, 0}}}}, {type, none}}, "planar", "hard");
+        EXPECT_EQ(report.failure_count(), 0u) << type << (report.problems.empty() ? "" : report.problems.front());
+    }
+    const std::vector<Chain::Step> ball{{"mesh_box", none}, {"subdivide", {{"iterations", 2}}}, {"triangulate", none}};
+    const Kit_texcoord_report round = check(ball, "projected", "by_angle");
+    EXPECT_EQ(round.missing + round.zero_area + round.mirrored + round.extreme_stretch, 0u);
+    EXPECT_GT(round.discontinuous, 0u);
+    EXPECT_LT(round.discontinuous, round.facet_count / 5);
+    EXPECT_GT(check(ball, "planar", "by_angle").discontinuous, 5 * round.discontinuous); // nearly every edge
+}
+
+TEST(Geometry_part, a_boolean_gives_one_mesh)
+{
+    const auto cut = [](const float x, const float low_y) -> std::vector<uint32_t> {
+        Chain chain{{
+            {"box", {{"lo", {-2.0f, 0.0f, -0.125f}}, {"hi", {2.0f, 3.0f, 0.125f}}}}, {"part_to_geometry", json::object()},
+            {"mesh_boolean", {{"operation", 2}}}, {"kit_map", json::object()}, {"geometry_part", {{"edges", "hard"}}}
+        }};
+        const std::size_t box  = chain.add("box", {{"lo", {x - 0.5f, low_y, -0.25f}}, {"hi", {x + 0.5f, 2.0f, 0.25f}}});
+        const std::size_t mesh = chain.add("part_to_geometry");
+        chain.link(box, mesh, 0);
+        chain.link(mesh, 2, 1);
+        static_cast<void>(chain.run());
+        EXPECT_EQ(chain.get_node(4).get_evaluation_problem(), "") << x << " " << low_y;
+        GEO::Mesh result{3, true};
+        write_part(chain.get_node(4), result);
+        EXPECT_TRUE(check_kit_mesh(result).is_valid()) << x << " " << low_y;
+        const Kit_texcoord_report report = check_kit_texcoords(result, c_kit_default_hard_edge_degrees);
+        EXPECT_EQ(report.failure_count(), 0u) << x << " " << low_y << (report.problems.empty() ? "" : report.problems.front());
+        return kit_test::get_mesh_bits(result);
+    };
+    for (const float low_y : {0.75f, 0.0f, -0.5f}) { // a window, and a doorway flush with the base or cut through it
+        for (const float x : {0.0f, 0.337f, -1.1f}) {
+            const std::vector<uint32_t> expected = cut(x, low_y);
+            for (int i = 0; i < 40; ++i) {
+                ASSERT_EQ(cut(x, low_y), expected) << x << " " << low_y;
+            }
+        }
+    }
+}

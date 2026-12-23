@@ -68,4 +68,15 @@ private:
     Kit_lathe                          m_lathe; // without spans
 };
 
+// The polygons of a geometry; the frame places them.
+class Kit_mesh_part : public Kit_part_block
+{
+public:
+    explicit Kit_mesh_part(Kit_mesh_copy&& mesh);
+    void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+
+private:
+    const Kit_mesh_copy m_mesh;
+};
+
 } // namespace editor

@@ -158,6 +158,35 @@ auto get_kit_near_miss_shapes() -> std::span<const std::string_view>
     return c_shapes;
 }
 
+auto describe_kit_mesh_problem(const Kit_mesh_report& report) -> std::string
+{
+    if (report.facet_count == 0) {
+        return "the geometry has no faces";
+    }
+    if (report.open_edges > 0) {
+        return fmt::format("the geometry is open at {} edges, where a part is closed all around", report.open_edges);
+    }
+    if (report.folds > 0) {
+        return fmt::format("the faces meet themselves at {} edges and points; a Mesh Boolean node joins bodies that touch", report.folds);
+    }
+    if (report.doubled_points > 0) {
+        return "two points are at one place or almost; a Mesh Boolean node joins bodies that touch";
+    }
+    if (report.degenerate_facets > 0) {
+        return fmt::format("{} faces are too thin: they have almost no area, or a side of almost no length", report.degenerate_facets);
+    }
+    if (report.uneven_facets > 0) {
+        return fmt::format("{} faces are not flat; put a Triangulate node before it", report.uneven_facets);
+    }
+    if (report.concave_facets > 0) {
+        return fmt::format("{} faces have a corner that is straight or points inward; put a Triangulate node before it", report.concave_facets);
+    }
+    if (report.inward_bodies > 0) {
+        return "the faces look inward; put a Reverse node before it";
+    }
+    return {};
+}
+
 auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const Kit_near_miss near_miss) -> Kit_mesh_report
 {
     const bool closed = (mesh_kind == Kit_mesh_kind::solid);
@@ -191,22 +220,26 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
         const std::vector<uint32_t> corners = facet_corners(mesh, f);
         const std::size_t           n       = corners.size();
         if (n < 3) {
+            ++report.degenerate_facets;
             report.problems.push_back(fmt::format("facet {} has {} corners", f, n));
             continue;
         }
         std::vector<uint32_t> sorted = corners;
         std::sort(sorted.begin(), sorted.end());
         if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) {
+            ++report.degenerate_facets;
             report.problems.push_back(fmt::format("facet {} uses a vertex twice", f));
             continue;
         }
         if (!facet_sets.insert(sorted).second) {
+            ++report.folds;
             report.problems.push_back(fmt::format("facet {} duplicates another facet", f));
         }
 
         const glm::vec3 normal = newell_normal(positions, corners);
         const float     area   = 0.5f * glm::length(normal);
         if (area <= 1.0e-9f * extent * extent) {
+            ++report.degenerate_facets;
             report.problems.push_back(fmt::format("facet {} is degenerate (area {})", f, area));
             continue;
         }
@@ -221,14 +254,17 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
             const float     l0       = glm::length(e0);
             const float     l1       = glm::length(e1);
             if ((l0 <= length_tolerance) || (l1 <= length_tolerance)) {
+                ++report.degenerate_facets;
                 report.problems.push_back(fmt::format("facet {} has an edge shorter than {}", f, length_tolerance));
                 break;
             }
             if (glm::dot(glm::cross(e0, e1), unit_normal) <= (1.0e-6f * l0 * l1)) {
+                ++((n == 3) ? report.degenerate_facets : report.concave_facets); // of a triangle: a corner of almost no angle
                 report.problems.push_back(fmt::format("facet {} is not strictly convex at corner {}", f, i));
                 break;
             }
             if (std::abs(glm::dot(current - p0, unit_normal)) > length_tolerance) {
+                ++report.uneven_facets;
                 report.problems.push_back(fmt::format("facet {} is not planar", f));
                 break;
             }
@@ -238,6 +274,7 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
             const uint32_t b = corners[(i + 1) % n];
             ++vertex_use[a];
             if (!edge_facet.emplace(std::make_pair(a, b), f).second) {
+                ++report.folds;
                 report.problems.push_back(fmt::format("edge {} -> {} is used twice in the same direction", a, b));
             }
             vertex_fans[a].emplace_back(corners[(i + n - 1) % n], b);
@@ -246,8 +283,10 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
 
     for (const std::pair<const std::pair<uint32_t, uint32_t>, uint32_t>& entry : edge_facet) {
         if (closed && !edge_facet.contains(std::make_pair(entry.first.second, entry.first.first))) {
-            report.problems.push_back(fmt::format("edge {} -> {} is open", entry.first.first, entry.first.second));
-            break;
+            if (report.open_edges == 0) {
+                report.problems.push_back(fmt::format("edge {} -> {} is open", entry.first.first, entry.first.second));
+            }
+            ++report.open_edges;
         }
     }
 
@@ -284,6 +323,7 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
         const bool cycle = (current == start);
         const bool chain = !closed && !cycle && std::none_of(fan.begin(), fan.end(), [current](const std::pair<uint32_t, uint32_t>& c) { return c.first == current; });
         if ((!cycle && !chain) || (steps != fan.size())) {
+            ++report.folds;
             report.problems.push_back(fmt::format("vertex {} is not manifold", v));
         }
     }
@@ -291,6 +331,7 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
     std::set<std::array<uint32_t, 3>> position_bits;
     for (const glm::vec3& p : positions) {
         if (!position_bits.insert(bits_of(p)).second) {
+            ++report.doubled_points;
             report.problems.push_back(fmt::format("two vertices share position ({}, {}, {})", p.x, p.y, p.z));
             break;
         }
@@ -298,6 +339,7 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
 
     if (near_miss == Kit_near_miss::refused) {
         if (const std::optional<std::pair<uint32_t, uint32_t>> pair = find_near_miss(positions, report.bounds_min, length_tolerance); pair.has_value()) {
+            ++report.doubled_points;
             report.problems.push_back(fmt::format(
                 "vertices {} and {} are {} apart, which is neither one position nor two",
                 pair->first, pair->second, glm::distance(positions[pair->first], positions[pair->second])
@@ -327,6 +369,7 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
     report.component_count = static_cast<unsigned int>(component_volume.size());
     for (const std::pair<const std::size_t, double>& entry : component_volume) {
         if (closed && (entry.second <= 0.0)) {
+            ++report.inward_bodies;
             report.problems.push_back(fmt::format("a component has volume {}: winding is not outward", entry.second));
         }
     }

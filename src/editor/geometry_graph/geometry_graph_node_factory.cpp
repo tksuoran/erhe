@@ -7,6 +7,7 @@
 #include "geometry_graph/nodes/conway_node.hpp"
 #include "geometry_graph/nodes/expression_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
+#include "geometry_graph/nodes/geometry_part_nodes.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
@@ -108,6 +109,8 @@ constexpr Node_type c_node_types[] = {
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },
+    { "geometry_part",          &make_node<Geometry_part_node> },
+    { "kit_map",                &make_node<Kit_map_node> },
     { "shape_output",           &make_node<Shape_output_node> },
     { "connector",              &make_node<Connector_node> },
     { "handle",                 &make_node<Handle_node> },

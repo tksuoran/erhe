@@ -17,6 +17,9 @@ namespace editor {
 // The extent counts as a meter at least.
 constexpr float c_kit_near_miss_distance = 1.0e-5f;
 
+// The most triangles of a shape at its default values (R2.6).
+constexpr unsigned int c_kit_triangle_ceiling = 2000;
+
 // Whether two vertices within c_kit_near_miss_distance are a problem.
 enum class Kit_near_miss : unsigned int {
     refused = 0,
@@ -32,10 +35,21 @@ public:
     unsigned int             component_count{0};
     glm::vec3                bounds_min     {0.0f};
     glm::vec3                bounds_max     {0.0f};
+    unsigned int             degenerate_facets{0}; // almost no area, a corner twice, or an edge of almost no length
+    unsigned int             uneven_facets  {0}; // not planar
+    unsigned int             concave_facets {0};
+    unsigned int             open_edges     {0};
+    unsigned int             folds          {0}; // edges, vertices and facets where the surface meets itself
+    unsigned int             doubled_points {0}; // two vertices at one place or almost
+    unsigned int             inward_bodies  {0};
     std::vector<std::string> problems;
 
     [[nodiscard]] auto is_valid() const -> bool;
 };
+
+// The first cause of the report for the author of a shape, with the node that helps; empty when no count is set.
+// Vertices that no facet uses are no cause.
+[[nodiscard]] auto describe_kit_mesh_problem(const Kit_mesh_report& report) -> std::string;
 
 // R2.5: manifold, consistent winding, convex planar non-degenerate facets, no duplicates; a solid is closed with
 // outward winding, a surface may have an open boundary.

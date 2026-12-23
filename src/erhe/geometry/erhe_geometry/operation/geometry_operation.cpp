@@ -4,15 +4,75 @@
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <geogram/basic/logger.h>
+#include <geogram/basic/process.h>
 #include <geogram/mesh/mesh.h>
 #include <geogram/mesh/mesh_intersection.h>
 
 #include <algorithm>
+#include <array>
+#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
 
 namespace erhe::geometry::operation {
+
+namespace {
+
+// Geogram on the calling thread alone while this lives, under geogram_lock().
+class Single_thread_scope
+{
+public:
+    Single_thread_scope() : m_max_threads{GEO::Process::max_threads()} { set_max_threads(1); }
+    ~Single_thread_scope() noexcept { set_max_threads(m_max_threads); }
+    Single_thread_scope(const Single_thread_scope&)            = delete;
+    Single_thread_scope& operator=(const Single_thread_scope&) = delete;
+
+private:
+    // Geogram logs each change.
+    static void set_max_threads(const GEO::index_t count)
+    {
+        GEO::Logger* const logger   = GEO::Logger::instance();
+        const bool         is_quiet = logger->is_quiet();
+        logger->set_quiet(true);
+        GEO::Process::set_max_threads(count);
+        logger->set_quiet(is_quiet);
+    }
+
+    const GEO::index_t m_max_threads;
+};
+
+// Vertices by position, each facet from its least vertex, facets by their vertices.
+void order_mesh_elements(GEO::Mesh& mesh)
+{
+    const auto get_key = [&mesh](const GEO::index_t vertex) -> std::array<float, 3> {
+        const GEO::vec3f p = get_pointf(mesh.vertices, vertex);
+        return {p.x, p.y, p.z};
+    };
+    GEO::vector<GEO::index_t> vertex_order(mesh.vertices.nb());
+    std::iota(vertex_order.begin(), vertex_order.end(), GEO::index_t{0});
+    std::ranges::sort(vertex_order, {}, get_key);
+    mesh.vertices.permute_elements(vertex_order);
+
+    std::vector<std::vector<GEO::index_t>> facets(mesh.facets.nb());
+    for (const GEO::index_t facet : mesh.facets) {
+        std::vector<GEO::index_t>& corners = facets[facet];
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            corners.push_back(mesh.facet_corners.vertex(corner));
+        }
+        std::ranges::rotate(corners, std::ranges::min_element(corners));
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            mesh.facets.set_vertex(facet, static_cast<GEO::index_t>(c), corners[c]);
+        }
+    }
+    GEO::vector<GEO::index_t> facet_order(mesh.facets.nb());
+    std::iota(facet_order.begin(), facet_order.end(), GEO::index_t{0});
+    std::ranges::sort(facet_order, {}, [&facets](const GEO::index_t facet) -> const std::vector<GEO::index_t>& { return facets[facet]; });
+    mesh.facets.permute_elements(facet_order);
+}
+
+} // anonymous namespace
 
 void Geometry_operation::run_mesh_boolean_operation(const char* operation)
 {
@@ -29,8 +89,11 @@ void Geometry_operation::run_mesh_boolean_operation(const char* operation)
 
     destination.get_attributes().unbind();
     destination_mesh.vertices.set_double_precision();
+    // Equal inputs give the same mesh to the bit: geogram's workers would number and triangulate it differently each run.
+    const Single_thread_scope single_thread_scope{};
     GEO::mesh_boolean_operation(destination_mesh, lhs_double, rhs_double, operation, false);
     destination_mesh.vertices.set_single_precision();
+    order_mesh_elements(destination_mesh);
     destination.get_attributes().bind();
 }
 

@@ -39,9 +39,9 @@ constexpr std::string_view c_node_types[] = {
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part",
     "passthrough", "group_input", "group_output",
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
-    "join", "transform", "distribute", "instance", "repeat", "realize",
+    "join", "mesh_boolean", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
-    "box", "prism", "lathe", "profile", "transform_part", "repeat_part", "part_to_geometry",
+    "box", "prism", "lathe", "profile", "transform_part", "repeat_part", "part_to_geometry", "geometry_part", "kit_map",
     c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type
 };
 
@@ -536,6 +536,11 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     GEO::Mesh mesh{3, true};
     shape.generator(values, mesh);
     shape.triangle_budget = count_kit_triangles(mesh);
+    const float        ceiling_scale = shape.get_ceiling_scale ? std::max(shape.get_ceiling_scale(values), 1.0f) : 1.0f;
+    const unsigned int ceiling       = static_cast<unsigned int>(static_cast<float>(c_kit_triangle_ceiling) * ceiling_scale);
+    if (shape.triangle_budget > ceiling) {
+        return fmt::format("its default values make {} triangles; a shape takes at most {}", shape.triangle_budget, ceiling);
+    }
     out_shape = Kit_graph_shape{.definition = std::move(shape), .instances = instances};
     return {};
 }

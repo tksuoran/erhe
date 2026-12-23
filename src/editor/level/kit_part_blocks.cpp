@@ -1,6 +1,8 @@
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_profile.hpp"
 
+#include <utility>
+
 namespace editor {
 
 auto c_str(const Kit_map_space space) -> const char*
@@ -72,6 +74,16 @@ void Kit_lathe_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
         lathe.plan = m_plan->points;
     }
     static_cast<void>(add_lathe(builder, frame, lathe));
+}
+
+Kit_mesh_part::Kit_mesh_part(Kit_mesh_copy&& mesh)
+    : m_mesh{std::move(mesh)}
+{
+}
+
+void Kit_mesh_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
+{
+    builder.add_mesh(m_mesh, frame);
 }
 
 } // namespace editor

@@ -96,6 +96,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_unary_operation_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/group_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/group_value.cpp
@@ -176,6 +177,7 @@ add_executable(${_target}
     group_instance.hpp
     main.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/test/kit_shape_compare.cpp
+    test_geometry_part.cpp
     test_graph_owner.cpp
     test_group_instance.cpp
     test_group_parameter.cpp

@@ -158,6 +158,7 @@ public:
 
 // One function per batch, each in its own kit_shape_rows_<batch>.cpp.
 [[nodiscard]] auto get_starter_rows          () -> Kit_shape_rows;
+[[nodiscard]] auto get_graph_rows            () -> Kit_shape_rows;
 [[nodiscard]] auto get_build_13_16_rows      () -> Kit_shape_rows;
 [[nodiscard]] auto get_build_17_20_rows      () -> Kit_shape_rows;
 [[nodiscard]] auto get_build_21_24_rows      () -> Kit_shape_rows;

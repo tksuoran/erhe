@@ -2,6 +2,7 @@ set(_target "editor_level_tests")
 add_executable(${_target}
     main.cpp
     kit_shape_rows_starter.cpp
+    kit_shape_rows_graph.cpp
     kit_shape_rows_build_13_16.cpp
     kit_shape_rows_build_17_20.cpp
     kit_shape_rows_build_21_24.cpp

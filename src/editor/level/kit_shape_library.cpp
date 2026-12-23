@@ -1,4 +1,5 @@
 #include "level/kit_shape_library.hpp"
+#include "level/kit_shape_checks.hpp"
 #include "level/kit_shape_home.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -17,7 +18,6 @@ namespace editor {
 
 namespace {
 
-constexpr unsigned int c_triangle_ceiling = 2000;
 
 } // anonymous namespace
 
@@ -218,16 +218,16 @@ void finish_kit_shape_definition(Kit_shape_definition& shape)
 Kit_shape_library::Kit_shape_library()
 {
     m_kits = {
-        Kit_definition{.name = "basic",        .display_name = "Basic",        .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "architecture", .display_name = "Architecture", .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "nature",       .display_name = "Nature",       .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "prop",         .display_name = "Props",        .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "ruin",         .display_name = "Ruins",        .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "traversal",    .display_name = "Traversal",    .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "harbour",      .display_name = "Harbour",      .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "light",        .display_name = "Lights",       .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "industrial",   .display_name = "Industrial",   .triangle_ceiling = c_triangle_ceiling},
-        Kit_definition{.name = "machine",      .display_name = "Machine Elements", .triangle_ceiling = c_triangle_ceiling}
+        Kit_definition{.name = "basic",        .display_name = "Basic",        .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "architecture", .display_name = "Architecture", .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "nature",       .display_name = "Nature",       .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "prop",         .display_name = "Props",        .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "ruin",         .display_name = "Ruins",        .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "traversal",    .display_name = "Traversal",    .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "harbour",      .display_name = "Harbour",      .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "light",        .display_name = "Lights",       .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "industrial",   .display_name = "Industrial",   .triangle_ceiling = c_kit_triangle_ceiling},
+        Kit_definition{.name = "machine",      .display_name = "Machine Elements", .triangle_ceiling = c_kit_triangle_ceiling}
     };
     m_code_kit_count = m_kits.size();
     std::vector<Kit_shape_definition> shapes;
@@ -358,7 +358,7 @@ void Kit_shape_library::collect_kits()
     }
     m_kits.resize(m_code_kit_count);
     for (const std::string& name : names) {
-        m_kits.push_back(Kit_definition{.name = name, .display_name = make_kit_display_name(name), .triangle_ceiling = c_triangle_ceiling});
+        m_kits.push_back(Kit_definition{.name = name, .display_name = make_kit_display_name(name), .triangle_ceiling = c_kit_triangle_ceiling});
     }
 }
 
@@ -512,7 +512,7 @@ auto Kit_shape_library::get_triangle_ceiling(const Kit_parameter_values& values)
     const Kit_definition* const kit = find_kit(shape->kit); // null: a definition not in the table is alone in it
     // The ceiling holds at the default detail; a higher detail asks for its share more.
     const float scale = shape->get_ceiling_scale ? std::max(shape->get_ceiling_scale(values), 1.0f) : 1.0f;
-    return static_cast<unsigned int>(static_cast<float>((kit != nullptr) ? kit->triangle_ceiling : c_triangle_ceiling) * scale * std::max(get_kit_detail_factor(values), 1.0f));
+    return static_cast<unsigned int>(static_cast<float>((kit != nullptr) ? kit->triangle_ceiling : c_kit_triangle_ceiling) * scale * std::max(get_kit_detail_factor(values), 1.0f));
 }
 
 auto Kit_shape_library::get_palette() const -> const std::vector<Kit_palette_material>&

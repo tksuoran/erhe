@@ -536,20 +536,20 @@ TEST(Kit_graph_shape, refusals_name_the_cause)
         EXPECT_NE(refusal.find(cause), std::string::npos) << refusal;
     };
     expect(Block_builder{}.refuse({}).empty() ? "none" : "refused", "none");
-    for (const char* const type : {"mesh_boolean", "repair", "material", "brush", "scene_mesh", "transform_from_node", "lattice", "sdf3d_sphere", "output"}) {
+    for (const char* const type : {"repair", "material", "brush", "scene_mesh", "transform_from_node", "lattice", "sdf3d_sphere", "output"}) {
         Block_builder block;
         block.builder.add_node(type);
         expect(block.refuse(), std::string{"kit shape 'test_block': the node '"} + type + "' is of type '" + type + "', which a kit shape cannot hold");
     }
     {
         Group_builder inner;
-        inner.add_node("mesh_boolean");
+        inner.add_node("repair");
         const std::shared_ptr<const Embedded_group> deep = inner.make("test_deep");
         Group_builder middle;
         middle.add_node("test_deep");
         Block_builder block;
         block.builder.add_node("test_middle");
-        expect(block.refuse({middle.make("test_middle", {deep})}), "the node 'mesh_boolean' in the group 'test_deep' is of type");
+        expect(block.refuse({middle.make("test_middle", {deep})}), "the node 'repair' in the group 'test_deep' is of type");
     }
     {
         Block_builder block;
@@ -888,6 +888,84 @@ TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)
         }
         EXPECT_EQ(difference_counts, (std::array<std::size_t, thread_count>{})) << instance_count;
     }
+}
+
+// A box with a hole along z that a kit map covers, as a part.
+[[nodiscard]] auto make_cut_block() -> Block_builder
+{
+    Block_builder     block;
+    const std::size_t hole      = block.builder.add_node("box", {{"lo", {-1.0f, 0.0f, -50.0f}}, {"hi", {1.0f, 1.0f, 50.0f}}});
+    const std::size_t meshes[2] = {block.builder.add_node("part_to_geometry"), block.builder.add_node("part_to_geometry")};
+    const std::size_t cut       = block.builder.add_node("mesh_boolean", {{"operation", 2}});
+    const std::size_t map       = block.builder.add_node("kit_map");
+    const std::size_t part      = block.builder.add_node("geometry_part", {{"edges", "hard"}});
+    const auto add_share = [&block, hole](const std::size_t source, const float share, const std::size_t slot) {
+        const std::size_t node = block.builder.add_node("math", {{"operation", c_multiply}, {"b", share}});
+        block.builder.add_link(source, node, 0);
+        block.builder.add_link(node,   hole, slot);
+    };
+    add_share(block.width,  -0.25f, 1);
+    add_share(block.height,  0.25f, 2);
+    add_share(block.width,   0.25f, 4);
+    add_share(block.height,  0.75f, 5);
+    block.builder.add_link(block.box,   meshes[0],    0);
+    block.builder.add_link(hole,        meshes[1],    0);
+    block.builder.add_link(meshes[0],   cut,          0);
+    block.builder.add_link(meshes[1],   cut,          1);
+    block.builder.add_link(cut,         map,          0);
+    block.builder.add_link(map,         part,         0);
+    block.builder.add_link(part,        block.output, 0);
+    return block;
+}
+
+// Both threads generate from products that are shared, while the instances run on.
+TEST(Kit_shape_instances, two_threads_share_the_parts_of_a_geometry)
+{
+    constexpr std::size_t      thread_count    = 2;
+    constexpr std::size_t      iteration_count = 60;
+    const Kit_shape_definition shape           = make_shape(make_cut_block(), 2);
+    std::vector<Bits>          expected;
+    for (const std::array<float, 3>& size : get_sizes()) {
+        expected.push_back(generate(make_values(shape, size[0], size[1], size[2])));
+        EXPECT_GT(expected.back().size(), generate(make_values(get_reference(), size[0], size[1], size[2])).size());
+    }
+    std::array<std::size_t, thread_count> difference_counts{};
+    std::array<std::thread, thread_count> threads;
+    for (std::size_t t = 0; t < thread_count; ++t) {
+        threads[t] = std::thread{[&, t]() {
+            for (std::size_t i = 0; i < iteration_count; ++i) {
+                const std::size_t           index = (i / 2) % get_sizes().size(); // the same values on both threads
+                const std::array<float, 3>& size  = get_sizes()[index];
+                difference_counts[t] += (generate(make_values(shape, size[0], size[1], size[2])) == expected[index]) ? 0 : 1;
+            }
+        }};
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    EXPECT_EQ(difference_counts, (std::array<std::size_t, thread_count>{}));
+}
+
+TEST(Kit_graph_shape, a_geometry_that_is_no_part_names_its_node)
+{
+    Block_builder     block = make_cut_block();
+    const std::size_t open  = block.builder.add_node("mesh_disc");
+    const std::size_t part  = block.builder.add_node("geometry_part");
+    block.builder.add_link(open, part, 0);
+    block.builder.add_link(part, block.output, 0);
+    Kit_graph_shape            shape;
+    std::optional<std::size_t> index;
+    const std::string          refusal = make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), 1, shape, &index);
+    EXPECT_NE(refusal.find("the node 'Geometry Part': the geometry is open at 32 edges, where a part is closed all around"), std::string::npos) << refusal;
+    EXPECT_EQ(index, part);
+
+    Block_builder     heavy;
+    const std::size_t repeat = heavy.builder.add_node("repeat_part", {{"count", 200}});
+    const std::size_t step   = heavy.builder.add_node("frame", {{"origin", {2.0f, 0.0f, 0.0f}}});
+    heavy.builder.add_link(heavy.box, repeat,       0);
+    heavy.builder.add_link(step,      repeat,       2);
+    heavy.builder.add_link(repeat,    heavy.output, 0);
+    EXPECT_NE(heavy.refuse().find("its default values make 2412 triangles; a shape takes at most 2000"), std::string::npos) << heavy.refuse();
 }
 
 // Logs only: a time is no pass condition.

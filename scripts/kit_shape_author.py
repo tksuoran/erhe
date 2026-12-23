@@ -69,9 +69,13 @@ class Shape_author:
     def set(self, node_id, **parameters):
         self.editor.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
 
+    def first_pin(self, node_id):
+        if node_id not in self.pins:
+            self.pins[node_id] = [entry["name"] for entry in next(node for node in self.nodes() if node["id"] == node_id)["inputs"]]
+        return self.pins[node_id][0]
+
     def link(self, source, sink, pin):
-        if sink not in self.pins:
-            self.pins[sink] = [entry["name"] for entry in next(node for node in self.nodes() if node["id"] == sink)["inputs"]]
+        self.first_pin(sink)
         self.editor.call("geometry_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
 
     def unlink(self, source, sink, pin):
@@ -394,7 +398,94 @@ def author_pillar(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar}
+def author_opening_wall(editor):
+    shape = Shape_author(editor, "Wall with placed opening")
+    shape.image_zoom = 0.45
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (1.0, 64.0), (2.5, 6.0, 0.5))
+    height = shape.length((0, 260), "height", "Size along Y", 1.0, (0.5, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
+    thickness = shape.length((0, 520), "thickness", "Size along Z", 0.25, (0.02, 4.0), (0.15, 0.4, 0.05), scale="meters")
+    opening_width = shape.length((0, 780), "opening_width", "Width of the opening", 1.0, (0.2, 32.0), (0.6, 2.0, 0.1), scale="meters")
+    opening_height = shape.length((0, 1040), "opening_height", "Height of the opening", 1.2, (0.2, 16.0), (0.8, 1.4, 0.05), scale="meters")
+    opening_x = shape.length((0, 1300), "opening_x", "The middle of the opening from the middle of the wall", 0.8, (-32.0, 32.0), (-1.0, 1.0, 0.1), scale="meters")
+    sill_height = shape.length((0, 1560), "sill_height", "The opening's lower edge above the base; 0 is a doorway", 0.9, (0.0, 16.0), (0.6, 1.1, 0.05), scale="meters")
+    shape.input((0, 1820), **SEED)
+
+    # The wall keeps 0.1 m beside the opening and above it, and no sill lower than 0.05 m.
+    width = shape.expression((320, 780), "min(b, a - 0.2)", length, opening_width)
+    middle = shape.expression((640, 1040), "clamp(c, 0.1 + b / 2 - a / 2, a / 2 - b / 2 - 0.1)", length, width, opening_x)
+    sill = shape.expression((320, 1560), "min(b, a - 0.3) * ge(b, 0.05)", height, sill_height)
+    top = shape.expression((640, 1300), "min(b + c, a - 0.1)", height, sill, opening_height)
+
+    # The cutter reaches past the faces, and past the base below a doorway.
+    left, right = shape.times((320, -260), length, -0.5), shape.times((320, -130), length, 0.5)
+    back, front = shape.times((320, 390), thickness, -0.5), shape.times((320, 520), thickness, 0.5)
+    for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (height, "high y"), (front, "high z")):
+        shape.link(source, shape.part, pin)
+    cutter = shape.add("box", (1280, 700))
+    for source, pin in ((shape.expression((960, 780), "a - b / 2", middle, width), "low x"), (shape.expression((960, 1300), "a - eq(a, 0)", sill), "low y"),
+                        (shape.times((640, 390), thickness, -1.0), "low z"), (shape.expression((960, 910), "a + b / 2", middle, width), "high x"),
+                        (top, "high y"), (thickness, "high z")):
+        shape.link(source, cutter, pin)
+    cutter_mesh = shape.add("part_to_geometry", (1600, 700))
+    shape.link(cutter, cutter_mesh, "part")
+    cut = shape.add("mesh_boolean", (1920, 0), operation=2)  # difference
+    shape.link(shape.mesh, cut, "A")
+    shape.link(cutter_mesh, cut, "B")
+    mapped = shape.add("kit_map", (2240, 0))
+    shape.link(cut, mapped, "in")
+    part = shape.add("geometry_part", (2560, 0), edges="hard")
+    shape.link(mapped, part, "geometry")
+    shown = shape.add("part_to_geometry", (2880, 860))
+    shape.link(part, shown, "part")
+    shape.link(shown, shape.mesh_output, shape.first_pin(shape.mesh_output)) # in place of the link from the wall alone
+    shape.placed.update({shape.part: (1280, 0), shape.mesh: (1600, 0), shape.mesh_output: (3200, 860)})
+    shape.set(shape.mesh_output, name="mesh")
+
+    output = shape.add(
+        "shape_output", (2880, 0),
+        id="architecture.opening_wall", kit="architecture", display_name="Wall with placed opening",
+        description="Wall along X with an opening of any size at any place, a window or a doorway without a frame; ends and top meet plain walls.",
+        tags=["obstacle", "wall", "window", "tiles", "size:4x1"], material_slots=["wall"], collision="triangle_mesh",
+        origin_rule="base_contains_origin",
+        mirror_planes=["z"], seam_sides=["-x", "+x", "+y"],
+        property_mappings=[{"property": "room.height", "target": "height"}, {"property": "child.length", "target": "length"},
+                           {"property": "wall.material", "target": "wall"}, {"property": "wall.thickness", "target": "thickness"}]
+    )
+    shape.link(part, output, "mesh")
+    has_sill = shape.add("compare", (2560, 420), operation=2, b=0.0)
+    shape.link(sill, has_sill, "A")
+    shape.link(has_sill, output, "seam -y")
+
+    run = {"types": ["generic", "wall"]}
+    x, y = 2240, 1100
+    shape.connector((x, y), "start", SIDES["-x"], at=("x", left), **run)
+    shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", right), **run)
+    shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"])
+    shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    # At the foot of the opening, so that a window or a door joined there follows it.
+    for name, side, reach, below in (("opening_front", "+z", front, 840), ("opening_back", "-z", back, 1050)):
+        opening = shape.connector((x, y + below), name, SIDES[side], at=("z", reach))
+        shape.link(middle, opening, "x")
+        shape.link(sill, opening, "y")
+    x = 2560
+    for connector in ("start", "end"):
+        shape.supply((x, y), connector, "wall.thickness", thickness)
+        shape.supply((x, y + 80), connector, "room.height", height)
+        shape.supply((x, y + 160), connector, "wall.material", slot="wall")
+        y += 240
+    shape.supply((x, y), "top", "wall.thickness", thickness)
+    shape.supply((x, y + 80), "top", "child.length", length)
+    x, y = 2880, 1300
+    middle_of = {"unit": "bounds_share", "value": 0.5, "parameter": ""}
+    near_top = {"unit": "bounds_share", "value": 0.95, "parameter": ""}
+    for parameter, side, span in (("length", "+x", "centered"), ("length", "-x", "centered"), ("height", "+y", "from_base"), ("thickness", "+z", "centered"), ("thickness", "-z", "centered")):
+        shape.handle((x, y), parameter, side, span, at=[middle_of, near_top if parameter == "thickness" else middle_of, middle_of])
+        y += 70
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar,
+           "architecture.opening_wall": author_opening_wall}
 
 
 def main():

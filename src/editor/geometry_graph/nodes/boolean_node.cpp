@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/boolean_node.hpp"
 
+#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
@@ -10,6 +11,8 @@
 
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
+
+#include <exception>
 
 namespace editor {
 
@@ -55,6 +58,7 @@ Boolean_node::Boolean_node()
 void Boolean_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
+    m_problem.clear();
     const std::shared_ptr<erhe::geometry::Geometry> lhs = get_input(0).get_geometry();
     const std::shared_ptr<erhe::geometry::Geometry> rhs = get_input(1).get_geometry();
     if (!lhs || !rhs) {
@@ -63,14 +67,41 @@ void Boolean_node::evaluate(Geometry_graph&)
         return;
     }
 
+    // Geogram reports bodies it cannot cut by an exception.
     std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>("boolean");
-    switch (m_operation) {
-        case Boolean_operation::union_operation: erhe::geometry::operation::union_      (*lhs.get(), *rhs.get(), *destination.get()); break;
-        case Boolean_operation::intersection:    erhe::geometry::operation::intersection(*lhs.get(), *rhs.get(), *destination.get()); break;
-        case Boolean_operation::difference:      erhe::geometry::operation::difference  (*lhs.get(), *rhs.get(), *destination.get()); break;
+    try {
+        run(*lhs, *rhs, *destination);
+    } catch (const std::exception& exception) {
+        log_graph_editor->warn("{} node: {}", get_name(), exception.what());
+        m_problem = "the two bodies cannot be cut or joined as they lie; move one a little";
+        set_output(0, Geometry_payload{});
+        return;
     }
     process_for_graph(*destination.get());
     set_output(0, Geometry_payload{.value = destination});
+}
+
+void Boolean_node::run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination) const
+{
+    switch (m_operation) {
+        case Boolean_operation::union_operation: erhe::geometry::operation::union_      (lhs, rhs, destination); break;
+        case Boolean_operation::intersection:    erhe::geometry::operation::intersection(lhs, rhs, destination); break;
+        case Boolean_operation::difference:      erhe::geometry::operation::difference  (lhs, rhs, destination); break;
+    }
+}
+
+auto Boolean_node::get_evaluation_problem() const -> std::string
+{
+    return m_problem;
+}
+
+auto Boolean_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if (!m_problem.empty()) {
+        warnings.push_back(m_problem);
+    }
+    return warnings;
 }
 
 void Boolean_node::imgui()
@@ -89,6 +120,7 @@ void Boolean_node::imgui()
         graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
+    graph_show_warnings(*this);
 }
 
 void Boolean_node::write_parameters(nlohmann::json& out) const

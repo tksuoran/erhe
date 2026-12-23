@@ -445,12 +445,18 @@ auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>
     const std::size_t union_node   = add_boolean(builder, Boolean_node::Boolean_operation::union_operation, box, bar);
     const std::size_t difference   = add_boolean(builder, Boolean_node::Boolean_operation::difference,      box, bar);
     const std::size_t intersection = add_boolean(builder, Boolean_node::Boolean_operation::intersection,    box, bar);
-    const std::size_t repaired     = add_operation(builder, "repair", box);
     builder.add_output("union",        "geometry", union_node);
     builder.add_output("difference",   "geometry", difference);
     builder.add_output("intersection", "geometry", intersection);
-    builder.add_output("repaired",     "geometry", repaired);
     return builder.make("test_boolean");
+}
+
+auto make_repair_definition() -> std::shared_ptr<const Embedded_group>
+{
+    Group_builder     builder;
+    const std::size_t size = builder.add_input("size", 1.0f);
+    builder.add_output("repaired", "geometry", add_operation(builder, "repair", add_box(builder, size, size, size)));
+    return builder.make("test_repair");
 }
 
 auto get_log() -> spdlog::logger&

@@ -149,7 +149,12 @@ TEST(Detached_group_threads, two_part_instances)
 
 TEST(Detached_group_threads, two_boolean_instances)
 {
-    check_two_instances(editor::test::make_boolean_definition(), {"size", "offset"}, 50, Mesh_comparison::facets);
+    check_two_instances(editor::test::make_boolean_definition(), {"size", "offset"}, 50);
+}
+
+TEST(Detached_group_threads, two_repair_instances)
+{
+    check_two_instances(editor::test::make_repair_definition(), {"size"}, 50, Mesh_comparison::facets);
 }
 
 TEST(Detached_group_threads, an_instance_moves_between_threads)
