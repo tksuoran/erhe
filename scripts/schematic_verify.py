@@ -1139,27 +1139,34 @@ def frame_median(editor, frames=240):
 
 
 def check_handle_scale(editor, _work, count):
-    """Frame times of a view that shows count handles."""
+    """Frame times of a view that shows count handles, for each kind of handle."""
     import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
-    scene = create_scene(editor)
-    wall, = place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
-    uid = editor.call("level_get_pieces", {"scene_name": scene})["pieces"][0]["uid"]
     side = 10
-    calls = [{"tool": "schematic_add_node", "arguments": {"scene_name": scene, "type": "handle_distance"}} for _ in range(count)]
-    step(editor, "batch", {"calls": calls})
-    listed = editor.call("schematic_get_handles", {"scene_name": scene})["handles"]
-    step(editor, "batch", {"calls": [{"tool": "schematic_set_parameter", "arguments": {"scene_name": scene, "node_id": h["node_id"], "parameters": {
-        "anchor": uid, "origin": [0.5 * (i % side) - 2.25, 0.0, 0.5 * (i // side) - 2.25]}}} for i, h in enumerate(listed)]})
-    view = cv.frame_camera(editor, scene, [6.0, 6.0, 8.0], [0.0, 0.5, 0.0], [[x, y, z] for x in (-2.5, 2.5) for y in (0.0, 1.0) for z in (-2.5, 2.5)])
-    listed = editor.call("schematic_get_handles", {"scene_name": scene, "viewport": view["title"]})["handles"]
-    check(f"the view shows {count} handles", len(listed) == count and all(h["shown"] for h in listed), f"{sum(h['shown'] for h in listed)}")
-    editor.call("mouse_wheel", {"x": view["x"] + 0.5 * view["width"], "y": view["y"] + 0.9 * view["height"], "dy": 0.0})
-    times = {False: [], True: []}
-    for show in (False, True) * 3:
-        editor.call("level_set_piece_handle_visualization", {"show": show, "viewport": view["title"]})
-        times[show].append(frame_median(editor))
-    print(f"MEASURE: {count} handles, median frame ms with them {[round(t, 2) for t in times[True]]}, without {[round(t, 2) for t in times[False]]}")
-    editor.close(scene)
+    place_of = lambda i: [0.5 * (i % side) - 2.25, 0.0, 0.5 * (i // side) - 2.25]
+    kinds = {
+        "handle_distance": lambda i: {"origin": place_of(i)},
+        "handle_angle":    lambda i: {"origin": place_of(i), "value": 90.0},
+        "handle_angle, three turns": lambda i: {"origin": place_of(i), "value": 1080.0, "max": 1080.0},
+        "handle_point":    lambda i: {"value": place_of(i)},
+    }
+    for kind, parameters in kinds.items():
+        scene = create_scene(editor)
+        place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+        uid = editor.call("level_get_pieces", {"scene_name": scene})["pieces"][0]["uid"]
+        step(editor, "batch", {"calls": [{"tool": "schematic_add_node", "arguments": {"scene_name": scene, "type": kind.split(",")[0]}} for _ in range(count)]})
+        listed = editor.call("schematic_get_handles", {"scene_name": scene})["handles"]
+        step(editor, "batch", {"calls": [{"tool": "schematic_set_parameter", "arguments": {"scene_name": scene, "node_id": h["node_id"], "parameters": {
+            "anchor": uid, **parameters(i)}}} for i, h in enumerate(listed)]})
+        view = cv.frame_camera(editor, scene, [6.0, 6.0, 8.0], [0.0, 0.5, 0.0], [[x, y, z] for x in (-2.5, 2.5) for y in (0.0, 1.0) for z in (-2.5, 2.5)])
+        listed = editor.call("schematic_get_handles", {"scene_name": scene, "viewport": view["title"]})["handles"]
+        check(f"the view shows {count} of {kind}", len(listed) == count and all(h["shown"] for h in listed), f"{sum(h['shown'] for h in listed)}")
+        editor.call("mouse_wheel", {"x": view["x"] + 0.5 * view["width"], "y": view["y"] + 0.9 * view["height"], "dy": 0.0})
+        times = {False: [], True: []}
+        for show in (False, True) * 3:
+            editor.call("level_set_piece_handle_visualization", {"show": show, "viewport": view["title"]})
+            times[show].append(frame_median(editor))
+        print(f"MEASURE: {count} of {kind}, median frame ms with them {[round(t, 2) for t in times[True]]}, without {[round(t, 2) for t in times[False]]}")
+        editor.close(scene)
 
 
 def wire(editor, scene, source, out_pin, sink, in_pin, tool="schematic_connect"):

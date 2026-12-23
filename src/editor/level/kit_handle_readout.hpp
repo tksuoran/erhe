@@ -20,7 +20,7 @@ public:
 class Kit_readout_obstacles
 {
 public:
-    static constexpr std::size_t capacity = 48;
+    static constexpr std::size_t capacity = 72;
 
     void add_line(const glm::vec2& a, const glm::vec2& b);
 

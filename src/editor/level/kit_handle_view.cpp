@@ -29,8 +29,19 @@ constexpr float c_arm_begin            {2.0f};
 constexpr float c_text_ascent          {0.75f};  // of the readout's text, in its font size, as are the next two
 constexpr float c_text_descent         {0.25f};
 constexpr float c_readout_margin       {0.35f};  // from the lines of the handle; with the ascent less than the step of a line
+constexpr int   c_turn_segment_limit   {64};
 constexpr float c_eye_pull             {0.003f}; // of the distance
 constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes a handle as a perspective one does at this many pixels
+
+// So many that a segment is at most half a pixel off the arc.
+[[nodiscard]] auto get_arc_segment_count(const Kit_view_handle& handle) -> int
+{
+    constexpr float max_pixels_off = 0.5f;
+    const float radius        = (handle.world_per_pixel > 0.0f) ? (std::max(glm::length(handle.arc_u), glm::length(handle.arc_v)) / handle.world_per_pixel) : 0.0f;
+    const float turn_segments = std::clamp(glm::pi<float>() * std::sqrt(radius / (2.0f * max_pixels_off)), 12.0f, static_cast<float>(c_turn_segment_limit));
+    const float turns         = std::min(std::abs(handle.angle) / glm::two_pi<float>(), 1.0f);
+    return std::clamp(static_cast<int>(std::ceil(turns * turn_segments)), 1, c_turn_segment_limit);
+}
 
 enum class Handle_pass : unsigned int {
     visible = 0,
@@ -277,10 +288,9 @@ void Kit_handle_painter::add_arms(const Kit_view_handle& handle, const float str
 
 void Kit_handle_painter::add_arc(const glm::vec4& color, const float width, const Kit_view_handle& handle)
 {
-    constexpr int   turn_segments = 64;
-    const float     span          = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
-    const int       count         = std::max(1, static_cast<int>(std::ceil(static_cast<float>(turn_segments) * std::abs(span) / glm::two_pi<float>())));
-    glm::vec3       a             = handle.center + handle.arc_u;
+    const float     span  = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
+    const int       count = get_arc_segment_count(handle);
+    glm::vec3       a     = handle.center + handle.arc_u;
     for (int i = 1; i <= count; ++i) {
         const float     angle = span * static_cast<float>(i) / static_cast<float>(count);
         const glm::vec3 b     = handle.center + (std::cos(angle) * handle.arc_u) + (std::sin(angle) * handle.arc_v);
@@ -395,10 +405,9 @@ void add_handle_lines(const Viewport_scene_view& viewport_scene_view, const Kit_
             break;
         }
         case Kit_view_handle_kind::arc: {
-            constexpr int turn_segments = 32;
-            const float   span          = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
-            const int     count         = std::max(1, static_cast<int>(std::ceil(static_cast<float>(turn_segments) * std::abs(span) / glm::two_pi<float>())));
-            glm::vec3     a             = handle.center + handle.arc_u;
+            const float span  = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
+            const int   count = get_arc_segment_count(handle);
+            glm::vec3   a     = handle.center + handle.arc_u;
             for (int i = 1; i <= count; ++i) {
                 const float     angle = span * static_cast<float>(i) / static_cast<float>(count);
                 const glm::vec3 b     = handle.center + (std::cos(angle) * handle.arc_u) + (std::sin(angle) * handle.arc_v);
