@@ -236,7 +236,8 @@ New and Save As refuse an id that is taken and name a free one.
 
 ## Converting a C++ shape
 
-`scripts/kit_shape_author.py <id>` makes the shipped files with the editor's
+`scripts/kit_shape_author.py <id>` makes the shipped files (on any failure it
+exits non-zero and says the file was not written) with the editor's
 MCP tools (the entries are in `scripts/kit_shape_authors/`, one module per kit):
 it builds the graph, places the nodes and saves; `--image` writes
 images of the graph and of each group in it. The methods of its `Shape_author`
@@ -258,7 +259,9 @@ formulas compute in double and the C++ in float (`is_same_check_message()`);
 `editor_level_tests` loads the shipped files too, so its cases check the file's
 shape. Mesh keys are the id and the parameter text, so a conversion with equal
 meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
-loading, failure and the switch from C++ to a file in the headless editor.
+loading, failure and the switch from C++ to a file in the headless editor;
+`--shapes <id>` compares the named shapes alone, and `--measure` prints the
+drag step and placing times.
 
 `architecture.timber_bay`, `architecture.wall`, `architecture.pillar`,
 `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.lighthouse`,

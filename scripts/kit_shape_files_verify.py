@@ -12,14 +12,18 @@ The switch of a shape from C++ to its shipped file (--only-switch runs it alone)
 saves a scene; one with the files of res/editor/kit_shapes makes the same scene, and loads the saved one. Both must give the
 same meshes, collision, connectors, handles, thumbnails keys and schematic. A shape whose graph gives the bits of the code has
 the same mesh bytes and nothing to prepare again; one that rounds elsewhere (near) has the same meshes within a tolerance and
-is prepared anew. The times of handle drag steps and of placing 500 pieces are printed for both.
+is prepared anew. The code run and the file run's own scene are made side by side, in two editors.
 
-Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--editor PATH] [--cwd DIR]
+--shapes compares the named shapes alone (and runs no checks of loaded and failed files). --measure also prints the times
+of handle drag steps and of placing 500 pieces for both, one editor at a time so that the times are of one editor.
+
+Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--shapes ID ...] [--measure] [--editor PATH] [--cwd DIR]
 Exit code 0 = pass.
 """
 
 import argparse
 import base64
+import concurrent.futures
 import json
 import os
 import shutil
@@ -355,14 +359,14 @@ def is_near_mesh(name, near):
     return name.startswith(near + labels)
 
 
-def make_switch_scene(editor):
+def make_switch_scene(editor, shapes):
     """Pieces of each shape at many values, placed, edited, replaced, joined, laid out and dragged by a handle; and a floor
     with walls, which take its values and give theirs on."""
     editor.call("create_scene")
     editor.wait_idle()
     scene = editor.scene_names()[-1]
     all_ids = {}
-    for index, entry in enumerate(SWITCH_SHAPES):
+    for index, entry in enumerate(shapes):
         left = 200.0 * index
         pieces = [{"shape": entry.shape, "name": f"{entry.shape} size {i}", "position": [left, 0.0, 70.0 * i], "parameters": values} for i, values in enumerate(entry.sizes)]
         pieces += [{"shape": entry.shape, "name": f"{entry.shape} {name}", "position": [left + x, 0.0, -10.0]} for name, x in (("edited", 10.0), ("dragged", 20.0), ("joined", 30.0), ("host", 40.0))]
@@ -466,43 +470,60 @@ def measure(editor, scene, entry, node_id, label):
           f"500 pieces placed in {statistics.median(placing):.0f} ms (median of {len(placing)})", flush=True)
 
 
-def run_switch(exe, work):
+def make_run(exe, workdir, path, shapes):
+    """One run's editor, the switch scene made in it and saved to path, and what the editor says of both."""
+    editor = pav.Editor(exe, workdir)
+    scene, ids = make_switch_scene(editor, shapes)
+    editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": scene})
+    thumbnails = {entry["id"]: entry for entry in wait_thumbnails(editor)["shapes"]}
+    run = {"scene": describe_scene(editor, scene), "shapes": {
+        entry.shape: (*describe_shape(editor, scene, entry.shape), thumbnails[entry.shape]) for entry in shapes}}
+    editor.save(scene, path)
+    return editor, scene, ids, run
+
+
+def run_code(exe, workdir, path, shapes, is_measured):
+    """The run without files, to its end: the second part of the file run loads its scene."""
+    editor, scene, ids, run = make_run(exe, workdir, path, shapes)
+    if is_measured:
+        for entry in shapes:
+            measure(editor, scene, entry, ids[entry.shape]["edited"], "code")
+    editor.close(scene)
+    loaded = editor.load(path)
+    loaded_scene = describe_scene(editor, loaded)
+    status = editor.export(loaded)
+    check("the scene of the code shape is prepared", status.get("state") == "done", json.dumps(status)[:300])
+    editor.stop()
+    return run, loaded_scene
+
+
+def run_switch(exe, work, shapes, is_measured):
     code_workdir, _ = make_workdir(work, "code")
     file_workdir = pav.make_workdir(work, "file")
     code_path, file_path, loaded_path = (os.path.join(work, name) for name in ("code.gltf", "file.gltf", "loaded.gltf"))
     runs = {}
-    for label, workdir, path in (("code", code_workdir, code_path), ("file", file_workdir, file_path)):
-        editor = pav.Editor(exe, workdir)
-        scene, ids = make_switch_scene(editor)
-        editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": scene})
-        thumbnails = {entry["id"]: entry for entry in wait_thumbnails(editor)["shapes"]}
-        runs[label] = {"scene": describe_scene(editor, scene), "shapes": {
-            entry.shape: (*describe_shape(editor, scene, entry.shape), thumbnails[entry.shape]) for entry in SWITCH_SHAPES}}
-        editor.save(scene, path)
-        if label == "code":
-            for entry in SWITCH_SHAPES:
-                measure(editor, scene, entry, ids[entry.shape]["edited"], label)
-            editor.close(scene)
-            loaded = editor.load(path)
-            loaded_code_scene = describe_scene(editor, loaded)
-            status = editor.export(loaded)
-            check("the scene of the code shape is prepared", status.get("state") == "done", json.dumps(status)[:300])
-        else:
-            print("MEASURE startup: " + next(line for line in editor.read_log().splitlines() if "Kit shape files:" in line), flush=True)
-            for entry in SWITCH_SHAPES:
-                measure(editor, scene, entry, ids[entry.shape]["edited"], label)
-            editor.close(scene)
-            loaded = editor.load(code_path)
-            loaded_scene = describe_scene(editor, loaded)
-            status = editor.status(loaded)
-            near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-            near_count = len({data for name, accessors in read_meshes(code_path) if is_near_mesh(name, near) for data in primitive_data(accessors)})
-            exported = editor.export(loaded)
-            counts = exported["export"]["counts"]
-            check("an export with the file makes the meshes and BVHs of the near shapes alone",
-                  all(counts[kind]["made"] <= near_count and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps([near_count, counts, status])[:900])
-            editor.save(loaded, loaded_path)
-        editor.stop()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        code_run = executor.submit(run_code, exe, code_workdir, code_path, shapes, is_measured)
+        if is_measured:
+            code_run.result()  # a second editor would be in the times
+        editor, scene, ids, runs["file"] = make_run(exe, file_workdir, file_path, shapes)
+        print("MEASURE startup: " + next(line for line in editor.read_log().splitlines() if "Kit shape files:" in line), flush=True)
+        if is_measured:
+            for entry in shapes:
+                measure(editor, scene, entry, ids[entry.shape]["edited"], "file")
+        editor.close(scene)
+        runs["code"], loaded_code_scene = code_run.result()
+    loaded = editor.load(code_path)
+    loaded_scene = describe_scene(editor, loaded)
+    status = editor.status(loaded)
+    near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
+    near_count = len({data for name, accessors in read_meshes(code_path) if is_near_mesh(name, near) for data in primitive_data(accessors)})
+    exported = editor.export(loaded)
+    counts = exported["export"]["counts"]
+    check("an export with the file makes the meshes and BVHs of the near shapes alone",
+          all(counts[kind]["made"] <= near_count and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps([near_count, counts, status])[:900])
+    editor.save(loaded, loaded_path)
+    editor.stop()
     code, file = runs["code"], runs["file"]
     for name in code["shapes"]:
         (code_shape, code_source, code_thumbnail), (file_shape, file_source, file_thumbnail) = code["shapes"][name], file["shapes"][name]
@@ -520,7 +541,7 @@ def run_switch(exe, work):
     expected = read_meshes(code_path)
     for path, label in ((file_path, "made with the file"), (loaded_path, "loaded with the file")):
         differences = compare_meshes(expected, read_meshes(path))
-        check(f"the scene {label} has the same meshes", not differences and len(expected) >= 10 * len(SWITCH_SHAPES), "; ".join(differences) or f"{len(expected)} meshes")
+        check(f"the scene {label} has the same meshes", not differences and len(expected) >= 10 * len(shapes), "; ".join(differences) or f"{len(expected)} meshes")
 
 
 def run_files(exe, work):
@@ -553,17 +574,22 @@ def main():
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--only-files", action="store_true", help="run the checks of loaded and failed files alone")
     parser.add_argument("--only-switch", action="store_true", help="run the comparison of a C++ shape with its shipped file alone")
+    parser.add_argument("--shapes", nargs="+", metavar="ID", choices=[entry.shape for entry in SWITCH_SHAPES], help="compare these shapes alone")
+    parser.add_argument("--measure", action="store_true", help="print the times of handle drag steps and of placing 500 pieces")
     args = parser.parse_args()
+    if args.only_files and (args.only_switch or args.shapes or args.measure):
+        parser.error("--only-files compares no shape")
+    shapes = [entry for entry in SWITCH_SHAPES if not args.shapes or entry.shape in args.shapes]
     exe = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     if args.cwd:
         os.makedirs(args.cwd, exist_ok=True)
     work = os.path.realpath(tempfile.mkdtemp(prefix="kit_shape_files_verify_", dir=args.cwd))
     start = time.monotonic()
     try:
-        if not args.only_switch:
+        if not (args.only_switch or args.shapes):
             run_files(exe, work)
         if not args.only_files:
-            run_switch(exe, work)
+            run_switch(exe, work, shapes, args.measure)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

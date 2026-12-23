@@ -82,20 +82,9 @@ the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
 to 2 are built and reviewed by Fable; unit 3 has its first batch, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
 (untracked) have a `part_to_geometry` and a `group_output`; they must go on
-loading, and are never written. In order:
+loading, and are never written.
 
-1. **`scripts/kit_shape_files_verify.py` is slow** (19 minutes for 16 shapes):
-   its measuring (200 drag steps and 5 x 500 pieces per shape and run) checks
-   nothing and goes behind `--measure`; `--shapes <id> ...` compares those
-   alone; the code run and the first part of the file run go side by side.
-   The author script exits non-zero and says that the file was not written
-   when anything fails. The kept MCP connection of this step is done.
-   With it: `scripts/geometry_nodes_smoke_test.py --jobs 2` fails each time in
-   `extra_rows` ("No item labelled 'Extra.7'"), also with the scripts of commit
-   a014227f9. The section passes alone and after `bake_lookup_close`, `stress`
-   and `linked_inputs`, so an earlier section of its job leaves something
-   behind. Find which one, and what it leaves.
-2. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
+1. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
    then units 4 to 11. The brief of the first batch in short: port only with
    nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
    on a shape that needs more and report what is missing, change no node and no

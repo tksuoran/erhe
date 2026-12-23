@@ -318,7 +318,9 @@ side by side" has the measurements):
   memory the editor does not give back.
 - `editor_level_tests` loads the shipped kit shape files, so its cases check the
   file of a converted shape; `kit_shape_files_verify.py --only-switch` compares
-  a file with the C++ shape in the editor.
+  a file with the C++ shape in the editor, `--shapes <id> ...` the named shapes
+  alone. It runs two editors side by side; `--measure` also prints the times of
+  handle drag steps and of placing 500 pieces, one editor at a time.
 - `level_tools_verify.py --groups "<name>,<name>"` runs the named groups of the full run alone in
   the given order, in one editor: the way to find a group that fails only
   after another.

@@ -1351,6 +1351,7 @@ def section_extra_rows():
     wait_frames(30)
     depth = undo_depth()
     # Items of the row are named by their place in it: the offset is 4 to 6, Reset all offsets the last.
+    call("imgui_scroll_to_item", {"window": "Node Properties", "label": "Extra.7"})
     call("imgui_click", {"window": "Node Properties", "label": "Extra.7"})
     wait_frames(5)
     check(S, "Reset all offsets is one entry", not any(read()) and undo_depth() == depth + 1, f"{read()}, {undo_depth() - depth}")
@@ -1358,6 +1359,7 @@ def section_extra_rows():
     check(S, "its undo gives the offsets back", read() == offsets, str(read()))
     redo()
     check(S, "its redo resets them again", not any(read()), str(read()))
+    call("imgui_scroll_to_item", {"window": "Node Properties", "label": "Extra.4"})
     field = next(i for i in call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"] if i.get("label") == "Extra.4")
     x, y = field["center_x"], field["center_y"]
     call("mouse_drag", {"from": [x, y], "to": [x + 60, y], "frames": 10})
@@ -1451,18 +1453,29 @@ def section_linked_inputs():
         set_param(node, {"rows": ["vec3 p = {}; {}; {}".format(*value)], "inputs": []} if kind == "vec3" else {"value": value})
         return node
 
+    opened_parameters = False
+
     def settle():
         wait_layout()
         get_graph()
         wait_frames(3)
 
     def select(node_id):
+        nonlocal opened_parameters
         call("geometry_graph_select_nodes", {"node_ids": [node_id]})
         wait_frames(3)
-        header = next((item for item in properties() if item.get("label") == "Parameters" and item["status"]["openable"]), None)
-        if header is not None and not header["status"]["opened"]:
-            call("imgui_click", {"window": "Node Properties", "label": "Parameters"})
-            wait_frames(3)
+        if parameters_open() is False:
+            click_parameters()
+            opened_parameters = True
+
+    def parameters_open():
+        """Whether the "Parameters" header of Node Properties is open; None without one."""
+        return next((item["status"]["opened"] for item in properties() if item.get("label") == "Parameters" and item["status"]["openable"]), None)
+
+    def click_parameters():
+        call("imgui_scroll_to_item", {"window": "Node Properties", "label": "Parameters"})
+        call("imgui_click", {"window": "Node Properties", "label": "Parameters"})
+        wait_frames(3)
 
     shape = group_asset("Linked Shape", [("box", {}), ("shape_output", SHAPE_FIELDS)], [(0, 0, 1, 0)])
     covered, exempted, checked_types = {}, set(), 0
@@ -1603,6 +1616,8 @@ def section_linked_inputs():
         call("mouse_drag", {"from": [size[2]["center_x"], size[2]["center_y"]], "to": [size[2]["center_x"] + 60, size[2]["center_y"]], "frames": 10})
         stored = node_by_id(get_graph(), box)["parameters"]["size"]
         check(S, "mesh_box: a drag of another component leaves the constant of the linked one", stored[:2] == [1.0, 1.0] and stored[2] > 1.0 and undo_depth() == depth + 1, str(stored))
+    if opened_parameters and parameters_open():  # the header stays open for the nodes of later sections
+        click_parameters()
     mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
 
 
