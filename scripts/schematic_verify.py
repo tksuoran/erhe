@@ -9,6 +9,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   inline-edit  the Schematic window: a row drag read mid-drag, selection both ways, Delete, the clipboard, layout, hidden
              pieces, a play, several scenes; writes logs/schematic_window.png and logs/schematic_mid_drag.png
   roundtrip  save and load of the graph, and what a save leaves out
+  usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
   canvas     not in the full run: the frame times of the Schematic window over --pieces pieces
 
@@ -18,6 +19,7 @@ Exit code 0 = pass.
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -306,6 +308,45 @@ def check_roundtrip(editor, work):
     check("a save leaves a dormant node and its link out", [n["type"] for n in saved["nodes"]].count("schematic_piece") == 1 and len(saved["links"]) == 1, str(saved))
     step(editor, "undo")
     check("the dormant node was kept in the session", Schematic(editor, loaded).graph() == before.graph())
+    editor.close(loaded)
+
+
+def check_usd(editor, work):
+    source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "erhe", "usd", "test", "data", "cube.usda")
+    refusal = editor.refusal("describe_usd_file", {"path": source})
+    if refusal is not None and "USD support not built" in refusal:
+        print("[SKIP] usd: this editor is built without USD (ERHE_USD_LIBRARY=none)")
+        return
+    scene = load(editor, source)
+    place(editor, scene, ("architecture.wall", "linked", [0.0, 0.0, 0.0], {}), ("basic.block", "moved", [3.0, 0.0, 0.0], {}),
+          ("basic.block", "hidden", [6.0, 0.0, 0.0], {}), ("basic.block", "untouched", [9.0, 0.0, 0.0], {}))
+    hidden = Schematic(editor, scene).node("hidden")["scene_node_id"]
+    step(editor, "set_item_property", {"item_id": hidden, "property": SHOWN, "value": False})
+    whole = add_value(editor, scene, "integer", {"value": 3}, [-600.0, 0.0])
+    connect(editor, scene, whole, Schematic(editor, scene).node("linked")["id"])  # an int output into a float input
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("moved")["id"], "position": [111.0, 222.0]})
+
+    def state(name):
+        """The graph with its pieces by name: a USD file holds no uids, so a load gives new ones."""
+        schematic = Schematic(editor, name)
+        for node in schematic.nodes:
+            node["parameters"].pop("node", None)
+        return schematic.graph()
+
+    before = state(scene)
+    path = os.path.join(work, "schematic.usda")
+    editor.save(scene, path)
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    check("the USD file has the schematic", "erhe_schematic" in text)
+    named = sorted(re.findall(r'string inputs:node = "([^"]*)"', text))
+    check("it holds the linked and the moved piece by their prim paths and no other", [n.rsplit("/", 1)[-1] for n in named] == ["linked", "moved"] and all("/" in n for n in named), str(named))
+    editor.close(scene)
+    loaded = load(editor, path)
+    after = state(loaded)
+    check("the schematic loaded from USD is the saved one", after == before, f"{after}\nsaved {before}")
+    check_names(editor, loaded, "Schematic.shown false loads from USD", ["linked", "moved", "untouched"])
+    check("no piece node is without its scene node", all(n.get("state", "active") == "active" for n in Schematic(editor, loaded).nodes))
     editor.close(loaded)
 
 
@@ -598,7 +639,7 @@ def check_canvas(editor, _work, count):
     editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "roundtrip": check_roundtrip}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

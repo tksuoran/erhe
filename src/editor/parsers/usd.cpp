@@ -1894,7 +1894,7 @@ template <typename AssetT, typename NodeT, typename PinTypeFn>
     // unique here rather than by the writer's prim naming (M2).
     std::set<std::string>                           taken_names;
     std::map<const erhe::graph::Node*, std::string> names_by_node;
-    for (const std::shared_ptr<NodeT>& node : asset->nodes()) {
+    for (const std::shared_ptr<NodeT>& node : nodes) {
         const std::string base   = std::string{node->get_name()};
         std::string       name   = base;
         int               suffix = 1;
@@ -1926,7 +1926,7 @@ template <typename AssetT, typename NodeT, typename PinTypeFn>
         }
     };
 
-    for (const std::shared_ptr<NodeT>& node : asset->nodes()) {
+    for (const std::shared_ptr<NodeT>& node : nodes) {
         erhe::usd::Usd_node_graph_node node_record{};
         node_record.name         = names_by_node[node.get()];
         node_record.display_name = std::string{node->get_name()};
