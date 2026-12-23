@@ -117,7 +117,7 @@ Level_kit_window::Level_kit_window(
             m_group_selection_changed   = true;
             m_replace_selection_changed = true;
             m_connect_selection_changed = true;
-            m_missing_shapes_dirty      = true; // pieces come and go with it
+            m_shape_lists_dirty         = true; // pieces come and go with it
         }
     );
     m_active_item_subscription = app_message_bus.active_item.subscribe(
@@ -126,7 +126,7 @@ Level_kit_window::Level_kit_window(
             m_group_selection_changed   = true;
             m_replace_selection_changed = true;
             m_connect_selection_changed = true;
-            m_missing_shapes_dirty      = true; // pieces come and go with it
+            m_shape_lists_dirty         = true; // pieces come and go with it
         }
     );
     // The Brush tool took the next seed after a placed piece, or a kit slot was activated: the rows show its state.
@@ -140,9 +140,15 @@ Level_kit_window::Level_kit_window(
             on_kit_shape_changed(message);
         }
     );
+    m_kit_shape_problems_changed_subscription = app_message_bus.kit_shape_problems_changed.subscribe(
+        [this](Kit_shape_problems_changed_message&) {
+            m_shape_lists_dirty = true;
+        }
+    );
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message&) {
-            m_missing_shapes_scene = nullptr;
+            m_shape_lists_scene = nullptr;
+            m_new_shape_dirty   = true; // the undo history is gone, and with it what held the id of a deleted shape
         }
     );
     // A connector switch edit, its undo and redo: the Connect rows offer the enabled connectors only (U33).
@@ -259,7 +265,7 @@ void Level_kit_window::on_kit_shape_changed(const Kit_shape_changed_message& mes
     m_piece_editor->mark_dirty();
     m_replace_selection_changed = true;
     m_connect_selection_changed = true;
-    m_missing_shapes_dirty      = true;
+    m_shape_lists_dirty         = true;
     m_new_shape_dirty           = true;
     if (message.old_shape == nullptr) {
         return;
@@ -291,29 +297,38 @@ void Level_kit_window::read_place_connectors()
     }
 }
 
-void Level_kit_window::edit_shape_button(const std::string& shape_id)
+auto Level_kit_window::make_edit_texts(const std::string& shape_id) const -> Edit_shape_texts
 {
-    Kit_shape_edits&  edits   = m_context.level_kits->get_shape_edits();
-    const std::string refusal = edits.refuse_edit(shape_id);
-    if (refusal.empty() && (get_kit_shape_home(shape_id) == Kit_shape_home::shipped) && !edits.is_shipped_writable()) {
-        const std::string copy_refusal = edits.refuse_copy(shape_id);
-        ImGui::BeginDisabled(!copy_refusal.empty());
+    Kit_shape_edits& edits = m_context.level_kits->get_shape_edits();
+    Edit_shape_texts texts;
+    texts.refusal = edits.refuse_edit(shape_id);
+    texts.is_copy = texts.refusal.empty() && (get_kit_shape_home(shape_id) == Kit_shape_home::shipped) && !edits.is_shipped_writable();
+    if (texts.is_copy) {
+        texts.copy_refusal = edits.refuse_copy(shape_id);
+    }
+    return texts;
+}
+
+void Level_kit_window::edit_shape_button(const std::string& shape_id, const Edit_shape_texts& texts)
+{
+    if (texts.is_copy) {
+        ImGui::BeginDisabled(!texts.copy_refusal.empty());
         if (ImGui::Button("Edit a Copy")) {
             m_new_shape_source = shape_id;
             m_new_shape_open   = true;
             m_new_shape_dirty  = true;
         }
         ImGui::EndDisabled();
-        tooltip(copy_refusal.empty() ? "The file of a shipped shape cannot be written here: New Shape makes a copy that is yours." : copy_refusal.c_str());
+        tooltip(texts.copy_refusal.empty() ? "The file of a shipped shape cannot be written here: New Shape makes a copy that is yours." : texts.copy_refusal.c_str());
         return;
     }
-    ImGui::BeginDisabled(!refusal.empty());
+    ImGui::BeginDisabled(!texts.refusal.empty());
     if (ImGui::Button("Edit Shape")) {
         // Next frame: the window leaves the group it shows, which saves it.
         m_context.imgui_windows->queue([this, shape_id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().edit(shape_id); });
     }
     ImGui::EndDisabled();
-    tooltip(refusal.empty() ? "Opens the shape's graph in the Geometry Graph window. An edit there changes every placed piece of the shape; its name in the list is a field of the graph's shape_output node, its id stays." : refusal.c_str());
+    tooltip(texts.refusal.empty() ? "Opens the shape's graph in the Geometry Graph window. An edit there changes every placed piece of the shape; its name in the list is a field of the graph's shape_output node, its id stays." : texts.refusal.c_str());
 }
 
 void Level_kit_window::update_new_shape()
@@ -444,8 +459,10 @@ void Level_kit_window::delete_shape_button(const std::string& shape_id)
         m_delete_shape_id      = shape_id;
         m_delete_shape_message = m_context.level_kits->get_shape_edits().refuse_delete(shape_id);
         m_delete_shape_asked   = m_delete_shape_message.empty();
+        const Kit_shape_homes& homes = m_context.level_kits->get_shape_edits().get_homes();
+        m_delete_shape_file    = fmt::format("Its file {} moves to {}.", homes.get_file(shape_id), homes.get_deleted_directory());
     }
-    tooltip("Deletes the shape and its file, after a question. Refused while an open scene has pieces of it.");
+    tooltip("Takes the shape out of the kits and its file out of the directory of your shapes, after a question. Refused while an open scene has pieces of it.");
 }
 
 void Level_kit_window::delete_shape_popup()
@@ -456,11 +473,10 @@ void Level_kit_window::delete_shape_popup()
     if (!ImGui::BeginPopupModal("Delete Shape?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         return;
     }
-    const Kit_shape_homes& homes = m_context.level_kits->get_shape_edits().get_homes();
-    ImGui::Text("Delete the shape %s and its file?", m_delete_shape_id.c_str());
-    ImGui::TextUnformatted(homes.get_file(m_delete_shape_id).c_str());
+    ImGui::Text("Delete the shape %s?", m_delete_shape_id.c_str());
+    ImGui::TextUnformatted(m_delete_shape_file.c_str());
     ImGui::TextUnformatted("Scenes that are not open may have pieces of it: these keep their meshes, and are of a missing shape from then on.");
-    ImGui::TextUnformatted("Undo brings the shape back until the editor ends.");
+    ImGui::TextUnformatted("Undo brings the shape back until a scene closes or the editor ends. After that, move the file back yourself.");
     if (ImGui::Button("Delete")) {
         m_context.imgui_windows->queue([this, id = m_delete_shape_id]() { m_delete_shape_message = m_context.level_kits->get_shape_edits().delete_shape(id); });
         ImGui::CloseCurrentPopup();
@@ -472,62 +488,79 @@ void Level_kit_window::delete_shape_popup()
     ImGui::EndPopup();
 }
 
+void Level_kit_window::update_shape_lists(const Scene_root& scene_root)
+{
+    const Level_kits&        level_kits = *m_context.level_kits;
+    const Kit_shape_library& library    = level_kits.get_library();
+    const Kit_shape_edits&   edits      = m_context.level_kits->get_shape_edits();
+    m_shape_lists_dirty      = false;
+    m_shape_lists_scene      = &scene_root;
+    m_shape_edit_texts_shape = nullptr;
+    level_kits.collect_missing_shapes(scene_root, m_missing_piece_counts);
+    m_failed_shapes.clear();
+    m_missing_shapes.clear();
+    const auto add_failed = [this](const std::string& id, const std::string& message) {
+        const auto counted = m_missing_piece_counts.find(id);
+        m_failed_shapes.push_back(Failed_shape_row{
+            .id          = id,
+            .message     = message,
+            .piece_count = (counted != m_missing_piece_counts.end()) ? counted->second : 0,
+            .edit_texts  = make_edit_texts(id)
+        });
+    };
+    for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
+        add_failed(failed.id, failed.failure);
+    }
+    for (const Kit_shape_file_problem& problem : edits.get_file_problems()) {
+        add_failed(problem.id, fmt::format("the pieces keep the last shape that was whole; a file saved like this fails at the next start: {}", problem.message));
+    }
+    for (const auto& [id, piece_count] : m_missing_piece_counts) {
+        if (library.find_failed_shape(id) == nullptr) { // a failed one is listed above
+            const std::string file = edits.get_homes().get_file(id);
+            m_missing_shapes.push_back(Missing_shape_row{.id = id, .file = file.empty() ? std::string{"(no directory for user shapes)"} : file, .piece_count = piece_count});
+        }
+    }
+}
+
 void Level_kit_window::failed_shapes_imgui(const Scene_root& scene_root)
 {
-    const Kit_shape_library&                   library       = m_context.level_kits->get_library();
-    const std::vector<Kit_shape_file_problem>& file_problems = m_context.level_kits->get_shape_edits().get_file_problems();
-    if (std::exchange(m_missing_shapes_dirty, false) || (m_missing_shapes_scene != &scene_root)) {
-        m_missing_shapes_scene = &scene_root;
-        m_context.level_kits->collect_missing_shapes(scene_root, m_missing_shapes);
+    if (m_shape_lists_dirty || (m_shape_lists_scene != &scene_root)) {
+        update_shape_lists(scene_root);
     }
+    const std::vector<Kit_failed_shape>& refused_files = m_context.level_kits->get_library().get_refused_files();
     const auto message_line = [](const std::string& id, const std::string& message) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.4f, 0.4f, 1.0f});
         ImGui::TextWrapped("%s: %s", id.c_str(), message.c_str());
         ImGui::PopStyleColor();
     };
-    if (
-        (!library.get_failed_shapes().empty() || !library.get_refused_files().empty() || !file_problems.empty()) &&
-        ImGui::CollapsingHeader("Failed Shapes", ImGuiTreeNodeFlags_DefaultOpen)
-    ) {
-        const auto failed_row = [this, &message_line](const std::string& id, const std::string& message) {
-            ImGui::PushID(id.c_str());
-            message_line(id, message);
-            if (const auto missing = m_missing_shapes.find(id); missing != m_missing_shapes.end()) {
-                ImGui::Text("%zu pieces of the scene are of it", missing->second);
+    if ((!m_failed_shapes.empty() || !refused_files.empty()) && ImGui::CollapsingHeader("Failed Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const Failed_shape_row& row : m_failed_shapes) {
+            ImGui::PushID(row.id.c_str());
+            message_line(row.id, row.message);
+            if (row.piece_count > 0) {
+                ImGui::Text("%zu pieces of the scene are of it", row.piece_count);
             }
-            edit_shape_button(id);
+            edit_shape_button(row.id, row.edit_texts);
             ImGui::SameLine();
             if (ImGui::Button("Read File Again")) {
-                m_context.imgui_windows->queue([this, id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().register_file(id); });
+                m_context.imgui_windows->queue([this, id = row.id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().register_file(id); });
             }
             ImGui::SetItemTooltip("%s", "Takes the shape of the saved file into use, once what is in its way is gone");
-            delete_shape_button(id);
+            delete_shape_button(row.id);
             ImGui::PopID();
-        };
-        for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
-            failed_row(failed.id, failed.failure);
         }
-        for (const Kit_shape_file_problem& problem : file_problems) {
-            failed_row(problem.id, fmt::format("the pieces keep the last shape that was whole; a file saved like this fails at the next start: {}", problem.message));
-        }
-        for (const Kit_failed_shape& refused : library.get_refused_files()) {
+        for (const Kit_failed_shape& refused : refused_files) {
             message_line(refused.file, refused.failure);
         }
     }
-    const auto is_missing = [&library](const auto& entry) { return library.find_failed_shape(entry.first) == nullptr; }; // a failed one is listed above
-    if (std::ranges::any_of(m_missing_shapes, is_missing) && ImGui::CollapsingHeader("Missing Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!m_missing_shapes.empty() && ImGui::CollapsingHeader("Missing Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::TextWrapped("%s", "The scene has pieces of shapes that are not here. They keep their meshes and work again once the shape's file is there and read.");
-        for (const auto& entry : m_missing_shapes) {
-            if (!is_missing(entry)) {
-                continue;
-            }
-            const std::string& id = entry.first;
-            ImGui::PushID(id.c_str());
-            ImGui::Text("%s: %zu pieces", id.c_str(), entry.second);
-            const std::string file = m_context.level_kits->get_shape_edits().get_homes().get_file(id);
-            ImGui::TextWrapped("%s", file.empty() ? "(no directory for user shapes)" : file.c_str());
+        for (const Missing_shape_row& row : m_missing_shapes) {
+            ImGui::PushID(row.id.c_str());
+            ImGui::Text("%s: %zu pieces", row.id.c_str(), row.piece_count);
+            ImGui::TextWrapped("%s", row.file.c_str());
             if (ImGui::Button("Read File")) {
-                m_context.imgui_windows->queue([this, id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().read_missing(id); });
+                m_context.imgui_windows->queue([this, id = row.id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().read_missing(id); });
             }
             ImGui::PopID();
         }
@@ -715,7 +748,11 @@ void Level_kit_window::place_parameters_imgui(const Scene_root& scene_root)
     }
     tooltip("The shape's defaults at the scene's module and wall height, and its slots' default materials.");
     ImGui::SameLine();
-    edit_shape_button(m_shape->id);
+    if (m_shape_edit_texts_shape != m_shape) { // null after a change of the shapes
+        m_shape_edit_texts       = make_edit_texts(m_shape->id);
+        m_shape_edit_texts_shape = m_shape;
+    }
+    edit_shape_button(m_shape->id, m_shape_edit_texts);
     delete_shape_button(m_shape->id);
     ImGui::PopID();
     shape_file_messages_imgui();

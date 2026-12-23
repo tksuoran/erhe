@@ -105,8 +105,34 @@ private:
     void on_kit_shape_changed   (const Kit_shape_changed_message& message);
     // The connectors of m_place_values; the chosen one stays when it is still there.
     void read_place_connectors  ();
+    // What the Edit Shape button of a shape is, looked at when shapes change, not each frame.
+    class Edit_shape_texts
+    {
+    public:
+        std::string refusal;      // of Edit Shape; empty: it can
+        std::string copy_refusal; // of Edit a Copy
+        bool        is_copy{false};
+    };
+    // A shape without a mesh of its own, or whose graph is not the shape in use.
+    class Failed_shape_row
+    {
+    public:
+        std::string      id;
+        std::string      message;
+        std::size_t      piece_count{0};
+        Edit_shape_texts edit_texts;
+    };
+    class Missing_shape_row
+    {
+    public:
+        std::string id;
+        std::string file;
+        std::size_t piece_count{0};
+    };
     // Opens the shape's graph in the queued call; disabled with the reason for a shape made by code.
-    void edit_shape_button      (const std::string& shape_id);
+    void edit_shape_button      (const std::string& shape_id, const Edit_shape_texts& texts);
+    [[nodiscard]] auto make_edit_texts(const std::string& shape_id) const -> Edit_shape_texts;
+    void update_shape_lists     (const Scene_root& scene_root);
     // The New Shape section; its id and what refuses it are looked at when a field changes, not each frame.
     void new_shape_imgui        ();
     void update_new_shape       ();
@@ -175,12 +201,17 @@ private:
     bool        m_new_shape_open {false}; // the section opens in the next frame
     std::string m_delete_shape_id;       // what the question is about
     std::string m_delete_shape_message;
+    std::string m_delete_shape_file;     // its file, and where that goes
     bool        m_delete_shape_asked{false};
 
-    // The shapes the scene's pieces name and the library does not have, read again when shapes, the scene or the selection change.
-    std::map<std::string, std::size_t> m_missing_shapes;
-    const Scene_root*                  m_missing_shapes_scene{nullptr};
-    bool                               m_missing_shapes_dirty{true};
+    // The Failed Shapes and Missing Shapes lists, made again when shapes, the scene or the selection change.
+    std::vector<Failed_shape_row>      m_failed_shapes;
+    std::vector<Missing_shape_row>     m_missing_shapes;
+    std::map<std::string, std::size_t> m_missing_piece_counts;
+    Edit_shape_texts                   m_shape_edit_texts;           // of m_shape
+    const Kit_shape_definition*        m_shape_edit_texts_shape{nullptr};
+    const Scene_root*                  m_shape_lists_scene{nullptr};
+    bool                               m_shape_lists_dirty{true};
 
     // The line naming the Brush tool's place and rotate bindings; rebuilt when the bindings change.
     std::string m_place_hint;
@@ -262,6 +293,7 @@ private:
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Kit_values_changed_message>    m_kit_values_changed_subscription;
     erhe::message_bus::Subscription<Kit_shape_changed_message>     m_kit_shape_changed_subscription;
+    erhe::message_bus::Subscription<Kit_shape_problems_changed_message> m_kit_shape_problems_changed_subscription;
     erhe::message_bus::Subscription<Close_scene_message>           m_close_scene_subscription;
     erhe::message_bus::Subscription<Kit_piece_connectors_changed_message> m_kit_piece_connectors_changed_subscription;
 };

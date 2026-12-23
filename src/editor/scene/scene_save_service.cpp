@@ -6,6 +6,7 @@
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "operations/operation_stack.hpp"
@@ -26,6 +27,7 @@
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_profile/profile.hpp"
@@ -436,12 +438,19 @@ void Scene_save_service::update_requests()
     }
     m_waiting_logged = false;
     // The definitions a file holds are those of the entered groups with their edits, which evaluate before it is written.
-    const Scene_save_request& next = m_requests.front();
+    Scene_save_request& next = m_requests.front();
     const bool writes_graphs =
         (next.job == Scene_save_job::save_scene) ||
         (next.export_mode == Scene_export_mode::export_items) || (next.export_mode == Scene_export_mode::bake_world_meshes);
     if (writes_graphs) {
         Scene_root& scene_root = *next.scene_root.lock();
+        // In each frame that waits for the evaluation below: a graph can be edited in it.
+        const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(scene_root);
+        if (!warning.empty() && (warning != next.shape_warning)) {
+            log_operations->warn("Save of scene '{}': {}", scene_root.get_name(), warning);
+        }
+        next.shape_warning = warning;
+        m_warning          = warning;
         save_scene_geometry_group_edits(m_context, scene_root);
         if (m_context.geometry_graph_window->is_evaluation_pending(scene_root)) {
             return;
@@ -723,7 +732,8 @@ void Scene_save_service::finish_running()
         ok = m_worker_ok;
     }
     Scene_save_result result{};
-    result.saved = ok;
+    result.saved   = ok;
+    result.warning = m_running_request.shape_warning;
     result.usd   = (m_running_usd_save != nullptr);
     if (m_running_service_job) {
         m_running_service_job->finish(m_context, ok, result);
@@ -903,6 +913,14 @@ auto Scene_save_service::imgui_status() -> bool
     if (!m_active) {
         if (!m_requests.empty()) {
             ImGui::TextUnformatted("Save waiting for operations");
+            return true;
+        }
+        if (!m_warning.empty()) {
+            erhe::imgui::recorded_text(m_warning);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Dismiss##scene_save_warning")) {
+                m_warning.clear();
+            }
             return true;
         }
         return false;

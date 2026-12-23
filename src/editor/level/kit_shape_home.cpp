@@ -3,10 +3,13 @@
 #include "geometry_graph/geometry_group_file.hpp"
 #include "level/kit_shape_files.hpp"
 
+#include "erhe_file/file.hpp"
+
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace editor {
@@ -112,6 +115,22 @@ auto Kit_shape_homes::get_file(const std::string_view id) const -> std::string
         return fmt::format("{}/{}.json", c_kit_shape_directory, id);
     }
     return m_user_directory.empty() ? std::string{} : fmt::format("{}/{}.json", m_user_directory, id);
+}
+
+auto Kit_shape_homes::get_deleted_directory() const -> std::string
+{
+    return fmt::format("{}/deleted", m_user_directory);
+}
+
+auto Kit_shape_homes::find_deleted_file(const std::string_view id) const -> std::string
+{
+    const std::string directory = get_deleted_directory();
+    std::string       file      = fmt::format("{}/{}.json", directory, id);
+    std::error_code   error;
+    for (int number = 2; std::filesystem::exists(erhe::file::from_string(file), error); ++number) {
+        file = fmt::format("{}/{}_{}.json", directory, id, number);
+    }
+    return file;
 }
 
 auto Kit_shape_homes::find_id(const std::string& path) const -> std::string

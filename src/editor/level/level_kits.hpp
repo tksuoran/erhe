@@ -46,6 +46,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -699,6 +700,8 @@ public:
     void on_shape_deleted(const Kit_shape_definition* old_shape, std::string_view id);
     // The ids the scene's pieces name and the library has no shape of, by id, with the count of the pieces. Clears the map first.
     void collect_missing_shapes(const Scene_root& scene_root, std::map<std::string, std::size_t>& out_piece_counts) const;
+    // The ids of the shapes the scene's pieces and layouts name.
+    void collect_named_shapes(const Scene_root& scene_root, std::set<std::string>& out_ids) const;
     // What takes the records of the open scenes from the shape in use to the one that is to take its place, by the rules of
     // a Replace: the pieces' values, switches and connections and the layouts' items. A change of the slots, of whether
     // the shape has a body or sways makes each piece's mesh now; else the refresh queue does.

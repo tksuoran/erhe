@@ -271,7 +271,6 @@ auto Kit_shape_drag::swap_instances(const nlohmann::json& parameters, std::strin
     if (!out_problem.empty()) {
         return Content_step::refused;
     }
-    shape.definition.triangle_budget = m_start->definition->triangle_budget; // of the default values, which the release counts again
     if (!is_same_kit_shape_declaration(*m_start->definition, shape.definition)) {
         return Content_step::unchanged;
     }
@@ -352,7 +351,8 @@ auto Kit_shape_drag::make_last_good_version() const -> std::shared_ptr<const Kit
         .group              = instances->make_current_group(),
         .asset_node_indices = instances->get_asset_node_indices(),
         .content_key        = std::move(key),
-        .mesh_revision      = m_holder->get_mesh_revision()
+        .mesh_revision      = m_holder->get_mesh_revision(),
+        .triangle_budget    = m_start->triangle_budget
     });
 }
 

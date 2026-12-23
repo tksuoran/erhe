@@ -375,7 +375,7 @@ public:
     [[nodiscard]] auto has_tag       (std::string_view tag) const -> bool;
 };
 
-// Whether both state the same but for the mesh and the numbers their callbacks give at each value: the pieces, values and
+// Whether both state the same but for the mesh, its triangle count and the numbers their callbacks give at each value: the pieces, values and
 // records of one are those of the other. Two shapes of one id; compared at their defaults where a callback states names.
 [[nodiscard]] auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shape_definition& b) -> bool;
 

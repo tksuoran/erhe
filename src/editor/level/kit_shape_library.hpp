@@ -107,6 +107,8 @@ public:
     void               add_refused_file     (Kit_failed_shape&& refused);
     [[nodiscard]] auto get_refused_files    () const -> const std::vector<Kit_failed_shape>&;
     // Main thread. No shape has the id then: a C++ shape does not stand in for its file.
+    // The count of the shape's default mesh; its definition stays the one the pieces' values point at.
+    void               set_triangle_budget  (const Kit_shape_definition& shape, unsigned int triangle_budget);
     void               add_failed_shape     (Kit_failed_shape&& failed);
     [[nodiscard]] auto get_failed_shapes    () const -> const std::vector<Kit_failed_shape>&;
     [[nodiscard]] auto find_failed_shape    (std::string_view id) const -> const Kit_failed_shape*;
@@ -122,7 +124,7 @@ private:
 
     std::vector<Kit_definition>       m_kits;
     std::size_t                       m_code_kit_count{0}; // the first ones of m_kits
-    std::vector<std::unique_ptr<const Kit_shape_definition>> m_definitions; // each one ever added
+    std::vector<std::unique_ptr<Kit_shape_definition>> m_definitions; // each one ever added
     std::vector<const Kit_shape_definition*> m_shapes; // the table
     std::map<std::string, std::shared_ptr<Kit_shape_instances_holder>, std::less<>> m_instances; // by id
     std::vector<Kit_failed_shape>     m_failed_shapes;

@@ -157,11 +157,11 @@ void Kit_shape_change_operation::collect_item_references(std::unordered_set<cons
     }
 }
 
-Kit_shape_delete_operation::Kit_shape_delete_operation(const std::string& id, const std::string& file, std::optional<std::string>&& file_bytes, Kit_shape_state&& state)
-    : m_id        {id}
-    , m_file      {file}
-    , m_file_bytes{std::move(file_bytes)}
-    , m_state     {std::move(state)}
+Kit_shape_delete_operation::Kit_shape_delete_operation(const std::string& id, const std::string& file, Kit_shape_state&& state)
+    : m_id   {id}
+    , m_file {file}
+    , m_state{std::move(state)}
+    , m_hold {std::make_shared<const bool>(true)}
 {
     set_description(fmt::format("[{}] Kit shape {} deleted", get_serial(), id));
 }
@@ -170,26 +170,45 @@ Kit_shape_delete_operation::~Kit_shape_delete_operation() noexcept = default;
 
 void Kit_shape_delete_operation::execute(App_context& context)
 {
-    std::error_code error;
-    if (!std::filesystem::remove(std::filesystem::path{m_file}, error) && error) {
-        set_refused(fmt::format("'{}' cannot be deleted: {}", m_file, error.message()));
+    Kit_shape_edits&            edits = context.level_kits->get_shape_edits();
+    const std::filesystem::path file  = erhe::file::from_string(m_file);
+    std::error_code             error;
+    m_deleted_file.clear();
+    const bool is_there = std::filesystem::exists(file, error);
+    if (is_there && !error) {
+        const std::string deleted_file = edits.get_homes().find_deleted_file(m_id);
+        if (!erhe::file::ensure_directory_exists(erhe::file::from_string(deleted_file).parent_path())) {
+            set_refused(fmt::format("the directory '{}' cannot be made", edits.get_homes().get_deleted_directory()));
+            return;
+        }
+        std::filesystem::rename(file, erhe::file::from_string(deleted_file), error);
+        if (!error) {
+            m_deleted_file = deleted_file;
+        }
+    }
+    if (error) {
+        set_refused(fmt::format("'{}' cannot be moved: {}", m_file, error.message()));
         return;
     }
-    context.level_kits->get_shape_edits().take_out_of_use(m_id);
-    log_scene->info("Kit shape '{}' is deleted, with its file '{}'", m_id, m_file);
+    edits.take_out_of_use(m_id, m_hold);
+    log_scene->info("Kit shape '{}' is deleted; its file is '{}'", m_id, m_deleted_file);
 }
 
 void Kit_shape_delete_operation::undo(App_context& context)
 {
-    Kit_shape_edits& edits = context.level_kits->get_shape_edits();
-    std::error_code  error;
-    if (std::filesystem::exists(std::filesystem::path{m_file}, error)) {
-        log_scene->warn("Kit shape '{}': there is a file '{}' again, which stays", m_id, m_file);
-    } else if (!m_file_bytes.has_value()) {
+    Kit_shape_edits&            edits = context.level_kits->get_shape_edits();
+    const std::filesystem::path file  = erhe::file::from_string(m_file);
+    std::error_code             error;
+    if (std::filesystem::exists(file, error)) {
+        log_scene->warn("Kit shape '{}': there is a file '{}' again, which stays; the deleted one is '{}'", m_id, m_file, m_deleted_file);
+    } else if (m_deleted_file.empty()) {
         edits.put_in_use(m_id, m_state);
         return;
-    } else if (!erhe::file::ensure_directory_exists(std::filesystem::path{m_file}.parent_path()) || !erhe::file::write_file_via_temp(std::filesystem::path{m_file}, m_file_bytes.value())) {
-        log_scene->error("Kit shape '{}' is back without its file: '{}' cannot be written", m_id, m_file);
+    } else {
+        std::filesystem::rename(erhe::file::from_string(m_deleted_file), file, error);
+        if (error) {
+            log_scene->error("Kit shape '{}' is back without its file: '{}' cannot be moved to '{}': {}", m_id, m_deleted_file, m_file, error.message());
+        }
     }
     edits.put_in_use(m_id, m_state);
     edits.on_group_file_saved(m_file); // it is read again: it may be another one
@@ -197,7 +216,9 @@ void Kit_shape_delete_operation::undo(App_context& context)
 
 auto Kit_shape_delete_operation::get_redo_refusal(App_context& context) const -> std::string
 {
-    return context.level_kits->get_shape_edits().refuse_delete(m_id);
+    const Kit_shape_edits& edits   = context.level_kits->get_shape_edits();
+    std::string            refusal = edits.refuse_delete(m_id);
+    return refusal.empty() ? edits.refuse_open_graph(m_id) : refusal;
 }
 
 } // namespace editor

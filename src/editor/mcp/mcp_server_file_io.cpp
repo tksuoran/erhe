@@ -27,6 +27,7 @@
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "level/kit_piece.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/sequence_edit_operation.hpp"
@@ -725,6 +726,9 @@ auto Mcp_server::queue_save(
                     fields["save_ms"]    = result.save_ms;
                     fields["path"]       = result.export_report->prepared_asset_path.string();
                     fields["file_bytes"] = result.file_bytes;
+                    if (!result.warning.empty()) {
+                        fields["warning"] = result.warning;
+                    }
                     update_save_job(job_id, fields);
                     log_mcp->info("MCP server: export job {} done: '{}' in {:.1f} ms", job_id, result.export_report->prepared_asset_path.string(), result.save_ms);
                     return;
@@ -738,6 +742,9 @@ auto Mcp_server::queue_save(
                     {"save_ms",    result.save_ms},
                     {"file_bytes", file_bytes}
                 };
+                if (!result.warning.empty()) {
+                    fields["warning"] = result.warning;
+                }
                 if (!result.usd) {
                     const json report_json = make_save_report_json(result.report);
                     for (const auto& [key, value] : report_json.items()) {
@@ -1173,6 +1180,9 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
         return r.dump();
     }
     const bool editor_state = args.value("editor_state", false);
+    if (const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(*sr); !warning.empty()) {
+        log_mcp->warn("glTF export of scene '{}': {}", sr->get_name(), warning);
+    }
     save_scene_geometry_group_edits(m_context, *sr);
     m_context.geometry_graph_window->wait_for_evaluation(*sr); // the file holds the meshes of the edits
     Physics_description_items physics_items;

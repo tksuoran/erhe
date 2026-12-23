@@ -46,6 +46,7 @@ public:
     std::vector<Kit_shape_member_name>          member_names; // none until its group was open
     std::string                                 content_key;
     std::uint64_t                               mesh_revision{0};
+    unsigned int                                triangle_budget{0}; // the definition's while this version is in use
 };
 
 // What is in use for the id of a kit shape file, and why the graph of now is not.
@@ -121,7 +122,7 @@ private:
 class Kit_shape_delete_operation : public Operation
 {
 public:
-    Kit_shape_delete_operation(const std::string& id, const std::string& file, std::optional<std::string>&& file_bytes, Kit_shape_state&& state);
+    Kit_shape_delete_operation(const std::string& id, const std::string& file, Kit_shape_state&& state);
     ~Kit_shape_delete_operation() noexcept override;
 
     // Implements Operation
@@ -130,10 +131,11 @@ public:
     [[nodiscard]] auto get_redo_refusal(App_context& context) const -> std::string override;
 
 private:
-    std::string                m_id;
-    std::string                m_file;
-    std::optional<std::string> m_file_bytes;
-    Kit_shape_state            m_state;
+    std::string                 m_id;
+    std::string                 m_file;
+    std::string                 m_deleted_file; // where it is while the shape is deleted; empty: there was none
+    Kit_shape_state             m_state;
+    std::shared_ptr<const bool> m_hold; // the id stays taken as long as it lives
 };
 
 } // namespace editor

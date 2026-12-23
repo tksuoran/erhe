@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "editor_item_bits.hpp"
 
@@ -3780,6 +3781,9 @@ void Operations::export_gltf_to(const std::filesystem::path& path)
         return;
     }
 
+    if (const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(*scene_root); !warning.empty()) {
+        log_operations->warn("glTF export of scene '{}': {}", scene_root->get_name(), warning);
+    }
     save_scene_geometry_group_edits(m_context, *scene_root);
     m_context.geometry_graph_window->wait_for_evaluation(*scene_root); // the file holds the meshes of the edits
 

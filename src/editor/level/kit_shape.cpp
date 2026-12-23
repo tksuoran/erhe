@@ -846,7 +846,6 @@ auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shap
         (a.normal_style            == b.normal_style)            &&
         (a.hard_edge_angle_degrees == b.hard_edge_angle_degrees) &&
         (a.default_shading         == b.default_shading)         &&
-        (a.triangle_budget         == b.triangle_budget)         &&
         (a.collision               == b.collision)               &&
         (a.mesh_kind               == b.mesh_kind)               &&
         (a.randomness              == b.randomness)              &&

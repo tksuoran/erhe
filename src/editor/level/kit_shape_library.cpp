@@ -247,7 +247,7 @@ Kit_shape_library::Kit_shape_library()
     for (Kit_shape_definition& shape : shapes) {
         finish_kit_shape_definition(shape);
         ERHE_VERIFY(find(shape.id) == nullptr); // every id names one shape
-        m_shapes.push_back(m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(shape))).get());
+        m_shapes.push_back(m_definitions.emplace_back(std::make_unique<Kit_shape_definition>(std::move(shape))).get());
     }
     collect_foliage_shapes();
     // Base colors are linear.
@@ -377,7 +377,14 @@ void Kit_shape_library::add_graph_shape(Kit_graph_shape&& graph_shape)
 auto Kit_shape_library::store_graph_shape(Kit_graph_shape&& graph_shape) -> const Kit_shape_definition*
 {
     ERHE_VERIFY(!graph_shape.definition.file.empty());
-    return m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(graph_shape.definition))).get();
+    return m_definitions.emplace_back(std::make_unique<Kit_shape_definition>(std::move(graph_shape.definition))).get();
+}
+
+void Kit_shape_library::set_triangle_budget(const Kit_shape_definition& shape, const unsigned int triangle_budget)
+{
+    const auto definition = std::ranges::find(m_definitions, &shape, [](const std::unique_ptr<Kit_shape_definition>& i) -> const Kit_shape_definition* { return i.get(); });
+    ERHE_VERIFY(definition != m_definitions.end());
+    (*definition)->triangle_budget = triangle_budget;
 }
 
 void Kit_shape_library::put_graph_shape(const Kit_shape_definition& shape, const std::shared_ptr<Kit_shape_instances_holder>& instances)
@@ -438,7 +445,7 @@ auto Kit_shape_library::find_failed_shape(const std::string_view id) const -> co
 
 auto Kit_shape_library::get_reference_shape(const std::string_view id) const -> const Kit_shape_definition*
 {
-    for (const std::unique_ptr<const Kit_shape_definition>& definition : m_definitions) {
+    for (const std::unique_ptr<Kit_shape_definition>& definition : m_definitions) {
         if ((definition->id == id) && definition->file.empty()) {
             return (find(id) != definition.get()) ? definition.get() : nullptr;
         }

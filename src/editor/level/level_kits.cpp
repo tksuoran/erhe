@@ -754,6 +754,24 @@ void Level_kits::collect_missing_shapes(const Scene_root& scene_root, std::map<s
     });
 }
 
+void Level_kits::collect_named_shapes(const Scene_root& scene_root, std::set<std::string>& out_ids) const
+{
+    out_ids.clear();
+    std::vector<Kit_layout_item> items;
+    scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+        if (carries_kit_layout(*node)) {
+            if (parse_layout_items(node->read_local_value(Kit_layout::items_property).value_or(std::string{}), items).empty()) {
+                for (const Kit_layout_item& item : items) {
+                    out_ids.insert(item.shape);
+                }
+            }
+        } else if (const std::optional<Kit_piece_data> record = read_kit_piece(*node); record.has_value()) {
+            out_ids.insert(record.value().shape);
+        }
+        return true;
+    });
+}
+
 void Level_kits::send_shape_change(const Kit_shape_changed_message& message, const std::string_view shape_id)
 {
     m_record_connectors.clear();
@@ -922,7 +940,8 @@ void Level_kits::on_item_restored(const std::shared_ptr<erhe::Item_base>& item)
 
 void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, Kit_parameter_values& io_values, std::vector<std::string>& io_slot_materials) const
 {
-    if ((message.old_shape == nullptr) || (message.new_shape == nullptr) || (message.old_shape == message.new_shape) || (io_values.get_shape() != message.old_shape)) {
+    const Kit_shape_definition* const old_shape = io_values.get_shape(); // of the id before a delete too, when another shape has it now
+    if ((old_shape == nullptr) || (message.new_shape == nullptr) || (old_shape == message.new_shape) || (old_shape->id != message.new_shape->id)) {
         return;
     }
     const Kit_shape_definition&       new_shape = *message.new_shape;
@@ -930,13 +949,13 @@ void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, K
     Kit_parameter_values              values;
     std::vector<Kit_parameter_carry>  carry;
     const Kit_shape_renames           no_renames;
-    const Kit_shape_renames&          renames = (message.renames != nullptr) ? *message.renames : no_renames;
+    const Kit_shape_renames&          renames = ((message.renames != nullptr) && (old_shape == message.old_shape)) ? *message.renames : no_renames;
     carry_parameter_values(io_values, new_shape, lengths, values, carry, renames.parameters);
     io_values = values.validate().empty() ? values : editor::make_default_values(new_shape, lengths.module, lengths.wall_height);
     std::vector<std::string>                slot_materials;
     std::vector<std::optional<std::size_t>> matches;
     get_default_slot_materials(new_shape, slot_materials);
-    match_material_slots(message.old_shape->material_slots, new_shape.material_slots, matches, renames.slots);
+    match_material_slots(old_shape->material_slots, new_shape.material_slots, matches, renames.slots);
     for (std::size_t slot = 0, end = slot_materials.size(); slot < end; ++slot) {
         if (matches[slot].has_value() && (matches[slot].value() < io_slot_materials.size())) {
             slot_materials[slot] = io_slot_materials[matches[slot].value()];

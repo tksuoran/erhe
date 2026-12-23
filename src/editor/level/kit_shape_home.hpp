@@ -39,6 +39,9 @@ public:
     [[nodiscard]] auto get_user_directory() const -> const std::string&; // empty: there is none
     // As the startup names it, so that a definition states one path however it was made. Empty: a user shape without a directory.
     [[nodiscard]] auto get_file(std::string_view id) const -> std::string;
+    // Where the files of deleted shapes go, which the startup does not read; a name in it that no file has.
+    [[nodiscard]] auto get_deleted_directory() const -> std::string;
+    [[nodiscard]] auto find_deleted_file    (std::string_view id) const -> std::string;
     // The shape a group file is of by its place; empty: of none.
     [[nodiscard]] auto find_id (const std::string& path) const -> std::string;
     // Whether the file is a JSON file of one of the two directories, and which one it is.

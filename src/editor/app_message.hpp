@@ -150,6 +150,11 @@ public:
     const Kit_shape_renames*    renames  {nullptr}; // from old_shape to new_shape; null: none
 };
 
+// Why the graph or the file of a kit shape is not in use is another text now (Kit_shape_edits::get_file_problems()).
+class Kit_shape_problems_changed_message
+{
+};
+
 // A Kit_layout value of a node was written by an operation (execute, undo, redo; App_context::on_item_property_changed()).
 class Kit_layout_changed_message
 {

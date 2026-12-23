@@ -475,6 +475,9 @@ TEST(Kit_shape_files, a_declaration_differs_with_its_fields_not_with_its_mesh)
     read(moved, other_mesh);
     EXPECT_TRUE(is_same_kit_shape_declaration(shape.definition, other_mesh.definition));
 
+    other_mesh.definition.triangle_budget = shape.definition.triangle_budget + 12;
+    EXPECT_TRUE(is_same_kit_shape_declaration(shape.definition, other_mesh.definition));
+
     for (const auto& [type, key, value] : {
         std::tuple<std::string, std::string, json>{"group_input",  "description", "Another text"},
         std::tuple<std::string, std::string, json>{"group_input",  "max",         32.0},
@@ -498,6 +501,10 @@ TEST(Kit_shape_files, a_declaration_differs_with_its_fields_not_with_its_mesh)
     library.find_instances("basic.fixture_block")->set_mesh_revision(4);
     EXPECT_EQ(get_kit_mesh_revision(*library.find("basic.fixture_block")), 4u);
     EXPECT_EQ(library.find_instances("basic.arch"), nullptr);
+    const Kit_shape_definition* const definition = library.find("basic.fixture_block");
+    library.set_triangle_budget(*definition, 24);
+    EXPECT_EQ(library.find("basic.fixture_block"), definition);
+    EXPECT_EQ(definition->triangle_budget, 24u);
 }
 
 // The slots of a file are those of the pins at its save; a pin added before others moves them, its name does not.

@@ -26,6 +26,7 @@ class Kit_shape_instances;
 class Kit_shape_library;
 class Level_kits;
 class Operation;
+class Scene_root;
 
 // The graph of a kit shape, or its file as it was last saved, is not the shape in use.
 class Kit_shape_file_problem
@@ -64,7 +65,10 @@ public:
     // Deletes a user shape that no piece of the open scenes is of, and its file, as an undo entry.
     [[nodiscard]] auto refuse_delete(const std::string& id) const -> std::string;
     [[nodiscard]] auto delete_shape (const std::string& id) -> std::string;
-    void take_out_of_use(const std::string& id); // for Kit_shape_delete_operation
+    // For Kit_shape_delete_operation: the id is that of a deleted shape as long as the hold lives.
+    void take_out_of_use(const std::string& id, const std::weak_ptr<const bool>& hold);
+    // Why the shape cannot be deleted while its graph is open: a save of it would write the file again. Empty: it is closed.
+    [[nodiscard]] auto refuse_open_graph(const std::string& id) const -> std::string;
     // register_file() of a shape that pieces name and the kits do not have. Returns the refusal, else empty.
     [[nodiscard]] auto read_missing(const std::string& id) -> std::string;
 
@@ -86,6 +90,10 @@ public:
     // Makes the file's shape the one in use, as an undo entry. Returns why the shape in use stays, which
     // get_file_problems() keeps, else empty.
     auto register_file(const std::string& id) -> std::string;
+
+    // Before the scene is saved: writes the graphs of the shapes its records name whose version in use is not that of the
+    // file. Returns what a user is told of those whose file stays another one; empty: none.
+    [[nodiscard]] auto write_graphs_of_scene(const Scene_root& scene_root) -> std::string;
 
     // Once per frame: a written file whose graph is closed, the pieces a drag step left.
     void update();
@@ -146,7 +154,7 @@ private:
     std::vector<Kit_shape_file_problem>                             m_file_problems;
     std::map<std::string, Node_problem, std::less<>>                m_node_problems;
     std::set<std::string>                                           m_saved_ids;
-    std::set<std::string, std::less<>>                              m_deleted_ids; // since the start, and not undone
+    std::map<std::string, std::weak_ptr<const bool>, std::less<>>   m_deleted_ids; // since the start, and not undone; held while an undo can be
     Kit_shape_homes                                                 m_homes;
     std::optional<bool>                                             m_is_shipped_writable;
     std::optional<std::chrono::steady_clock::time_point>            m_change_begin; // of the change that is being made

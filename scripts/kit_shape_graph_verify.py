@@ -14,10 +14,12 @@ Each headless editor runs in a working directory with its own copy of the files 
   late  a drag with more pieces than a step has time for: a pile stands on the meshes that show in the end
   geometry  a shape made by geometry nodes (architecture.opening_wall): placed, saved, prepared and loaded; the opening moved in the
         graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
+  safe  what is not lost: the file of a deleted shape once the undo history is gone; the declaration a saved scene's records are of,
+        when the editor ends without an exit; what holds a deleted or renamed shape
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-geometry] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-geometry] [--only-safe] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -1086,6 +1088,7 @@ def keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path):
     step(editor, "undo")
     check("the undo gives them back again", state() == (True, True, True), str(state()))
     gate_path = os.path.join(user_shapes, f"{GATE}.json")
+    deleted_path = os.path.join(user_shapes, "deleted", f"{GATE}.json")
 
     def delete_gate():
         files.window_labels(editor, scene)
@@ -1095,13 +1098,15 @@ def keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path):
 
     steps = undo_depth(editor)
     os.chmod(gate_path, 0)
-    if os.access(gate_path, os.R_OK):
-        print("[SKIP] a file that cannot be read: the permission bits do not hold for this user", flush=True)
-    else:
-        delete_gate()
-        check("a shape whose file cannot be read is not deleted", state() == (True, True, True) and undo_depth(editor) == steps, str(state()))
+    delete_gate()
+    check("a shape whose file cannot be read is deleted, its file moved", state() == (False, False, False) and undo_depth(editor) == steps + 1 and os.path.exists(deleted_path), str(state()))
+    step(editor, "undo")
+    check("and moved back by the undo", os.path.exists(gate_path) and not os.path.exists(deleted_path), str(state()))
     os.chmod(gate_path, stat.S_IRUSR | stat.S_IWUSR)
     check("its file is as it was", open(gate_path, encoding="utf-8").read() == text, "")
+    editor.call("level_edit_kit_shape", {"action": "read_file", "shape": GATE})
+    editor.wait_idle()
+    steps = undo_depth(editor)
     os.unlink(gate_path)
     delete_gate()
     check("a shape whose file is gone is deleted", state() == (False, False, False) and undo_depth(editor) == steps + 1, str(state()))
@@ -1113,6 +1118,283 @@ def keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path):
     check("the second editor ended without an error, and the file is there", editor.process.returncode == 0 and open(os.path.join(user_shapes, f"{GATE}.json"), encoding="utf-8").read() == text, str(editor.process.returncode))
     os.unlink(os.path.join(user_shapes, f"{SHAPE}.json"))
     return placed
+
+
+def run_safe(exe, work, screenshot):
+    """What a delete, a save and an exit may not lose."""
+    for extension in (".gltf", ".usda"):
+        save_with_unsaved_graph(exe, work, extension)
+    delete_and_return(exe, work)
+    keep_what_names_it(exe, work)
+    refuse_graph_writes(exe, work)
+
+
+def delete_and_return(exe, work):
+    workdir, _ = make_workdir(work, "deleted")
+    user_shapes = os.path.join(workdir, *USER_FILES.split("/"))
+    path = os.path.join(user_shapes, f"{GATE}.json")
+    deleted = lambda: sorted(os.listdir(os.path.join(user_shapes, "deleted"))) if os.path.isdir(os.path.join(user_shapes, "deleted")) else []
+    read = lambda name: open(os.path.join(user_shapes, "deleted", name), encoding="utf-8").read()
+    editor = pav.Editor(exe, workdir)
+    scene = make_scene(editor, [{"shape": SHAPE, "name": "plain", "position": [0.0, 0.0, 0.0]}])
+
+    def make_gate():
+        editor.call("level_edit_kit_shape", {"action": "new", "name": "Town Gate"})
+        editor.wait_idle()
+        return open(path, encoding="utf-8").read()
+
+    def delete_gate():
+        files.window_labels(editor, scene)
+        click(editor, KIT_WINDOW, "Town Gate")
+        click(editor, KIT_WINDOW, "Delete Shape")
+        click(editor, "Delete Shape?", "Delete")
+
+    in_use = lambda: any(GATE in kit["shapes"] for kit in catalog(editor, scene)["kits"])
+    text = make_gate()
+    delete_gate()
+    check("Delete moves the file into the directory of deleted shapes", not os.path.exists(path) and deleted() == [f"{GATE}.json"] and read(f"{GATE}.json") == text, str(deleted()))
+    step(editor, "undo")
+    check("its undo moves it back", os.path.exists(path) and open(path, encoding="utf-8").read() == text and deleted() == [], str(deleted()))
+    step(editor, "redo")
+    step(editor, "undo")
+    step(editor, "redo")
+    check("redo, undo and redo as well", not os.path.exists(path) and deleted() == [f"{GATE}.json"], str(deleted()))
+    error = new_error(editor, name="Town Gate")
+    check("while Undo can bring it back its id is taken", "Undo brings back" in error, error)
+    editor.close(make_scene(editor, [{"shape": SHAPE, "name": "other", "position": [0.0, 0.0, 0.0]}]))  # clears the history
+    check("a scene that closes leaves the deleted file", deleted() == [f"{GATE}.json"] and read(f"{GATE}.json") == text, str(deleted()))
+    again = make_gate()
+    check("and the name can be given again", os.path.exists(path) and in_use(), "")
+    session = Shape_session(editor)
+    session.set_width_factor(2.0)
+    editor.wait_idle()
+    session.save()
+    second = open(path, encoding="utf-8").read()
+    delete_gate()
+    check("the file of the second one does not replace the first", deleted() == [f"{GATE}.json", f"{GATE}_2.json"] and read(f"{GATE}.json") == text and read(f"{GATE}_2.json") == second != again, str(deleted()))
+    step(editor, "undo")
+    check("its undo takes its own back", deleted() == [f"{GATE}.json"] and open(path, encoding="utf-8").read() == second and in_use(), str(deleted()))
+
+    # A graph that is open would write the file above the delete.
+    in_file = lambda: open(path, encoding="utf-8").read()
+    editor.call("level_edit_kit_shape", {"shape": GATE})
+    editor.wait_idle()
+    refusal = files.call_error(editor, "redo", {})
+    editor.wait_idle()
+    check("a redo of the delete is refused while the shape's graph is open", os.path.exists(path) and in_use() and len(session.level()) == 1, refusal)
+    editor.call("create_graph_mesh", {"name": "user of the gate", "scene_name": scene})
+    editor.wait_idle()
+    title = next(view for view in editor.call("get_viewports")["viewports"] if view["scene"] == scene)["title"]
+    editor.call("set_window_layout", {"placements": [{"window": title}, {"window": KIT_WINDOW, "target": title, "direction": "left", "fraction": 0.4}, {"window": GRAPH_WINDOW, "target": title, "direction": "right", "fraction": 0.5}]})
+    editor.wait_frames(3)
+    group = editor.call("geometry_graph_add_node", {"type": "group"})["id"]
+    editor.call("geometry_graph_set_parameter", {"node_id": group, "parameters": {"path": path}})
+    editor.call("geometry_graph_group", {"action": "enter", "node_id": group})
+    editor.wait_idle()
+    click(editor, KIT_WINDOW, "Town Gate")
+    click(editor, KIT_WINDOW, "Delete Shape")
+    click(editor, "Delete Shape?", "Delete")
+    check("a delete is refused while another graph has it entered", len(session.level()) == 1 and os.path.exists(path) and in_use() and in_file() == second, str(session.level()))
+    editor.call("geometry_graph_group", {"action": "leave"})
+    editor.wait_idle()
+    delete_gate()
+    check("and not once it is left", not os.path.exists(path) and not in_use(), "")
+    step(editor, "undo")
+    editor.stop()
+    editor = pav.Editor(exe, workdir)
+    scene = make_scene(editor, [{"shape": SHAPE, "name": "other", "position": [0.0, 0.0, 0.0]}])
+    ids = [kit_id for kit in catalog(editor, scene)["kits"] for kit_id in kit["shapes"]]
+    check("the next start reads no deleted file", ids.count(GATE) == 1 and not catalog(editor, scene)["refused_files"] and not catalog(editor, scene)["failed_shapes"], str(ids.count(GATE)))
+    editor.stop()
+
+
+def keep_what_names_it(exe, work):
+    """A slot, a palette entry and a layout's item of a deleted shape; a handle node on a renamed parameter."""
+    workdir, _ = make_workdir(work, "names")
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_scene(editor, [{"shape": SHAPE, "name": "row", "position": [0.0, 0.0, 0.0]}])
+    make = lambda: (editor.call("level_edit_kit_shape", {"action": "new", "name": "Town Gate"}), editor.wait_idle())
+    make()
+    step(editor, "level_create_layout", {"scene_name": scene, "from_piece_id": files.pieces_of(editor, scene)["row"]["id"], "pattern": {"kind": "line", "count": 1, "step": 3.0}})
+    layout = lambda: editor.call("level_get_layouts", {"scene_name": scene})["layouts"][0]
+    item = {"shape": layout()["items"][0]["shape"], "parameters": layout()["items"][0]["parameters"], "weight": 1}
+    step(editor, "level_set_layout", {"scene_name": scene, "layout_id": layout()["id"], "items": [item, {"shape": GATE, "weight": 0}]})
+    editor.call("set_inventory_slot", {"section": "hotbar", "slot_index": 0, "kit_item": {"shape": GATE, "parameters": {"height": 2.0}}, "scene_name": scene})
+    editor.call("level_set_foliage_paint_settings", {"palette": [{"shape": GATE, "radius": 1.0, "variants": 1}]})
+    before = layout()
+
+    def delete_gate():
+        editor.call("level_edit_kit_shape", {"shape": SHAPE})  # leaves the graph of the gate
+        editor.wait_idle()
+        files.window_labels(editor, scene)
+        click(editor, KIT_WINDOW, "Town Gate")
+        click(editor, KIT_WINDOW, "Delete Shape")
+        click(editor, "Delete Shape?", "Delete")
+
+    delete_gate()
+    after = layout()
+    count = len(files.pieces_of(editor, scene))
+    check("a layout that names a deleted shape keeps its pieces and says what is missing", count == 1 and after["items"][1]["shape"] == GATE and GATE in json.dumps(after.get("problem") or after["items"][1]), json.dumps(after)[:600])
+    palette = editor.call("level_get_foliage_paint_settings")
+    check("the foliage palette keeps the entry, and a stroke says why it does not start", palette["palette"][0]["shape"] == GATE and GATE in (palette["paint_refusal"] or ""), json.dumps(palette)[:400])
+    editor.call("activate_inventory_slot", {"section": "hotbar", "slot_index": 0})
+    editor.wait_idle()
+    slot = lambda: editor.call("get_inventory_slots", {})["hotbar"][0]["kit_item"]
+    placing = lambda: editor.call("level_get_placement_preview", {}).get("shape")
+    check("a slot of it stays and chooses nothing", slot()["shape"] == GATE and placing() != GATE, f"{slot()}, {placing()}")
+    step(editor, "undo")
+    check("the undo of the delete gives each its shape", layout() == before and not editor.call("level_get_foliage_paint_settings")["paint_refusal"] and slot()["parameters"]["height"] == 2.0, json.dumps(layout())[:400])
+    step(editor, "redo")
+    editor.close(make_scene(editor, [{"shape": SHAPE, "name": "other", "position": [0.0, 0.0, 0.0]}]))
+    make()
+    session.set_width_factor(2.0)
+    editor.wait_idle()
+    editor.call("activate_inventory_slot", {"section": "hotbar", "slot_index": 0})
+    editor.wait_idle()
+    check("a new shape of the id is the slot's, at its values", placing() == GATE and slot()["parameters"]["height"] == 2.0, f"{slot()}, {placing()}")
+    editor.close(scene)
+
+    # A handle node on the width of a piece.
+    scene = make_scene(editor, [{"shape": SHAPE, "name": "driven", "position": [0.0, 0.0, 0.0]}, {"shape": SHAPE, "name": "free", "position": [6.0, 0.0, 0.0]}])
+    handle = add_value(editor, scene, "handle_distance", {"value": 2.0, "axis": [1.0, 0.0, 0.0]}, [-600.0, 0.0])
+    node = Schematic(editor, scene).node("driven")
+    editor.call("schematic_connect", {"scene_name": scene, "source_node_id": handle, "sink_node_id": node["id"], "sink_slot": slot_of(node, "width")})
+    editor.wait_idle()
+    show_graph(editor, scene)
+    shown = lambda: widths(editor, scene, ("driven", "free"))
+    check("the handle drives the piece", shown() == {"driven": 2.0, "free": 1.0}, str(shown()))
+    rename_width(session)
+    editor.wait_idle()
+    editor.call("schematic_set_parameter", {"scene_name": scene, "node_id": handle, "parameters": {"value": 3.0}})
+    editor.wait_idle()
+    check("after a rename in the shape's graph as well", shown() == {"driven": 3.0, "free": 1.0} and Schematic(editor, scene).values("driven")["breadth"] == 3.0, str(shown()))
+
+    # A drag of the shape while the handle drives a piece of it.
+    factor = next(node["id"] for node in session.nodes("math") if node["parameters"]["b"] == 0.5 and node["id"] in {link["sink_node_id"] for link in session.graph()["links"] if link["source_node_id"] == session.input("breadth")["id"]})
+    index = [node["id"] for node in session.nodes("math")].index(factor)
+    before = shown()
+    drag(editor, "##b", 25.0, index, GRAPH_WINDOW)
+    held = shown()
+    release(editor)
+    released = shown()
+    ratio = round(held["free"] / before["free"], 4)
+    check("a drag of the shape shows on the piece the handle drives, at the handle's width", ratio != 1.0 and held == released and held["driven"] == round(before["driven"] * ratio, 4), f"{before}, {held}, {released}")
+    step(editor, "undo")
+    check("and the undo gives it back", shown() == before, str(shown()))
+    editor.stop()
+    check("that editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
+def refuse_graph_writes(exe, work):
+    """The user directory cannot be written: a save of a scene says so, and the exit goes on."""
+    workdir, _ = make_workdir(work, "refused")
+    user_shapes = os.path.join(workdir, *USER_FILES.split("/"))
+    path = os.path.join(user_shapes, f"{GATE}.json")
+    scene_path = os.path.join(work, "refused.gltf")
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    editor.call("level_edit_kit_shape", {"action": "new", "name": "Town Gate"})
+    editor.wait_idle()
+    scene = make_saved_scene(editor, [{"shape": GATE, "name": "gate", "position": [0.0, 0.0, 0.0]}], scene_path)
+    editor.call("level_edit_kit_shape", {"shape": GATE})
+    session.set_width_factor(2.0)
+    editor.wait_idle()
+    text = open(path, encoding="utf-8").read()
+    os.chmod(user_shapes, stat.S_IRUSR | stat.S_IXUSR)
+    if os.access(user_shapes, os.W_OK):
+        print("[SKIP] a directory that cannot be written: the permission bits do not hold for this user", flush=True)
+        os.chmod(user_shapes, stat.S_IRWXU)
+        editor.stop()
+        return
+    try:
+        job = editor.client.save("save_scene", {"scene_name": scene, "path": scene_path})
+        warning = job.get("warning", "")
+        check("a scene is saved when the graph of its shape cannot be, with a warning that names the shape", job.get("state") == "done" and GATE in warning, json.dumps(job)[:500])
+        editor.wait_frames(3)
+        status_bar = next(entry["name"] for entry in editor.call("get_imgui_windows")["windows"] if "StatusBar" in str(entry.get("name", "")))
+        check("the status line shows it", any(GATE in json.dumps(item) for item in items(editor, status_bar)), "")
+        check("the graph keeps its edits", session.level()[0]["unsaved_edits"], "")
+        editor.stop()
+        check("an exit that cannot write a graph ends without an error and says so", editor.process.returncode == 0 and "are not saved" in editor.read_log() and open(path, encoding="utf-8").read() == text, str(editor.process.returncode))
+    finally:
+        os.chmod(user_shapes, stat.S_IRWXU)
+
+
+def rename_width(session):
+    """The parameter, and the handles that name it."""
+    handles = [node for node in session.nodes("handle") if node["parameters"]["parameter"] == "width"]
+    session.set(session.input("width"), name="breadth")
+    for handle in handles:
+        session.set(handle, parameter="breadth")
+
+
+def save_with_unsaved_graph(exe, work, extension):
+    """The scene's records name what its shapes' files have, also when the editor ends without an exit."""
+    workdir, kit_shapes = make_workdir(work, f"unsaved{extension[1:]}")
+    file_path = os.path.join(kit_shapes, f"{SHAPE}.json")
+    scene_path = os.path.join(work, f"unsaved{extension}")
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    piece = {"shape": SHAPE, "name": "wide", "position": [0.0, 0.0, 0.0], "parameters": {"width": 2.5}}
+    if extension == ".usda":
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "erhe", "usd", "test", "data", "cube.usda")
+        if "USD support not built" in (editor.refusal("describe_usd_file", {"path": source}) or ""):
+            editor.stop()
+            print("[SKIP] .usda: this editor is built without USD (ERHE_USD_LIBRARY=none)", flush=True)
+            return
+        scene = editor.load(source)
+        editor.call("level_place_pieces", {"scene_name": scene, "pieces": [piece]})
+        editor.wait_idle()
+    else:
+        scene = make_scene(editor, [piece])
+    editor.save(scene, scene_path)
+    editor.close(scene)
+    scene = editor.load(scene_path)
+    problem = files.pieces_of(editor, scene)["wide"]["problem"]  # a USD file gives the pieces meshes of their own
+    show_graph(editor, scene)
+    rename_width(session)
+    editor.wait_idle()
+    check(f"{extension}: a rename in the open graph reaches the record, not the file", "breadth" in files.pieces_of(editor, scene)["wide"]["parameters"] and '"breadth"' not in open(file_path, encoding="utf-8").read(), "")
+    editor.save(scene, scene_path)
+    editor.wait_idle()
+    check(f"{extension}: the save wrote the graph", '"breadth"' in open(file_path, encoding="utf-8").read() and not session.level()[0]["unsaved_edits"], "")
+    editor.kill()
+    editor = pav.Editor(exe, workdir)
+    scene = editor.load(scene_path)
+    piece = files.pieces_of(editor, scene)["wide"]
+    check(f"{extension}: after a save of the scene alone and a kill the piece is of the shape of the file", piece["problem"] == problem and piece.get("parameters", {}).get("breadth") == 2.5 and width_of(piece) == 2.5, json.dumps(piece))
+    if extension == ".gltf":
+        save_other_graphs(editor, scene, scene_path, file_path)
+    editor.stop()
+
+
+def save_other_graphs(editor, scene, scene_path, file_path):
+    """An export writes the graph too; a graph that gives no shape is not written, since its file would fail at the next start."""
+    session = Shape_session(editor)
+    read = lambda: open(file_path, encoding="utf-8").read()
+    before = read()
+    show_graph(editor, scene)
+    breadth = session.input("breadth")
+    low = next(node for node in session.nodes("math") if node["id"] in {link["sink_node_id"] for link in session.graph()["links"] if link["source_node_id"] == breadth["id"]})
+    session.set(low, b=2.0 * low["parameters"]["b"])
+    editor.wait_idle()
+    status = editor.export(scene)
+    exported = read()
+    check("an export writes the graph as well", status.get("state") == "done" and exported != before and not session.level()[0]["unsaved_edits"], str(status.get("error")))
+    session.set(breadth, name="span")  # its handles do not know it
+    editor.wait_idle()
+    save = lambda: editor.client.save("save_scene", {"scene_name": scene, "path": scene_path})
+    job = save()
+    check("a graph that gives no shape stays unwritten; the pieces are of the file, so nothing is said", read() == exported and session.level()[0]["unsaved_edits"] and job["state"] == "done" and "warning" not in job, str(job.get("warning")))
+    step(editor, "undo")
+    session.set(low, b=low["parameters"]["b"])
+    session.set(breadth, name="span")
+    editor.wait_idle()
+    job = save()
+    check("with a good edit before it the warning says why", read() == exported and SHAPE in job.get("warning", ""), str(job.get("warning")))
+    for _ in range(2):
+        step(editor, "undo")
 
 
 def session_level(editor):
@@ -1303,7 +1585,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "geometry": run_geometry, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "geometry": run_geometry, "safe": run_safe, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

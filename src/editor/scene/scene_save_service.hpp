@@ -46,6 +46,7 @@ public:
     std::string            error;
     double                 save_ms{0.0};
     std::uintmax_t         file_bytes{0};
+    std::string            warning; // what a saved file is not as it should be in; empty: nothing
     bool                   usd{false};
     Gltf_scene_save_report report;
     // An Export into the store.
@@ -70,6 +71,8 @@ public:
     Prepared_drop                   drop          {Prepared_drop::none};
     // Set by Scene_save_service::request().
     std::uint64_t                        id            {0};
+    // Set by the service before the save starts: the graphs of the scene's kit shapes that could not be written.
+    std::string                          shape_warning {};
     // Queued by Prepared_keys, not by a user or a client.
     bool                                 automatic     {false};
     // Main thread, when the save starts running (with the running store job, null
@@ -250,6 +253,7 @@ private:
     std::chrono::steady_clock::time_point      m_running_start_time;
     Export_navigation_report                   m_running_navigation;
     std::string                                m_running_error; // a failure no job object reports
+    std::string                                m_warning; // of the last save, until the next one or its Dismiss
     bool                                       m_cancel_requested{false};
     std::uint64_t                              m_next_request_id{1};
     std::thread                                m_worker;
