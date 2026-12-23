@@ -462,6 +462,7 @@ flowchart TD
 - [plans/apple_gpu_shader_gap.md](plans/apple_gpu_shader_gap.md) (blocked): Apple GPU: the standard shader's cost through SPIRV-Cross vs KosmicKrisp
 - [plans/asset_loading.md](plans/asset_loading.md) (proposed): Asset loading: outstanding work
 - [plans/audit_2026_09_30_followups.md](plans/audit_2026_09_30_followups.md) (in progress): 2026-09-30 audit: medium-term set and follow-ups
+- [plans/bfxr.md](plans/bfxr.md) (in progress): Bfxr: port of bfxr2 to C++, ImGui and erhe
 - [plans/curves.md](plans/curves.md) (in progress): Curves: curve node type, control point editing in the 3D viewport, kit layouts along a curve, 2D Bezier editor widget
 - [plans/prepared_assets.md](plans/prepared_assets.md) (proposed): Source, editor and prepared assets: requirements (three assets, content-addressed items, SQLite container, Export)
 - [plans/prepared_assets_design.md](plans/prepared_assets_design.md) (proposed): Source, editor and prepared assets: design and incremental build plan (MVP first)
@@ -561,6 +562,7 @@ flowchart TD
 - [plans/quest_performance.md](plans/quest_performance.md) (proposed): Quest 3 performance: baseline, ranking, items
 - [plans/open_items.md](plans/open_items.md) (in progress): Open items across subsystems: the index, with one file per topic
 - [plans/open_items/assets_io.md](plans/open_items/assets_io.md) (in progress): Open items: Assets, scene files, import and export, USD
+- [plans/open_items/bfxr.md](plans/open_items/bfxr.md) (in progress): Open items: Bfxr
 - [plans/open_items/editor_ui.md](plans/open_items/editor_ui.md) (in progress): Open items: Editor windows, input, physics, rigging
 - [plans/open_items/geometry_graph_sdf.md](plans/open_items/geometry_graph_sdf.md) (in progress): Open items: Geometry graph, SDF, mesh editing
 - [plans/open_items/graphics_backends.md](plans/open_items/graphics_backends.md) (in progress): Open items: Graphics backends, frame pacing, libraries

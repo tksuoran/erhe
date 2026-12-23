@@ -53,6 +53,7 @@ work.
 | `quest.md` | | 1, 7, 8, 19 |
 | `network.md` | | |
 | `hextiles.md` | | |
+| `bfxr.md` | | |
 
 The topics are in the order to work them when the user names none (user,
 2026-12-14: "pick items you can work on without user interactive testing").
