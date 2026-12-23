@@ -1,0 +1,393 @@
+# Releases: packages of the editor, hextiles and bfxr on GitHub
+
+Status: proposed
+
+Extends [../building.md](../building.md) and the "CI" section of [../testing.md](../testing.md). Nothing here
+is built. A line marked "unverified" was not checked; "Unverified" at the end says how to check it.
+
+## Goal
+
+A tag makes a GitHub release with packages for Windows, macOS and Linux. Each of `editor`, `hextiles` and
+`bfxr` is a package that starts from the place where it was unpacked, without a clone and by a double click,
+holds the resource files that program reads and no others, and carries the licence notices of what it contains.
+The hextiles package has a user manual. A package is published only after it has run from a clean directory.
+
+## Present state
+
+### How the programs find and write files
+
+P1. Every path in the programs is relative to the working directory. At its start each program calls
+`erhe::file::ensure_working_directory_contains()` (`src/erhe/file/erhe_file/file.cpp:489`) with one of its
+configuration files (`src/editor/editor.cpp:6521`, `src/hextiles/hextiles.cpp:750`, `src/bfxr/bfxr.cpp:405`),
+which changes the working directory upward until the file is there. The directory of the executable is not
+searched: on Linux it is read and printed only (`file.cpp:510`). `hextiles_agent` is the exception and looks
+from the executable too (`src/hextiles/agent/agent_settings.cpp:70`).
+P2. A program started by a double click therefore starts only when the window system happens to set the working
+directory to the package. A missing file is then fatal in some places (`ERHE_FATAL("The tileset can not be read")`,
+`src/hextiles/tile_renderer.cpp:229`) and a log line in others.
+P3. No path literal of the programs names `src/` or the build tree; the run path (P12) is the only build path
+a binary uses. `scripts/hextiles_verify.py:131` links `src`
+into its working directory; nothing in `src/hextiles` names it (unverified that it is unused, see "Unverified").
+P4. Reads, by program:
+
+| Program | Reads |
+| --- | --- |
+| all three | `config/<program>/` (graphics settings, log levels, window and ImGui layout); `res/fonts/SourceSansPro-Regular.otf` and `SourceCodePro-Semibold.otf` (`src/erhe/imgui/erhe_imgui/imgui_renderer.hpp:44`) |
+| `bfxr` | nothing else: its presets and its licence are compiled in (`src/erhe/bfxr/erhe_bfxr/embedded_data.hpp`), the ImGui shaders are in the code |
+| `hextiles` | `res/shaders/text.*` with their includes (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
+| `editor` | all of `res/shaders/`, `res/fonts/` (also the two icon fonts) and of `res/editor/`: `shaders/`, `icons/`, `polyhedra/`, `kit_shapes/`, `kit_shape_templates/`, `graphs/`, `texture_graph/library/`, and what the asset browser lists below `res/editor/` (`src/editor/asset_browser/asset_browser.cpp:312`); `config/editor/` with the startup script `commands.json` |
+
+No program source names `res/hextiles/store/` (old versions and a paint file), `res/hextiles/images/`,
+`res/editor/images/`, `res/editor/models/` or `res/example/` (the last is for `src/example`).
+P5. Writes, all below the working directory: `logs/` (`log.txt`, `stderr.txt`, `vulkan.txt`), `spirv_cache/`,
+`pipeline_cache/`, `cache/` (present calibration, shader analytics), `state/` (hextiles: `rejoin/`,
+`connection.json`, `view.json`, `recordings/`, `src/hextiles/game/game.cpp:31`; the editor's per-user state),
+`config/<program>/` (settings, `*.ini`, `windows.json`). The editor also writes below `res/editor/`: saved
+scenes (`scenes/`, `src/editor/parsers/gltf.cpp:2508`), fetched assets (`assets/`,
+`src/editor/assets/asset_fetch.cpp:224`), materials (`src/editor/scene/scene_root.cpp:1424`). `--headless`
+writes no configuration file. The MCP token is read from the home directory.
+P6. Shaders are GLSL text, compiled at run time (glslang, `ERHE_SPIRV`); `spirv_cache/` and `pipeline_cache/`
+fill at the first start, so a package ships neither.
+P7. Hextiles network: bots run in the process of the host; an invitation is a shared key and needs no
+certificate file (`doc/hextiles.md` "Invitations"); a game needs the same `protocol_version`
+(`src/hextiles/net/protocol.hpp:21`) and the definitions of the host, which the host sends. Port forwarding
+uses miniupnpc and libnatpmp, linked statically. `hextiles_agent`, `hextiles_sim`,
+`scripts/hextiles_agents.py` and `scripts/hextiles_host.py` are for AI agent games and measurements; hextiles
+starts none of them.
+P8. The editor starts its MCP server at every start, on 127.0.0.1:3743 and without a token unless one is set up
+(`src/editor/editor.cpp:4296`, `src/editor/mcp/mcp_server.cpp:97`); its tools read and write files. No setting
+turns it off.
+
+### Size of the tracked resources
+
+P9. 16 MiB in 553 files; `config/` is 1.0 MiB in 44 files, nearly all `config/editor/`.
+
+| Directory | KiB | Directory | KiB |
+| --- | --- | --- | --- |
+| `res/editor/assets` (24 test scenes, one figure) | 6195 | `res/fonts` (the Material Design font is 1277, its unused `.css` 408) | 2055 |
+| `res/editor/models` | 1738 | `res/shaders` | 699 |
+| `res/editor/polyhedra` | 1604 | `res/hextiles` (of it `store/` 253) | 517 |
+| `res/editor/kit_shapes` | 1118 | `res/editor/texture_graph` | 265 |
+| `res/editor/shaders` | 157 | `res/editor/icons`, `images`, `graphs`, `kit_shape_templates` | 163 |
+
+By P4 the sets are about 0.4 MiB for bfxr, 1.3 MiB for hextiles and 13.5 MiB for the editor (11.8 without
+`res/editor/models/`). A working clone holds
+far more that is untracked and ignored (`res/editor/assets/*` reaches gigabytes, `config/editor/user_state.json`,
+`*.ini`), and tracked configuration files carry the user's own edits; the Android build stages tracked files
+only for this reason (`android-project/app/build.gradle:164`).
+
+### Build, libraries, CI
+
+P10. No `install()` rule, CPack setup, bundle property or release workflow exists. `releases` is in `.gitignore`.
+P11. The configure wrappers put their own options after the caller's, so a caller cannot turn Tracy or the tests
+off (`doc/building.md` "Notes on Specific Options"): a release needs wrappers of its own. The Windows wrappers
+set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=lightusd`; Linux sets `box3d`
+physics.
+P12. Linux, measured on the binaries of an Ubuntu 24.04 clang tree with `readelf -d` and `objdump -T`:
+- Built with the tree and needed beside the executable: `libgeogram.so.1.10.2`, `libtbb.so.12`, and with
+  OpenXR `libopenxr_loader.so.1`. All three programs need them, bfxr too (through `erhe::renderer`).
+- From the system: `libz`, `libbz2`, `libpng16`, `libbrotlidec` (FreeType takes whatever development packages
+  the build machine has, `CMakeLists.txt:1418`), `libX11`, `libatomic`, `libstdc++`, `libgcc_s`, `libm`, `libc`.
+  Opened by name at run time: `libvulkan.so.1` (volk), the Wayland and X libraries (SDL, static), the sound
+  system (miniaudio).
+- OpenSSL, miniupnpc, libnatpmp and SDL are static (`cmake/triplets/`, `CMakeLists.txt:854`).
+- Floors: `GLIBC_2.38`, `GLIBCXX_3.4.32`. The run path is the absolute build directory.
+- x86-64 code is compiled for AVX2 and FMA (`cmake/JoltPhysicsCompatibility.cmake:63`).
+- The Release editor with Tracy and USD is 139 MB, 101 MB stripped. Release sizes of hextiles and bfxr are
+  unverified (Debug: 406 MB and 274 MB).
+- `hextiles_agent` needs `libz` and the C and C++ runtimes only.
+P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`), oneTBB is a DLL in `bin/`, the Vulkan loader
+is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), so a double
+click opens a console window too. macOS: no bundle, Xcode signing is switched off (`CMakeLists.txt:125`), no
+deployment target or architecture is set, and the Vulkan build looks for an installed Vulkan SDK
+(`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
+P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or by hand; Linux
+(`ubuntu-latest`, Release, OpenGL and Vulkan), macOS (`macos-latest`, Debug, Metal and Vulkan), Windows
+(`windows-2025-vs2026`, Debug, OpenGL, Vulkan, headless), the lavapipe GPU tests and the Quest APK. It builds
+`editor` and `erhe_tests` only: the executables `hextiles` and `bfxr` are built on no runner, and no runner
+builds the Release configuration on Windows or macOS. The runners have no GPU; lavapipe gives Linux a Vulkan
+device. Reusable as they are: the CPM cache step, the Linux package list, the lavapipe setup,
+`scripts/ci_run_tests.py`.
+P15. Not built or run on Windows and macOS so far: `bfxr` (`doc/plans/open_items/bfxr.md`), the sound, the
+recording file code and the agent of hextiles on Windows (`doc/plans/open_items/hextiles.md`), `erhe::net` and
+the vcpkg install (`doc/plans/open_items/network.md`). Hextiles is developed on Vulkan and Metal 4; its map
+has not run on OpenGL.
+P16. Version: `project(erhe VERSION 1.0)` and `erhe::version` (`doc/erhe/version.md`), which the editor logs;
+hextiles and bfxr do not link it, and no program shows a version or has `--version`. No `v*` tag exists.
+`CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs.
+
+### Licences
+
+P17. `License.txt` names 8 of about 55 fetched dependencies, misattributes Mango's contact, and names no asset.
+P18. Geogram is built with `GEOGRAM_WITH_TETGEN ON` and `GEOGRAM_WITH_TRIANGLE ON` (`CMakeLists.txt:430`):
+TetGen is under the GNU Affero GPL 3 and Triangle forbids use in commercial products without an arrangement.
+Both are compiled into `libgeogram`, which every program loads. erhe calls neither (its Delaunay is `BDEL`,
+`src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
+P19. Assets with a stated licence: the Source fonts (`res/fonts/OFL.txt`), the texture graph library
+(`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
+shader headers (`res/shaders/pnanovdb/openvdb_license.txt`), bfxr's material (`src/erhe/bfxr/LICENSE`).
+P20. Assets whose licence or origin is stated nowhere in the repository:
+- `res/hextiles/hextiles.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values: PowerBattle
+  (Amiga, 1995). Who made the graphics and the ten sound samples, and whether they may be redistributed.
+- `res/hextiles/unit_icons/*.svg` and `res/editor/icons/*.svg` with `res/fonts/icons.ttf` made from them.
+- `res/fonts/materialdesignicons-webfont.ttf` (Pictogrammers; its licence text is not in the tree).
+- `res/editor/models/`: `teapot`, `teacup`, `spoon`, `cobra_mk3`, `SM_Deccer_Cubes`; `res/editor/polyhedra/`.
+- `res/editor/assets/`: the test scenes (made by scripts of the repository, unverified) and `textures/grid.png`.
+- bfxr: bfxr2 does not state the licence of its footstep patches (`doc/plans/bfxr.md` "Known and left").
+
+## Decisions for the user
+
+Each answer is recorded here as a ruling before the steps it names start.
+
+D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
+itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
+is then a property of the archive. The other choice is one archive per platform with shared fonts and libraries.
+D2. Version. Recommended: one version for the repository, tag `v<major>.<minor>.<patch>` equal to
+`project(VERSION)`, first release `0.1.0`; `CHANGELOG.md` gets a "Programs" group per version with what a user
+of the editor, hextiles and bfxr notices, and the release text is that version's section. Reason: the programs
+are marked experimental, and the changelog rule of `doc/README.md` already renames `[Unreleased]` at a release.
+D3. Where a packaged program writes. Recommended: a per-user directory, built before the first release (the
+design is "Directories" below). Reason: the unpacked package then works read-only, as a macOS bundle and in a
+later AppImage or installer, and a later move would strand saved games and settings. The other choice is to
+write into the unpacked directory, which is one small step (the executable's directory joins the search of P1)
+and fails in a read-only place and in a macOS bundle.
+D4. macOS signing. Recommended for the first release: ad-hoc signature only, with the "Open Anyway" steps in the
+release text; add Developer ID signing and notarization as a later step when the user has an Apple Developer
+membership. Reason: yearly cost and secrets in CI for programs marked experimental. Without notarization
+Gatekeeper refuses the first start of a downloaded program.
+D5. Windows signing. Recommended: none at first; SmartScreen then shows "Windows protected your PC" with "Run
+anyway", which the release text says. Reason as D4.
+D6. Linux. Recommended: `tar.gz`, built on Ubuntu 24.04, so the floor is glibc 2.39 and libstdc++ of GCC 13
+(Ubuntu 24.04, Debian 13, Fedora 40 and later), x86-64. Reason: it is what CI builds daily; an older floor
+needs an older runner with a newer compiler and a bundled libstdc++. AppImage waits for D3 and a request.
+D7. macOS. Recommended: Apple silicon only, the Metal backend, one `<Program>.app` per archive (`zip`). Reason:
+Metal needs nothing installed (P13) and MoltenVK is not a supported driver; the hosted runner is arm64. An Intel
+build is a second runner and a second triplet.
+D8. Editor features. Recommended: Jolt physics on all three (the main backend), OpenXR off (one more shared
+library in every package for a feature no release user has tested), USD on where step 1 shows it builds in
+Release (Linux is known to), Tracy off, tests off.
+D9. The editor's MCP server. Recommended: a packaged editor starts it only with `--mcp`; a clone keeps today's
+behavior. Reason: P8, a listening port with file tools in a program other people download.
+D10. Companions of hextiles. Recommended: the first release holds `hextiles` only; `hextiles_agent` and the
+launcher scripts stay in the repository. Reason: they need Python, a signed-in `claude` command and a host
+without invitation (P7), and the agent is not built on Windows yet (P15).
+D11. TetGen and Triangle (P18). Recommended: switch both off in every build. Reason: nothing calls them, and
+with them every binary is distributed under the Affero GPL and Triangle's terms.
+D12. The assets of P20. The user states the origin and licence of each; one without a licence that permits
+redistribution is left out or replaced before the first release. Recommended for the editor: leave
+`res/editor/models/` out (nothing reads it, P4) and keep the generated test scenes.
+D13. The manual. Recommended: Markdown source as a new document `hextiles_manual` in `doc/`, shipped as one HTML file with its
+pictures inside, opened from a "Manual" item of the hextiles menu in the system's browser. Reason: one source
+that the repository renders too, no viewer to write.
+D14. Publishing. Recommended: the workflow makes a draft release; the user publishes it after "Package test".
+Reason: two of three platforms cannot be run on a hosted runner (P14).
+
+## Design
+
+### Directories
+
+R1. A program has a resource root, which it only reads, and a user root, which it writes.
+R2. The resource root is the first directory that holds `res/` and `config/<program>/`, looked for from the
+working directory upward and then from the directory of the executable upward; in a macOS bundle it is
+`Contents/Resources`.
+R3. When the resource root was found from the working directory, the user root is the same directory: a clone
+and every existing script behave as now. Otherwise the user root is `ERHE_USER_DIRECTORY` when set, and else
+`erhe/<program>/` below the per-user data directory of the platform: `%LOCALAPPDATA%`,
+`~/Library/Application Support`, `$XDG_DATA_HOME` or `~/.local/share`.
+R4. The program makes the user root its working directory before it opens the log, so every write of P5 lands
+there unchanged. Reads below `res/` and reads of a default configuration file go through one function of
+`erhe::file` that puts the resource root in front; on Android it returns the path as it is. A configuration
+file is read from the user root when it is there and from the resource root otherwise. This direction is chosen
+because a read that was missed fails at once and visibly, while a missed write would land in the package.
+R5. The editor's own writes below `res/editor/` (P5) go to `scenes/` and `assets/` of the user root, and the
+asset browser lists both roots.
+R6. The first log line names the version, both roots and the executable.
+
+### Package
+
+R7. Install rules are CMake `install()` commands with one component per program, in the `CMakeLists.txt` of
+the program; a resource directory a program reads is installed whole, with the exceptions named beside it.
+CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux, one per component).
+R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
+macOS `Contents/MacOS` and `Contents/Frameworks`), `res/`, `config/<program>/`, `LICENSE.txt`,
+`THIRD_PARTY_NOTICES.txt`, and for hextiles `manual.html`. The run path is `$ORIGIN` and
+`@executable_path/../Frameworks`. The libraries come from `install(RUNTIME_DEPENDENCY_SET)` limited to what the
+build made, and on Windows from `InstallRequiredSystemLibraries` for the C runtime.
+R9. Resource files come from a `git archive` of the built commit, never from the working tree (P9).
+R10. A release build is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
+Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8, FreeType with its optional system
+libraries off (P12). Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
+R11. `THIRD_PARTY_NOTICES.txt` is generated at configure time from a table in `cmake/` with a row per CPM and
+vcpkg package and per directory of vendored code in `src/`: name, licence file, the programs that contain it.
+Configure fails when a package of the build has no row. Asset notices are a tracked `res/NOTICES.md` with a row
+per directory of `res/`, checked the same way by the package test.
+R12. `scripts/package.py` runs the release configure, the build of the three targets, the install per
+component, CPack and `SHA256SUMS`; the workflow and a developer run the same script.
+
+### The resource set stays true
+
+R13. The set is derived by `scripts/package_verify.py` from what the programs open, and is checked at every
+release in both directions. On Linux it runs the checks of "Package test" under `strace -f -e trace=%file` and
+compares the paths below the package with the installed files:
+- a path that was looked for and is not there fails the release, unless `scripts/package_optional.txt` names it
+  with its reason (a file a program probes for and can do without);
+- an installed file that nothing opened is listed, and fails unless it is in `scripts/package_unopened.txt`
+  with its reason (a licence text, the sibling of a lazily loaded file, sample content of the editor).
+R14. Lazily loaded files are covered by R7's whole directories: the trace decides which directories a program
+needs, not which files of them. The checks are chosen so that each directory of P4 is opened at least once (a
+sound is played with `--sound silent`, each tile set is selected, the editor opens each of its windows).
+R15. Windows and macOS packages have the same resource files by construction (one set of install rules); their
+own test is that the programs start and draw from a clean directory.
+
+### Workflow
+
+R16. `.github/workflows/release.yml` runs on a pushed tag `v*` and by hand (then it stops before the release
+and keeps the archives as artifacts). Jobs: the manual (Linux, once, an artifact for the three package jobs);
+one package job per platform (`ubuntu-24.04`, `macos-latest`, `windows-2025-vs2026`) that runs
+`scripts/package.py` and `scripts/package_verify.py`; a last job with `contents: write` that checks that the
+tag equals `project(VERSION)` and that `CHANGELOG.md` has that version, writes `SHA256SUMS` over all archives,
+and runs `gh release create --draft` with the changelog section as text. It uses the actions `build.yml`
+already uses and the `gh` command of the runner.
+
+## Hextiles manual
+
+What exists: `doc/hextiles.md` holds the rules a player needs ("Playing on two or more computers", "Playing",
+"Invitations", "Players elsewhere", "Continuing a game", "Reviewing a game", "Size of the user interface")
+mixed with class names and design; the rules are in `doc/plans/hextiles_mvp.md` (R1 - R15) and
+`hextiles_features.md` (R16 on). The original manual of PowerBattle is outside the repository. The program has
+no help, and its About item is ImGui's.
+
+The reader plays the game, has not seen the source, and may never have played PowerBattle. The manual names no
+class, file of the source or script.
+
+Outline:
+1. What the game is; what a package needs to run (system, graphics driver, the first start).
+2. A first game against bots on one computer, step by step, with pictures.
+3. The screen: each window in one paragraph.
+4. Turns, cities and production. 5. Units: a table of all types from the definition files. 6. Moving, fuel,
+   terrain and its damage, ways. 7. Fighting: attack odds, ranged shots, the battle oracle. 8. Transport,
+   hiding and diving, building. 9. Winning: the turn limit, resigning.
+10. Playing with others: host and join, the port and the firewall, invitations, players elsewhere, a lost
+    connection, away players, messages, observing.
+11. Continuing and replaying a game. 12. Settings, keys, sound. 13. The editors (map, units, terrain) in brief.
+14. When something fails: where the log is, what to send with a report.
+
+Kept true to the game:
+- `scripts/hextiles_manual.py` builds the manual. It takes every picture with `hextiles --headless --script`
+  (the `screenshot` step, a fixed seed, `ERHE_DETERMINISTIC_CLOCK=1`), fills the unit and terrain tables from
+  `res/hextiles/*.json` and the key table from the program's commands, and converts the Markdown with pandoc to
+  one HTML file with the pictures embedded.
+- The script fails when a picture's steps fail (a renamed button stops the build) and when the text names a
+  window or button that the view summary of the running program does not have.
+- The release workflow builds the manual from the tagged commit; the pictures are not committed.
+- `doc/hextiles.md` keeps the design and points players to the manual; a rule is stated in the manual and the
+  plan that owns it, not in both documents of `doc/`.
+
+## Package test
+
+A package is tested where no repository exists: the archive is unpacked into a new temporary directory, the
+working directory is another empty one, `ERHE_USER_DIRECTORY` names a third, and the environment has no
+`ERHE_*` variable of a build tree. Waits are on the log or on a reply, never on time; `ERHE_DETERMINISTIC_CLOCK=1`.
+
+| Check | Where |
+| --- | --- |
+| Every shared library resolves: `<program> --help` exits 0; `ldd`, `otool -L`, `dumpbin /dependents` name nothing outside the package and the system list of P12 / P13 | all three, on the runner |
+| `--version` prints the tag | all three, on the runner |
+| `bfxr --headless --frames 10 --screenshot`, then one group of `scripts/bfxr_verify.py --bfxr <packaged>` | Linux runner on lavapipe; Windows and macOS on a real machine |
+| `hextiles --headless --frames 10 --screenshot`; the groups `game`, `tileset` and `invitation` of `scripts/hextiles_verify.py --hextiles <packaged>`; one sound with `--sound silent` | as above |
+| `editor --headless --mcp`: `/health`, the default scene, `capture_screenshot`, one scene saved and loaded | as above |
+| The user root holds every written file and the package directory is unchanged (a file list before and after); the same run with the package directory read-only | as above |
+| R13 | Linux runner |
+| A double click starts each program; sound is heard; a hextiles game between two platforms | the user, before publishing (D14) |
+
+`scripts/package_verify.py` holds the automatic rows and takes the archive as its argument, so the same script
+serves a runner and a real machine.
+
+## Steps
+
+Each step is one coder. A step is checked with its own checks only; `ctest` and the whole verify scripts run in
+step 12. A step that needs Windows or macOS is built there by a session on that platform, or through a CI run
+that the user starts.
+
+1. CI builds the three programs. `build.yml` builds `editor`, `hextiles` and `bfxr`; fix what does not compile
+   on Windows and macOS (P15). Check: the build run. This closes the first items of
+   `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
+2. Rulings. Record D1 - D14; apply D11 and D12 (Geogram options, files removed or licensed, `res/NOTICES.md`).
+   Check: the geometry tests and `--target editor` on one tree.
+3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
+   `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script
+   from a clone; each program started by hand from a copied directory with another working directory.
+4. Directories for the editor (R5 and the editor's read sites), and `--mcp` (D9). Check: one MCP query of an
+   editor started from a clone (`launch_editor()` of `scripts/editor_build.py`); the editor from a copied
+   directory with `ERHE_USER_DIRECTORY`; a save and a fetch land in the user root.
+5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
+   the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
+6. Notices (R11) and a corrected `License.txt`. Check: configure fails with one row removed.
+7. Install rules, release wrappers and `scripts/package.py` on Linux (R7 - R10, R12). Check: three archives, their
+   file lists against P4, `readelf -d` shows `$ORIGIN`.
+8. `scripts/package_verify.py` with the trace (R13 - R15, "Package test"). Check: it passes on the Linux
+   archives and fails when one resource file is removed from an archive and when an unused file is added.
+9. Windows and macOS packaging: C runtime, bundle with `Info.plist`, ad-hoc signature, the windowed subsystem
+   on Windows (P13). Check: the automatic rows of "Package test" on each platform.
+10. The manual: text by the outline, `scripts/hextiles_manual.py`, the menu item (D13). Check: the script
+    builds it; the user reads it.
+11. `release.yml` (R16) and "Releases" in `doc/building.md`, the changelog rule of `doc/README.md` per D2.
+    Check: a run by hand gives nine archives and `SHA256SUMS`.
+12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the
+    three platforms from the archives of a run by hand; then the first tag, and the user publishes the draft.
+
+Order: 1 and 2 first. 3 before 4. 5, 6 and 10 touch other files and can run beside 3 and 4 in worktrees. 7
+needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
+
+## Risks
+
+- The Release configuration on Windows and macOS has not been built by CI (P14); with Jolt, MSVC Release
+  defines `NDEBUG` for the whole tree. Step 1 may grow.
+- Hosted Windows and macOS runners may have no usable GPU; their packages are then tested by hand only (D14).
+- A step-3 read site that was missed shows only where its file is opened; R13 finds it on Linux as far as the
+  checks reach, so R14's list of directories has to be kept with P4.
+- An Ubuntu 24.04 build excludes older distributions (D6).
+- The first start of a package compiles every shader (P6): seconds for hextiles, longer for the editor.
+- An unanswered item of D12 blocks the hextiles package, whose graphics and sounds are all of that kind.
+- Notarization later changes the bundle (hardened runtime, entitlements for the sound device and the network).
+
+## Harness
+
+`doc/agents/orchestration_harness.md`. One coder at a time but for the parallel steps named under "Order"; the
+orchestrator reads each diff, re-runs the step's riskiest check, commits with explicit paths and reduces the
+step here to a line. Every brief says: the step's own checks only, no push, no tag, no workflow run, scripts
+run in a scratch working directory.
+
+| Step | Coder | Why |
+| --- | --- | --- |
+| 1 | `sonnet` for the workflow edit; `opus` for each platform's compile fixes | the fixes touch sockets, sound and file locking |
+| 2 | `sonnet` | specified by the rulings |
+| 3, 4 | `opus` | ownership of paths, start order, Android and clone behavior |
+| 5, 6 | `sonnet` | specified to the interface |
+| 7 | `opus` | install design across three generators |
+| 8 | `sonnet` | specified by R13 and the table |
+| 9 | `opus` | bundle and runtime layout decisions |
+| 10 | `opus` for the text and the script | a manual for players, not for developers |
+| 11 | `sonnet` | specified by R16 |
+
+Reviews by Fable at medium effort: after step 4 (the two roots, before anything is packaged), after step 8 (the
+package and its test, before the workflow), and in step 12 before the first tag. The user reads the manual
+(step 10) and does the hands-on row.
+
+## Unverified
+
+- That nothing reads `src/` (P3): step 8's trace of the hextiles and editor checks shows it.
+- That hextiles runs on Metal 3 and that USD builds on macOS (P15, D8): step 1 and step 9.
+- The names of the C runtime DLLs of the VS 2026 toolset, and whether `InstallRequiredSystemLibraries` finds
+  them (R8): step 9.
+- Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current
+  macOS, which is one reason for D3: start one from the Downloads folder and read the roots in the log.
+- Whether the hosted runners allow `strace` and have a Metal or Vulkan device (R13, "Package test"): the first
+  run by hand.
+- Which GCC and Clang versions an Ubuntu 22.04 runner has, should D6 ask for an older floor.
+- Availability and price of Windows code signing for an individual (D5).
+- That erhe needs neither TetGen nor Triangle through Geogram's own code paths (D11): build and run the
+  geometry tests with both off.
+- The MSVC instruction set floor (P12 is measured for clang and GCC only): `dumpbin /headers` and Jolt's options.
+- The licence facts of P18 and P20 are read from the files in the dependency cache and the tree, not from legal
+  advice.

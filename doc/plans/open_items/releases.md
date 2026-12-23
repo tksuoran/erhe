@@ -1,0 +1,22 @@
+# Open items: Releases
+
+Status: in progress
+
+One topic of `doc/plans/open_items.md`, which states the rules of the list.
+
+Read first: `doc/plans/releases.md` (present state, decisions, design, steps, harness), then `doc/building.md`
+and `doc/cmake_conventions.md`.
+
+## An agent can close
+
+- Steps 3 - 8, 10 and 11 of `doc/plans/releases.md`, in its order, once the decisions are ruled on.
+
+## Needs another platform or hardware
+
+- Steps 1 and 9 of `doc/plans/releases.md`: the three programs built and packaged on Windows and macOS.
+
+## Needs the user
+
+- Rule on D1 - D14 of `doc/plans/releases.md`; D11 and D12 (licences of Geogram's parts and of the assets)
+  decide what a package may hold.
+- Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).

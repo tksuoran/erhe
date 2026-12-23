@@ -581,6 +581,7 @@ flowchart TD
 - [plans/open_items/level_kit.md](plans/open_items/level_kit.md) (in progress): Open items: Level kit, layouts, curves, foliage
 - [plans/open_items/performance.md](plans/open_items/performance.md) (in progress): Open items: Performance and memory
 - [plans/open_items/quest.md](plans/open_items/quest.md) (in progress): Open items: Quest
+- [plans/open_items/releases.md](plans/open_items/releases.md) (in progress): Open items: Releases
 - [plans/open_items/rendering.md](plans/open_items/rendering.md) (in progress): Open items: Rendering: shadows, materials, culling, level of detail
 - [plans/open_items/terrain_navigation.md](plans/open_items/terrain_navigation.md) (in progress): Open items: Terrain, navigation mesh, bots, simple game
 - [plans/open_items/texture_graph.md](plans/open_items/texture_graph.md) (in progress): Open items: Texture graph, Material Maker, block compression
@@ -596,6 +597,7 @@ flowchart TD
 - [plans/property_system.md](plans/property_system.md) (proposed): Property system: remaining work
 - [plans/radiance_cascades.md](plans/radiance_cascades.md) (in progress): Radiance cascades: design, gates and measurements, remaining work (failing gates, per-child segments, cascade 0 relocation, change-driven refit)
 - [plans/raytrace.md](plans/raytrace.md) (proposed): Ray tracing follow-ups
+- [plans/releases.md](plans/releases.md) (proposed): Releases: packages of the editor, hextiles and bfxr on GitHub for Windows, macOS and Linux; where a packaged program reads and writes, the resource set and its check, licences, the hextiles manual, the workflow; decisions for the user, steps, harness
 - [plans/resource_barriers.md](plans/resource_barriers.md) (in progress): Resource barriers: every backend honours the application's declarations (Metal 4 done), then narrowing with the per-resource barriers
 - [plans/rigging/fabrik_ik.md](plans/rigging/fabrik_ik.md) (in progress): FABRIK inverse kinematics requirements
 - [plans/rigging/rigging_tools.md](plans/rigging/rigging_tools.md) (in progress): Rigging tools roadmap (IK, constraints, skinning, drivers)
