@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::file`: `get_user_path()` gives the path below the user root for a file of the resource root, for writing it and for storing references, `get_configuration_path()` takes absolute paths below either root, and `get_resource_root_kind()` tells a package from a clone (`doc/erhe/file.md` "Program directories"). `erhe::usd` stores and resolves asset paths through them.
 - `erhe::licenses`: new header-only library, `get_entries()` (`licenses.hpp`) gives the third-party libraries and assets a program contains, with their licence texts; configure generates the data (`doc/erhe/licenses.md`).
 - `erhe::file`: `program_directories.hpp`: `enter_program_directories()` finds the resource root and the user root of a program and makes the user root its working directory; `get_resource_path()` and `get_configuration_path()` give the path to read (`doc/erhe/file.md` "Program directories"). `erhe::codegen::load_config()`, the fonts of `erhe::imgui`, the layout `.ini` of `Imgui_host` and the shaders and font of `erhe::renderer` are read through them.
 - `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()`, `serialize_sound()`, `parse_collection()` and `render_sound()` (`decoder.hpp`), `Collection` for an editor (`file_formats.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
@@ -798,6 +799,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::file`: `ensure_working_directory_contains()`; a program calls `enter_program_directories()` (`doc/erhe/file.md` "Program directories").
 - `erhe::scene`: `clear_animated_values_of_dropped_channels()`; `Animation_evaluator::set_arrangement()` drops the pose of a removed channel (`doc/erhe/scene.md` "Animation evaluator").
 - `erhe::graphics`: `Mip_filter::kaiser`; `Mip_filter::lanczos` replaces it for the levels of the texture graph bakes, the one caller it had (`doc/erhe/graphics.md` "Image reduction").
 - `erhe::scene_renderer`: `Color_environment`; `Draw_color_parameters::environment` and

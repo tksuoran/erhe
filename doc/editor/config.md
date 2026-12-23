@@ -7,6 +7,22 @@ Stability: stable
 Editor configuration loading. Each library's config is loaded from a separate JSON file
 in the `config/` directory (e.g. `config/<app_name/erhe_graphics.json`, `config/<app_name>/window.json`).
 
+## Files
+
+The editor reads and writes in the roots of `doc/erhe/file.md` "Program directories": in a clone both are the clone.
+In a package it writes below the user root, with the relative paths of a clone:
+
+- `config/editor/`: settings, window layout, key bindings, the user's kit shapes. A shipped file is read until the
+  user root has one of the same name.
+- `res/editor/scenes/` (saved scenes), `res/editor/assets/` (fetched assets, materials made external) and
+  `res/editor/graphs/` (group files); `make_user_directories()` (`assets/asset_paths.hpp`) makes them at the start.
+- `logs/`, `state/`, `cache/`, `spirv_cache/`, `pipeline_cache/`.
+
+The Asset Browser shows the scenes and assets of both roots in one tree; of two files with one name it shows the user's.
+A scene opened from a shipped file is saved below the user root and lives there afterwards; its editor asset is in
+`cache/editor_assets/`. `make_stored_path()` and `find_asset_file()` (`assets/asset_paths.hpp`) write and resolve the
+references of saved files to other files. Shipped kit shapes are edited in a clone only.
+
 ## Key Types
 
 - **Generated config structs** (`config/generated/`) -- Individual configuration structs

@@ -4,6 +4,7 @@
 
 #include "assets/asset_load_task.hpp"
 #include "assets/asset_manager.hpp"
+#include "assets/asset_paths.hpp"
 
 #include "app_context.hpp"
 #include "assets/load_memory_budget.hpp"
@@ -262,13 +263,6 @@ auto Prefab_library::owns_material(const erhe::primitive::Material& material) co
 
 namespace {
 
-[[nodiscard]] auto canonical_prefab_path(const std::filesystem::path& path) -> std::filesystem::path
-{
-    std::error_code error_code;
-    const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-    return error_code ? path : canonical_path;
-}
-
 // What a Prefab_key names, for logs: the file, plus the prim inside it when
 // the template is one prim of a USD file.
 [[nodiscard]] auto to_string(const Prefab_key& key) -> std::string
@@ -337,7 +331,7 @@ auto Prefab_library::make_key(
     const std::vector<erhe::Composition_variant_selection>& variant_selections
 ) const -> Prefab_key
 {
-    const std::filesystem::path canonical_path = canonical_prefab_path(path);
+    const std::filesystem::path canonical_path = find_asset_file(path);
     return Prefab_key{
         canonical_path,
         prim_path,
@@ -351,7 +345,7 @@ auto Prefab_library::get_or_load(
     const std::vector<erhe::Composition_variant_selection>& variant_selections
 ) -> std::shared_ptr<Prefab>
 {
-    const std::filesystem::path canonical_path = canonical_prefab_path(path);
+    const std::filesystem::path canonical_path = find_asset_file(path);
 
     std::error_code error_code;
     const bool exists = std::filesystem::exists(canonical_path, error_code);
@@ -471,7 +465,7 @@ void Prefab_library::get_or_load_async(
     std::function<void(const std::shared_ptr<Prefab>&)> on_ready
 )
 {
-    const std::filesystem::path canonical_path = canonical_prefab_path(path);
+    const std::filesystem::path canonical_path = find_asset_file(path);
     const Prefab_key            key = make_key(canonical_path, prim_path, variant_selections);
 
     // Already loaded: no task, no frame of latency.
@@ -763,7 +757,7 @@ auto Prefab_library::reload(const std::filesystem::path& path) -> bool
     if (m_context.operation_stack->refuse_during_play("Prefab reload")) { // it rebuilds the instances in every scene
         return false;
     }
-    const std::filesystem::path canonical_path = canonical_prefab_path(path);
+    const std::filesystem::path canonical_path = find_asset_file(path);
 
     // A file can hold several templates (one per referenced USD prim); a
     // reload of the file rebuilds all of them.
@@ -901,9 +895,7 @@ void collect_prefab_external_assets_visit(
     const erhe::Composition_arc* const arc = get_first_instance_arc(node);
     if (arc != nullptr) {
         const std::filesystem::path& source_path = arc->source_path;
-        std::error_code error_code;
-        const std::filesystem::path relative_path = std::filesystem::relative(source_path, export_directory, error_code);
-        const std::filesystem::path& file_path = (error_code || relative_path.empty()) ? source_path : relative_path;
+        const std::filesystem::path file_path = make_stored_path(source_path, export_directory);
         const bool is_binary = source_path.extension() == std::filesystem::path{".glb"};
         result.emplace(
             &node,

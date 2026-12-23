@@ -14,6 +14,7 @@ namespace {
 
 using erhe::file::Program_directories;
 using erhe::file::Program_directory_search;
+using erhe::file::Resource_root_kind;
 
 class Program_directories_test : public ::testing::Test
 {
@@ -48,8 +49,8 @@ protected:
 
     static void make_resource_root(const std::filesystem::path& root)
     {
-        std::filesystem::create_directories(root / "res");
-        write(root / "config" / "game" / "erhe_graphics.json", "{}");
+        std::filesystem::create_directories(root / "res" / "fonts");
+        std::filesystem::create_directories(root / "config" / "game");
     }
 
     static void make_package(const std::filesystem::path& root)
@@ -80,6 +81,10 @@ TEST_F(Program_directories_test, a_clone_is_both_roots)
     EXPECT_EQ(found.executable,    m_search.executable);
     EXPECT_EQ(found.get_resource_path     ("res/shaders"),           "res/shaders");
     EXPECT_EQ(found.get_configuration_path("config/game/some.json"), "config/game/some.json");
+    const std::filesystem::path scene = m_directory / "clone" / "res" / "scene.glb";
+    EXPECT_EQ(found.get_configuration_path(scene), scene);
+    EXPECT_EQ(found.get_user_path         (scene), scene);
+    EXPECT_EQ(found.resource_root_kind,    Resource_root_kind::clone);
 }
 
 TEST_F(Program_directories_test, a_clone_found_from_the_executable_is_both_roots_too)
@@ -111,6 +116,7 @@ TEST_F(Program_directories_test, a_package_is_the_same_wherever_it_is_started)
         m_search.working_directory = m_directory / start;
         const Program_directories found = find();
         EXPECT_EQ(found.resource_root, m_directory / "package") << start;
+        EXPECT_EQ(found.resource_root_kind, Resource_root_kind::package) << start;
         EXPECT_EQ(found.user_root,     m_directory / "data" / "erhe" / "game") << start;
     }
 }
@@ -165,12 +171,13 @@ TEST_F(Program_directories_test, a_bundle_has_its_resources_beside_the_executabl
     }
 }
 
-TEST_F(Program_directories_test, a_root_needs_res_and_the_configuration_of_the_program)
+TEST_F(Program_directories_test, a_root_needs_the_fonts_and_the_configuration_of_the_program)
 {
-    write(m_directory / "package" / "config" / "game" / "erhe_graphics.json", "{}");
+    std::filesystem::create_directories(m_directory / "package" / "config" / "game");
+    std::filesystem::create_directories(m_directory / "package" / "res");
     EXPECT_FALSE(erhe::file::find_program_directories(m_search).has_value());
 
-    std::filesystem::create_directories(m_directory / "package" / "res");
+    std::filesystem::create_directories(m_directory / "package" / "res" / "fonts");
     EXPECT_TRUE(erhe::file::find_program_directories(m_search).has_value());
 
     m_search.program = "editor";
@@ -189,6 +196,23 @@ TEST_F(Program_directories_test, a_user_root_is_no_resource_root)
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(found->resource_root, m_directory / "package");
     EXPECT_EQ(found->user_root,     user_root);
+}
+
+TEST_F(Program_directories_test, a_user_root_with_all_the_editor_writes_is_no_resource_root)
+{
+    make_resource_root(m_directory / "clone"); // without the marker, so that the working directory is searched first
+    const std::filesystem::path user_root = m_directory / "user";
+    write(user_root / "config" / "game" / "erhe_graphics.json",       "{}");
+    write(user_root / "res" / "editor" / "scenes" / "scene.glb",      "scene");
+    write(user_root / "res" / "editor" / "assets" / "materials.glb",  "materials");
+    write(user_root / "res" / "editor" / "graphs" / "group.json",     "{}");
+    m_search.executable     = m_directory / "clone" / "build" / "bin" / "game";
+    m_search.user_directory = user_root;
+    for (const std::filesystem::path& start : {user_root, user_root / "res" / "editor"}) {
+        m_search.working_directory = start;
+        EXPECT_EQ(find().resource_root, m_directory / "clone") << start;
+        EXPECT_EQ(find().user_root,     user_root)             << start;
+    }
 }
 
 TEST_F(Program_directories_test, a_package_without_a_place_to_write_has_no_user_root)
@@ -222,10 +246,60 @@ TEST_F(Program_directories_test, the_configuration_of_the_user_comes_before_the_
     EXPECT_EQ(directories.get_resource_path(m_directory / "elsewhere"), m_directory / "elsewhere"); // an absolute path stays
 }
 
+TEST_F(Program_directories_test, an_absolute_path_names_the_same_file_as_the_relative_one)
+{
+    const Program_directories directories{
+        .resource_root = m_directory / "package",
+        .user_root     = m_directory / "user",
+        .executable    = {}
+    };
+    const std::filesystem::path name{"res/game/scene.glb"};
+    const std::filesystem::path shipped = m_directory / "package" / name;
+    const std::filesystem::path own     = m_directory / "user"    / name;
+    const std::filesystem::path other   = m_directory / "package_2" / name; // beside a root, not below it
+    write(shipped, "shipped");
+    for (const std::filesystem::path& path : {name, shipped, own, m_directory / "user" / "saved" / ".." / name}) {
+        EXPECT_EQ(directories.get_configuration_path(path), shipped) << path;
+    }
+    write(own, "own");
+    for (const std::filesystem::path& path : {name, shipped, own}) {
+        EXPECT_EQ(directories.get_configuration_path(path), own) << path;
+    }
+    EXPECT_EQ(directories.get_configuration_path(other), other);
+
+    EXPECT_EQ(directories.get_user_path(shipped), own);
+    EXPECT_EQ(directories.get_user_path(own),     own);
+    EXPECT_EQ(directories.get_user_path(other),   other);
+    EXPECT_EQ(directories.get_user_path(name),    name);
+}
+
+TEST_F(Program_directories_test, the_inner_one_of_nested_roots_says_what_a_path_is)
+{
+    const std::filesystem::path name{"res/scene.glb"};
+    const Program_directories user_inside{
+        .resource_root = m_directory / "clone",
+        .user_root     = m_directory / "clone" / "logs" / "user",
+        .executable    = {}
+    };
+    EXPECT_EQ(user_inside.get_user_path(user_inside.user_root     / name), user_inside.user_root / name);
+    EXPECT_EQ(user_inside.get_user_path(user_inside.resource_root / name), user_inside.user_root / name);
+
+    const Program_directories package_inside{
+        .resource_root = m_directory / "home" / "package",
+        .user_root     = m_directory / "home",
+        .executable    = {}
+    };
+    EXPECT_EQ(package_inside.get_user_path(package_inside.resource_root / name), package_inside.user_root / name);
+    write(package_inside.resource_root / name, "shipped");
+    EXPECT_EQ(package_inside.get_configuration_path(package_inside.resource_root / name), package_inside.resource_root / name);
+}
+
 TEST_F(Program_directories_test, before_the_start_paths_stay_as_they_are)
 {
     EXPECT_EQ(erhe::file::get_resource_path     ("res/shaders"),        "res/shaders");
     EXPECT_EQ(erhe::file::get_configuration_path("config/game/a.json"), "config/game/a.json");
+    EXPECT_EQ(erhe::file::get_user_path         (m_directory / "a"),    m_directory / "a");
+    EXPECT_EQ(erhe::file::get_resource_root_kind(),                     Resource_root_kind::clone);
 }
 
 } // anonymous namespace

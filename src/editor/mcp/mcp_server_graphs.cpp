@@ -68,6 +68,7 @@
 #include "erhe_graphics/image_writer.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_math/math_util.hpp"
@@ -2119,7 +2120,7 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
         return make_error_content("path is required");
     }
     Material_maker_import_request request{
-        .path = erhe::file::from_string(path),
+        .path = erhe::file::get_configuration_path(erhe::file::from_string(path)),
         .name = args.value("name", "")
     };
     if (args.contains("attribution")) {

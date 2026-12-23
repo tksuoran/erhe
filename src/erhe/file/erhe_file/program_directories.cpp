@@ -37,12 +37,19 @@ enum class Root_requirement : unsigned int { any = 0, package };
 
 [[nodiscard]] auto is_resource_root(const std::filesystem::path& directory, const std::string& program, const Root_requirement requirement) -> bool
 {
-    // No program writes erhe_graphics.json, so a user root is never taken for a resource root
+    // No program writes res/fonts/, so a user root is never taken for a resource root
     std::error_code error_code;
     return
-        std::filesystem::is_directory   (directory / "res", error_code) &&
-        std::filesystem::is_regular_file(directory / "config" / program / "erhe_graphics.json", error_code) &&
+        std::filesystem::is_directory(directory / "res" / "fonts", error_code) &&
+        std::filesystem::is_directory(directory / "config" / program, error_code) &&
         ((requirement == Root_requirement::any) || is_package(directory));
+}
+
+// Empty when the path is not below the root; both are absolute
+[[nodiscard]] auto get_path_below(const std::filesystem::path& path, const std::filesystem::path& root) -> std::filesystem::path
+{
+    const std::filesystem::path relative = path.lexically_normal().lexically_relative(root);
+    return (relative.empty() || (*relative.begin() == "..") || (relative == ".")) ? std::filesystem::path{} : relative;
 }
 
 [[nodiscard]] auto find_resource_root(
@@ -197,14 +204,40 @@ auto Program_directories::get_resource_path(const std::filesystem::path& path) c
     return (resource_root == user_root) ? path : (resource_root / path);
 }
 
+auto Program_directories::get_path_in_root(const std::filesystem::path& path) const -> std::filesystem::path
+{
+    if (path.is_relative()) {
+        return path;
+    }
+    // One root can be inside the other: the inner one says what the path is
+    const bool                   is_user_inner = !get_path_below(user_root, resource_root).empty();
+    const std::filesystem::path& inner         = is_user_inner ? user_root     : resource_root;
+    const std::filesystem::path& outer         = is_user_inner ? resource_root : user_root;
+    const std::filesystem::path  inner_path    = get_path_below(path, inner);
+    return inner_path.empty() ? get_path_below(path, outer) : inner_path;
+}
+
 auto Program_directories::get_configuration_path(const std::filesystem::path& path) const -> std::filesystem::path
 {
     if (resource_root == user_root) {
         return path;
     }
+    const std::filesystem::path path_in_root = get_path_in_root(path);
+    if (path_in_root.empty()) {
+        return path;
+    }
     std::error_code             error_code;
-    const std::filesystem::path user_path = user_root / path;
-    return std::filesystem::exists(user_path, error_code) ? user_path : (resource_root / path);
+    const std::filesystem::path user_path = user_root / path_in_root;
+    return std::filesystem::exists(user_path, error_code) ? user_path : (resource_root / path_in_root);
+}
+
+auto Program_directories::get_user_path(const std::filesystem::path& path) const -> std::filesystem::path
+{
+    if ((resource_root == user_root) || path.is_relative()) {
+        return path;
+    }
+    const std::filesystem::path path_in_root = get_path_in_root(path);
+    return path_in_root.empty() ? path : (user_root / path_in_root);
 }
 
 auto find_program_directories(const Program_directory_search& search) -> std::optional<Program_directories>
@@ -214,9 +247,10 @@ auto find_program_directories(const Program_directory_search& search) -> std::op
         return std::nullopt;
     }
     return Program_directories{
-        .resource_root = resource_root,
-        .user_root     = find_user_root(search, resource_root),
-        .executable    = search.executable
+        .resource_root      = resource_root,
+        .user_root          = find_user_root(search, resource_root),
+        .executable         = search.executable,
+        .resource_root_kind = is_package(resource_root) ? Resource_root_kind::package : Resource_root_kind::clone
     };
 }
 
@@ -239,7 +273,7 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
     if (!found.has_value()) {
         std::fprintf(
             stderr,
-            "There is no directory with res/ and config/%s/erhe_graphics.json at or above the working directory '%s' or the executable '%s'\n",
+            "There is no directory with res/fonts/ and config/%s/ at or above the working directory '%s' or the executable '%s'\n",
             search.program.c_str(), to_string(search.working_directory).c_str(), to_string(search.executable).c_str()
         );
         return Enter_result::no_resource_root;
@@ -264,7 +298,14 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
         std::fprintf(stderr, "The directory '%s' can not be written to; ERHE_USER_DIRECTORY can name another one\n", user_root.c_str());
         return Enter_result::no_user_root;
     }
+    // Canonical, as the paths of files are that a program compares with them
     s_program_directories = directories;
+    for (std::filesystem::path* const root : {&s_program_directories.resource_root, &s_program_directories.user_root}) {
+        const std::filesystem::path canonical = std::filesystem::canonical(*root, error_code);
+        if (!error_code) {
+            *root = canonical;
+        }
+    }
     return Enter_result::entered;
 #endif
 }
@@ -287,6 +328,16 @@ auto get_resource_path(const std::filesystem::path& path) -> std::filesystem::pa
 auto get_configuration_path(const std::filesystem::path& path) -> std::filesystem::path
 {
     return s_program_directories.get_configuration_path(path);
+}
+
+auto get_user_path(const std::filesystem::path& path) -> std::filesystem::path
+{
+    return s_program_directories.get_user_path(path);
+}
+
+auto get_resource_root_kind() -> Resource_root_kind
+{
+    return s_program_directories.resource_root_kind;
 }
 
 } // namespace erhe::file

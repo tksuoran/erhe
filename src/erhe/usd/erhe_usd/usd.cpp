@@ -2,6 +2,7 @@
 #include "erhe_usd/usd_impl.hpp"
 #include "erhe_usd/usd_log.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -161,7 +162,7 @@ constexpr std::size_t c_max_sublayer_depth = 64;
         error_code.clear();
         const std::filesystem::path joined     = std::filesystem::path{search_path} / asset_path;
         const std::filesystem::path normalized = std::filesystem::weakly_canonical(joined, error_code);
-        const std::filesystem::path candidate  = error_code ? joined.lexically_normal() : normalized;
+        const std::filesystem::path candidate  = erhe::file::get_configuration_path(error_code ? joined.lexically_normal() : normalized);
         if (std::filesystem::exists(candidate, error_code)) {
             return candidate;
         }

@@ -1,6 +1,7 @@
 #include "renderers/programs.hpp"
 #include "init_status_display.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
@@ -31,8 +32,8 @@ Programs::Shader_stages_builder::Shader_stages_builder(Shader_stages_builder&& o
 
 Programs::Programs(erhe::graphics::Device& graphics_device, erhe::scene_renderer::Program_interface& /*program_interface*/)
     : shader_paths{
-        std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-        std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"},
+        erhe::file::get_resource_path("res/shaders"),
+        erhe::file::get_resource_path("res/editor/shaders"),
     }
     //, error                  {graphics_device, "error-not_loaded"}
     , brdf_slice             {graphics_device, "brdf_slice-not_loaded"}

@@ -7,17 +7,29 @@
 
 namespace erhe::file {
 
+enum class Resource_root_kind : unsigned int
+{
+    clone = 0, // of the repository, or a scratch directory of a script
+    package    // has erhe_package.txt
+};
+
 // Where a program reads and writes (doc/erhe/file.md "Program directories")
 class Program_directories
 {
 public:
-    // Absolute, or the same relative path when both roots are one
+    // Absolute, or the same path when both roots are one
     [[nodiscard]] auto get_resource_path     (const std::filesystem::path& path) const -> std::filesystem::path;
     [[nodiscard]] auto get_configuration_path(const std::filesystem::path& path) const -> std::filesystem::path;
+    [[nodiscard]] auto get_user_path         (const std::filesystem::path& path) const -> std::filesystem::path;
 
     std::filesystem::path resource_root; // only read
     std::filesystem::path user_root;     // the working directory of the running program
     std::filesystem::path executable;
+    Resource_root_kind    resource_root_kind{Resource_root_kind::clone};
+
+private:
+    // The path relative to the root it is below; empty when it is below none
+    [[nodiscard]] auto get_path_in_root(const std::filesystem::path& path) const -> std::filesystem::path;
 };
 
 // What find_program_directories() decides from
@@ -51,7 +63,14 @@ void log_program_directories();
 // A file or directory that the program only reads, such as "res/shaders"
 [[nodiscard]] auto get_resource_path(const std::filesystem::path& path) -> std::filesystem::path;
 
-// For reading a file that the program also writes: the one of the user when there is one, else the shipped one
+// For reading a file that the program also writes: the one of the user when there is one, else the shipped one.
+// An absolute path below one of the roots names the same file as the relative path does
 [[nodiscard]] auto get_configuration_path(const std::filesystem::path& path) -> std::filesystem::path;
+
+// For writing a file, and for storing its path in one: an absolute path below the resource root becomes the one below the user root
+[[nodiscard]] auto get_user_path(const std::filesystem::path& path) -> std::filesystem::path;
+
+// Clone before enter_program_directories(), and on Android
+[[nodiscard]] auto get_resource_root_kind() -> Resource_root_kind;
 
 } // namespace erhe::file

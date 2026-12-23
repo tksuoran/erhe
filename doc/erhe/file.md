@@ -31,8 +31,7 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.
 - `ensure_directory_exists(path)` -- Create directory tree if needed.
-- `ensure_working_directory_contains(target)` -- Changes the working directory upward until `target` is there; the editor uses it.
-- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `log_program_directories()` -- see "Program directories".
+- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_resource_root_kind()`, `log_program_directories()` -- see "Program directories".
 - `select_file_for_read()` / `select_file_for_write()` -- Native file dialogs returning optional paths.
 
 ## Program directories
@@ -40,11 +39,12 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 `program_directories.hpp`. A program has a resource root, which it only reads, and a user root, which is its
 working directory and holds everything it writes. `enter_program_directories("<program>")` finds both once, at
 the start of the program, before the log is opened and before there are threads. `hextiles`, `hextiles_agent`
-(as `hextiles`), `bfxr`, `example` and `hello_swap` call it.
+(as `hextiles`), `bfxr`, `editor` (what it adds: `doc/editor/config.md` "Files"), `example` and `hello_swap` call it.
 
-- A resource root has `res/` and `config/<program>/erhe_graphics.json`. No program writes `erhe_graphics.json`, so a
-  user root is never taken for one. The resource root of a package also has the file `erhe_package.txt`; a clone never
-  has it.
+- A resource root is a directory with `res/fonts/` and `config/<program>/`. A user root gets `config/<program>/` and files
+  below `res/<program>/` but never `res/fonts/`, so it is not taken for one; a scratch directory needs `res/fonts/`, as with
+  a link to the whole `res/`. The resource root of a package also has the file `erhe_package.txt`; a clone never
+  has it (`get_resource_root_kind()`).
 - A package is found first: the nearest marked root from the directory of the executable upward, whatever the working
   directory is, so a packaged program never reads the resources of a clone or of another package. Without one it is the
   first resource root from the working directory upward, then from the executable upward. In the searches from the
@@ -58,15 +58,19 @@ the start of the program, before the log is opened and before there are threads.
 - On Android the call does nothing and paths stay as they are: `main()` sets the working directory and `res/` is in
   the APK.
 
-A write takes a path relative to the working directory. A read takes one of these, with the same relative path:
+A write takes a path relative to the working directory. A read takes one of the first two, with the same relative path:
 
 | Function | For | Gives |
 | --- | --- | --- |
 | `get_resource_path()` | What the program only reads: `res/`, a directory to list | The path below the resource root |
-| `get_configuration_path()` | What the program also writes: `config/<program>/`, the definition files of hextiles | The path below the user root when it is there, else below the resource root |
+| `get_configuration_path()` | What the program also writes: `config/<program>/`, the definition files of hextiles, scenes and assets of the editor | The path below the user root when it is there, else below the resource root |
+| `get_user_path()` | An absolute path that is written to, or stored in a file | A path below the resource root becomes the one below the user root; another path stays |
 
-Both return the path unchanged when the roots are one directory or none was entered, and an absolute path always.
-They do not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (the layout `.ini`),
+They return the path unchanged when the roots are one directory or none was entered. A file has one name in both roots:
+`get_configuration_path()` takes an absolute path below either root as the relative one, and any other absolute path stays.
+So a saved file stores its reference to a shipped file relative to `get_user_path()` of it, and `get_configuration_path()` finds
+the shipped file again, also after the package was moved or updated. Both roots are kept as canonical paths. The functions do
+not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (the layout `.ini`),
 `Imgui_renderer` (the fonts), `Text_renderer` and `Debug_renderer` call them; `read()` does not, since it takes the paths
 of the user too. A program makes a relative path of its command line absolute before it enters its directories.
 

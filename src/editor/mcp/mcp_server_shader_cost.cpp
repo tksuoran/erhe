@@ -239,7 +239,7 @@ auto Mcp_server::query_fragment_invocations(const json& args) -> std::string
                 escaped += c;
             }
         }
-        const std::filesystem::path path = std::filesystem::path{browser_directory} / "fragments.js";
+        const std::filesystem::path path = erhe::file::from_string(browser_directory) / "fragments.js";
         const bool written = erhe::file::write_file_via_temp(path, "window.erhe_shader_fragments = " + escaped + ";\n");
         result["sidecar"] = written ? json(path.generic_string()) : json(nullptr);
 #if defined(ERHE_SPIRV)

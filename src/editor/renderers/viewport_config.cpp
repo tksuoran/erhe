@@ -3,13 +3,14 @@
 #include "config/generated/viewport_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 namespace editor {
 
 auto make_viewport_config(const Viewport_config_data& viewport_config_data) -> Viewport_config
 {
     // Try loading from default_viewport_config.json first
-    std::optional<std::string> contents = erhe::file::read("viewport_config", "config/editor/default_viewport_config.json");
+    std::optional<std::string> contents = erhe::file::read("viewport_config", erhe::file::get_configuration_path("config/editor/default_viewport_config.json"));
     if (contents.has_value()) {
         return erhe::codegen::load_config<Viewport_config>("config/editor/default_viewport_config.json");
     }

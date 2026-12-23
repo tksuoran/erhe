@@ -16,6 +16,7 @@
 #endif
 #include "erhe_graphics/surface.hpp"
 #include "erhe_graphics/swapchain.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_frame_pacing/frame_time_recorder.hpp"
 
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -108,7 +109,7 @@ Device::Device(
     , m_shader_variant_report{
         graphics_config.shader_variant_browser_directory.empty()
             ? std::unique_ptr<Shader_variant_report>{}
-            : std::make_unique<Shader_variant_report>(std::filesystem::path{graphics_config.shader_variant_browser_directory})
+            : std::make_unique<Shader_variant_report>(erhe::file::from_string(graphics_config.shader_variant_browser_directory))
     }
 #endif
     , m_shader_source_cache{std::make_unique<Shader_source_cache>()}

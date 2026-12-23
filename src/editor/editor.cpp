@@ -7,6 +7,7 @@
 #include "erhe_graphics/surface.hpp"
 #include "erhe_graphics/display_refresh_resolver.hpp"
 #include "app_context.hpp"
+#include "assets/asset_paths.hpp"
 #include "benchmark_driver.hpp"
 #include "config/generated/add_cameras_args.hpp"
 #include "config/generated/add_cameras_args_serialization.hpp"
@@ -228,6 +229,7 @@
 #include "erhe_dataformat/dataformat_log.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_geometry/geometry_progress.hpp"
@@ -2861,13 +2863,13 @@ public:
             return;
         }
         std::string error;
-        m_startup_shader_analytics = Shader_analytics::read(explicit_directory, error);
+        m_startup_shader_analytics = Shader_analytics::read(erhe::file::from_string(explicit_directory), error);
         if (!m_startup_shader_analytics.has_value()) {
             log_startup->error("--shader-analytics {}: {}", explicit_directory, error);
         }
     }
 
-    Editor(std::string startup_commands_path, std::string startup_scene_path, bool no_startup_scene, bool force_post_processing_off, bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode)
+    Editor(std::string startup_commands_path, std::string startup_scene_path, bool no_startup_scene, bool force_post_processing_off, bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode, const Mcp_server_start mcp_server_start)
         : m_startup_commands_path{std::move(startup_commands_path)}
         , m_startup_scene_path   {std::move(startup_scene_path)}
         , m_no_startup_scene     {no_startup_scene}
@@ -3270,8 +3272,8 @@ public:
 #endif
             erhe::scene_renderer::Program_interface_config program_interface_config{
                 .shader_paths = {
-                    std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-                    std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"},
+                    erhe::file::get_resource_path("res/shaders"),
+                    erhe::file::get_resource_path("res/editor/shaders"),
                 },
                 .max_camera_count    = m_renderer_config.max_camera_count,
                 .max_joint_count     = m_renderer_config.max_joint_count,
@@ -3441,7 +3443,7 @@ public:
                     U'0', U'1', U'2', U'3', U'4', U'5', U'6', U'7', U'8', U'9', U'-', U'.'
                 };
                 const erhe::ui::Glyph_outline_set glyph_outline_set = erhe::ui::extract_glyph_outlines(
-                    std::filesystem::path{"res"} / std::filesystem::path{"fonts"} / std::filesystem::path{"SourceCodePro-Semibold.otf"},
+                    erhe::file::get_resource_path("res/fonts/SourceCodePro-Semibold.otf"),
                     glyph_codepoints
                 );
                 // One Scene_pass_resources, referenced by both entry points:
@@ -3488,13 +3490,13 @@ public:
             {
                 m_gpu_cull_classifier = std::make_unique<erhe::scene_renderer::Gpu_cull_classifier>(
                     *m_graphics_device.get(),
-                    std::filesystem::path{"res"} / std::filesystem::path{"shaders"}
+                    erhe::file::get_resource_path("res/shaders")
                 );
                 // The viewports' overdraw statistics (doc/plans/
                 // overdraw_visualization.md O5).
                 m_overdraw_counter = std::make_unique<erhe::scene_renderer::Overdraw_counter>(
                     *m_graphics_device.get(),
-                    std::filesystem::path{"res"} / std::filesystem::path{"shaders"}
+                    erhe::file::get_resource_path("res/shaders")
                 );
                 // The frame's culling classification (doc/plans/culling.md
                 // phase 6a): after every rendergraph node's pre-execute hook
@@ -3519,7 +3521,7 @@ public:
             {
                 m_light_cluster_gpu_binner = std::make_unique<erhe::scene_renderer::Light_cluster_gpu_binner>(
                     *m_graphics_device.get(),
-                    std::filesystem::path{"res"} / std::filesystem::path{"shaders"}
+                    erhe::file::get_resource_path("res/shaders")
                 );
             }
             ERHE_INIT_STEP_END
@@ -3542,7 +3544,7 @@ public:
                     xr_view_count
                 );
 
-                const std::filesystem::path shader_path = std::filesystem::path{"res"} / std::filesystem::path{"shaders"};
+                const std::filesystem::path shader_path = erhe::file::get_resource_path("res/shaders");
 
                 using namespace erhe::graphics;
 
@@ -4295,8 +4297,12 @@ public:
         }
 
         // Start MCP server (exposes editor commands over HTTP)
-        m_mcp_server = std::make_unique<Mcp_server>(*m_commands.get(), m_app_context);
-        m_mcp_server->start();
+        if (mcp_server_start == Mcp_server_start::enabled) {
+            m_mcp_server = std::make_unique<Mcp_server>(*m_commands.get(), m_app_context);
+            m_mcp_server->start();
+        } else {
+            log_startup->info("The MCP server is off; the option --mcp turns it on");
+        }
 
         m_hotbar->get_all_tools();
         m_inventory_window->collect_tools();
@@ -4566,7 +4572,7 @@ public:
         // open and the headset is homed in it (instead of empty frames while
         // the scene loads).
         if (init_status_display_ptr && m_app_context.OpenXR && !m_no_startup_scene && !m_startup_scene_path.empty() && m_headset_view) {
-            const std::string file_name = std::filesystem::path{m_startup_scene_path}.filename().string();
+            const std::string file_name = erhe::file::to_string(erhe::file::from_string(m_startup_scene_path).filename());
             init_status_display_ptr->set_line(0, fmt::format("Loading \"{}\"", file_name));
             init_status_display_ptr->set_line(1, "");
             init_status_display_ptr->set_line(2, "");
@@ -5723,7 +5729,7 @@ public:
             m_resolved_startup_commands_path = m_startup_scene_path;
             log_startup->info("Loading startup scene '{}' (--scene); skipping procedural startup script", m_startup_scene_path);
             m_app_message_bus->load_scene_file.queue_message(
-                Load_scene_file_message{ .path = std::filesystem::path{m_startup_scene_path} }
+                Load_scene_file_message{ .path = erhe::file::from_string(m_startup_scene_path) }
             );
             return;
         }
@@ -5736,14 +5742,14 @@ public:
         std::optional<std::string> file_content;
         if (m_editor_settings.headset.openxr && (commands_path == "config/editor/commands.json")) {
             const std::string openxr_commands_path = "config/editor/openxr_commands.json";
-            file_content = erhe::file::read("commands script", openxr_commands_path);
+            file_content = erhe::file::read("commands script", erhe::file::get_configuration_path(openxr_commands_path));
             if (file_content.has_value()) {
                 commands_path = openxr_commands_path;
                 log_startup->info("Using OpenXR startup commands script '{}'", commands_path);
             }
         }
         if (!file_content.has_value()) {
-            file_content = erhe::file::read("commands script", commands_path);
+            file_content = erhe::file::read("commands script", erhe::file::get_configuration_path(erhe::file::from_string(commands_path)));
         }
         if (!file_content.has_value()) {
             log_startup->info("startup commands script '{}' not found; skipping startup script", commands_path);
@@ -5874,8 +5880,8 @@ public:
             if (name == "scene.load_scene") {
                 std::string_view path_sv;
                 if (has_args && (args_obj.find_field_unordered("path").get_string().get(path_sv) == simdjson::SUCCESS)) {
-                    std::filesystem::path path{std::string{path_sv}};
-                    log_startup->info("commands.json: scene.load_scene '{}'", path.string());
+                    const std::filesystem::path path = erhe::file::get_configuration_path(erhe::file::from_string(std::string{path_sv}));
+                    log_startup->info("commands.json: scene.load_scene '{}'", erhe::file::to_string(path));
                     m_app_message_bus->load_scene_file.queue_message(
                         Load_scene_file_message{ .path = path }
                     );
@@ -6503,7 +6509,7 @@ public:
     std::unique_ptr<Mcp_server         >                     m_mcp_server;
 };
 
-void run_editor(const std::string& startup_commands_path, const std::string& startup_scene_path, const bool no_startup_scene, const bool force_post_processing_off, const bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode)
+void run_editor(const std::string& startup_commands_path, const std::string& startup_scene_path, const bool no_startup_scene, const bool force_post_processing_off, const bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode, const Mcp_server_start mcp_server_start)
 {
 //#if defined(ERHE_PROFILE_LIBRARY_TRACY) && TRACY_ENABLE
 //    while (!TracyIsConnected) {
@@ -6520,13 +6526,6 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
 #if defined(ERHE_PROFILE_LIBRARY_NVTX)
     nvtxInitialize(nullptr);
 #endif
-    // Workaround for
-    // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
-    erhe::file::ensure_working_directory_contains("config/editor/editor_settings.json");
-
-    // initialize_log_sinks creates "logs/log.txt" relative to cwd; must
-    // run AFTER ensure_working_directory_contains so the file lands in
-    // the same logs/ directory used by graphics_log (logs/vulkan.txt).
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     {
         ERHE_PROFILE_SCOPE("erhe::log::initialize_log_sinks()");
@@ -6534,7 +6533,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
     }
 
     {
-        std::optional<std::string> contents = erhe::file::read("logging config", "config/editor/logging.json");
+        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/editor/logging.json"));
         if (contents.has_value()) {
             erhe::log::load_log_configuration(contents.value());
         }
@@ -6542,6 +6541,8 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
 
     {
         ERHE_PROFILE_SCOPE("initialize logging");
+        erhe::file::initialize_logging();
+        erhe::file::log_program_directories();
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         gl::initialize_logging();
         gl_helpers::initialize_logging();
@@ -6549,7 +6550,6 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         erhe::asset_store::initialize_logging();
         erhe::commands::initialize_logging();
         erhe::dataformat::initialize_logging();
-        erhe::file::initialize_logging();
         erhe::gltf::initialize_logging();
         erhe::geometry::initialize_logging();
         erhe::graph::initialize_logging();
@@ -6581,7 +6581,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         erhe::xr::initialize_logging();
 #endif
         editor::initialize_logging();
-        // The build identity, first thing in the log: the project version
+        // The build identity, early in the log: the project version
         // and the source tree's git describe (erhe::version, stamped at
         // every build) beside the dependency commits CMake captured.
         log_startup->info("{}; geogram {}; bvh {}", erhe::version::get_description(), ERHE_GEOGRAM_GIT_COMMIT, ERHE_BVH_GIT_COMMIT);
@@ -6593,6 +6593,8 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
     log_startup->flush();
     std::exit(EXIT_FAILURE);
 #endif
+
+    make_user_directories();
 
     // Descriptor-driven property registrations (texture graph and SDF
     // function node parameters): the descriptors are function-local statics, so this
@@ -6667,7 +6669,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         //    editor.tick();
         //}
 
-        Editor editor{startup_commands_path, startup_scene_path, no_startup_scene, force_post_processing_off, fix_gltf_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode};
+        Editor editor{startup_commands_path, startup_scene_path, no_startup_scene, force_post_processing_off, fix_gltf_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode, mcp_server_start};
         editor.run();
     }
 

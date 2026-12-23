@@ -50,6 +50,12 @@ enum class Shader_analytics_default : unsigned int {
     none
 };
 
+// mcp_server_start, disabled: no MCP server and no open port, as for a packaged editor without --mcp.
+enum class Mcp_server_start : unsigned int {
+    enabled = 0,
+    disabled
+};
+
 // window_mode, headless: no window and no display (--headless).
 void run_editor(
     const std::string& startup_commands_path     = "config/editor/commands.json",
@@ -62,7 +68,8 @@ void run_editor(
     const std::string& shader_variant_browser_directory = "",
     const std::string& shader_analytics_directory       = "",
     Shader_analytics_default shader_analytics_default   = Shader_analytics_default::none,
-    erhe::window::Window_mode window_mode                = erhe::window::Window_mode::windowed
+    erhe::window::Window_mode window_mode                = erhe::window::Window_mode::windowed,
+    Mcp_server_start   mcp_server_start          = Mcp_server_start::enabled
 );
 
 }

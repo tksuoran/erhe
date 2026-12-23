@@ -4,6 +4,7 @@
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -123,7 +124,7 @@ Pvs_bake_node::Pvs_bake_node(
     );
     m_disocclusion_pipelines = std::make_unique<erhe::scene_renderer::Pvs_disocclusion_pipelines>(
         device,
-        std::filesystem::path{"res"} / std::filesystem::path{"shaders"}
+        erhe::file::get_resource_path("res/shaders")
     );
     m_disocclusion_buffers = std::make_unique<erhe::scene_renderer::Pvs_disocclusion_buffers>(device, face_resolution, tile_size, layer_count);
     m_cell_timer         = std::make_unique<Gpu_timer>(device, "PVS bake cell");

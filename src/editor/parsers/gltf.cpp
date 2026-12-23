@@ -59,6 +59,7 @@
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/scoped_worker_context.hpp"
@@ -256,7 +257,7 @@ auto resolve_material_asset_references(
             Asset_key key{
                 .scope = Asset_scope::file,
                 .type  = Asset_type::material,
-                .path  = asset_path_to_string(normalize_asset_path(file.resolved_path)),
+                .path  = asset_path_to_string(find_asset_file(file.resolved_path)),
                 .uid   = std::string{uid},
                 // The proxy's own name doubles as the 2.1 conforming-name
                 // fallback identifier (see the extension spec).
@@ -2505,9 +2506,9 @@ auto get_export_lod_settings(const Scene_export_settings& export_settings) -> er
 auto default_scene_dir() -> std::filesystem::path
 {
     std::error_code ec;
-    std::filesystem::path dir = std::filesystem::absolute(std::filesystem::path{"res"} / "editor" / "scenes", ec);
+    std::filesystem::path dir = std::filesystem::absolute(c_scene_directory, ec);
     if (ec) {
-        dir = std::filesystem::path{"res"} / "editor" / "scenes";
+        dir = c_scene_directory;
     }
     static_cast<void>(erhe::file::ensure_directory_exists(dir));
     return dir;
@@ -2517,7 +2518,11 @@ auto resolve_scene_save_path(const Scene_root& scene_root) -> std::filesystem::p
 {
     const std::filesystem::path& source_path = scene_root.get_source_path();
     if (!source_path.empty()) {
-        return source_path;
+        const std::filesystem::path user_path = erhe::file::get_user_path(source_path);
+        if (user_path != source_path) { // a shipped scene
+            static_cast<void>(erhe::file::ensure_directory_exists(user_path.parent_path()));
+        }
+        return user_path;
     }
     // A scene with no file yet saves as glTF, the editor's own format; a
     // USD-backed scene always has the file it was opened from.

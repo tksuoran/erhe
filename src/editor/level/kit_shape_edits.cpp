@@ -21,6 +21,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/scene.hpp"
@@ -61,6 +62,9 @@ auto Kit_shape_edits::is_shipped_writable() -> bool
 #if defined(ERHE_OS_ANDROID)
     return false; // the APK's assets
 #else
+    if (erhe::file::get_resource_path(c_kit_shape_directory) != c_kit_shape_directory) {
+        return false; // the resource root is only read
+    }
     if (!m_is_shipped_writable.has_value()) {
         // Opened, nothing written: the permission bits do not say it on every system.
         std::error_code                     error;
@@ -245,7 +249,7 @@ auto Kit_shape_edits::read_missing(const std::string& id) -> std::string
 {
     const std::string file = m_homes.get_file(id);
     std::error_code   error;
-    if (file.empty() || !std::filesystem::exists(std::filesystem::path{file}, error)) {
+    if (file.empty() || !std::filesystem::exists(erhe::file::get_configuration_path(file), error)) {
         return file.empty() ? std::string{"there is no directory for user shapes"} : fmt::format("there is no file '{}'", file);
     }
     return register_file(id);

@@ -3954,7 +3954,8 @@ void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesyste
     // and the erhe-authored glTF for everything else. A scene with no file yet
     // lives in the written file afterwards: further saves write back to it
     // without confirmation.
-    const Scene_save_source_binding source_binding = scene_root.get_source_path().empty()
+    // So does one opened from a shipped file, which is saved below the user root.
+    const Scene_save_source_binding source_binding = (scene_root.get_source_path() != path)
         ? Scene_save_source_binding::set_source
         : Scene_save_source_binding::keep;
     m_context.scene_save_service->request(

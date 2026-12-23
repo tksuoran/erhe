@@ -6,6 +6,7 @@
 
 #include "scene/scene_root.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graphics/acceleration_structure.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
@@ -1707,7 +1708,7 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
             // For #include "sky_atmosphere_common.glsl" (shared with the
             // viewport sky shaders - single source of truth for the math).
             .extra_include_paths = {
-                std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+                erhe::file::get_resource_path("res/editor/shaders")
             },
             .bind_group_layout = m_gather_layout.get()
         };

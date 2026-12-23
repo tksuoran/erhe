@@ -11,6 +11,7 @@
 #include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_view.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/compute_command_encoder.hpp"
@@ -60,8 +61,8 @@ constexpr uint32_t c_s_multiscatter  = 1;
 [[nodiscard]] auto shader_paths() -> std::vector<std::filesystem::path>
 {
     return {
-        std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-        std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+        erhe::file::get_resource_path("res/shaders"),
+        erhe::file::get_resource_path("res/editor/shaders")
     };
 }
 
@@ -89,7 +90,7 @@ Sky_renderer::Sky_renderer(
     using namespace erhe::graphics;
     using erhe::utility::Debug_label;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     // LUT textures: written by compute (storage) then sampled by the
     // atmosphere fragment shader (sampled). R16G16B16A16F.

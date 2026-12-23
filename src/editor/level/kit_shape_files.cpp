@@ -8,6 +8,7 @@
 #include "level/kit_shape_library.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <fmt/format.h>
@@ -52,12 +53,12 @@ void list_asset_names(const std::string& directory, std::vector<std::string>& na
 }
 #endif
 
-void list_directory_names(const std::string& directory, std::vector<std::string>& names)
+void list_directory_names(const std::filesystem::path& directory, std::vector<std::string>& names)
 {
     std::error_code                     error;
-    std::filesystem::directory_iterator i{erhe::file::from_string(directory), error};
+    std::filesystem::directory_iterator i{directory, error};
     if (error) {
-        log_scene->info("Kit shape files: no directory '{}'", directory);
+        log_scene->info("Kit shape files: no directory '{}'", erhe::file::to_string(directory));
         return;
     }
     for (const std::filesystem::directory_iterator end; !error && (i != end); i.increment(error)) {
@@ -67,7 +68,7 @@ void list_directory_names(const std::string& directory, std::vector<std::string>
         }
     }
     if (error) {
-        log_scene->error("Kit shape files: '{}' is not listed to its end: {}", directory, error.message());
+        log_scene->error("Kit shape files: '{}' is not listed to its end: {}", erhe::file::to_string(directory), error.message());
     }
 }
 
@@ -78,11 +79,11 @@ void list_directory_names(const std::string& directory, std::vector<std::string>
     if (home == Kit_shape_home::shipped) { // in the APK's assets
         list_asset_names(directory, names);
     } else {
-        list_directory_names(directory, names);
+        list_directory_names(erhe::file::from_string(directory), names);
     }
 #else
-    static_cast<void>(home);
-    list_directory_names(directory, names);
+    const std::filesystem::path path = erhe::file::from_string(directory);
+    list_directory_names((home == Kit_shape_home::shipped) ? erhe::file::get_resource_path(path) : path, names);
 #endif
     std::erase_if(names, [](const std::string& name) { return !name.ends_with(c_json_extension) || (name.size() == c_json_extension.size()); });
     std::ranges::sort(names); // the order of a listing is the file system's
@@ -150,7 +151,7 @@ auto make_kit_file_shape(
 // The file as a save of the Geometry Graph window writes it (doc/editor/geometry_nodes.md "Group files").
 auto read_kit_shape_file(App_context& context, const std::string& path, const std::size_t instance_count, Kit_graph_shape& out_shape) -> std::string
 {
-    const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::from_string(path));
+    const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::get_configuration_path(erhe::file::from_string(path)));
     if (!text.has_value()) {
         return "the file cannot be read, or is empty";
     }
@@ -179,7 +180,7 @@ auto make_kit_shape_copy(
     nlohmann::json&    out_asset
 ) -> std::string
 {
-    const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::from_string(path));
+    const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::get_configuration_path(erhe::file::from_string(path)));
     if (!text.has_value()) {
         return fmt::format("'{}' cannot be read, or is empty", path);
     }

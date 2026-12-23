@@ -929,7 +929,7 @@ ImGui window implementations:
 
 ### Config (`config/`)
 
-Per-library configuration structs are loaded from individual JSON files in `config/` (e.g. `config/erhe_graphics.json`, `config/window.json`). Configuration structs are code-generated (via `erhe_codegen`) into `config/generated/`.
+Per-library configuration structs are loaded from individual JSON files in `config/` (e.g. `config/erhe_graphics.json`, `config/window.json`). Configuration structs are code-generated (via `erhe_codegen`) into `config/generated/`. Where the editor reads and writes its files: `doc/editor/config.md` "Files".
 
 ### Additional Subsystems
 

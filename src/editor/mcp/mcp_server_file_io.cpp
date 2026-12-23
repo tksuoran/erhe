@@ -2,6 +2,7 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
+#include "assets/asset_paths.hpp"
 #include "scene/scene_save_service.hpp"
 #include "scene/world_space_form.hpp"
 #include "assets/asset_manager.hpp"
@@ -51,6 +52,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_window.hpp"
@@ -636,7 +638,7 @@ auto Mcp_server::action_save_scene(const json& args) -> std::string
     // is an export that leaves the scene's source binding untouched; a
     // path-less first save writes back like File > Save Scene always has.
     const bool set_as_source = args.value("set_as_source", false);
-    const Scene_save_source_binding source_binding = (set_as_source || (path_str.empty() && scene_root->get_source_path().empty()))
+    const Scene_save_source_binding source_binding = (set_as_source || (path_str.empty() && (scene_root->get_source_path() != path)))
         ? Scene_save_source_binding::set_source
         : Scene_save_source_binding::keep;
     return make_json_content(queue_save(Scene_save_job::save_scene, "save_scene", scene_root, path, source_binding)).dump();
@@ -1046,7 +1048,7 @@ auto Mcp_server::action_load_scene(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
@@ -1094,7 +1096,7 @@ auto Mcp_server::action_open_scene(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
@@ -1251,7 +1253,7 @@ auto Mcp_server::action_import_gltf(const json& args) -> std::string
         return r.dump();
     }
 
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
@@ -1276,7 +1278,7 @@ auto Mcp_server::query_scan_gltf(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
@@ -1334,7 +1336,7 @@ auto Mcp_server::action_import_usd(const json& args) -> std::string
         return make_error_content("Scene not found: " + scene_name);
     }
 
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         return make_error_content("File not found: " + path_str);
@@ -1373,7 +1375,7 @@ auto Mcp_server::query_describe_usd_file(const json& args) -> std::string
     if (path_str.empty()) {
         return make_error_content("Missing required argument: path");
     }
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
     if (!std::filesystem::exists(path, error_code)) {
         return make_error_content("File not found: " + path_str);
@@ -1444,7 +1446,7 @@ auto Mcp_server::action_instantiate_prefab(const json& args) -> std::string
         return make_error_content("Prefab library not available");
     }
 
-    const std::filesystem::path path{path_str};
+    const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     const glm::vec3 position        = get_vec3(args, "position", glm::vec3{0.0f});
     const glm::mat4 world_from_node = erhe::math::create_translation<float>(position);
 
@@ -1510,7 +1512,7 @@ auto Mcp_server::action_reload_prefab(const json& args) -> std::string
     if (m_context.prefab_library == nullptr) {
         return make_error_content("Prefab library not available");
     }
-    const bool ok = m_context.prefab_library->reload(std::filesystem::path{path_str});
+    const bool ok = m_context.prefab_library->reload(path_str);
     if (!ok) {
         return make_error_content("reload_prefab failed (not a loaded prefab, or re-parse failed - see log): " + path_str);
     }
@@ -1541,9 +1543,7 @@ auto Mcp_server::action_set_prefab_template_property(const json& args) -> std::s
         return make_error_content("Prefab library not available");
     }
 
-    std::error_code             error_code;
-    const std::filesystem::path wanted_path      = std::filesystem::weakly_canonical(std::filesystem::path{path_str}, error_code);
-    const std::filesystem::path source_path      = error_code ? std::filesystem::path{path_str} : wanted_path;
+    const std::filesystem::path source_path = find_asset_file(path_str);
     std::shared_ptr<Prefab>     prefab;
     for (const auto& [key, candidate] : m_context.prefab_library->get_prefabs()) {
         if ((key.source_path == source_path) && (key.prim_path == prim_path)) {

@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "asset_browser/asset_browser.hpp"
+#include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
 #include "scene/scene_commit_queue.hpp"
 
@@ -221,7 +222,7 @@ auto get_bistro_fetch_source() -> Asset_fetch_source
     return Asset_fetch_source{
         .name         = "Bistro",
         .license      = "not stated by the download",
-        .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
+        .archive_root = c_asset_directory,
         .marker_path  = gltf_path,
         .archives     = {
             Asset_fetch_archive{
@@ -242,7 +243,7 @@ auto get_intel_sponza_fetch_source() -> Asset_fetch_source
     return Asset_fetch_source{
         .name         = "Intel Sponza",
         .license      = "CC BY 4.0",
-        .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
+        .archive_root = c_asset_directory,
         .marker_path  = sponza_directory / "sponza.gltf",
         .archives     = {
             Asset_fetch_archive{
@@ -277,7 +278,7 @@ auto get_khronos_sponza_fetch_source() -> Asset_fetch_source
     return Asset_fetch_source{
         .name         = "Khronos Sponza",
         .license      = "Cryengine Limited License Agreement",
-        .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
+        .archive_root = c_asset_directory,
         .marker_path  = sponza_directory / "Sponza.gltf",
         .archives     = {
             Asset_fetch_archive{

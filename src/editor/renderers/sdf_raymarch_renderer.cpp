@@ -4,6 +4,7 @@
 
 #include "renderers/composition_pass.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -54,7 +55,7 @@ namespace {
 
 [[nodiscard]] auto get_shader_path() -> std::filesystem::path
 {
-    return std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    return erhe::file::get_resource_path("res/editor/shaders");
 }
 
 constexpr erhe::dataformat::Format c_color_format    = erhe::dataformat::Format::format_8_vec4_unorm;
@@ -136,7 +137,7 @@ constexpr int c_step_cells_per_axis = 4;
 [[nodiscard]] auto get_include_paths(const bool has_buffer) -> std::vector<std::filesystem::path>
 {
     if (has_buffer) {
-        return { get_shader_path(), std::filesystem::path{"res"} / std::filesystem::path{"shaders"} };
+        return { get_shader_path(), erhe::file::get_resource_path("res/shaders") };
     }
     return { get_shader_path() };
 }
@@ -191,7 +192,7 @@ constexpr int c_cap_max_steps  = 768;
 
 [[nodiscard]] auto get_standard_vertex_path() -> std::filesystem::path
 {
-    return std::filesystem::path{"res"} / std::filesystem::path{"shaders"} / std::filesystem::path{"standard.vert"};
+    return erhe::file::get_resource_path("res/shaders/standard.vert");
 }
 
 } // anonymous namespace

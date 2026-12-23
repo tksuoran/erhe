@@ -1,6 +1,7 @@
 #include "renderers/id_renderer.hpp"
 
 #include "editor_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "renderers/programs.hpp"
 
@@ -614,7 +615,7 @@ void Id_renderer::ensure_scan_compute()
         }
     );
 
-    const std::filesystem::path shader_path = std::filesystem::path{"res"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path shader_path = erhe::file::get_resource_path("res/shaders");
 
     // Pass 1 (gather): reads id_scan_input, atomicOrs into id_scan_bitmask, reads id_scan_params.
     {

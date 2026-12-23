@@ -3,20 +3,63 @@
 #include "editor.hpp"
 
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include <cxxopts.hpp>
 
+#include <cstdlib>
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
 #   include <SDL3/SDL_main.h>
 #endif
 
 #if defined(ERHE_OS_ANDROID)
-#   include "erhe_file/file.hpp"
 #   include <SDL3/SDL_system.h>
 #   include <unistd.h>
 #endif
+
+namespace {
+
+// A path of the command line: a relative one starts where the program was started
+class Path_option
+{
+public:
+    Path_option() = default;
+    explicit Path_option(const char* const default_path)
+        : m_given{default_path}
+    {
+    }
+
+    void read(const cxxopts::ParseResult& result, const char* const name)
+    {
+        if (result.count(name) == 0) {
+            return;
+        }
+        m_given = std::filesystem::path{result[name].as<std::string>()};
+#if !defined(ERHE_OS_ANDROID) // there it starts in the internal storage
+        std::error_code error_code;
+        m_started = m_given.empty() ? std::filesystem::path{} : std::filesystem::absolute(m_given, error_code);
+#endif
+    }
+
+    // After the program directories are entered: as it was given when that still names the same file
+    [[nodiscard]] auto get() const -> std::string
+    {
+        std::error_code error_code;
+        const bool is_same = m_started.empty() || (std::filesystem::absolute(m_given, error_code) == m_started);
+        return erhe::file::to_string(is_same ? m_given : m_started);
+    }
+
+private:
+    std::filesystem::path m_given;
+    std::filesystem::path m_started; // absolute; empty for a default path
+};
+
+} // anonymous namespace
 
 auto main(int argc, char** argv) -> int
 {
@@ -55,16 +98,19 @@ auto main(int argc, char** argv) -> int
     //     "Headset passes").
     //   --headless runs without a window and without a display, rendering to an
     //     emulated swapchain (doc/agents/editor_runs.md "Headless runs").
+    //   --mcp starts the MCP server of a packaged editor, which has none without
+    //     it; an editor of a clone always has one (doc/agents/editor_runs.md).
     // Unknown options are ignored (the OS / launcher may append its own), and any
     // parse error falls back to the defaults rather than failing to start.
-    std::string startup_commands_path{"config/editor/commands.json"};
-    std::string startup_scene_path{};
+    Path_option startup_commands_path{"config/editor/commands.json"};
+    Path_option startup_scene_path{};
     bool        no_startup_scene{false};
     bool        no_post_processing{false};
     bool        fix_spot_lights{false};
-    std::string benchmark_path{};
-    std::string shader_variant_browser_directory{};
-    std::string shader_analytics_directory{};
+    bool        is_mcp_requested{false};
+    Path_option benchmark_path{};
+    Path_option shader_variant_browser_directory{};
+    Path_option shader_analytics_directory{};
 #if defined(ERHE_OS_ANDROID)
     editor::Shader_analytics_default shader_analytics_default{editor::Shader_analytics_default::none};
 #else
@@ -78,6 +124,7 @@ auto main(int argc, char** argv) -> int
             ("commands", "Startup commands script (scene setup) JSON path", cxxopts::value<std::string>()->default_value("config/editor/commands.json"))
             ("scene",    "Scene file (.glb / .gltf / .erhe_prepared) to load on startup instead of building the default scene", cxxopts::value<std::string>()->default_value(""))
             ("headless", "Run without a window and without a display (Vulkan and Metal); no configuration file is written")
+            ("mcp", "Start the MCP server, through which programs of this computer drive the editor (an editor started from a clone of the repository always does)")
             ("no-scene", "Start with an empty scene (default camera only): no procedural default scene and no scene load (overrides --scene)")
             ("no-post-processing", "Force viewport post processing off for this session, overriding editor_settings.json (the stored setting is not modified)")
             ("benchmark", "Benchmark file (JSON): run it, log the result, write logs/benchmark_<name>.json and exit", cxxopts::value<std::string>()->default_value(""))
@@ -93,14 +140,15 @@ auto main(int argc, char** argv) -> int
             std::printf("%s\n", options.help().c_str());
             return 0;
         }
-        startup_commands_path = result["commands"].as<std::string>();
-        startup_scene_path    = result["scene"].as<std::string>();
+        startup_commands_path.read(result, "commands");
+        startup_scene_path   .read(result, "scene");
         no_startup_scene      = (result.count("no-scene") != 0);
         no_post_processing    = (result.count("no-post-processing") != 0);
         fix_spot_lights       = (result.count("fix-spot-lights") != 0);
-        benchmark_path        = result["benchmark"].as<std::string>();
-        shader_variant_browser_directory = result["shader-variant-browser"].as<std::string>();
-        shader_analytics_directory       = result["shader-analytics"].as<std::string>();
+        is_mcp_requested      = (result.count("mcp") != 0);
+        benchmark_path                  .read(result, "benchmark");
+        shader_variant_browser_directory.read(result, "shader-variant-browser");
+        shader_analytics_directory      .read(result, "shader-analytics");
         if (result.count("no-shader-analytics") != 0) {
             shader_analytics_default = editor::Shader_analytics_default::none;
         }
@@ -143,6 +191,16 @@ auto main(int argc, char** argv) -> int
     // android-project/app/build.gradle.
     (void)erhe::file::migrate_android_assets_to_writable("erhe_migrate_manifest.txt");
 #endif
-    editor::run_editor(startup_commands_path, startup_scene_path, no_startup_scene, no_post_processing, fix_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode);
+    if (erhe::file::enter_program_directories("editor") != erhe::file::Enter_result::entered) {
+        return EXIT_FAILURE;
+    }
+    const bool is_package = (erhe::file::get_resource_root_kind() == erhe::file::Resource_root_kind::package);
+    const editor::Mcp_server_start mcp_server_start = (is_package && !is_mcp_requested)
+        ? editor::Mcp_server_start::disabled
+        : editor::Mcp_server_start::enabled;
+    editor::run_editor(
+        startup_commands_path.get(), startup_scene_path.get(), no_startup_scene, no_post_processing, fix_spot_lights, benchmark_path.get(), headset_culling,
+        shader_variant_browser_directory.get(), shader_analytics_directory.get(), shader_analytics_default, window_mode, mcp_server_start
+    );
     return 0;
 }

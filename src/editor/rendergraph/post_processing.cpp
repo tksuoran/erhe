@@ -1,6 +1,7 @@
 ﻿#include "rendergraph/post_processing.hpp"
 
 #include "app_context.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
 #include "editor_log.hpp"
 
@@ -570,8 +571,8 @@ auto Post_processing::make_program(
                 { erhe::graphics::Shader_type::fragment_shader, m_shader_path / fs_path }
             },
             .extra_include_paths = {
-                std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-                std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+                erhe::file::get_resource_path("res/shaders"),
+                erhe::file::get_resource_path("res/editor/shaders")
             },
             .bind_group_layout     = &m_bind_group_layout
         };
@@ -661,7 +662,7 @@ Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Comm
         m_parameter_block.get_binding_point()
     }
     , m_offsets           {m_parameter_block}
-    , m_shader_path{std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}}
+    , m_shader_path{erhe::file::get_resource_path("res/editor/shaders")}
     , m_shader_stages{
         .downsample_with_lowpass_input{d, make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_input)},
         .downsample_with_lowpass      {d, make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_downsample)},
@@ -752,8 +753,8 @@ Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Comm
                 { erhe::graphics::Shader_type::fragment_shader, m_shader_path / std::filesystem::path{"overlay_copy.frag"} }
             },
             .extra_include_paths = {
-                std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-                std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+                erhe::file::get_resource_path("res/shaders"),
+                erhe::file::get_resource_path("res/editor/shaders")
             },
             .bind_group_layout   = &m_overlay_copy_bind_group_layout
         }

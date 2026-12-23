@@ -6,6 +6,7 @@
 #include "app_message_bus.hpp"
 #include "app_settings.hpp"
 #include "assets/asset_key.hpp"
+#include "assets/asset_paths.hpp"
 #include "assets/asset_workflow.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
@@ -28,6 +29,7 @@
 #include "windows/item_tree_window.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_primitive/build_info.hpp"
@@ -41,6 +43,7 @@
 
 #include <chrono>
 #include <functional>
+#include <set>
 
 namespace editor {
 
@@ -94,10 +97,10 @@ namespace {
 
 // The path key one node is registered under: the path made absolute against
 // the working directory the scan roots are relative to, lexically normalized,
-// with forward slashes.
+// with forward slashes. A shipped file has the key of the user's file of the same name.
 [[nodiscard]] auto make_path_key(const std::filesystem::path& working_directory, const std::filesystem::path& path) -> std::string
 {
-    return (working_directory / path).lexically_normal().generic_string();
+    return (working_directory / erhe::file::get_user_path(path)).lexically_normal().generic_string();
 }
 
 [[nodiscard]] auto make_path_key(const Asset_tree& tree, const std::filesystem::path& path) -> std::string
@@ -193,6 +196,8 @@ public:
     void run();
 
 private:
+    // Lists path, then what the resource root has more, in the same folders (doc/erhe/file.md "Program directories")
+    void walk_root     (const std::filesystem::path& path, const std::string& parent_path_key);
     void walk_directory(const std::filesystem::path& path, const std::string& parent_path_key);
 
     // Records one found entry and publishes the batch when the interval is up.
@@ -206,6 +211,8 @@ private:
     Asset_scan_request&                         m_request;
     std::filesystem::path                       m_working_directory;
     std::vector<Asset_scan_entry>               m_batch;
+    bool                                        m_has_two_roots{erhe::file::get_resource_path(c_asset_directory) != c_asset_directory};
+    std::set<std::string>                       m_path_keys; // of the entries, with two roots
     std::size_t                                 m_published_entry_count{0};
     std::chrono::steady_clock::time_point       m_start_time{std::chrono::steady_clock::now()};
     std::chrono::steady_clock::time_point       m_last_publish_time{m_start_time};
@@ -218,6 +225,9 @@ auto Asset_walk::add_entry(
 ) -> std::string
 {
     std::string path_key = make_path_key(m_working_directory, path);
+    if (m_has_two_roots && !m_path_keys.insert(path_key).second) {
+        return path_key; // the user has it too
+    }
     m_batch.push_back(Asset_scan_entry{.path = path, .path_key = path_key, .parent_path_key = parent_path_key, .kind = kind});
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     if (now - m_last_publish_time >= c_publish_interval) {
@@ -295,6 +305,17 @@ void Asset_walk::walk_directory(const std::filesystem::path& path, const std::st
     }
 }
 
+void Asset_walk::walk_root(const std::filesystem::path& path, const std::string& parent_path_key)
+{
+    const std::string path_key = add_entry(path, parent_path_key, Asset_node_kind::folder);
+    walk_directory(path, path_key);
+    const std::filesystem::path shipped_path = erhe::file::get_resource_path(path);
+    std::error_code             error_code;
+    if (m_has_two_roots && std::filesystem::is_directory(shipped_path, error_code)) { // a package need not have it
+        walk_directory(shipped_path, path_key);
+    }
+}
+
 void Asset_walk::run()
 {
     ERHE_PROFILE_SCOPE("editor::Asset_browser scan walk");
@@ -309,23 +330,16 @@ void Asset_walk::run()
         m_request.working_directory = m_working_directory;
     }
 
-    const std::filesystem::path editor_root = std::filesystem::path{"res"} / std::filesystem::path{"editor"};
-    const std::filesystem::path assets_root = editor_root / std::filesystem::path{"assets"};
-    const std::filesystem::path scenes_root = editor_root / std::filesystem::path{"scenes"};
-
-    // Ensure the scenes directory exists so a fresh checkout does not log a scan
-    // warning and so saved scene files have a home (#241).
-    static_cast<void>(erhe::file::ensure_directory_exists(scenes_root));
+    const std::filesystem::path assets_root{c_asset_directory}; // make_user_directories() has made both
+    const std::filesystem::path scenes_root{c_scene_directory};
+    const std::filesystem::path editor_root = assets_root.parent_path();
 
     // Synthetic root under which both the read-only glTF/geogram assets and the
     // saved scene files are shown. Its empty parent key names it as the root.
     const std::string root_path_key = add_entry(editor_root, std::string{}, Asset_node_kind::folder);
 
-    const std::string assets_path_key = add_entry(assets_root, root_path_key, Asset_node_kind::folder);
-    walk_directory(assets_root, assets_path_key);
-
-    const std::string scenes_path_key = add_entry(scenes_root, root_path_key, Asset_node_kind::folder);
-    walk_directory(scenes_root, scenes_path_key);
+    walk_root(assets_root, root_path_key);
+    walk_root(scenes_root, root_path_key);
 
     publish();
     const std::chrono::duration<float, std::milli> elapsed = std::chrono::steady_clock::now() - m_start_time;
@@ -1016,7 +1030,9 @@ void Asset_browser::add_copy_path_menu_items(const std::shared_ptr<erhe::Item_ba
         // Assets are scanned from repo-relative roots, so the stored source path is
         // already repo-relative; emit it with forward slashes (e.g.
         // "res/editor/assets/...").
-        const std::string text = source_path->generic_string();
+        std::error_code error_code;
+        const std::filesystem::path path = source_path->is_relative() ? *source_path : make_stored_path(*source_path, std::filesystem::current_path(error_code));
+        const std::string text = path.generic_string();
         ImGui::SetClipboardText(text.c_str());
         close = true;
     }

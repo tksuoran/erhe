@@ -18,6 +18,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
@@ -163,8 +164,8 @@ constexpr uint64_t c_probe_overlay_interval_frames = 10;
 [[nodiscard]] auto shader_paths() -> std::vector<std::filesystem::path>
 {
     return {
-        std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-        std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+        erhe::file::get_resource_path("res/shaders"),
+        erhe::file::get_resource_path("res/editor/shaders")
     };
 }
 
@@ -241,7 +242,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     }
     const bool use_position_fetch = graphics_device.get_info().use_ray_tracing_position_fetch;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     m_scene_tlas = std::make_unique<Scene_tlas>(
         graphics_device,

@@ -1,5 +1,6 @@
 #include "renderers/lightmap_tile_io.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
@@ -35,7 +36,7 @@ auto Lightmap_tile_io::directory_for_scene(const std::filesystem::path& scene_pa
     if (scene_path.empty()) {
         return std::filesystem::path{"untitled.lightmap"};
     }
-    std::filesystem::path directory = scene_path;
+    std::filesystem::path directory = erhe::file::get_user_path(scene_path);
     directory += ".lightmap";
     return directory;
 }

@@ -2,8 +2,8 @@
 
 Status: proposed
 
-Extends [../building.md](../building.md) and the "CI" section of [../testing.md](../testing.md). Nothing here
-is built. A line marked "unverified" was not checked; "Unverified" at the end says how to check it.
+Extends [../building.md](../building.md) and the "CI" section of [../testing.md](../testing.md). "Steps" says
+what is built. A line marked "unverified" was not checked; "Unverified" at the end says how to check it.
 
 ## Goal
 
@@ -16,12 +16,9 @@ The hextiles package has a user manual. A package is published only after it has
 
 ### How the programs find and write files
 
-P1. `hextiles`, `hextiles_agent`, `bfxr`, `example` and `hello_swap` find a resource root and a user root at their start
-(R1 - R4, [../erhe/file.md](../erhe/file.md) "Program directories"). The editor has paths relative to the working directory only:
-`erhe::file::ensure_working_directory_contains()` changes it upward until `config/editor/editor_settings.json` is there,
-and the directory of the executable is not searched.
-P2. The editor started by a double click therefore starts only when the window system happens to set the working
-directory to the package.
+P1. All programs find a resource root and a user root at their start (R1 - R4, [../erhe/file.md](../erhe/file.md)
+"Program directories"; the editor: [../editor/config.md](../editor/config.md) "Files").
+P2. So the working directory a double click gives a program does not matter.
 P3. No path literal of the programs names `src/` or the build tree; the run path (P12) is the only build path
 a binary uses. `scripts/hextiles_verify.py:131` links `src`
 into its working directory; nothing in `src/hextiles` names it (unverified that it is unused, see "Unverified").
@@ -39,10 +36,9 @@ No program source names `res/hextiles/store/` (old versions and a paint file), `
 P5. Writes, all below the working directory: `logs/` (`log.txt`, `stderr.txt`, `vulkan.txt`), `spirv_cache/`,
 `pipeline_cache/`, `cache/` (present calibration, shader analytics), `state/` (hextiles: `rejoin/`,
 `connection.json`, `view.json`, `recordings/`, `src/hextiles/game/game.cpp:31`; the editor's per-user state),
-`config/<program>/` (settings, `*.ini`, `windows.json`). The editor also writes below `res/editor/`: saved
-scenes (`scenes/`, `src/editor/parsers/gltf.cpp:2508`), fetched assets (`assets/`,
-`src/editor/assets/asset_fetch.cpp:224`), materials (`src/editor/scene/scene_root.cpp:1424`). `--headless`
-writes no configuration file. The MCP token is read from the home directory.
+`config/<program>/` (settings, `*.ini`, `windows.json`). The editor also writes below `res/editor/` of the user root:
+saved scenes (`scenes/`), fetched assets and materials (`assets/`), group files (`graphs/`), all named in
+`src/editor/assets/asset_paths.hpp`. `--headless` writes no configuration file. The MCP token is read from the home directory.
 P6. Shaders are GLSL text, compiled at run time (glslang, `ERHE_SPIRV`); `spirv_cache/` and `pipeline_cache/`
 fill at the first start, so a package ships neither.
 P7. Hextiles network: bots run in the process of the host; an invitation is a shared key and needs no
@@ -51,9 +47,8 @@ certificate file (`doc/hextiles.md` "Invitations"); a game needs the same `proto
 uses miniupnpc and libnatpmp, linked statically. `hextiles_agent`, `hextiles_sim`,
 `scripts/hextiles_agents.py` and `scripts/hextiles_host.py` are for AI agent games and measurements; hextiles
 starts none of them.
-P8. The editor starts its MCP server at every start, on 127.0.0.1:3743 and without a token unless one is set up
-(`src/editor/editor.cpp:4296`, `src/editor/mcp/mcp_server.cpp:97`); its tools read and write files. No setting
-turns it off.
+P8. An editor of a clone starts its MCP server at every start, on 127.0.0.1:3743 and without a token unless one is set up
+(`src/editor/mcp/mcp_server.cpp`); its tools read and write files. A packaged editor starts it only with `--mcp` (D9).
 
 ### Size of the tracked resources
 
@@ -199,10 +194,13 @@ that the repository renders too, no viewer to write.
 D14. Publishing. Recommended: the workflow makes a draft release; the user publishes it after "Package test".
 Reason: two of three platforms cannot be run on a hosted runner (P14).
 
-D15. HLBFGS (P18). Recommended: `GEOGRAM_WITH_HLBFGS` `OFF` for every build, after a test of the geometry
-operations that remesh. Reason: its non-commercial term is no part of an open source licence.
+Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non commercial."): D15 and D16 as recommended;
+UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The snippets that state
+no licence and the footstep patches stay open, since nobody has given a permission for them.
 
-D16. The least macOS version. Recommended: `CMAKE_OSX_DEPLOYMENT_TARGET` 14.0, for the vcpkg triplet too, unless the
+D15. HLBFGS (P18): `GEOGRAM_WITH_HLBFGS` `OFF` for every build, after a comparison of remeshing. Reason: its
+non-commercial term is no part of an open source licence, and binds who takes erhe further.
+D16. The least macOS version: `CMAKE_OSX_DEPLOYMENT_TARGET` 14.0, for the vcpkg triplet too, unless the
 Metal backend needs a newer one (step 9 finds out). Reason: without a target only a Mac as new as the build machine's
 SDK starts the program (P13).
 
@@ -213,7 +211,7 @@ SDK starts the program (P13).
 R1. A program has a resource root, which it only reads, and a user root, which it writes.
 R2. A package is marked: its resource root holds `erhe_package.txt`, which a clone never has. The resource root is the
 marked root found from the executable upward, whatever the working directory is; without one it is the first directory
-with `res/` and `config/<program>/erhe_graphics.json` from the working directory upward, then from the executable
+with `res/fonts/` and `config/<program>/` from the working directory upward, then from the executable
 upward. In a macOS bundle it is `Contents/Resources`.
 R3. The user root is `ERHE_USER_DIRECTORY` when set, in a clone too. Otherwise it is the resource root itself when that is
 not marked, so a clone and every script write where they always did, and for a package `erhe/<program>/` below the
@@ -224,8 +222,9 @@ there unchanged. Reads below `res/` and reads of a default configuration file go
 `erhe::file` that puts the resource root in front; on Android it returns the path as it is. A configuration
 file is read from the user root when it is there and from the resource root otherwise. This direction is chosen
 because a read that was missed fails at once and visibly, while a missed write would land in the package.
-R5. The editor's own writes below `res/editor/` (P5) go to `scenes/` and `assets/` of the user root, and the
-asset browser lists both roots.
+R5. The editor's own writes below `res/editor/` (P5) keep that relative path below the user root, and the asset browser lists
+both roots in one tree. One relative path for both roots needs no case for a clone, and a scene moves between a clone and a
+package with its references.
 R6. The first log line names the version, both roots and the executable.
 
 ### Package
@@ -337,12 +336,8 @@ that the user starts.
 2. Assets: apply D12. Left: `res/editor/models/` and the test scenes out of the package set, Footsteppr.
 3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6 but for the
    version). Not verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
-4. Directories for the editor (R5 and the editor's read sites), and `--mcp` (D9). Check: one MCP query of an
-   editor started from a clone (`launch_editor()` of `scripts/editor_build.py`); the editor from a copied
-   directory with `ERHE_USER_DIRECTORY`; a save and a fetch land in the user root.
-   - `enter_program_directories("editor")` replaces `ensure_working_directory_contains()`, which goes; `doc/android.md` names it.
-   - `install_default_layout()` and `Imgui_windows::load_imgui_ini()` take the layout path as given, without the lookup.
-   - The editor must not write `config/editor/erhe_graphics.json`: the file tells a resource root.
+4. Done on Linux: directories for the editor (R5) and `--mcp` (D9). Not verified: Windows, macOS and Android are not built;
+   a fetch was run without a network only (its staging directory is in the user root); the USD parts are compiled, not run.
 5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
    the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).

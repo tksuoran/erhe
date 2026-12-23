@@ -3,6 +3,7 @@
 
 #include "editor_log.hpp"
 
+#include "assets/asset_paths.hpp"
 #include "erhe_primitive/build_info.hpp"
 
 #include <algorithm>
@@ -79,6 +80,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/graph.hpp"
 #include "erhe_graph/link.hpp"
@@ -488,7 +490,7 @@ void enable_prim_content(
     if (referenced.is_absolute()) {
         return referenced;
     }
-    return source_path.parent_path() / referenced;
+    return erhe::file::get_configuration_path(source_path.parent_path() / referenced);
 }
 
 // A MaterialX document, which a `references` arc can name and erhe's USD
@@ -3612,7 +3614,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
         usd_data.images.push_back(
             erhe::usd::Usd_image{
                 .name = texture.name,
-                .path = (path.parent_path() / erhe::file::from_string(texture.file)).lexically_normal(),
+                .path = erhe::file::get_configuration_path((path.parent_path() / erhe::file::from_string(texture.file)).lexically_normal()),
                 .srgb = texture.srgb
             }
         );
@@ -4121,9 +4123,7 @@ namespace {
             continue;
         }
         const std::filesystem::path directory = std::filesystem::absolute(path, error_code).parent_path();
-        const std::filesystem::path relative  = std::filesystem::relative(*source, directory, error_code);
-        const std::filesystem::path file      = (error_code || relative.empty()) ? std::filesystem::absolute(*source, error_code) : relative;
-        const std::u8string         file_text = file.generic_u8string();
+        const std::u8string         file_text = make_stored_path(*source, directory).generic_u8string();
         entries.push_back(
             nlohmann::json{
                 {"name", texture->get_name()},

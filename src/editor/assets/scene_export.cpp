@@ -213,12 +213,7 @@ public:
 
 [[nodiscard]] auto relative_path_text(const std::filesystem::path& path, const std::filesystem::path& base_directory) -> std::string
 {
-    std::error_code error_code;
-    const std::filesystem::path relative = std::filesystem::relative(path, base_directory, error_code);
-    if (error_code || relative.empty()) {
-        return path.generic_string();
-    }
-    return relative.generic_string();
+    return make_stored_path(path, base_directory).generic_string();
 }
 
 // The file index of a prefab source at a nesting depth (R10.1).
@@ -807,6 +802,7 @@ auto begin_scene_export(
         );
     }
     impl.prepared_asset_path = prepared_asset_path.empty() ? get_default_prepared_asset_path(impl.source_path, target) : prepared_asset_path;
+    static_cast<void>(erhe::file::ensure_directory_exists(impl.prepared_asset_path.parent_path())); // new for a shipped source
     impl.editor_asset        = std::move(editor_asset);
     impl.executor            = context.foreground_executor;
     impl.editor_asset_registry = context.editor_asset_registry;

@@ -38,6 +38,7 @@
 #include "tools/selection_tool.hpp"
 #include "windows/item_reference.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
@@ -1372,7 +1373,7 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
         return error;
     }
     {
-        std::ofstream stream{target_path};
+        std::ofstream stream{erhe::file::get_user_path(target_path)};
         if (stream) {
             stream << root.dump(4) << '\n';
         }

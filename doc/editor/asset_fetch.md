@@ -34,7 +34,7 @@ redistributes the fetched files.
 ## Source
 
 An `Asset_fetch_source` names the extraction root (working-directory
-relative, `res/editor/assets`), a marker file relative to that root, the
+relative, `res/editor/assets`, so below the user root: `doc/editor/config.md` "Files"), a marker file relative to that root, the
 archives, and optionally a host file. Each `Asset_fetch_archive` has:
 
 - a packaging: `zip`, or `loose_files` (a directory tree served file by

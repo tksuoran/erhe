@@ -15,6 +15,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
@@ -140,8 +141,8 @@ constexpr erhe::dataformat::Format c_ray_data_format   = erhe::dataformat::Forma
 [[nodiscard]] auto shader_paths() -> std::vector<std::filesystem::path>
 {
     return {
-        std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-        std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"}
+        erhe::file::get_resource_path("res/shaders"),
+        erhe::file::get_resource_path("res/editor/shaders")
     };
 }
 
@@ -235,7 +236,7 @@ Ddgi_renderer::Ddgi_renderer(
     }
     const bool use_position_fetch = graphics_device.get_info().use_ray_tracing_position_fetch;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     m_scene_tlas = std::make_unique<Scene_tlas>(
         graphics_device,
@@ -552,7 +553,7 @@ void Ddgi_renderer::create_blend_pass(
 {
     using namespace erhe::graphics;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     pass.bind_group_layout = std::make_unique<Bind_group_layout>(
         graphics_device,
@@ -617,7 +618,7 @@ void Ddgi_renderer::create_query_pass(
 {
     using namespace erhe::graphics;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     // header.x = point count
     m_query_header_offset = m_query_input_block .add_uvec4("header"                                    )->get_offset_in_parent();
@@ -769,7 +770,7 @@ void Ddgi_renderer::create_reference_pass(
 {
     using namespace erhe::graphics;
 
-    const std::filesystem::path editor_shaders = std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
     // x = first point of this chunk, y = end point of this chunk, z = rays
     // per point, w = seed

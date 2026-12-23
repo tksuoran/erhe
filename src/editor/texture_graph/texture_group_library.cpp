@@ -5,6 +5,7 @@
 #include "editor_log.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include <fmt/format.h>
 
@@ -49,7 +50,7 @@ constexpr std::string_view c_json_extension{".json"};
     }
 #else
     std::error_code error_code;
-    std::filesystem::directory_iterator iterator{std::filesystem::path{texture_group_library_directory}, error_code};
+    std::filesystem::directory_iterator iterator{erhe::file::get_resource_path(texture_group_library_directory), error_code};
     if (error_code) {
         log_graph_editor->warn("Texture group library: cannot list '{}': {}", texture_group_library_directory, error_code.message());
         return names;
@@ -109,7 +110,7 @@ public:
             slot.entry.category = "Library";
             slot.entry.path     = fmt::format("{}/{}", texture_group_library_directory, file_name);
             slot.entry.key      = fmt::format("library:{}", name);
-            const std::optional<std::string> text = erhe::file::read("Texture group library", erhe::file::from_string(slot.entry.path));
+            const std::optional<std::string> text = erhe::file::read("Texture group library", erhe::file::get_resource_path(erhe::file::from_string(slot.entry.path)));
             if (!text.has_value()) {
                 slot.error = fmt::format("cannot read '{}'", slot.entry.path);
             } else {
@@ -190,7 +191,7 @@ auto is_texture_group_library_path(const std::string& path) -> bool
     if (error_code) {
         return false;
     }
-    const std::filesystem::path file = std::filesystem::weakly_canonical(std::filesystem::path{path}, error_code);
+    const std::filesystem::path file = std::filesystem::weakly_canonical(erhe::file::get_user_path(path), error_code);
     if (error_code) {
         return false;
     }

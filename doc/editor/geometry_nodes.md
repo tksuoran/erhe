@@ -928,7 +928,8 @@ target, are refused.
 ### Group files
 
 A path is kept as it is typed and is relative to the working directory of the
-editor unless it is absolute, as in the texture graph. Two paths that name one
+editor unless it is absolute, as in the texture graph; a file that is not there
+is read from the resource root (`doc/editor/config.md` "Files"). Two paths that name one
 file, also through symbolic links, are the same file
 (`make_geometry_group_file_key()`).
 

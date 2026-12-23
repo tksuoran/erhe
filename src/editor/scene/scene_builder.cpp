@@ -14,6 +14,7 @@
 #include "operations/scene_builder_floor_resources_operation.hpp"
 #include "operations/scene_builder_viewport_resources_operation.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_primitive/material.hpp"
 
@@ -784,7 +785,7 @@ void Scene_builder::make_brushes(
     if (make_johnson_solid_brushes) {
         // Parsed only when the Johnson brushes are created, and kept alive by
         // their generators for as long as any of them may still run.
-        m_json_library = std::make_shared<const Json_library>("res/editor/polyhedra/johnson.json");
+        m_json_library = std::make_shared<const Json_library>(erhe::file::get_resource_path("res/editor/polyhedra/johnson.json"));
         make_json_brushes(brush_build_info, m_json_library);
     }
 

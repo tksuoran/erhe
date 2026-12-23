@@ -4,6 +4,7 @@
 #include "erhe_usd/usd_log.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/box.hpp"
 #include "erhe_geometry/shapes/capsule.hpp"
@@ -2314,7 +2315,7 @@ private:
         std::filesystem::path       texture_path{asset_identifier};
         const std::filesystem::path directory = m_arguments.path.parent_path();
         if (texture_path.is_relative() && !directory.empty()) {
-            texture_path = (directory / texture_path).lexically_normal();
+            texture_path = erhe::file::get_configuration_path((directory / texture_path).lexically_normal());
         }
         if (!usdz_entry_bytes(asset_identifier).empty()) {
             log_usd->warn(
@@ -3304,7 +3305,7 @@ private:
             // the caller receives the path the file would have.
             std::filesystem::path image_path{image.asset_identifier};
             if (image_path.is_relative() && !directory.empty()) {
-                image_path = (directory / image_path).lexically_normal();
+                image_path = erhe::file::get_configuration_path((directory / image_path).lexically_normal());
             }
             usd_image.path = image_path;
             usd_image.name = usd_image.path.filename().generic_string();

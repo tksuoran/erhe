@@ -2,6 +2,7 @@
 #include "scene/viewport_render_state.hpp"
 #include "app_context.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -28,7 +29,7 @@ namespace {
 
 [[nodiscard]] auto get_shader_path() -> std::filesystem::path
 {
-    return std::filesystem::path{"res"} / std::filesystem::path{"editor"} / std::filesystem::path{"shaders"};
+    return erhe::file::get_resource_path("res/editor/shaders");
 }
 
 } // anonymous namespace
@@ -108,7 +109,7 @@ Overdraw_node::Overdraw_node(
                     { erhe::graphics::Shader_type::fragment_shader, get_shader_path() / std::filesystem::path{"overdraw_visualize.frag"} }
                 },
                 .extra_include_paths = {
-                    std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
+                    erhe::file::get_resource_path("res/shaders"),
                     get_shader_path()
                 },
                 .bind_group_layout   = &m_bind_group_layout

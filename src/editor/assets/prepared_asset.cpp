@@ -6,6 +6,7 @@
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include <fmt/format.h>
 
@@ -158,7 +159,7 @@ namespace {
     if (!source_record.has_value() || source_record->relative_path.empty()) {
         return false;
     }
-    out_recorded_source = (prepared_asset_path.parent_path() / std::filesystem::path{source_record->relative_path}).lexically_normal();
+    out_recorded_source = erhe::file::get_configuration_path((prepared_asset_path.parent_path() / std::filesystem::path{source_record->relative_path}).lexically_normal());
     return is_readable_file(out_recorded_source);
 }
 

@@ -6,6 +6,7 @@
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -21,7 +22,8 @@ auto get_default_editor_asset_path(const std::filesystem::path& source_path) -> 
 
 auto get_default_prepared_asset_path(const std::filesystem::path& source_path, const std::string_view target) -> std::filesystem::path
 {
-    std::filesystem::path path = source_path.parent_path() / source_path.stem();
+    const std::filesystem::path user_path = erhe::file::get_user_path(source_path);
+    std::filesystem::path path = user_path.parent_path() / user_path.stem();
     path += ".";
     path += std::string{target};
     path += ".erhe_prepared";
@@ -158,7 +160,11 @@ auto Editor_asset_registry::get(const std::filesystem::path& source_path, const 
     const std::filesystem::path primary_path     = record_path.empty() ? get_default_editor_asset_path(normalized) : record_path;
     Editor_asset_location location = primary_location;
     std::filesystem::path asset_path = primary_path;
-    std::unique_ptr<erhe::asset_store::Asset_store> store = erhe::asset_store::Asset_store::open(asset_path, erhe::asset_store::Open_mode::editor_read_write);
+    const bool is_shipped = (erhe::file::get_user_path(primary_path) != primary_path); // nothing is written beside it
+    std::unique_ptr<erhe::asset_store::Asset_store> store;
+    if (!is_shipped) {
+        store = erhe::asset_store::Asset_store::open(asset_path, erhe::asset_store::Open_mode::editor_read_write);
+    }
     if (!store) {
         // R2.5: a read-only location (an asset pack); the fallback is named from the source path.
         location   = Editor_asset_location::fallback;
@@ -191,9 +197,7 @@ auto make_editor_asset_record(
 {
     const std::filesystem::path directory = normalize_asset_path(source_path).parent_path();
     const auto relative = [&directory](const std::filesystem::path& path) -> std::string {
-        std::error_code error_code;
-        const std::filesystem::path relative_path = std::filesystem::relative(path, directory, error_code);
-        return (error_code || relative_path.empty()) ? path.generic_string() : relative_path.generic_string();
+        return make_stored_path(path, directory).generic_string();
     };
     const std::shared_ptr<Editor_asset> open_asset = (registry != nullptr) ? registry->find(source_path) : std::shared_ptr<Editor_asset>{};
     if (open_asset && (open_asset->get_location() != Editor_asset_location::fallback)) {

@@ -1420,8 +1420,7 @@ auto Scene_root::make_browser_window(
                                     // Default location; a name collision on disk
                                     // gets a numeric suffix instead of
                                     // overwriting.
-                                    const std::filesystem::path directory =
-                                        std::filesystem::path{"res"} / "editor" / "assets" / "materials";
+                                    const std::filesystem::path directory = std::filesystem::path{c_asset_directory} / "materials";
                                     std::filesystem::path path = directory / (leaf_material->get_name() + ".glb");
                                     std::error_code error_code;
                                     for (int suffix = 2; std::filesystem::exists(path, error_code) && (suffix < 100); ++suffix) {

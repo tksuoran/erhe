@@ -282,7 +282,8 @@ void Imgui_host::load_imgui_ini(const std::string& path)
         return;
     }
     Scoped_imgui_context imgui_context{*this};
-    ImGui::LoadIniSettingsFromDisk(path.c_str());
+    const std::filesystem::path configuration_path = erhe::file::get_configuration_path(erhe::file::from_string(path));
+    ImGui::LoadIniSettingsFromDisk(erhe::file::to_string(configuration_path).c_str());
 }
 
 auto Imgui_host::get_imgui_ini_path() const -> const std::string&

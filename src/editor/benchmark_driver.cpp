@@ -2,6 +2,7 @@
 #include "editor_log.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/gpu_timer.hpp"
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/node.hpp"
@@ -244,7 +245,7 @@ auto Benchmark_camera_path::evaluate(const int64_t frame) const -> Benchmark_pos
 
 auto Benchmark_driver::load(const std::string& path) -> std::unique_ptr<Benchmark_driver>
 {
-    const std::optional<std::string> content = erhe::file::read("benchmark file", path);
+    const std::optional<std::string> content = erhe::file::read("benchmark file", erhe::file::from_string(path));
     if (!content.has_value()) {
         log_startup->error("Benchmark failed {}: file not readable", path);
         return {};
@@ -461,7 +462,7 @@ void Benchmark_driver::set_run_identity(const Benchmark_run_identity& identity)
     // seeds input_hash, so results of different scenes cannot match.
     m_commands_file_hash = 0;
     if (!m_identity.commands_path.empty()) {
-        const std::optional<std::string> content = erhe::file::read("benchmark commands file", m_identity.commands_path);
+        const std::optional<std::string> content = erhe::file::read("benchmark commands file", erhe::file::get_configuration_path(erhe::file::from_string(m_identity.commands_path)));
         if (content.has_value()) {
             m_commands_file_hash = fnv1a(c_fnv_offset_basis, content.value().data(), content.value().size());
         }

@@ -850,7 +850,7 @@ auto Asset_manager::find_loaded(const Asset_key& key) const -> std::shared_ptr<e
             return resolve_builtin(key, ignored_error);
         }
         case Asset_scope::file: {
-            const std::shared_ptr<Asset_container_record> record = find_record_by_path(normalize_asset_path(std::filesystem::path{key.path}));
+            const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(std::filesystem::path{key.path}));
             if (!record) {
                 return {};
             }
@@ -1023,14 +1023,14 @@ void Asset_manager::on_scene_saved(Scene_root& scene_root)
 auto Asset_manager::find_open_scene(const std::filesystem::path& path) const -> std::shared_ptr<Scene_root>
 {
     verify_main_thread();
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(normalize_asset_path(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
     return (record && record->is_open_as_scene()) ? record->scene_root.lock() : std::shared_ptr<Scene_root>{};
 }
 
 auto Asset_manager::save_container(const std::filesystem::path& path, std::string& out_error) -> bool
 {
     verify_main_thread();
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(normalize_asset_path(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
     if (!record) {
         out_error = fmt::format("container '{}' is not loaded", asset_path_to_string(normalize_asset_path(path)));
         return false;
@@ -1120,7 +1120,7 @@ auto Asset_manager::request_unload(const Asset_key& key, const bool discard) -> 
         result.message = "file-scope key has no path";
         return result;
     }
-    const std::filesystem::path canonical_path = normalize_asset_path(std::filesystem::path{key.path});
+    const std::filesystem::path canonical_path = find_asset_file(std::filesystem::path{key.path});
     std::shared_ptr<Asset_container_record> record = find_record_by_path(canonical_path);
     if (!record) {
         result.message = fmt::format("container '{}' is not loaded", asset_path_to_string(canonical_path));
@@ -1247,7 +1247,7 @@ void Asset_manager::courtesy_unload_container(const std::uint64_t record_id)
 auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std::string& out_error) -> std::shared_ptr<Asset_container_record>
 {
     verify_main_thread();
-    const std::filesystem::path canonical_path = normalize_asset_path(path);
+    const std::filesystem::path canonical_path = find_asset_file(path);
     const std::shared_ptr<Asset_container_record> existing = find_record_by_path(canonical_path);
     if (existing) {
         // A scene's record IS the container for its path - file-scope
@@ -1587,7 +1587,7 @@ auto Asset_manager::find_adoptable_container(const std::filesystem::path& path) 
     if (path.empty()) {
         return {};
     }
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(normalize_asset_path(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
     if (!record || record->is_scene_record() || record->is_open_as_scene()) {
         return {};
     }
@@ -1608,7 +1608,7 @@ auto Asset_manager::take_adopted_parse(const Scene_root& scene_root, const std::
     if (!record || record->canonical_path.empty()) {
         return std::nullopt;
     }
-    if (record->canonical_path != normalize_asset_path(path)) {
+    if (record->canonical_path != find_asset_file(path)) {
         return std::nullopt;
     }
     const bool has_parse =
@@ -1847,7 +1847,7 @@ void Asset_manager::on_library_prim_attached(
             recorded_key.has_value() &&
             (recorded_key->scope == Asset_scope::file) &&
             !recorded_key->path.empty() &&
-            (normalize_asset_path(std::filesystem::path{recorded_key->path}) != record->canonical_path);
+            (find_asset_file(std::filesystem::path{recorded_key->path}) != record->canonical_path);
         if (is_managed(*item) || key_names_another_container) {
             log_asset->trace(
                 "scene container record {}: {} '{}' is listed but defined by another container",

@@ -6,6 +6,7 @@
 #include "config/generated/user_state_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_codegen/migration.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
@@ -83,7 +84,7 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
         m_file_path            = c_editor_settings_openxr_file_path;
         m_user_state_file_path = c_user_state_openxr_file_path;
         std::error_code ec{};
-        if (std::filesystem::exists(std::filesystem::path{c_editor_settings_openxr_file_path}, ec)) {
+        if (std::filesystem::exists(erhe::file::get_configuration_path(c_editor_settings_openxr_file_path), ec)) {
             m_settings = erhe::codegen::load_config<Editor_settings_config>(c_editor_settings_openxr_file_path, &upgraded);
             // Mode selection lives in the shared file only.
             m_settings.headset.openxr = true;

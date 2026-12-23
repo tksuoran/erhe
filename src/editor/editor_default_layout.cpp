@@ -9,6 +9,7 @@
 #include "config/generated/dock_placement_serialization.hpp"
 
 #include "erhe_codegen/config_io.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_imgui/window_imgui_host.hpp"
@@ -216,7 +217,7 @@ void install_default_layout(
     // A persisted layout (imgui .ini from a previous run) always wins; the
     // procedural default layout is only built when starting from scratch.
     const std::string& imgui_ini_path = window_imgui_host.get_imgui_ini_path();
-    if (!imgui_ini_path.empty() && std::filesystem::exists(imgui_ini_path)) {
+    if (!imgui_ini_path.empty() && std::filesystem::exists(erhe::file::get_configuration_path(imgui_ini_path))) {
         return;
     }
 

@@ -6,6 +6,7 @@
 #include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -202,7 +203,7 @@ auto make_geometry_group_file_text(App_context& context, json root) -> std::stri
 auto make_geometry_group_file_key(const std::string& path) -> std::string
 {
     std::error_code             error;
-    const std::filesystem::path canonical = std::filesystem::weakly_canonical(std::filesystem::absolute(std::filesystem::path{path}, error), error);
+    const std::filesystem::path canonical = std::filesystem::weakly_canonical(std::filesystem::absolute(erhe::file::get_user_path(path), error), error);
     return error ? path : canonical.generic_string();
 }
 
@@ -229,7 +230,7 @@ auto parse_geometry_group_file(App_context& context, const std::string& path, co
 
 auto read_geometry_group_file(App_context& context, const std::string& path, Geometry_group_file& out_file) -> std::string
 {
-    std::ifstream stream{std::filesystem::path{path}, std::ios::binary};
+    std::ifstream stream{erhe::file::get_configuration_path(path), std::ios::binary};
     if (!stream) {
         return fmt::format("cannot open group asset '{}'", path);
     }

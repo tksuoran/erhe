@@ -295,8 +295,9 @@ variables exported, for example
 `src/editor/main.cpp` chdirs to `SDL_GetAndroidInternalStoragePath()` on
 Android before `editor::run_editor()`, so every relative write
 (`spirv_cache/...`, generated ini files) lands in `/data/data/<pkg>/files/`.
-`erhe::file::ensure_working_directory_contains` is a no-op on Android: the
-parent-directory walk is meaningless when assets live in the APK.
+`erhe::file::enter_program_directories()` does nothing on Android, and the
+paths of `erhe::file` "Program directories" stay as they are: the resources are
+in the APK.
 
 `erhe::file::ensure_directory_exists("spirv_cache")` runs before `Spirv_cache`
 construction - useful on every platform, mandatory on Android because internal
@@ -399,8 +400,9 @@ swapchain image, skipping frame" while paused; the resume path then logs
 
 - `src/editor/main.cpp` - chdir on Android.
 - `src/erhe/file/erhe_file/file.{hpp,cpp}` - Android `read()` branch, the
-  no-op `ensure_working_directory_contains`, the AAssetManager-aware existence
-  check.
+  AAssetManager-aware existence check.
+- `src/erhe/file/erhe_file/program_directories.cpp` -
+  `enter_program_directories()` enters nothing.
 - `src/erhe/log/erhe_log/log.cpp` - `android_sink_mt`.
 - `src/editor/editor.cpp` - `spirv_cache/` creation, the main-loop pause
   check, the `consume_swapchain_dirty()` -> recreate + resize path.

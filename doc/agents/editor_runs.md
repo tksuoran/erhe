@@ -21,8 +21,11 @@ python3 scripts/editor_build.py                   # --editor <path>; editor argu
 
 A Python script calls `editor_build.launch_editor()`. Launching by hand:
 
-- Run the editor with the repo root as working directory (`config/`, `res/`,
-  `logs/` are cwd-relative).
+- Run the editor with the repo root as working directory: `config/`, `res/`
+  and `logs/` are those of the first directory from the working directory
+  upward that has `res/fonts/` and `config/editor/`
+  (`doc/erhe/file.md` "Program directories"; the log's first line names it).
+  `ERHE_USER_DIRECTORY` names another directory for everything it writes.
 - Pass `--headless`, and set the variables of
   `editor_build.check_environment()` in the editor's environment (below).
 - Kill any editor left over from a previous run before launching (a stale
@@ -183,9 +186,12 @@ started with `ERHE_LOG_FILE=logs/log.txt`.
 ## In-editor MCP server
 
 The `editor` executable embeds an MCP server
-(`src/editor/mcp/mcp_server.{hpp,cpp}`), auto-started at launch on
+(`src/editor/mcp/mcp_server.{hpp,cpp}`), started at launch on
 `http://127.0.0.1:3743/mcp` (JSON-RPC 2.0 over `POST`; methods `initialize`,
-`tools/list`, `tools/call`). `ERHE_MCP_PORT` overrides the preferred port for
+`tools/list`, `tools/call`). A packaged editor (its resource root has
+`erhe_package.txt`) starts the server only with the option `--mcp` and logs
+"The MCP server is off" without it; with a clone's resources the option
+changes nothing. `ERHE_MCP_PORT` overrides the preferred port for
 the editor and for `scripts/mcp_call.py` / `scripts/erhe_mcp.py`. If the port
 is taken the server falls back to the next free port within `[3743, 3763)`.
 It runs on a background thread and dispatches each call to the main thread

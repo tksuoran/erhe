@@ -301,9 +301,7 @@ void add_material_asset_references(
                 );
                 continue;
             }
-            std::error_code error_code;
-            const std::filesystem::path relative_path = std::filesystem::relative(container_path, export_directory, error_code);
-            const std::filesystem::path& file_path = (error_code || relative_path.empty()) ? container_path : relative_path;
+            const std::filesystem::path file_path = make_stored_path(container_path, export_directory);
             const bool is_binary = container_path.extension() == std::filesystem::path{".glb"};
             // Self-heal upward: the container's object gives its live uid,
             // so name-resolved references migrate to uid addressing on save;

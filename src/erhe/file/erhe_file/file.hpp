@@ -67,8 +67,6 @@ using Rename_function = std::function<bool(const std::filesystem::path& from, co
     bool                         silent_if_not_exists = false
 ) -> bool;
 
-void ensure_working_directory_contains(const char* target);
-
 [[nodiscard]] auto ensure_directory_exists(std::filesystem::path path) -> bool;
 
 #if defined(ERHE_OS_ANDROID)

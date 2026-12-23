@@ -25,6 +25,7 @@
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/commands.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -117,7 +118,7 @@ void remove_absent_navigation_tools(std::vector<Mcp_tool_info>& tools)
 {
     std::vector<Mcp_tool_info> tools;
 
-    const std::optional<std::string> contents = erhe::file::read("MCP tool list", c_tool_list_path);
+    const std::optional<std::string> contents = erhe::file::read("MCP tool list", erhe::file::get_configuration_path(c_tool_list_path));
     if (!contents.has_value()) {
         log_mcp->error("MCP server: cannot read {} - no built-in tools will be advertised", c_tool_list_path);
         return tools;

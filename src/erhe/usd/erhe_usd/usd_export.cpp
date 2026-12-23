@@ -6,6 +6,7 @@
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_item/scope.hpp"
@@ -385,9 +386,11 @@ private:
         return std::string{}; // internal reference: a prim of this same layer
     }
     std::error_code             relative_error{};
-    const std::filesystem::path relative = std::filesystem::relative(source, written.parent_path(), relative_error);
+    // A shipped file is stored as if it were below the user root (doc/erhe/file.md "Program directories")
+    const std::filesystem::path user_source = erhe::file::get_user_path(source);
+    const std::filesystem::path relative = std::filesystem::relative(user_source, written.parent_path(), relative_error);
     if (relative_error || relative.empty()) {
-        return source.generic_string();
+        return user_source.generic_string();
     }
     return relative.generic_string();
 }
@@ -1527,7 +1530,7 @@ private:
         const std::filesystem::path directory = m_arguments.path.parent_path();
         if (!directory.empty()) {
             std::error_code             error_code{};
-            const std::filesystem::path relative = std::filesystem::relative(image_path, directory, error_code);
+            const std::filesystem::path relative = std::filesystem::relative(erhe::file::get_user_path(image_path), directory, error_code);
             if (!error_code && !relative.empty()) {
                 return relative.generic_string();
             }
