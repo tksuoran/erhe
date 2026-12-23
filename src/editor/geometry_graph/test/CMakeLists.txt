@@ -1,19 +1,8 @@
-set(_target "editor_geometry_graph_tests")
-add_executable(${_target}
-    group_instance.cpp
-    group_instance.hpp
-    main.cpp
-    test_graph_owner.cpp
-    test_group_instance.cpp
-    test_group_parameter.cpp
-    test_group_threads.cpp
-    test_kit_shape_files.cpp
-    test_kit_shape_instances.cpp
-    test_nodes.cpp
-    test_part_nodes.cpp
-    test_schematic.cpp
-    test_timing.cpp
-    # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a
+# The geometry graph and the level kit shapes without an editor: editor_level_tests links them too, as a kit shape can be a
+# graph (res/editor/kit_shapes).
+set(_objects "editor_graph_and_kit_objects")
+add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
+    # The editor sources under test are compiled once for both test executables (the editor is an executable, not a
     # library). The node types and the editing that need more of the editor are behind IGeometry_graph_services.
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/embedded_group.cpp
@@ -55,7 +44,6 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_instances.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_library.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_member.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/test/kit_shape_compare.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_architecture.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_basic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_build_13_16.cpp
@@ -123,21 +111,21 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/value_nodes.cpp
 )
 if (${ERHE_VOXEL_LIBRARY} STREQUAL "openvdb")
-    target_sources(${_target} PRIVATE
+    target_sources(${_objects} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_from_grid_node.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_nodes.cpp
     )
-    target_link_libraries(${_target} PRIVATE erhe::voxel)
+    target_link_libraries(${_objects} PUBLIC erhe::voxel)
 endif ()
 
 # "geometry_graph/..." is reached relative to the editor source root, "config/generated/..." and "scene/generated/..."
 # relative to its build root.
-target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_codegen_out}/../..)
+target_include_directories(${_objects} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_codegen_out}/../..)
 erhe_codegen_source_settings(${_config_out}/surface_snap_rest.cpp ${_config_out}/surface_support.cpp)
-add_dependencies(${_target} editor_config_codegen editor_scene_codegen)
+add_dependencies(${_objects} editor_config_codegen editor_scene_codegen)
 
-target_link_libraries(${_target}
-    PRIVATE
+target_link_libraries(${_objects}
+    PUBLIC
         erhe::asset_store
         erhe::codegen
         erhe::dataformat
@@ -166,11 +154,32 @@ target_link_libraries(${_target}
         erhe::xr # Headset_config, which the editor settings hold
         fmt::fmt
         geogram
-        GTest::gtest
         imgui
         nlohmann_json::nlohmann_json
         Taskflow
 )
+
+erhe_target_settings(${_objects} "erhe/tests")
+
+set(_target "editor_geometry_graph_tests")
+add_executable(${_target}
+    group_instance.cpp
+    group_instance.hpp
+    main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/test/kit_shape_compare.cpp
+    test_graph_owner.cpp
+    test_group_instance.cpp
+    test_group_parameter.cpp
+    test_group_threads.cpp
+    test_kit_shape_files.cpp
+    test_kit_shape_instances.cpp
+    test_nodes.cpp
+    test_part_nodes.cpp
+    test_schematic.cpp
+    test_timing.cpp
+)
+
+target_link_libraries(${_target} PRIVATE ${_objects} GTest::gtest)
 
 target_compile_definitions(${_target} PRIVATE
     "ERHE_KIT_SHAPE_DIR=\"${CMAKE_SOURCE_DIR}/res/editor/kit_shapes\""

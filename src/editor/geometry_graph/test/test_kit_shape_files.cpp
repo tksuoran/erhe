@@ -299,6 +299,22 @@ TEST(Kit_shape_files, every_file_registers)
     }
 }
 
+// What "matches" means: doc/plans/level_kit_graph_shapes.md D8.
+TEST(Kit_shape_files, every_file_matches_the_code_shape_of_its_id)
+{
+    Kit_shape_library library;
+    load(ERHE_KIT_SHAPE_DIR, library);
+    std::size_t compared_count = 0;
+    for (const Kit_shape_definition& shape : library.get_shapes()) {
+        const Kit_shape_definition* const reference = library.get_reference_shape(shape.id);
+        if (reference != nullptr) {
+            EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(*reference, shape), "") << shape.file;
+            ++compared_count;
+        }
+    }
+    EXPECT_GT(compared_count, 0u);
+}
+
 // Logs only.
 TEST(Kit_shape_timing, DISABLED_files)
 {

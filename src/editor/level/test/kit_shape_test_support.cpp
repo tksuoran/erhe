@@ -2,7 +2,9 @@
 
 #include "level/kit_blocks.hpp"
 #include "level/kit_geometry.hpp"
+#include "app_context.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_shape_files.hpp"
 #include "level/kit_shapes.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -20,7 +22,17 @@ namespace editor::kit_test {
 
 auto get_library() -> const Kit_shape_library&
 {
-    static const Kit_shape_library library;
+    // The files stand in for the C++ shapes of their ids, as in the editor.
+    static App_context       context;
+    static Kit_shape_library library;
+    static const bool        is_loaded = []() {
+        load_kit_shape_files(context, ERHE_KIT_SHAPE_DIR, 1, library);
+        for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
+            ADD_FAILURE() << failed.file << ": " << failed.failure;
+        }
+        return library.get_failed_shapes().empty();
+    }();
+    static_cast<void>(is_loaded);
     return library;
 }
 

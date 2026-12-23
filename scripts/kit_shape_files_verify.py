@@ -8,14 +8,22 @@ src/editor/geometry_graph/test/kit_shapes, changed between the launches:
   2  the fixture's file truncated: the saved pieces load with their record and mesh, name the reason, and save unchanged
   3  the file fixed and basic.block as a file too: the pieces follow the kit again; a file block against the code block
 
-Usage: python3 scripts/kit_shape_files_verify.py [--editor PATH] [--cwd DIR]
+The switch of a shape from C++ to its shipped file (--only-switch runs it alone): one editor without files makes, prepares and
+saves a scene; one with the files of res/editor/kit_shapes makes the same scene, and loads the saved one. Both must give the
+same meshes, collision, connectors, handles, thumbnails keys and schematic, and nothing to prepare again. The times of handle
+drag steps and of placing 500 pieces are printed for both.
+
+Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--editor PATH] [--cwd DIR]
 Exit code 0 = pass.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import shutil
+import statistics
 import sys
 import tempfile
 import time
@@ -36,9 +44,9 @@ PIECES = [
 ]
 
 
-def make_workdir(work):
+def make_workdir(work, run="run"):
     """A working directory with its own res/editor/kit_shapes; the rest of res/ is the repository's. Returns it and that directory."""
-    workdir = pav.make_workdir(work, "run")
+    workdir = pav.make_workdir(work, run)
     res = os.path.join(workdir, "res")
     os.unlink(res)  # the link to the repository's
     for directory, excluded in (("", "editor"), ("editor", "kit_shapes")):
@@ -180,10 +188,208 @@ def run_with_fixed_file(editor, scene_path, placed):
           json.dumps([loaded["code"]["problem"], loaded["code"]["parameters_text"]]))
 
 
+SWITCH_SHAPE = "basic.block"
+SWITCH_SIZES = [{}, {"width": 0.05}, {"width": 64.0, "height": 0.05}, {"width": 1.3, "height": 2.7, "depth": 0.6}, {"depth": 33.3}, {"seed": 17, "derive": ["width", "height", "depth"]},
+                {"width": 2.0, "shading": "smooth"}]
+
+
+def mesh_hashes(path):
+    """The hash of the accessor contents of each mesh of a saved scene, by the node that has it; sorted, as names repeat."""
+    with open(path, encoding="utf-8") as file:
+        document = json.load(file)
+    buffers = []
+    for buffer in document.get("buffers", []):
+        if buffer["uri"].startswith("data:"):
+            buffers.append(base64.b64decode(buffer["uri"].split(",", 1)[1]))
+        else:
+            with open(os.path.join(os.path.dirname(path), buffer["uri"]), "rb") as file:
+                buffers.append(file.read())
+
+    def accessor(index):
+        entry = document["accessors"][index]
+        view = document["bufferViews"][entry["bufferView"]]
+        size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[entry["type"]] * {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}[entry["componentType"]]
+        stride = view.get("byteStride", size)
+        begin = view.get("byteOffset", 0) + entry.get("byteOffset", 0)
+        data = buffers[view["buffer"]]
+        return b"".join(data[begin + i * stride:begin + i * stride + size] for i in range(entry["count"]))
+
+    hashes = []
+    for node in document["nodes"]:
+        if "mesh" in node:
+            digest = hashlib.sha256()
+            for primitive in document["meshes"][node["mesh"]]["primitives"]:
+                for name, index in sorted(primitive["attributes"].items()):
+                    digest.update(name.encode())
+                    digest.update(accessor(index))
+                digest.update(accessor(primitive["indices"]))
+            hashes.append((node.get("name", ""), digest.hexdigest()))
+    return sorted(hashes)
+
+
+def make_switch_scene(editor):
+    """Pieces of the shape at many values, placed, edited, replaced, joined and laid out; and a piece of another shape."""
+    editor.call("create_scene")
+    editor.wait_idle()
+    scene = editor.scene_names()[-1]
+    pieces = [{"shape": SWITCH_SHAPE, "name": f"size {i}", "position": [0.0, 0.0, 70.0 * i], "parameters": values} for i, values in enumerate(SWITCH_SIZES)]
+    pieces += [{"shape": SWITCH_SHAPE, "name": name, "position": [x, 0.0, -10.0], "parameters": {}} for name, x in (("edited", 10.0), ("dragged", 14.0), ("joined", 18.0), ("host", 22.0))]
+    pieces += [{"shape": "basic.wedge", "name": "replaced", "position": [26.0, 0.0, -10.0]}, {"shape": "architecture.wall", "name": "wall", "position": [40.0, 0.0, -10.0]}]
+    ids = {piece["name"]: piece["id"] for piece in editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces})["pieces"]}
+    editor.wait_idle()
+    on = lambda name, **arguments: {"scene_name": scene, "node_id": ids[name], **arguments}
+    editor.call("level_set_piece_parameters", on("edited", parameters={"width": 1.75, "height": 0.6}))
+    editor.wait_idle()
+    editor.call("level_replace_pieces", {"scene_name": scene, "node_ids": [ids["replaced"]], "shape": SWITCH_SHAPE})
+    editor.wait_idle()
+    editor.call("level_connect_pieces", {"scene_name": scene, "node_id": ids["joined"], "connector": "left", "to_piece_id": ids["host"], "to_connector": "right"})
+    editor.wait_idle()
+    editor.call("level_create_layout", {"scene_name": scene, "position": [0.0, 0.0, -30.0], "items": [{"shape": SWITCH_SHAPE, "parameters": {"width": 0.8}}],
+                                        "pattern": {"kind": "line", "count": 5, "step": 1.5}})
+    editor.wait_idle()
+    editor.call("level_drag_piece_handle", on("dragged", index=0, offset=0.4))
+    editor.wait_idle()
+    return scene, ids
+
+
+def describe_scene(editor, scene):
+    """What the editor says of each piece, without the ids of the session."""
+    keys = ("name", "shape", "parameters_text", "parameters", "mesh_key", "collision", "world_aabb", "position", "rotation_xyzw", "materials", "follows_kit", "problem", "physics", "light_frames")
+    pieces = editor.call("level_get_pieces", {"scene_name": scene})["pieces"]
+    connectors = editor.call("level_get_connectors", {"scene_name": scene, "node_ids": [piece["id"] for piece in pieces]})["pieces"]
+    schematic = editor.call("get_schematic", {"scene_name": scene})["nodes"]
+
+    def without_ids(value):
+        if isinstance(value, dict):
+            session = ("node", "scene_name")  # the uid a schematic node names its piece by
+            return {key: without_ids(entry) for key, entry in value.items() if not key.endswith("id") and not key.endswith("ids") and key not in session}
+        return [without_ids(entry) for entry in value] if isinstance(value, list) else value
+
+    order = lambda entry: json.dumps(entry, sort_keys=True)
+    handles = [without_ids(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})) for piece in pieces if piece["name"] in ("edited", "dragged")]
+    return {
+        "pieces":     sorted((without_ids({key: piece.get(key) for key in keys}) for piece in pieces), key=order),
+        "connectors": sorted((without_ids(piece) for piece in connectors), key=order),
+        "schematic":  sorted((without_ids({key: node.get(key) for key in ("name", "type", "shape", "problem", "inputs", "outputs", "parameters", "output_payloads")}) for node in schematic), key=order),
+        "handles":    sorted(handles, key=order),
+    }
+
+
+def first_difference(a, b, path=""):
+    """The first place two JSON values differ in, with both values there; "" when they are equal."""
+    if isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys():
+        return next((found for found in (first_difference(a[key], b[key], f"{path}/{key}") for key in a) if found), "")
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return next((found for found in (first_difference(x, y, f"{path}/{i}") for i, (x, y) in enumerate(zip(a, b))) if found), "")
+    return "" if a == b else f"{path}: {json.dumps(a)[:200]} and {json.dumps(b)[:200]}"
+
+
+def describe_shape(editor, scene):
+    shape = editor.call("level_get_kits", {"scene_name": scene, "shapes": [SWITCH_SHAPE]})["shapes"][0]
+    source = {key: shape.pop(key) for key in ("file", "replaces_code_shape")}
+    return shape, source
+
+
+def measure(editor, scene, node_id, label):
+    """Prints the times of held handle drag steps and of placing 500 pieces of different sizes."""
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
+    start = len(editor.read_log())
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "index": 0, "offset": 0.01, "release": False})
+    for i in range(200):
+        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "move", "offset": 0.01 + 0.005 * i})
+    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "cancel"})
+    editor.wait_idle()
+    lines = [line for line in editor.read_log()[start:].splitlines() if "preview step" in line and line.endswith(" ms")]
+    steps = [float(line[:-3].rsplit(" ", 1)[1]) for line in lines]
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
+    placing = []
+    for run in range(5):
+        pieces = [{"shape": SWITCH_SHAPE, "position": [2.0 * (i % 25), 0.0, 100.0 + 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
+        begin = time.monotonic()
+        editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces}, 600.0)
+        editor.wait_idle()
+        placing.append(1000.0 * (time.monotonic() - begin))
+        editor.call("undo")
+        editor.wait_idle()
+    print(f"MEASURE {label}: {len(steps)} drag steps, median {statistics.median(steps):.3f} ms, max {max(steps):.3f} ms; "
+          f"500 pieces placed in {statistics.median(placing):.0f} ms (median of {len(placing)})", flush=True)
+
+
+def run_switch(exe, work):
+    code_workdir, _ = make_workdir(work, "code")
+    file_workdir = pav.make_workdir(work, "file")
+    code_path, file_path, loaded_path = (os.path.join(work, name) for name in ("code.gltf", "file.gltf", "loaded.gltf"))
+    runs = {}
+    for label, workdir, path in (("code", code_workdir, code_path), ("file", file_workdir, file_path)):
+        editor = pav.Editor(exe, workdir)
+        scene, ids = make_switch_scene(editor)
+        shape, source = describe_shape(editor, scene)
+        editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": scene})
+        thumbnail = next(entry for entry in wait_thumbnails(editor)["shapes"] if entry["id"] == SWITCH_SHAPE)
+        runs[label] = {"scene": describe_scene(editor, scene), "shape": shape, "source": source, "thumbnail": thumbnail}
+        editor.save(scene, path)
+        if label == "code":
+            measure(editor, scene, ids["edited"], label)
+            editor.close(scene)
+            loaded = editor.load(path)
+            status = editor.export(loaded)
+            check("the scene of the code shape is prepared", status.get("state") == "done", json.dumps(status)[:300])
+        else:
+            print("MEASURE startup: " + next(line for line in editor.read_log().splitlines() if "Kit shape files:" in line), flush=True)
+            measure(editor, scene, ids["edited"], label)
+            editor.close(scene)
+            loaded = editor.load(code_path)
+            loaded_scene = describe_scene(editor, loaded)
+            status = editor.status(loaded)
+            check("the scene prepared with the code shape has nothing to prepare again", status.get("matches") and status.get("missing_count", 0) == 0, json.dumps(status)[:600])
+            exported = editor.export(loaded)
+            counts = exported["export"]["counts"]
+            check("an export with the file makes no mesh and no BVH", all(counts[kind]["made"] == 0 and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps(counts))
+            editor.save(loaded, loaded_path)
+        editor.stop()
+    code, file = runs["code"], runs["file"]
+    check("one run has the code shape, the other the file", code["source"]["file"] == "" and file["source"]["replaces_code_shape"], json.dumps([code["source"], file["source"]]))
+    check("the catalog says the same of both, and the thumbnails have one key", code["shape"] == file["shape"] and code["thumbnail"] == file["thumbnail"], json.dumps([code["thumbnail"], file["thumbnail"]]))
+    for other, label in ((file["scene"], "made with the file"), (loaded_scene, "loaded with the file")):
+        for key, value in code["scene"].items():
+            difference = first_difference(value, other[key])
+            check(f"the scene {label} has the {key} of the scene of the code shape", len(value) > 0 and not difference, difference or f"{len(value)} entries")
+    expected = mesh_hashes(code_path)
+    for path, label in ((file_path, "made with the file"), (loaded_path, "loaded with the file")):
+        hashes = mesh_hashes(path)
+        check(f"the scene {label} has the same mesh bytes", hashes == expected and len(hashes) >= 18, f"{len(hashes)} meshes, {len(set(value for _, value in hashes))} different")
+
+
+def run_files(exe, work):
+    workdir, kit_shapes = make_workdir(work)
+    first_path, second_path = os.path.join(work, "first.gltf"), os.path.join(work, "second.gltf")
+    fixture = os.path.join(kit_shapes, f"{FIXTURE}.json")
+    shutil.copy(os.path.join(FIXTURES, f"{FIXTURE}.json"), fixture)
+    shutil.copy(os.path.join(FIXTURES, f"{TRUNCATED}.json"), kit_shapes)
+    editor = pav.Editor(exe, workdir)
+    placed = run_with_fixture(editor, first_path)
+    editor.stop()
+    check("the first editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+    shutil.copy(os.path.join(FIXTURES, f"{TRUNCATED}.json"), fixture)
+    editor = pav.Editor(exe, workdir)
+    run_with_broken_file(editor, first_path, second_path, placed)
+    editor.stop()
+
+    shutil.copy(os.path.join(FIXTURES, f"{FIXTURE}.json"), fixture)
+    with open(fixture, encoding="utf-8") as source, open(os.path.join(kit_shapes, "basic.block.json"), "w", encoding="utf-8") as target:
+        target.write(source.read().replace(FIXTURE, "basic.block"))
+    editor = pav.Editor(exe, workdir)
+    run_with_fixed_file(editor, second_path, placed)
+    editor.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
+    parser.add_argument("--only-files", action="store_true", help="run the checks of loaded and failed files alone")
+    parser.add_argument("--only-switch", action="store_true", help="run the comparison of a C++ shape with its shipped file alone")
     args = parser.parse_args()
     exe = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     if args.cwd:
@@ -191,27 +397,10 @@ def main():
     work = os.path.realpath(tempfile.mkdtemp(prefix="kit_shape_files_verify_", dir=args.cwd))
     start = time.monotonic()
     try:
-        workdir, kit_shapes = make_workdir(work)
-        first_path, second_path = os.path.join(work, "first.gltf"), os.path.join(work, "second.gltf")
-        fixture = os.path.join(kit_shapes, f"{FIXTURE}.json")
-        shutil.copy(os.path.join(FIXTURES, f"{FIXTURE}.json"), fixture)
-        shutil.copy(os.path.join(FIXTURES, f"{TRUNCATED}.json"), kit_shapes)
-        editor = pav.Editor(exe, workdir)
-        placed = run_with_fixture(editor, first_path)
-        editor.stop()
-        check("the first editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
-
-        shutil.copy(os.path.join(FIXTURES, f"{TRUNCATED}.json"), fixture)
-        editor = pav.Editor(exe, workdir)
-        run_with_broken_file(editor, first_path, second_path, placed)
-        editor.stop()
-
-        shutil.copy(os.path.join(FIXTURES, f"{FIXTURE}.json"), fixture)
-        with open(fixture, encoding="utf-8") as source, open(os.path.join(kit_shapes, "basic.block.json"), "w", encoding="utf-8") as target:
-            target.write(source.read().replace(FIXTURE, "basic.block"))
-        editor = pav.Editor(exe, workdir)
-        run_with_fixed_file(editor, second_path, placed)
-        editor.stop()
+        if not args.only_switch:
+            run_files(exe, work)
+        if not args.only_files:
+            run_switch(exe, work)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

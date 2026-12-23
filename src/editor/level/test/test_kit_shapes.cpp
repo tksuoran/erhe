@@ -68,6 +68,15 @@ TEST(Kit_shape_library, library_has_the_starter_set_and_the_more_shapes)
 }
 
 // The foliage shapes and their default radii (doc/editor/level_tools.md "Foliage paint"), in library order.
+// So every test here that takes a shape by its id, or all of them, checks the shape the editor has.
+TEST(Kit_shape_library, a_converted_shape_is_the_one_of_its_file)
+{
+    const Kit_shape_definition* const code = get_library().get_reference_shape("basic.block");
+    ASSERT_NE(code, nullptr);
+    EXPECT_TRUE(code->file.empty());
+    EXPECT_FALSE(get_shape("basic.block").file.empty());
+}
+
 TEST(Kit_shape_library, foliage_shapes_are_the_vegetation_shapes)
 {
     const std::map<std::string, float> expected{
