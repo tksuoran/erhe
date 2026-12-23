@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/for_each_index_node.hpp"
 #include "geometry_graph/nodes/group_value.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
@@ -13,6 +14,7 @@
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_serialization.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/link.hpp"
@@ -155,6 +157,27 @@ void resolve_group_materials(const App_context& context, const Geometry_graph_no
     return dynamic_cast<Group_node*>(node);
 }
 
+constexpr const char* c_for_each_key = "for_each";
+
+[[nodiscard]] auto get_default_name(const Group_run run) -> const char*
+{
+    return (run == Group_run::for_each_index) ? "For Each Part" : "Group";
+}
+
+// Null: a group with those pins can run once per index.
+[[nodiscard]] auto refuse_for_each(const Geometry_group_interface& pins) -> const char*
+{
+    const auto is_count = [](const Geometry_group_pin& pin) { return (pin.name == c_for_each_count_input) && (pin.key == Geometry_pin_key::int_value); };
+    if (std::ranges::none_of(pins.inputs, is_count)) {
+        return "a group that runs once per index needs an int input 'count'";
+    }
+    const auto is_part = [](const Geometry_group_pin& pin) { return pin.key == Geometry_pin_key::part; };
+    if (pins.outputs.empty() || !std::ranges::all_of(pins.outputs, is_part)) {
+        return "a group that runs once per index has outputs of the type part alone, which are joined";
+    }
+    return nullptr;
+}
+
 constexpr const char* c_unsaved_edits = "The group holds edits that are not saved in its definition";
 
 // Puts the groups around a live group into the loading state, unless a load in progress on this thread has them.
@@ -197,7 +220,7 @@ void Group_interface_node::rebuild_pin()
     if (m_direction == Geometry_group_direction::input) {
         make_output_pin(m_pin.key, geometry_pin_type_name(m_pin.key));
     } else {
-        make_input_pin(m_pin.key, geometry_pin_type_name(m_pin.key));
+        make_input_pin(m_pin.key, geometry_pin_type_name(m_pin.key), m_pin.key == Geometry_pin_key::part); // parts join, as at a shape_output
     }
 }
 
@@ -644,15 +667,21 @@ auto make_group_edit_filter(const std::shared_ptr<Group_edit_scope>& scope) -> E
 
 // Group_node
 
-Group_node::Group_node(App_context& context)
-    : Geometry_graph_node{"Group"}
+Group_node::Group_node(App_context& context, const Group_run run)
+    : Geometry_graph_node{get_default_name(run)}
     , m_context          {context}
     , m_save_serial      {get_geometry_group_save_serial()}
     , m_subgraph         {std::make_unique<Geometry_group_subgraph>()}
+    , m_run              {run}
 {
-    // Until a definition is set: one geometry in, one geometry out.
-    m_group_pins.inputs .push_back(Geometry_group_pin{.name = "in"});
-    m_group_pins.outputs.push_back(Geometry_group_pin{.name = "out"});
+    // Until a definition is set: one geometry in, one geometry out, or the count and the parts.
+    if (run == Group_run::for_each_index) {
+        m_group_pins.inputs .push_back(Geometry_group_pin{.name = std::string{c_for_each_count_input}, .key = Geometry_pin_key::int_value, .default_value = 1});
+        m_group_pins.outputs.push_back(Geometry_group_pin{.name = "part", .key = Geometry_pin_key::part});
+    } else {
+        m_group_pins.inputs .push_back(Geometry_group_pin{.name = "in"});
+        m_group_pins.outputs.push_back(Geometry_group_pin{.name = "out"});
+    }
     rebuild_pins();
 }
 
@@ -691,9 +720,9 @@ void Group_node::set_definition(const Geometry_group_definition& definition)
     m_path_edit     = m_path;
     m_entry         = definition.entry;
     m_entry_missing = false;
-    set_factory_type_name(m_entry ? m_entry->name : std::string{"group"});
+    set_factory_type_name(m_entry ? m_entry->name : std::string{(m_run == Group_run::for_each_index) ? c_for_each_part_node_type : c_group_node_type});
     load_definition(nullptr, Pin_fit::rebind, definition.file);
-    if (m_entry && !m_label.empty() && (get_name() == "Group")) {
+    if (m_entry && !m_label.empty() && (get_name() == get_default_name(m_run))) {
         set_name(m_label); // unless it was named by hand
     }
     forget_changed_definition();
@@ -706,11 +735,11 @@ void Group_node::set_definition(const Geometry_group_definition& definition)
 
 void Group_node::switch_definition(const Geometry_group_definition& definition, const std::shared_ptr<Group_definition>& group_definition)
 {
-    const bool is_named_by_label = (get_name() == "Group") || (!m_label.empty() && (get_name() == m_label));
+    const bool is_named_by_label = (get_name() == get_default_name(m_run)) || (!m_label.empty() && (get_name() == m_label));
     set_definition(definition);
     set_group_definition(group_definition);
     if (is_named_by_label) {
-        set_name((m_entry && !m_label.empty()) ? m_label : std::string{"Group"});
+        set_name((m_entry && !m_label.empty()) ? m_label : std::string{get_default_name(m_run)});
     }
     update_enclosing_groups();
 }
@@ -985,31 +1014,19 @@ void Group_node::replace_pins(Geometry_group_interface&& pins)
         m_group_pins = std::move(pins); // the defaults too
         return;
     }
-    class Held_link
-    {
-    public:
-        erhe::graph::Link* link;
-        std::size_t        slot; // of the new pin
-    };
-    std::vector<Held_link>          held_inputs;
-    std::vector<Held_link>          held_outputs;
     std::vector<erhe::graph::Link*> lost;
-    const auto hold = [&lost](erhe::graph::Pin& pin, const std::vector<Geometry_group_pin>& new_pins, std::vector<Held_link>& held) {
-        const std::optional<std::size_t> slot = find_group_pin(new_pins, pin.get_name(), pin.get_key());
-        for (erhe::graph::Link* const link : pin.get_links()) {
-            if (slot.has_value()) {
-                held.push_back(Held_link{.link = link, .slot = slot.value()});
-            } else {
-                lost.push_back(link);
+    const auto find_new_slots = [&lost](etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& old_pins, const std::vector<Geometry_group_pin>& new_pins) -> New_slots {
+        New_slots new_slots;
+        for (erhe::graph::Pin& pin : old_pins) {
+            new_slots.push_back(find_group_pin(new_pins, pin.get_name(), pin.get_key()));
+            if (!new_slots.back().has_value()) {
+                lost.insert(lost.end(), pin.get_links().begin(), pin.get_links().end());
             }
         }
+        return new_slots;
     };
-    for (erhe::graph::Pin& pin : get_input_pins()) {
-        hold(pin, pins.inputs, held_inputs);
-    }
-    for (erhe::graph::Pin& pin : get_output_pins()) {
-        hold(pin, pins.outputs, held_outputs);
-    }
+    const New_slots input_slots  = find_new_slots(get_input_pins(),  pins.inputs);
+    const New_slots output_slots = find_new_slots(get_output_pins(), pins.outputs);
     if (!lost.empty()) {
         const std::shared_ptr<Graph_mesh> graph_mesh = get_owning_graph_mesh();
         const Group_node* const           enclosing  = as_group(get_enclosing_group());
@@ -1020,24 +1037,8 @@ void Group_node::replace_pins(Geometry_group_interface&& pins)
             graph.disconnect(link);
         }
     }
-    for (const Held_link& held : held_inputs) {
-        held.link->get_sink()->remove_link(held.link);
-    }
-    for (const Held_link& held : held_outputs) {
-        held.link->get_source()->remove_link(held.link);
-    }
     m_group_pins = std::move(pins);
-    rebuild_pins();
-    for (const Held_link& held : held_inputs) {
-        erhe::graph::Pin& pin = get_input_pins()[held.slot];
-        pin.add_link(held.link);
-        held.link->set_sink(&pin);
-    }
-    for (const Held_link& held : held_outputs) {
-        erhe::graph::Pin& pin = get_output_pins()[held.slot];
-        pin.add_link(held.link);
-        held.link->set_source(&pin);
-    }
+    remake_pins(input_slots, output_slots, [this]() { rebuild_pins(); });
 }
 
 void Group_node::take_saved_pins(const nlohmann::json* const saved)
@@ -1346,6 +1347,7 @@ auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
     shadow->set_name(get_name()); // the evaluation trace names it
     shadow->set_factory_type_name(get_factory_type_name());
     Geometry_group_subgraph& subgraph = *shadow->m_subgraph;
+    shadow->m_run               = m_run;
     shadow->m_path              = m_path;
     shadow->m_entry             = m_entry;
     shadow->m_entry_missing     = m_entry_missing;
@@ -1356,6 +1358,7 @@ auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
     subgraph.input_nodes        = m_subgraph->input_nodes;
     subgraph.output_nodes       = m_subgraph->output_nodes;
     subgraph.input_sources      = m_subgraph->input_sources;
+    subgraph.run_outputs        = m_subgraph->run_outputs;
     shadow->m_makes_inner_previews = builds_inner_previews();
     shadow->rebuild_pins();
     make_evaluation_snapshot(m_context, m_subgraph->nodes, m_subgraph->graph, subgraph.graph, subgraph.nodes);
@@ -1366,6 +1369,8 @@ void Group_node::take_evaluation_state(const Geometry_graph_node& from)
 {
     const Group_node& shadow = static_cast<const Group_node&>(from);
     m_subgraph->input_sources = shadow.m_subgraph->input_sources;
+    m_subgraph->run_outputs   = shadow.m_subgraph->run_outputs;
+    m_run_problem             = shadow.m_run_problem;
     for (std::size_t i = 0, end = shadow.m_subgraph->nodes.size(); i < end; ++i) {
         Geometry_graph_node&       shadow_node = *shadow.m_subgraph->nodes[i];
         Geometry_graph_node* const live_node   = find_live_node(m_subgraph->nodes, i, shadow_node);
@@ -1479,6 +1484,7 @@ void Group_node::evaluate(Geometry_graph& graph)
         }
         return;
     }
+    bool is_count_changed = false;
     for (std::size_t slot = 0, end = m_subgraph->input_nodes.size(); slot < end; ++slot) {
         if (!m_subgraph->input_nodes[slot].has_value()) {
             continue; // an interface node without a pin outputs its default until the edit is saved
@@ -1491,7 +1497,9 @@ void Group_node::evaluate(Geometry_graph& graph)
             ? (payload.is_intermediate() && (m_subgraph->input_sources[slot] == sources))
             : (payload == node.get_output(0));
         node.set_group_value(payload);
-        if (!is_unchanged) {
+        if (!is_unchanged && (m_run == Group_run::for_each_index) && (m_group_pins.inputs[slot].name == c_for_each_count_input)) {
+            is_count_changed = true; // evaluate_for_each() marks it, as few groups read it
+        } else if (!is_unchanged) {
             node.mark_dirty();
         }
         m_subgraph->input_sources[slot] = std::move(sources);
@@ -1512,11 +1520,167 @@ void Group_node::evaluate(Geometry_graph& graph)
     }
     m_subgraph->graph.set_render_geometries(graph.get_render_geometries());
     m_subgraph->graph.set_sdf_raymarch_renderer(graph.get_sdf_raymarch_renderer());
+    m_index_nodes.clear();
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
+        if (For_each_index_node* const index_node = dynamic_cast<For_each_index_node*>(node.get()); index_node != nullptr) {
+            m_index_nodes.push_back(index_node);
+        }
+    }
+    if (m_run == Group_run::for_each_index) {
+        evaluate_for_each(is_count_changed);
+        return;
+    }
+    for (For_each_index_node* const node : m_index_nodes) {
+        node->set_index(0, 1);
+    }
     m_subgraph->graph.evaluate();
     for (std::size_t slot = 0, end = m_subgraph->output_nodes.size(); slot < end; ++slot) {
         const std::optional<std::size_t> index = m_subgraph->output_nodes[slot];
         set_output(slot, index.has_value() ? m_subgraph->nodes[index.value()]->get_input(0) : Geometry_payload{});
     }
+}
+
+void Group_node::evaluate_for_each(const bool is_count_changed)
+{
+    Geometry_group_subgraph& subgraph     = *m_subgraph;
+    const std::size_t        output_count = get_output_pins().size();
+    int                      count        = 0;
+    // The runs there are stay unless something changed that they read.
+    bool is_changed = subgraph.is_evaluation_needed();
+    for (std::size_t slot = 0, end = m_group_pins.inputs.size(); slot < end; ++slot) {
+        const std::optional<std::size_t>& index = subgraph.input_nodes[slot];
+        if (m_group_pins.inputs[slot].name != c_for_each_count_input) {
+            continue;
+        }
+        count = make_input_payload(slot).get_int();
+        if (is_count_changed && index.has_value()) {
+            subgraph.nodes[index.value()]->mark_dirty();
+            const bool is_read = !subgraph.nodes[index.value()]->get_output_pins()[0].get_links().empty();
+            is_changed = is_changed || is_read || std::ranges::any_of(m_index_nodes, &For_each_index_node::is_count_read);
+        }
+    }
+    if (is_changed) {
+        subgraph.run_outputs.clear();
+    }
+    erhe::scene_renderer::Mesh_memory* const preview_mesh_memory = subgraph.graph.get_preview_mesh_memory();
+    subgraph.graph.set_preview_mesh_memory(nullptr); // only what shows in the end gets previews
+    const char* const refusal = refuse_for_each(m_group_pins);
+    if (refusal != nullptr) {
+        m_run_problem = refusal;
+    } else if ((count < 0) || (count > c_max_for_each_count)) {
+        m_run_problem = fmt::format("the count is {}; it is from 0 to {}", count, c_max_for_each_count);
+    } else {
+        m_run_problem = run_indices(count);
+    }
+    if (preview_mesh_memory != nullptr) {
+        subgraph.graph.set_preview_mesh_memory(preview_mesh_memory);
+        subgraph.graph.set_evaluation_scope(Evaluation_scope::missing);
+    }
+    // The count that nothing reads when no index ran, previews, and released payloads.
+    if (((count > 0) && m_run_problem.empty() && subgraph.is_evaluation_needed()) || (subgraph.graph.get_evaluation_scope() == Evaluation_scope::missing)) {
+        subgraph.graph.evaluate();
+    }
+    if (!m_run_problem.empty()) {
+        for (std::size_t slot = 0; slot < output_count; ++slot) {
+            set_output(slot, Geometry_payload{});
+        }
+        return;
+    }
+    for (std::size_t slot = 0; slot < output_count; ++slot) {
+        Geometry_payload joined;
+        for (std::size_t i = slot; i < subgraph.run_outputs.size(); i += output_count) {
+            joined += subgraph.run_outputs[i];
+        }
+        set_output(slot, joined);
+    }
+}
+
+auto Group_node::run_indices(const int count) -> std::string
+{
+    Geometry_group_subgraph&       subgraph     = *m_subgraph;
+    std::vector<Geometry_payload>& run_outputs  = subgraph.run_outputs;
+    const std::size_t              output_count = get_output_pins().size();
+    if (run_outputs.size() > (static_cast<std::size_t>(count) * output_count)) {
+        run_outputs.resize(static_cast<std::size_t>(count) * output_count);
+    }
+    for (int i = static_cast<int>(run_outputs.size() / output_count); i < count; ++i) {
+        for (For_each_index_node* const node : m_index_nodes) {
+            node->set_index(i, count);
+        }
+        subgraph.graph.evaluate();
+        for (const std::shared_ptr<Geometry_graph_node>& node : subgraph.nodes) {
+            if (const std::string problem = find_evaluation_problem(*node); !problem.empty()) {
+                return fmt::format("at index {}, {}", i, problem);
+            }
+        }
+        for (const std::optional<std::size_t>& index : subgraph.output_nodes) {
+            Geometry_payload                           output  = index.has_value() ? subgraph.nodes[index.value()]->get_input(0) : Geometry_payload{};
+            const std::shared_ptr<const Kit_part_list> part    = output.get_part();
+            const std::string* const                   refusal = part ? part->get_refusal() : nullptr;
+            if (refusal != nullptr) {
+                output.value = make_refused_kit_part(fmt::format("at index {}: {}", i, *refusal));
+            }
+            run_outputs.push_back(std::move(output));
+        }
+    }
+    return {};
+}
+
+auto find_evaluation_problem(const Geometry_graph_node& node) -> std::string
+{
+    if (const std::string problem = node.get_evaluation_problem(); !problem.empty()) {
+        return fmt::format("the node '{}': {}", node.get_name(), problem);
+    }
+    const Group_node* const group = dynamic_cast<const Group_node*>(&node);
+    if ((group != nullptr) && (group->get_run() == Group_run::once)) { // else the nodes are at their last index alone
+        for (const std::shared_ptr<Geometry_graph_node>& inner : group->get_subgraph_nodes()) {
+            if (std::string problem = find_evaluation_problem(*inner); !problem.empty()) {
+                return problem;
+            }
+        }
+    }
+    return {};
+}
+
+auto Group_node::get_evaluation_problem() const -> std::string
+{
+    return m_run_problem;
+}
+
+auto Group_node::get_run() const -> Group_run
+{
+    return m_run;
+}
+
+void Group_node::set_run(const Group_run run)
+{
+    if (run == m_run) {
+        return;
+    }
+    if (get_name() == get_default_name(m_run)) {
+        set_name(get_default_name(run));
+    }
+    m_run = run;
+    m_run_problem.clear();
+    m_subgraph->run_outputs.clear();
+    if (!is_entry_instance()) {
+        set_factory_type_name(std::string{(run == Group_run::for_each_index) ? c_for_each_part_node_type : c_group_node_type});
+    }
+    mark_dirty();
+}
+
+void Group_node::run_imgui()
+{
+    const bool is_for_each = (m_run == Group_run::for_each_index);
+    if (!is_for_each && (refuse_for_each(m_group_pins) != nullptr)) {
+        return;
+    }
+    bool is_checked = is_for_each;
+    graph_line();
+    if (ImGui::Checkbox("For each index", &is_checked)) {
+        set_run(is_checked ? Group_run::for_each_index : Group_run::once);
+    }
+    ImGui::SetItemTooltip("%s", "The group runs 'count' times, its node For Each Index gives the index of the run, and the parts are joined");
 }
 
 void Group_node::queue_action(const Geometry_group_action action)
@@ -1630,6 +1794,7 @@ void Group_node::status_imgui()
 void Group_node::imgui()
 {
     definition_imgui();
+    run_imgui();
     values_imgui();
     status_imgui();
 }
@@ -1637,6 +1802,7 @@ void Group_node::imgui()
 void Group_node::properties_widgets()
 {
     definition_imgui(); // the values are rows of their own
+    run_imgui();
     graph_line();
     ImGui::BeginDisabled(!is_loaded());
     if (ImGui::Button("Make Unique")) {
@@ -1990,6 +2156,16 @@ auto Group_node::get_warnings() const -> std::vector<std::string>
     if (!m_subgraph->nested_error.empty()) {
         warnings.push_back(m_subgraph->nested_error);
     }
+    if (!m_run_problem.empty()) {
+        warnings.push_back(fmt::format("No output: {}", m_run_problem));
+    }
+    // The nodes inside show the last run alone.
+    for (std::size_t slot = 0; (m_run == Group_run::for_each_index) && (slot < get_output_pins().size()); ++slot) {
+        const std::shared_ptr<const Kit_part_list> part = get_output(slot).get_part();
+        if (part && (part->get_refusal() != nullptr)) {
+            warnings.push_back(*part->get_refusal());
+        }
+    }
     if (has_unsaved_edits()) {
         warnings.push_back(c_unsaved_edits);
     }
@@ -2006,6 +2182,9 @@ void Group_node::write_parameters(nlohmann::json& out) const
     }
     out["interface"] = geometry_group_interface_json(m_group_pins);
     out["values"]    = m_values;
+    if (m_run == Group_run::for_each_index) {
+        out[c_for_each_key] = true;
+    }
 }
 
 auto Group_node::refuse_parameters(const nlohmann::json& in) const -> std::string
@@ -2033,6 +2212,15 @@ auto Group_node::refuse_parameters(const nlohmann::json& in) const -> std::strin
                     return refusal;
                 }
             }
+        }
+    }
+    if (in.contains(c_for_each_key)) {
+        if (!in[c_for_each_key].is_boolean()) {
+            return "'for_each' must be true or false";
+        }
+        const char* const refusal = (in[c_for_each_key].get<bool>() && is_loaded() && !in.contains("path")) ? refuse_for_each(m_group_pins) : nullptr;
+        if (refusal != nullptr) {
+            return refusal;
         }
     }
     if (in.contains("interface") && (in["interface"] != geometry_group_interface_json(m_group_pins))) {
@@ -2063,6 +2251,10 @@ auto Group_node::refuse_parameters(const nlohmann::json& in) const -> std::strin
 
 void Group_node::read_parameters(const nlohmann::json& in)
 {
+    if (in.contains(c_for_each_key) || in.contains("interface")) { // a whole state, as an undo gives, has the key only when it is true
+        const nlohmann::json for_each = in.value(c_for_each_key, nlohmann::json{});
+        set_run((for_each.is_boolean() && for_each.get<bool>()) ? Group_run::for_each_index : Group_run::once);
+    }
     if (in.contains("values") && in["values"].is_object()) {
         m_values = in["values"]; // the whole set: an undo also removes values
     }

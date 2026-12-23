@@ -287,6 +287,41 @@ void Geometry_graph_node::clear_pins()
     m_output_payloads.clear();
 }
 
+void Geometry_graph_node::remake_pins(const New_slots& input_slots, const New_slots& output_slots, const std::function<void()>& make_pins)
+{
+    class Held_link
+    {
+    public:
+        erhe::graph::Link* link;
+        std::size_t        slot; // of the new pin
+    };
+    const auto hold = [](etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins, const New_slots& new_slots) -> std::vector<Held_link> {
+        std::vector<Held_link> held;
+        for (erhe::graph::Pin& pin : pins) {
+            const std::vector<erhe::graph::Link*> links = pin.get_links();
+            for (erhe::graph::Link* const link : links) {
+                held.push_back(Held_link{.link = link, .slot = new_slots.at(pin.get_slot()).value()});
+                pin.remove_link(link);
+            }
+        }
+        return held;
+    };
+    const std::vector<Held_link> inputs  = hold(get_input_pins(),  input_slots);
+    const std::vector<Held_link> outputs = hold(get_output_pins(), output_slots);
+    clear_pins();
+    make_pins();
+    for (const Held_link& held : inputs) {
+        erhe::graph::Pin& pin = get_input_pins().at(held.slot);
+        pin.add_link(held.link);
+        held.link->set_sink(&pin);
+    }
+    for (const Held_link& held : outputs) {
+        erhe::graph::Pin& pin = get_output_pins().at(held.slot);
+        pin.add_link(held.link);
+        held.link->set_source(&pin);
+    }
+}
+
 auto Geometry_graph_node::has_links() const -> bool
 {
     const auto is_linked = [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); };

@@ -368,8 +368,12 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/expression_node.hpp
     geometry_graph/nodes/extrusion_node.cpp
     geometry_graph/nodes/extrusion_node.hpp
+    geometry_graph/nodes/for_each_index_node.cpp
+    geometry_graph/nodes/for_each_index_node.hpp
     geometry_graph/nodes/formula_profile_node.cpp
     geometry_graph/nodes/formula_profile_node.hpp
+    geometry_graph/nodes/formulas_node.cpp
+    geometry_graph/nodes/formulas_node.hpp
     geometry_graph/nodes/frame_node.cpp
     geometry_graph/nodes/frame_node.hpp
     geometry_graph/nodes/geometry_output_node.cpp

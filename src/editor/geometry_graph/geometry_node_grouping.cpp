@@ -7,6 +7,7 @@
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/nodes/formulas_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/graph_serialization.hpp"
 #include "graph_editor/group_boundary.hpp"
@@ -126,6 +127,9 @@ constexpr const char* c_unsaved_edits_refusal = "the group, or one in it, holds 
         const json&               value = group->get_input_value(pin);
         return is_geometry_group_value(pin.key, value) ? std::optional<json>{value} : std::nullopt;
     }
+    if (const Formulas_node* const formulas = dynamic_cast<const Formulas_node*>(&node); formulas != nullptr) {
+        return json(formulas->get_input_value(slot));
+    }
     const erhe::graph::Pin& pin        = node.get_input_pins().at(slot);
     json                    parameters = json::object();
     node.write_parameters(parameters);
@@ -211,7 +215,7 @@ auto plan_group_selected(
             .inputs    = {},
             .outputs   = {},
             .refusal   = lookup.refuse_node_type(node->get_factory_type_name()),
-            .kind      = (dynamic_cast<const Group_interface_node*>(node.get()) != nullptr) ? Group_boundary_node_kind::interface_node : Group_boundary_node_kind::ordinary,
+            .kind      = ((dynamic_cast<const Group_interface_node*>(node.get()) != nullptr) || (node->get_factory_type_name() == c_for_each_index_node_type)) ? Group_boundary_node_kind::interface_node : Group_boundary_node_kind::ordinary,
             .selection = (std::ranges::find(selected, node) != selected.end()) ? Group_boundary_selection::selected : Group_boundary_selection::outside
         };
         if (const std::shared_ptr<Group_node> group = as_group(node); group) {
@@ -615,6 +619,9 @@ auto plan_ungroup(
     }
     if (std::string refusal = refuse_group_content(*group); !refusal.empty()) {
         return refusal;
+    }
+    if (group->get_run() == Group_run::for_each_index) {
+        return "it runs once per index, which its nodes alone do not; turn that off first";
     }
     out_replacement.groups = level.groups;
     std::string refusal;

@@ -19,11 +19,64 @@ import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 
 WINDOW = "Geometry Graph"
+IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
 SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "description": "Random seed; equal seeds give equal meshes and equal derived values"}
 
 
+class Rows(dict):
+    """The rows of a formulas node: rows["name"] is the source of a link."""
+
+    def __init__(self, node, names):
+        super().__init__({name: (node, name) for name in names})
+        self.node = node
+
+
+class For_each:
+    """The group of a for_each_part node while its nodes are added: with shape.for_each(...) as each. After it, each.node is the
+    source of the joined part."""
+
+    def __init__(self, shape, position, label, part, count, inputs):
+        self.shape, self.position, self.label, self.part_type, self.count, self.sources = shape, position, label, part, count, inputs
+
+    def __enter__(self):
+        shape, editor = self.shape, self.shape.editor
+        # What becomes the group: the part, which another node takes.
+        part = shape.add(self.part_type)
+        shape.link(part, *shape.part_sink)
+        self.node = editor.call("geometry_graph_group_selected", {"node_ids": [part], "label": self.label})["id"]
+        shape.unlink(self.node, *shape.part_sink)
+        editor.call("geometry_graph_group", {"action": "enter", "node_id": self.node})
+        shape.wait_layout()
+        self.outer_placed, shape.placed = shape.placed, {}
+        nodes = {node["type"]: node["id"] for node in shape.nodes()}
+        self.part, self.output = nodes[self.part_type], nodes["group_output"]
+        shape.set(self.output, name="part")
+        self.outer_sink, shape.part_sink = shape.part_sink, (self.output, "part")
+        self.inputs = Rows(None, ())
+        for order, (name, (type_name, _)) in enumerate({"count": ("int", None), **self.sources}.items()):
+            default = {"default": 1} if type_name == "int" else {}
+            self.inputs[name] = shape.add("group_input", (0, 170 * order), name=name, type=type_name, order=order, **default)
+        self.index = shape.add("for_each_index", (0, 170 * (len(self.inputs))))
+        self.i, self.n = (self.index, "index"), (self.index, "count")
+        return self
+
+    def __exit__(self, error, *_):
+        shape = self.shape
+        if error is not None:
+            return
+        shape.place_nodes(self.label)
+        shape.editor.call("geometry_graph_group", {"action": "leave"})
+        shape.wait_layout()
+        shape.placed, shape.part_sink = {**self.outer_placed, self.node: self.position}, self.outer_sink
+        shape.refresh(self.node)
+        shape.set(self.node, for_each=True)
+        for name, source in {"count": self.count, **{name: source for name, (_, source) in self.sources.items()}}.items():
+            shape.link(source, self.node, name)
+
+
 class Shape_author:
-    """The entered group of one shape. Nodes are added at a canvas position, links go (source, sink, pin name)."""
+    """The entered group of one shape. Nodes are added at a canvas position, links go (source, sink, pin name). A source is a node,
+    whose first output it is, or (node, the slot or the name of the output)."""
 
     def __init__(self, editor, label, part="box"):
         self.editor = editor
@@ -35,6 +88,7 @@ class Shape_author:
         editor.call("set_window_layout", {"placements": [{"window": WINDOW}]})
         # What becomes the group: a part shown as a mesh.
         self.pins = {}
+        self.outputs = {}
         part_node, mesh, output = self.add(part), self.add("part_to_geometry"), self.add("output")
         self.link(part_node, mesh, "part")
         self.link(mesh, output, "in")
@@ -43,6 +97,7 @@ class Shape_author:
         self.wait_layout()
         nodes = {node["type"]: node["id"] for node in self.nodes()}
         self.part, self.mesh, self.mesh_output = nodes[part], nodes["part_to_geometry"], nodes["group_output"]
+        self.part_sink = (self.mesh, "part")  # what takes a part at the level that is entered
         self.output = None
         self.derived_inputs = []
         self.member_place = (0, 0)
@@ -52,7 +107,9 @@ class Shape_author:
         self.check_count = 0
         self.light_frame_count = 0
         self.placed = {}
+        self.widths = {}  # canvas units, of the nodes with a width of their own
         self.image_zoom = 0.7
+        self.group_image_zoom = 0.9
 
     def nodes(self):
         return self.editor.call("get_geometry_graph")["nodes"]
@@ -64,7 +121,7 @@ class Shape_author:
     def add(self, type_name, position=None, **parameters):
         node = self.editor.call("geometry_graph_add_node", {"type": type_name})
         node_id = node["id"]
-        self.pins[node_id] = [pin["name"] for pin in node["inputs"]]
+        self.take_pins(node)
         if parameters:
             self.set(node_id, **parameters)
         if position is not None:
@@ -74,17 +131,32 @@ class Shape_author:
     def set(self, node_id, **parameters):
         self.editor.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
 
+    def take_pins(self, node):
+        self.pins[node["id"]]    = [pin["name"] for pin in node["inputs"]]
+        self.outputs[node["id"]] = [pin["name"] for pin in node["outputs"]]
+
+    def refresh(self, node_id):
+        """Reads the pins of a node again, once a parameter or its group has changed them."""
+        self.take_pins(next(node for node in self.nodes() if node["id"] == node_id))
+
     def first_pin(self, node_id):
         if node_id not in self.pins:
-            self.pins[node_id] = [entry["name"] for entry in next(node for node in self.nodes() if node["id"] == node_id)["inputs"]]
+            self.refresh(node_id)
         return self.pins[node_id][0]
 
-    def link(self, source, sink, pin, source_slot=0):
-        self.first_pin(sink)
-        self.editor.call("geometry_graph_connect", {"source_node_id": source, "source_slot": source_slot, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
+    def find_link(self, source, sink, pin):
+        node, output = source if isinstance(source, tuple) else (source, 0)
+        for node_id in (node, sink):
+            if node_id not in self.pins:
+                self.refresh(node_id)
+        slot = self.outputs[node].index(output) if isinstance(output, str) else output
+        return {"source_node_id": node, "source_slot": slot, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)}
+
+    def link(self, source, sink, pin):
+        self.editor.call("geometry_graph_connect", self.find_link(source, sink, pin))
 
     def unlink(self, source, sink, pin):
-        self.editor.call("geometry_graph_disconnect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
+        self.editor.call("geometry_graph_disconnect", self.find_link(source, sink, pin))
 
     def input(self, position, **parameters):
         self.input_count += 1
@@ -132,6 +204,61 @@ class Shape_author:
             self.link(source, node, name)
         return node
 
+    def formulas(self, position, inputs, rows, width=460):
+        """Named formulas in one node: inputs is {name: source or float}, rows are "name = formula" over the inputs and the rows
+        above, with int, bool or vec3 (x; y; z) before a name of that type. Returns the Rows: rows["name"] is a source."""
+        node = self.add("formulas", position, inputs=[{"name": name, "value": source if isinstance(source, float) else 0.0} for name, source in inputs.items()], rows=list(rows))
+        self.widths[node] = width
+        self.refresh(node)
+        for name, source in inputs.items():
+            if not isinstance(source, float):
+                self.link(source, node, name)
+        return Rows(node, self.outputs[node])
+
+    def for_each(self, position, label, part, count, **inputs):
+        """A for_each_part node whose group makes the part of one index; part is the type of its part node. inputs are
+        name=(type, source). In its body the methods of the shape add to the group, whose nodes are each.part, each.inputs[name],
+        each.i and each.n (the index and the count) and each.output."""
+        return For_each(self, position, label, part, count, inputs)
+
+    def part_node(self, type_name, position, links, node=None, **parameters):
+        """A node of that type, or the one given, with its links by pin: links is {pin: source}."""
+        if node is None:
+            node = self.add(type_name, position, **parameters)
+        else:
+            self.placed[node] = position
+            if parameters:
+                self.set(node, **parameters)
+        for pin, source in links.items():
+            self.link(source, node, pin)
+        return node
+
+    def show_parts(self, *parts):
+        """Adds parts to the mesh after the one shape_output() was given, for the shape and for the other users of the group."""
+        for part in parts:
+            self.link(part, self.output, "mesh")
+            self.link(part, self.mesh, "part")
+        self.set(self.mesh_output, name="mesh")
+
+    def base_and_top(self, position, height):
+        """The connectors 'base' at the origin and 'top' over it, 210 below each other."""
+        x, y = position
+        self.connector((x, y), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+        self.connector((x, y + 210), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+
+    def seeded_int(self, position, name, description, default, range_, derive=None, **parameters):
+        """An int input with a range; derive is the (min, max) a seed draws from."""
+        rule = {} if derive is None else {"derive": {"min": derive[0], "max": derive[1]}}
+        return self.input(position, name=name, type="int", default=default, description=description, unit="count", min=range_[0], max=range_[1], **rule, **parameters)
+
+    def choice(self, position, name, description, labels, default=0):
+        """An enum: an int input with a name for each value, which a seed draws from."""
+        return self.input(position, name=name, type="int", default=default, labels=list(labels), derive={}, description=description)
+
+    def from_base_handle(self, parameter, side, at=(0.5, 0.5, 0.5), **parameters):
+        """A line handle from the base to the side."""
+        self.handle(parameter, side, "from_base", kind="line", at=at, **parameters)
+
     def connector(self, position, name, outward, up=(0.0, 1.0, 0.0), at=None, **parameters):
         """at is (axis, source node); without it the connector is at the origin."""
         node = self.add("connector", position, name=name, order=self.connector_count, outward=list(outward), up=list(up), **parameters)
@@ -178,8 +305,7 @@ class Shape_author:
             if isinstance(source, float):
                 self.set(node, **{name: source})
             else:
-                source, slot = source if isinstance(source, tuple) else (source, 0)
-                self.link(source, node, name, slot)
+                self.link(source, node, name)
         return node
 
     def light_frame(self, position, name, at=(), **parameters):
@@ -196,6 +322,7 @@ class Shape_author:
         node = self.add("formula_profile", position, rows=rows, **parameters)
         for source, name in zip(sources, "abcdefgh"):
             self.link(source, node, name)
+        self.last_profile = node
         return node
 
     def box(self, position, low, high, **parameters):
@@ -208,15 +335,22 @@ class Shape_author:
                     self.link(value, node, f"{name} {axis}")
         return node
 
-    def save(self, path, image):
+    def place_nodes(self, group_label=None):
+        """Gives the nodes of the entered level their places, and takes its picture; that of a group in the shape has its label."""
         self.wait_layout()  # the edits ask for the automatic layout; the places given are set after it
         for node_id, position in self.placed.items():
-            self.editor.call("geometry_graph_set_node_layout", {"node_id": node_id, "position": list(position)})
+            size = {"width": self.widths[node_id]} if node_id in self.widths else {}
+            self.editor.call("geometry_graph_set_node_layout", {"node_id": node_id, "position": list(position), **size})
         self.editor.wait_frames(3)
-        if image:
-            self.editor.call("geometry_graph_set_view", {"zoom": self.image_zoom})
+        if IMAGE:
+            stem, extension = os.path.splitext(os.path.abspath(IMAGE))
+            path = f"{stem}{extension}" if group_label is None else f"{stem}.{group_label.lower().replace(' ', '_')}{extension}"
+            self.editor.call("geometry_graph_set_view", {"zoom": self.image_zoom if group_label is None else self.group_image_zoom})
             self.editor.wait_frames(5)
-            self.editor.call("capture_screenshot", {"path": os.path.abspath(image)})
+            self.editor.call("capture_screenshot", {"path": path})
+
+    def save(self, path):
+        self.place_nodes()
         self.editor.call("geometry_graph_group", {"action": "save_as", "path": os.path.abspath(path)})
 
 
@@ -322,54 +456,63 @@ def author_quay_wall(editor):
                           min=0, max=4, derive={"min": 1, "max": 3})
     shape.seed((-300, 0))
 
-    left, right = shape.times((320, 0), length, -0.5), shape.times((320, 130), length, 0.5)
-    half_top = shape.times((320, 840), thickness, 0.5)
-    slope = shape.expression((320, 1260), "tan(rad(a))", batter)
-    coping = shape.expression((640, 420), "min(0.15, 0.2 * a)", height)
-    plinth = shape.expression((640, 620), "clamp(0.1 * a, 0.08, 0.3)", height)
-    kerb = shape.expression((640, 840), "min(0.15, 0.24 * a)", half_top)
-    foot = shape.expression((640, 1100), "a + b * c", half_top, height, slope)  # z of the water face at the base
-
+    sizes = shape.formulas((340, 0), {"length": length, "height": height, "thickness": thickness, "batter": batter, "fenders": fenders}, [
+        "left = -length / 2",
+        "right = length / 2",
+        "half_top = thickness / 2",
+        "slope = tan(rad(batter))",
+        "coping = min(0.15, 0.2 * height)",
+        "plinth = clamp(0.1 * height, 0.08, 0.3)",
+        "kerb = min(0.15, 0.24 * half_top)",
+        "foot = half_top + height * slope",       # z of the water face at the base
+        "int collision = select(or(batter, fenders), 1, 3)"  # an upright face without fenders is a box, else a triangle mesh
+    ])
     # The wall and the coping seen from +X, as (z, y): along the base to the land face, up it, over the coping's overhang and back
     # under it to the water face.
     outline = shape.formula_profile(
-        (960, 420),
+        (900, 0),
         ["e; 0", "-a; 0", "-a; b - c", "-a; b", "a + c * d; b", "a + 0.06; b", "a + 0.06; b - c", "a + c * d; b - c"],
-        half_top, height, coping, slope, foot
+        sizes["half_top"], height, sizes["coping"], sizes["slope"], sizes["foot"]
     )
-    wall = shape.part
-    shape.set(wall, axis="x", map="along", pieces=[[0, 1, 2, 7], [7, 2, 3, 4], [6, 7, 4, 5]])
-    for source, pin in ((outline, "outline"), (right, "front"), (left, "back")):
-        shape.link(source, wall, pin)
-    footing = shape.box((1280, 560), (left, 0.0, shape.expression((960, 900), "a - 0.05", half_top)), (right, plinth, shape.expression((960, 1100), "a + 0.06", foot)))
-    timber = shape.box(
-        (1280, 1120), (left, shape.expression((960, 1300), "a - 0.01", height), shape.expression((960, 1500), "a - b", half_top, kerb)),
-        (right, shape.expression((960, 1700), "a + min(0.12, 0.8 * b)", height, kerb), shape.expression((960, 1900), "a + 0.03", half_top)),
-        map_mode="along", map_axis="x", slot=1
-    )
+    wall = shape.part_node("extrusion", (1280, 0), {"outline": outline, "front": sizes["right"], "back": sizes["left"]}, node=shape.part,
+                           axis="x", map="along", pieces=[[0, 1, 2, 7], [7, 2, 3, 4], [6, 7, 4, 5]])
+
+    edges = shape.formulas((900, 560), {"height": height, "half_top": sizes["half_top"], "kerb": sizes["kerb"], "foot": sizes["foot"]}, [
+        "plinth_back = half_top - 0.05",
+        "plinth_front = foot + 0.06",
+        "kerb_low = height - 0.01",
+        "kerb_high = height + min(0.12, 0.8 * kerb)",
+        "kerb_back = half_top - kerb",
+        "kerb_front = half_top + 0.03",
+        "clear = 2 * half_top - kerb"             # between the land face and the kerb
+    ], width=340)
+    footing = shape.box((1280, 560), (sizes["left"], 0.0, edges["plinth_back"]), (sizes["right"], sizes["plinth"], edges["plinth_front"]))
+    timber = shape.box((1280, 1120), (sizes["left"], edges["kerb_low"], edges["kerb_back"]), (sizes["right"], edges["kerb_high"], edges["kerb_front"]),
+                       map_mode="along", map_axis="x", slot=1)
 
     # The fenders lean with the water face, from over the plinth to under the coping, in the middles of equal shares of the length.
-    share = shape.expression((640, 2100), "a / max(b, 1)", length, fenders)
-    first = shape.expression((960, 2100), "a + 0.5 * b", left, share)
-    half = shape.expression((640, 2300), "min(0.08, 0.1 * a)", right)
-    leaning = shape.add("frame", (960, 2840), form=2)
-    foot_line = shape.add("vector", (640, 2700))
-    shape.link(foot, foot_line, "z")
-    shape.link(foot_line, leaning, "origin")
-    shape.link(shape.times((640, 2840), slope, -1.0), leaning, "lean z")
-    fender = shape.box(
-        (1280, 2100), (shape.expression((960, 2300), "a - b", first, half), shape.times((960, 2700), plinth, 0.6), -0.02),
-        (shape.expression((960, 2500), "a + b", first, half), shape.expression((640, 2500), "a - 1.3 * b", height, coping), 0.13),
-        map_mode="along", map_axis="y", map_space="piece", slot=1
+    fender_sizes = shape.formulas(
+        (340, 1680),
+        {"length": length, "height": height, "fenders": fenders, "slope": sizes["slope"], "coping": sizes["coping"], "plinth": sizes["plinth"], "foot": sizes["foot"]}, [
+            "share = length / max(fenders, 1)",
+            "middle = (share - length) / 2",      # of the first one
+            "half = min(0.08, 0.05 * length)",
+            "low_x = middle - half",
+            "high_x = middle + half",
+            "low_y = 0.6 * plinth",
+            "high_y = height - 1.3 * coping",
+            "lean = -slope",
+            "vec3 foot_line = 0; 0; foot",
+            "vec3 step = share; 0; 0"
+        ]
     )
+    leaning = shape.part_node("frame", (900, 1980), {"origin": fender_sizes["foot_line"], "lean z": fender_sizes["lean"]}, form=2)
+    step = shape.part_node("frame", (900, 2420), {"origin": fender_sizes["step"]})
+    fender = shape.box((1280, 1680), (fender_sizes["low_x"], fender_sizes["low_y"], -0.02), (fender_sizes["high_x"], fender_sizes["high_y"], 0.13),
+                       map_mode="along", map_axis="y", map_space="piece", slot=1)
     shape.link(leaning, fender, "frame")
     shape.link(leaning, fender, "texture frame")
-    step, offset = shape.add("frame", (1280, 2700)), shape.add("vector", (960, 3000))
-    shape.link(share, offset, "x")
-    shape.link(offset, step, "origin")
-    row = shape.add("repeat_part", (1600, 2100))
-    for source, pin in ((fender, "in"), (fenders, "count"), (step, "step")):
-        shape.link(source, row, pin)
+    row = shape.part_node("repeat_part", (1600, 1680), {"in": fender, "count": fenders, "step": step})
 
     output = shape.shape_output(
         (2240, 0), (1920, 0), wall,
@@ -380,17 +523,11 @@ def author_quay_wall(editor):
         tags=["walkable", "quay", "harbour", "wall", "tiles", "size:2x1x3"], material_slots=["stone", "wood"],
         collision="triangle_mesh", origin_rule="base_contains_origin", mirror_planes=["x"]
     )
-    for source in (footing, timber, row):
-        shape.link(source, output, "mesh")
-        shape.link(source, shape.mesh, "part")
-    # An upright face without fenders is a box (3), else a triangle mesh (1).
-    collision = shape.add("integer", (1600, 2400))
-    shape.link(shape.expression((1280, 2860), "1 + 2 * and(eq(a, 0), eq(b, 0))", batter, fenders), collision, "value")
-    shape.link(collision, output, "collision")
+    shape.show_parts(footing, timber, row)
+    shape.link(sizes["collision"], output, "collision")
 
-    shape.placed.update({wall: (1280, 0), shape.mesh: (2240, 700), shape.mesh_output: (2560, 700)})
-    shape.set(shape.mesh_output, name="mesh")
-    for i, (name, side, reach) in enumerate((("start", "-x", left), ("end", "+x", right), ("base", "-y", None), ("top", "+y", None))):
+    shape.placed.update({shape.mesh: (2240, 700), shape.mesh_output: (2560, 700)})
+    for i, (name, side, reach) in enumerate((("start", "-x", sizes["left"]), ("end", "+x", sizes["right"]), ("base", "-y", None), ("top", "+y", None))):
         connector = shape.connector((1600, 210 * i), name, SIDES[side], up=(0.0, 0.0, 1.0) if side[1] == "y" else (0.0, 1.0, 0.0))
         if reach is not None:
             shape.link(reach, connector, "x")
@@ -401,9 +538,7 @@ def author_quay_wall(editor):
     shape.handle(height, "+y", "from_base", kind="line", at=(0.5, 0.5, (0.0, None)))
     shape.handle(thickness, "+z", kind="line", at=(0.5, 0.95, 0.5))
     shape.handle(thickness, "-z", kind="line", at=(0.5, 0.95, 0.5))
-    # Between the land face and the kerb.
-    clear = shape.expression((1280, 3060), "2 * a - b", half_top, kerb)
-    shape.check((1920, 700), "walkability", "less", "the top's clear width {a} m is narrower than the agent's {b} m", clear, (shape.add("agent", (1600, 3060)), CLEAR_WIDTH))
+    shape.check((1920, 700), "walkability", "less", "the top's clear width {a} m is narrower than the agent's {b} m", edges["clear"], (shape.add("agent", (1600, 1120)), CLEAR_WIDTH))
     return shape
 
 
@@ -693,7 +828,198 @@ def author_opening_wall(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "harbour.quay_wall": author_quay_wall, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar,
+def author_gear(editor):
+    shape = Shape_author(editor, "Gear", part="lathe")
+    shape.image_zoom = 0.4
+    teeth = shape.seeded_int((0, 0), "teeth", "Teeth", 16, (8, 40), (10, 24))
+    module = shape.length((0, 420), "module", "Pitch diameter for each tooth", 0.03, (0.005, 0.2), (0.02, 0.04, 0.01), scale="meters")
+    width = shape.length((0, 840), "face_width", "Thickness of the teeth along Y", 0.08, (0.01, 1.0), (0.06, 0.12, 0.02), scale="meters")
+    bore = shape.length((0, 1260), "bore", "Diameter of the bore; at most 0.3 of the root circle", 0.08, (0.01, 1.0), (0.06, 0.1, 0.02), scale="meters")
+    body = shape.choice((0, 1680), "body", "A solid body, a web, or spokes", ("solid", "web", "spokes"), default=1)
+    spokes = shape.seeded_int((0, 2100), "spokes", "Spokes of a spoked body", 5, (3, 8), (4, 6))
+    shape.seed((-300, 0))
+
+    # Radii, and the heights of the rings.
+    sizes = shape.formulas((340, 420), {"teeth": teeth, "module": module, "width": width, "bore": bore}, [
+        "pitch = module * teeth / 2",
+        "root = pitch - 1.25 * module",
+        "hole = min(bore / 2, 0.3 * root)",
+        "hub = min(max(1.6 * hole, hole + 0.4 * module), 0.55 * root)",
+        "rim = max(root - 1.2 * module, 0.7 * root)",
+        "top = 1.25 * width",                     # of the hub
+        "half = min(hub / 2, module)",            # of a spoke
+        "int segments = clamp(2 * teeth, 16, 48)"
+    ])
+
+    def turned(y, rows, *sources, node=None):
+        profile = shape.formula_profile((900, y), rows, *(sizes[name] if isinstance(name, str) else name for name in sources))
+        return shape.part_node("lathe", (1280, y), {"profile": profile, "segments": sizes["segments"]}, node=node, bottom="loop", top="loop")
+
+    solid = turned(0, ["a; 0", "b; 0", "b; e", "c; e", "c; d", "a; d"], "hole", "root", "hub", "top", width, node=shape.part)
+    web = turned(560, [
+        "a; 0", "c; 0", "c; 0.33 * f", "d; 0.33 * f", "d; 0", "b; 0", "b; f", "d; f", "d; 0.67 * f", "c; 0.67 * f", "c; e", "a; e"
+    ], "hole", "root", "hub", "rim", "top", width)
+    ring_rows = ["b; 0", "b; c", "a; c", "a; 0"]
+    outer, inner = turned(1240, ring_rows, "rim", "root", width), turned(1720, ring_rows, "hole", "hub", "top")
+    with shape.for_each((1280, 2200), "Spokes", "box", spokes, root=("float", sizes["root"]), hub=("float", sizes["hub"]), rim=("float", sizes["rim"]),
+                        half=("float", sizes["half"]), width=("float", width)) as each:
+        reach = shape.formulas((340, 340), {"i": each.i, "n": each.n, "root": each.inputs["root"], "hub": each.inputs["hub"], "rim": each.inputs["rim"],
+                                            "half": each.inputs["half"], "width": each.inputs["width"]}, [
+            "turn = 2 * pi * i / n",
+            "vec3 out = cos(turn); 0; -sin(turn)",
+            "from = 0.9 * hub",
+            "to = rim + 0.3 * (root - rim)",
+            "left = -half",
+            "low = width / 4",
+            "high = 0.75 * width"
+        ])
+        place = shape.part_node("frame", (900, 340), {"direction": reach["out"]}, form=1)
+        shape.part_node("box", (1240, 340), {"frame": place, "low x": reach["from"], "low y": reach["low"], "low z": reach["left"], "high x": reach["to"],
+                                             "high y": reach["high"], "high z": each.inputs["half"]}, node=each.part, map_mode="along", map_axis="x")
+        shape.placed[each.output] = (1600, 340)
+    chosen = shape.part_node("switch_part", (1600, 560), {"index": body, "option 0": solid, "option 1": web, "option 2": outer})
+    shape.link(inner, chosen, "option 2")
+    shape.link(each.node, chosen, "option 2")
+
+    # A tooth stands out along x of its frame on the pitch line: wide at the root, half a pitch wide there, narrow at the tip.
+    with shape.for_each((1600, 0), "Teeth", "extrusion", teeth, module=("float", module), pitch=("float", sizes["pitch"]), width=("float", width)) as each:
+        place = shape.formulas((340, 680), {"i": each.i, "n": each.n, "pitch": each.inputs["pitch"]}, [
+            "turn = 2 * pi * (i - 0.25) / n",     # a quarter pitch before the mesh connector on +X
+            "x = cos(turn)",
+            "z = -sin(turn)",
+            "vec3 out = x; 0; z",
+            "vec3 at = pitch * x; 0; pitch * z"
+        ])
+        frame = shape.part_node("frame", (900, 680), {"origin": place["at"], "direction": place["out"]}, form=1)
+        outline = shape.formula_profile((900, 100), [
+            "-1.4 * a; 1.05 * a", "0; pi * a / 4", "a; 0.4 * a", "a; -0.4 * a", "0; -pi * a / 4", "-1.4 * a; -1.05 * a"
+        ], each.inputs["module"])
+        shape.part_node("extrusion", (1240, 340), {"frame": frame, "outline": outline, "front": each.inputs["width"]}, node=each.part, axis="y", back=0.0, map_space="piece")
+        shape.placed[each.output] = (1600, 340)
+
+    shape.shape_output(
+        (2760, 0), (2400, 0), chosen,
+        id="machine.gear", kit="machine", display_name="Gear",
+        description="Spur gear lying flat, its axis along Y: teeth around a rim on a solid body, a web or spokes, with a bored "
+                    "hub that stands over the face. Its pitch diameter is its teeth times the module. Two gears, or a gear and "
+                    "a rack, of one module engage when joined by their mesh connectors: mesh on +X and mesh_2 - mesh_4 at the "
+                    "teeth nearest the other quarter turns.",
+        tags=["decoration", "obstacle", "machine", "gear", "size:0.5x0.1"], material_slots=["metal"],
+        normal_style="smooth_with_hard_edges", hard_edge_angle=50.0, default_shading="smooth", collision="triangle_mesh"
+    )
+    shape.link(each.node, shape.output, "mesh")
+    shape.link(chosen, shape.mesh, "part")
+    shape.link(each.node, shape.mesh, "part")
+    shape.unlink(solid, shape.mesh, "part")
+    shape.set(shape.mesh, hard_edge_angle=50.0)
+    shape.set(shape.mesh_output, name="mesh")
+    shape.placed.update({shape.mesh: (2760, 700), shape.mesh_output: (3080, 700)})
+
+    # mesh_2 to mesh_4 are at the teeth nearest the quarter turns.
+    marks = shape.formulas((1600, 1240), {"teeth": teeth, "pitch": sizes["pitch"], "width": width}, [
+        "middle = width / 2",
+        "vec3 at_1 = pitch; middle; 0",
+        *(row for q in (2, 3, 4) for row in (
+            f"turn_{q} = 2 * pi * floor({q - 1} * teeth / 4) / teeth",
+            f"vec3 out_{q} = cos(turn_{q}); 0; -sin(turn_{q})",
+            f"vec3 at_{q} = pitch * cos(turn_{q}); middle; -pitch * sin(turn_{q})"
+        ))
+    ], width=420)
+    shape.connector((2080, 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2080, 630), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", sizes["top"]))
+    shape.connector((2080, 840), "mesh", SIDES["+x"], at=("position", marks["at_1"]))
+    for q in (2, 3, 4):
+        connector = shape.connector((2080, 630 + 210 * q), f"mesh_{q}", SIDES["+x"], at=("position", marks[f"at_{q}"]))
+        shape.link(marks[f"out_{q}"], connector, "outward")
+    shape.from_base_handle(width, "+y", at=(0.84, 0.5, 0.5))
+    return shape
+
+
+def author_lighthouse(editor):
+    shape = Shape_author(editor, "Lighthouse", part="lathe")
+    shape.image_zoom = 0.4
+    height = shape.length((0, 0), "height", "Size along Y", 4.0, (6.0, 60.0), (3.0, 5.0, 0.5), scale="wall_heights")
+    radius = shape.length((0, 420), "base_radius", "Radius of the tower's foot", 2.0, (1.0, 10.0), (1.5, 2.5, 0.25))
+    taper = shape.input((0, 840), name="taper", type="float", default=0.7, description="The radius under the gallery in base radii", unit="ratio",
+                        min=0.5, max=0.9, derive={"min": 0.5, "max": 0.9, "step": 0.05})
+    bands = shape.seeded_int((0, 1260), "bands", "Bands of trim around the tower", 3, (1, 6), (1, 6))
+    gallery = shape.choice((0, 1680), "gallery", "The gallery alone, or with a rail", ("none", "rail"), default=1)
+    shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2100), "segments", "Points around the tower", 12, (8, 24))
+
+    sizes = shape.formulas((340, 0), {"height": height, "foot": radius, "taper": taper, "bands": bands}, [
+        "head = taper * foot",                    # the radius under the gallery
+        "shaft = 0.76 * height",                  # the height there
+        "int rings = 2 * bands + 2",              # a stripe of wall and a band of trim in turn, and a stripe
+        "deck = 0.772 * height",
+        "edge = 1.35 * head",
+        "room = 0.62 * head",                     # the radius of the lantern room
+        "glass = 0.9 * height",                   # its top
+        "light_x = room + max(0.15, 0.12 * head)",
+        "light_y = (deck + glass) / 2",
+        "door_back = 0.8 * foot",
+        "door_front = foot + 0.06",
+        "door_top = min(2.2, 0.12 * height)"
+    ])
+
+    def turned(y, rows, sources, node=None, **parameters):
+        profile = shape.formula_profile((900, y), rows, *(sizes[name] if isinstance(name, str) else name for name in sources))
+        return shape.part_node("lathe", (1280, y), {"profile": profile, "segments": segments}, node=node, **parameters)
+
+    tower = turned(0, ["a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"], (radius, "head", "shaft"), node=shape.part)
+    shape.link(sizes["rings"], shape.last_profile, "count")
+    floor = turned(520, ["0.98 * a; b - 0.02 * c", "d; b - 0.003 * c", "d; e"], ("head", "shaft", height, "edge", "deck"), slot=1)
+    room = turned(1040, ["a; b - 0.004 * d", "a; c"], ("room", "deck", "glass", height), slot=2)
+    roof = turned(1560, ["0.8 * a; b - 0.004 * c", "0.74 * a; b + 0.012 * c", "0.2 * a; 0.97 * c"], ("head", "glass", height), slot=1, top="point")
+    shape.link(height, roof, "top y")
+    door = shape.box((1280, 2120), (sizes["door_back"], 0.02, -0.5), (sizes["door_front"], sizes["door_top"], 0.5), slot=1)
+
+    # A post at every point of the gallery under a rail.
+    rail = shape.formulas((340, 1260), {"height": height, "head": sizes["head"], "edge": sizes["edge"], "deck": sizes["deck"]}, [
+        "at = edge - 0.06 * head",
+        "half = clamp(0.03 * head, 0.02, 0.06)",  # of a post
+        "foot = deck - 0.002 * height",
+        "top = deck + clamp(0.04 * height, 0.7, 1.2)"
+    ])
+    with shape.for_each((1280, 2680), "Posts", "box", segments, at=("float", rail["at"]), half=("float", rail["half"]), foot=("float", rail["foot"]), top=("float", rail["top"])) as each:
+        place = shape.formulas((340, 340), {"i": each.i, "n": each.n, "at": each.inputs["at"], "half": each.inputs["half"]}, [
+            "turn = 2 * pi * i / n",
+            "x = at * cos(turn)",
+            "z = -at * sin(turn)",
+            "low_x = x - half",
+            "low_z = z - half",
+            "high_x = x + half",
+            "high_z = z + half"
+        ])
+        shape.part_node("box", (900, 340), {"low x": place["low_x"], "low y": each.inputs["foot"], "low z": place["low_z"], "high x": place["high_x"],
+                                            "high y": each.inputs["top"], "high z": place["high_z"]}, node=each.part, map_mode="along", map_axis="y", slot=1)
+        shape.placed[each.output] = (1240, 340)
+    ring = turned(3140, ["a + 1.5 * b; c - 2 * b", "a + 1.5 * b; c + b", "a - 1.5 * b; c + b", "a - 1.5 * b; c - 2 * b"],
+                  (rail["at"], rail["half"], rail["top"]), slot=1, bottom="loop", top="loop")
+    railing = shape.part_node("switch_part", (1600, 2680), {"index": gallery, "option 1": each.node})
+    shape.link(ring, railing, "option 1")
+
+    shape.shape_output(
+        (2280, 0), (1940, 0), tower,
+        id="harbour.lighthouse", kit="harbour", display_name="Lighthouse",
+        description="Lighthouse at its origin: a tapering tower in stripes of wall and bands of trim, with a door toward +X, "
+                    "under a gallery (with or without a rail) around a glowing lantern room (slot glow) under a pointed roof. "
+                    "It carries one spot light beside the lantern room, shining level toward +X.",
+        tags=["obstacle", "landmark", "harbour", "lighthouse", "light", "size:4x12"], material_slots=["wall", "trim", "glow"],
+        default_shading="smooth", collision="triangle_mesh", mirror_planes=["z"]
+    )
+    shape.show_parts(floor, railing, room, roof, door)
+    shape.placed.update({shape.mesh: (2280, 760), shape.mesh_output: (2600, 760)})
+    shape.base_and_top((1600, 0), height)
+    shape.light_frame((1600, 520), "light", at=(("x", sizes["light_x"]), ("y", sizes["light_y"])), type="spot", direction=[1.0, 0.0, 0.0],
+                      intensity=4000.0, range=100.0, inner_spot_angle=0.15, outer_spot_angle=0.3)
+    shape.detail_count(segments)
+    shape.handle(height, "+y", "from_base")
+    shape.from_base_handle(radius, "-x", at=(0.5, 0.1, 0.5))
+    return shape
+
+
+AUTHORS = {"machine.gear": author_gear, "harbour.lighthouse": author_lighthouse, "basic.block": author_block, "basic.floor_slab": author_floor_slab, "harbour.quay_wall": author_quay_wall, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar,
            "architecture.opening_wall": author_opening_wall}
 
 
@@ -705,6 +1031,8 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", default=pav.REPO_ROOT, help="working directory of the editor: its config/, res/ and logs/")
     args = parser.parse_args()
+    global IMAGE
+    IMAGE = args.image
     output = args.output or os.path.join(pav.REPO_ROOT, "res", "editor", "kit_shapes", f"{args.shape}.json")
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     editor = pav.Editor(args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor), args.cwd)
@@ -712,7 +1040,7 @@ def main():
         # Beside the kit shape directory first: Save As does not replace the file of a shape.
         with tempfile.TemporaryDirectory() as folder:
             made = os.path.join(folder, os.path.basename(output))
-            AUTHORS[args.shape](editor).save(made, args.image)
+            AUTHORS[args.shape](editor).save(made)
             shutil.move(made, output)
     finally:
         editor.stop()

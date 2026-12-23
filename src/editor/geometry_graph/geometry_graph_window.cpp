@@ -88,7 +88,7 @@ namespace editor {
 
 namespace {
 
-constexpr std::size_t c_fixed_group_entry_count = 3; // of the palette category "Groups"; those of the graph follow them
+constexpr std::size_t c_fixed_group_entry_count = 5; // of the palette category "Groups"; those of the graph follow them
 
 // Incremental evaluation: structural edits mark only the directly affected
 // nodes dirty; Geometry_graph::evaluate() propagates dirtiness downstream.
@@ -1124,8 +1124,10 @@ void Geometry_graph_window::add_node_from_palette(const std::string& type_name, 
 
 auto Geometry_graph_window::get_palette_type_name(const Graph_editor_node& node) const -> const std::string&
 {
-    static const std::string s_group{"group"};
-    return (dynamic_cast<const Group_node*>(&node) != nullptr) ? s_group : node.get_factory_type_name();
+    static const std::string s_group   {c_group_node_type};
+    static const std::string s_for_each{c_for_each_part_node_type};
+    const Group_node* const  group = dynamic_cast<const Group_node*>(&node);
+    return (group == nullptr) ? node.get_factory_type_name() : ((group->get_run() == Group_run::for_each_index) ? s_for_each : s_group);
 }
 
 void Geometry_graph_window::group_selected_menu_item()
@@ -1474,6 +1476,7 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "bool",    .label = "Bool"},
                 Palette_entry{.type_name = "math",    .label = "Math"},
                 Palette_entry{.type_name = "expression", .label = "Expression"},
+                Palette_entry{.type_name = "formulas", .label = "Formulas"},
                 Palette_entry{.type_name = "compare", .label = "Compare"},
                 Palette_entry{.type_name = "random",  .label = "Random"},
                 Palette_entry{.type_name = "frame",   .label = "Frame"},
@@ -1492,7 +1495,9 @@ void Geometry_graph_window::build_palette()
             .entries = {
                 Palette_entry{.type_name = "group_input",  .label = "Group Input"},
                 Palette_entry{.type_name = "group_output", .label = "Group Output"},
-                Palette_entry{.type_name = "group",        .label = "Group"}
+                Palette_entry{.type_name = "group",        .label = "Group"},
+                Palette_entry{.type_name = "for_each_part",  .label = "For Each Part"},
+                Palette_entry{.type_name = "for_each_index", .label = "For Each Index"}
             }
         },
         Palette_category{

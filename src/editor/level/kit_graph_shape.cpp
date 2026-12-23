@@ -41,9 +41,9 @@ using json = nlohmann::json;
 // The types doc/plans/level_kit_graph_shapes.md "B1 results" finds safe, the general nodes and the part nodes. None calls
 // a callback of a shape: Kit_shape_instances::evaluate() keeps its inputs in a thread_local that a nested call would reuse.
 constexpr std::string_view c_node_types[] = {
-    "float", "integer", "vector", "components", "bool", "math", "expression", "compare", "random", "frame",
+    "float", "integer", "vector", "components", "bool", "math", "expression", "formulas", "compare", "random", "frame",
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part", "switch_profile",
-    "passthrough", "group_input", "group_output",
+    "passthrough", "group_input", "group_output", c_for_each_index_node_type,
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
     "join", "mesh_boolean", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
@@ -56,7 +56,7 @@ constexpr std::string_view c_node_types[] = {
 [[nodiscard]] auto refuse_type(const std::string_view type_name, const std::string_view node_name, const std::string_view group_name) -> std::string
 {
     const std::string where = group_name.empty() ? std::string{} : fmt::format(" in the group '{}'", group_name);
-    if (type_name == "group") {
+    if ((type_name == c_group_node_type) || (type_name == c_for_each_part_node_type)) {
         return fmt::format("the node '{}'{} takes a group from a file, where a kit shape holds its groups itself", node_name, where);
     }
     return fmt::format(
@@ -115,6 +115,9 @@ constexpr std::string_view c_node_types[] = {
         }
         if (refusal.empty() && (enclosing != &group) && is_kit_shape_run_node_type(type_name)) {
             refusal = fmt::format("the node '{}' in the group '{}' belongs in the graph of the shape itself; give its value to the group by an input", node.get_name(), label);
+        }
+        if (refusal.empty() && (type_name == c_for_each_index_node_type) && ((enclosing == &group) || (enclosing->get_run() == Group_run::once))) {
+            refusal = fmt::format("the node '{}' belongs in a group that runs for each index", node.get_name());
         }
         for (const erhe::graph::Pin& pin : node.get_input_pins()) {
             if (refusal.empty() && (pin.get_key() == Geometry_pin_key::material)) {

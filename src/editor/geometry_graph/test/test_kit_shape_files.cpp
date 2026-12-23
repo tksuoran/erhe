@@ -7,13 +7,17 @@
 #include "level/kit_shape_files.hpp"
 #include "level/kit_shape_instances.hpp"
 #include "level/kit_shape_library.hpp"
+#include "level/test/kit_mesh_bits.hpp"
 #include "level/test/kit_shape_compare.hpp"
+
+#include <geogram/mesh/mesh.h>
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +26,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -592,6 +597,53 @@ INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_convert
     return name;
 });
 
+// The gear runs a nested group for each tooth and each spoke, the lighthouse one for each post.
+TEST(Kit_shape_instances, several_threads_run_the_nested_groups_of_the_files)
+{
+    constexpr std::size_t thread_count    = 6;
+    constexpr std::size_t iteration_count = 60;
+    // The second has fewer instances than threads: the others wait.
+    for (const std::size_t instance_count : {thread_count, std::size_t{2}}) {
+        Kit_shape_library library;
+        load(ERHE_KIT_SHAPE_DIR, library, instance_count);
+        std::vector<Kit_parameter_values> values;
+        for (const int teeth : {9, 16, 31}) {
+            for (const int body : {1, 2}) {
+                Kit_parameter_values& gear = values.emplace_back(make_default_values(*library.find("machine.gear"), 1.0f, 3.0f));
+                ASSERT_FALSE(gear.get_shape()->file.empty());
+                ASSERT_TRUE(gear.set_int("teeth", teeth) && gear.set_enum("body", (body == 1) ? "web" : "spokes") && gear.set_int("spokes", 3 + body));
+            }
+        }
+        for (const int segments : {8, 13}) {
+            Kit_parameter_values& lighthouse = values.emplace_back(make_default_values(*library.find("harbour.lighthouse"), 1.0f, 3.0f));
+            ASSERT_TRUE(lighthouse.set_int("segments", segments));
+        }
+        const auto make_bits = [](const Kit_parameter_values& of) {
+            GEO::Mesh mesh{3, true};
+            of.get_shape()->generator(of, mesh);
+            return kit_test::get_mesh_bits(mesh);
+        };
+        std::vector<decltype(make_bits(values.front()))> expected;
+        for (const Kit_parameter_values& of : values) {
+            expected.push_back(make_bits(of));
+        }
+        std::array<std::size_t, thread_count> difference_counts{};
+        std::array<std::thread, thread_count> threads;
+        for (std::size_t t = 0; t < thread_count; ++t) {
+            threads[t] = std::thread{[&, t]() {
+                for (std::size_t i = 0; i < iteration_count; ++i) {
+                    const std::size_t index = (t + (i * (t + 1))) % values.size();
+                    difference_counts[t] += (make_bits(values[index]) == expected[index]) ? 0 : 1;
+                }
+            }};
+        }
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+        EXPECT_EQ(difference_counts, (std::array<std::size_t, thread_count>{})) << instance_count;
+    }
+}
+
 // Logs only.
 TEST(Kit_shape_timing, DISABLED_files)
 {
@@ -611,6 +663,37 @@ TEST(Kit_shape_timing, DISABLED_files)
             }
             std::ranges::sort(times);
             get_log().info("{} shape files, {} instances: median {:.2f} ms", file_count, instance_count, times[times.size() / 2]);
+        }
+    }
+}
+
+// Logs only. A handle drag: one length changes, the mesh is made and the declarations are read.
+TEST(Kit_shape_timing, DISABLED_drag_step)
+{
+    constexpr int step_count = 200;
+    Kit_shape_library library;
+    load(ERHE_KIT_SHAPE_DIR, library, c_kit_shape_instance_limit);
+    for (const auto& [id, name, first] : std::initializer_list<std::tuple<const char*, const char*, float>>{
+        {"machine.gear", "face_width", 0.1f}, {"harbour.lighthouse", "height", 12.0f}, {"harbour.quay_wall", "height", 1.0f}
+    }) {
+        for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
+            std::vector<double>  connector_times;
+            std::vector<double>  mesh_times;
+            Kit_parameter_values values = make_default_values(*shape, 1.0f, 3.0f);
+            std::vector<Kit_connector> connectors;
+            for (int i = 0; i < step_count; ++i) {
+                ASSERT_TRUE(values.set_float(name, first + (0.001f * static_cast<float>(i))));
+                const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+                get_shape_connectors(values, connectors); // of a file: the run
+                const std::chrono::steady_clock::time_point middle = std::chrono::steady_clock::now();
+                GEO::Mesh mesh{3, true};
+                shape->generator(values, mesh);
+                connector_times.push_back(std::chrono::duration<double, std::milli>{middle - begin}.count());
+                mesh_times.push_back(std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - middle}.count());
+            }
+            std::ranges::sort(connector_times);
+            std::ranges::sort(mesh_times);
+            get_log().info("{} {}: median {:.3f} ms to the connectors, {:.3f} ms to the mesh", id, shape->file.empty() ? "code" : "file", connector_times[step_count / 2], mesh_times[step_count / 2]);
         }
     }
 }

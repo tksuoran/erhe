@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/formulas_node.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -43,6 +44,20 @@ public:
     std::vector<std::string> outputs;
 };
 
+[[nodiscard]] auto get_node_pin_names(const Geometry_graph_node& node) -> Pin_names
+{
+    Pin_names  names;
+    const auto add_names = [](const auto& pins, std::vector<std::string>& out) {
+        for (const erhe::graph::Pin& pin : pins) {
+            ERHE_VERIFY(std::ranges::find(out, pin.get_name()) == out.end()); // a name tells one pin of a side
+            out.emplace_back(pin.get_name());
+        }
+    };
+    add_names(node.get_input_pins(),  names.inputs);
+    add_names(node.get_output_pins(), names.outputs);
+    return names;
+}
+
 // The pins every node of a type has: those of one made once. Empty for a type this build does not make.
 [[nodiscard]] auto get_type_pin_names(App_context& context, const std::string& type_name) -> Pin_names
 {
@@ -50,20 +65,8 @@ public:
     if (const std::map<std::string, Pin_names>::const_iterator known = s_pin_names.find(type_name); known != s_pin_names.end()) {
         return known->second;
     }
-    Pin_names                                  names;
     const std::shared_ptr<Geometry_graph_node> node = make_geometry_graph_node(context, type_name);
-    if (!node) {
-        return names;
-    }
-    const auto add_names = [](const auto& pins, std::vector<std::string>& out) {
-        for (const erhe::graph::Pin& pin : pins) {
-            ERHE_VERIFY(std::ranges::find(out, pin.get_name()) == out.end()); // a name tells one pin of a side
-            out.emplace_back(pin.get_name());
-        }
-    };
-    add_names(node->get_input_pins(),  names.inputs);
-    add_names(node->get_output_pins(), names.outputs);
-    return s_pin_names.emplace(type_name, std::move(names)).first->second;
+    return node ? s_pin_names.emplace(type_name, get_node_pin_names(*node)).first->second : Pin_names{};
 }
 
 // The names of the pins of a node of a group asset, by slot. Empty where the asset does not tell them.
@@ -88,6 +91,13 @@ public:
         const std::vector<std::string> pin{parameters.value("type", geometry_pin_type_name(Geometry_group_pin{}.key))};
         const bool has_seed = parameters.contains("derive") && !parameters["derive"].is_null();
         return (type_name == "group_input") ? Pin_names{.inputs = has_seed ? std::vector<std::string>{"seed"} : std::vector<std::string>{}, .outputs = pin} : Pin_names{.inputs = pin, .outputs = {}};
+    }
+    if (type_name == c_formulas_node_type) { // its rows are its pins
+        Formulas_node formulas;
+        if (parameters.is_object() && formulas.refuse_parameters(parameters).empty()) { // the load tells of others
+            formulas.read_parameters(parameters);
+        }
+        return get_node_pin_names(formulas);
     }
     return is_geometry_graph_node_type(type_name) ? get_type_pin_names(context, type_name) : names;
 }

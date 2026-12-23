@@ -106,19 +106,7 @@ public:
     {
         const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = group->get_subgraph_nodes();
         for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
-            std::string found;
-            const auto  look = [&found](const Geometry_graph_node& node) {
-                if (found.empty()) {
-                    found = node.get_evaluation_problem();
-                    if (!found.empty()) {
-                        found = fmt::format("the node '{}': {}", node.get_name(), found);
-                    }
-                }
-            };
-            look(*nodes[i]);
-            if (const Group_node* const nested = dynamic_cast<const Group_node*>(nodes[i].get()); nested != nullptr) {
-                visit_geometry_graph_nodes(nested->get_subgraph_nodes(), look);
-            }
+            std::string found = find_evaluation_problem(*nodes[i]);
             if (!found.empty()) {
                 io_products.error              = std::move(found);
                 io_products.problem_node_index = get_asset_node_index(nodes[i].get());

@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace editor {
@@ -28,6 +29,7 @@ class Group_definitions;
 class Group_value;
 
 class App_context;
+class For_each_index_node;
 enum class Geometry_group_action : unsigned int;
 
 // One pin of the group whose asset holds the node (doc/editor/geometry_nodes.md "Groups").
@@ -138,6 +140,8 @@ public:
     // update_derived_state()
     std::vector<Geometry_graph_node*>                 updated_nodes; // the live nodes that track the scene
     std::string                                       nested_error;  // the first of a group in the subgraph
+    // Of a group that runs once per index: what its outputs gave at each index, the outputs of one index together.
+    std::vector<Geometry_payload>                     run_outputs;
     std::shared_ptr<Group_edit_scope>                 edit_scope{std::make_shared<Group_edit_scope>()};
 };
 
@@ -148,6 +152,19 @@ enum class Lost_link_policy : unsigned int
     drop_links           // the links go; the caller records them for undo
 };
 
+// How often a group runs in one evaluation (doc/editor/geometry_nodes.md "For each part").
+enum class Group_run : unsigned int
+{
+    once = 0,
+    for_each_index // as often as its int input 'count' says; its parts are joined
+};
+
+inline constexpr std::string_view c_group_node_type        {"group"};
+inline constexpr std::string_view c_for_each_part_node_type{"for_each_part"};
+inline constexpr std::string_view c_for_each_index_node_type{"for_each_index"};
+inline constexpr std::string_view c_for_each_count_input   {"count"};
+constexpr int c_max_for_each_count = 1000;
+
 // The filter of what an edit changed in a group's own subgraph.
 [[nodiscard]] auto make_group_edit_filter(const std::shared_ptr<Group_edit_scope>& scope) -> Edit_filter;
 
@@ -157,7 +174,7 @@ enum class Lost_link_policy : unsigned int
 class Group_node : public Geometry_graph_node
 {
 public:
-    explicit Group_node(App_context& context);
+    explicit Group_node(App_context& context, Group_run run = Group_run::once);
     ~Group_node() noexcept override;
 
     void evaluate(Geometry_graph& graph) override;
@@ -184,6 +201,7 @@ public:
     void start_with_released_intermediates() override;
     [[nodiscard]] auto has_released_inner() const -> bool override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override; // of a run per index, which it names
     [[nodiscard]] auto capture_pin_state() const -> std::shared_ptr<const Graph_pin_state> override;
     void restore_pin_state(const Graph_pin_state& state) override;
 
@@ -220,6 +238,7 @@ public:
 
     [[nodiscard]] auto get_embedded_group () const -> const std::shared_ptr<const Embedded_group>&;
     [[nodiscard]] auto is_entry_instance  () const -> bool;
+    [[nodiscard]] auto get_run            () const -> Group_run;
     [[nodiscard]] auto get_path           () const -> const std::string&;
     [[nodiscard]] auto get_label          () const -> const std::string&;
     [[nodiscard]] auto get_group_pins     () const -> const Geometry_group_interface&;
@@ -318,6 +337,11 @@ private:
     void update_enclosing_groups();
     void update_committed_parameters();
 
+    void set_run          (Group_run run);
+    void run_imgui        ();
+    void evaluate_for_each(bool is_count_changed); // on the shadow, with the inputs given
+    [[nodiscard]] auto run_indices(int count) -> std::string; // the first problem of a run
+
     // On the shadow, after pull_inputs(): what the subgraph gets, and from where.
     [[nodiscard]] auto make_input_payload(std::size_t slot) const -> Geometry_payload;
     [[nodiscard]] auto get_input_sources (std::size_t slot) const -> Group_input_sources;
@@ -371,7 +395,13 @@ private:
     };
     std::unique_ptr<Edit>                      m_edit;                // while open
     bool                                       m_makes_inner_previews{false}; // on the shadow of an open group
+    Group_run                                  m_run{Group_run::once};
+    std::string                                m_run_problem; // of the last evaluation
+    std::vector<For_each_index_node*>          m_index_nodes; // while it is evaluated
 };
+
+// The problem of the last evaluation of the node, or of one in its group, with the name of the node; empty: none.
+[[nodiscard]] auto find_evaluation_problem(const Geometry_graph_node& node) -> std::string;
 
 // Whether an instance of path would refuse that content; returns the refusal, else empty. Main thread.
 [[nodiscard]] auto refuse_geometry_group_file(App_context& context, const std::string& path, const std::shared_ptr<const Geometry_group_file>& file) -> std::string;

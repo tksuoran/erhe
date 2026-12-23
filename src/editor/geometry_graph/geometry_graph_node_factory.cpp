@@ -7,7 +7,9 @@
 #include "geometry_graph/nodes/conway_node.hpp"
 #include "geometry_graph/nodes/expression_node.hpp"
 #include "geometry_graph/nodes/extrusion_node.hpp"
+#include "geometry_graph/nodes/for_each_index_node.hpp"
 #include "geometry_graph/nodes/formula_profile_node.hpp"
+#include "geometry_graph/nodes/formulas_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
 #include "geometry_graph/nodes/geometry_part_nodes.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
@@ -134,6 +136,7 @@ constexpr Node_type c_node_types[] = {
     { "material",               nullptr },
     { "math",                   &make_node<Math_node> },
     { "expression",             &make_node<Expression_node> },
+    { c_formulas_node_type,     &make_node<Formulas_node> },
     { "compare",                &make_node<Compare_node> },
     { "random",                 &make_node<Random_node> },
     { "frame",                  &make_node<Frame_node> },
@@ -141,7 +144,9 @@ constexpr Node_type c_node_types[] = {
     { "output",                 nullptr },
     { "group_input",            &make_context_node<Group_input_node> },
     { "group_output",           &make_node<Group_output_node> },
-    { "group",                  &make_context_node<Group_node> },
+    { c_group_node_type,        &make_context_node<Group_node> },
+    { c_for_each_part_node_type,  [](App_context& context) -> Node { return std::make_shared<Group_node>(context, Group_run::for_each_index); } },
+    { c_for_each_index_node_type, &make_node<For_each_index_node> },
     { c_handle_distance_type_name, &make_context_node<Handle_distance_node> },
     { c_handle_angle_type_name, &make_context_node<Handle_angle_node> },
     { c_handle_point_type_name, &make_context_node<Handle_point_node> },

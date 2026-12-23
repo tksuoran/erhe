@@ -33,6 +33,8 @@ public:
     static const std::array<erhe::property::Property<float>, c_input_count>     input_properties;
 
 private:
+    // The inputs the formula reads and the next one.
+    [[nodiscard]] auto uses_pin(const erhe::graph::Pin& pin) const -> bool override;
     // Takes all or, with the refusal, nothing.
     [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
     void compile();

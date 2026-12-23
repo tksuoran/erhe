@@ -3528,7 +3528,8 @@ and `segments` (points around the tower, 8 - 24, default 12); slots `wall`,
 mesh body; mirror plane z; tags `landmark`, `harbour`, `lighthouse` and
 `light`.
 Handles: a face of `height` (+y, the roof's point) and a nominal line of
-`base_radius` (-x, a tenth up: the door stands out at +x).
+`base_radius` (-x, a tenth up: the door stands out at +x). Built from
+`res/editor/kit_shapes/harbour.lighthouse.json`.
 
 - The tower tapers from the base radius to the radius under the gallery at
   0.76 of the height, in 2 * `bands` + 1 stripes: wall, and a band of trim
@@ -4020,7 +4021,7 @@ Handles: a line of `face_width` (+y, up the rim at 0.84 of the bounds' x, to
 the face's top: the hub stands over it, so no face). `bore` has none: it is
 clamped to 0.3 of the root circle, so at small gears the row is not the bore.
 `module` and `teeth` set the pitch circle and locate nothing a pointer can
-grab.
+grab. Built from `res/editor/kit_shapes/machine.gear.json`.
 
 - The pitch radius is half the teeth times the module, the root circle 1.25
   modules inside it. The bore's radius is at most 0.3 of the root's, the hub

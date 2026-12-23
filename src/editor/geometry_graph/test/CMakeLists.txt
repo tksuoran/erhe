@@ -98,7 +98,9 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/extrusion_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/for_each_index_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_profile_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formulas_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_unary_operation_node.cpp
@@ -191,6 +193,7 @@ add_executable(${_target}
     test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
     test_node_grouping.cpp
+    test_for_each_part.cpp
     test_nodes.cpp
     test_part_nodes.cpp
     test_pin_filter.cpp

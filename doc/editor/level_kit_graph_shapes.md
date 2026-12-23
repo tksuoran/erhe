@@ -76,7 +76,9 @@ with one `shape_output` node.
 - A shape with more triangles at its defaults than the kit's ceiling is refused.
 - `is_kit_shape_node_type()` lists the node types a shape may hold: those that
   give the same result in two instances at once. None of them calls a callback
-  of a shape. A nested group is an embedded one, not a file named by path.
+  of a shape. A nested group is an embedded one, not a file named by path, and
+  may run for each index (`doc/editor/geometry_nodes.md` "For each index"): the
+  teeth of a gear are one. `for_each_index` is allowed in such a group alone.
 
 `make_kit_shape_definition()` turns the group into a `Kit_shape_definition` or
 says why not. An evaluation that fails at some values gives the message in
@@ -92,7 +94,9 @@ gives its products without a run, else the free instance with the most equal
 inputs runs, and with none free the caller waits. The detail and the agent are
 inputs of a run too, of a shape that reads them. A run calls no shape
 callback, so the wait ends. Products are immutable and shared; the generator
-runs their part list on a builder of its own.
+runs their part list on a builder of its own. Each instance has the nested
+groups of its own too, built with it on the main thread, so runs on several
+threads share no node.
 
 The callbacks reach the instances through `Kit_shape_instances_holder`.
 `swap()` puts other instances in place while calls finish on the old ones.
@@ -202,33 +206,47 @@ New and Save As refuse an id that is taken and name a free one.
 ## Converting a C++ shape
 
 `scripts/kit_shape_author.py <id>` makes the shipped files with the editor's
-MCP tools: it builds the graph, places the nodes and saves. The test
+MCP tools: it builds the graph, places the nodes and saves; `--image` writes
+images of the graph and of each group in it. The methods of its `Shape_author`
+make what shapes have in common: inputs by kind, `formulas()`, `for_each()`,
+parts with their links, connectors, handles and supplies. The test
 `Kit_shape_match` has a case for each file with a C++ shape of its id
 (`--gtest_filter=*Kit_shape_match*basic_block`) and compares the two through
 `compare_kit_shapes_over_sweep()`: mesh, declarations, connectors, handles,
 collision, supply and the messages of both kinds of checks at the defaults,
 the range corners, a value inside each range, multiples of each default, lengths at and one bit
 beside a multiple of another length, sets of values spread over the ranges,
-the enum values and several seeds. `editor_level_tests`
+the enum values and several seeds. Two check messages are equal when their
+texts are and each decimal number in them differs by at most one unit of its
+last printed digit, since formulas compute in double and the C++ in float
+(`is_same_check_message()`). `editor_level_tests`
 loads the shipped files too, so its cases check the file's shape. Mesh keys are
 the id and the parameter text, so a conversion with equal meshes leaves
 prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
 failure and the switch from C++ to a file in the headless editor.
 
 `architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder`,
-`basic.floor_slab`, `harbour.quay_wall` and `traversal.ladder` are files. Block,
-floor slab, wall and cylinder equal their C++ shape to the bit; ladder, pillar
-and quay wall within 1e-5, so prepared scenes make those three meshes anew. A handle drag step in ms (Debug, one run of two alike):
+`basic.floor_slab`, `harbour.lighthouse`, `harbour.quay_wall`, `machine.gear` and
+`traversal.ladder` are files. Block, floor slab, wall and cylinder equal their
+C++ shape to the bit; the others within 1e-5, so prepared scenes make their
+meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
 | Shape | C++ | File |
 |---|---|---|
 | block | 1.64 | 1.69 |
 | floor slab | 1.72 | 1.71 |
-| quay wall | 3.75 | 3.88 |
+| quay wall | 2.82 | 2.80 |
 | wall | 3.77 | 3.94 |
 | cylinder | 2.76 | 2.78 |
 | ladder | 4.43 | 4.59 |
 | pillar | 5.61 | 5.74 |
+| lighthouse | 17.8 | 18.2 |
+| gear | 20.1 | 20.6 |
+
+Gear and lighthouse differ from the others in their meshes, not in their graphs:
+the run of the gear's graph takes 0.35 ms and that of the lighthouse 0.21 ms,
+making the mesh 2.1 ms and 1.2 ms (`Kit_shape_timing.DISABLED_drag_step`), and
+the rest is the preview of a mesh of that size, the same for the C++ shape.
 
 `architecture.opening_wall`, a wall with an opening at any place, has no C++
 original. Its step takes 5.6 ms with one piece and 10.8 ms with 500 sizes, most

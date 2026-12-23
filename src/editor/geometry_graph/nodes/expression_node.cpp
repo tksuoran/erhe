@@ -111,6 +111,19 @@ Expression_node::Expression_node()
     compile();
 }
 
+auto Expression_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
+{
+    if (pin.is_source() || m_compiled->uses(pin.get_slot())) {
+        return true;
+    }
+    for (std::size_t i = 0; i < pin.get_slot(); ++i) {
+        if (!m_compiled->uses(i) && get_input_pins()[i].get_links().empty()) {
+            return false; // another one comes first
+        }
+    }
+    return true;
+}
+
 void Expression_node::compile()
 {
     std::string error;
@@ -181,7 +194,7 @@ void Expression_node::imgui()
     for (std::size_t i = 0; i < c_input_count; ++i) {
         const erhe::graph::Pin& pin       = get_input_pins()[i];
         const bool              is_linked = !pin.get_links().empty();
-        if (is_linked || m_compiled->uses(i)) {
+        if (is_pin_shown(pin)) {
             const float value = get_input(i).get_float(m_inputs[i]);
             if (graph_input_row(pin, &m_inputs[i], is_linked ? &value : nullptr, 1)) { mark_dirty(); }
         }

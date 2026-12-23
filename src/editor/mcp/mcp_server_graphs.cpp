@@ -243,6 +243,7 @@ namespace {
         {"path",      is_entry ? json(nullptr) : json(group.get_path())},
         {"label",     group.get_label().empty() ? json(nullptr) : json(group.get_label())},
         {"interface", std::move(interface_json)},
+        {"for_each",      group.get_run() == Group_run::for_each_index},
         {"entered",       group.is_open()},
         {"unsaved_edits", group.has_unsaved_edits()},
         {"outdated",  group.get_outdated_reason().empty() ? json(nullptr) : json(group.get_outdated_reason())},

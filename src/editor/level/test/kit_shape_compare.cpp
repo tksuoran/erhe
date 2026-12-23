@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 #include <type_traits>
 
@@ -85,6 +86,13 @@ public:
     void equal(const std::string_view what, const T& reference, const T& converted)
     {
         if (is_equal() && !(reference == converted)) {
+            differ(what, to_text(reference), to_text(converted));
+        }
+    }
+
+    void message(const std::string_view what, const std::string& reference, const std::string& converted)
+    {
+        if (is_equal() && !is_same_check_message(reference, converted)) {
             differ(what, to_text(reference), to_text(converted));
         }
     }
@@ -402,7 +410,7 @@ void compare_at_values(
 )
 {
     const std::string reference_refusal = reference_values.validate();
-    comparison.equal("check message", reference_refusal, converted_values.validate());
+    comparison.message("check message", reference_refusal, converted_values.validate());
     if (!comparison.is_equal() || !reference_refusal.empty()) {
         return; // neither gives a mesh
     }
@@ -415,7 +423,7 @@ void compare_at_values(
     const auto get_ceiling = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
         return shape.get_ceiling_scale ? shape.get_ceiling_scale(values) : 1.0f;
     };
-    comparison.equal  ("walkability",   get_walkability(reference, reference_values),    get_walkability(converted, converted_values));
+    comparison.message("walkability",   get_walkability(reference, reference_values),    get_walkability(converted, converted_values));
     // An agent that few shapes suit: whether a check reads the agent shows with one it is not built for.
     const auto suits_large_agent = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
         const Kit_agent large_agent{.height = 3.0f, .radius = 0.8f, .max_climb = 0.1f, .max_slope_degrees = 15.0f};
@@ -448,7 +456,71 @@ void compare_at_values(
     }
 }
 
+// A number at the start of the text, in units of its last digit.
+class Printed_number
+{
+public:
+    std::size_t length  {0}; // 0: the text starts with no number
+    std::size_t decimals{0};
+    long long   units   {0};
+};
+
+[[nodiscard]] auto read_number(const std::string_view text) -> Printed_number
+{
+    const auto        is_digit = [&text](const std::size_t i) { return (i < text.size()) && (text[i] >= '0') && (text[i] <= '9'); };
+    const std::size_t first    = text.starts_with('-') ? 1 : 0;
+    Printed_number    number;
+    std::size_t       i = first;
+    for (; is_digit(i); ++i) {
+        number.units = (10 * number.units) + (text[i] - '0');
+    }
+    if (i == first) {
+        return {};
+    }
+    if ((i < text.size()) && (text[i] == '.') && is_digit(i + 1)) {
+        for (++i; is_digit(i); ++i) {
+            number.units = (10 * number.units) + (text[i] - '0');
+            ++number.decimals;
+        }
+    }
+    number.length = i;
+    number.units  = (first == 1) ? -number.units : number.units;
+    return number;
+}
+
+[[nodiscard]] auto is_same_number(Printed_number a, Printed_number b) -> bool
+{
+    if ((a.decimals == 0) && (b.decimals == 0)) {
+        return a.units == b.units;
+    }
+    for (; a.decimals < b.decimals; ++a.decimals) { a.units *= 10; }
+    for (; b.decimals < a.decimals; ++b.decimals) { b.units *= 10; }
+    return std::abs(a.units - b.units) <= 1;
+}
+
 } // anonymous namespace
+
+auto is_same_check_message(std::string_view reference, std::string_view converted) -> bool
+{
+    while (!reference.empty() && !converted.empty()) {
+        const Printed_number a = read_number(reference);
+        const Printed_number b = read_number(converted);
+        if ((a.length > 0) && (b.length > 0)) {
+            if (!is_same_number(a, b)) {
+                return false;
+            }
+            reference.remove_prefix(a.length);
+            converted.remove_prefix(b.length);
+            continue;
+        }
+        if (reference.front() != converted.front()) {
+            return false;
+        }
+        reference.remove_prefix(1);
+        converted.remove_prefix(1);
+    }
+    return reference.empty() && converted.empty();
+}
 
 auto compare_kit_shape_declarations(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
 {

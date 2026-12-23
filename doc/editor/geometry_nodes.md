@@ -575,7 +575,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Choices, draws and frames**: `compare` (two floats to a bool);
   `switch_float`, `switch_int`, `switch_vec3` and `switch_geometry` (the
   option at `index`, clamped to the last linked one; an unlinked option gives
-  zero or no geometry); `random` (the draw of `Kit_random(seed, stream)` at
+  zero or no geometry; an option of `switch_part` takes several links, joined
+  in link order); `random` (the draw of `Kit_random(seed, stream)` at
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
@@ -585,6 +586,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
   parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
+- **Repeated parts**: `repeat_part` steps one part by a frame; a for-each group
+  ("For each index") makes the part of each index anew.
 - **Extrusion**: `extrusion` moves the outline of a profile along the `axis` of
   its frame from `front` to `back`, or to a point. The outline's points are
   (z, y) for axis x, (x, z) for y and (x, y) for z, counter-clockwise seen from
@@ -638,7 +641,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 
 The `expression` node gives one formula over its float inputs `a` - `h`, in
 the language of property expressions (`doc/erhe/property.md`, the `Formula`
-class). It shows the inputs the formula reads.
+class). It shows the inputs the formula reads, those with a link and one more.
 
 - `e` is the input, not Euler's number, which is `exp(1)`.
 - A formula is one formula of ASCII text, at most 1000 characters. A file,
@@ -650,6 +653,36 @@ class). It shows the inputs the formula reads.
   shape at those values, also in a branch no switch selects.
 - sin, tan, exp, ln and pow are the platform's, so their last bit can differ
   between platforms.
+
+### Formulas
+
+The `formulas` node is a list of named formulas over named float inputs, with an
+output pin for each row:
+
+```json
+{ "inputs": [ { "name": "width", "value": 1.0 } ],
+  "rows": [ "half = width / 2", "int count = 2.6 * half", "bool wide = gt(width, 3)", "vec3 at = half; 0; count" ] }
+```
+
+- A row is `name = formula`, with `int`, `bool` or `vec3` before the name for
+  another type than float. The language is that of `expression`. An int is
+  rounded to the nearest whole number, a bool is true when the value is not 0,
+  and a vec3 has three formulas.
+- A row reads the inputs and the rows above it, as the value their pins give:
+  a float in single precision, a bool as 0 or 1. A vec3 row is read by no other
+  row. The formulas compute in double precision.
+- A name is a letter and then letters, digits and `_`, at most 64 characters,
+  not a type and not used twice. A node has at most 32 inputs and 32 rows.
+- Links follow the names when rows or inputs move. A new name in the place of
+  one that went is a rename and keeps the link. A linked row or input that goes
+  or changes its type is refused: disconnect it first. A rename typed on the
+  canvas also renames it in the rows that read it, in the same undo entry.
+- A right click on a row or an input's name moves or removes it.
+- A refused text stays in its field with the reason, and the node keeps its last
+  good state. A file, script or property write with one is refused as a whole.
+- A row whose value is not finite, or an input that is not and is read, gives no
+  output from that row on, and a warning (`get_evaluation_problem()`), which
+  refuses a level kit shape as with `expression`.
 
 ### Formula profile
 
@@ -727,6 +760,37 @@ A refused action changes nothing and says why. Undo and redo of Group Selected
 and Ungroup (`Geometry_graph_replace_nodes_operation`) restore the nodes, their
 links with the routing, and the order of the links on a pin that takes several.
 
+### For each index
+
+A group node with "For each index" on, which the palette adds as For Each Part,
+runs its group `count` times and joins the parts of the runs in the order of the
+index. In the graph JSON it has `"for_each": true` beside `interface`; the
+parameter of the same name turns it on and off, one undo entry.
+
+- The group has an int input named `count`, and its outputs are parts. Another
+  group cannot run for each index, and says why.
+- `for_each_index` in the group gives the `index` from 0 and the `count`. In a
+  group that runs once it gives 0 of 1. What a run differs in, such as an
+  angle, a place between two ends or every second one, is a formula of the two.
+- A `group_output` of the type `part` takes several links, joined in link order,
+  so a run may give several parts.
+- A count of 0 gives no parts. The count is at most
+  `c_max_for_each_count` = 1000; one outside gives no output and a warning.
+- A run that fails gives no output, and one part that a block refuses refuses
+  the joined part; the message names the index ("at index 3: ..."). The nodes
+  inside show the last run.
+- One for-each group in another makes a grid. The inner group has the index of
+  the outer one as an input.
+- Parts of neighboring indices share points to the bit when one formula makes
+  both, so an end is `size * (i + 1) / n` where the next start is
+  `size * i / n`, and not the start plus a length.
+- The node has one subgraph for all runs and builds none in an evaluation. The
+  parts of each index are kept: a new count runs only the added indices, unless
+  the group reads the count. Any other changed input runs every index, and in
+  it only the nodes the input or the index reaches.
+- Group Selected leaves `for_each_index` in its group, as an interface node.
+  Ungroup of a for-each group is refused; turned off, it can be ungrouped.
+
 ### Entered groups
 
 - **Enter**: a double click on a loaded group node, or Enter Group in its
@@ -786,8 +850,8 @@ name and type takes the value too.
 
 ### Palette and context menu
 
-The palette category "Groups" lists, after `group`, `group_input` and
-`group_output`, the entries the shown level can use by label
+The palette category "Groups" lists, after `group_input`, `group_output`,
+`group`, `for_each_part` and `for_each_index`, the entries the shown level can use by label
 (`make_live_geometry_groups()`): those of the Graph Mesh, or of the group file
 the level belongs to. An entry whose last instance was removed stays until
 another group joins the table. An entry that contains the level is left out,
@@ -935,7 +999,8 @@ An entry in the graph JSON, and an instance of it:
   it states where the value of a piece comes from. While it is there the rule
   cannot be removed; the node shows why such an edit changed nothing. The
   `values` object of a group node holds the instance values; setting it
-  replaces the whole set.
+  replaces the whole set. `"for_each": true` runs the group for each index
+  ("For each index").
 - **Failed state.** A group node saves the names and types of its pins as
   `interface`. When the definition is missing, unreadable or has other pins than
   the saved interface or than the linked node, the node keeps its pins, links and
@@ -1162,7 +1227,7 @@ each pin's `multi_link` flag and, for a node that shows warnings, a
 `warnings` array;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value). A group node also reports `group`:
-`entry` or `path`, `label`, `interface` with the input defaults, `failed`,
+`entry` or `path`, `label`, `interface` with the input defaults, `for_each`, `failed`,
 `error` and `outdated` (the reason, else null).
 `geometry_graph_save_group_file` {path, asset} saves a group file and lists the
 instances with what each did, and `geometry_graph_embed_group` {node_id} embeds

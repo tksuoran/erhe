@@ -11,6 +11,8 @@ Each headless editor runs in a working directory with its own copy of the files 
         redo of a run of edits of the graph and the scenes; a play; a scene closed mid-drag; the times of a drag
   interface  edits of the declaration: the pieces, layouts, connections, switches, slots and schematic links are carried, by name
         and by a rename; undo and redo of a run of them; a drive before the last piece has its mesh; plays, drags and closes
+  nested  a group in a shape that runs for each index (the teeth of machine.gear): entered, its edits and a drag reach the
+        placed pieces; undo; a run that gives no part names its index and node; save, copy and paste, a later session
   late  a drag with more pieces than a step has time for: a pile stands on the meshes that show in the end
   geometry  a shape made by geometry nodes (architecture.opening_wall): placed, saved, prepared and loaded; the opening moved in the
         graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
@@ -19,7 +21,7 @@ Each headless editor runs in a working directory with its own copy of the files 
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-geometry] [--only-safe] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-safe] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -44,6 +46,7 @@ REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
 CODE_SHAPE, CODE_LABEL = "basic.wedge", "Wedge / slope"  # any shape without a file
 OPENING_WALL = "architecture.opening_wall"
+GEAR = "machine.gear"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")
 KIT_WINDOW = "Level Kit"
 GRAPH_WINDOW = "Geometry Graph"
@@ -840,6 +843,146 @@ def add_height_factor(editor, session):
     return factor, [node["id"] for node in session.nodes("math")].index(factor)
 
 
+def run_nested(exe, work, screenshot):
+    """machine.gear: its teeth are a nested group that runs for each index."""
+    workdir, kit_shapes = make_workdir(work, "nested")
+    file_path = os.path.join(kit_shapes, f"{GEAR}.json")
+    shipped = open(file_path, encoding="utf-8").read()
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    first = make_scene(editor, [{"shape": GEAR, "name": "web", "position": [0.0, 0.0, 0.0]}, {"shape": GEAR, "name": "spoked", "position": [2.0, 0.0, 0.0], "parameters": {"body": "spokes", "teeth": 30}}])
+    second = make_scene(editor, [{"shape": GEAR, "name": "other", "position": [0.0, 0.0, 0.0]}])
+    names = ("web", "spoked")
+    show_graph(editor, first, GEAR, 0.4)
+    everything = lambda: Everything(editor, session, (first, second), with_graph=False)
+
+    def shown():
+        """What is seen of the pieces: a mesh key tells the graphs of a shape apart, also those of equal meshes."""
+        state = everything().without("mesh_key")
+        state.thumbnail = None
+        return state
+
+    graph_of = lambda: Everything(editor, session, ()).graph
+    start = everything()
+    thickness = heights(editor, first, names)
+    check("the hub is the highest of the gears", thickness == dict.fromkeys(names, 0.1), json.dumps(thickness))
+
+    def group_of(label):
+        return next(node for node in session.graph()["nodes"] if (node.get("group") or {}).get("label") == label)
+
+    def enter(label):
+        editor.call("geometry_graph_group", {"action": "enter", "node_id": group_of(label)["id"]})
+        editor.wait_idle()
+        editor.wait_frames(5)
+
+    check("the groups of the gear run for each index", all(group_of(label)["group"]["for_each"] for label in ("Teeth", "Spokes")), "")
+    enter("Teeth")
+    check("the group is entered in the shape, and entering it changes nothing", len(session.level()) == 2 and start == everything(), json.dumps(session.level())[:300])
+
+    # The thickness of a tooth goes through a factor.
+    extrusion = session.nodes("extrusion")[0]
+    front = session.links(extrusion, "front")[0]
+    factor = editor.call("geometry_graph_add_node", {"type": "math"})["id"]
+    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [600.0, -300.0]})
+    session.set({"id": factor}, operation=2, b=1.0)
+    editor.call("geometry_graph_connect", {"source_node_id": front["source_node_id"], "source_slot": 0, "sink_node_id": factor, "sink_slot": 0})
+    session.unlink(front)
+    editor.call("geometry_graph_connect", dict(front, source_node_id=factor, source_slot=0))
+    editor.wait_idle()
+    check("a factor of 1 gives the same bounds", heights(editor, first, names) == thickness, json.dumps(heights(editor, first, names)))
+    before = everything()
+    depth = undo_depth(editor)
+    session.set({"id": factor}, b=2.0)
+    editor.wait_idle()
+    thick = dict.fromkeys(names, 0.16)
+    check("an edit in the group reaches the pieces of every scene without a save, in one undo entry",
+          heights(editor, first, names) == thick and heights(editor, second, ("other",)) == {"other": 0.16} and undo_depth(editor) == depth + 1 and open(file_path, encoding="utf-8").read() == shipped,
+          json.dumps([heights(editor, first, names), heights(editor, second, ("other",)), undo_depth(editor) - depth]))
+    changed, thick_looks = everything(), shown()
+    step(editor, "undo")
+    check("its undo gives the shape back", everything() == before, before.difference(everything()))
+    step(editor, "redo")
+    check("its redo the edit", everything() == changed, changed.difference(everything()))
+    step(editor, "undo")
+
+    # A drag on the canvas of the group.
+    index = [node["id"] for node in session.nodes("math")].index(factor)
+    x, y = item_center(editor, "B", index, GRAPH_WINDOW)
+    seen = []
+    drag(editor, "B", 60.0, index, GRAPH_WINDOW)
+    for to in (None, 90.0, 120.0):
+        if to is not None:
+            move_mouse(editor, x + to, y)
+        seen.append((heights(editor, first, names), heights(editor, second, ("other",))["other"]))
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    release(editor)
+    check("each step of a drag reaches every piece", len({other for _, other in seen}) == 3 and all(shown == dict.fromkeys(names, other) for shown, other in seen) and heights(editor, first, names) == seen[-1][0], json.dumps(seen))
+    step(editor, "undo")
+    check("the drag is one undo entry", everything() == before, before.difference(everything()))
+
+    # The rows of the formulas: a rename keeps the links.
+    formulas = session.nodes("formulas")[0]
+    looks = shown()
+    links = len(session.graph()["links"])
+    graph = graph_of()
+    session.set(formulas, rows=[row.replace("out =", "outward =") for row in formulas["parameters"]["rows"]])
+    editor.wait_idle()
+    outputs = [pin["name"] for pin in session.nodes("formulas")[0]["outputs"]]
+    check("a renamed row keeps its links and the pieces", "outward" in outputs and "out" not in outputs and len(session.graph()["links"]) == links and shown() == looks, str(outputs))
+    error = files.call_error(editor, "geometry_graph_set_parameter", {"node_id": formulas["id"], "parameters": {"rows": ["turn = 2 *", *formulas["parameters"]["rows"][1:]]}})
+    check("a formula that does not read is refused by its row, and the shape stays", "turn" in error and shown() == looks, error)
+    step(editor, "undo")
+    check("the rename is one undo entry", graph_of() == graph, "")
+
+    depth = undo_depth(editor)
+    x, y = item_center(editor, "z", window=GRAPH_WINDOW)
+    editor.call("mouse_click", {"x": x, "y": y})
+    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("type_text", {"text": "across = -sin(turn)"})
+    editor.call("key_press", {"key": "enter"})
+    editor.wait_frames(3)
+    editor.wait_idle()
+    rows = session.nodes("formulas")[0]["parameters"]["rows"]
+    check("a row renamed in its field is renamed in the rows that read it, in one undo entry",
+          rows[2] == "across = -sin(turn)" and "across" in rows[3] and "across" in rows[4] and undo_depth(editor) == depth + 1 and shown() == looks and len(session.graph()["links"]) == links, str(rows))
+    step(editor, "undo")
+    check("its undo gives all the rows back", graph_of() == graph, "")
+
+    # A run without a part: the message names the index and the node.
+    session.set({"id": factor}, b=0.0)
+    editor.wait_idle()
+    message = problems(editor, first).get(GEAR, "")
+    check("teeth without a depth give no shape: the message names the index and the pieces keep the last good one",
+          "at index 0" in message and "no depth" in message and everything() == before, f"{message}; {before.difference(everything())}")
+    step(editor, "undo")
+    check("its undo clears the message", GEAR not in problems(editor, first) and everything() == before, before.difference(everything()))
+
+    # Save in the group, leave it, a copy of its node.
+    session.set({"id": factor}, b=2.0)
+    session.save()
+    entries = {entry["asset"]["label"]: entry["asset"] for entry in read_json(file_path)["groups"]}
+    check("Save in the group writes it into the file of the shape", any(node["type"] == "math" and node["parameters"]["b"] == 2.0 for node in entries["Teeth"]["nodes"]) and set(entries) == {"Teeth", "Spokes"}, str(set(entries)))
+    editor.call("geometry_graph_group", {"action": "leave"})
+    editor.wait_idle()
+    check("the shape's own graph is entered again, and the pieces stay", len(session.level()) == 1 and shown() == thick_looks, thick_looks.difference(shown()))
+    teeth = group_of("Teeth")
+    editor.call("geometry_graph_clipboard", {"action": "copy", "node_ids": [teeth["id"]]})
+    pasted = editor.call("geometry_graph_clipboard", {"action": "paste", "position": [1600.0, -700.0]})["node_ids"][0]
+    editor.wait_idle()
+    copy = next(node for node in session.graph()["nodes"] if node["id"] == pasted)
+    check("a pasted group runs for each index too, of the same group", copy["group"]["for_each"] and copy["group"]["entry"] == teeth["group"]["entry"] and shown() == thick_looks, json.dumps(copy["group"])[:300])
+    step(editor, "undo")
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_scene(editor, [{"shape": GEAR, "name": "web", "position": [0.0, 0.0, 0.0]}])
+    check("a later session reads the group of the file", heights(editor, scene, ("web",)) == {"web": 0.16} and not problems(editor, scene), json.dumps(problems(editor, scene)))
+    editor.stop()
+
+
 def run_late(exe, work, _screenshot):
     """A drag with more pieces than a step has time for, the last of them a pile: what rests on a piece follows the mesh it shows in the end."""
     workdir, _ = make_workdir(work, "late")
@@ -1608,7 +1751,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "geometry": run_geometry, "safe": run_safe, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "safe": run_safe, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

@@ -10,6 +10,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -291,6 +292,9 @@ protected:
     // Removes every pin and payload slot; the pins must have no links.
     void clear_pins();
     void clear_input_pins(); // that have no links
+    // Makes the pins anew. By old slot, the slot of the new pin that takes the links; a pin that has links needs one.
+    using New_slots = std::vector<std::optional<std::size_t>>;
+    void remake_pins(const New_slots& input_slots, const New_slots& output_slots, const std::function<void()>& make_pins);
     [[nodiscard]] auto has_links() const -> bool;
 
     static void append_bake_transform(erhe::asset_store::Key_builder& builder, const glm::mat4& transform);

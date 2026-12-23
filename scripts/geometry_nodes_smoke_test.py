@@ -634,6 +634,116 @@ def section_part_nodes():
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
+def section_for_each():
+    """formulas and for_each_part: rows as pins, a rename and a reorder that keep links, refusals; a group that runs once per
+    index, what it refuses, a nested one, save and load, copy and paste, Group Selected and Ungroup around it."""
+    S = "for-each"
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    expected = {"formulas": "Values", "for_each_part": "Groups", "for_each_index": "Groups"}
+    check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
+
+    def pins(node_id, side="outputs"):
+        return [pin["name"] for pin in node_by_id(get_graph(), node_id)[side]]
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def values(node_id):
+        return [payload.get("value") for payload in node_by_id(get_graph(), node_id)["output_payloads"]]
+
+    def refusal(node_id, **parameters):
+        return str(call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters}))
+
+    fresh_graph()
+    formulas, width, box, mesh = [add_node(name)["id"] for name in ("formulas", "float", "box", "part_to_geometry")]
+    set_param(width, {"value": 4.0})
+    set_param(formulas, {"inputs": [{"name": "width", "value": 1.0}, {"name": "share", "value": 0.25}],
+                         "rows": ["half = width / 2", "edge = share * half", "int count = 2.6 * half", "bool wide = gt(width, 3)", "vec3 at = half; edge; 0"]})
+    check(S, "each row is an output and each input a pin", pins(formulas) == ["half", "edge", "count", "wide", "at"] and pins(formulas, "inputs") == ["width", "share"], f"{pins(formulas)}, {pins(formulas, 'inputs')}")
+    connect(width, 0, formulas, 0)
+    connect(formulas, 0, box, 4)
+    connect(formulas, 1, box, 5)
+    connect(box, 0, mesh, 0)
+    check(S, "a row reads the rows above it", values(formulas)[:3] == [2.0, 0.5, 5], str(values(formulas)))
+    links = len(get_graph()["links"])
+    depth = undo_depth()
+    set_param(formulas, {"rows": ["middle = width / 2", "edge = share * middle", "int count = 2.6 * middle", "bool wide = gt(width, 3)", "vec3 at = middle; edge; 0"]})
+    check(S, "a renamed row keeps its link, in one undo entry", pins(formulas)[0] == "middle" and len(get_graph()["links"]) == links and undo_depth() == depth + 1, str(pins(formulas)))
+    set_param(formulas, {"rows": ["bool wide = gt(width, 3)", "middle = width / 2", "edge = share * middle"]})
+    slots = {link["source_slot"] for link in get_graph()["links"] if link["source_node_id"] == formulas}
+    check(S, "a moved row takes its link along", pins(formulas) == ["wide", "middle", "edge"] and slots == {1, 2}, f"{pins(formulas)}, {slots}")
+    undo(2)
+    check(S, "undo gives the rows and the links back", pins(formulas) == ["half", "edge", "count", "wide", "at"] and len(get_graph()["links"]) == links, str(pins(formulas)))
+    rows = node_by_id(get_graph(), formulas)["parameters"]["rows"]
+    for label, bad, word in (("a formula that does not read", ["half = width /", *rows[1:]], "half"), ("a row below", ["half = edge", *rows[1:]], "edge"),
+                             ("a name twice", [*rows, "half = 1"], "half"), ("a linked row that goes", rows[1:], "half"), ("no name", ["= 1", *rows], "")):
+        error = refusal(formulas, rows=bad)
+        check(S, f"{label} is refused by name", word in error and values(formulas)[:3] == [2.0, 0.5, 5], error)
+    set_param(formulas, {"rows": ["half = width / 2", "edge = 1 / (width - 4)", *rows[2:4], "vec3 at = half; 0; 0"]})
+    check(S, "a row that is no number is told", any("edge" in warning for warning in warnings(formulas)), str(warnings(formulas)))
+    undo()
+    check(S, "and the undo clears it", not warnings(formulas), str(warnings(formulas)))
+
+    # A row of boxes: a group made of a part node, a count and the index.
+    fresh_graph()
+    box, mesh, output, count, step = [add_node(name)["id"] for name in ("box", "part_to_geometry", "output", "integer", "float")]
+    connect(box, 0, mesh, 0)
+    connect(mesh, 0, output, 0)
+    set_param(count, {"value": 5})
+    set_param(step, {"value": 2.0})
+    row = group_selected([box], "Row")["id"]
+    enter(row)
+    nodes = {node["type"]: node["id"] for node in get_graph()["nodes"]}
+    index, place, count_input, step_input = [add_node(name)["id"] for name in ("for_each_index", "formulas", "group_input", "group_input")]
+    set_param(count_input, {"name": "count", "type": "int", "order": 0, "default": 1})
+    set_param(step_input, {"name": "step", "type": "float", "order": 1})
+    set_param(place, {"inputs": [{"name": "i", "value": 0.0}, {"name": "step", "value": 1.0}], "rows": ["low = i * step", "high = low + 1"]})
+    for link_ in ((index, 0, place, 0), (step_input, 0, place, 1), (place, 0, nodes["box"], 1), (place, 1, nodes["box"], 4)):
+        connect(*link_)
+    leave()
+    check(S, "the group runs once", geometry_counts(mesh) == (8, 6), str(geometry_counts(mesh)))
+    set_param(row, {"for_each": True})
+    connect(count, 0, row, 0)
+    connect(step, 0, row, 1)
+    check(S, "it runs for each index, and the parts are one mesh", geometry_counts(mesh) == (5 * 8, 5 * 6) and node_by_id(get_graph(), row)["group"]["for_each"], str(geometry_counts(mesh)))
+    undo(3)
+    check(S, "undo turns it off", geometry_counts(mesh) == (8, 6) and not node_by_id(get_graph(), row)["group"]["for_each"], str(geometry_counts(mesh)))
+    for _ in range(3):
+        mutate("redo")
+    set_param(count, {"value": 0})
+    check(S, "a count of 0 gives no part and no warning", geometry_counts(mesh) in (None, (0, 0)) or out_payload(mesh) == {"type": "empty"}, str(out_payload(mesh)))
+    check(S, "and none on the group", not warnings(row), str(warnings(row)))
+    set_param(count, {"value": 1001})
+    check(S, "a count over the bound is told", any("0 to 1000" in warning for warning in warnings(row)), str(warnings(row)))
+    set_param(count, {"value": 5})
+    enter(row)
+    set_param(place, {"rows": ["low = i * step", "high = low + 3 - i"]})
+    leave()
+    check(S, "a run without a part names its index", any("at index 3" in warning for warning in warnings(row)), str(warnings(row)))
+    undo()
+    check(S, "its undo gives the parts back", geometry_counts(mesh) == (5 * 8, 5 * 6) and not warnings(row), f"{geometry_counts(mesh)}, {warnings(row)}")
+
+    scene, carrier = scene_name_of_test(), "For Each Carrier"
+    bind_node(scene, carrier)
+    wait_layout()
+    before_mesh, before = output_mesh(scene, carrier), graph_shape()
+    outer = group_selected([row])["id"]
+    check(S, "a group around it gives the same mesh", output_mesh(scene, carrier) == before_mesh)
+    ungroup(outer)
+    check(S, "Ungroup gives the graph back", graph_shape() == before and output_mesh(scene, carrier) == before_mesh, first_difference(graph_shape(), before))
+    row = group_with_label("Row")
+    error = call_expect_error("geometry_graph_ungroup", {"node_id": row})
+    check(S, "Ungroup of the group itself is refused", "once per index" in str(error) and graph_shape() == before, str(error))
+    call("geometry_graph_clipboard", {"action": "copy", "node_ids": [row]})
+    pasted = call("geometry_graph_clipboard", {"action": "paste", "position": [400.0, 900.0]})["node_ids"][0]
+    wait_layout()
+    check(S, "a pasted one runs for each index", node_by_id(get_graph(), pasted)["group"]["for_each"], "")
+    undo()
+    bare = add_node("for_each_part")["id"]
+    check(S, "one without a group says so or gives nothing", out_payload(bare) in (None, {"type": "empty"}) or warnings(bare), f"{out_payload(bare)}, {warnings(bare)}")
+    undo()
+
+
 def section_shape_group():
     """The parameter fields of group_input: undo, refusals, the value rows of an instance, save and load; shape_output in
     and out of a group; the order of the parts on a pin over undo, redo, save and load."""
@@ -1005,6 +1115,14 @@ def section_parameter_sweeps():
     a = edge_values(params, 0.25, 3, False)
     b = edge_values(params, 3.0, 16, True)
     sweep(sphere, a, b, verify=lambda: geometry_counts(sphere)[0] > 0, label="sphere all")
+
+    fresh_graph()
+    formulas = add_node("formulas")["id"]
+    sweep(formulas, {"inputs": [], "rows": ["x = 1"]},
+                    {"inputs": [{"name": f"a{i}", "value": float(i)} for i in range(32)], "rows": [f"{('int ', 'bool ', '')[i % 3]}x{i} = a{i} + {i}" for i in range(32)]},
+          verify=lambda: len(node_by_id(get_graph(), formulas)["outputs"]) == 32, label="formulas from 1 row to 32")
+    row = add_node("for_each_part")["id"]
+    sweep(row, {"for_each": False}, {"for_each": True}, label="for_each_part on")
 
     for prim in ("mesh_torus", "mesh_cone", "mesh_disc"):
         fresh_graph()
@@ -4429,7 +4547,7 @@ def group_of(node_id):
 def group_palette():
     """The label of each group entry in the palette, by type name."""
     category = next(c for c in call("get_geometry_graph_palette")["categories"] if c["name"] == "Groups")
-    return {e["type"]: e["label"] for e in category["entries"] if e["type"] not in ("group", "group_input", "group_output")}
+    return {e["type"]: e["label"] for e in category["entries"] if e["type"] not in ("group", "group_input", "group_output", "for_each_part", "for_each_index")}
 
 
 def input_values(node_id):
@@ -6097,6 +6215,7 @@ def main():
         section_every_node_type,
         section_general_nodes,
         section_part_nodes,
+        section_for_each,
         section_shape_group,
         section_parameter_sweeps,
         section_incremental,

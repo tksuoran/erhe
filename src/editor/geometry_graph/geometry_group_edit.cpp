@@ -359,7 +359,7 @@ void name_link_ends(json& link, const std::function<const Geometry_group_interfa
             node_pins   = std::make_shared<Geometry_group_interface>();
             static_cast<void>(read_geometry_group_interface((*nested)->asset, *node_pins)); // it loaded before
             copy.erase("type");
-        } else if ((type_name == "group") && copy.contains("parameters") && copy["parameters"].contains("interface")) {
+        } else if (((type_name == c_group_node_type) || (type_name == c_for_each_part_node_type)) && copy.contains("parameters") && copy["parameters"].contains("interface")) {
             node_pins = std::make_shared<Geometry_group_interface>();
             if (!read_saved_geometry_group_interface(copy["parameters"]["interface"], *node_pins)) {
                 node_pins.reset();

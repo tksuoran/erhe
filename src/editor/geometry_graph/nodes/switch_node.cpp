@@ -43,7 +43,7 @@ Switch_node::Switch_node(const Type_info& type_info)
 {
     make_input_pin(Geometry_pin_key::int_value, "index");
     for (int option = 0; option < c_option_count; ++option) {
-        make_input_pin(m_pin_key, fmt::format("option {}", option));
+        make_input_pin(m_pin_key, fmt::format("option {}", option), m_pin_key == Geometry_pin_key::part); // parts join in link order
     }
     make_output_pin(m_pin_key, "out");
 }

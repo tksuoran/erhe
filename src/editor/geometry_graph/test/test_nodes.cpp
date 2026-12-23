@@ -644,6 +644,134 @@ TEST(Geometry_graph_nodes, an_expression_keeps_its_formula_until_a_better_one)
     EXPECT_EQ(expression.get_output(0).get_float(), 2.0f);
 }
 
+namespace {
+
+[[nodiscard]] auto make_inputs(const std::vector<std::pair<std::string, float>>& inputs) -> nlohmann::json
+{
+    nlohmann::json result = nlohmann::json::array();
+    for (const auto& [name, value] : inputs) {
+        result.push_back(nlohmann::json{{"name", name}, {"value", value}});
+    }
+    return result;
+}
+
+[[nodiscard]] auto make_rows(const std::vector<std::string>& rows) -> nlohmann::json
+{
+    return nlohmann::json(rows);
+}
+
+} // anonymous namespace
+
+TEST(Geometry_graph_nodes, formulas_read_the_inputs_and_the_rows_above)
+{
+    Test_graph           test;
+    Geometry_graph_node& number   = test.add("float", {{"value", 3.0f}});
+    Geometry_graph_node& formulas = test.add("formulas", {
+        {"inputs", make_inputs({{"height", 0.0f}, {"e", 2.0f}})},
+        {"rows", make_rows({"half = height / 2", "int n = half * e + 0.6", "bool is_high = gt(height, 2.5)", "vec3 at = half; n; is_high", "next = n + half"})}
+    });
+    test.connect(number, formulas, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(formulas.get_output(0), (editor::Geometry_payload{.value = 1.5f}));
+    EXPECT_EQ(formulas.get_output(1), (editor::Geometry_payload{.value = 4}));
+    EXPECT_EQ(formulas.get_output(2), (editor::Geometry_payload{.value = true}));
+    EXPECT_EQ(formulas.get_output(3), (editor::Geometry_payload{.value = glm::vec3{1.5f, 4.0f, 1.0f}}));
+    EXPECT_EQ(formulas.get_output(4), (editor::Geometry_payload{.value = 5.5f}));
+    EXPECT_TRUE(formulas.get_warnings().empty());
+
+    // A row reads what an output gives: the float, not the double behind it.
+    formulas.read_parameters({{"rows", make_rows({"third = height / 9", "same = eq(third, height / 9)"})}});
+    test.graph.evaluate();
+    EXPECT_EQ(formulas.get_output(1).get_float(), 0.0f);
+}
+
+TEST(Geometry_graph_nodes, formulas_that_are_refused_leave_the_node_as_it_was)
+{
+    Test_graph           test;
+    Geometry_graph_node& formulas = test.add("formulas", {{"inputs", make_inputs({{"a", 2.0f}})}, {"rows", make_rows({"x = a * 2"})}});
+    const std::string    before   = formulas.dump_parameters();
+    std::vector<std::string> many;
+    for (int i = 0; i < 33; ++i) {
+        many.push_back("r" + std::to_string(i) + " = 1");
+    }
+    const std::vector<std::pair<nlohmann::json, const char*>> cases{
+        {{{"rows", make_rows({"x"})}},                              "'x' is not 'name = formula'"},
+        {{{"rows", make_rows({"x = a +"})}},                        "the row 'x': syntax error"},
+        {{{"rows", make_rows({"x = y", "y = a"})}},                 "the row 'x': syntax error"}, // only the rows above
+        {{{"rows", make_rows({"x = a", "x = 2"})}},                 "two of the name 'x'"},
+        {{{"rows", make_rows({"a = 2"})}},                          "two of the name 'a'"},
+        {{{"rows", make_rows({"vec3 p = 1; 2; 3", "p = 1"})}},      "two of the name 'p'"},
+        {{{"rows", make_rows({"vec3 p = 1; 2; 3", "q = p"})}},      "the row 'q': syntax error"},
+        {{{"rows", make_rows({"vec3 p = 1; 2"})}},                  "has 2 formulas"},
+        {{{"rows", make_rows({"x = 1; 2"})}},                       "has 2 formulas"},
+        {{{"rows", make_rows({"vec2 p = 1"})}},                     "'vec2' is no type"},
+        {{{"rows", make_rows({"2x = 1"})}},                         "'2x' is no name"},
+        {{{"rows", make_rows({"int = 1"})}},                        "'int' is a type"},
+        {{{"rows", make_rows({"x = 1, 2"})}},                       "more than one formula"},
+        {{{"rows", many}},                               "33 rows"},
+        {{{"inputs", nlohmann::json::array()}},          "the row 'x': syntax error"}, // it reads a
+        {{{"inputs", {{{"name", "a"}, {"valu", 1}}}}},   "'inputs' must be"},
+        {{{"row", nlohmann::json::array()}},             "no field 'row'"}
+    };
+    for (const auto& [parameters, message] : cases) {
+        EXPECT_NE(formulas.refuse_parameters(parameters).find(message), std::string::npos) << parameters.dump() << ": " << formulas.refuse_parameters(parameters);
+        formulas.read_parameters(parameters);
+        EXPECT_EQ(formulas.dump_parameters(), before) << parameters.dump();
+    }
+    test.graph.evaluate();
+    EXPECT_EQ(formulas.get_output(0).get_float(), 4.0f);
+
+    // No value: the rows above keep theirs.
+    formulas.read_parameters({{"rows", make_rows({"x = a", "y = 1 / (a - 2)", "z = 1"})}});
+    test.graph.evaluate();
+    EXPECT_EQ   (formulas.get_output(0).get_float(), 2.0f);
+    EXPECT_FALSE(formulas.get_output(1).has_value());
+    EXPECT_EQ   (formulas.get_evaluation_problem(), "the row 'y' is inf");
+    ASSERT_EQ   (formulas.get_warnings().size(), 1u);
+    formulas.read_parameters({{"rows", make_rows({"int y = 1e12"})}});
+    test.graph.evaluate();
+    EXPECT_NE(formulas.get_evaluation_problem().find("no int"), std::string::npos);
+}
+
+TEST(Geometry_graph_nodes, links_of_formulas_follow_their_names)
+{
+    Test_graph           test;
+    Geometry_graph_node& one      = test.add("float", {{"value", 1.0f}});
+    Geometry_graph_node& two      = test.add("float", {{"value", 2.0f}});
+    Geometry_graph_node& formulas = test.add("formulas", {{"inputs", make_inputs({{"a", 0.0f}, {"b", 0.0f}, {"c", 0.0f}})}, {"rows", make_rows({"x = a * 10", "y = b * 10", "z = 7"})}});
+    Geometry_graph_node& vector   = test.add("vector");
+    test.connect(one,      formulas, 0);
+    test.connect(two,      formulas, 1);
+    test.connect(formulas, vector,   0, 0);
+    test.connect(formulas, vector,   1, 1);
+    const std::string before   = formulas.dump_parameters();
+    const auto        get_both = [&]() {
+        test.graph.evaluate();
+        return glm::vec2{vector.get_output(0).get_vec3()};
+    };
+    EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
+
+    // Another order of both lists, and one more in front.
+    formulas.read_parameters({{"inputs", make_inputs({{"n", 0.0f}, {"b", 0.0f}, {"a", 0.0f}})}, {"rows", make_rows({"y = b * 10", "w = n", "x = a * 10"})}});
+    EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
+    EXPECT_EQ(formulas.get_input_pins()[2].get_links().size(), 1u);
+    formulas.read_parameters(nlohmann::json::parse(before)); // an undo
+    EXPECT_EQ(formulas.dump_parameters(), before);
+    EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
+
+    // A new name in the place of the old one is a rename.
+    formulas.read_parameters({{"inputs", make_inputs({{"first", 0.0f}, {"b", 0.0f}})}, {"rows", make_rows({"x = first * 10", "other = b * 10"})}});
+    EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
+    EXPECT_EQ(formulas.get_output_pins()[1].get_name(), "other");
+    EXPECT_EQ(formulas.get_output_pins()[1].get_links().size(), 1u);
+
+    // A linked pin does not go, nor change its type.
+    EXPECT_NE(formulas.refuse_parameters({{"rows", make_rows({"x = first"})}}).find("the row 'other' is linked"), std::string::npos);
+    EXPECT_NE(formulas.refuse_parameters({{"rows", make_rows({"int x = first", "other = b"})}}).find("the row 'x' is linked"), std::string::npos);
+    EXPECT_NE(formulas.refuse_parameters({{"inputs", make_inputs({{"first", 0.0f}})}, {"rows", make_rows({"x = first", "other = 1"})}}).find("the input 'b' is linked"), std::string::npos);
+    EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
+}
+
 TEST(Geometry_graph_nodes, parameters_round_trip)
 {
     const std::pair<const char*, nlohmann::json> cases[] = {
@@ -656,6 +784,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
         {"repeat",       {{"count", 12}}},
         {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"a", 0.5f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 0.0f}}},
+        {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"map", "along"}, {"map_space", "piece"},
                           {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},
         {"detail",       {{"own", 5}, {"least", 4}, {"most", 10}, {"dimensions", 2}, {"step", 2}}},

@@ -157,6 +157,25 @@ TEST(Kit_shape_compare, finds_a_difference_of_the_handles)
     });
 }
 
+TEST(Kit_shape_compare, a_message_may_differ_in_the_last_digit_of_a_decimal_number)
+{
+    using Texts = std::pair<const char*, const char*>;
+    for (const auto& [a, b] : std::initializer_list<Texts>{
+        {"", ""}, {"'width' 0.60 m", "'width' 0.60 m"}, {"'width' 0.60 m is", "'width' 0.61 m is"}, {"1.00 m", "0.99 m"}, {"-0.00 m", "0.00 m"}, {"-0.01", "-0.02"},
+        {"1 m", "0.9999 m"}, {"0.3, 0.71", "0.4, 0.70"}, {"2 steps of 0.25", "2 steps of 0.26"}
+    }) {
+        EXPECT_TRUE(is_same_check_message(a, b)) << a << " / " << b;
+        EXPECT_TRUE(is_same_check_message(b, a)) << a << " / " << b;
+    }
+    for (const auto& [a, b] : std::initializer_list<Texts>{
+        {"", "0.60 m"}, {"0.60 m", "0.62 m"}, {"0.60 m", "0.60 cm"}, {"0.60 m", "0.60 m "}, {"3 steps", "4 steps"}, {"'width' 0.60", "'depth' 0.60"}, {"1.0", "0.8"},
+        {"0.60 m and 1.20 m", "0.60 m and 1.22 m"}, {"0.60 m", "-0.60 m"}, {"0.601 m", "0.60 m and"}, {"1 m", "0.99 cm"}
+    }) {
+        EXPECT_FALSE(is_same_check_message(a, b)) << a << " / " << b;
+        EXPECT_FALSE(is_same_check_message(b, a)) << a << " / " << b;
+    }
+}
+
 TEST(Kit_shape_compare, finds_a_difference_at_the_values)
 {
     expect_found({

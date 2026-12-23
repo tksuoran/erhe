@@ -192,13 +192,14 @@ def run_with_fixed_file(editor, scene_path, placed):
 class Switch_shape:
     """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
 
-    def __init__(self, shape, sizes, edit, join, layout, drag, near=False):
+    def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5):
         self.shape = shape
         self.sizes = sizes
         self.edit = edit      # the parameters an edit gives a piece
         self.join = join
         self.layout = layout  # the parameters of the pieces of a line layout
         self.drag = drag      # the parameter the measured pieces differ in
+        self.drag_from = drag_from  # its value in the first of them
         self.near = near      # the graph gives the lengths of the code within c. 1e-5 m, not their bits
 
 
@@ -216,6 +217,14 @@ SWITCH_SHAPES = [
                   {"length": 2.3, "height": 1.7, "thickness": 1.35, "batter": 3.5, "fenders": 3}, {"seed": 17, "derive": ["length", "height", "thickness", "batter", "fenders"]},
                   {"shading": "smooth"}],
                  {"length": 3.5, "fenders": 1}, ("start", "end"), {"length": 1.5}, "height", near=True),
+    Switch_shape("machine.gear",
+                 [{}, {"teeth": 8, "body": "solid"}, {"teeth": 40, "module": 0.2, "face_width": 1.0, "bore": 1.0}, {"body": "spokes", "spokes": 3}, {"teeth": 17, "body": "spokes", "spokes": 8},
+                  {"seed": 17, "derive": ["teeth", "module", "face_width", "bore", "body", "spokes"]}, {"shading": "faceted"}],
+                 {"teeth": 24, "body": "spokes"}, ("base", "axis"), {"teeth": 12}, "face_width", near=True, drag_from=0.1),
+    Switch_shape("harbour.lighthouse",
+                 [{}, {"height": 6.0, "base_radius": 1.0, "gallery": "none"}, {"height": 60.0, "base_radius": 10.0, "taper": 0.9, "bands": 6, "segments": 24}, {"segments": 8, "bands": 1},
+                  {"segments": 20, "detail": 0.1}, {"seed": 17, "derive": ["height", "base_radius", "taper", "bands", "gallery"]}, {"shading": "faceted"}],
+                 {"height": 14.0, "bands": 2}, ("base", "top"), {"base_radius": 1.5}, "height", near=True, drag_from=8.0),
     Switch_shape("architecture.wall",
                  [{}, {"length": 0.1}, {"length": 64.0, "thickness": 0.02}, {"length": 2.3, "height": 2.7, "thickness": 0.6},
                   {"seed": 17, "derive": ["length", "height", "thickness"]}, {"shading": "smooth"}],
@@ -299,6 +308,17 @@ def compare_meshes(expected, other):
         if difference:
             differences.append(f"{name}: {difference}")
     return differences[:5]
+
+
+def primitive_data(accessors):
+    """The bytes of each primitive of a mesh of read_meshes(), which a prepared asset has an item of its own for."""
+    primitives, data = [], b""
+    for name, _, part in accessors:
+        data += part
+        if name == "indices":
+            primitives.append(data)
+            data = b""
+    return primitives
 
 
 def is_near_mesh(name, near):
@@ -406,7 +426,7 @@ def measure(editor, scene, entry, node_id, label):
     editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     placing = []
     for run in range(5):
-        pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {entry.drag: 0.5 + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
+        pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {entry.drag: entry.drag_from + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
         begin = time.monotonic()
         editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces}, 600.0)
         editor.wait_idle()
@@ -447,7 +467,7 @@ def run_switch(exe, work):
             loaded_scene = describe_scene(editor, loaded)
             status = editor.status(loaded)
             near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-            near_count = len({b"".join(data for _, _, data in accessors) for name, accessors in read_meshes(code_path) if is_near_mesh(name, near)})
+            near_count = len({data for name, accessors in read_meshes(code_path) if is_near_mesh(name, near) for data in primitive_data(accessors)})
             exported = editor.export(loaded)
             counts = exported["export"]["counts"]
             check("an export with the file makes the meshes and BVHs of the near shapes alone",
