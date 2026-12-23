@@ -72,9 +72,8 @@ makes the six shipped graphs. The drag steps are in
   are written by helpers of `kit_shape_author.py`, and a nested group does not
   pass members up.
 
-`basic.block.json` has the user's own node layout: keep it. The four decisions
-below were not answered; "Proceed" came after them, so ask before the originals
-are removed (unit 11) or `hextiles` is merged.
+`basic.block.json` has the user's own node layout: keep it. The user's rulings
+are under "Decisions".
 
 ### Next steps
 
@@ -82,6 +81,13 @@ The user paused the port on 2026-12-23 and resumes it in a new session. 16 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
 to 2 are built and reviewed by Fable; unit 3 has its first batch. In order:
 
+0. **Merge into `hextiles`** (ruled, "Decisions"). It is a fast-forward as of
+   2026-12-23: `hextiles` has no commit that `worktree-plan` lacks. The branch is
+   checked out in the main clone, where the user may have edits of their own:
+   look at its status first, do not switch branches, and push nothing. Work
+   goes on in this worktree. Then `c_texcoord_tolerance`
+   (`level/test/kit_shape_compare.cpp`) becomes 1e-4, with D8 and OB3 here and
+   the documents that state it.
 1. **Shape Output gives the shape's mesh** (user, 2026-12-23: "Proceed").
    A shape graph has `part_to_geometry` and `group_output` only so that the
    shape is also an ordinary group in another graph; the kit reads
@@ -142,10 +148,10 @@ disk.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
-8. **Random by index:** the C++ generators switch to it first, so old and new can still be compared exactly. Then 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others.
+8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **24 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
-11. **Remove the C++ originals**, group by group after each review, then the final pass.
+11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
 
 ### Checks
 
@@ -159,14 +165,27 @@ disk.
 - At most two coders at once, in separate worktrees; the node factory file has one writer at a time.
 - Fable reviews after units 0, 2, 5, 7, 8 and 10.
 
-### Your decisions
+### Decisions
 
-- **Exact formulas against short ones** (open): the tolerance of texture coordinates (1e-5 of a tile, D8) makes thin turned parts repeat the float arithmetic of the generator, one operation per row, which makes long `formulas` nodes. A tolerance of 1e-4 of a tile (0.1 mm on a 1 m tile) would allow the formulas an author would write. Recommended; until you decide, 1e-5 stays.
-- **Numbers in check messages** (made, for your review): a message matches its original when the texts are equal and each number differs by at most one unit of its last printed digit, when both print the same count of decimals and at least three, since formulas compute in double and C++ in float (as OB3 for positions).
-- **Complex nature shapes:** I recommend shared C++ nodes for algorithms such as the rock form and leaf shell, with the graph composing them. Pure graphs would be very large and slow.
-- **Seeded shapes** will look different at the same seed after unit 8. I recommend accepting that, as you ruled old scenes need no support.
-- **Removing C++ originals:** may the five already converted go now, and later groups after their review? I recommend yes.
-- **Where to work:** I recommend staying on `worktree-plan` and merging into `hextiles` after your test, before unit 1.
+Ruled by the user on 2026-12-23:
+
+- **C++ originals stay for now** ("Keep C++ originals - for now"). They remain
+  the references of the comparison; unit 11 waits for the user's word.
+- **Texture coordinates** may differ from the original by 1e-4 of a tile
+  ("Allow slightly looser texture coordinate limit"), 0.1 mm on a 1 m tile, so
+  an author entry states the formulas an author would write. Positions stay at
+  1e-5 m.
+- **Seeded shapes** may look different at the same seed as their C++ original
+  ("Accept that seeded shapes look different at the same seed - if this is C++
+  vs graph"). A C++ original keeps its look.
+- **Complex nature shapes** use shared C++ nodes for their algorithms, composed
+  by the graph ("yes we prefer reuse").
+- **Merge** `worktree-plan` into `hextiles`, at the start of the next session
+  ("Yes merge after context reset").
+
+Made by the orchestrator, for the user's review: a number in a check message may
+differ by one unit of its last printed digit, when both print the same count of
+decimals and at least three, since formulas compute in double and C++ in float.
 
 ## Source facts
 
@@ -680,13 +699,9 @@ recommended and wait for the user's review (U8).
   can round differently, so bit equality is not reachable for every
   shape. Recommended as stated; with U2 the tolerance guards the
   conversion only.
-- OB4 Seeded shapes. `random` draws by stream name and index (D5), a C++
-  generator in sequence (G7), so a converted seeded shape differs from
-  its original at a seed. U2 lets a shape's look at a seed change.
-  Recommended: the conversion commit first moves the C++ generator's
-  draws to the keyed form, then D8 holds exactly. The alternative loosens
-  D8 for seeded shapes to topology, slots, bounds and the checks. Decided
-  when the first seeded shape is picked.
+- OB4 Ruled on 2026-12-23: a seeded graph shape may differ from its C++ original at
+  a seed, and the original keeps its look ("Porting the remaining shapes",
+  "Decisions" and unit 8).
 - OB8 D9's numbers (twice the original, 5 ms Debug).
 - OB9 While a graph value is dragged, every piece of the shape updates at
   each step (GS10). With many distinct parameter sets a step regenerates
