@@ -1,6 +1,7 @@
 # Ignore local AI agent state (settings, sessions, plans, ...) but
 # track project-scoped skills so the team gets them with the repo.
 .agents/*
+.codex/
 .claude/*
 !.claude/skills/
 claude.sh
