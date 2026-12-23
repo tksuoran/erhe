@@ -271,14 +271,21 @@ function encode_params(synth, defaults) {
     return result;
 }
 
-function run_step(synth, step, result) {
+function run_step(page, synth, step, result) {
     if (step.set) {
         const info = parameter_info(synth, step.set);
         synth.set_param(step.set, decode_value(info, step.value));
     } else if (step.lock) {
         for (const name of step.lock) synth.set_locked_param(name, true);
     } else {
-        const returned = synth[step.call](...(step.args || []));
+        // An argument {synth, steps} is another synth after its steps, as "Mix this sound" passes one.
+        const args = (step.args || []).map(arg => {
+            if (!arg || !arg.steps) return arg;
+            const other = page.make_synth(arg.synth);
+            for (const other_step of arg.steps) run_step(page, other, other_step, {});
+            return other;
+        });
+        const returned = synth[step.call](...args);
         if (step.call === 'create_random_template') result.template_name = returned[0];
     }
 }
@@ -287,7 +294,7 @@ function run_case(page, synth_name, id, seed, steps) {
     const synth = page.make_synth(synth_name);
     const result = {synth, id, seed, steps};
     page.seed(seed);
-    for (const step of steps) run_step(synth, step, result);
+    for (const step of steps) run_step(page, synth, step, result);
     result.generate_draws = page.draws;
     page.seed(seed);
     result.buffer = synth.render();
@@ -355,6 +362,15 @@ const c_limit_cases = {
     Mixr: [
         ['longest', mix({synth: 'Jinglr', params: {tempo: 60, instrument: 2, phrase: JSON.stringify(Array(12).fill({degree: 0, beats: 2}))}})],
         ['shortest', mix({synth: 'Bfxr', params: {attackTime: 0, sustainTime: 0, decayTime: 0.03}})],
+        // What a damaged or hostile file can hold.
+        ['mix_in_a_mix', mix({synth: 'Mixr', params: {sources: '[{"synth":"Birdr"}]'}}, {synth: 'Birdr'})],
+        ['wrong_types', mix({synth: 'Bfxr', name: '', params: {waveType: 'x', masterVolume: null, sustainTime: 1e300, frequency_start: -1e300,
+            decayTime: [1], attackTime: {start: 1}, unknown: 1}, generator: 5, renderSeed: 1e300}, {synth: 'Transfxr', name: {}, params: {pitch: 5,
+            tone: {start: 'x', end: 1e300, curve: 7}, vibrato: null, level: [], duration: '2'}, generator: '*', selectedGenerator: [], renderSeed: null})],
+        ['wrong_params', mix({synth: 'Footsteppr', params: 'text'}, {synth: 'Jinglr', params: [1, 2]})],
+        ['no_sources', mix('Birdr', 7)],
+        ['unusable_slots', mix(false, {synth: ['Birdr'], params: {}}, {synth: 'Birdr'})],
+        ['object_for_sources', set_all({sources: '{"0":{"synth":"Birdr"}}'})],
         ['clamped', [...mix({synth: 'Bfxr', params: {masterVolume: 1}}, {synth: 'Birdr', params: {masterVolume: 1}}),
             ...set_all({masterVolume: 1, balance: 0})]]
     ],
@@ -370,6 +386,8 @@ const c_limit_cases = {
         ['frequency_floor', set_all({encoding: 2, carrier: 0, deviation: 1, drift: 1, corruption: 1})]
     ]
 };
+
+const mix_sound = (slot, synth, call, name) => ({call: 'set_source', args: [slot, {synth, steps: [{call}]}, name]});
 
 // Inputs of the phrase and mix editors, and a choice only old files hold.
 function editor_cases(page, name) {
@@ -393,6 +411,16 @@ function editor_cases(page, name) {
         ['editor/named_generator', [{call: 'set_generator', args: [0, 'Birdr', 'generate_crow']}, {call: 'regenerate_source', args: [0]}]],
         ['editor/regenerate_copied_sound', [copied, {call: 'regenerate_source', args: [0]}, {call: 'regenerate_both'}]],
         ['editor/mutate_beside_empty_slot', [both[1], {call: 'mutate_params'}]],
+        ['editor/unknown_generator', [...both, {call: 'set_generator', args: [0, 'Chattr', '*']}, {call: 'set_generator', args: [1, 'Clonkr', 'none']}]],
+        ['editor/locked_sources', [...both, {lock: ['sources']}, {call: 'regenerate_both'}, {call: 'regenerate_source', args: [0]},
+            {call: 'mutate_params'}, {call: 'set_generator', args: [1, 'Clonkr', '*']}]],
+        ['mix_sound/first_slot', [mix_sound(0, 'Birdr', 'generate_crow', 'Crow #1')]],
+        ['mix_sound/second_slot', [mix_sound(1, 'Footsteppr', 'randomize_params', 'Steps')]],
+        ['mix_sound/both_slots', [mix_sound(0, 'Bfxr', 'generate_pickup_coin', 'Coin "1"\n\u00e4'), mix_sound(1, 'Jinglr', 'generate_confirm', 'x'.repeat(70))]],
+        ['mix_sound/transitions', [mix_sound(0, 'Transfxr', 'create_random_template', '')]],
+        ['mix_sound/over_generated', [...both, {lock: ['sources']}, mix_sound(0, 'Clonkr', 'randomize_params', 'Mine')]],
+        ['mix_sound/regenerate', [both[1], mix_sound(0, 'Birdr', 'generate_crow', 'Crow'), {call: 'regenerate_both'}]],
+        ['mix_sound/mix_is_refused', [both[0], mix_sound(1, 'Mixr', 'randomize_params', 'Mix')]],
         ['editor/empty_slot', [...both, {call: 'set_source', args: [0, null]}]]];
 }
 

@@ -1594,6 +1594,159 @@
       "rms": "0x1.72fd24p-4 0x1.e49298p-3 0x1.e65fe6p-3 0x1.58bbeap-3 0x1.35fc18p-3 0x1.b46dc6p-4 0x1.77057ap-4 0x1.3c7ee4p-4 0x1.a273a4p-5 0x1.8559bep-5 0x1.f96432p-6 0x1.dc1a6cp-6 0x1.65a378p-6 0x1.ea6d1cp-7 0x1.cbd804p-7 0x1.2ff4ccp-7 0x1.1d2d66p-7 0x1.83f844p-8 0x1.2f05eap-8 0x1.0a24fep-8 0x1.777908p-9 0x1.4e5b1ep-9 0x1.984bf4p-10 0x1.80c184p-10 0x1.3d2e52p-10 0x1.e43ba8p-11 0x1.87e5bcp-11 0x1.bba91ep-12 0x1.060b48p-11 0x1.cfd104p-12 0x1.86be3ep-12 0x1.32063ap-14"
     },
     {
+      "id": "editor/unknown_generator",
+      "seed": 1,
+      "steps": [
+        {"call":"set_generator","args":[0,"Birdr","*"]},
+        {"call":"set_generator","args":[1,"Clonkr","*"]},
+        {"call":"set_generator","args":[0,"Chattr","*"]},
+        {"call":"set_generator","args":[1,"Clonkr","none"]}
+      ],
+      "generate_draws": 23,
+      "params": {
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"voice\":3,\"duration\":0.40232536300318317,\"pitch\":0.2149404671927914,\"syllables\":3,\"gap\":0.473675579642877,\"sweep\":-0.40161377396434544,\"arch\":0.33385165818035606,\"trill\":0.2641486282274127,\"trill_rate\":0.4,\"duet\":0.11386954281479121,\"rasp\":0.8981880309875123,\"breath\":0.13463253526017072,\"rhythm\":0.12,\"variation\":0.12331824761349709},\"generator\":\"*\",\"selectedGenerator\":\"generate_crow\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Clonkr\",\"name\":\"Wood Knock\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"material\":0,\"action\":0,\"size\":0.40943780317902567,\"hollowness\":0.47011475295294075,\"hardness\":0.3735794591950252,\"damping\":0.49600914695532994,\"duration\":0.5068432103842497},\"generator\":\"*\",\"selectedGenerator\":\"generate_wood_knock\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 20299,
+      "samples": "-0x1.adc848p-5 -0x1.0d0fcp-3 -0x1.e1f41ep-7 -0x1.537028p-5 -0x1.e3c614p-6 0x1.5b835cp-6 -0x1.fdb056p-12 0x1.e906cep-10 0x1.6b1e18p-9 0x1.98b312p-10 -0x1.c6bb0cp-4 -0x1.04da2ep-4 -0x1.8bda6p-10 -0x1.a713b6p-10 -0x1.273fa4p-12 -0x1.014d62p-13",
+      "rms": "0x1.753228p-4 0x1.65a0ep-3 0x1.dda9b8p-4 0x1.0c94ccp-3 0x1.4afae4p-4 0x1.60ec98p-5 0x1.1d472ap-5 0x1.c5192ep-6 0x1.67ecbcp-6 0x1.3c6ae6p-5 0x1.a5f43ep-4 0x1.bee234p-4 0x1.f2b8eep-4 0x1.539ap-4 0x1.72500cp-6 0x1.2752e6p-8 0x1.dea35p-9 0x1.870924p-9 0x1.44b74cp-9 0x1.594758p-4 0x1.98ecbcp-4 0x1.cb41ccp-4 0x1.902be8p-4 0x1.709e24p-6 0x1.5f5a0ap-10 0x1.5481f8p-10 0x1.4d3b1ap-10 0x1.1cf428p-10 0x1.c4fb9p-13 0x1.676d1p-13 0x1.1c2062p-13 0x1.8a5f6ap-14"
+    },
+    {
+      "id": "editor/locked_sources",
+      "seed": 1,
+      "steps": [
+        {"call":"set_generator","args":[0,"Birdr","*"]},
+        {"call":"set_generator","args":[1,"Clonkr","*"]},
+        {"lock":["sources"]},
+        {"call":"regenerate_both"},
+        {"call":"regenerate_source","args":[0]},
+        {"call":"mutate_params"},
+        {"call":"set_generator","args":[1,"Clonkr","*"]}
+      ],
+      "generate_draws": 31,
+      "params": {
+        "balance": "0x1.b9c3668b66666p-2",
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"voice\":3,\"duration\":0.40232536300318317,\"pitch\":0.2149404671927914,\"syllables\":3,\"gap\":0.473675579642877,\"sweep\":-0.40161377396434544,\"arch\":0.33385165818035606,\"trill\":0.2641486282274127,\"trill_rate\":0.4,\"duet\":0.11386954281479121,\"rasp\":0.8981880309875123,\"breath\":0.13463253526017072,\"rhythm\":0.12,\"variation\":0.12331824761349709},\"generator\":\"*\",\"selectedGenerator\":\"generate_crow\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Clonkr\",\"name\":\"Metal Clang\",\"params\":{\"masterVolume\":0.5,\"seed\":0.5460823616012931,\"material\":2,\"action\":0,\"size\":0.5571147480001674,\"hollowness\":0.3295394754735753,\"hardness\":0.7532044548075646,\"damping\":0.10136744666378945,\"duration\":1.2265037156641483},\"generator\":\"*\",\"selectedGenerator\":\"generate_metal_clang\",\"renderSeed\":0.758442840538919}]"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "-0x1.fce962p-4 -0x1.3ec9aep-4 0x1.28ea28p-5 0x1.8a0a48p-5 -0x1.a126a8p-11 -0x1.cb5e74p-6 -0x1.6fc08cp-6 -0x1.d57436p-8 0x1.6ce962p-7 0x1.8b96bap-8 0x1.9c4b0ep-10 -0x1.bdd504p-8 -0x1.14f46p-8 -0x1.c2a2ecp-10 0x1.ddfe5ep-10 0x1.59902cp-10",
+      "rms": "0x1.d050ap-4 0x1.08011ep-3 0x1.e39042p-4 0x1.ff5f2p-5 0x1.bf71b4p-5 0x1.83a772p-5 0x1.5a99dcp-5 0x1.2ba72p-5 0x1.07d2a2p-5 0x1.ceb47p-6 0x1.8f5d3cp-6 0x1.6288cap-6 0x1.30334cp-6 0x1.0c2bp-6 0x1.d25592p-7 0x1.95999ap-7 0x1.641d1cp-7 0x1.324feep-7 0x1.0f02eep-7 0x1.d391p-8 0x1.994706p-8 0x1.662a8cp-8 0x1.34fa0ap-8 0x1.10867p-8 0x1.d53d3ep-9 0x1.9d57c6p-9 0x1.67f8d6p-9 0x1.38258ep-9 0x1.1274bcp-9 0x1.d847f4p-10 0x1.a10b9ep-10 0x1.643bd4p-10"
+    },
+    {
+      "id": "mix_sound/first_slot",
+      "seed": 1,
+      "steps": [{"call":"set_source","args":[0,{"synth":"Birdr","steps":[{"call":"generate_crow"}]},"Crow #1"]}],
+      "generate_draws": 12,
+      "params": {
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow #1\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"voice\":3,\"duration\":0.9330128494999371,\"pitch\":0.12049242981243878,\"syllables\":2,\"gap\":0.4762101934943348,\"sweep\":-0.1610677356249653,\"arch\":0.2343310508877039,\"trill\":0.24256777212023733,\"trill_rate\":0.4,\"duet\":0.15811147117055954,\"rasp\":0.6990289332345129,\"breath\":0.1993787534814328,\"rhythm\":0.12,\"variation\":0.11829066907521339}}]"
+      },
+      "render_draws": 0,
+      "length": 41146,
+      "samples": "0x1.4c281p-3 -0x1.ddde9ap-3 0x1.73ddd8p-3 -0x1.aea306p-5 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 -0x1.2e30ep-2 -0x1.7a6574p-3 -0x1.414466p-2 0x1.2806e8p-4 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13",
+      "rms": "0x1.5723b8p-3 0x1.ba2dap-3 0x1.b0f516p-3 0x1.ce90ep-3 0x1.cde4dap-3 0x1.791e3ap-3 0x1.ecafb8p-4 0x1.896c84p-5 0x1.da104ep-11 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.62e74cp-4 0x1.a3df4ap-3 0x1.bfdd4p-3 0x1.c7d8cp-3 0x1.c77598p-3 0x1.cb92ep-3 0x1.6370a4p-3 0x1.cd360ep-4 0x1.7eb792p-5 0x1.70fb5ap-9 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.193fcep-13 0x1.0802e6p-13"
+    },
+    {
+      "id": "mix_sound/second_slot",
+      "seed": 1,
+      "steps": [{"call":"set_source","args":[1,{"synth":"Footsteppr","steps":[{"call":"randomize_params"}]},"Steps"]}],
+      "generate_draws": 6,
+      "params": {
+        "sources": "[null,{\"synth\":\"Footsteppr\",\"name\":\"Steps\",\"params\":{\"masterVolume\":0.5,\"terrain\":0,\"heel\":0.5274470399599522,\"roll\":0.9810509674716741,\"ball\":0.9683778982143849,\"swiftness\":0.281103502959013}}]"
+      },
+      "render_draws": 0,
+      "length": 26602,
+      "samples": "-0x1.1b691ep-9 -0x1.082978p-6 0x1.1db7dp-6 0x1.a4b2bep-7 0x1.9349dap-8 0x1.00ca06p-9 -0x1.d99396p-5 -0x1.06665ep-3 -0x1.a13ae6p-6 -0x1.a4c9cap-7 0x1.cdddp-10 0x1.70b51p-4 -0x1.6e8a1ap-3 -0x1.262536p-6 -0x1.13a668p-7 -0x1.77df78p-11",
+      "rms": "0x1.ce4a4cp-8 0x1.4c6e2cp-7 0x1.141b4cp-6 0x1.75e198p-6 0x1.d891aap-6 0x1.29d6f4p-5 0x1.581618p-5 0x1.5b9a0ep-5 0x1.b8b8bap-5 0x1.82cfeap-5 0x1.52014cp-5 0x1.7941a6p-5 0x1.b5f65ep-5 0x1.8310cep-5 0x1.1b6ecap-4 0x1.811cc4p-5 0x1.91d318p-5 0x1.aa82cep-5 0x1.08e7a6p-5 0x1.9979ap-6 0x1.3a6314p-6 0x1.34665ep-6 0x1.80505ep-5 0x1.02bb38p-4 0x1.1c5242p-4 0x1.1e3e5ep-4 0x1.c5e9c6p-5 0x1.eca9eap-6 0x1.945ab8p-6 0x1.ac6614p-7 0x1.131a52p-8 0x1.31622cp-11"
+    },
+    {
+      "id": "mix_sound/both_slots",
+      "seed": 1,
+      "steps": [
+        {"call":"set_source","args":[0,{"synth":"Bfxr","steps":[{"call":"generate_pickup_coin"}]},"Coin \"1\"\n\u00e4"]},
+        {
+          "call": "set_source",
+          "args": [
+            1,
+            {"synth":"Jinglr","steps":[{"call":"generate_confirm"}]},
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        }
+      ],
+      "generate_draws": 40,
+      "params": {
+        "sources": "[{\"synth\":\"Bfxr\",\"name\":\"Coin \\\"1\\\"\\n\u00e4\",\"params\":{\"masterVolume\":0.5,\"waveType\":7,\"attackTime\":0,\"sustainTime\":0.10059609451492801,\"sustainPunch\":0.38766105088770386,\"decayTime\":0.3716160487314539,\"compressionAmount\":0,\"frequency_start\":0.612898476049304,\"frequency_slide\":0.024279609211874196,\"frequency_acceleration\":0.04561861366511788,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0.3493647953365743,\"pitch_jump_onset_percent\":0.3064866079986235,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0}},{\"synth\":\"Jinglr\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"params\":{\"masterVolume\":0.5,\"seed\":0.15327153271532715,\"instrumentSeed\":75064,\"phrase\":\"[{\\\"degree\\\":-1,\\\"beats\\\":0.5},{\\\"degree\\\":6,\\\"beats\\\":1}]\",\"instrument\":1,\"key\":0,\"scale\":0,\"contour\":0,\"rhythm\":0,\"noteCount\":2,\"octave\":5,\"tempo\":215.40827649179846,\"swing\":0,\"brightness\":0.45769999544136225,\"decay\":0.16112020704895258,\"echo\":0}}]"
+      },
+      "render_draws": 0,
+      "length": 22140,
+      "samples": "0x1.4fc198p-5 -0x1.a187c6p-3 0x1.8e477p-4 0x1.be5024p-6 0x1.2c549ap-4 0x1.520b4p-7 -0x1.13355ep-6 -0x1.4fdd18p-6 0x1.3f9c96p-5 0x1.540eecp-7 0x1.6075ccp-13 -0x1.245ebep-17 -0x1.245ebep-17 -0x1.245ebep-17 -0x1.245ebep-17 -0x1.245ebep-17",
+      "rms": "0x1.29ce46p-3 0x1.05d71cp-3 0x1.f1b416p-4 0x1.dc1a66p-4 0x1.a2f6ccp-4 0x1.54a74p-4 0x1.0d5c0cp-4 0x1.acdae8p-5 0x1.7b2c62p-5 0x1.e61756p-4 0x1.d7af2p-4 0x1.c5506ap-4 0x1.b33f7ap-4 0x1.a1690cp-4 0x1.90535cp-4 0x1.7dc9e6p-4 0x1.49ec6ap-4 0x1.00ccc6p-4 0x1.7174bcp-5 0x1.c90ae6p-6 0x1.87aecp-7 0x1.f99f48p-11 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.245ebep-17 0x1.02140ap-17"
+    },
+    {
+      "id": "mix_sound/transitions",
+      "seed": 1,
+      "steps": [{"call":"set_source","args":[0,{"synth":"Transfxr","steps":[{"call":"create_random_template"}]},""]}],
+      "generate_draws": 9,
+      "params": {
+        "sources": "[{\"synth\":\"Transfxr\",\"name\":\"Transfxr\",\"params\":{\"masterVolume\":0.5,\"waveType\":3,\"duration\":0.7661179113316048,\"pitch\":{\"start\":0.34681844170787374,\"end\":0.29495428860536776,\"curve\":\"Triangle\"},\"tone\":{\"start\":0.5078529762220568,\"end\":0.2862454375484958,\"curve\":\"Steps\"},\"vibrato\":{\"start\":0.24373239213600756,\"end\":0.6493489197921007,\"curve\":\"Triangle\"},\"level\":{\"start\":0.6077888551191426,\"end\":0.39002092718146747,\"curve\":\"Bounce\"},\"attack\":0.01755027023711124,\"release\":0.46074431065503085,\"resonance\":0.5048904853709973,\"echo\":0,\"waveTo\":-1,\"morph\":{\"start\":0.005518578528426588,\"end\":1,\"curve\":\"Smooth\"}}}]"
+      },
+      "render_draws": 0,
+      "length": 33786,
+      "samples": "0x1.798faap-3 0x1.d9a51ep-3 -0x1.c091bp-3 0x1.761948p-3 0x1.96778ap-3 0x1.7d89p-3 -0x1.25df54p-3 -0x1.1a69acp-3 0x1.30054p-3 -0x1.16ddf2p-3 -0x1.1f613p-4 -0x1.327916p-4 -0x1.d1f26p-9 0x1.730a9ap-5 -0x1.8d9412p-7 -0x1.3a5aacp-7",
+      "rms": "0x1.4b4e2cp-3 0x1.c7c178p-3 0x1.c3879ep-3 0x1.bec9c4p-3 0x1.b5990cp-3 0x1.ab8bf4p-3 0x1.9c2322p-3 0x1.8adde6p-3 0x1.7c619p-3 0x1.6951bp-3 0x1.531d28p-3 0x1.3a6812p-3 0x1.3b8fd2p-3 0x1.368464p-3 0x1.3067fp-3 0x1.241812p-3 0x1.16f1p-3 0x1.06a3bp-3 0x1.e84fb4p-4 0x1.c2119ap-4 0x1.97a73p-4 0x1.62ee48p-4 0x1.31ca4ep-4 0x1.0f5f1ep-4 0x1.ebb6c2p-5 0x1.a78d2p-5 0x1.61571ap-5 0x1.2695dap-5 0x1.c67abap-6 0x1.3f2e22p-6 0x1.81faccp-7 0x1.28d4aap-8"
+    },
+    {
+      "id": "mix_sound/over_generated",
+      "seed": 1,
+      "steps": [
+        {"call":"set_generator","args":[0,"Birdr","*"]},
+        {"call":"set_generator","args":[1,"Clonkr","*"]},
+        {"lock":["sources"]},
+        {"call":"set_source","args":[0,{"synth":"Clonkr","steps":[{"call":"randomize_params"}]},"Mine"]}
+      ],
+      "generate_draws": 31,
+      "params": {
+        "sources": "[{\"synth\":\"Clonkr\",\"name\":\"Mine\",\"params\":{\"masterVolume\":0.5,\"seed\":0.42738195578567684,\"material\":2,\"action\":2,\"size\":0.29486987087875605,\"hollowness\":0.2054697866551578,\"hardness\":0.6581296445801854,\"damping\":0.5460823616012931,\"duration\":1.541041397023946}},{\"synth\":\"Clonkr\",\"name\":\"Wood Knock\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"material\":0,\"action\":0,\"size\":0.40943780317902567,\"hollowness\":0.47011475295294075,\"hardness\":0.3735794591950252,\"damping\":0.49600914695532994,\"duration\":0.5068432103842497},\"generator\":\"*\",\"selectedGenerator\":\"generate_wood_knock\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 222310,
+      "samples": "0x1.308244p-4 0x1.084012p-3 -0x1.cfa6aep-4 0x1.0f370ap-4 0x1.88fef6p-5 -0x1.19ebfcp-4 0x1.1b4f18p-5 -0x1.3c37bap-8 -0x1.8d2dbep-8 0x1.bc8bccp-8 -0x1.78aec8p-9 -0x1.19b3a8p-12 0x1.5505d2p-10 -0x1.ab19d6p-11 0x1.18ba1p-14 0x1.e6a26ep-13",
+      "rms": "0x1.d94334p-4 0x1.e076a6p-4 0x1.e18802p-4 0x1.cfb2f4p-4 0x1.6b41bp-4 0x1.b60f96p-4 0x1.7572e8p-4 0x1.2a46d4p-4 0x1.a94992p-4 0x1.78c7acp-4 0x1.10ac94p-4 0x1.a38aa8p-5 0x1.3e9078p-5 0x1.e403b8p-6 0x1.6c1618p-6 0x1.1341eap-6 0x1.9e82ep-7 0x1.380736p-7 0x1.d6d328p-8 0x1.62438cp-8 0x1.0ad7f8p-8 0x1.91fad8p-9 0x1.2f58a6p-9 0x1.c7e144p-10 0x1.58ef3p-10 0x1.030b0cp-10 0x1.876324p-11 0x1.26b8bcp-11 0x1.bd0b86p-12 0x1.4ee03ap-12 0x1.fab8fep-13 0x1.79e61p-13"
+    },
+    {
+      "id": "mix_sound/regenerate",
+      "seed": 1,
+      "steps": [
+        {"call":"set_generator","args":[1,"Clonkr","*"]},
+        {"call":"set_source","args":[0,{"synth":"Birdr","steps":[{"call":"generate_crow"}]},"Crow"]},
+        {"call":"regenerate_both"}
+      ],
+      "generate_draws": 28,
+      "params": {
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7671080259606242,\"voice\":3,\"duration\":0.7619274092838169,\"pitch\":0.2990681302221492,\"syllables\":2,\"gap\":0.3777576634846628,\"sweep\":-0.4513732458115555,\"arch\":0.27112342952750623,\"trill\":0.16950477927923202,\"trill_rate\":0.4,\"duet\":0.07317397024016828,\"rasp\":0.7212003634078429,\"breath\":0.08808438600972295,\"rhythm\":0.12,\"variation\":0.10919289741432295}},{\"synth\":\"Clonkr\",\"name\":\"Wood Knock\",\"params\":{\"masterVolume\":0.5,\"seed\":0.29486987087875605,\"material\":0,\"action\":0,\"size\":0.42107954509556295,\"hollowness\":0.26922836949815976,\"hardness\":0.49958368452498686,\"damping\":0.5684415225335396,\"duration\":0.5194736862555146},\"generator\":\"*\",\"selectedGenerator\":\"generate_wood_knock\",\"renderSeed\":0.2054697866551578}]"
+      },
+      "render_draws": 0,
+      "length": 33601,
+      "samples": "-0x1.80224cp-3 -0x1.4b34bp-3 0x1.7d165p-4 -0x1.2a7b2cp-5 -0x1.12043ep-4 -0x1.03cae2p-10 -0x1.434758p-14 0x1.7c32f8p-13 -0x1.f747bap-4 -0x1.03e966p-4 -0x1.308a88p-4 -0x1.5a3d56p-4 0x1.56171ep-4 0x1.dc086ap-15 0x1.dc086ap-15 0x1.dc086ap-15",
+      "rms": "0x1.c7f59cp-4 0x1.0e2c9cp-3 0x1.d3cfc8p-4 0x1.c27b52p-4 0x1.d96e1ep-4 0x1.9ee9ecp-4 0x1.8ad876p-4 0x1.26b366p-4 0x1.cf003p-5 0x1.ea8ae4p-6 0x1.a2381ap-9 0x1.3d09e6p-10 0x1.a310bcp-11 0x1.0f2ecap-11 0x1.6c1beep-12 0x1.d940e4p-13 0x1.290286p-5 0x1.989366p-4 0x1.a28eb6p-4 0x1.af60c8p-4 0x1.a38ba2p-4 0x1.b7b32p-4 0x1.82dd9p-4 0x1.463e9ap-4 0x1.e599ccp-5 0x1.d30cfp-6 0x1.de3ca4p-11 0x1.dc086ap-15 0x1.dc086ap-15 0x1.dc086ap-15 0x1.dc086ap-15 0x1.b8117cp-15"
+    },
+    {
+      "id": "mix_sound/mix_is_refused",
+      "seed": 1,
+      "steps": [
+        {"call":"set_generator","args":[0,"Birdr","*"]},
+        {"call":"set_source","args":[1,{"synth":"Mixr","steps":[{"call":"randomize_params"}]},"Mix"]}
+      ],
+      "generate_draws": 36,
+      "params": {
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"voice\":3,\"duration\":0.40232536300318317,\"pitch\":0.2149404671927914,\"syllables\":3,\"gap\":0.473675579642877,\"sweep\":-0.40161377396434544,\"arch\":0.33385165818035606,\"trill\":0.2641486282274127,\"trill_rate\":0.4,\"duet\":0.11386954281479121,\"rasp\":0.8981880309875123,\"breath\":0.13463253526017072,\"rhythm\":0.12,\"variation\":0.12331824761349709},\"generator\":\"*\",\"selectedGenerator\":\"generate_crow\",\"renderSeed\":0.40374476509168744}]"
+      },
+      "render_draws": 0,
+      "length": 17743,
+      "samples": "0x1.40d906p-4 -0x1.c7d8f8p-3 0x1.64fe8ep-5 -0x1.3c16eep-9 -0x1.3c16eep-9 -0x1.3c16eep-9 -0x1.455bb2p-6 -0x1.ea6184p-3 -0x1.3c16eep-9 -0x1.3c16eep-9 -0x1.3c16eep-9 -0x1.3245d2p-5 0x1.74f5ecp-4 0x1.62dbacp-6 -0x1.3c16eep-9 -0x1.3c16eep-9",
+      "rms": "0x1.598116p-3 0x1.aba7d2p-3 0x1.c184c8p-3 0x1.d2fe4ep-3 0x1.54544ep-3 0x1.ad795ap-5 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.51944ap-3 0x1.add086p-3 0x1.d0511cp-3 0x1.dce266p-3 0x1.4e9e68p-3 0x1.75ed72p-5 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.9f7f0ep-6 0x1.76f08p-3 0x1.9d8784p-3 0x1.c4323ep-3 0x1.c9068p-3 0x1.66e4fp-4 0x1.0df63p-8 0x1.3c16eep-9 0x1.3c16eep-9 0x1.3c16eep-9 0x1.0d1448p-9"
+    },
+    {
       "id": "editor/empty_slot",
       "seed": 1,
       "steps": [
@@ -2312,6 +2465,88 @@
       "length": 4410,
       "samples": "0x1.8p-4 0x1.c55378p-4 0x1.783634p-4 0x1.2b6076p-4 0x1.bc8664p-5 0x1.22dae8p-5 0x1.1140cp-6 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
       "rms": "0x1.fe20c2p-4 0x1.f6677ap-4 0x1.d5e882p-4 0x1.b2546ep-4 0x1.88e6f6p-4 0x1.632e5p-4 0x1.3efd44p-4 0x1.162456p-4 0x1.e2900ep-5 0x1.949d9p-5 0x1.485b6ep-5 0x1.fb1cep-6 0x1.5f1beap-6 0x1.924032p-7 0x1.e17bb8p-9 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "limit/mix_in_a_mix",
+      "seed": 1,
+      "steps": [
+        {
+          "set": "sources",
+          "value": "[{\"synth\":\"Mixr\",\"params\":{\"sources\":\"[{\\\"synth\\\":\\\"Birdr\\\"}]\"}},{\"synth\":\"Birdr\"}]"
+        }
+      ],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[null,{\"synth\":\"Birdr\",\"name\":\"Birdr\",\"params\":{\"masterVolume\":0.5,\"seed\":0.5,\"voice\":0,\"duration\":0.8,\"pitch\":0.58,\"syllables\":3,\"gap\":0.3,\"sweep\":-0.3,\"arch\":0.45,\"trill\":0.15,\"trill_rate\":0.4,\"duet\":0.1,\"rasp\":0.04,\"breath\":0.03,\"rhythm\":0.12,\"variation\":0.25}}]"
+      },
+      "render_draws": 0,
+      "length": 35280,
+      "samples": "-0x1.f03f2ap-5 0x1.0e2f7cp-2 -0x1.924c3ep-3 0x1.136b62p-5 -0x1.b983cep-22 0x1.2607a8p-4 -0x1.c57f4ep-3 -0x1.abf872p-3 -0x1.78a17ep-3 -0x1.b983cep-22 -0x1.b983cep-22 -0x1.c3605p-3 0x1.4e76b6p-3 0x1.b99ceap-3 -0x1.b983cep-22 -0x1.b983cep-22",
+      "rms": "0x1.24e7fep-3 0x1.7339f2p-3 0x1.76f436p-3 0x1.7af83p-3 0x1.8055b2p-3 0x1.7a7adep-3 0x1.0ddeb8p-3 0x1.fed324p-6 0x1.b983cep-22 0x1.b983cep-22 0x1.fde8c2p-7 0x1.46a7fap-3 0x1.6e3f28p-3 0x1.7e2f16p-3 0x1.84ce5ep-3 0x1.7a94e4p-3 0x1.609dbap-3 0x1.65f60ap-4 0x1.69b1eap-9 0x1.b983cep-22 0x1.b983cep-22 0x1.e851e8p-4 0x1.6a4d12p-3 0x1.73ed7cp-3 0x1.80359p-3 0x1.835d2cp-3 0x1.77b3c8p-3 0x1.317208p-3 0x1.9576bcp-5 0x1.b983cep-22 0x1.b983cep-22 0x1.99caaep-22"
+    },
+    {
+      "id": "limit/wrong_types",
+      "seed": 1,
+      "steps": [
+        {
+          "set": "sources",
+          "value": "[{\"synth\":\"Bfxr\",\"name\":\"\",\"params\":{\"waveType\":\"x\",\"masterVolume\":null,\"sustainTime\":1e+300,\"frequency_start\":-1e+300,\"decayTime\":[1],\"attackTime\":{\"start\":1},\"unknown\":1},\"generator\":5,\"renderSeed\":1e+300},{\"synth\":\"Transfxr\",\"name\":{},\"params\":{\"pitch\":5,\"tone\":{\"start\":\"x\",\"end\":1e+300,\"curve\":7},\"vibrato\":null,\"level\":[],\"duration\":\"2\"},\"generator\":\"*\",\"selectedGenerator\":[],\"renderSeed\":null}]"
+        }
+      ],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[{\"synth\":\"Bfxr\",\"name\":\"\",\"params\":{\"masterVolume\":0.5,\"waveType\":0,\"attackTime\":0,\"sustainTime\":1,\"sustainPunch\":0,\"decayTime\":0.4,\"compressionAmount\":0,\"frequency_start\":0,\"frequency_slide\":0,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0},\"renderSeed\":1},{\"synth\":\"Transfxr\",\"name\":\"Transfxr\",\"params\":{\"masterVolume\":0.5,\"waveType\":0,\"duration\":0.65,\"pitch\":{\"start\":1,\"end\":0.25,\"curve\":\"Ease Out\"},\"tone\":{\"start\":0.9,\"end\":1,\"curve\":\"Linear\"},\"vibrato\":{\"start\":0,\"end\":0.15,\"curve\":\"Ease In\"},\"level\":{\"start\":0.85,\"end\":0.45,\"curve\":\"Linear\"},\"attack\":0.008,\"release\":0.18,\"resonance\":0.15,\"echo\":0.15,\"waveTo\":-1,\"morph\":{\"start\":0,\"end\":1,\"curve\":\"Smooth\"}},\"generator\":\"*\"}]"
+      },
+      "render_draws": 0,
+      "length": 115755,
+      "samples": "0x1.9804b2p-3 -0x1.03a636p-4 0x1.072944p-3 0x1.d8b0bep-4 -0x1.df48c6p-5 0x1.00ec3ep-4 -0x1.fff61ep-5 0x1.0001cap-4 -0x1p-4 0x1p-4 0x1p-4 -0x1p-4 0x1p-4 -0x1p-4 0x1.634416p-5 -0x1.ef8ff2p-7",
+      "rms": "0x1.14c0ap-3 0x1.0b632ep-3 0x1.009eep-3 0x1.edac8p-4 0x1.d2c902p-4 0x1.be144p-4 0x1.59f654p-4 0x1.0c6918p-4 0x1.00aa88p-4 0x1.0028bep-4 0x1.00171p-4 0x1.ffff08p-5 0x1.ffecacp-5 0x1.fff03cp-5 0x1.000014p-4 0x1.fff026p-5 0x1p-4 0x1.fff026p-5 0x1p-4 0x1.fff026p-5 0x1.fff026p-5 0x1p-4 0x1.fff026p-5 0x1p-4 0x1.fff026p-5 0x1.fff026p-5 0x1p-4 0x1.f8cca2p-5 0x1.9e771p-5 0x1.2b42a2p-5 0x1.7191a6p-6 0x1.27eefp-7"
+    },
+    {
+      "id": "limit/wrong_params",
+      "seed": 1,
+      "steps": [{"set":"sources","value":"[{\"synth\":\"Footsteppr\",\"params\":\"text\"},{\"synth\":\"Jinglr\",\"params\":[1,2]}]"}],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[{\"synth\":\"Footsteppr\",\"name\":\"Footsteppr\",\"params\":{\"masterVolume\":0.5,\"terrain\":0,\"heel\":0.5,\"roll\":0.5,\"ball\":0.5,\"swiftness\":0.5}},{\"synth\":\"Jinglr\",\"name\":\"Jinglr\",\"params\":{\"masterVolume\":0.5,\"seed\":0.5000050000500005,\"instrumentSeed\":42731,\"phrase\":\"[{\\\"degree\\\":0,\\\"beats\\\":0.5},{\\\"degree\\\":2,\\\"beats\\\":0.5},{\\\"degree\\\":4,\\\"beats\\\":0.5},{\\\"degree\\\":7,\\\"beats\\\":1}]\",\"instrument\":0,\"key\":0,\"scale\":0,\"contour\":0,\"rhythm\":0,\"noteCount\":4,\"octave\":4,\"tempo\":140,\"swing\":0,\"brightness\":0.55,\"decay\":0.45,\"echo\":0.12}}]"
+      },
+      "render_draws": 0,
+      "length": 94083,
+      "samples": "0x1.e7e402p-4 0x1.3fac28p-7 0x1.9c47a2p-5 -0x1.95a844p-4 0x1.2d1ce8p-5 -0x1.24d5fap-9 -0x1.0107eap-5 0x1.37169p-7 0x1.24a9e2p-9 -0x1.25693cp-11 0x1.5ab29ap-14 0x1.89f294p-14 -0x1.affbccp-15 -0x1.0d5ccep-16 -0x1.3cda8p-17 -0x1.7cf6bap-17",
+      "rms": "0x1.8e5508p-4 0x1.eb4f64p-5 0x1.e38c64p-6 0x1.8d9a5ap-4 0x1.2fb0d8p-4 0x1.3f659cp-5 0x1.492408p-4 0x1.354df4p-4 0x1.57326p-5 0x1.0b950ep-4 0x1.5ce2dp-4 0x1.8fb5aap-5 0x1.b564e2p-6 0x1.db7408p-7 0x1.29cf0ep-7 0x1.834b4ep-8 0x1.993772p-9 0x1.bd58c6p-10 0x1.daad78p-11 0x1.41495p-11 0x1.7b9df6p-12 0x1.9ce106p-13 0x1.bb0816p-14 0x1.d4da8cp-15 0x1.71256p-15 0x1.a1a4b8p-16 0x1.14db9cp-16 0x1.b7070ep-17 0x1.8d20d8p-17 0x1.7df07cp-17 0x1.7cf6bap-17 0x1.72ef4ap-17"
+    },
+    {
+      "id": "limit/no_sources",
+      "seed": 1,
+      "steps": [{"set":"sources","value":"[\"Birdr\",7]"}],
+      "generate_draws": 0,
+      "params": {"sources":"[null,null]"},
+      "render_draws": 0,
+      "length": 4410,
+      "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "limit/unusable_slots",
+      "seed": 1,
+      "steps": [{"set":"sources","value":"[false,{\"synth\":[\"Birdr\"],\"params\":{}},{\"synth\":\"Birdr\"}]"}],
+      "generate_draws": 0,
+      "params": {"sources":"[null,null]"},
+      "render_draws": 0,
+      "length": 4410,
+      "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "limit/object_for_sources",
+      "seed": 1,
+      "steps": [{"set":"sources","value":"{\"0\":{\"synth\":\"Birdr\"}}"}],
+      "generate_draws": 0,
+      "params": {},
+      "render_draws": 0,
+      "length": 4410,
+      "samples": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
     },
     {
       "id": "limit/clamped",

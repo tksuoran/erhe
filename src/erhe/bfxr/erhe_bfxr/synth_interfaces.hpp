@@ -40,8 +40,8 @@ class IMix_synth
 public:
     virtual ~IMix_synth() noexcept = default;
 
-    [[nodiscard]] virtual auto get_sources    () const -> std::vector<std::optional<Mix_source>> = 0; // can be shorter than two
-    [[nodiscard]] virtual auto get_synth_names() const -> std::vector<std::string> = 0;               // the choices for a slot
+    [[nodiscard]] virtual auto get_sources    () const -> std::vector<std::optional<Mix_source>> = 0; // parsed at each call; can be shorter than two
+    [[nodiscard]] virtual auto get_synth_names() const -> const std::vector<std::string>& = 0;        // the choices for a slot
     virtual auto set_source       (int slot, const Synth* synth, std::string_view name) -> bool = 0;  // nullptr empties the slot
     virtual auto set_generator    (int slot, std::string_view synth_name, std::string_view generator, Random& math_random) -> bool = 0;
     virtual auto regenerate_source(int slot, Random& math_random) -> bool = 0;

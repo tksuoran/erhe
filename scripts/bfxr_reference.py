@@ -28,7 +28,8 @@ Math.random. SoundDSP.rng(x) is the same generator with the start state
 floor(x * 4294967295). A synth's own seed parameter is in the parameters.
 
 A case. The seed starts the stream, the steps run on a new synth (call: a
-method with args; set: set_param; lock: set_locked_param), the stream is
+method with args, where {synth, steps} is another synth after its steps; set:
+set_param; lock: set_locked_param), the stream is
 started again from the same seed, and the synth renders. So a render depends on
 the parameters and the seed only. generate_draws and render_draws count the
 calls of Math.random in the two halves. params lists the parameters that differ

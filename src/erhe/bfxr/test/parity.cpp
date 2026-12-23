@@ -82,10 +82,6 @@ namespace {
             mix->set_generator(args.at(0).get<int>(), args.at(1).get<std::string>(), args.at(2).get<std::string>(), math_random);
             return true;
         }
-        if ((name == "set_source") && args.at(1).is_null()) {
-            mix->set_source(args.at(0).get<int>(), nullptr, {});
-            return true;
-        }
         if (name == "regenerate_source") {
             mix->regenerate_source(args.at(0).get<int>(), math_random);
             return true;
@@ -136,13 +132,14 @@ auto Sample_statistics::describe() const -> std::string
     );
 }
 
-auto run_steps(const Synth_definition& definition, const Golden_case& golden) -> Generated_case
+namespace {
+
+// Gives the template name when a step picks one
+auto run_steps_on(Synth& synth, const nlohmann::ordered_json& steps, Random& math_random) -> std::optional<std::string>
 {
-    Generated_case result;
-    result.synth = make_synth(definition.name);
-    Synth& synth = *result.synth;
-    Random math_random{golden.seed};
-    for (const nlohmann::ordered_json& step : golden.steps) {
+    const Synth_definition&    definition = synth.get_definition();
+    std::optional<std::string> template_name;
+    for (const nlohmann::ordered_json& step : steps) {
         if (step.contains("set")) {
             const std::string                 name = step.at("set").get<std::string>();
             const Parameter_definition* const info = definition.find_parameter(name);
@@ -158,7 +155,16 @@ auto run_steps(const Synth_definition& definition, const Golden_case& golden) ->
             const std::string            name = step.at("call").get<std::string>();
             const nlohmann::ordered_json args = step.value("args", nlohmann::ordered_json::array());
             if (name == "create_random_template") {
-                result.template_name = synth.create_random_template(math_random);
+                template_name = synth.create_random_template(math_random);
+            } else if ((name == "set_source") && (synth.get_mix_synth() != nullptr)) {
+                // "Mix this sound": the steps of the other synth draw from the same stream
+                const nlohmann::ordered_json& other = args.at(1);
+                std::unique_ptr<Synth>        source;
+                if (!other.is_null()) {
+                    source = make_synth(other.at("synth").get<std::string>());
+                    run_steps_on(*source, other.at("steps"), math_random);
+                }
+                synth.get_mix_synth()->set_source(args.at(0).get<int>(), source.get(), (args.size() > 2) ? args.at(2).get<std::string>() : std::string{});
             } else if (!run_editor_call(synth, name, args, math_random)) {
                 if (!args.empty()) {
                     throw std::runtime_error{"the parity test cannot run the step " + step.dump()};
@@ -169,7 +175,18 @@ auto run_steps(const Synth_definition& definition, const Golden_case& golden) ->
             }
         }
     }
-    result.draws = math_random.get_draw_count();
+    return template_name;
+}
+
+} // anonymous namespace
+
+auto run_steps(const Synth_definition& definition, const Golden_case& golden) -> Generated_case
+{
+    Generated_case result;
+    Random         math_random{golden.seed};
+    result.synth         = make_synth(definition.name);
+    result.template_name = run_steps_on(*result.synth, golden.steps, math_random);
+    result.draws         = math_random.get_draw_count();
     return result;
 }
 
