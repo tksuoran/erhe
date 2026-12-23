@@ -1845,7 +1845,11 @@ private:
             return;
         }
 
-        std::vector<float> timestamps{exposure.times.begin(), exposure.times.end()};
+        std::vector<float> timestamps;
+        timestamps.reserve(exposure.times.size());
+        for (const double time : exposure.times) {
+            timestamps.push_back(static_cast<float>(time));
+        }
         if (sampler != nullptr) {
             timestamps.insert(timestamps.end(), sampler->timestamps.begin(), sampler->timestamps.end());
         }
