@@ -45,10 +45,11 @@ Schematic_window::Schematic_window(
 {
     set_default_visibility(erhe::imgui::Window_visibility::hidden);
     m_node_editor->EnableMixedSelection(true);
-    // The default color of a selection is almost that of the connector joins.
+    // The default is almost the color of the connector joins; no link, pin or border of this window is violet.
+    constexpr ImVec4 selection_color{0.86f, 0.38f, 1.0f, 1.0f};
     ax::NodeEditor::Style& style = m_node_editor->GetStyle();
-    style.Colors[ax::NodeEditor::StyleColor_SelLinkBorder] = ImVec4{1.0f, 1.0f, 1.0f, 1.0f};
-    style.Colors[ax::NodeEditor::StyleColor_SelNodeBorder] = ImVec4{1.0f, 1.0f, 1.0f, 1.0f};
+    style.Colors[ax::NodeEditor::StyleColor_SelLinkBorder] = selection_color;
+    style.Colors[ax::NodeEditor::StyleColor_SelNodeBorder] = selection_color;
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) { m_scene_selection_changed = true; }
     );
