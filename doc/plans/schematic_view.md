@@ -11,8 +11,8 @@ nodes that are not scene nodes drive them through links. It extends
 the source facts F1 - F16, the shared units S0 - S5, the data flow, the
 order and the harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). Nothing of it is built; the current document it produces
-is `schematic_view.md` under `doc/editor/`, created by A2.
+(the overview). A1 - A3 and A10 are built; the current document is
+`doc/editor/schematic_view.md`.
 
 ## Requirements
 
@@ -107,6 +107,17 @@ is `schematic_view.md` under `doc/editor/`, created by A2.
   paste and duplicate take value nodes with the links among them; piece
   nodes are left out.
 
+- Hiding is a view state (review R0): a linked piece whose
+  `Schematic.shown` is false stays in the graph, is driven, drives and is
+  saved; the canvas draws neither it nor its links. A hidden piece without
+  a link is not in the graph. Delete on the canvas removes the piece's
+  links and writes `Schematic.shown` false, as one undo entry, so no link
+  is parked for a hidden piece.
+- `Scene_schematic::update()` runs lazily for readers, so every schematic
+  operation synchronizes first, in `execute()` and in `undo()`
+  (`Schematic_op_traits::sync()`): two undos without a read between them
+  then find the pins as they were.
+
 ### D3 Piece nodes
 
 `Schematic_piece_node` (`src/editor/schematic/schematic_piece_node.*`) is
@@ -125,8 +136,9 @@ sharing the code and the `Imgui_windows::queue()` path they use.
 - A piece whose record does not read shows its shape id and the problem
   and has no pins.
 - A Replace rebuilds the pins; links to a parameter of the same name and
-  type stay, the others are removed in the Replace's undo entry and named
-  in its report.
+  type stay, the others wait and return when the shape has the pin again.
+  The Replace's entry ends in the driven operation, and its report names
+  the waiting links.
 
 ### D4 Links are graph links, evaluated by `Schematic_driver`
 
@@ -317,14 +329,14 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A1 | Built: `Schematic.shown` (`schematic/schematic_properties.hpp`), listed in Properties on kit pieces and kit layout nodes; `Schematic_shown_system` reports a change of the default. For A2: every change of the effective value arrives as `on_values_changed(node, Schematic::shown_property)`, a node that enters the scene only as `on_node_registered()`; `write_kit_piece()` is three writes, the shape before the parameters | S | opus | - |
 | A2 | Built (`doc/editor/schematic_view.md`): `Scene_schematic`, `Schematic_piece_node`, the sync, save and load, `get_schematic` and the `schematic_*` edit tools. Open: opening and saving a USD scene in the editor | M | opus | S2, S3, A1 |
 | A3 | Built (`doc/editor/schematic_view.md` "The window"). For A4: remove the line "Links do not set values yet" at the end of `Schematic_piece_node::imgui()` and the `has_input_link()` term of `get_canvas_content()`. Open: 3000 pieces all in view draw in 86 ms (Debug); a simplified node at low zoom would cure it | M | opus | A2 |
-| A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; the `schematic_*` edit tools; the refusal of expressions (D9); group `links` | M | opus | A3 |
-| A5 | The value preview (D5, third item) for value node widgets; group `live`, read with the button held and after Escape | M | opus | A4 |
-| A6 | Output pins and piece to piece links, the driver inside the follow rounds (D5, second item), cycle messages; group `piece-links` with a row drag and a piece handle drag of the source read mid-drag | M | opus | A5 |
-| A7 | D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
+| A4 | First the two D2 items of review R0 (a hidden linked piece stays in the graph; operations synchronize first). `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; the refusal of expressions (D9). Every entry that can change a piece's presence or pins ends in the driven operation. Group `links`, with hide and show, and a Replace of a linked piece, each undone twice while the window is hidden | M | opus | A3 |
+| A5 | An owner call for each step of a value node's drag and an Escape that restores the committed parameters (`IGeometry_graph_owner`, `Graph_editor_node::commit_parameter_edit()`). The value preview (D5, third item) for value node widgets; group `live`, read with the button held and after Escape | M | opus | A4 |
+| A6 | Piece to piece links (the output pins exist), the frame time of 3000 pieces with a link each, the driver inside the follow rounds (D5, second item), cycle messages; group `piece-links` with a row drag and a piece handle drag of the source read mid-drag | M | opus | A5 |
+| A7 | `Kit_piece_editor::on_edit()` keeps its owner alive itself. D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
 | A8 | D7 drawn: connector rows and pins, links from records, stubs, the rebuild messages; group `connections` | M | opus | A3 |
 | A9 | D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |
 | A10 | Built: `level/kit_handle_view.*` holds the view form, pick, drawing and readout of a handle in world space (`Kit_world_handle`); it knows nothing of pieces. `measure_pointer()` and the drag are still in `Kit_piece_handle_tool`; A11 decides whether the former moves | M | opus | - |
-| A11 | `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
+| A11 | The USD form of a handle node's anchor (`parsers/usd.cpp`: `open_usd_schematic()`, `name_usd_schematic_nodes()`). `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
 | A12 | `handle_angle` with the arc form; group `handle-angle` | M | opus | A11 |
 | A13 | `handle_point` on `Point_set_tool`; group `handle-point` | M | opus | A11 |
 | A14 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |

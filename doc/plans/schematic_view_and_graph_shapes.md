@@ -72,7 +72,7 @@ Read in the source and the documents at the head of `hextiles` on
   `set_item_flags` writes the bits without an undo entry. A flag change
   reaches code through the virtual `Item_base::handle_flag_bits_update()`
   only; no message carries it.
-- F2 `erhe::graph`. `Graph::would_create_cycle()` walks nodes, not pins: a
+- F2 (as it was before S3) `erhe::graph`. `Graph::would_create_cycle()` walks nodes, not pins: a
   self link, and two nodes linked both ways through different pins, are
   cycles. `are_keys_compatible()` is virtual (default: equal keys);
   `Geometry_graph_window::handle_link_create()` compares keys itself and
@@ -102,7 +102,7 @@ Read in the source and the documents at the head of `hextiles` on
   cosine) and its arithmetic are inline in `math_node.cpp`; the operation is
   saved by index, so operations are only ever appended. The geometry
   graph has no expression node and saves no expressions.
-- F6 The geometry graph today (`doc/editor/geometry_nodes.md` "Groups",
+- F6 (as it was before B1) The geometry graph today (`doc/editor/geometry_nodes.md` "Groups",
   `doc/editor/geometry_graph_mesh.md`): groups have typed interface pins
   (geometry, float, int, bool, vec3, vec4, mat4, material and others) with
   instance values that are properties; definitions are embedded entries or
@@ -120,7 +120,7 @@ Read in the source and the documents at the head of `hextiles` on
   expressions (`doc/erhe/property_system.md` section 4.5). The texture
   graph saves its nodes' expressions under `expressions`
   (`doc/editor/texture_graph.md` "Parameter expressions").
-- F8 Parameter handles are built (`doc/editor/level_kit_shapes.md`
+- F8 (as it was before A10) Parameter handles are built (`doc/editor/level_kit_shapes.md`
   "Parameter handles", `doc/editor/level_tools.md` "Handle drags" and
   "Parameter handles"): `Kit_shape_definition::handles` lists
   `Kit_parameter_handle` entries (kinds `face`, `line`, `proportional`,
@@ -165,7 +165,7 @@ Read in the source and the documents at the head of `hextiles` on
   `src/editor/mcp/mcp_server_graphs.cpp` are still separate functions;
   a few helpers are templates (`describe_graph_asset<>`,
   `apply_graph_clipboard<>`).
-- F15 Evaluating a definition for given inputs exists as
+- F15 (as it was before S3) Evaluating a definition for given inputs exists as
   `Group_node::evaluate()` (`geometry_graph/nodes/group_nodes.cpp`): it
   hands each input to its `Group_input_node`, marks it dirty only when the
   value differs, runs the subgraph's `Geometry_graph::evaluate()` on the
@@ -250,8 +250,8 @@ their written files do not overlap.
 | A1 | `Schematic.shown` | - | `editor.cpp` (registration) |
 | A2 | `Scene_schematic`, piece nodes, the saved form, `get_schematic`, `scripts/schematic_verify.py` | S2, S3, A1 | `scene/scene_root.*`, `parsers/gltf_extensions_export.cpp`, `parsers/gltf_extensions_import.cpp`, `parsers/usd.cpp`, `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json` |
 | A3 | `Schematic_window` | S1, A2 | `editor.cpp`, `windows/` (hierarchy entry), `scripts/schematic_verify.py` |
-| A4 | `Schematic_driver`, recorded links, the `schematic_*` edit tools | A3, S3 | `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `scripts/schematic_verify.py` |
-| A5 | the value preview | A4 | `level/level_kits.*`, `operations/operation_stack.*` |
+| A4 | `Schematic_driver`, recorded links | A3, S3 | `mcp/mcp_server.*`, `mcp/mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `scripts/schematic_verify.py` |
+| A5 | the value preview | A4 | `level/level_kits.*`, `operations/operation_stack.*`, `graph_editor/graph_editor_node.*`, `gg/geometry_graph_owner.hpp`, `gg/geometry_graph_node.*` |
 | A6 | piece to piece links in the follow rounds | A5 | `level/level_kits_attachment.cpp`, `level/kit_piece_operation.*`, `level/level_kits.*` |
 | A7 | the driven form everywhere | A6 | `level/kit_connection_flow.*`, `level/kit_parameter_rows.*`, `windows/properties.cpp`, `level/kit_piece_handle_tool.cpp`, `level/level_kits.*`, `mcp/mcp_server_level.cpp` |
 | A8, A9 | connections drawn and edited | A3 | files of `schematic/` only, `scripts/schematic_verify.py` |

@@ -12,7 +12,7 @@ coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
 F1 - F16, the shared units S0 - S5, the data flow with its order and the
 harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). Nothing of it is built; the current document it produces
+(the overview). B1 and B2 are built; the current document it produces
 is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
 
 ## Requirements
@@ -312,6 +312,12 @@ the `expression` node only by U4.
 - A shape group is also an ordinary group: an instance of it in any
   geometry graph, with a `part_to_geometry` and a `group_output` inside,
   gives the shape's mesh to that graph.
+- A definition object is never written after it is registered: its
+  callbacks reach the pool through a holder, and an edit of the shape swaps
+  the pool in it. A drag step visits every instance once all are free,
+  clears their stored products and raises the mesh revision (review R0).
+- The pool needs no instance per worker, since waiting in `evaluate()` is
+  safe; B5 measures the time to register a shape and caps the count.
 
 ### D7 Handles
 
@@ -410,6 +416,7 @@ editor behind `IGeometry_graph_services`
 | value, `math`, `group_input` (float), `group_output`, `passthrough`, nested `group` | safe |
 | the mesh sources, `join`, `transform`, `distribute`, `instance`, `realize` | safe |
 | `subdivide`, `conway_*`, `triangulate`, `normalize`, `smooth_normals`, `reverse` | safe; chamfer waits on `geogram_lock()` |
+| `bool`, `compare`, `random`, `frame`, `switch_*`, `repeat`, `box`, `transform_part`, `repeat_part`, `part_to_geometry` | safe |
 | `mesh_boolean`, `repair` | serialized by `geogram_lock()`; geogram's own workers race inside, and equal inputs give the same solid in a different vertex and facet order each run |
 | `sdf_*`, `group_input` of type material, scene-bound types | not traced or not safe: outside the list |
 
