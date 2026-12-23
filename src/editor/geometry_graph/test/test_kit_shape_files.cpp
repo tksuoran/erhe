@@ -674,7 +674,9 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
     Kit_shape_library library;
     load(ERHE_KIT_SHAPE_DIR, library, c_kit_shape_instance_limit);
     for (const auto& [id, name, first] : std::initializer_list<std::tuple<const char*, const char*, float>>{
-        {"machine.gear", "face_width", 0.1f}, {"harbour.lighthouse", "height", 12.0f}, {"harbour.quay_wall", "height", 1.0f}
+        {"machine.gear", "face_width", 0.1f}, {"harbour.lighthouse", "height", 12.0f}, {"harbour.quay_wall", "height", 1.0f},
+        {"prop.crate", "width", 0.5f}, {"prop.pot", "height", 0.5f}, {"prop.table", "width", 0.5f}, {"prop.market_stall", "width", 1.5f},
+        {"prop.cart", "length", 1.5f}, {"prop.well", "radius", 0.5f}, {"architecture.timber_bay", "length", 1.5f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

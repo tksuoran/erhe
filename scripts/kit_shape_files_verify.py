@@ -192,12 +192,14 @@ def run_with_fixed_file(editor, scene_path, placed):
 class Switch_shape:
     """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
 
-    def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5):
+    def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5, fixed=None):
         self.shape = shape
-        self.sizes = sizes
-        self.edit = edit      # the parameters an edit gives a piece
+        fixed = fixed or {}   # in every piece's values: "derive": [] where lengths are from the seed by default
+        self.fixed = fixed
+        self.sizes = [{**fixed, **values} for values in sizes]
+        self.edit = {**fixed, **edit}      # the parameters an edit gives a piece
         self.join = join
-        self.layout = layout  # the parameters of the pieces of a line layout
+        self.layout = {**fixed, **layout}  # the parameters of the pieces of a line layout
         self.drag = drag      # the parameter the measured pieces differ in
         self.drag_from = drag_from  # its value in the first of them
         self.near = near      # the graph gives the lengths of the code within c. 1e-5 m, not their bits
@@ -241,6 +243,33 @@ SWITCH_SHAPES = [
                  [{}, {"profile": "round"}, {"width": 0.05, "height": 64.0}, {"profile": "round", "width": 16.0, "height": 0.1, "segments": 64}, {"profile": "round", "segments": 3},
                   {"profile": "round", "segments": 40, "detail": 0.1}, {"width": 0.7, "height": 2.7}, {"seed": 17, "derive": ["profile", "width", "height"]}, {"shading": "faceted"}],
                  {"profile": "round", "width": 0.8}, ("base", "top"), {"width": 0.4}, "width", near=True),
+    Switch_shape("prop.crate",
+                 [{}, {"width": 0.3, "depth": 4.0}, {"slats": 5, "lid": "open"}, {"lid": "none", "height": 1.3}, {"seed": 17, "derive": ["width", "height", "depth", "slats"]}, {"shading": "smooth"}],
+                 {"width": 1.25, "lid": "open"}, ("base", "top"), {"slats": 4}, "width", near=True, fixed={"derive": []}),
+    Switch_shape("prop.pot",
+                 [{}, {"form": "amphora"}, {"form": "urn", "height": 3.0, "width": 0.15}, {"form": "bowl", "segments": 20}, {"form": "planter", "segments": 8},
+                  {"seed": 17, "derive": ["height", "width"]}, {"shading": "faceted"}],
+                 {"form": "urn", "height": 0.9}, ("base", "top"), {"width": 0.3}, "height", near=True, fixed={"derive": []}),
+    Switch_shape("prop.table",
+                 [{}, {"form": "bench", "legs": "trestles"}, {"form": "stool", "width": 0.3, "depth": 0.3}, {"form": "shelf", "height": 3.0}, {"form": "shelf", "legs": "trestles", "width": 4.0},
+                  {"legs": "trestles"}, {"seed": 17, "derive": ["width", "depth", "height"]}, {"shading": "smooth"}],
+                 {"form": "stool", "width": 1.8}, ("base", "top"), {"legs": "trestles"}, "width", near=True),
+    Switch_shape("prop.market_stall",
+                 [{}, {"awning": "flat", "width": 8.0}, {"awning": "peaked", "depth": 4.0, "height": 6.0}, {"width": 1.2, "depth": 0.6, "overhang": 0.0},
+                  {"seed": 17, "derive": ["width", "depth", "height"]}, {"shading": "smooth"}],
+                 {"width": 2.5, "awning": "peaked"}, ("start", "end"), {"depth": 1.5}, "width", near=True, fixed={"derive": []}),
+    Switch_shape("prop.cart",
+                 [{}, {"sides": "open"}, {"sides": "boards", "length": 4.0, "width": 2.5}, {"length": 0.8, "width": 0.5, "wheel_radius": 0.8}, {"segments": 16},
+                  {"seed": 17, "derive": ["length", "width", "wheel_radius"]}, {"shading": "smooth"}],
+                 {"length": 2.0, "sides": "boards"}, ("base", "base"), {"width": 1.2}, "length", near=True, fixed={"derive": []}),
+    Switch_shape("prop.well",
+                 [{}, {"roof": "none"}, {"roof": "gable"}, {"radius": 3.0, "wall_height": 1.5, "segments": 20, "roof": "gable"}, {"radius": 0.4, "wall_height": 0.4, "segments": 8},
+                  {"seed": 17, "derive": ["radius", "wall_height"]}, {"shading": "faceted"}],
+                 {"roof": "gable", "radius": 1.0}, ("base", "base"), {"wall_height": 1.1}, "radius", near=True),
+    Switch_shape("architecture.timber_bay",
+                 [{}, {"infill": "open"}, {"infill": "plaster", "rails": 3, "panels": 4}, {"infill": "half", "panels": 1}, {"panels": 4, "rails": 0, "length": 16.0},
+                  {"length": 0.5, "height": 8.0, "post_width": 0.4}, {"seed": 17, "derive": ["length", "height", "post_width", "infill", "rails", "panels"]}, {"shading": "smooth"}],
+                 {"length": 3.0, "infill": "half"}, ("start", "end"), {"infill": "plaster"}, "length", near=True),
 ]
 
 
@@ -426,7 +455,7 @@ def measure(editor, scene, entry, node_id, label):
     editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     placing = []
     for run in range(5):
-        pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {entry.drag: entry.drag_from + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
+        pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {**entry.fixed, entry.drag: entry.drag_from + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
         begin = time.monotonic()
         editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces}, 600.0)
         editor.wait_idle()

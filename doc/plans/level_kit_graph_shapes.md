@@ -92,7 +92,8 @@ are removed (unit 11) or `hextiles` is merged.
 2. **`for_each_part`** and **`formulas`**, built. Pilots: `machine.gear`, `harbour.lighthouse`; the quay wall is made again with `formulas` (55 to 31 nodes). Not covered: state carried from one index to the next (rope bridge, barrel bands, cargo stack, arc length sums, arch voussoirs), which units 4 to 7 decide with their shapes. The gear and the lighthouse are over the 5 ms of D9 (18 to 21 ms), as their C++ originals are.
    The Fable review of units 1 and 2 is done and its findings are fixed. Open: the drag steps of gear, lighthouse and quay wall were last measured beside other builds; measure them again on an idle machine.
 3. **The solid shapes** (boxes, prisms, lathes, extrusions), by the survey of unit 1:
-   - portable with unit 1: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`; `industrial.tank`, `container`; `architecture.timber_bay`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`, `pillow_block`, probably `bearing`;
+   - built: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`, `architecture.timber_bay`;
+   - portable now: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`, `pillow_block`, probably `bearing`;
    - with `for_each_part`: `light.lantern`, `light.lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`; `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
    - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
 4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
@@ -118,6 +119,7 @@ are removed (unit 11) or `hextiles` is merged.
 
 ### Your decisions
 
+- **Exact formulas against short ones** (open): the tolerance of texture coordinates (1e-5 of a tile, D8) makes thin turned parts repeat the float arithmetic of the generator, one operation per row, which makes long `formulas` nodes. A tolerance of 1e-4 of a tile (0.1 mm on a 1 m tile) would allow the formulas an author would write. Recommended; until you decide, 1e-5 stays.
 - **Numbers in check messages** (made, for your review): a message matches its original when the texts are equal and each number differs by at most one unit of its last printed digit, when both print the same count of decimals and at least three, since formulas compute in double and C++ in float (as OB3 for positions).
 - **Complex nature shapes:** I recommend shared C++ nodes for algorithms such as the rock form and leaf shell, with the graph composing them. Pure graphs would be very large and slow.
 - **Seeded shapes** will look different at the same seed after unit 8. I recommend accepting that, as you ruled old scenes need no support.

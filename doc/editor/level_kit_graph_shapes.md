@@ -212,7 +212,8 @@ New and Save As refuse an id that is taken and name a free one.
 ## Converting a C++ shape
 
 `scripts/kit_shape_author.py <id>` makes the shipped files with the editor's
-MCP tools: it builds the graph, places the nodes and saves; `--image` writes
+MCP tools (the entries are in `scripts/kit_shape_authors/`, one module per kit):
+it builds the graph, places the nodes and saves; `--image` writes
 images of the graph and of each group in it. The methods of its `Shape_author`
 make what shapes have in common: inputs by kind, `formulas()`, `for_each()`,
 parts with their links, connectors, handles and supplies. The test
@@ -234,8 +235,10 @@ shape. Mesh keys are the id and the parameter text, so a conversion with equal
 meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
 loading, failure and the switch from C++ to a file in the headless editor.
 
-`architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder`,
-`basic.floor_slab`, `harbour.lighthouse`, `harbour.quay_wall`, `machine.gear` and
+`architecture.timber_bay`, `architecture.wall`, `architecture.pillar`,
+`basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.lighthouse`,
+`harbour.quay_wall`, `machine.gear`, `prop.cart`, `prop.crate`,
+`prop.market_stall`, `prop.pot`, `prop.table`, `prop.well` and
 `traversal.ladder` are files. Block, floor slab, wall and cylinder equal their
 C++ shape to the bit; the others within 1e-5, so prepared scenes make their
 meshes anew. A handle drag step in ms (Debug, one run of two alike):
@@ -251,6 +254,19 @@ meshes anew. A handle drag step in ms (Debug, one run of two alike):
 | pillar | 5.61 | 5.74 |
 | lighthouse | 17.8 | 18.2 |
 | gear | 20.1 | 20.6 |
+
+The props and the timber bay, measured in a run of their own, each at the values
+its edit in `scripts/kit_shape_files_verify.py` gives it:
+
+| Shape | C++ | File |
+|---|---|---|
+| table (stool) | 2.41 | 3.79 |
+| pot | 4.52 | 4.70 |
+| timber bay | 5.23 | 5.69 |
+| crate | 5.49 | 5.95 |
+| market stall | 5.55 | 5.89 |
+| well | 14.2 | 14.3 |
+| cart | 17.5 | 18.2 |
 
 Gear and lighthouse differ from the others in their meshes, not in their graphs:
 the run of the gear's graph takes 0.35 ms and that of the lighthouse 0.21 ms,

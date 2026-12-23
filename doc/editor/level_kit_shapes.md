@@ -1424,7 +1424,8 @@ connectors (start, end, base, top, front, back; front and back on the posts'
 faces); a triangle mesh body; mirror planes x and z; tags `wall`, `japanese`
 and `tiles`.
 Handles: faces of `length` (x) and `height` (+y). `post_width` has none (its z
-face fails the bounds test).
+face fails the bounds test). Built from
+`res/editor/kit_shapes/architecture.timber_bay.json`.
 
 - The frame is seven boxes: a half post at each end (two bays joined end to
   start make a whole post, as the battlement's half merlons), a top beam of the
@@ -2765,7 +2766,8 @@ body with the lid closed or left out, a convex hull body with it open; mirror
 plane x; tags `prop`, `crate` and `stack`.
 Handles: faces of `width` (x) and `depth` (z), half way up the box, and a line
 of `height` (+y, up the +x +z corner post to the posts' top, which an open lid
-stands over, so no face).
+stands over, so no face). Built from
+`res/editor/kit_shapes/prop.crate.json`.
 
 - Every part is a box: two skids along Z under a floor, four corner posts that
   stand out of the sides, and `slats` level slats on each of the four sides
@@ -2827,7 +2829,8 @@ width in widths, 0.3 - 0.9, default 0.6), `seed` and `segments` (8 - 20,
 default 12); slot `stone`; connectors base and top; a convex hull body; mirror
 plane z; tags `prop` and `pot`.
 Handles: a face of `height` (+y, on the rim) and faces of `width` (x): the
-bounds' x extent in every form. `neck` is a share.
+bounds' x extent in every form. `neck` is a share. Built from
+`res/editor/kit_shapes/prop.pot.json`.
 
 - One closed part turned about the upright: rings from the foot over the rim
   down into the hollow, whose floor lies under the rim.
@@ -2856,7 +2859,8 @@ height. Parameters `form` (`table`, `bench`, `stool`, `shelf`; default
 `prop`, `furniture` and `table`.
 Handles: faces of `width` (x), `depth` (z) and `height` (+y): every form fills
 them. They are on the top board; for `bench` on the seat (`width`, `depth` +z)
-and the back rest (`depth` -z, `height`).
+and the back rest (`depth` -z, `height`). Built from
+`res/editor/kit_shapes/prop.table.json`.
 
 - Every part is a box; a splayed leg has a level foot and a level head.
 - `table`: a top on legs. `bench`: a seat of two planks at 0.55 of the height,
@@ -2886,7 +2890,8 @@ facing -X and +X); a triangle mesh body; mirror plane x; tags `prop`, `market`
 and `stall`.
 Handles: faces of `width` (x, on the awning) and `height` (+y, the awning's
 high edge or ridge) and a line of `depth` (z, centered, a quarter up the -x
-posts; the awning and the counter reach past the posts, so no face).
+posts; the awning and the counter reach past the posts, so no face). Built from
+`res/editor/kit_shapes/prop.market_stall.json`.
 
 - Four posts stand at the corners, a rail joining the front two and the back
   two under the cloth. The counter is a top at 0.9 m (at most 0.45 of the
@@ -2920,7 +2925,8 @@ triangle mesh body; mirror plane x; tags `prop` and `cart`.
 Handles: a face of `width` (x, on the hubs), a line of `wheel_radius` (+y, up
 the +x wheel beside the hub: the wheel stands on the ground) and a
 proportional one of `length` (+z, at the -x shaft's end: the axle is not at
-the middle of the bounds).
+the middle of the bounds). Built from
+`res/editor/kit_shapes/prop.cart.json`.
 
 - Two shafts run under a deck from 0.3 of the length behind the axle to 0.7 of
   it before, where they are the handles. The bed tilts about the axle toward
@@ -2949,7 +2955,8 @@ face, 0.75 modules, 0.4 - 3 m), `wall_height` (0.9 m, 0.4 - 1.5), `roof`
 connector base; a triangle mesh body; tags `prop` and `well`.
 Handles: lines of `radius` (+x, a quarter up the wall's outer face; nominal, a
 facet's flat lies under the radius) and `wall_height` (+y, up the +z side of
-the wall to the coping; nominal).
+the wall to the coping; nominal). Built from
+`res/editor/kit_shapes/prop.well.json`.
 
 - The ring wall (slot `stone`) is one part: from its foot up to a coping that
   stands out of both faces, and down the shaft to a floor at 0.15 of the wall

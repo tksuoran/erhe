@@ -1,0 +1,7 @@
+"""The entry of each shape scripts/kit_shape_author.py makes, one module per kit."""
+
+from . import architecture, basic, harbour, machine, prop, traversal
+
+AUTHORS = {}
+for _kit in (architecture, basic, harbour, machine, prop, traversal):
+    AUTHORS.update(_kit.AUTHORS)
