@@ -25,10 +25,10 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   files and no other files than the asset (R7).
 - Code: `src/erhe/bfxr/` is the library `erhe::bfxr` (synths, parameters,
   files; no graphics, window, ImGui or audio device) with its tests;
-  `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
+  `src/bfxr/` is the executable, with its state and actions in the library
+  `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U12 Mixr. U14
-    collection model. Review C2.
+  - U12 Mixr. Review C2.
   - U18 audio output. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
@@ -235,8 +235,8 @@ back, list and read the sounds of a `.bcol`, and render a sound to mono
 float samples at 44100 Hz. A bad asset is an error value for the caller.
 Rendering takes a random seed, so equal input gives equal samples, and
 different sounds render on different threads at the same time. Presets,
-Randomize and Mutate are in the library too; the state of the editor (U14)
-is in the executable.
+Randomize and Mutate are in the library too; the state of the editor
+(`Collection_model`) is in `src/bfxr/`.
 
 ## Inventory
 
@@ -284,7 +284,7 @@ Main window:
   visible tab only: U19.
 - I17 Sound list: select, rename in place, delete, modified mark, unique
   names, scroll to selected; Apply Sfx, Revert Sfx, Duplicate Sfx; Clear
-  All with confirmation: U21 (logic U14).
+  All with confirmation: U21.
 - I18 Waveform display: U23.
 - I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
   U22 (audio U18).
@@ -297,8 +297,6 @@ Main window:
 
 Files:
 
-- I38 Tab state (files, selection, locks, flags), unique file names, new
-  sound from parameters, delete, rename: U14.
 - I40 Templates from `.bcol` files: compiled into the library, which replaces `insert_templates.js` and `js/synths/templates.js`:
   U2.
 
@@ -336,13 +334,6 @@ quotes its line of sample differences.
 
 - U12 Mixr (`Mixr.js`, `Mixr_DSP.js`). The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
-- U14 (Mixr's `set_source()` with a synth, "Mix this sound", has no golden
-  case: this unit adds one.) Collection model, in `src/bfxr/` with a test target of its own (I38 and the non-DOM logic of `Tab.js`:
-  `find_unique_filename`, `create_new_sound_from_params`, `template_clicked`,
-  `parameter_changed`, apply, revert, duplicate, delete, rename, lock
-  toggling, `mix_sound`). Behavior cases follow
-  `tests/sound-deletion.test.js` and `tests/startup-lazy-tabs.test.js`.
-  Check: its filter.
 - U18 Audio output (B8). Check: a test with the `silent` device plays,
   loops, replaces and stops a buffer and reads the frame position; the
   slowest preset render of a Debug build is logged (R5).
@@ -420,23 +411,21 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U12, U14, U18, U19, U20, U22, U24.
+- Models. `opus`: U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U21, U23,
   U25, U26.
-- Order and dependencies: U14 depends on nothing here.
-  U18 on U2. U19 on U18;
-  U20 on U19 and U14; U21 on U20; U22 on U12, U21; U23 -
+- Order and dependencies: U19 on U18;
+  U20 on U19; U21 on U20; U22 on U12, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U12 runs in a lane beside U14.
-  U12 and U18 - U26 run one at a time in the orchestrator's
+  a lane's first build is small. U12 runs in a lane beside U18.
+  U18 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
   U12 `synths/mixr.*`.
-  U14 `src/bfxr/collection*`.
   U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
@@ -449,7 +438,7 @@ medium effort, in the worktree of this branch.
   this plan's labels and the clone path, and none of the orchestrator's
   conclusions. Findings are fixed by one `opus` coder in one commit; a
   finding about behavior is confirmed by a failing test first.
-  - C2 after U14: three synth ports read against their JavaScript for what
+  - C2 after U12: three synth ports read against their JavaScript for what
     goldens cannot see (branches no case reaches, NaN and out-of-range
     reads, call order of `Random`); Footsteppr's runtime; Mixr's seeding;
     old-file migrations; golden coverage per synth.

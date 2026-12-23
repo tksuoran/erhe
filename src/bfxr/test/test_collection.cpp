@@ -1,0 +1,180 @@
+#include "collection.hpp"
+#include "recording_output.hpp"
+
+#include "erhe_bfxr/synth_registry.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+
+namespace bfxr::test {
+
+namespace {
+
+using Samples = std::shared_ptr<const std::vector<float>>;
+
+class Collection_test : public testing::Test
+{
+protected:
+    [[nodiscard]] auto get_tab(const std::string_view name) const -> Sound_tab& { return *model.find_tab(name); }
+
+    [[nodiscard]] auto count_rendered() const -> std::ptrdiff_t
+    {
+        return std::ranges::count_if(
+            model.get_tabs(),
+            [](const std::unique_ptr<Sound_tab>& tab) { return tab->get_synth().get_sound() != nullptr; }
+        );
+    }
+
+    Recording_output output;
+    Collection_model model{1, output};
+};
+
+} // anonymous namespace
+
+// tests/startup-lazy-tabs.test.js
+
+TEST_F(Collection_test, starts_silently_with_one_sound_per_synth_and_one_rendered_tab)
+{
+    ASSERT_EQ(model.get_tabs().size(), erhe::bfxr::get_synth_names().size());
+    for (std::size_t i = 0; i < model.get_tabs().size(); ++i) {
+        const Sound_tab& tab = *model.get_tabs()[i];
+        EXPECT_EQ(tab.get_synth().get_name(), erhe::bfxr::get_synth_names()[i]);
+        EXPECT_EQ(tab.get_sounds().size(), 1u);
+        EXPECT_EQ(tab.get_selected_index(), 0);
+    }
+    EXPECT_EQ(model.get_active_tab().get_synth().get_name(), "Bfxr");
+    EXPECT_EQ(count_rendered(), 1);
+    EXPECT_EQ(output.play_count, 0);
+}
+
+TEST_F(Collection_test, the_same_seed_gives_the_same_sounds)
+{
+    Recording_output other_output;
+    Collection_model same {1, other_output};
+    Collection_model other{2, other_output};
+    EXPECT_EQ(same.save_collection(), model.save_collection());
+    EXPECT_NE(other.save_collection(), model.save_collection());
+    EXPECT_EQ(*same.get_active_tab().get_synth().get_sound(), *model.get_active_tab().get_synth().get_sound());
+}
+
+TEST_F(Collection_test, a_click_on_a_tab_plays_even_with_play_on_change_off)
+{
+    Sound_tab& bfxr   = get_tab("Bfxr");
+    Sound_tab& clonkr = get_tab("Clonkr");
+    clonkr.toggle_play_on_change();
+    bfxr.play();
+    output.reset();
+
+    model.click_tab(clonkr);
+    EXPECT_EQ(&model.get_active_tab(), &clonkr);
+    EXPECT_EQ(output.stop_count, 1);
+    EXPECT_EQ(output.play_count, 1);
+    EXPECT_EQ(output.playback, Playback::once);
+    EXPECT_EQ(output.playing, clonkr.get_synth().get_sound());
+    EXPECT_EQ(clonkr.get_sounds().size(), 1u);
+}
+
+TEST_F(Collection_test, a_click_on_the_active_tab_does_not_play_and_a_return_uses_the_same_samples)
+{
+    Sound_tab& bfxr    = get_tab("Bfxr");
+    const Samples first = bfxr.get_synth().get_sound();
+    model.click_tab(bfxr);
+    EXPECT_EQ(output.play_count, 0);
+    EXPECT_EQ(bfxr.get_synth().get_sound(), first);
+
+    model.click_tab(get_tab("Clonkr"));
+    model.click_tab(bfxr);
+    EXPECT_EQ(output.play_count, 2);
+    EXPECT_EQ(output.playing, first);
+}
+
+TEST_F(Collection_test, a_tab_is_rendered_again_when_its_parameters_differ)
+{
+    Sound_tab& bfxr    = get_tab("Bfxr");
+    const Samples first = bfxr.get_synth().get_sound();
+    bfxr.preview_param("masterVolume", 0.125);
+    model.click_tab(bfxr);
+    EXPECT_NE(bfxr.get_synth().get_sound(), first);
+    EXPECT_TRUE(bfxr.get_synth().is_sound_current());
+    EXPECT_EQ(output.play_count, 0);
+}
+
+TEST_F(Collection_test, a_click_on_an_empty_tab_plays_nothing)
+{
+    Sound_tab& clonkr = get_tab("Clonkr");
+    clonkr.play();
+    clonkr.clear();
+    output.reset();
+    model.click_tab(clonkr);
+    EXPECT_EQ(&model.get_active_tab(), &clonkr);
+    EXPECT_EQ(output.play_count, 0);
+}
+
+// Every synth gives back the parameters it was given, so a sound is the same after another was selected
+TEST_F(Collection_test, sounds_keep_their_parameters_across_selection)
+{
+    for (const std::unique_ptr<Sound_tab>& tab : model.get_tabs()) {
+        if (!tab->get_synth().is_ported()) {
+            continue;
+        }
+        SCOPED_TRACE(tab->get_synth().get_name());
+        tab->toggle_play_on_change();
+        ASSERT_TRUE(tab->click_template("randomize_params"));
+        const erhe::bfxr::Params first  = tab->get_sounds()[0].file.current;
+        const erhe::bfxr::Params second = tab->get_sounds()[1].file.current;
+        tab->select(0);
+        EXPECT_TRUE(tab->get_synth().get_params() == first);
+        tab->select(1);
+        EXPECT_TRUE(tab->get_synth().get_params() == second);
+    }
+}
+
+TEST_F(Collection_test, mix_this_sound_fills_both_slots_and_then_starts_a_new_mix)
+{
+    Sound_tab& mixr = get_tab("Mixr");
+    if (!mixr.get_synth().is_ported()) {
+        GTEST_SKIP() << "Mixr is not ported";
+    }
+    Sound_tab& clonkr = get_tab("Clonkr");
+    mixr.edit_synth({}, [](erhe::bfxr::Synth& synth, erhe::bfxr::Random&) {
+        synth.get_mix_synth()->set_source(0, nullptr, {});
+        synth.get_mix_synth()->set_source(1, nullptr, {});
+    });
+    mixr.change_param("masterVolume", 0.25);
+    const std::string name = clonkr.get_selected_sound()->file.name;
+    const auto mix = [this, &clonkr]() {
+        model.click_tab(clonkr);
+        output.reset();
+        model.mix_sound();
+        EXPECT_EQ(output.play_count, 1);
+    };
+
+    mix();
+    EXPECT_EQ(&model.get_active_tab(), &mixr);
+    ASSERT_EQ(mixr.get_sounds().size(), 1u);
+    ASSERT_TRUE(mixr.get_mix_sources().at(0).has_value());
+    EXPECT_EQ(mixr.get_mix_sources()[0]->synth, "Clonkr");
+    EXPECT_EQ(mixr.get_mix_sources()[0]->name, name);
+    EXPECT_TRUE(mixr.get_mix_sources()[0]->params == clonkr.get_synth().get_params());
+
+    mix();
+    ASSERT_EQ(mixr.get_sounds().size(), 1u);
+    ASSERT_TRUE(mixr.get_mix_sources().at(1).has_value());
+
+    mix();
+    ASSERT_EQ(mixr.get_sounds().size(), 2u);
+    EXPECT_EQ(mixr.get_selected_index(), 1);
+    EXPECT_EQ(mixr.get_selected_sound()->file.name, "Mix");
+    EXPECT_TRUE(mixr.get_selected_sound()->is_modified);
+    EXPECT_EQ(mixr.get_synth().get_number("masterVolume"), 0.25);
+    EXPECT_TRUE(mixr.get_mix_sources().at(0).has_value());
+    EXPECT_TRUE((mixr.get_mix_sources().size() < 2) || !mixr.get_mix_sources()[1].has_value());
+
+    output.reset();
+    model.mix_sound(); // Mixr itself is active
+    EXPECT_EQ(mixr.get_sounds().size(), 2u);
+    EXPECT_EQ(output.play_count, 0);
+}
+
+} // namespace bfxr::test
