@@ -1,7 +1,5 @@
 #pragma once
 
-#include "level/kit_handle_kind.hpp"
-
 #include "erhe_renderer/primitive_renderer.hpp"
 
 #include <glm/glm.hpp>
@@ -37,11 +35,17 @@ public:
     bool      orthographic{false};
 };
 
+enum class Kit_view_handle_kind : unsigned int {
+    face = 0, // a rectangle on a side
+    line,     // a segment with a bar at its end
+    arc       // an arc about a center, with a cross at its end
+};
+
 // A handle in world space, before it is sized for a view.
 class Kit_world_handle
 {
 public:
-    Kit_handle_kind kind             {Kit_handle_kind::face};
+    Kit_view_handle_kind kind             {Kit_view_handle_kind::face};
     glm::vec3       grip             {0.0f};
     glm::vec3       direction        {0.0f}; // of any length above zero, as the two axes across it
     glm::vec3       axis_u           {0.0f};
@@ -49,6 +53,8 @@ public:
     glm::vec3       start            {0.0f}; // line: its other end
     glm::vec3       side_center      {0.0f}; // face: the center of the whole side the grip is on
     glm::vec2       side_half_extents{0.0f}; // face: the side's halves, in lengths of axis_u and axis_v
+    glm::vec3       center           {0.0f}; // arc: whose direction is its axis, and whose axes go from the center to 0 and 90 degrees
+    float           angle            {0.0f}; // arc: radians to the grip
     glm::vec2       grip_on_side     {0.0f}; // face: the grip from the side's center, in the same lengths
 };
 
@@ -61,12 +67,16 @@ enum class Kit_handle_drag_state : unsigned int {
 class Kit_view_handle
 {
 public:
-    Kit_handle_kind kind           {Kit_handle_kind::face};
+    Kit_view_handle_kind kind           {Kit_view_handle_kind::face};
     glm::vec3       grip           {0.0f};
     glm::vec3       direction      {0.0f}; // unit
     glm::vec3       start          {0.0f}; // line
     glm::vec3       side_u         {0.0f}; // unit: a face rectangle's sides, a line bar's direction
-    glm::vec3       side_v         {0.0f}; // face
+    glm::vec3       side_v         {0.0f}; // face, an arc cross
+    glm::vec3       center         {0.0f}; // arc
+    glm::vec3       arc_u          {0.0f}; // arc: from the center to 0 and 90 degrees
+    glm::vec3       arc_v          {0.0f};
+    float           angle          {0.0f}; // arc: radians
     glm::vec3       face           {0.0f}; // face: the center of the whole side
     glm::vec3       face_u         {0.0f}; // and its halves
     glm::vec3       face_v         {0.0f};
@@ -81,7 +91,7 @@ inline constexpr float c_kit_handle_line_pick_pixels  {8.0f};  // the reach of t
 inline constexpr float c_kit_handle_face_size_limit   {0.6f};  // of the side's shorter half; the room from the grip to its edges also limits
 inline constexpr float c_kit_handle_min_direction_sine{0.17f}; // 10 degrees: a handle nearer to the line of sight is not shown
 
-// Nullopt when the view shows no such handle: a zero axis, or a direction (nearly) along the line of sight.
+// Nullopt when the view shows no such handle: a zero axis, or, but for an arc, a direction (nearly) along the line of sight.
 [[nodiscard]] auto make_kit_view_handle(
     const Scene_view&                 scene_view,
     const Kit_handle_eye&             eye,
@@ -125,6 +135,7 @@ public:
 
 private:
     void add_line     (const glm::vec4& color, float width, const glm::vec3& a, const glm::vec3& b);
+    void add_arc      (const glm::vec4& color, float width, const Kit_view_handle& handle); // from 0 to the grip, a whole turn at most
     void add_rectangle(const glm::vec4& color, float width, const glm::vec3& center, const glm::vec3& u, const glm::vec3& v);
 
     const Debug_visualizations_style&  m_style;

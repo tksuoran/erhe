@@ -128,6 +128,7 @@ constexpr Node_type c_node_types[] = {
     { "group_output",           &make_node<Group_output_node> },
     { "group",                  &make_context_node<Group_node> },
     { c_handle_distance_type_name, &make_context_node<Handle_distance_node> },
+    { c_handle_angle_type_name, &make_context_node<Handle_angle_node> },
     { c_schematic_piece_type_name, nullptr }, // Scene_schematic makes it
     { "sdf_raymarch",           nullptr },
     { "sdf_function_output",    nullptr },

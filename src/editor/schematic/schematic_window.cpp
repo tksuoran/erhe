@@ -649,7 +649,8 @@ void Schematic_window::build_palette()
         Palette_category{
             .name    = "Handles",
             .entries = {
-                Palette_entry{.type_name = std::string{c_handle_distance_type_name}, .label = "Distance Handle"}
+                Palette_entry{.type_name = std::string{c_handle_distance_type_name}, .label = "Distance Handle"},
+                Palette_entry{.type_name = std::string{c_handle_angle_type_name},    .label = "Angle Handle"}
             }
         },
         Palette_category{

@@ -10,6 +10,8 @@
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/mesh.hpp"
 
+#include <glm/gtc/constants.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -96,14 +98,14 @@ auto make_kit_view_handle(
     // Along the line of sight a drag has no usable motion; a drag that runs keeps its handle.
     const glm::vec3 across = glm::cross(result.direction, to_eye);
     const float     sine   = glm::length(across);
-    if ((sine < c_kit_handle_min_direction_sine) && (drag_state != Kit_handle_drag_state::dragged)) {
+    if ((sine < c_kit_handle_min_direction_sine) && (result.kind != Kit_view_handle_kind::arc) && (drag_state != Kit_handle_drag_state::dragged)) {
         return std::nullopt;
     }
     const float idle_share = (style.parameter_handle_hover_size > 0.0f)
         ? std::clamp(style.parameter_handle_idle_size / style.parameter_handle_hover_size, 0.0f, 1.0f)
         : 0.0f;
     result.half_sizes = glm::vec2{style.parameter_handle_hover_size * size_distance};
-    if (result.kind == Kit_handle_kind::face) {
+    if (result.kind == Kit_view_handle_kind::face) {
         result.side_u    = handle.axis_u / scale_u;
         result.side_v    = handle.axis_v / scale_v;
         result.face      = handle.side_center;
@@ -113,6 +115,13 @@ auto make_kit_view_handle(
         const glm::vec2 room  = glm::max(handle.side_half_extents - glm::abs(handle.grip_on_side), glm::vec2{0.0f}) * glm::vec2{scale_u, scale_v};
         const float     limit = c_kit_handle_face_size_limit * std::min(glm::length(result.face_u), glm::length(result.face_v));
         result.half_sizes = glm::min(glm::min(result.half_sizes, glm::vec2{limit}), room);
+    } else if (result.kind == Kit_view_handle_kind::arc) {
+        result.center = handle.center;
+        result.arc_u  = handle.axis_u;
+        result.arc_v  = handle.axis_v;
+        result.angle  = handle.angle;
+        result.side_u = glm::normalize(handle.grip - handle.center);
+        result.side_v = result.direction;
     } else {
         result.start  = handle.start;
         result.side_u = (sine > 1.0e-4f) ? (across / sine) : (handle.axis_u / scale_u);
@@ -138,8 +147,13 @@ auto pick_kit_handle(
         }
     };
     const glm::vec3 u = handle.half_sizes.x * handle.side_u;
-    if (handle.kind == Kit_handle_kind::line) {
-        pick_segment(handle.grip - u, handle.grip + u, c_kit_handle_line_pick_pixels * handle.world_per_pixel);
+    if (handle.kind != Kit_view_handle_kind::face) {
+        const float reach = c_kit_handle_line_pick_pixels * handle.world_per_pixel;
+        pick_segment(handle.grip - u, handle.grip + u, reach);
+        if (handle.kind == Kit_view_handle_kind::arc) {
+            const glm::vec3 v = handle.half_sizes.y * handle.side_v;
+            pick_segment(handle.grip - v, handle.grip + v, reach);
+        }
     } else {
         const glm::vec3 v           = handle.half_sizes.y * handle.side_v;
         const glm::vec3 normal      = glm::cross(handle.side_u, handle.side_v);
@@ -210,6 +224,20 @@ void Kit_handle_painter::add_line(const glm::vec4& color, const float width, con
     }
 }
 
+void Kit_handle_painter::add_arc(const glm::vec4& color, const float width, const Kit_view_handle& handle)
+{
+    constexpr int   turn_segments = 64;
+    const float     span          = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
+    const int       count         = std::max(1, static_cast<int>(std::ceil(static_cast<float>(turn_segments) * std::abs(span) / glm::two_pi<float>())));
+    glm::vec3       a             = handle.center + handle.arc_u;
+    for (int i = 1; i <= count; ++i) {
+        const float     angle = span * static_cast<float>(i) / static_cast<float>(count);
+        const glm::vec3 b     = handle.center + (std::cos(angle) * handle.arc_u) + (std::sin(angle) * handle.arc_v);
+        add_line(color, width, a, b);
+        a = b;
+    }
+}
+
 void Kit_handle_painter::add_rectangle(const glm::vec4& color, const float width, const glm::vec3& center, const glm::vec3& u, const glm::vec3& v)
 {
     add_line(color, width, center - u - v, center + u - v);
@@ -224,8 +252,18 @@ void Kit_handle_painter::draw_idle(const Kit_view_handle& handle)
     const glm::vec4& color = m_style.parameter_handle_idle_color;
     const float      width = m_style.parameter_handle_idle_width;
     const glm::vec3  u     = handle.idle_half_sizes.x * handle.side_u;
-    if (handle.kind == Kit_handle_kind::face) {
+    if (handle.kind == Kit_view_handle_kind::face) {
         add_rectangle(color, width, handle.grip, u, handle.idle_half_sizes.y * handle.side_v);
+        return;
+    }
+    if (handle.kind == Kit_view_handle_kind::arc) {
+        const glm::vec3 v     = handle.idle_half_sizes.y * handle.side_v;
+        const glm::vec4 faint = faded(color, c_idle_segment_strength);
+        add_arc (faint, width, handle);
+        add_line(faint, width, handle.center, handle.center + handle.arc_u);
+        add_line(faint, width, handle.center, handle.grip);
+        add_line(color, width, handle.grip - u, handle.grip + u);
+        add_line(color, width, handle.grip - v, handle.grip + v);
         return;
     }
     add_line(faded(color, c_idle_segment_strength), width, handle.start, handle.grip);
@@ -238,12 +276,20 @@ void Kit_handle_painter::draw_highlighted(const Kit_view_handle& handle)
     const glm::vec4& color = m_style.parameter_handle_hover_color;
     const float      width = m_style.parameter_handle_hover_width;
     const glm::vec3  u     = handle.half_sizes.x * handle.side_u;
-    if (handle.kind == Kit_handle_kind::line) {
+    if (handle.kind == Kit_view_handle_kind::line) {
         add_line(color, width, handle.start, handle.grip);
         add_line(color, width, handle.grip - u, handle.grip + u);
         return;
     }
     const glm::vec3 v = handle.half_sizes.y * handle.side_v;
+    if (handle.kind == Kit_view_handle_kind::arc) {
+        add_arc (color, width, handle);
+        add_line(color, m_style.parameter_handle_idle_width, handle.center, handle.center + handle.arc_u);
+        add_line(color, m_style.parameter_handle_idle_width, handle.center, handle.grip);
+        add_line(color, width, handle.grip - u, handle.grip + u);
+        add_line(color, width, handle.grip - v, handle.grip + v);
+        return;
+    }
     const glm::vec3 d = (c_direction_line_length * std::max(handle.half_sizes.x, handle.half_sizes.y)) * handle.direction;
     add_rectangle(color, m_style.parameter_handle_idle_width, handle.face, handle.face_u, handle.face_v);
     add_rectangle(color, width, handle.grip, u, v);

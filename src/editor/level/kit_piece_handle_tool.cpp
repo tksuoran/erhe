@@ -250,7 +250,7 @@ auto Kit_piece_handle_tool::on_drag_ready() -> bool
         m_context.operation_stack->note_refusal(refusal);
         return false;
     }
-    m_pointer_drag.emplace(*scene_view, m_hovered.value().position, glm::normalize(direction));
+    m_pointer_drag.emplace(*scene_view, m_hovered.value().position, Kit_pointer_constraint{.direction = glm::normalize(direction)});
     m_pointer_drag.value().begin(m_context);
     return true;
 }
@@ -264,7 +264,7 @@ auto Kit_piece_handle_tool::on_drag(const Kit_pointer_motion motion) -> bool
     if (pointer.step(m_context, motion) == Kit_handle_pointer::Step::none) {
         return true;
     }
-    Kit_handle_drag_options options = pointer.get_snap(m_context);
+    Kit_handle_drag_options options = pointer.get_snap(m_context, Kit_pointer_snap::translate);
     options.anchor = pointer.is_alt_held() ? Kit_handle_anchor::about_origin : Kit_handle_anchor::opposite_held;
     const std::string refusal = m_context.level_kits->step_handle_drag(pointer.get_motion(), options);
     if (!refusal.empty()) {
@@ -337,7 +337,7 @@ auto Kit_piece_handle_tool::make_view_handle(
         eye,
         m_context.editor_settings->debug_visualizations_style,
         Kit_world_handle{
-            .kind              = m_values.get_shape()->handles[handle_shape.handle_index].kind,
+            .kind              = (m_values.get_shape()->handles[handle_shape.handle_index].kind == Kit_handle_kind::face) ? Kit_view_handle_kind::face : Kit_view_handle_kind::line,
             .grip              = glm::vec3{world_from_node * glm::vec4{handle_shape.grip, 1.0f}},
             .direction         = basis * handle_shape.direction,
             .axis_u            = basis * handle_shape.axis_u,

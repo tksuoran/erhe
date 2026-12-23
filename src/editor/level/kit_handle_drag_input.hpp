@@ -74,15 +74,48 @@ private:
     erhe::commands::Drag_enable_command m_drag_enable_command;
 };
 
-// The geometry of a pointer drag along a direction, fixed at the press.
+// What a pointer drag moves along in world space, fixed at the press.
+class Kit_pointer_constraint
+{
+public:
+    enum class Kind : unsigned int {
+        line = 0,
+        turn // about an axis, in the plane of axis_u and axis_v
+    };
+    Kind      kind     {Kind::line};
+    glm::vec3 direction{0.0f}; // unit: along the line, else across the plane
+    float     scale    {1.0f}; // line: the motion for a meter
+    glm::vec3 center   {0.0f}; // turn
+    glm::vec3 axis_u   {0.0f}; // turn: the places of 0 and 90 degrees from the center, of any lengths and angle
+    glm::vec3 axis_v   {0.0f};
+};
+
+// The turn, its motion in degrees. Where the view is nearly edge on to its plane the arc is a line on the screen, and the pointer
+// moves along that as on the rim of a wheel, with the side the grip is on.
+[[nodiscard]] auto make_turn_constraint(
+    const glm::vec3& center,
+    const glm::vec3& axis_u,
+    const glm::vec3& axis_v,
+    const glm::vec3& grip,
+    const glm::vec3& to_eye
+) -> Kit_pointer_constraint;
+
+// Which of the Transform tool's snap settings a drag takes.
+enum class Kit_pointer_snap : unsigned int {
+    translate = 0,
+    rotate // a step in degrees
+};
+
+// The geometry of a pointer drag, fixed at the press.
 class Kit_handle_pointer
 {
 public:
     // 3 degrees: a drag step nearer to the direction's vanishing point is not taken, a pixel there being a large part of the
     // distance to the handle. Below c_kit_handle_min_direction_sine, so a handle that is only just shown still drags both ways.
     static constexpr float c_min_drag_sine{0.05f};
+    static constexpr float c_min_turn_radius{0.1f}; // of the arc's: nearer to its center no step is taken
 
-    Kit_handle_pointer(Scene_view& scene_view, const glm::vec3& grab, const glm::vec3& unit_direction);
+    Kit_handle_pointer(Scene_view& scene_view, const glm::vec3& grab, const Kit_pointer_constraint& constraint);
 
     void begin(const App_context& context); // once the tool has this drag: it updates the hover, which asks the tool
 
@@ -93,11 +126,11 @@ public:
     [[nodiscard]] auto step          (const App_context& context, Kit_pointer_motion motion) -> Step;
     [[nodiscard]] auto has_moved     () const -> bool;
     [[nodiscard]] auto get_scene_view() const -> Scene_view&;
-    [[nodiscard]] auto get_motion    () const -> float;     // meters along the direction since the press
+    [[nodiscard]] auto get_motion    () const -> float;     // since the press: meters along the line times its scale, or degrees
     [[nodiscard]] auto get_point     () const -> glm::vec3; // world: the grabbed point where the drag has it
     [[nodiscard]] auto is_alt_held   () const -> bool;
-    // The Move tool's snap, its switch or Ctrl held.
-    [[nodiscard]] auto get_snap      (const App_context& context) const -> Kit_handle_drag_options;
+    // The snap of the Move or the Rotate tool, its switch or Ctrl held.
+    [[nodiscard]] auto get_snap      (const App_context& context, Kit_pointer_snap snap) const -> Kit_handle_drag_options;
 
 private:
     // What a step depends on: the pointer and the modifiers.
@@ -112,12 +145,16 @@ private:
         bool      alt      {false};
     };
     [[nodiscard]] auto read   (const App_context& context) const -> Sample;
-    [[nodiscard]] auto measure() const -> std::optional<float>; // along the direction, from the grab point
+    // Where the pointer is along the constraint, a turn's within half a turn; the measured point goes to m_point.
+    [[nodiscard]] auto measure() -> std::optional<float>;
+    void advance(); // m_offset to where the pointer is; a turn takes the shorter way there
 
     Scene_view* m_scene_view;
     glm::vec3   m_grab;
-    glm::vec3   m_direction;
-    float       m_origin{0.0f}; // the pointer along the direction from the grab point, where the motion starts
+    glm::vec3   m_point;        // the grabbed point where the drag has it
+    Kit_pointer_constraint m_constraint;
+    std::optional<float>   m_angle; // turn: as last measured
+    float       m_origin{0.0f}; // the pointer along the constraint, where the motion starts
     float       m_offset{0.0f}; // and now
     Sample      m_sample;       // of the last step
     bool        m_moved{false};

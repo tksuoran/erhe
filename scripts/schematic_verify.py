@@ -21,6 +21,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   cut        one mouse stroke through several links in the schematic, geometry graph and texture graph windows: one entry each
   handles    the handle nodes: palette, anchor, link, a pointer drag that the wall follows, what ends and refuses one, frames,
              copies, save and load; writes logs/schematic_handle_hover.png, _drag.png and _views.png
+  handle-angle  the angle handle: turns, limits, the wrap, snap, edge on, mirrored; writes logs/schematic_handle_angle_drag.png
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -34,6 +35,7 @@ Exit code 0 = pass.
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -2622,6 +2624,210 @@ def check_handles(editor, work):
     open_window(editor, first_scene)
 
 
+class Handle_scene:
+    """A new scene, a view of it, and the pointer on the handles of its handle nodes."""
+
+    def __init__(self, editor, *pieces):
+        self.editor = editor
+        self.first_scene = editor.scene_names()[0]
+        editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+        self.scene = create_scene(editor)
+        self.ids = dict(zip([piece[1] for piece in pieces], place(editor, self.scene, *pieces)))
+        self.uids = {p["name"]: p["uid"] for p in self.pieces()}
+        self.view = None
+
+    def pieces(self):
+        return self.editor.call("level_get_pieces", {"scene_name": self.scene})["pieces"]
+
+    def height(self, name="wall"):
+        return next(p for p in self.pieces() if p["name"] == name)["world_aabb"]["max"][1]
+
+    def handles(self, **arguments):
+        return self.editor.call("schematic_get_handles", {"scene_name": self.scene, **arguments})
+
+    def handle(self, node_id, **arguments):
+        return next(h for h in self.handles(**arguments)["handles"] if h["node_id"] == node_id)
+
+    def graph_node(self, node_id):
+        return next(n for n in Schematic(self.editor, self.scene).nodes if n["id"] == node_id)
+
+    def set(self, node_id, **parameters):
+        step(self.editor, "schematic_set_parameter", {"scene_name": self.scene, "node_id": node_id, "parameters": parameters})
+
+    def script(self, node_id, action="drag", **arguments):
+        reply = self.editor.call("schematic_drag_handle", {"scene_name": self.scene, "node_id": node_id, "action": action, **arguments})
+        self.editor.wait_idle()
+        return reply
+
+    def frame(self, eye, center, reach=1.5):
+        import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+        self.view = cv.frame_camera(self.editor, self.scene, list(eye), list(center),
+                                    [[center[0] + x, center[1] + y, center[2] + z] for x in (-reach, reach) for y in (-reach, reach) for z in (-reach, reach)])
+        self.editor.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+
+    def pixel(self, point):
+        import level_tools_verify as ltv  # noqa: E402
+        return [round(c) for c in ltv.window_point(self.view, point)]
+
+    def hover(self, node_id):
+        at = self.handle(node_id, viewport=self.view["title"])["window_position"]
+        self.editor.call("mouse_wheel", {"x": round(at[0]), "y": round(at[1]), "dy": 0.0})
+        self.editor.wait_frames(3)
+        return self.handles()
+
+    def press(self, node_id):
+        """Holds the button on the handle's grip; the pixel of the press. The first move only begins the drag."""
+        self.hover(node_id)
+        at = [round(c) for c in self.handle(node_id, viewport=self.view["title"])["window_position"]]
+        self.editor.call("mouse_drag", {"from": at, "to": at, "frames": 2, "hold": True})
+        self.editor.wait_idle()
+        return at
+
+    def move(self, pixel):
+        self.editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": round(pixel[0]), "y": round(pixel[1])}]})
+        self.editor.wait_idle()
+
+    def escape(self):
+        self.editor.call("key_press", {"key": "escape"})
+        release(self.editor)
+
+    def control(self, pressed):
+        self.editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "left_control", "pressed": pressed, "modifiers": ["ctrl"] if pressed else []}]})
+        self.editor.wait_idle()
+
+    def close(self):
+        self.editor.close(self.scene)
+        open_window(self.editor, self.first_scene)
+
+
+def is_near(a, b, tolerance=1.0e-3):
+    return all(abs(x - y) < tolerance for x, y in zip(a, b)) if isinstance(a, (list, tuple)) else abs(a - b) < tolerance
+
+
+def check_handle_angle(editor, work):
+    """The node handle_angle: an arc whose drag counts the turns."""
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    s = Handle_scene(editor, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}), ("basic.block", "block", [8.0, 0.0, 0.0], {}))
+    scene = s.scene
+    node = add_value(editor, scene, "handle_angle", {"anchor": s.uids["wall"], "origin": [0.0, 1.0, 1.0], "axis": [0.0, 0.0, 1.0], "value": 90.0, "min": 0.0, "max": 720.0}, [-900.0, 0.0])
+    share = add_value(editor, scene, "math", {"operation": 2, "b": 0.0125}, [-600.0, 0.0])  # a wall 1.125 m high at 90 degrees
+    connect(editor, scene, node, share)
+    drive(editor, scene, share, "wall", "height")
+    s.frame([1.0, 2.0, 9.0], [0.0, 1.0, 1.0])
+
+    def at_angle(node_id, degrees):
+        """The pixel of the arc at the angle."""
+        h = s.handle(node_id)
+        a = math.radians(degrees)
+        return s.pixel([h["start"][i] + math.cos(a) * h["axis_u"][i] + math.sin(a) * h["axis_v"][i] for i in range(3)])
+
+    shown = s.handle(node, viewport=s.view["title"])
+    check("the grip is on the arc at the angle", shown["shown"] and is_near(shown["position"], [0.0, 2.0, 1.0]) and is_near(shown["direction"], [0.0, 0.0, 1.0]), str(shown))
+    state = s.hover(node)
+    check("the pointer on it hovers it, with degrees", state["hovered"] == node and "90.0 deg" in (state["readout"] or {}).get("value", ""), str(state["readout"]))
+
+    before, depth = shown_state(editor, scene), undo_depth(editor)
+    s.press(node)
+    values = []
+    for degrees in range(90, 541, 30):
+        s.move(at_angle(node, degrees))
+        values.append((degrees, s.handle(node)["value"], s.height()))
+    check("a drag round more than one turn counts it, and the wall follows at every step", all(abs(d - v) < 1.5 and is_near(h, max(0.0125 * v, 0.0), 0.01) for d, v, h in values[1:]), str(values))
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_handle_angle_drag.png")})
+    for degrees in range(540, 781, 30):
+        s.move(at_angle(node, degrees))
+    limit = s.handle(node)["value"]
+    for degrees in range(780, 689, -30):
+        s.move(at_angle(node, degrees))
+    check("it stops at max, and comes back as far as the pointer went over", limit == 720.0 and abs(s.handle(node)["value"] - 690.0) < 1.5, f"{limit}, {s.handle(node)['value']}")
+    for degrees in range(690, -61, -30):
+        s.move(at_angle(node, degrees))
+    check("and at min", s.handle(node)["value"] == 0.0, str(s.handle(node)["value"]))
+    for degrees in range(-60, 181, 30):
+        s.move(at_angle(node, degrees))
+    held = shown_state(editor, scene)
+    check("no entry before the release", undo_depth(editor) == depth)
+    release(editor)
+    check("the release keeps what shows, in one entry", shown_state(editor, scene) == held and undo_depth(editor) == depth + 1 and abs(s.handle(node)["value"] - 180.0) < 1.5, difference(held, shown_state(editor, scene)))
+    step(editor, "undo")
+    check("whose undo gives the start back", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    s.press(node)
+    s.move(at_angle(node, 150))
+    moved = s.handle(node)["value"]
+    s.escape()
+    check("Escape gives it back too", moved > 140.0 and shown_state(editor, scene) == before and undo_depth(editor) == depth, str(moved))
+
+    # The wrap of -180 to 180, and the center.
+    s.set(node, value=170.0, min=-1000.0, max=1000.0)
+    s.press(node)
+    s.move(at_angle(node, 190))
+    over = s.handle(node)["value"]
+    center = s.pixel(s.handle(node)["start"])
+    s.move(center)
+    at_center = s.handle(node)["value"]
+    s.escape()
+    check("half a turn is no jump, and the center gives no step", abs(over - 190.0) < 1.5 and at_center == over, f"{over}, {at_center}")
+
+    # Snap in degrees: the Rotate tool's 15, or the node's own.
+    snapped = {}
+    for snap, target in ((0.0, 170.0 + 28.0), (50.0, 170.0 + 48.0)):
+        s.set(node, snap=snap, value=170.0)
+        s.press(node)
+        s.control(True)
+        s.move(at_angle(node, target))
+        snapped[snap] = s.handle(node)["value"]
+        s.control(False)
+        s.escape()
+    check("Ctrl snaps to the Rotate tool's degrees, or to the node's own", is_near([snapped[0.0], snapped[50.0]], [195.0, 200.0]), str(snapped))
+    s.set(node, snap=0.0, value=90.0)
+    values = [s.script(node, offset=100.0, snap=45.0, release=False)["value"], s.script(node, "move", offset=100.0, snap=45.0, snap_mode="relative")["value"], s.script(node, "move", offset=-400.0)["value"]]
+    s.script(node, "cancel")
+    check("a scripted drag is in degrees", is_near(values, [180.0, 180.0, -310.0]), str(values))
+
+    # Edge on: the arc is a line on the screen and the drag goes along it, the way the grip moves.
+    for label, value, sign in (("near", 0.0, 1.0), ("far", 180.0, -1.0)):
+        s.set(node, value=value)
+        s.frame([9.0, 1.0, 1.0], [0.0, 1.0, 1.0])  # along the reference, across the axis
+        h = s.handle(node, viewport=s.view["title"])
+        start = s.press(node)
+        up = s.pixel([h["position"][0], h["position"][1] + 0.5, h["position"][2]])
+        s.move(up)
+        turned = s.handle(node)["value"] - value
+        s.escape()
+        check(f"edge on to the arc a drag up turns the {label} side up", h["shown"] and abs(turned - sign * math.degrees(0.5)) < 1.5, f"{turned}, {start}, {up}")
+
+    # A mirrored anchor.
+    step(editor, "set_node_transform", {"scene_name": scene, "node_id": s.ids["block"], "translation": [8.0, 0.0, 0.0], "scale": [-1.0, 1.0, 1.0]})
+    mirrored = add_value(editor, scene, "handle_angle", {"anchor": s.uids["block"], "origin": [0.0, 1.0, 1.0], "axis": [0.0, 0.0, 1.0], "min": 0.0, "max": 400.0}, [-900.0, 500.0])
+    s.frame([8.0, 1.0, 10.0], [8.0, 1.0, 1.0])
+    first = s.handle(mirrored)
+    s.press(mirrored)
+    s.move(s.pixel([8.0 - math.sqrt(0.5), 1.0 + math.sqrt(0.5), 1.0]))
+    turned = s.handle(mirrored)["value"]
+    s.escape()
+    check("a mirrored anchor turns as its own points do, clockwise in the world", is_near(first["position"], [7.0, 1.0, 1.0]) and abs(turned - 45.0) < 1.5, f"{first['position']}, {turned}")
+    for label, parameters, words in (("a zero axis", {"axis": [0.0, 0.0, 0.0]}, "axis is zero"), ("a reference along the axis", {"reference": [0.0, 0.0, 2.0]}, "along the axis"),
+                                     ("a zero reference", {"reference": [0.0, 0.0, 0.0]}, "reference is zero"), ("a zero radius", {"radius": 0.0}, "radius")):
+        s.set(mirrored, **parameters)
+        problem = s.handle(mirrored)["problem"]
+        check(f"{label} leaves no handle, with a warning", words in (problem or "") and problem in s.graph_node(mirrored).get("warnings", []), str(problem))
+        step(editor, "undo")
+
+    # A linked value, and a save and a load.
+    number = add_value(editor, scene, "float", {"value": 30.0}, [-1200.0, 500.0])
+    connect(editor, scene, number, mirrored)
+    text = refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": mirrored, "offset": 5.0})
+    check("a linked value gives the angle and takes no drag", s.handle(mirrored)["value"] == 30.0 and "Driven by Float.value" in text, text)
+    saved = [(h["type"], h["value"], h["anchor_name"], h["position"]) for h in s.handles()["handles"]]
+    path = os.path.join(work, "handle_angle.glb")
+    editor.save(scene, path)
+    loaded = load(editor, path)
+    found = [(h["type"], h["value"], h["anchor_name"], h["position"]) for h in editor.call("schematic_get_handles", {"scene_name": loaded})["handles"]]
+    check("a saved scene has the angle handles again", found == saved and len(saved) == 2, f"{found}, {saved}")
+    editor.close(loaded)
+    s.close()
+
+
 def attachment_text(editor, scene, node, connector, target, target_connector):
     """A Kit_piece.attachment record between two nodes that stay where they are."""
     uids = attachment_text.uids.setdefault(scene, {})
@@ -2633,7 +2839,7 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "handle-angle": check_handle_angle, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

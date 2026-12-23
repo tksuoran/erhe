@@ -5,6 +5,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/transform_tool_config.hpp"
 #include "input_state.hpp"
+#include "level/kit_handle_view.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -21,6 +22,8 @@
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_utility/bit_helpers.hpp"
+
+#include <cmath>
 
 namespace editor {
 
@@ -116,18 +119,36 @@ Kit_handle_drag_commands::Kit_handle_drag_commands(
 #endif
 }
 
-Kit_handle_pointer::Kit_handle_pointer(Scene_view& scene_view, const glm::vec3& grab, const glm::vec3& unit_direction)
+auto make_turn_constraint(
+    const glm::vec3& center,
+    const glm::vec3& axis_u,
+    const glm::vec3& axis_v,
+    const glm::vec3& grip,
+    const glm::vec3& to_eye
+) -> Kit_pointer_constraint
+{
+    const glm::vec3 normal = glm::normalize(glm::cross(axis_u, axis_v));
+    if (std::abs(glm::dot(normal, to_eye)) >= c_kit_handle_min_direction_sine) {
+        return Kit_pointer_constraint{.kind = Kit_pointer_constraint::Kind::turn, .direction = normal, .center = center, .axis_u = axis_u, .axis_v = axis_v};
+    }
+    const float side   = (glm::dot(grip - center, to_eye) < 0.0f) ? -1.0f : 1.0f; // the far side of a wheel moves the other way
+    const float radius = 0.5f * (glm::length(axis_u) + glm::length(axis_v));
+    return Kit_pointer_constraint{.direction = side * glm::normalize(glm::cross(normal, to_eye)), .scale = glm::degrees(1.0f / radius)};
+}
+
+Kit_handle_pointer::Kit_handle_pointer(Scene_view& scene_view, const glm::vec3& grab, const Kit_pointer_constraint& constraint)
     : m_scene_view{&scene_view}
     , m_grab      {grab}
-    , m_direction {unit_direction}
+    , m_point     {grab}
+    , m_constraint{constraint}
 {
 }
 
 void Kit_handle_pointer::begin(const App_context& context)
 {
     m_sample = read(context);
-    m_origin = measure().value_or(0.0f);
-    m_offset = m_origin;
+    advance();
+    m_origin = m_offset;
 }
 
 auto Kit_handle_pointer::step(const App_context& context, const Kit_pointer_motion motion) -> Step
@@ -139,8 +160,8 @@ auto Kit_handle_pointer::step(const App_context& context, const Kit_pointer_moti
     if (!m_moved) {
         // Until the first motion event a new position is motion from before the press.
         if (!same) {
-            m_origin = measure().value_or(m_origin);
-            m_offset = m_origin;
+            advance();
+            m_origin = m_offset;
         }
         m_moved = (motion == Kit_pointer_motion::moved);
         return Step::none;
@@ -148,8 +169,22 @@ auto Kit_handle_pointer::step(const App_context& context, const Kit_pointer_moti
     if (same) {
         return Step::none;
     }
-    m_offset = measure().value_or(m_offset);
+    advance();
     return Step::taken;
+}
+
+void Kit_handle_pointer::advance()
+{
+    const std::optional<float> measured = measure();
+    if (!measured.has_value()) {
+        return;
+    }
+    if (m_constraint.kind == Kit_pointer_constraint::Kind::turn) {
+        m_offset += std::remainder(measured.value() - m_angle.value_or(measured.value()), 360.0f);
+        m_angle   = measured;
+    } else {
+        m_offset = measured.value();
+    }
 }
 
 auto Kit_handle_pointer::has_moved() const -> bool
@@ -169,7 +204,7 @@ auto Kit_handle_pointer::get_motion() const -> float
 
 auto Kit_handle_pointer::get_point() const -> glm::vec3
 {
-    return m_grab + (m_offset * m_direction);
+    return m_point;
 }
 
 auto Kit_handle_pointer::is_alt_held() const -> bool
@@ -177,13 +212,15 @@ auto Kit_handle_pointer::is_alt_held() const -> bool
     return m_sample.alt;
 }
 
-auto Kit_handle_pointer::get_snap(const App_context& context) const -> Kit_handle_drag_options
+auto Kit_handle_pointer::get_snap(const App_context& context, const Kit_pointer_snap snap) const -> Kit_handle_drag_options
 {
     const Transform_tool_settings& settings = context.transform_tool->shared.settings;
     Kit_handle_drag_options        options;
-    if (settings.translate_snap_enable || m_sample.control) {
-        options.snap      = context.editor_settings->transform_tool.translate_snap_absolute ? Kit_handle_snap::absolute : Kit_handle_snap::relative;
-        options.snap_step = settings.translate_snap;
+    const bool                     is_turn = (snap == Kit_pointer_snap::rotate);
+    if ((is_turn ? settings.rotate_snap_enable : settings.translate_snap_enable) || m_sample.control) {
+        const Transform_tool_config& config = context.editor_settings->transform_tool;
+        options.snap      = (is_turn ? config.rotate_snap_absolute : config.translate_snap_absolute) ? Kit_handle_snap::absolute : Kit_handle_snap::relative;
+        options.snap_step = is_turn ? settings.rotate_snap : settings.translate_snap;
     }
     return options;
 }
@@ -202,7 +239,7 @@ auto Kit_handle_pointer::read(const App_context& context) const -> Sample
     return sample;
 }
 
-auto Kit_handle_pointer::measure() const -> std::optional<float>
+auto Kit_handle_pointer::measure() -> std::optional<float>
 {
     // The commands run before the frame's hover update: a viewport's control ray is still that of the previous pointer position.
     Viewport_scene_view* const viewport_scene_view = m_scene_view->as_viewport_scene_view();
@@ -211,16 +248,42 @@ auto Kit_handle_pointer::measure() const -> std::optional<float>
     }
     const std::optional<glm::vec3> ray_origin    = m_scene_view->get_control_ray_origin_in_world();
     const std::optional<glm::vec3> ray_direction = m_scene_view->get_control_ray_direction_in_world();
-    const std::optional<glm::vec3> point         = m_scene_view->get_closest_point_on_line(m_grab, m_grab + m_direction);
+    const glm::vec3&               direction     = m_constraint.direction;
+    if (m_constraint.kind == Kit_pointer_constraint::Kind::turn) {
+        if (!ray_origin.has_value() || !ray_direction.has_value()) {
+            return std::nullopt;
+        }
+        // Near the plane's vanishing line, past it, and near the center the angle says nothing of the pointer.
+        const float sine = glm::dot(glm::normalize(ray_direction.value()), direction);
+        const float t    = glm::dot(m_constraint.center - ray_origin.value(), direction) / glm::dot(ray_direction.value(), direction);
+        if (!(std::abs(sine) >= c_min_drag_sine) || !(t > 0.0f)) {
+            return std::nullopt;
+        }
+        const glm::vec3 point  = ray_origin.value() + (t * ray_direction.value());
+        const glm::vec3 radial = point - m_constraint.center;
+        const glm::vec3 normal = glm::cross(m_constraint.axis_u, m_constraint.axis_v);
+        const glm::vec2 on_axes{ // the coordinates along the axes, which a sheared frame does not keep perpendicular
+            glm::dot(glm::cross(radial, m_constraint.axis_v), normal) / glm::dot(normal, normal),
+            glm::dot(glm::cross(m_constraint.axis_u, radial), normal) / glm::dot(normal, normal)
+        };
+        if (!(glm::length(on_axes) >= c_min_turn_radius)) {
+            return std::nullopt;
+        }
+        m_point = point;
+        return glm::degrees(std::atan2(on_axes.y, on_axes.x));
+    }
+    const std::optional<glm::vec3> point = m_scene_view->get_closest_point_on_line(m_grab, m_grab + direction);
     // Past the direction's vanishing point the lines meet behind the eye.
     if (!ray_origin.has_value() || !ray_direction.has_value() || !point.has_value() || !(glm::dot(point.value() - ray_origin.value(), ray_direction.value()) > 0.0f)) {
         return std::nullopt;
     }
     // Near it a pixel is a jump to the parameter's limit.
-    if (!(glm::length(glm::cross(glm::normalize(ray_direction.value()), m_direction)) >= c_min_drag_sine)) {
+    if (!(glm::length(glm::cross(glm::normalize(ray_direction.value()), direction)) >= c_min_drag_sine)) {
         return std::nullopt;
     }
-    return glm::dot(point.value() - m_grab, m_direction);
+    const float meters = glm::dot(point.value() - m_grab, direction);
+    m_point = m_grab + (meters * direction);
+    return m_constraint.scale * meters;
 }
 
 auto shows_kit_handles(const App_context& context, const Scene_view& scene_view) -> bool

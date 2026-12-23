@@ -1,9 +1,12 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "level/kit_handle_drag_input.hpp"
 #include "schematic/schematic_handle.hpp"
 
 #include <glm/glm.hpp>
+
+#include <nlohmann/json_fwd.hpp>
 
 #include <memory>
 #include <string>
@@ -15,6 +18,7 @@ namespace editor {
 class Kit_field_reader;
 
 inline constexpr std::string_view c_handle_distance_type_name {"handle_distance"};
+inline constexpr std::string_view c_handle_angle_type_name    {"handle_angle"};
 inline constexpr std::string_view c_schematic_anchor_parameter{"anchor"}; // the uid of a scene node
 
 [[nodiscard]] auto is_schematic_handle_type(std::string_view type_name) -> bool;
@@ -24,22 +28,20 @@ inline constexpr std::string_view c_schematic_anchor_parameter{"anchor"}; // the
 class Schematic_handle_node : public Geometry_graph_node
 {
 public:
-    Schematic_handle_node(App_context& context, const char* label);
+    Schematic_handle_node(App_context& context, const char* label, std::size_t value_pin_key);
 
     // The placement at the evaluated inputs and where the anchor is now.
     [[nodiscard]] virtual auto get_handle() const -> Schematic_handle = 0;
 
-    [[nodiscard]] auto get_value() const -> float; // as the output has it, whether evaluated or not
-    [[nodiscard]] auto get_min  () const -> float;
-    [[nodiscard]] auto get_max  () const -> float;
-    [[nodiscard]] auto get_snap () const -> float; // 0: that of the Move tool
+    [[nodiscard]] virtual auto get_value_json() const -> nlohmann::json = 0; // as the output has it, whether evaluated or not; null: not finite
     // The output pin that drives the value, which no drag may set then; null for none.
     [[nodiscard]] auto get_value_driver() const -> const erhe::graph::Pin*;
-    // Within a parameter gesture.
-    void set_dragged_value(float value);
-    // "<name> <value>", with the unit.
-    virtual void write_readout(float value, std::string& out) const = 0;
-    virtual void write_change (float change, std::string& out) const = 0;
+    // Within a parameter gesture: the value from now on is the start, and the start moved from where the pressed handle was.
+    virtual void begin_drag() = 0;
+    virtual void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) = 0;
+    [[nodiscard]] virtual auto get_pointer_snap() const -> Kit_pointer_snap { return Kit_pointer_snap::translate; }
+    virtual void write_readout(std::string& out) const = 0; // "<name> <value>", with the unit
+    virtual void write_change (std::string& out) const = 0; // since begin_drag()
 
     // Null for none, and while it is not in the scene.
     [[nodiscard]] auto get_anchor    () const -> std::shared_ptr<erhe::scene::Node>;
@@ -51,20 +53,14 @@ public:
     [[nodiscard]] auto take_anchor_uid_change() -> bool;       // since the last call
     void offer_anchor(const std::shared_ptr<erhe::scene::Node>& node); // takes it when it has the uid; a second one leaves none
 
-    void evaluate(Geometry_graph& graph) override;
-    void imgui   () override;
+    void imgui() override;
     [[nodiscard]] auto has_unregistered_parameters() const -> bool override { return true; }
     void unregistered_parameters_imgui(App_context& context) override;
     [[nodiscard]] auto get_warnings              () const -> std::vector<std::string> override;
-    [[nodiscard]] auto get_evaluation_problem    () const -> std::string override;
     [[nodiscard]] auto get_referenced_scene_node () const -> std::shared_ptr<erhe::scene::Node> override { return get_anchor(); }
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
-    static const erhe::property::Property<float>     value_property;
-    static const erhe::property::Property<float>     min_property;
-    static const erhe::property::Property<float>     max_property;
-    static const erhe::property::Property<float>     snap_property;
     static const erhe::property::Property<glm::vec3> origin_property;
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
@@ -73,11 +69,14 @@ protected:
     static constexpr std::size_t c_value_slot {0};
     static constexpr std::size_t c_origin_slot{1};
 
+    // Why the value or its range is odd; null when it is not.
+    [[nodiscard]] virtual auto get_range_problem() const -> const char* = 0;
     [[nodiscard]] auto is_linked(std::size_t input_slot) const -> bool;
     [[nodiscard]] auto get_vec3_input(std::size_t input_slot, const glm::vec3& constant) const -> glm::vec3;
     // The frame the placement is in; the problem of the anchor, null when there is none.
     [[nodiscard]] auto read_frame(glm::mat4& out_world_from_frame) const -> const char*;
-    // The rows of the inputs and parameters of the kind.
+    // The rows of the value, and of the other inputs and parameters of the kind.
+    virtual void value_imgui() = 0;
     virtual void kind_imgui() = 0;
     [[nodiscard]] auto vec3_row (std::size_t input_slot, glm::vec3& constant) -> bool;
     [[nodiscard]] auto float_row(const char* label, float& value) -> bool;
@@ -92,10 +91,6 @@ protected:
     virtual void read_kind_fields(Kit_field_reader& reader) = 0;
 
     App_context& m_context;
-    float        m_value {1.0f};
-    float        m_min   {0.0f};
-    float        m_max   {100.0f};
-    float        m_snap  {0.0f};
     glm::vec3    m_origin{0.0f};
 
 private:
@@ -109,15 +104,51 @@ private:
     Anchor_search                    m_anchor_search{Anchor_search::done};
 };
 
+// A handle whose value is a number.
+class Scalar_handle_node : public Schematic_handle_node
+{
+public:
+    Scalar_handle_node(App_context& context, const char* label, float value, float min_value, float max_value);
+
+    [[nodiscard]] auto get_value() const -> float; // as the output has it, whether evaluated or not
+    [[nodiscard]] auto get_value_json() const -> nlohmann::json override;
+    void begin_drag() override;
+    void evaluate(Geometry_graph& graph) override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    void write_parameters(nlohmann::json& out) const override;
+
+    static const erhe::property::Property<float> value_property;
+    static const erhe::property::Property<float> min_property;
+    static const erhe::property::Property<float> max_property;
+    static const erhe::property::Property<float> snap_property;
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+
+protected:
+    [[nodiscard]] auto get_range_problem() const -> const char* override;
+    void value_imgui() override;
+    void range_imgui();
+    void read_kind_fields(Kit_field_reader& reader) override;
+    // The start moved by the change, in units of the value, snapped and held within the range.
+    void drag_by(float change, const Kit_handle_drag_options& options);
+
+    float m_value      {0.0f};
+    float m_min        {0.0f};
+    float m_max        {0.0f};
+    float m_snap       {0.0f}; // 0: that of the transform tool
+    float m_start_value{0.0f}; // of the drag
+};
+
 // The value is a distance from the origin along the axis.
-class Handle_distance_node final : public Schematic_handle_node
+class Handle_distance_node final : public Scalar_handle_node
 {
 public:
     explicit Handle_distance_node(App_context& context);
 
     [[nodiscard]] auto get_handle() const -> Schematic_handle override;
-    void write_readout   (float value, std::string& out) const override;
-    void write_change    (float change, std::string& out) const override;
+    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) override;
+    void write_readout   (std::string& out) const override;
+    void write_change    (std::string& out) const override;
     void write_parameters(nlohmann::json& out) const override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
 
@@ -134,6 +165,38 @@ private:
 
     glm::vec3 m_axis           {0.0f, 1.0f, 0.0f};
     float     m_meters_per_unit{1.0f};
+};
+
+// The value is an angle about the axis from the reference, in degrees, right-handed in the frame of the anchor.
+class Handle_angle_node final : public Scalar_handle_node
+{
+public:
+    explicit Handle_angle_node(App_context& context);
+
+    [[nodiscard]] auto get_handle() const -> Schematic_handle override;
+    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) override;
+    [[nodiscard]] auto get_pointer_snap() const -> Kit_pointer_snap override { return Kit_pointer_snap::rotate; }
+    void write_readout   (std::string& out) const override;
+    void write_change    (std::string& out) const override;
+    void write_parameters(nlohmann::json& out) const override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+    static const erhe::property::Property<glm::vec3> axis_property;
+    static const erhe::property::Property<glm::vec3> reference_property;
+    static const erhe::property::Property<float>     radius_property;
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+
+private:
+    static constexpr std::size_t c_axis_slot     {2};
+    static constexpr std::size_t c_reference_slot{3};
+
+    void kind_imgui() override;
+    void read_kind_fields(Kit_field_reader& reader) override;
+
+    glm::vec3 m_axis     {0.0f, 1.0f, 0.0f};
+    glm::vec3 m_reference{1.0f, 0.0f, 0.0f}; // the direction of 0: its part across the axis
+    float     m_radius   {1.0f};             // meters in the frame of the anchor
 };
 
 } // namespace editor

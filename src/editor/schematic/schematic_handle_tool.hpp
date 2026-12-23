@@ -4,6 +4,7 @@
 #include "level/kit_handle_view.hpp"
 #include "level/kit_piece_handle_drag.hpp"
 #include "scene/analytic_hover_provider.hpp"
+#include "schematic/schematic_handle.hpp"
 #include "tools/tool.hpp"
 
 #include "erhe_message_bus/message_bus.hpp"
@@ -23,7 +24,6 @@ class App_message_bus;
 class Headset_view;
 struct Hover_scene_view_message;
 struct Mesh_component_mode_changed_message;
-class Schematic_handle;
 class Schematic_handle_node;
 struct Tool_select_message;
 
@@ -60,8 +60,8 @@ public:
 
     // The drag of a handle, pointer or scripted: a parameter gesture on its node. Each returns the refusal, empty for none.
     [[nodiscard]] auto begin_drag(const std::shared_ptr<Schematic_handle_node>& node, Kit_handle_drag_source source) -> std::string;
-    // world_offset: the whole motion since the begin along the handle's direction then. A snap step is in units of the value.
-    void step_drag   (float world_offset, const Kit_handle_drag_options& options);
+    // motion: the whole of it since the begin, from where the handle was then.
+    void step_drag   (const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step);
     void release_drag(); // one undo entry
     void cancel_drag ();
     [[nodiscard]] auto get_drag_source() const -> std::optional<Kit_handle_drag_source>; // of the live drag
@@ -104,9 +104,8 @@ private:
     {
     public:
         std::weak_ptr<Schematic_handle_node> node;
-        Kit_handle_drag_source               source         {Kit_handle_drag_source::pointer};
-        float                                start_value    {0.0f};
-        float                                world_per_unit {1.0f}; // at the begin, as the direction the offset is along
+        Kit_handle_drag_source               source {Kit_handle_drag_source::pointer};
+        Schematic_handle                     pressed; // the handle at the begin
     };
     std::optional<Drag>               m_drag;
     std::optional<Kit_handle_pointer> m_pointer; // from the press to the release

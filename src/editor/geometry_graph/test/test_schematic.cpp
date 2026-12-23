@@ -680,6 +680,50 @@ TEST_F(Schematic_handle_test, odd_values_have_a_defined_result)
     EXPECT_FALSE(make_geometry_graph_node(context, get_graph_mesh_kind(), "handle_distance", refusal));
 }
 
+TEST_F(Schematic_handle_test, an_angle_turns_right_handed_in_the_frame_of_its_anchor)
+{
+    const auto add_angle = [this](const nlohmann::json& parameters) -> std::shared_ptr<Handle_angle_node> {
+        std::shared_ptr<Handle_angle_node> node = std::dynamic_pointer_cast<Handle_angle_node>(add_value("handle_angle", parameters));
+        schematic->update();
+        return node;
+    };
+    // The reference counts with its part across the axis, whatever the lengths.
+    const std::shared_ptr<Handle_angle_node> plain = add_angle({{"value", 90.0f}, {"axis", {0.0f, 3.0f, 0.0f}}, {"reference", {5.0f, 9.0f, 0.0f}}, {"radius", 2.0f}});
+    ASSERT_EQ(plain->get_handle().problem, nullptr) << plain->get_handle().problem;
+    expect_near(plain->get_handle().grip,   glm::vec3{0.0f, 0.0f, -2.0f});
+    expect_near(plain->get_handle().axis_u, glm::vec3{2.0f, 0.0f,  0.0f});
+
+    const std::shared_ptr<Mesh> a = place("a");
+    a->set_parent_from_node(glm::scale(glm::mat4{1.0f}, glm::vec3{1.0f, 1.0f, -1.0f}));
+    host.scene.update_node_transforms();
+    const std::shared_ptr<Handle_angle_node> mirrored = add_angle({{"anchor", a->get_gltf_uid()}, {"value", 90.0f}});
+    expect_near(mirrored->get_handle().grip,      glm::vec3{0.0f, 0.0f, 1.0f}); // as the piece's own points turn
+    expect_near(mirrored->get_handle().direction, glm::vec3{0.0f, -1.0f, 0.0f});
+
+    const nlohmann::json odd[] = {
+        {{"axis",      {0.0f, 0.0f, 0.0f}}},
+        {{"reference", {0.0f, 0.0f, 0.0f}}},
+        {{"reference", {0.0f, 2.0f, 0.0f}}},
+        {{"radius",    0.0f}},
+        {{"radius",    -1.0f}},
+        {{"value",     nullptr}}
+    };
+    for (const nlohmann::json& parameters : odd) {
+        const std::shared_ptr<Handle_angle_node> node = add_angle(parameters);
+        EXPECT_NE(node->get_handle().problem, nullptr) << parameters.dump();
+        EXPECT_FALSE(node->get_warnings().empty())     << parameters.dump();
+    }
+    const std::shared_ptr<Handle_angle_node> turns = add_angle({{"value", 700.0f}, {"max", 720.0f}});
+    EXPECT_FLOAT_EQ(turns->get_output(0).get_float(), 700.0f);
+}
+
+TEST_F(Schematic_handle_test, a_property_write_is_the_start_of_the_next_edit)
+{
+    const std::shared_ptr<Handle_distance_node> node = add_handle({{"value", 2.0f}});
+    node->set_value(Handle_distance_node::value_property, 5.0f); // a property of the class it derives from
+    EXPECT_EQ(node->get_committed_parameters(), node->dump_parameters());
+}
+
 TEST(Schematic_connector_ids, name_the_node_and_are_no_addresses)
 {
     const std::uintptr_t left  = make_connector_pin_id(123456, "end",   Schematic_side::left);

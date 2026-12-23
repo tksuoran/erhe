@@ -38,7 +38,7 @@ namespace {
         {"node_id",     node.get_id()},
         {"name",        node.get_name()},
         {"type",        node.get_factory_type_name()},
-        {"value",       node.get_value()},
+        {"value",       node.get_value_json()},
         {"anchor_uid",  node.get_anchor_uid()},
         {"anchor_id",   anchor ? json(anchor->get_id())   : json(nullptr)},
         {"anchor_name", anchor ? json(anchor->get_name()) : json(nullptr)},
@@ -50,7 +50,12 @@ namespace {
         entry["start"]          = make_vec3_json(handle.start);
         entry["position"]       = make_vec3_json(handle.grip);
         entry["direction"]      = make_vec3_json(handle.direction);
-        entry["world_per_unit"] = handle.world_per_unit;
+        if (handle.kind == Schematic_handle_kind::distance) {
+            entry["world_per_unit"] = handle.world_per_unit;
+        } else {
+            entry["axis_u"] = make_vec3_json(handle.axis_u);
+            entry["axis_v"] = make_vec3_json(handle.axis_v);
+        }
     }
     if (scene_view != nullptr) {
         entry["shown"]           = tool.is_shown(*scene_view, node);
@@ -128,7 +133,7 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
         return refuse("action must be drag (the default), move, release or cancel");
     }
     if (steps != (args.contains("offset") && args.at("offset").is_number() && std::isfinite(args.at("offset").get<float>()))) {
-        return refuse("offset, meters along the handle's direction, is for drag and move, and they need it");
+        return refuse("offset, meters along the handle's direction or degrees, is for drag and move, and they need it");
     }
     Kit_handle_drag_options options;
     if (args.contains("snap")) {
@@ -154,7 +159,7 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
         return refuse("no held drag of '" + node->get_name() + "' (any other change of a scene ends it)");
     }
     if (steps) {
-        tool.step_drag(args.at("offset").get<float>(), options);
+        tool.step_drag(Schematic_handle_motion{.amount = args.at("offset").get<float>()}, options, Schematic_snap_step::given);
         if (!tool.get_dragged()) {
             return refuse("the drag ended");
         }

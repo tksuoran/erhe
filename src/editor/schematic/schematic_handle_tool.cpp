@@ -90,24 +90,18 @@ auto Schematic_handle_tool::begin_drag(const std::shared_ptr<Schematic_handle_no
         return handle.problem;
     }
     node->begin_parameter_gesture();
-    m_drag = Drag{.node = node, .source = source, .start_value = node->get_value(), .world_per_unit = handle.world_per_unit};
+    node->begin_drag();
+    m_drag = Drag{.node = node, .source = source, .pressed = handle};
     node->step_parameter_gesture(m_context); // from here on whatever ends a parameter preview ends the drag
     return {};
 }
 
-void Schematic_handle_tool::step_drag(const float world_offset, const Kit_handle_drag_options& options)
+void Schematic_handle_tool::step_drag(const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, const Schematic_snap_step step)
 {
-    const std::shared_ptr<Schematic_handle_node> node = get_dragged();
-    if (!node) {
-        return;
+    if (const std::shared_ptr<Schematic_handle_node> node = get_dragged(); node) {
+        node->drag_to(m_drag.value().pressed, motion, options, step);
+        node->step_parameter_gesture(m_context);
     }
-    const Drag& drag  = m_drag.value();
-    const float value = snap_kit_handle_value(drag.start_value, drag.start_value + (world_offset / drag.world_per_unit), options);
-    if (!std::isfinite(value)) {
-        return;
-    }
-    node->set_dragged_value(std::clamp(value, node->get_min(), node->get_max()));
-    node->step_parameter_gesture(m_context);
 }
 
 void Schematic_handle_tool::release_drag()
@@ -154,15 +148,15 @@ auto Schematic_handle_tool::get_readout(std::string& out_value, std::string& out
     out_value .clear();
     out_change.clear();
     if (const std::shared_ptr<Schematic_handle_node> dragged = get_dragged(); dragged) {
-        dragged->write_readout(dragged->get_value(), out_value);
-        dragged->write_change (dragged->get_value() - m_drag.value().start_value, out_change);
+        dragged->write_readout(out_value);
+        dragged->write_change (out_change);
         return true;
     }
     const std::shared_ptr<Schematic_handle_node> hovered = get_hovered();
     if (!hovered) {
         return false;
     }
-    hovered->write_readout(hovered->get_value(), out_value);
+    hovered->write_readout(out_value);
     out_change = get_drag_refusal(*hovered);
     return true;
 }
@@ -182,7 +176,14 @@ auto Schematic_handle_tool::on_drag_ready() -> bool
         m_context.operation_stack->note_refusal(refusal);
         return false;
     }
-    m_pointer.emplace(*scene_view, grab, node->get_handle().direction);
+    const Schematic_handle& pressed = m_drag.value().pressed;
+    m_pointer.emplace(
+        *scene_view,
+        grab,
+        (pressed.kind == Schematic_handle_kind::angle)
+            ? make_turn_constraint(pressed.start, pressed.axis_u, pressed.axis_v, pressed.grip, Kit_handle_eye{*scene_view->get_camera()}.get_to_eye(pressed.grip))
+            : Kit_pointer_constraint{.direction = pressed.direction}
+    );
     m_pointer.value().begin(m_context);
     return true;
 }
@@ -197,9 +198,7 @@ auto Schematic_handle_tool::on_drag(const Kit_pointer_motion motion) -> bool
         return true;
     }
     const std::shared_ptr<Schematic_handle_node> node = get_dragged();
-    Kit_handle_drag_options options = pointer.get_snap(m_context);
-    options.snap_step = (node->get_snap() > 0.0f) ? node->get_snap() : (options.snap_step / node->get_handle().meters_per_unit);
-    step_drag(pointer.get_motion(), options);
+    step_drag(Schematic_handle_motion{.amount = pointer.get_motion()}, pointer.get_snap(m_context, node->get_pointer_snap()), Schematic_snap_step::editor);
     return is_pointer_drag_live();
 }
 
@@ -244,6 +243,24 @@ auto Schematic_handle_tool::make_view_handle(const Scene_view& scene_view, const
     if (handle.problem != nullptr) {
         return std::nullopt;
     }
+    const Kit_handle_drag_state drag_state = (get_dragged().get() == &node) ? Kit_handle_drag_state::dragged : Kit_handle_drag_state::idle;
+    if (handle.kind == Schematic_handle_kind::angle) {
+        return make_kit_view_handle(
+            scene_view,
+            eye,
+            m_context.editor_settings->debug_visualizations_style,
+            Kit_world_handle{
+                .kind      = Kit_view_handle_kind::arc,
+                .grip      = handle.grip,
+                .direction = handle.direction,
+                .axis_u    = handle.axis_u,
+                .axis_v    = handle.axis_v,
+                .center    = handle.start,
+                .angle     = handle.angle
+            },
+            drag_state
+        );
+    }
     const glm::vec3 side   = (std::abs(handle.direction.y) < 0.9f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
     const glm::vec3 axis_u = glm::normalize(glm::cross(handle.direction, side));
     return make_kit_view_handle(
@@ -251,14 +268,14 @@ auto Schematic_handle_tool::make_view_handle(const Scene_view& scene_view, const
         eye,
         m_context.editor_settings->debug_visualizations_style,
         Kit_world_handle{
-            .kind      = Kit_handle_kind::line,
+            .kind      = Kit_view_handle_kind::line,
             .grip      = handle.grip,
             .direction = handle.direction,
             .axis_u    = axis_u,
             .axis_v    = glm::cross(handle.direction, axis_u),
             .start     = handle.start
         },
-        (get_dragged().get() == &node) ? Kit_handle_drag_state::dragged : Kit_handle_drag_state::idle
+        drag_state
     );
 }
 
