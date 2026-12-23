@@ -77,18 +77,38 @@ are under "Decisions".
 
 ### Next steps
 
-42 of
-the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; units 3 and 4 are built, and Shape Output
-gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
-(untracked) have a `part_to_geometry` and a `group_output`; they must go on
-loading, and are never written.
+42 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 4 are built (0 to 2 reviewed by Fable), and the first batch of
+unit 5. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+`part_to_geometry` and a `group_output`; they must go on loading, and are never
+written. In order:
 
-1. **Units 5 to 11**. A unit of solid shapes goes in batches of about seven per
-   `sonnet` coder. The brief of a batch in short: port only with
-   nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
-   on a shape that needs more and report what is missing, change no node and no
-   tolerance, `Kit_shape_match.<shape>` and renders beside the original.
+1. **Two gaps of unit 5's first batch**, an `opus` unit:
+   - `connector` gets an `only if` input, as `handle` has: `machine.worm` has
+     three connectors and its wheel six.
+   - `machine.spring` matches its original, but `kit_shape_files_verify.py`
+     compares the count of a hull's source points, which differs by the last bit
+     of `cosf` / `sinf` at four stations. Either the formulas get a
+     single-precision `cos` and `sin`, or that check compares the hull and not
+     its source points; a graph need not repeat the last bit (D8). The entry and
+     its file are kept in `build/skipped_shapes/` of the worktree.
+2. **The rest of unit 5**: `architecture.torii`, `railing`, `bridge_deck`,
+   `stepped_platform`, `stone_lantern`, `tower`, and by the survey of unit 4
+   `light.garland`, `traversal.rope_bridge`, `ruin.broken_arch` and
+   `broken_pillar`. The tower's wall and merlons and the stone lantern's window
+   panel wait for `faces` (unit 6). Then the Fable review of unit 5, and units 6
+   to 11. The shapes that remain are those of `shape.id` in
+   `src/editor/level/*.cpp` without a file in `res/editor/kit_shapes/`.
+
+The brief of a batch in short: about eight shapes per `sonnet` coder; port only
+with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
+file made by `kit_shape_author.py`; skip a shape that needs more and report what
+is missing; change no node, no C++ shape and no tolerance; state the collision
+and its rule by values separately; `Kit_shape_match.<shape>`, a `SWITCH_SHAPES`
+entry, renders beside the original that fill the image, `--measure`. The main
+session reads the diff and the renders and commits. Another session may build on
+the same machine: `JOBS=8 bash build/b.sh ...` then, as two builds at full width
+run out of memory.
 
 Later, not now (user, 2026-12-23: "You can ignore graphs looking complex for
 now, we will deal with that later"): a sub-assembly as a named group that runs
