@@ -182,10 +182,10 @@ void Bot::state_capture_demands()
         const std::ptrdiff_t present = std::count_if(
             m_free_capturers.begin(), m_free_capturers.end(), [this, region](const Tile_coordinate position) -> bool { return m_crossings.land.find(position) == region; }
         );
-        const int explorers = count_capturers_wanted(land) - static_cast<int>(land.free_cities.size());
+        const int wanted = count_capturers_wanted(land) - static_cast<int>(land.free_cities.size());
         m_demands.add(
             Production_demand{
-                .need = Demand_need::capturer, .count = explorers - static_cast<int>(present), .place = land.own_cities.front(), .priority = capture_priority,
+                .need = Demand_need::capturer, .count = wanted - static_cast<int>(present), .place = land.own_cities.front(), .priority = capture_priority,
                 .land = region, .source = Demand_source::capture
             }
         );
