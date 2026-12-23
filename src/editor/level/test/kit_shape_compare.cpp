@@ -24,6 +24,7 @@ namespace {
 constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
 constexpr float c_texcoord_tolerance = 1.0e-5f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
+constexpr float c_inside_share       = 0.137f;  // of a range
 
 [[nodiscard]] auto to_text(const std::string& v) -> std::string { return fmt::format("'{}'", v); }
 [[nodiscard]] auto to_text(const char* const v) -> std::string { return fmt::format("'{}'", v); }
@@ -507,6 +508,21 @@ auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const 
         values.resolve_derived(default_module, default_wall_height);
         difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
     }
+    // Within the range too, one parameter at a time and all at once: a count of steps shows between the corners.
+    Kit_parameter_values all_inside = default_values;
+    for (const std::string& name : ranged) {
+        Kit_parameter_values inside = default_values;
+        for (Kit_parameter_values* const values : {&inside, &all_inside}) {
+            const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
+            if (parameter.type == Kit_parameter_type::float_value) {
+                values->set_float(name, std::lerp(parameter.float_min, parameter.float_max, c_inside_share));
+            } else {
+                values->set_int(name, parameter.int_min + static_cast<int>(static_cast<float>(parameter.int_max - parameter.int_min) * c_inside_share));
+            }
+        }
+        difference = difference.empty() ? compare_kit_shapes(reference, converted, inside) : difference;
+    }
+    difference = difference.empty() ? compare_kit_shapes(reference, converted, all_inside) : difference;
     for_each_corner(default_values, ranged, [&](const Kit_parameter_values& corner) {
         difference = difference.empty() ? compare_kit_shapes(reference, converted, corner) : difference;
     });

@@ -1,7 +1,9 @@
 #include "geometry_graph/nodes/part_nodes.hpp"
 
+#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "level/kit_field_reader.hpp"
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 
@@ -63,13 +65,7 @@ template <typename T>
     };
 }
 
-// An enum of `count` values from 0, or the fallback for a number that is none of them.
-template <typename T>
-[[nodiscard]] auto read_enum(const nlohmann::json& in, const char* const key, const T fallback, const int count) -> T
-{
-    const int value = in.value(key, static_cast<int>(fallback));
-    return ((value >= 0) && (value < count)) ? static_cast<T>(value) : fallback;
-}
+constexpr int c_last_slot = 15;
 
 } // anonymous namespace
 
@@ -132,7 +128,7 @@ const Property<int> Box_part_node::quarter_turns_property = Property<int>::regis
 
 const Property<int> Box_part_node::slot_property = Property<int>::register_member(
     "slot", Box_part_node::property_owner_type(), &Box_part_node::m_slot,
-    make_metadata(0, Property_ui{.min = 0.0f, .max = 15.0f, .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
+    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
 );
 
 Box_part_node::Box_part_node()
@@ -195,7 +191,7 @@ void Box_part_node::evaluate(Geometry_graph&)
         map.texture_frame = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y};
     }
     const Kit_frame frame = make_kit_frame(get_input(c_box_frame_slot).get_mat4());
-    set_output(0, Geometry_payload{.value = make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map), frame, static_cast<uint32_t>(std::max(m_slot, 0)))});
+    set_output(0, Geometry_payload{.value = make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map), frame, static_cast<uint32_t>(m_slot))});
 }
 
 void Box_part_node::imgui()
@@ -229,14 +225,14 @@ void Box_part_node::imgui()
     }
     if (m_map_mode == Kit_box_map_mode::longest) {
         graph_parameter_row("Longest ratio");
-        if (ImGui::DragFloat("##longest_ratio", &m_longest_ratio, 0.01f, 1.0f, 100.0f)) { mark_dirty(); }
+        if (ImGui::DragFloat("##longest_ratio", &m_longest_ratio, 0.01f, 1.0f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     }
     graph_parameter_row("Map offset");
     if (ImGui::DragFloat2("##offset", &m_offset.x, 0.01f)) { mark_dirty(); }
     graph_parameter_row("Quarter turns");
-    if (ImGui::DragInt("##quarter_turns", &m_quarter_turns, 0.05f, 0, 3)) { mark_dirty(); }
+    if (ImGui::DragInt("##quarter_turns", &m_quarter_turns, 0.05f, 0, 3, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     graph_parameter_row("Slot");
-    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, 15)) { mark_dirty(); }
+    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     graph_show_warnings(*this);
 }
 
@@ -254,26 +250,62 @@ void Box_part_node::write_parameters(nlohmann::json& out) const
 {
     write_vec3(out, "lo", m_lo);
     write_vec3(out, "hi", m_hi);
-    out["map_mode"]      = static_cast<int>(m_map_mode);
-    out["map_axis"]      = static_cast<int>(m_map_axis);
+    out["map_mode"]      = c_str(m_map_mode);
+    out["map_axis"]      = c_str(m_map_axis);
     out["longest_ratio"] = m_longest_ratio;
     out["offset"]        = { m_offset.x, m_offset.y };
     out["quarter_turns"] = m_quarter_turns;
     out["slot"]          = m_slot;
 }
 
+auto Box_part_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Box_part_node read;
+    return read.read_fields(in);
+}
+
+auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
+{
+    glm::vec3        lo            = m_lo;
+    glm::vec3        hi            = m_hi;
+    Kit_box_map_mode map_mode      = m_map_mode;
+    Kit_axis         map_axis      = m_map_axis;
+    float            longest_ratio = m_longest_ratio;
+    glm::vec2        offset        = m_offset;
+    int              quarter_turns = m_quarter_turns;
+    int              slot          = m_slot;
+    Kit_field_reader reader{in};
+    reader.read_vec3  ("lo",            lo);
+    reader.read_vec3  ("hi",            hi);
+    reader.read_name  ("map_mode",      Kit_box_map_mode::fitted, map_mode);
+    reader.read_name  ("map_axis",      Kit_axis::z, map_axis);
+    reader.read_float ("longest_ratio", longest_ratio);
+    reader.read_vec2  ("offset",        offset);
+    reader.read_int_in("quarter_turns", 0, 3, quarter_turns);
+    reader.read_int_in("slot",          0, c_last_slot, slot);
+    if ((longest_ratio < 1.0f) && (reader.find("longest_ratio") != nullptr)) {
+        reader.refuse("longest_ratio", "at least 1");
+    }
+    if (std::string refusal = reader.finish(); !refusal.empty()) {
+        return refusal;
+    }
+    m_lo            = lo;
+    m_hi            = hi;
+    m_map_mode      = map_mode;
+    m_map_axis      = map_axis;
+    m_longest_ratio = longest_ratio;
+    m_offset        = offset;
+    m_quarter_turns = quarter_turns;
+    m_slot          = slot;
+    return {};
+}
+
 void Box_part_node::read_parameters(const nlohmann::json& in)
 {
-    m_lo            = read_vec3(in, "lo", m_lo);
-    m_hi            = read_vec3(in, "hi", m_hi);
-    m_map_mode      = read_enum(in, "map_mode", m_map_mode, static_cast<int>(std::size(c_map_mode_entries)));
-    m_map_axis      = read_enum(in, "map_axis", m_map_axis, static_cast<int>(std::size(c_axis_entries)));
-    m_longest_ratio = in.value("longest_ratio", m_longest_ratio);
-    if (in.contains("offset") && in["offset"].is_array() && (in["offset"].size() == 2)) {
-        m_offset = glm::vec2{in["offset"][0].get<float>(), in["offset"][1].get<float>()};
+    if (const std::string refusal = read_fields(in); !refusal.empty()) {
+        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        return;
     }
-    m_quarter_turns = in.value("quarter_turns", m_quarter_turns);
-    m_slot          = in.value("slot", m_slot);
     mark_dirty();
 }
 

@@ -22,6 +22,7 @@ public:
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
 
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
@@ -36,6 +37,8 @@ public:
 
 private:
     [[nodiscard]] auto get_corner(std::size_t first_slot, const glm::vec3& corner) const -> glm::vec3;
+    // Takes all or, with the refusal, nothing.
+    [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
     // Empty when the inputs make a box.
     [[nodiscard]] auto get_refusal() const -> std::string;
 

@@ -409,7 +409,7 @@ auto make_part_definition() -> std::shared_ptr<const Embedded_group>
     const nlohmann::json at_ground{{"lo", {0.0f, 0.0f, 0.0f}}, {"hi", {0.0f, 0.05f, 0.0f}}};
     const std::size_t left_post  = add_part({left,        {}, back, inner_left,  height, front}, at_ground);
     const std::size_t right_post = add_part({inner_right, {}, back, right,       height, front}, at_ground);
-    const std::size_t rung       = add_part({inner_left,  {}, back, inner_right, {},     front}, {{"hi", {0.0f, 0.05f, 0.0f}}, {"slot", 1}, {"map_mode", 1}});
+    const std::size_t rung       = add_part({inner_left,  {}, back, inner_right, {},     front}, {{"hi", {0.0f, 0.05f, 0.0f}}, {"slot", 1}, {"map_mode", "along"}});
     const std::size_t plate      = add_part({left,        {}, back, right,       {},     front}, {{"lo", {0.0f, -0.1f, 0.0f}}, {"hi", {0.0f, 0.0f, 0.0f}}, {"slot", 2}});
     const std::size_t step       = builder.add_node("frame", {{"origin", {0.0f, 0.3f, 0.0f}}});
     const std::size_t ladder     = add_operation(builder, "repeat_part", rung);

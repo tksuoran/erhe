@@ -231,7 +231,7 @@ void Conway_node::read_parameters(const nlohmann::json& in)
     // parameter is its only record of the operator) and keeps the parameter
     // writable through MCP; for per-operator types the value normally just
     // restates the type.
-    set_operation(static_cast<Conway_operation>(in.value("operation", static_cast<int>(m_operation))));
+    set_operation(read_enum_index(in, "operation", m_operation, Conway_operation::gyro));
     m_kis_height     = in.value("kis_height",     m_kis_height);
     m_truncate_ratio = in.value("truncate_ratio", m_truncate_ratio);
     m_chamfer_ratio  = in.value("chamfer_ratio",  m_chamfer_ratio);

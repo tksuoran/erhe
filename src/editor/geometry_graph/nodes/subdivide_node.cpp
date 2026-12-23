@@ -134,7 +134,7 @@ void Subdivide_node::write_parameters(nlohmann::json& out) const
 
 void Subdivide_node::read_parameters(const nlohmann::json& in)
 {
-    m_mode       = static_cast<Mode>(in.value("mode", static_cast<int>(m_mode)));
+    m_mode       = read_enum_index(in, "mode", m_mode, Mode::sqrt3);
     m_iterations = in.value("iterations", m_iterations);
     mark_dirty();
 }

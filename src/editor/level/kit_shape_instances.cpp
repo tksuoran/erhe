@@ -213,8 +213,7 @@ void Kit_shape_instances::apply(const std::function<void(const Find_node& find_n
                 }
             );
             instance->find_nodes(); // names and orders may be new
-            instance->inputs.clear();
-            instance->products.reset();
+            instance->products.reset(); // the inputs stay, as the input nodes hold them: the next run is of what the change marked dirty
         }
         m_is_applying = false;
     }

@@ -223,7 +223,7 @@ void Transform_node::write_parameters(nlohmann::json& out) const
 void Transform_node::read_parameters(const nlohmann::json& in)
 {
     m_translation         = read_vec3(in, "translation", m_translation);
-    m_rotation_mode       = static_cast<Rotation_mode>(in.value("rotation_mode", static_cast<int>(m_rotation_mode)));
+    m_rotation_mode       = read_enum_index(in, "rotation_mode", m_rotation_mode, Rotation_mode::quaternion);
     m_rotation_degrees    = read_vec3(in, "rotation",            m_rotation_degrees);
     m_rotation_quaternion = read_vec4(in, "rotation_quaternion", m_rotation_quaternion);
     m_scale               = read_vec3(in, "scale",       m_scale);

@@ -132,7 +132,7 @@ void Math_node::write_parameters(nlohmann::json& out) const
 
 void Math_node::read_parameters(const nlohmann::json& in)
 {
-    m_operation = static_cast<Math_operation>(in.value("operation", static_cast<int>(m_operation)));
+    m_operation = read_enum_index(in, "operation", m_operation, Math_operation::round);
     m_a         = in.value("a", m_a);
     m_b         = in.value("b", m_b);
     mark_dirty();

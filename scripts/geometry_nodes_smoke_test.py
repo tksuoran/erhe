@@ -545,7 +545,7 @@ def section_part_nodes():
     set_param(width, {"value": 2.0})
     set_param(right, {"operation": 2, "b": 0.5})
     set_param(post, {"lo": [-1.0, 0.0, -0.1], "hi": [-0.9, 3.0, 0.1]})
-    set_param(rung, {"lo": [-0.9, 0.3, -0.05], "hi": [0.9, 0.4, 0.05], "slot": 1, "map_mode": 1})
+    set_param(rung, {"lo": [-0.9, 0.3, -0.05], "hi": [0.9, 0.4, 0.05], "slot": 1, "map_mode": "along"})
     set_param(step, {"origin": [0.0, 0.5, 0.0]})
     set_param(rungs, {"count": 5})
     set_param(posts, {"translation": [1.9, 0.0, 0.0]})
@@ -1505,20 +1505,21 @@ def section_parameter_abuse():
     counts = geometry_counts(box)
     check(S, "box negative size survives", counts == (26, 24), f"counts={counts}")
 
-    # Out-of-range operation indices: no enum case matches; the node
-    # must produce an empty/zero result, not crash.
+    # Out-of-range operation indices: conway and math keep the operation
+    # they have; the boolean gives an empty result.
     fresh_graph()
     box = add_node("mesh_box")["id"]
     conway = add_node("conway")["id"]
     output = add_node("output")["id"]
     connect(box, 0, conway, 0)
     connect(conway, 0, output, 0)
+    ambo_counts = geometry_counts(conway)
     set_param(conway, {"operation": 42})
     counts = geometry_counts(conway)
-    check(S, "conway operation 42 yields empty geometry, no crash", counts == (0, 0), f"counts={counts}")
+    check(S, "conway operation 42 changes nothing", counts == ambo_counts and counts[0] > 0, f"counts={counts}")
     set_param(conway, {"operation": 0})
     counts = geometry_counts(conway)
-    check(S, "conway recovers after out-of-range operation", counts is not None and counts[0] > 0, f"counts={counts}")
+    check(S, "conway operation 0 works after an out-of-range one", counts is not None and counts[0] > 0, f"counts={counts}")
 
     fresh_graph()
     box_a = add_node("mesh_box")["id"]
@@ -1536,8 +1537,8 @@ def section_parameter_abuse():
     math_node = add_node("math")["id"]
     set_param(math_node, {"operation": 99, "a": 3.0, "b": 4.0})
     payload = out_payload(math_node)
-    check(S, "math operation 99 yields 0.0, no crash",
-          payload is not None and payload.get("value") == 0.0, f"payload={payload}")
+    check(S, "math operation 99 adds, as before",
+          payload is not None and payload.get("value") == 7.0, f"payload={payload}")
     check(S, "editor alive after parameter abuse", len(get_graph()["nodes"]) == 1)
 
 
@@ -3083,7 +3084,9 @@ def group_reload_and_refusals(S, folder, main_scene):
     save_group_file(ball_path, SMOKE_BALL)
     wrapper = group_asset("Wrapper", [("group", {"path": str(ball_path), "values": {"slices": 5}}), ("group_output", {"name": "mesh"})], [(0, 0, 1, 0)])
     save_group_file(wrapper_path, wrapper)
-    check(S, "a save creates the file", json.loads(ball_path.read_text(encoding="utf-8")) == SMOKE_BALL)
+    saved = json.loads(ball_path.read_text(encoding="utf-8"))
+    pins = [(link.pop("source_pin", None), link.pop("sink_pin", None)) for link in saved["links"]]
+    check(S, "a save creates the file, whose links name their pins too", saved == SMOKE_BALL and all(all(pair) for pair in pins), str(pins))
 
     # The other graph: an instance of the wrapper file, and one inside an entry.
     other_scene = create_scene()

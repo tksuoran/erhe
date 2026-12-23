@@ -144,6 +144,12 @@ void write_ivec3(nlohmann::json& out, const char* key, const glm::ivec3& value)
     out[key] = { value.x, value.y, value.z };
 }
 
+auto read_index(const nlohmann::json& in, const char* const key, const int fallback, const int last) -> int
+{
+    const int value = in.value(key, fallback);
+    return ((value >= 0) && (value <= last)) ? value : fallback;
+}
+
 auto read_vec3(const nlohmann::json& in, const char* key, const glm::vec3& fallback) -> glm::vec3
 {
     if (in.contains(key) && in[key].is_array() && (in[key].size() == 3)) {

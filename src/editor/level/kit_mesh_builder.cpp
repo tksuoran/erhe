@@ -156,6 +156,27 @@ auto Kit_mesh_builder::get_slot() const -> uint32_t
     return m_slot;
 }
 
+auto c_str(const Kit_axis axis) -> const char*
+{
+    switch (axis) {
+        case Kit_axis::x: return "x";
+        case Kit_axis::y: return "y";
+        case Kit_axis::z: return "z";
+        default:          return "?";
+    }
+}
+
+auto c_str(const Kit_box_map_mode mode) -> const char*
+{
+    switch (mode) {
+        case Kit_box_map_mode::upright: return "upright";
+        case Kit_box_map_mode::along:   return "along";
+        case Kit_box_map_mode::longest: return "longest";
+        case Kit_box_map_mode::fitted:  return "fitted";
+        default:                        return "?";
+    }
+}
+
 Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder)
     : m_builder {builder}
     , m_s_period{builder.m_s_period}

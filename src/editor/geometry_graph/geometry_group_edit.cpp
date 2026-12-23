@@ -113,11 +113,6 @@ void for_each_live_graph_mesh(App_context& context, const Visit& visit)
     return erhe::asset_store::Content_hasher::hash(std::as_bytes(std::span{bytes.data(), bytes.size()}));
 }
 
-[[nodiscard]] auto make_file_text(const nlohmann::json& asset) -> std::string
-{
-    return asset.dump(4) + '\n';
-}
-
 // Writes the text, whose parsed form is file, and reloads the instances but entered; returns the refusal, else empty.
 [[nodiscard]] auto write_group_file(
     App_context&                                context,
@@ -431,7 +426,7 @@ void tie_instances(const std::shared_ptr<Group_definitions>& definitions)
     return file_group->get_group_definition() ? file_group->get_group_definition()->owner.lock() : std::shared_ptr<Group_definitions>{};
 }
 
-[[nodiscard]] auto get_definitions_of_file(Group_node& group, std::string& out_refusal) -> std::shared_ptr<Group_definitions>
+[[nodiscard]] auto get_definitions_of_file(App_context& context, Group_node& group, std::string& out_refusal) -> std::shared_ptr<Group_definitions>
 {
     const std::shared_ptr<const Geometry_group_file> file  = group.get_definition().file;
     std::weak_ptr<Group_definitions>&                known = get_file_definitions()[make_geometry_group_file_key(group.get_path())];
@@ -458,7 +453,7 @@ void tie_instances(const std::shared_ptr<Group_definitions>& definitions)
     const std::optional<std::string> bytes = read_bytes(group.get_path());
     definitions->path        = group.get_path();
     definitions->hash        = file->hash;
-    definitions->start_text  = bytes.has_value() ? bytes.value() : make_file_text(file->root); // a file that is gone comes back with what the instance loaded
+    definitions->start_text  = bytes.has_value() ? bytes.value() : make_geometry_group_file_text(context, file->root); // a file that is gone comes back with what the instance loaded
     definitions->start_entry = entry;
     definitions->file        = get_definition(definitions, entry);
     known = definitions;
@@ -705,13 +700,13 @@ void update_instances(const Group_definitions& definitions)
         for (const std::shared_ptr<const Embedded_group>& group : groups) {
             root["groups"].push_back(embedded_group_json(*group));
         }
-        text = make_file_text(root);
+        text = make_geometry_group_file_text(context, std::move(root));
     }
     if (std::string refusal = refuse_changed_file(definitions); !refusal.empty()) {
         return refusal;
     }
     const std::shared_ptr<Geometry_group_file> file    = std::make_shared<Geometry_group_file>();
-    std::string                                refusal = parse_geometry_group_file(definitions.path, text, *file);
+    std::string                                refusal = parse_geometry_group_file(context, definitions.path, text, *file);
     if (refusal.empty()) {
         refusal = refuse_geometry_group_file(context, definitions.path, file);
     }
@@ -1193,7 +1188,7 @@ auto open_geometry_group(App_context& context, Group_node& group) -> std::string
         definition = group.get_group_definition();
     } else {
         std::string refusal;
-        definitions = get_definitions_of_file(group, refusal);
+        definitions = get_definitions_of_file(context, group, refusal);
         if (!definitions) {
             return refusal;
         }
@@ -1462,9 +1457,9 @@ auto save_geometry_group_file(
     if (path.empty()) {
         return "the group file has no path";
     }
-    const std::string                    text = make_file_text(asset);
+    const std::string                    text = make_geometry_group_file_text(context, asset);
     std::shared_ptr<Geometry_group_file> file = std::make_shared<Geometry_group_file>();
-    std::string                          refusal = parse_geometry_group_file(path, text, *file);
+    std::string                          refusal = parse_geometry_group_file(context, path, text, *file);
     if (refusal.empty()) {
         refusal = refuse_geometry_group_file(context, path, file); // what a load would refuse, this content standing in for the file
     }

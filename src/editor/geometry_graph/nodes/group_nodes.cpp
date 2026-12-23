@@ -1209,7 +1209,7 @@ auto Group_node::build_subgraph(
     } else {
         if (!definition.file) {
             std::shared_ptr<Geometry_group_file> file = std::make_shared<Geometry_group_file>();
-            if (std::string error = read_geometry_group_file(definition.path, *file); !error.empty()) {
+            if (std::string error = read_geometry_group_file(m_context, definition.path, *file); !error.empty()) {
                 return error;
             }
             definition.file = std::move(file);
@@ -1658,7 +1658,7 @@ auto Group_node::refuse_edit() const -> std::string
     }
     if (m_file) {
         Geometry_group_file disk_file;
-        if (read_geometry_group_file(m_path, disk_file).empty() && (disk_file.hash != m_file->hash)) {
+        if (read_geometry_group_file(m_context, m_path, disk_file).empty() && (disk_file.hash != m_file->hash)) {
             return fmt::format("group asset '{}' changed on disk since the instance loaded it; set its path again to load it", m_path);
         }
     }

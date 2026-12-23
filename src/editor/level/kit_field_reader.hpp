@@ -6,17 +6,20 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace editor {
 
-// Reads the fields of a graph node that a kit shape is made of: the keys an object has; the first that does not fit gives the refusal.
+// Reads the fields of a graph node that a kit shape is made of: the keys an object has; the first that does not fit, and
+// one that nothing read, gives the refusal.
 class Kit_field_reader
 {
 public:
@@ -122,9 +125,40 @@ public:
         }
     }
 
-    // Null when the object lacks the key or the reader has refused.
-    [[nodiscard]] auto find(const char* const key) const -> const nlohmann::json*
+    void read_vec2(const char* const key, glm::vec2& out)
     {
+        std::vector<float> values;
+        read_list(key, "two numbers", values, [](const nlohmann::json& entry, float& value) {
+            value = entry.is_number() ? entry.get<float>() : 0.0f;
+            return entry.is_number() && std::isfinite(value);
+        });
+        if (values.size() == 2) {
+            out = glm::vec2{values[0], values[1]};
+        } else if (find(key) != nullptr) {
+            refuse(key, "two numbers");
+        }
+    }
+
+    void read_int_in(const char* const key, const int min_value, const int max_value, int& out)
+    {
+        int value = out;
+        read_int(key, value);
+        if (find(key) == nullptr) {
+            return;
+        }
+        if ((value < min_value) || (value > max_value)) {
+            refuse(key, fmt::format("from {} to {}", min_value, max_value));
+        } else {
+            out = value;
+        }
+    }
+
+    // Null when the object lacks the key or the reader has refused.
+    [[nodiscard]] auto find(const char* const key) -> const nlohmann::json*
+    {
+        if (std::ranges::find(m_keys, std::string_view{key}) == m_keys.end()) {
+            m_keys.push_back(key);
+        }
         const nlohmann::json::const_iterator i = m_in.find(key);
         return (m_refusal.empty() && (i != m_in.end())) ? &*i : nullptr;
     }
@@ -134,7 +168,16 @@ public:
         m_refusal = fmt::format("'{}' must be {}, not {}", key, wanted, m_in[key].dump());
     }
 
-    [[nodiscard]] auto get_refusal() const -> const std::string& { return m_refusal; }
+    // Once every field was read.
+    [[nodiscard]] auto finish() -> const std::string&
+    {
+        for (nlohmann::json::const_iterator i = m_in.begin(); m_refusal.empty() && (i != m_in.end()); ++i) {
+            if (std::ranges::find(m_keys, std::string_view{i.key()}) == m_keys.end()) {
+                m_refusal = fmt::format("there is no field '{}'", i.key());
+            }
+        }
+        return m_refusal;
+    }
 
 private:
     template <typename T>
@@ -158,8 +201,9 @@ private:
         return names;
     }
 
-    const nlohmann::json& m_in;
-    std::string m_refusal;
+    const nlohmann::json&         m_in;
+    std::vector<std::string_view> m_keys; // asked for; they are literals
+    std::string                   m_refusal;
 };
 
 } // namespace editor

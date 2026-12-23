@@ -199,7 +199,7 @@ void Frame_node::write_parameters(nlohmann::json& out) const
 
 void Frame_node::read_parameters(const nlohmann::json& in)
 {
-    m_form      = static_cast<Frame_form>(in.value("form", static_cast<int>(m_form)));
+    m_form      = read_enum_index(in, "form", m_form, Frame_form::along);
     m_origin    = read_vec3(in, "origin",    m_origin);
     m_direction = read_vec3(in, "direction", m_direction);
     m_lean_x    = in.value("lean_x", m_lean_x);

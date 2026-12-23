@@ -36,7 +36,7 @@ using json = nlohmann::json;
     reader.read_int ("dimensions", out.dimensions);
     reader.read_int ("step",       out.step);
     reader.read_int ("least",      out.least);
-    return reader.get_refusal().empty() && (out.dimensions >= 1) && (out.step >= 1);
+    return reader.finish().empty() && (out.dimensions >= 1) && (out.step >= 1);
 }
 
 [[nodiscard]] auto read_wind(const json& entry, Kit_wind& out) -> bool
@@ -51,7 +51,7 @@ using json = nlohmann::json;
     reader.read_float("level1_c4_share",    out.level1_c4_share);
     reader.read_float("leaf_amplitude",     out.leaf_amplitude);
     reader.read_name ("data",               Kit_wind_data::branches, out.data);
-    return reader.get_refusal().empty();
+    return reader.finish().empty();
 }
 
 template <typename T>
@@ -116,8 +116,8 @@ auto read_kit_shape_fields(const json& in, Kit_shape_fields& out_fields) -> std:
             reader.refuse("wind", "an object of the numbers and the data of a wind");
         }
     }
-    if (!reader.get_refusal().empty()) {
-        return reader.get_refusal();
+    if (!reader.finish().empty()) {
+        return reader.finish();
     }
     out_fields = std::move(fields);
     return {};

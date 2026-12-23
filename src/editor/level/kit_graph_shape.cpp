@@ -32,11 +32,12 @@ namespace {
 
 using json = nlohmann::json;
 
-// The types doc/plans/level_kit_graph_shapes.md "B1 results" finds safe, the general nodes and the part nodes.
+// The types doc/plans/level_kit_graph_shapes.md "B1 results" finds safe, the general nodes and the part nodes. None calls
+// a callback of a shape: Kit_shape_instances::evaluate() keeps its inputs in a thread_local that a nested call would reuse.
 constexpr std::string_view c_node_types[] = {
     "float", "integer", "vector", "bool", "math", "compare", "random", "frame",
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part",
-    "passthrough", "group", "group_input", "group_output",
+    "passthrough", "group_input", "group_output",
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
     "join", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
@@ -46,9 +47,13 @@ constexpr std::string_view c_node_types[] = {
 
 [[nodiscard]] auto refuse_type(const std::string_view type_name, const std::string_view node_name, const std::string_view group_name) -> std::string
 {
+    const std::string where = group_name.empty() ? std::string{} : fmt::format(" in the group '{}'", group_name);
+    if (type_name == "group") {
+        return fmt::format("the node '{}'{} takes a group from a file, where a kit shape holds its groups itself", node_name, where);
+    }
     return fmt::format(
         "the node '{}'{} is of type '{}', which a kit shape cannot hold",
-        node_name.empty() ? type_name : node_name, group_name.empty() ? std::string{} : fmt::format(" in the group '{}'", group_name), type_name
+        node_name.empty() ? type_name : node_name, where, type_name
     );
 }
 
@@ -93,7 +98,7 @@ constexpr std::string_view c_node_types[] = {
         if (!refusal.empty()) {
             return;
         }
-        if (dynamic_cast<const Group_node*>(&node) == nullptr) {
+        if (const Group_node* const nested = dynamic_cast<const Group_node*>(&node); (nested == nullptr) || !nested->is_entry_instance()) {
             refusal = is_kit_shape_node_type(type_name) ? std::string{} : refuse_type(type_name, node.get_name(), (enclosing == &group) ? std::string{} : label);
         }
         for (const erhe::graph::Pin& pin : node.get_input_pins()) {
@@ -108,6 +113,58 @@ constexpr std::string_view c_node_types[] = {
         }
     });
     return refusal;
+}
+
+[[nodiscard]] auto is_given_back(const json& stated, const json& given) -> bool
+{
+    if (stated.is_object()) {
+        for (const auto& [key, value] : stated.items()) {
+            if (!given.is_object() || !given.contains(key) || !is_given_back(value, given[key])) {
+                return false;
+            }
+        }
+        return given.is_object();
+    }
+    if (stated.is_array()) {
+        return given.is_array() && std::ranges::equal(stated, given, is_given_back);
+    }
+    if (stated.is_number_float() || given.is_number_float()) { // a file may state 0.1, a node has the float next to it
+        return stated.is_number() && given.is_number() && (stated.get<float>() == given.get<float>());
+    }
+    return stated == given;
+}
+
+// A field no node reads, or that one reads as another value, is a mistake in the file.
+[[nodiscard]] auto check_given_back(const Embedded_group& entry, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) -> std::string
+{
+    const json& node_jsons = entry.asset["nodes"];
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const json stated = node_jsons[i].value("parameters", json::object());
+        const auto where  = [&]() { return fmt::format("the node {} ({}) of '{}'", i, nodes[i]->get_name(), get_embedded_group_label(entry)); };
+        if (const std::string refusal = nodes[i]->refuse_parameters(stated); !refusal.empty()) {
+            return fmt::format("{}: {}", where(), refusal);
+        }
+        const bool is_interface = dynamic_cast<const Group_interface_node*>(nodes[i].get()) != nullptr;
+        json       given        = json::object();
+        nodes[i]->write_parameters(given);
+        for (const auto& [key, value] : stated.items()) {
+            if (!given.contains(key)) {
+                if (is_interface && (std::ranges::find(get_geometry_group_parameter_keys(), key) != get_geometry_group_parameter_keys().end())) {
+                    continue; // read, and not written where it is the default
+                }
+                return fmt::format("{} has no field '{}'", where(), key);
+            }
+            if (!is_given_back(value, given[key])) {
+                return fmt::format("{} takes '{}' {} as {}", where(), key, value.dump(), given[key].dump());
+            }
+        }
+        if (const Group_node* const group = dynamic_cast<const Group_node*>(nodes[i].get()); group != nullptr) {
+            if (std::string refusal = check_given_back(*group->get_embedded_group(), group->get_subgraph_nodes()); !refusal.empty()) {
+                return refusal;
+            }
+        }
+    }
+    return {};
 }
 
 // The nodes that state the shape, what they depend on and every input: an output of the group for other graphs costs a shape nothing.
@@ -326,7 +383,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         out.get_collision = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->collision; };
     }
     if (is_linked(Shape_output_node::c_ceiling_scale_slot) || (output.get_fields().ceiling_scale != 1.0f)) {
-        out.get_ceiling_scale = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->ceiling_scale; };
+        out.get_ceiling_scale = [instances](const Kit_parameter_values& values) { return evaluate_scaled(*instances, values)->ceiling_scale; };
     }
     if (!members.connectors.empty()) {
         out.get_connectors = [instances](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
@@ -409,18 +466,16 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         }
     }
 
-    {
-        // The whole group loads, not only what the shape needs of it.
-        Group_node probe{context};
-        probe.set_embedded_group(group);
-        for (const std::string* const refusal : {&probe.get_definition_error(), &probe.get_nested_error()}) {
-            if (!refusal->empty()) {
-                return *refusal;
-            }
+    // The whole group loads, not only what the shape needs of it.
+    Group_node probe{context};
+    probe.set_embedded_group(group);
+    for (const std::string* const refusal : {&probe.get_definition_error(), &probe.get_nested_error()}) {
+        if (!refusal->empty()) {
+            return *refusal;
         }
-        if (std::string refusal = check_nodes(probe, shape.randomness); !refusal.empty()) {
-            return refusal;
-        }
+    }
+    if (std::string refusal = check_nodes(probe, shape.randomness); !refusal.empty()) {
+        return refusal;
     }
     if (std::string refusal = refuse_references(shape, fields); !refusal.empty()) {
         return refusal;
@@ -430,6 +485,9 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         return refusal;
     }
     if (std::string refusal = take_members(members, shape); !refusal.empty()) {
+        return refusal;
+    }
+    if (std::string refusal = check_given_back(*group, probe.get_subgraph_nodes()); !refusal.empty()) {
         return refusal;
     }
 

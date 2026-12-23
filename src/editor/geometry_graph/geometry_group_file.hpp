@@ -12,6 +12,7 @@
 
 namespace editor {
 
+class App_context;
 class Embedded_group;
 
 // The content of a group file as one read or save of it gave it (doc/editor/geometry_nodes.md "Group files").
@@ -45,9 +46,11 @@ public:
 // Tells whether two paths name the same file.
 [[nodiscard]] auto make_geometry_group_file_key(const std::string& path) -> std::string;
 
-// Both return the error, else empty; path is what the error names.
-[[nodiscard]] auto parse_geometry_group_file(const std::string& path, std::string_view bytes, Geometry_group_file& out_file) -> std::string;
-[[nodiscard]] auto read_geometry_group_file (const std::string& path, Geometry_group_file& out_file) -> std::string;
+// Main thread. A file names the pins its links join; in memory a link has slots alone. The text of a file:
+[[nodiscard]] auto make_geometry_group_file_text(App_context& context, nlohmann::json root) -> std::string;
+// Both return the error, else empty; path is what the error names. A link that names no pin of its node is one.
+[[nodiscard]] auto parse_geometry_group_file(App_context& context, const std::string& path, std::string_view bytes, Geometry_group_file& out_file) -> std::string;
+[[nodiscard]] auto read_geometry_group_file (App_context& context, const std::string& path, Geometry_group_file& out_file) -> std::string;
 
 // Main thread. The saves of group files by this editor are counted, so an instance that returns to a
 // graph (undo) knows whether its file was saved since the instance read it.

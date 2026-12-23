@@ -57,6 +57,14 @@ void write_ivec3(nlohmann::json& out, const char* key, const glm::ivec3& value);
 [[nodiscard]] auto read_vec4 (const nlohmann::json& in, const char* key, const glm::vec4& fallback) -> glm::vec4;
 [[nodiscard]] auto read_ivec3(const nlohmann::json& in, const char* key, const glm::ivec3& fallback) -> glm::ivec3;
 
+// The number from 0 to last the key has; the fallback where it has none or another number.
+[[nodiscard]] auto read_index(const nlohmann::json& in, const char* key, int fallback, int last) -> int;
+template <typename T>
+[[nodiscard]] auto read_enum_index(const nlohmann::json& in, const char* const key, const T fallback, const T last) -> T
+{
+    return static_cast<T>(read_index(in, key, static_cast<int>(fallback), static_cast<int>(last)));
+}
+
 // Identifies one group subgraph (doc/editor/geometry_nodes.md "Entered groups").
 class Group_edit_scope
 {

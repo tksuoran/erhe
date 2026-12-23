@@ -73,6 +73,7 @@ public:
 };
 
 enum class Kit_axis : unsigned int { x = 0, y, z };
+[[nodiscard]] auto c_str(Kit_axis axis) -> const char*;
 
 // How Kit_mesh_builder::add_box() maps its faces.
 enum class Kit_box_map_mode : unsigned int {
@@ -81,6 +82,7 @@ enum class Kit_box_map_mode : unsigned int {
     longest,     // along the longest side where it is longest_ratio times the next, else upright
     fitted       // one image per face, 0 to 1, Kit_texture_kind::fitted
 };
+[[nodiscard]] auto c_str(Kit_box_map_mode mode) -> const char*;
 
 class Kit_box_map
 {

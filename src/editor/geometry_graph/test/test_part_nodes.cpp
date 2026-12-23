@@ -114,7 +114,7 @@ TEST(Geometry_graph_parts, a_box_of_linked_lengths_makes_the_block)
 TEST(Geometry_graph_parts, a_box_takes_the_frames_and_the_whole_map)
 {
     nlohmann::json parameters = c_corners;
-    parameters.update({{"map_mode", 1}, {"map_axis", 2}, {"longest_ratio", 3.0f}, {"offset", {0.25f, 0.75f}}, {"quarter_turns", 3}, {"slot", 4}});
+    parameters.update({{"map_mode", "along"}, {"map_axis", "z"}, {"longest_ratio", 3.0f}, {"offset", {0.25f, 0.75f}}, {"quarter_turns", 3}, {"slot", 4}});
     Part_graph           test;
     Geometry_graph_node& frame   = test.add("frame", {{"form", 1}, {"origin", {0.3f, 0.7f, -1.1f}}, {"direction", {0.8f, 0.0f, 0.6f}}});
     Geometry_graph_node& texture = test.add("frame", {{"form", 2}, {"origin", {0.2f, 0.4f, 0.6f}}, {"lean_x", 0.1f}});

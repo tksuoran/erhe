@@ -43,7 +43,8 @@ public:
 
     using Find_node = std::function<Geometry_graph_node*(std::size_t asset_node_index)>; // null: the shape does not depend on it
     // Main thread. Waits until no instance runs, while evaluate() starts none, then has the change made to the nodes of
-    // each instance and drops their products: a later evaluate() gives the new state alone. The change calls no evaluate().
+    // each instance and drops their products: a later evaluate() gives the new state alone, running the nodes the change
+    // marked dirty and what depends on them. The change calls no evaluate().
     void apply(const std::function<void(const Find_node& find_node)>& change);
 
     // The node of the first instance, for what every run has alike: its fields and links. Main thread.

@@ -533,6 +533,23 @@ TEST(Kit_graph_shape, refusals_name_the_cause)
     }
     {
         Block_builder block;
+        block.builder.add_node("group", {{"path", "res/some_group.json"}});
+        expect(block.refuse(), "the node 'group' takes a group from a file");
+    }
+    {
+        Block_builder block;
+        block.builder.add_node("math", {{"operation", 14}});
+        expect(block.refuse(), "(Math) of '' takes 'operation' 14 as 0");
+    }
+    {
+        Group_builder inner;
+        inner.add_node("float", {{"valeu", 3.0f}});
+        Block_builder block;
+        block.builder.add_node("test_inner");
+        expect(block.refuse({inner.make("test_inner")}), "has no field 'valeu'");
+    }
+    {
+        Block_builder block;
         for (int i = 4; i < 17; ++i) {
             block.builder.add_node("group_input", {{"name", "p" + std::to_string(i)}, {"type", "float"}, {"order", i}, {"min", 0}, {"max", 1}});
         }
@@ -710,6 +727,39 @@ TEST(Kit_shape_instances, an_applied_change_gives_whole_states_while_two_threads
                 EXPECT_EQ(find_node(block.block.output + 1), nullptr); // part_to_geometry: not of the shape
             });
         });
+    }
+}
+
+TEST(Kit_shape_instances, an_applied_change_runs_its_dependents_alone)
+{
+    Block_builder block;
+    block.builder.add_link(block.builder.add_node("box", {{"hi", {0.1f, 0.1f, 0.1f}}}), block.output, 0);
+    const Kit_graph_shape                      shape     = make_graph_shape(block, 1);
+    const std::shared_ptr<Kit_shape_instances> instances = shape.instances->get_instances();
+    const Kit_parameter_values                 values    = make_values(shape.definition, 2.0f, 3.0f, 4.0f);
+    const std::shared_ptr<const Kit_shape_products> first = instances->evaluate(values);
+    instances->apply([&](const Kit_shape_instances::Find_node& find_node) { find_node(block.output)->read_parameters({{"ceiling_scale", 2.0f}}); });
+    const std::shared_ptr<const Kit_shape_products> second = instances->evaluate(values);
+    EXPECT_EQ(second->ceiling_scale, 2.0f);
+    const Kit_part_list::Joined& old_parts = std::get<Kit_part_list::Joined>(first ->mesh->get_content());
+    const Kit_part_list::Joined& new_parts = std::get<Kit_part_list::Joined>(second->mesh->get_content());
+    EXPECT_EQ(new_parts.first,  old_parts.first); // neither box ran
+    EXPECT_EQ(new_parts.second, old_parts.second);
+    // An edited default of an input is not what the piece has.
+    instances->apply([&](const Kit_shape_instances::Find_node& find_node) { find_node(block.height)->read_parameters({{"default", 9.0f}}); });
+    const std::shared_ptr<const Kit_shape_products> third = instances->evaluate(values);
+    EXPECT_EQ(third->connectors.size(), second->connectors.size());
+    Kit_mesh_builder old_builder;
+    Kit_mesh_builder new_builder;
+    run_kit_part_list(*second->mesh, old_builder);
+    run_kit_part_list(*third ->mesh, new_builder);
+    GEO::Mesh old_mesh{3, true};
+    GEO::Mesh new_mesh{3, true};
+    old_builder.write(old_mesh);
+    new_builder.write(new_mesh);
+    ASSERT_EQ(new_mesh.vertices.nb(), old_mesh.vertices.nb());
+    for (const GEO::index_t vertex : new_mesh.vertices) {
+        EXPECT_EQ(erhe::geometry::get_pointf(new_mesh.vertices, vertex).y, erhe::geometry::get_pointf(old_mesh.vertices, vertex).y);
     }
 }
 

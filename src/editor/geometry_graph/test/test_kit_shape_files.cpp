@@ -1,3 +1,4 @@
+#include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/test/group_instance.hpp"
 
 #include "level/kit_connector.hpp"
@@ -18,6 +19,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -243,8 +245,9 @@ TEST(Kit_shape_files, a_directory_that_is_not_there_gives_nothing)
     EXPECT_TRUE(library.get_failed_shapes().empty());
 }
 
-// Each value of the file replaced by one of another type or range, or left out: a message or a shape, never an abort.
-TEST(Kit_shape_files, a_file_with_any_wrong_value_ends_in_a_message_or_a_shape)
+// Each value of the file replaced by one of another type or range, or left out: a message or a shape, never an abort. A
+// field of a node that is misspelt or of another type: always a message.
+TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
 {
     const json            asset = make_asset("basic.block");
     const json            flat  = asset.flatten(); // items() refers to it
@@ -259,16 +262,40 @@ TEST(Kit_shape_files, a_file_with_any_wrong_value_ends_in_a_message_or_a_shape)
     const std::string     path = directory.get_path() + "/basic.block.json";
     Kit_shape_library     library;
     std::size_t           failed_count = 0;
-    const auto load_changed = [&](const json& changed) {
+    const auto load_changed = [&](const json& changed) -> std::string {
         directory.write("basic.block.json", changed.dump());
-        failed_count += load_kit_shape_file(get_empty_context(), path, 1, library).empty() ? 0 : 1;
+        std::string refusal = load_kit_shape_file(get_empty_context(), path, 1, library);
+        failed_count += refusal.empty() ? 0 : 1;
+        return refusal;
     };
+    ASSERT_EQ(load_changed(asset), "");
+    for (std::size_t i = 0, end = asset["nodes"].size(); i < end; ++i) {
+        for (const auto& [key, value] : asset["nodes"][i]["parameters"].items()) {
+            json misspelt = asset;
+            json& parameters = misspelt["nodes"][i]["parameters"];
+            parameters[key + "x"] = value;
+            EXPECT_NE(load_changed(misspelt), "") << i << " " << key << "x";
+            parameters.erase(key);
+            EXPECT_NE(load_changed(misspelt), "") << i << " " << key << "x, without " << key;
+            json retyped = asset;
+            retyped["nodes"][i]["parameters"][key] = json{{"text", 1}};
+            EXPECT_NE(load_changed(retyped), "") << i << " " << key;
+        }
+    }
+    for (const auto& [key, value] : {
+        std::pair<std::string, json>{"map_mode", "alng"}, {"map_mode", 1}, {"map_axis", "w"}, {"slot", -1}, {"slot", 16}, {"quarter_turns", 4}, {"longest_ratio", 0.5}
+    }) {
+        json changed = asset;
+        std::ranges::find_if(changed["nodes"], [](const json& node) { return node["type"] == "box"; }).value()["parameters"][key] = value;
+        const std::string refusal = load_changed(changed);
+        EXPECT_NE(refusal.find(key), std::string::npos) << key << " " << value.dump() << ": " << refusal;
+    }
     for (const std::string& pointer_text : pointers) {
         const json::json_pointer pointer{pointer_text};
         for (const json& replacement : replacements) {
             json changed = asset;
             changed[pointer] = replacement;
-            load_changed(changed);
+            static_cast<void>(load_changed(changed));
         }
         json  without = asset;
         json& parent  = without.at(pointer.parent_pointer());
@@ -277,9 +304,37 @@ TEST(Kit_shape_files, a_file_with_any_wrong_value_ends_in_a_message_or_a_shape)
         } else {
             parent.erase(std::stoul(pointer.back()));
         }
-        load_changed(without);
+        static_cast<void>(load_changed(without));
     }
     EXPECT_GT(failed_count, pointers.size());
+}
+
+// The slots of a file are those of the pins at its save; a pin added before others moves them, its name does not.
+TEST(Kit_shape_files, a_link_follows_the_name_of_its_pin)
+{
+    const std::string       old_text = make_asset("basic.block").dump();
+    Geometry_group_file     file;
+    ASSERT_EQ(parse_geometry_group_file(get_empty_context(), "old", old_text, file), ""); // it names no pins
+    EXPECT_EQ(file.root, json::parse(old_text));
+    json named = json::parse(make_geometry_group_file_text(get_empty_context(), file.root));
+    for (json& link : named["links"]) {
+        ASSERT_TRUE(link.contains("source_pin") && link.contains("sink_pin")) << link.dump();
+        link["source_slot"] = 99;
+        link["sink_slot"]   = 99;
+    }
+    Geometry_group_file moved;
+    ASSERT_EQ(parse_geometry_group_file(get_empty_context(), "moved", named.dump(), moved), "");
+    EXPECT_EQ(moved.root, file.root);
+
+    const Shape_directory directory;
+    json&                 link = named["links"][0];
+    link["sink_pin"] = "low w";
+    directory.write("basic.block.json", named.dump());
+    Kit_shape_library library;
+    load(directory.get_path(), library);
+    ASSERT_EQ(library.get_failed_shapes().size(), 1u);
+    const std::string&  failure = library.get_failed_shapes().front().failure;
+    EXPECT_NE(failure.find("a link names the input pin \"low w\" of the node " + link["sink_node"].dump()), std::string::npos) << failure;
 }
 
 TEST(Kit_shape_files, every_file_registers)

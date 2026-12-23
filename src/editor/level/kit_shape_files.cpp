@@ -81,7 +81,7 @@ constexpr std::string_view c_json_extension{".json"};
         return "the file cannot be read, or is empty";
     }
     Geometry_group_file file;
-    if (std::string refusal = parse_geometry_group_file(path, text.value(), file); !refusal.empty()) {
+    if (std::string refusal = parse_geometry_group_file(context, path, text.value(), file); !refusal.empty()) {
         return refusal;
     }
     std::shared_ptr<const Embedded_group> group;

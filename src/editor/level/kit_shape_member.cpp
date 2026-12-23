@@ -25,7 +25,7 @@ using json = nlohmann::json;
     reader.read_name ("unit",      Kit_handle_unit::from_origin, out.unit);
     reader.read_float("value",     out.value);
     reader.read_text ("parameter", out.parameter);
-    return reader.get_refusal().empty();
+    return reader.finish().empty();
 }
 
 [[nodiscard]] auto vec3_json(const glm::vec3& v) -> json
@@ -116,10 +116,10 @@ auto read_kit_connector_fields(const json& in, Kit_connector_fields& out_fields)
             fields.types.bits |= Kit_connector_types::of(type).bits;
         }
     }
-    if (reader.get_refusal().empty()) {
+    if (reader.finish().empty()) {
         out_fields = std::move(fields);
     }
-    return reader.get_refusal();
+    return reader.finish();
 }
 
 void write_kit_connector_fields(const Kit_connector_fields& fields, json& out)
@@ -161,10 +161,10 @@ auto read_kit_handle_fields(const json& in, Kit_handle_fields& out_fields) -> st
             reader.refuse("at", "a list of three places");
         }
     }
-    if (reader.get_refusal().empty()) {
+    if (reader.finish().empty()) {
         out_fields = std::move(fields);
     }
-    return reader.get_refusal();
+    return reader.finish();
 }
 
 void write_kit_handle_fields(const Kit_handle_fields& fields, json& out)
@@ -194,10 +194,10 @@ auto read_kit_supply_fields(const json& in, Kit_supply_fields& out_fields) -> st
     reader.read_int  ("priority",  fields.priority);
     reader.read_float("length",    fields.length);
     reader.read_text ("slot",      fields.slot);
-    if (reader.get_refusal().empty()) {
+    if (reader.finish().empty()) {
         out_fields = std::move(fields);
     }
-    return reader.get_refusal();
+    return reader.finish();
 }
 
 void write_kit_supply_fields(const Kit_supply_fields& fields, json& out)
