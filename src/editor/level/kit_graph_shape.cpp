@@ -579,9 +579,10 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         return refusal;
     }
     const json&                nodes = group->asset["nodes"];
+    const json                 output_type(c_shape_output_type);
     std::optional<std::size_t> output_index;
     for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
-        if (nodes[i]["type"] != c_shape_output_type) {
+        if (nodes[i]["type"] != output_type) {
             continue;
         }
         if (output_index.has_value()) {
@@ -708,8 +709,9 @@ auto is_kit_shape_node_type(const std::string_view type_name) -> bool
 auto find_kit_shape_output_node(const Embedded_group& group) -> std::optional<std::size_t>
 {
     const json& nodes = group.asset["nodes"];
+    const json  output_type(c_shape_output_type);
     for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
-        if (nodes[i]["type"] == c_shape_output_type) {
+        if (nodes[i]["type"] == output_type) {
             return i;
         }
     }
