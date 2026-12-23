@@ -7,6 +7,7 @@
 #include "level/kit_piece.hpp"
 #include "level/kit_piece_light.hpp"
 #include "level/kit_piece_operation.hpp"
+#include "level/kit_shape_change.hpp"
 #include "level/kit_shape_edits.hpp"
 #include "level/kit_shape_files.hpp"
 #include "level/kit_surface_attachment.hpp"
@@ -717,20 +718,28 @@ void Level_kits::for_each_placed_piece(
     }
 }
 
-void Level_kits::announce_shape_change(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape)
+void Level_kits::announce_shape_change(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* const renames)
 {
     m_record_connectors.clear();
     m_connector_indicators.forget_all();
     m_layout_indicators.forget_all();
     m_thumbnails->on_shapes_changed();
-    const Kit_shape_changed_message message{.old_shape = old_shape, .new_shape = &new_shape};
+    const Kit_shape_changed_message message{.old_shape = old_shape, .new_shape = &new_shape, .renames = renames};
     follow_shape_change(message, m_dragged_kit_item);
     m_context.app_message_bus->kit_shape_changed.send_message(message);
+    if (old_shape == &new_shape) {
+        return;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (Scene_schematic* const schematic = scene_root->find_schematic(); schematic != nullptr) {
+            schematic->note_shape_changed(new_shape.id);
+        }
+    }
 }
 
-auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape) -> std::size_t
+auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* const renames) -> std::size_t
 {
-    announce_shape_change(old_shape, new_shape);
+    announce_shape_change(old_shape, new_shape, renames);
     std::map<const Scene_root*, std::vector<std::weak_ptr<erhe::scene::Mesh>>> pieces;
     std::size_t                                                                count = 0;
     for_each_placed_piece(new_shape.id, [&pieces, &count](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data&) {
@@ -885,12 +894,14 @@ void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, K
     const Kit_lengths                 lengths   = m_thumbnails->get_lengths().value_or(Kit_lengths{});
     Kit_parameter_values              values;
     std::vector<Kit_parameter_carry>  carry;
-    carry_parameter_values(io_values, new_shape, lengths, values, carry);
+    const Kit_shape_renames           no_renames;
+    const Kit_shape_renames&          renames = (message.renames != nullptr) ? *message.renames : no_renames;
+    carry_parameter_values(io_values, new_shape, lengths, values, carry, renames.parameters);
     io_values = values.validate().empty() ? values : editor::make_default_values(new_shape, lengths.module, lengths.wall_height);
     std::vector<std::string>                slot_materials;
     std::vector<std::optional<std::size_t>> matches;
     get_default_slot_materials(new_shape, slot_materials);
-    match_material_slots(message.old_shape->material_slots, new_shape.material_slots, matches);
+    match_material_slots(message.old_shape->material_slots, new_shape.material_slots, matches, renames.slots);
     for (std::size_t slot = 0, end = slot_materials.size(); slot < end; ++slot) {
         if (matches[slot].has_value() && (matches[slot].value() < io_slot_materials.size())) {
             slot_materials[slot] = io_slot_materials[matches[slot].value()];
@@ -4130,6 +4141,218 @@ auto Level_kits::find_replace_skip(const std::shared_ptr<erhe::scene::Node>& nod
     return Kit_replace_skipped{.node = node_in, .skip = skip.value(), .message = std::move(message)};
 }
 
+namespace {
+
+// Of a piece that gets a shape in the place of another, which may be null.
+[[nodiscard]] auto make_replaced_piece_state(
+    const Scene_root&                          scene_root,
+    const Kit_piece_mesh_state&                before,
+    const Kit_shape_definition* const          old_shape,
+    const Kit_shape_definition&                shape,
+    std::vector<erhe::scene::Mesh_primitive>&& primitives,
+    const std::shared_ptr<Brush>&              brush,
+    std::string&&                              parameters
+) -> Kit_piece_mesh_state
+{
+    const Brush::Scaled& scaled = *brush->get_scaled(1.0);
+    // Across a bodiless shape (P5) the piece gets what a fresh placement of the new shape gets; between shapes with
+    // bodies it keeps its own body (or the lack of one) and flag.
+    const bool was_bodiless = (old_shape != nullptr) && (old_shape->collision == Kit_collision::none);
+    const bool is_bodiless  = (shape.collision == Kit_collision::none);
+    const bool fresh        = was_bodiless || is_bodiless;
+    const erhe::physics::Motion_mode motion_mode = fresh ? get_placed_motion_mode(scene_root, scaled) : before.motion_mode;
+    const Kit_piece_ground navigation = fresh ? get_placed_ground(shape) : before.ground;
+    // Across a change of whether the shape states wind the piece animates as a fresh placement; else it keeps its flag.
+    const bool was_wind = (old_shape != nullptr) && old_shape->wind.has_value();
+    const Kit_piece_animation animation = (was_wind == shape.wind.has_value())
+        ? before.animation
+        : (shape.wind.has_value() ? Kit_piece_animation::foliage : Kit_piece_animation::still);
+    return Kit_piece_mesh_state{
+        .shape           = shape.id,
+        .primitives      = std::move(primitives),
+        .collision_shape = (motion_mode != erhe::physics::Motion_mode::e_none)
+            ? scaled.collision_shape
+            : (fresh ? std::shared_ptr<erhe::physics::ICollision_shape>{} : before.collision_shape),
+        .brush           = brush,
+        .parameters      = std::move(parameters),
+        .motion_mode     = motion_mode,
+        .ground          = navigation,
+        .animation       = animation
+    };
+}
+
+// The change of a text, none when it stays.
+void append_record_change(
+    const std::shared_ptr<erhe::scene::Node>&             node,
+    const erhe::property::Property<std::string>&          property,
+    std::string&&                                         text,
+    std::vector<Kit_record_change_operation::Change>&     out_changes
+)
+{
+    std::optional<std::string> before = node->read_local_value(property);
+    std::optional<std::string> after  = text.empty() ? std::optional<std::string>{} : std::optional<std::string>{std::move(text)};
+    if (before != after) {
+        out_changes.push_back(Kit_record_change_operation::Change{.node = node, .property = &property, .before = std::move(before), .after = std::move(after)});
+    }
+}
+
+} // anonymous namespace
+
+void Level_kits::rename_schematic_parameters(const std::string_view shape_id, const std::span<const Kit_rename> renames)
+{
+    if (renames.empty()) {
+        return;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (Scene_schematic* const schematic = scene_root->find_schematic(); schematic != nullptr) {
+            schematic->rename_parameters(shape_id, renames);
+        }
+    }
+}
+
+void Level_kits::append_shape_carry(
+    const Kit_shape_definition&              old_shape,
+    const Kit_shape_definition&              new_shape,
+    const Kit_shape_renames&                 renames,
+    std::vector<std::shared_ptr<Operation>>& out_operations
+)
+{
+    ERHE_PROFILE_FUNCTION();
+    // Many pieces share a record.
+    class Carried
+    {
+    public:
+        std::string                                       problem; // the record does not read: the piece is as it was
+        Kit_parameter_values                              values;
+        std::string                                       parameters;
+        std::shared_ptr<const std::vector<Kit_connector>> connectors;
+    };
+    std::vector<std::optional<std::size_t>> matches;
+    match_material_slots(old_shape.material_slots, new_shape.material_slots, matches, renames.slots);
+    bool changes_slots = old_shape.material_slots.size() != new_shape.material_slots.size();
+    for (std::size_t slot = 0, end = matches.size(); slot < end; ++slot) {
+        changes_slots = changes_slots || (matches[slot] != slot);
+    }
+    const bool makes_meshes =
+        changes_slots ||
+        ((old_shape.collision == Kit_collision::none) != (new_shape.collision == Kit_collision::none)) ||
+        (old_shape.wind.has_value() != new_shape.wind.has_value());
+    std::size_t defaulted_count = 0;
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (scene_root->is_prepared_run()) {
+            continue;
+        }
+        const Kit_lengths              lengths = get_lengths(*scene_root);
+        std::map<std::string, Carried> carried_by_text;
+        const auto carry = [&](const std::string& text) -> const Carried& {
+            const auto [i, is_new] = carried_by_text.try_emplace(text);
+            Carried& carried = i->second;
+            if (!is_new) {
+                return carried;
+            }
+            Kit_parameter_values old_values;
+            carried.problem = read_kit_parameters_text(old_shape, text, old_values);
+            if (carried.problem.empty()) {
+                std::vector<Kit_parameter_carry> carries;
+                carry_parameter_values(old_values, new_shape, lengths, carried.values, carries, renames.parameters);
+                if (!carried.values.validate().empty()) {
+                    carried.values = editor::make_default_values(new_shape, lengths.module, lengths.wall_height); // which the shape has
+                    ++defaulted_count;
+                }
+                carried.parameters = carried.values.to_canonical_text();
+                std::shared_ptr<std::vector<Kit_connector>> connectors = std::make_shared<std::vector<Kit_connector>>();
+                get_shape_connectors(carried.values, *connectors);
+                carried.connectors = std::move(connectors);
+            }
+            return carried;
+        };
+        Palette_material_resolver                        resolver{m_context, scene_root->get_content_library()};
+        std::vector<std::shared_ptr<Operation>>          piece_operations;
+        std::vector<Kit_record_change_operation::Change> changes;
+        std::vector<Carried_piece>                       pieces;
+        scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+            if (carries_kit_layout(*node)) {
+                std::vector<Kit_layout_item> items;
+                if (!parse_layout_items(node->read_local_value(Kit_layout::items_property).value_or(std::string{}), items).empty()) {
+                    return true;
+                }
+                bool is_changed = false;
+                for (Kit_layout_item& item : items) {
+                    const Carried* const carried = (item.shape == new_shape.id) ? &carry(item.parameters) : nullptr;
+                    if ((carried == nullptr) || !carried->problem.empty()) {
+                        continue;
+                    }
+                    item.parameters = carried->parameters;
+                    if (changes_slots && !item.materials.empty()) {
+                        std::vector<std::string> materials;
+                        for (const std::optional<std::size_t>& match : matches) {
+                            materials.push_back((match.has_value() && (match.value() < item.materials.size())) ? item.materials[match.value()] : std::string{});
+                        }
+                        item.materials = std::move(materials);
+                    }
+                    is_changed = true;
+                }
+                if (is_changed) {
+                    append_record_change(node, Kit_layout::items_property, to_canonical_text(items), changes);
+                }
+                return true;
+            }
+            const std::optional<Kit_piece_data>      record = read_kit_piece(*node);
+            const std::shared_ptr<erhe::scene::Mesh> mesh   = record.has_value() ? std::dynamic_pointer_cast<erhe::scene::Mesh>(node) : std::shared_ptr<erhe::scene::Mesh>{};
+            if (!mesh || (record.value().shape != new_shape.id)) {
+                return true;
+            }
+            const Carried& carried = carry(record.value().parameters);
+            if (!carried.problem.empty()) {
+                return true;
+            }
+            pieces.push_back(Carried_piece{.node = node, .connectors = carried.connectors});
+            const std::shared_ptr<Brush> brush  = makes_meshes ? get_brush(carried.values, Kit_tangents::final) : std::shared_ptr<Brush>{};
+            const Brush::Scaled* const   scaled = brush ? brush->get_scaled(1.0) : nullptr;
+            // One with other primitives than its slots keeps its loaded mesh, as in a Replace, and has the new record.
+            if (
+                (scaled != nullptr) &&
+                (scaled->part_primitives.size()  == new_shape.material_slots.size()) &&
+                (mesh->get_primitives().size() == old_shape.material_slots.size())
+            ) {
+                Kit_piece_mesh_state                     before = read_piece_mesh_state(*mesh, record.value());
+                std::vector<erhe::scene::Mesh_primitive> primitives;
+                for (std::size_t slot = 0, end = matches.size(); slot < end; ++slot) {
+                    std::shared_ptr<erhe::primitive::Material> material = matches[slot].has_value() ? before.primitives[matches[slot].value()].material : std::shared_ptr<erhe::primitive::Material>{};
+                    primitives.emplace_back(scaled->part_primitives[slot], material ? material : resolver.resolve(m_library, new_shape.material_slots[slot], Kit_slot_material{}));
+                }
+                Kit_piece_mesh_state after = make_replaced_piece_state(*scene_root, before, &old_shape, new_shape, std::move(primitives), brush, std::string{carried.parameters});
+                piece_operations.push_back(std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after)));
+            } else {
+                append_record_change(node, Kit_piece::parameters_property, std::string{carried.parameters}, changes);
+            }
+            if (const std::optional<std::string> disabled = node->read_local_value(Kit_piece::disabled_connectors_property); disabled.has_value()) {
+                std::vector<std::string> names;
+                for (const std::string& name : parse_connector_names(disabled.value())) {
+                    const std::string new_name{find_name_after(renames.connectors, name)};
+                    if (find_connector(*carried.connectors, new_name) != nullptr) {
+                        names.push_back(new_name);
+                    }
+                }
+                append_record_change(node, Kit_piece::disabled_connectors_property, make_connector_names_text(std::move(names)), changes);
+            }
+            return true;
+        });
+        const std::vector<std::shared_ptr<Operation>> materials = resolver.take_operations(); // first, so that an undo takes them out last
+        out_operations.insert(out_operations.end(), materials.begin(), materials.end());
+        out_operations.insert(out_operations.end(), piece_operations.begin(), piece_operations.end());
+        if (!changes.empty()) {
+            out_operations.push_back(std::make_shared<Kit_record_change_operation>(std::move(changes)));
+        }
+        if (!pieces.empty() && has_attachments(*scene_root)) {
+            append_shape_connection_carry(*scene_root, pieces, renames.connectors, out_operations);
+        }
+    }
+    if (defaulted_count > 0) {
+        log_scene->warn("Kit shape '{}': {} sets of values are none of the changed shape; their pieces have its defaults", new_shape.id, defaulted_count);
+    }
+}
+
 auto Level_kits::replace_shape(
     Scene_root&                            scene_root,
     const Kit_shape_definition&            shape,
@@ -4313,31 +4536,9 @@ auto Level_kits::replace_shape(
             });
             snap_pieces.push_back(i);
         }
-        // Across a bodiless shape (P5) the piece gets what a fresh placement of the new shape gets; between shapes with
-        // bodies it keeps its own body (or the lack of one) and flag.
-        const Kit_shape_definition* const old_shape = m_library.find(piece.old_shape);
-        const bool was_bodiless = (old_shape != nullptr) && (old_shape->collision == Kit_collision::none);
-        const bool is_bodiless  = (shape.collision == Kit_collision::none);
-        const bool fresh        = was_bodiless || is_bodiless;
-        const erhe::physics::Motion_mode motion_mode = fresh ? get_placed_motion_mode(scene_root, scaled) : before.motion_mode;
-        const Kit_piece_ground navigation = fresh ? get_placed_ground(shape) : before.ground;
-        // Across a change of whether the shape states wind the piece animates as a fresh placement; else it keeps its flag.
-        const bool was_wind = (old_shape != nullptr) && old_shape->wind.has_value();
-        const Kit_piece_animation animation = (was_wind == shape.wind.has_value())
-            ? before.animation
-            : (shape.wind.has_value() ? Kit_piece_animation::foliage : Kit_piece_animation::still);
-        Kit_piece_mesh_state after{
-            .shape           = shape.id,
-            .primitives      = std::move(primitives),
-            .collision_shape = (motion_mode != erhe::physics::Motion_mode::e_none)
-                ? scaled.collision_shape
-                : (fresh ? std::shared_ptr<erhe::physics::ICollision_shape>{} : before.collision_shape),
-            .brush           = brushes[i],
-            .parameters      = piece.values.to_canonical_text(),
-            .motion_mode     = motion_mode,
-            .ground          = navigation,
-            .animation       = animation
-        };
+        Kit_piece_mesh_state after = make_replaced_piece_state(
+            scene_root, before, m_library.find(piece.old_shape), shape, std::move(primitives), brushes[i], piece.values.to_canonical_text()
+        );
         piece_operations.push_back(std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after)));
         append_connector_switch_carry(mesh, piece.values, piece_operations);
         m_light_sync.append(m_context, scene_root, mesh, piece.values, piece_operations);

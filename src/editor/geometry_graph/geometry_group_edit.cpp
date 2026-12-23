@@ -90,6 +90,13 @@ void for_each_live_graph_mesh(App_context& context, const Visit& visit)
             visit(graph_mesh);
         }
     });
+    if (context.level_kits != nullptr) { // one no window shows may hold edits a save refused
+        context.level_kits->get_shape_edits().for_each_graph([&visit, &shown](const std::shared_ptr<Graph_mesh>& graph_mesh) {
+            if (std::ranges::find(shown, graph_mesh.get()) == shown.end()) {
+                visit(graph_mesh);
+            }
+        });
+    }
     for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
         for_each_graph_mesh(*scene_root, [&visit](const std::shared_ptr<Graph_mesh>& graph_mesh) {
             if (graph_mesh->get_item_host() != nullptr) { // another reloads when an undo brings it back

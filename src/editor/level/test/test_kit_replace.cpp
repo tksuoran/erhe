@@ -156,6 +156,39 @@ TEST(Kit_replace, same_name_and_type_carries_clamped_into_the_new_range)
     EXPECT_TRUE(to.validate().empty()) << to.validate();
 }
 
+TEST(Kit_replace, a_rename_carries_the_value_and_not_the_name)
+{
+    const Kit_shape_definition from_shape = make_from_shape();
+    Kit_shape_definition       to_shape   = make_from_shape();
+    to_shape.parameters[from_shape.find_parameter("size") .value()].name = "count";
+    to_shape.parameters[from_shape.find_parameter("count").value()].name = "number";
+    Kit_parameter_values from = editor::make_default_values(from_shape, c_lengths.module, c_lengths.wall_height);
+    ASSERT_TRUE(from.set_float("size", 1.25f));
+    ASSERT_TRUE(from.set_int("count", 2));
+    ASSERT_TRUE(from.set_enum("form", "c"));
+
+    editor::Kit_shape_renames renames;
+    EXPECT_TRUE(renames.is_empty());
+    renames.parameters = {{.from = "size", .to = "count"}, {.from = "count", .to = "number"}};
+    Kit_parameter_values             to;
+    std::vector<Kit_parameter_carry> carry;
+    editor::carry_parameter_values(from, to_shape, c_lengths, to, carry, renames.parameters);
+    EXPECT_EQ(to.get_float("count"), 1.25f);
+    EXPECT_EQ(to.get_int("number"), 2);
+    EXPECT_EQ(to.get_enum("form"), "c");
+    Kit_parameter_values back;
+    editor::carry_parameter_values(to, from_shape, c_lengths, back, carry, renames.make_inverse().parameters);
+    EXPECT_EQ(back.to_canonical_text(), from.to_canonical_text());
+
+    // A new node has the name the old one gave up: nothing is carried to it.
+    renames.parameters = {{.from = "size", .to = "count"}};
+    EXPECT_EQ(editor::find_name_before(renames.parameters, "size"),  std::optional<std::string_view>{});
+    EXPECT_EQ(editor::find_name_before(renames.parameters, "count"), std::optional<std::string_view>{"size"});
+    EXPECT_EQ(editor::find_name_before(renames.parameters, "form"),  std::optional<std::string_view>{"form"});
+    EXPECT_EQ(editor::find_name_after (renames.parameters, "size"),  "count");
+    EXPECT_EQ(editor::find_name_after (renames.parameters, "form"),  "form");
+}
+
 TEST(Kit_replace, other_type_missing_name_and_missing_enum_name_take_the_defaults)
 {
     const Kit_shape_definition from_shape = make_from_shape();

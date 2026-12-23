@@ -27,6 +27,8 @@ namespace erhe::scene { class Scene; }
 
 namespace editor {
 
+class Kit_rename;
+
 class App_context;
 class Geometry_graph_kind;
 class Kit_connection_record;
@@ -117,6 +119,11 @@ public:
     // also inside an entry that replaces the piece: a link that waits for the parameter to be back counts.
     [[nodiscard]] auto find_driver(const erhe::scene::Node& node, const Kit_parameter& parameter) const -> const erhe::graph::Pin*;
     // Null for a node that is not in the graph.
+    // The shape has another definition: the pieces take its values with the next update().
+    void note_shape_changed(std::string_view shape_id);
+    // The parameters of a kit shape have other names, before its pieces get their records of them: the links wait under
+    // the new names, for update() to make the pins.
+    void rename_parameters(std::string_view shape_id, std::span<const Kit_rename> renames);
     [[nodiscard]] auto find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>;
     // find_piece_node(), which also takes in a kit piece that does not show and has no link yet; null for another node.
     auto follow_piece(const std::shared_ptr<erhe::scene::Node>& node) -> std::shared_ptr<Schematic_piece_node>;
@@ -169,6 +176,7 @@ private:
     void leave_if_unused(erhe::graph::Node& node);
     // A link to a parameter that a Replace removed waits for the pin to be back, and while another link closes a cycle with it.
     void park_links(Geometry_graph_node& node);
+    void disconnect_links(Geometry_graph_node& node);
     void restore_parked_links();
 
     App_context&                                                 m_context;

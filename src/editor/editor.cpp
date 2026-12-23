@@ -4693,6 +4693,9 @@ public:
             m_scene_save_service->shutdown();
         }
         if (m_app_scenes && m_geometry_graph_window && m_operation_stack) {
+            if (m_level_kits) {
+                m_level_kits->get_shape_edits().begin_close(); // the files written from here on change no scene
+            }
             for (const std::shared_ptr<Scene_root>& scene_root : m_app_scenes->get_scene_roots()) {
                 write_geometry_group_file_edits(m_app_context, *scene_root);
             }

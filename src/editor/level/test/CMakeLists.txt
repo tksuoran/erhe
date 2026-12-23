@@ -22,7 +22,6 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_item_slot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_layout_outline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece_handle_drag.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../kit_replace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_surface_attachment.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../level_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../level_region.cpp

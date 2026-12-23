@@ -8,8 +8,8 @@
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "level/kit_graph_shape.hpp"
-#include "level/kit_piece.hpp"
 #include "level/kit_shape_drag.hpp"
 #include "level/kit_shape_files.hpp"
 #include "level/kit_shape_instances.hpp"
@@ -98,7 +98,9 @@ auto Kit_shape_edits::edit(const std::string& id) -> std::string
         Geometry_graph_level{graph_mesh}.insert_node(group);
         m_saved_ids.insert(id); // the file may have changed since it was read
     }
-    return m_context.geometry_graph_window->show_entered(graph_mesh, group);
+    std::string refusal = m_context.geometry_graph_window->show_entered(graph_mesh, group);
+    check_saved_files(); // the version in use knows its nodes before the first edit of them
+    return refusal;
 }
 
 auto Kit_shape_edits::find_edited_id(const Graph_mesh* const graph_mesh) const -> std::string
@@ -164,7 +166,20 @@ auto Kit_shape_edits::read_graph(const std::string& id, const Group_node& group,
     return refusal;
 }
 
-auto Kit_shape_edits::make_state(const std::string& id, Kit_graph_shape&& shape, std::string&& refusal, std::string&& problem_node_key) -> Kit_shape_state
+auto Kit_shape_edits::read_member_names(const Group_node& group) -> std::vector<Kit_shape_member_name>
+{
+    std::vector<Kit_shape_member_name> names;
+    for (const std::shared_ptr<Geometry_graph_node>& node : group.get_subgraph_nodes()) {
+        if (const Group_input_node* const input = dynamic_cast<const Group_input_node*>(node.get()); input != nullptr) {
+            names.push_back(Kit_shape_member_name{.kind = Kit_shape_member_name::Kind::parameter, .node_key = node->get_content_key(), .name = input->get_group_pin().name});
+        } else if (const Connector_node* const connector = dynamic_cast<const Connector_node*>(node.get()); connector != nullptr) {
+            names.push_back(Kit_shape_member_name{.kind = Kit_shape_member_name::Kind::connector, .node_key = node->get_content_key(), .name = connector->get_fields().name});
+        }
+    }
+    return names;
+}
+
+auto Kit_shape_edits::make_state(const std::string& id, const Group_node* const group, Kit_graph_shape&& shape, std::string&& refusal, std::string&& problem_node_key) -> Kit_shape_state
 {
     const std::shared_ptr<const Kit_shape_version>& current  = get_state(id).version;
     std::shared_ptr<const Kit_shape_version>        fallback = m_drag->is_live_of(id) ? m_drag->make_last_good_version() : std::shared_ptr<const Kit_shape_version>{};
@@ -176,12 +191,16 @@ auto Kit_shape_edits::make_state(const std::string& id, Kit_graph_shape&& shape,
     }
     const std::shared_ptr<Kit_shape_instances> pool        = shape.instances->get_instances();
     std::string                                content_key = pool->make_content_key();
+    std::vector<Kit_shape_member_name> member_names = (group != nullptr) ? read_member_names(*group) : std::vector<Kit_shape_member_name>{};
     if (current && (current->content_key == content_key)) {
-        if (current->asset_node_indices == pool->get_asset_node_indices()) {
+        if ((current->asset_node_indices == pool->get_asset_node_indices()) && ((group == nullptr) || (current->member_names == member_names))) {
             return Kit_shape_state{.version = current};
         }
-        // The same shape, its nodes at other places among those it does not depend on.
+        // The same shape, its nodes at other places among those it does not depend on, or known by other keys.
         Kit_shape_version moved = *current;
+        if (group != nullptr) {
+            moved.member_names = std::move(member_names);
+        }
         moved.group              = pool->get_group();
         moved.asset_node_indices = pool->get_asset_node_indices();
         m_made_instances         = pool;
@@ -190,6 +209,7 @@ auto Kit_shape_edits::make_state(const std::string& id, Kit_graph_shape&& shape,
     Kit_shape_version version{
         .group              = pool->get_group(),
         .asset_node_indices = pool->get_asset_node_indices(),
+        .member_names       = std::move(member_names),
         .content_key        = std::move(content_key),
         .mesh_revision      = 0
     };
@@ -202,11 +222,9 @@ auto Kit_shape_edits::make_state(const std::string& id, Kit_graph_shape&& shape,
         version.instances  = current->instances;
         m_made_instances   = pool;
     } else {
-        refusal = refuse_placed_pieces(shape.definition);
-        if (refusal.empty()) {
-            version.instances  = shape.instances;
-            version.definition = m_library.store_graph_shape(std::move(shape), refusal);
-        }
+        version.instances = shape.instances;
+        version.instances->set_mesh_revision(version.mesh_revision); // the carry makes brushes before it is in use
+        version.definition = m_library.store_graph_shape(std::move(shape), refusal);
         if (!refusal.empty()) {
             return Kit_shape_state{.version = fallback, .problem = std::move(refusal)};
         }
@@ -220,7 +238,13 @@ auto Kit_shape_edits::make_change(const std::string& id, Kit_shape_state&& state
     if ((state.version == current.version) && (state.problem == current.problem) && (state.problem_node_key == current.problem_node_key)) {
         return {};
     }
-    return std::make_shared<Kit_shape_change_operation>(id, Kit_shape_state{current}, std::move(state));
+    Kit_shape_renames                       renames;
+    std::vector<std::shared_ptr<Operation>> carry;
+    if (state.version && current.version && (state.version->definition != current.version->definition)) {
+        renames = find_kit_shape_renames(*current.version, *state.version);
+        m_level_kits.append_shape_carry(*current.version->definition, *state.version->definition, renames, carry);
+    }
+    return std::make_shared<Kit_shape_change_operation>(id, Kit_shape_state{current}, std::move(state), std::move(renames), std::move(carry));
 }
 
 void Kit_shape_edits::note_graph_edited()
@@ -247,7 +271,7 @@ auto Kit_shape_edits::follow_graph_edits() -> std::shared_ptr<Operation>
         Kit_graph_shape shape;
         std::string     problem_node_key;
         std::string     refusal = read_graph(id, *group, shape, problem_node_key);
-        if (std::shared_ptr<Operation> change = make_change(id, make_state(id, std::move(shape), std::move(refusal), std::move(problem_node_key))); change) {
+        if (std::shared_ptr<Operation> change = make_change(id, make_state(id, group.get(), std::move(shape), std::move(refusal), std::move(problem_node_key))); change) {
             change->execute(m_context);
             parameters.operations.push_back(std::move(change));
         }
@@ -281,7 +305,18 @@ void Kit_shape_edits::take_instances(const Kit_shape_version& version)
     version.instances->swap(made);
 }
 
-void Kit_shape_edits::put_in_use(const std::string& id, const Kit_shape_state& state)
+void Kit_shape_edits::trim_instances(const Kit_shape_version& version)
+{
+    std::string                                refusal;
+    const std::shared_ptr<Kit_shape_instances> made = std::make_shared<Kit_shape_instances>(
+        m_context, version.group, std::vector<std::size_t>{version.asset_node_indices}, 1, refusal
+    );
+    if (refusal.empty()) {
+        version.instances->swap(made);
+    }
+}
+
+void Kit_shape_edits::put_in_use(const std::string& id, const Kit_shape_state& state, const Kit_shape_renames& renames, const std::function<void()>& change_records)
 {
     const std::chrono::steady_clock::time_point    begin   = m_change_begin.value_or(std::chrono::steady_clock::now());
     const std::shared_ptr<const Kit_shape_version> before  = get_state(id).version;
@@ -300,6 +335,13 @@ void Kit_shape_edits::put_in_use(const std::string& id, const Kit_shape_state& s
         version->instances->set_mesh_revision(version->mesh_revision);
         if (version->definition != old_shape) {
             m_library.put_graph_shape(*version->definition, version->instances);
+            if (before) {
+                trim_instances(*before);
+            }
+            if (change_records) {
+                m_level_kits.rename_schematic_parameters(id, renames.parameters);
+                change_records();
+            }
         }
         if ((version->definition == old_shape) && before && (version->mesh_revision == before->mesh_revision)) {
             show_problem(id, state.problem, state.problem_node_key);
@@ -307,7 +349,7 @@ void Kit_shape_edits::put_in_use(const std::string& id, const Kit_shape_state& s
         }
         m_has_changed_shapes = true;
         const double      milliseconds = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - begin}.count();
-        const std::size_t piece_count  = m_level_kits.on_shape_changed(old_shape, *version->definition);
+        const std::size_t piece_count  = m_level_kits.on_shape_changed(old_shape, *version->definition, &renames);
         log_scene->info("Kit shape '{}' is in use after {:.1f} ms: {} placed pieces take its mesh", id, milliseconds, piece_count);
     }
     if (!state.problem.empty()) {
@@ -368,6 +410,9 @@ void Kit_shape_edits::on_group_file_saved(const std::string& path)
 auto Kit_shape_edits::register_file(const std::string& id) -> std::string
 {
     ERHE_PROFILE_FUNCTION();
+    if (std::string refusal = get_hold_reason(); !refusal.empty()) {
+        return refusal;
+    }
     m_change_begin = std::chrono::steady_clock::now();
     Kit_graph_shape                   shape;
     std::string                       problem_node_key;
@@ -375,9 +420,10 @@ auto Kit_shape_edits::register_file(const std::string& id) -> std::string
     std::string                       refusal = group
         ? read_graph(id, *group, shape, problem_node_key)
         : read_kit_shape_file(m_context, get_file(id), c_kit_shape_instance_limit, shape);
-    Kit_shape_state   state   = make_state(id, std::move(shape), std::move(refusal), std::move(problem_node_key));
+    Kit_shape_state   state   = make_state(id, group.get(), std::move(shape), std::move(refusal), std::move(problem_node_key));
     const std::string problem = state.problem;
-    if (state.version == get_state(id).version) {
+    const std::shared_ptr<const Kit_shape_version>& current = get_state(id).version;
+    if ((state.version == current) || (state.version && current && (state.version->mesh_revision == current->mesh_revision))) {
         put_in_use(id, state); // no step to undo
     } else if (const std::shared_ptr<Operation> change = make_change(id, std::move(state)); m_context.operation_stack->execute_now(change) == Operation_outcome::refused) {
         refusal = change->get_error();
@@ -387,9 +433,15 @@ auto Kit_shape_edits::register_file(const std::string& id) -> std::string
     return refusal.empty() ? problem : refusal;
 }
 
+auto Kit_shape_edits::get_hold_reason() const -> std::string
+{
+    const char* const block_reason = m_context.operation_stack->get_undo_block_reason();
+    return (block_reason != nullptr) ? std::string{block_reason} : m_context.operation_stack->get_execute_now_refusal();
+}
+
 void Kit_shape_edits::check_saved_files()
 {
-    if (m_saved_ids.empty() || !m_context.operation_stack->get_execute_now_refusal().empty()) {
+    if (m_saved_ids.empty() || !get_hold_reason().empty()) {
         return;
     }
     const std::set<std::string> ids = std::exchange(m_saved_ids, std::set<std::string>{});
@@ -409,40 +461,7 @@ void Kit_shape_edits::update()
 
 auto Kit_shape_edits::get_waiting_count() const -> std::size_t
 {
-    return m_drag->get_waiting_piece_count() + m_saved_ids.size() + (m_are_node_problems_new ? 1 : 0);
-}
-
-auto Kit_shape_edits::refuse_placed_pieces(const Kit_shape_definition& new_shape) const -> std::string
-{
-    std::map<std::string, std::string> problems; // by parameter text: many pieces share one
-    std::size_t                        count = 0;
-    std::string                        first;
-    m_level_kits.for_each_placed_piece(new_shape.id, [&](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record) {
-        const auto [i, is_new] = problems.try_emplace(record.parameters);
-        if (is_new) {
-            // One that keeps its loaded mesh already has nothing to lose.
-            Kit_parameter_values values;
-            if (read_kit_piece_record(m_library, record.shape, record.parameters, values).empty()) {
-                i->second = read_kit_parameters_text(new_shape, record.parameters, values);
-            }
-        }
-        const std::size_t slot_count = mesh->get_primitives().size();
-        const Kit_shape_definition* const old_shape = m_library.find(new_shape.id);
-        const bool loses_slots = (old_shape != nullptr) && (slot_count == old_shape->material_slots.size()) && (slot_count != new_shape.material_slots.size());
-        if (i->second.empty() && !loses_slots) {
-            return;
-        }
-        ++count;
-        if (first.empty()) {
-            first = fmt::format(
-                "'{}' in scene '{}': {}", mesh->get_name(), scene_root.get_name(),
-                !i->second.empty() ? i->second : fmt::format("it has {} material slots, the file's shape {}", slot_count, new_shape.material_slots.size())
-            );
-        }
-    });
-    return (count == 0)
-        ? std::string{}
-        : fmt::format("{} placed pieces do not fit the changed parameters or slots, and keep the shape in use. The first is {}", count, first);
+    return m_drag->get_waiting_piece_count() + (get_hold_reason().empty() ? m_saved_ids.size() : 0) + (m_are_node_problems_new ? 1 : 0);
 }
 
 auto Kit_shape_edits::get_file_problems() const -> const std::vector<Kit_shape_file_problem>&
@@ -461,9 +480,22 @@ auto Kit_shape_edits::has_changed_shapes() const -> bool
     return m_has_changed_shapes;
 }
 
-void Kit_shape_edits::close()
+void Kit_shape_edits::begin_close()
 {
     m_is_closing = true;
+}
+
+void Kit_shape_edits::for_each_graph(const std::function<void(const std::shared_ptr<Graph_mesh>& graph_mesh)>& visit) const
+{
+    for (const auto& [id, graph_mesh] : m_graphs) {
+        if (graph_mesh) {
+            visit(graph_mesh);
+        }
+    }
+}
+
+void Kit_shape_edits::close()
+{
     for (const auto& [id, graph_mesh] : m_graphs) {
         if (graph_mesh) {
             graph_mesh->set_parameter_preview(nullptr);

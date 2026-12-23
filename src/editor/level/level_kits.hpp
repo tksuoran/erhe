@@ -692,9 +692,19 @@ public:
     [[nodiscard]] auto get_shape_edits() -> Kit_shape_edits&;
     // A shape of the library was made anew (Kit_shape_changed_message): sends the message and queues each placed piece of
     // it to take the new mesh, without an undo entry. old_shape is null for an id that had none. Returns their count.
-    auto on_shape_changed(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape) -> std::size_t;
+    auto on_shape_changed(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* renames = nullptr) -> std::size_t;
     // The same without the pieces: for a step of a drag in the shape's graph.
-    void announce_shape_change(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape);
+    void announce_shape_change(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* renames = nullptr);
+    // What takes the records of the open scenes from the shape in use to the one that is to take its place, by the rules of
+    // a Replace: the pieces' values, switches and connections and the layouts' items. A change of the slots, of whether
+    // the shape has a body or sways makes each piece's mesh now; else the refresh queue does.
+    void append_shape_carry(
+        const Kit_shape_definition&              old_shape,
+        const Kit_shape_definition&              new_shape,
+        const Kit_shape_renames&                 renames,
+        std::vector<std::shared_ptr<Operation>>& out_operations
+    );
+    void rename_schematic_parameters(std::string_view shape_id, std::span<const Kit_rename> renames);
     // Operation_stack::set_follow_up_hook(): the kit shapes the entry changed, then what the schematics' links make of it.
     [[nodiscard]] auto make_entry_follow_up() -> std::shared_ptr<Operation>;
     // What a parameter change does with what is joined to a piece and rests on it, for every piece of a changed shape.
@@ -1636,6 +1646,19 @@ private:
     void gather_attachments(const Scene_root& scene_root, std::vector<Attached_piece>& out_attached) const;
     // K11.2 (C6.5): the record writes (not executed) dropping each connection of a replaced piece (at its new values) whose
     // connector the new shape lacks or whose types no longer meet the other end's; each drop is listed on its pieces.
+    // The records of the connections of the carried pieces, by new name, less those the new connectors cannot keep.
+    class Carried_piece
+    {
+    public:
+        std::shared_ptr<erhe::scene::Node>            node;
+        std::shared_ptr<const std::vector<Kit_connector>> connectors; // at the new values
+    };
+    void append_shape_connection_carry(
+        const Scene_root&                        scene_root,
+        std::span<const Carried_piece>           pieces,
+        std::span<const Kit_rename>              renames,
+        std::vector<std::shared_ptr<Operation>>& out_operations
+    ) const;
     void append_replace_connection_drops(const Scene_root& scene_root, Kit_replace_result& result, std::vector<std::shared_ptr<Operation>>& out_operations) const;
     // Joins the followers of the change in dependency order (see build_attachment_follow_ups()); a node first moved here
     // adds its pose from before to out_moves. The pieces the change moved off their join go to out_detached; a shifted

@@ -29,6 +29,7 @@ class Headset_view;
 struct Hover_scene_view_message;
 struct Items_removed_message;
 class Kit_layout_changed_message;
+class Kit_shape_changed_message;
 struct Mesh_component_mode_changed_message;
 struct Mesh_geometry_changed_message;
 struct Selection_message;
@@ -123,6 +124,7 @@ private:
 
     erhe::message_bus::Subscription<Selection_message>             m_selection_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
+    erhe::message_bus::Subscription<Kit_shape_changed_message>     m_kit_shape_changed_subscription;
     erhe::message_bus::Subscription<Kit_layout_changed_message>    m_kit_layout_changed_subscription;
     erhe::message_bus::Subscription<Items_removed_message>         m_items_removed_subscription;
     erhe::message_bus::Subscription<Close_scene_message>           m_close_scene_subscription;

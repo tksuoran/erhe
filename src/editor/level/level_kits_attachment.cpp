@@ -644,6 +644,66 @@ auto Level_kits::find_snap_attachment(const Kit_snap_pair& snap) const -> std::o
     return std::nullopt;
 }
 
+void Level_kits::append_shape_connection_carry(
+    const Scene_root&                        scene_root,
+    const std::span<const Carried_piece>     pieces,
+    const std::span<const Kit_rename>        renames,
+    std::vector<std::shared_ptr<Operation>>& out_operations
+) const
+{
+    std::map<const erhe::scene::Node*, const Carried_piece*>   carried_nodes;
+    std::map<std::string, const Carried_piece*, std::less<>>   carried_uids;
+    for (const Carried_piece& piece : pieces) {
+        carried_nodes.emplace(piece.node.get(), &piece);
+        if (!piece.node->get_gltf_uid().empty()) {
+            carried_uids.emplace(piece.node->get_gltf_uid(), &piece);
+        }
+    }
+    std::vector<Kit_connector> scratch;
+    // Null: the connector is gone. The types of one that no carried piece has are only read to compare them.
+    const auto find_other = [this, &scratch](const erhe::scene::Node& node, const std::string_view name) -> const Kit_connector* {
+        return get_local_connectors(node, scratch, Kit_connector_set::all).empty() ? find_connector(scratch, name) : nullptr;
+    };
+    scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+        if (!node->read_local_value(Kit_piece::attachment_property).has_value()) {
+            return true;
+        }
+        const auto                  owner       = carried_nodes.find(node.get());
+        std::vector<Kit_attachment> attachments = read_kit_attachments(*node);
+        std::erase_if(attachments, [&](Kit_attachment& attachment) -> bool {
+            const auto target = carried_uids.find(attachment.target);
+            if ((owner == carried_nodes.end()) && (target == carried_uids.end())) {
+                return false;
+            }
+            if (owner != carried_nodes.end()) {
+                attachment.connector = find_name_after(renames, attachment.connector);
+            }
+            if (target != carried_uids.end()) {
+                attachment.target_connector = find_name_after(renames, attachment.target_connector);
+            }
+            const std::shared_ptr<erhe::scene::Node> target_node = (target != carried_uids.end()) ? target->second->node : find_uid(scene_root, attachment.target).node;
+            const Kit_connector* const own = (owner != carried_nodes.end())
+                ? find_connector(*owner->second->connectors, attachment.connector)
+                : find_other(*node, attachment.connector);
+            const Kit_connector* const other =
+                (target != carried_uids.end()) ? find_connector(*target->second->connectors, attachment.target_connector) :
+                target_node                    ? find_other(*target_node, attachment.target_connector) : nullptr;
+            const bool is_lost =
+                ((owner  != carried_nodes.end()) && (own   == nullptr)) ||
+                ((target != carried_uids .end()) && (other == nullptr)) ||
+                ((own != nullptr) && (other != nullptr) && !is_compatible(*own, *other));
+            if (is_lost) {
+                log_scene->info("The changed shape cannot keep the connection of '{}' {} and {}", node->get_name(), attachment.connector, attachment.target_connector);
+            }
+            return is_lost;
+        });
+        if (std::shared_ptr<Operation> operation = make_attachments_operation(node, attachments); operation) {
+            out_operations.push_back(std::move(operation));
+        }
+        return true;
+    });
+}
+
 void Level_kits::append_replace_connection_drops(const Scene_root& scene_root, Kit_replace_result& result, std::vector<std::shared_ptr<Operation>>& out_operations) const
 {
     // The replaced pieces' connectors at their new values.

@@ -57,6 +57,11 @@ Kit_piece_handle_tool::Kit_piece_handle_tool(
         }
     );
     // A layout's lock decides whether its selected child has handles.
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message&) {
+            update_target();
+        }
+    );
     m_kit_layout_changed_subscription = app_message_bus.kit_layout_changed.subscribe(
         [this](Kit_layout_changed_message&) {
             update_target();

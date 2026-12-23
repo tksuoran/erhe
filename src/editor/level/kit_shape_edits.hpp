@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -53,8 +54,9 @@ public:
     void note_graph_edited();
     // The change of the shapes in use the last entry makes, executed; null for none (Operation_stack::set_follow_up_hook()).
     [[nodiscard]] auto follow_graph_edits() -> std::shared_ptr<Operation>;
-    // Makes the state the one in use, without an undo entry of its own: for Kit_shape_change_operation.
-    void put_in_use(const std::string& id, const Kit_shape_state& state);
+    // Makes the state the one in use, without an undo entry of its own: for Kit_shape_change_operation. The renames are
+    // those from the shape in use; change_records runs when the table has the new definition, before anyone is told.
+    void put_in_use(const std::string& id, const Kit_shape_state& state, const Kit_shape_renames& renames = {}, const std::function<void()>& change_records = {});
 
     // A group file was written, by a save, a leave, Save As or an undo; one that is no kit shape changes nothing.
     void on_group_file_saved(const std::string& path);
@@ -71,29 +73,36 @@ public:
     // Whether a shape has changed since the start: only then can a mesh an undo entry kept be out of date.
     [[nodiscard]] auto has_changed_shapes() const -> bool;
 
-    // At the exit, while the scenes are whole: writes the edits that are not saved.
+    // At the exit, while the scenes are whole: a file that is written from now on is looked at alone; then writes the
+    // edits that are not saved.
+    void begin_close();
     void close();
 
+    // The graphs a window has, or had, a shape's group entered in.
+    void for_each_graph(const std::function<void(const std::shared_ptr<Graph_mesh>& graph_mesh)>& visit) const;
+
     // For Kit_shape_drag.
+    [[nodiscard]] auto get_hold_reason() const -> std::string; // a play or a running save, which the scenes stay as they are for
     [[nodiscard]] auto find_edited_id    (const Graph_mesh* graph_mesh) const -> std::string; // empty: of no shape
     [[nodiscard]] auto get_state         (const std::string& id) -> const Kit_shape_state&;
     [[nodiscard]] auto take_mesh_revision(const std::string& id) -> std::uint64_t; // one no mesh key had
     [[nodiscard]] auto find_open_group   (const std::string& id) const -> std::shared_ptr<Group_node>;
     // The shape of the open group's nodes as they are now. Returns the refusal, else empty.
     [[nodiscard]] auto read_graph        (const std::string& id, const Group_node& group, Kit_graph_shape& out_shape, std::string& out_problem_node_key) -> std::string;
+    [[nodiscard]] static auto read_member_names(const Group_node& group) -> std::vector<Kit_shape_member_name>;
     // What the windows and the node show; the state in use stays.
     void show_problem(const std::string& id, const std::string& problem, const std::string& problem_node_key);
 
 private:
     // The state with the shape in use, for a shape that is not the one in use already.
-    [[nodiscard]] auto make_state(const std::string& id, Kit_graph_shape&& shape, std::string&& refusal, std::string&& problem_node_key) -> Kit_shape_state;
+    [[nodiscard]] auto make_state(const std::string& id, const Group_node* group, Kit_graph_shape&& shape, std::string&& refusal, std::string&& problem_node_key) -> Kit_shape_state;
     [[nodiscard]] auto make_change(const std::string& id, Kit_shape_state&& state) -> std::shared_ptr<Operation>;
     // Gives the version's instances to its definition, when others or fewer are there.
     void take_instances(const Kit_shape_version& version);
+    // One without a payload stays for the callbacks of a definition that is replaced: brushes and values point at it.
+    void trim_instances(const Kit_shape_version& version);
     void show_node_problems();
     void check_saved_files();
-    // Without the graph's shape in use the pieces keep their meshes and records.
-    [[nodiscard]] auto refuse_placed_pieces(const Kit_shape_definition& new_shape) const -> std::string;
 
     class Node_problem
     {

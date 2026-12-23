@@ -68,7 +68,7 @@ void Kit_shape_drag::step(const std::shared_ptr<Geometry_graph_node>& node)
     run_outside_windows(
         m_context,
         [this, node]() {
-            if (!node->is_parameter_gesture_live() || !m_context.operation_stack->get_execute_now_refusal().empty()) {
+            if (!node->is_parameter_gesture_live() || !m_edits.get_hold_reason().empty()) {
                 return;
             }
             m_context.level_kits->show_value_step(
@@ -114,10 +114,13 @@ void Kit_shape_drag::commit(const std::shared_ptr<Geometry_graph_node>& node, st
 void Kit_shape_drag::begin(const std::shared_ptr<Geometry_graph_node>& node)
 {
     revert(); // one whose entry never came
-    const std::string                             id    = m_edits.find_edited_id(node->get_owning_graph_mesh().get());
-    const std::shared_ptr<Group_node>             group = m_edits.find_open_group(id);
-    const Kit_shape_state&                        state = m_edits.get_state(id);
-    if (id.empty() || !group || !state.version) {
+    const std::string id = m_edits.find_edited_id(node->get_owning_graph_mesh().get());
+    if (id.empty()) {
+        return;
+    }
+    const std::shared_ptr<Group_node> group = m_edits.find_open_group(id);
+    const Kit_shape_state&            state = m_edits.get_state(id);
+    if (!group || !state.version) {
         return;
     }
     m_is_live          = true;

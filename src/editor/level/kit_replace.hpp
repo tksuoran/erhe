@@ -27,6 +27,31 @@ public:
     Kit_carry   carry{Kit_carry::defaulted};
 };
 
+class Kit_rename
+{
+public:
+    std::string from;
+    std::string to;
+};
+
+// What an edit of a shape's graph renamed: the node that states it is the same. A name that went to another node, or
+// comes from one, is in the lists too, so that nothing is carried to it by the name alone.
+class Kit_shape_renames
+{
+public:
+    [[nodiscard]] auto is_empty() const -> bool;
+    [[nodiscard]] auto make_inverse() const -> Kit_shape_renames;
+
+    std::vector<Kit_rename> parameters;
+    std::vector<Kit_rename> connectors;
+    std::vector<Kit_rename> slots;
+};
+
+// The name that name had; none when the old one of that name has another name now.
+[[nodiscard]] auto find_name_before(std::span<const Kit_rename> renames, std::string_view name) -> std::optional<std::string_view>;
+// The name that name has now: name itself when it was not renamed.
+[[nodiscard]] auto find_name_after (std::span<const Kit_rename> renames, std::string_view name) -> std::string_view;
+
 // D3.10: the values of shape `to` with those of `from` carried over by name and type, the masked values derived
 // at the lengths; out_carry has one entry per parameter of `to`, in its order. The caller validates.
 void carry_parameter_values(
@@ -34,14 +59,16 @@ void carry_parameter_values(
     const Kit_shape_definition&       to,
     const Kit_lengths&                lengths,
     Kit_parameter_values&             out_values,
-    std::vector<Kit_parameter_carry>& out_carry
+    std::vector<Kit_parameter_carry>& out_carry,
+    std::span<const Kit_rename>       renames = {}
 );
 
 // For each slot of to_slots, the index of the slot of the same name in from_slots, else none.
 void match_material_slots(
     std::span<const std::string>             from_slots,
     std::span<const std::string>             to_slots,
-    std::vector<std::optional<std::size_t>>& out_matches
+    std::vector<std::optional<std::size_t>>& out_matches,
+    std::span<const Kit_rename>              renames = {}
 );
 
 // Why a replace (D3.10, U24) leaves a node out; the other nodes are replaced and the call lists the skipped ones.

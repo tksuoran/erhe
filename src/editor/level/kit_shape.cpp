@@ -823,7 +823,7 @@ auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shap
             (static_cast<bool>(a.get_seam_sides)    == static_cast<bool>(b.get_seam_sides))    &&
             (static_cast<bool>(a.get_supply)        == static_cast<bool>(b.get_supply));
     };
-    const auto have_same_connector_names = [&a, &b]() {
+    const auto have_same_connectors = [&a, &b]() {
         const Kit_lengths          lengths;
         std::vector<Kit_connector> a_connectors;
         std::vector<Kit_connector> b_connectors;
@@ -831,7 +831,7 @@ auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shap
         get_shape_connectors(make_default_values(b, lengths.module, lengths.wall_height), b_connectors);
         return std::ranges::equal(
             a_connectors, b_connectors,
-            [](const Kit_connector& x, const Kit_connector& y) { return std::string_view{x.name} == std::string_view{y.name}; }
+            [](const Kit_connector& x, const Kit_connector& y) { return (std::string_view{x.name} == std::string_view{y.name}) && (x.types == y.types); }
         );
     };
     return
@@ -859,7 +859,7 @@ auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shap
         (a.detail_response         == b.detail_response)         &&
         (a.handles                 == b.handles)                 &&
         have_same_callbacks() &&
-        have_same_connector_names();
+        have_same_connectors();
 }
 
 auto get_kit_detail_factor(const Kit_parameter_values& values) -> float

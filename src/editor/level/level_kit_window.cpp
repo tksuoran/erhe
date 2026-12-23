@@ -383,7 +383,7 @@ void Level_kit_window::shapes_imgui(const std::shared_ptr<Scene_root>& scene_roo
             edit_shape_button(id);
             ImGui::SameLine();
             if (ImGui::Button("Read File Again")) {
-                m_context.imgui_windows->queue([this, id]() { static_cast<void>(m_context.level_kits->get_shape_edits().register_file(id)); });
+                m_context.imgui_windows->queue([this, id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().register_file(id); });
             }
             ImGui::SetItemTooltip("%s", "Takes the shape of the saved file into use, once what is in its way is gone");
             ImGui::PopID();

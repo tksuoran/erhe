@@ -19,12 +19,44 @@ auto c_str(const Kit_carry carry) -> const char*
     }
 }
 
+auto Kit_shape_renames::is_empty() const -> bool
+{
+    return parameters.empty() && connectors.empty() && slots.empty();
+}
+
+auto Kit_shape_renames::make_inverse() const -> Kit_shape_renames
+{
+    const auto invert = [](const std::vector<Kit_rename>& renames) {
+        std::vector<Kit_rename> inverse;
+        for (const Kit_rename& rename : renames) {
+            inverse.push_back(Kit_rename{.from = rename.to, .to = rename.from});
+        }
+        return inverse;
+    };
+    return Kit_shape_renames{.parameters = invert(parameters), .connectors = invert(connectors), .slots = invert(slots)};
+}
+
+auto find_name_before(const std::span<const Kit_rename> renames, const std::string_view name) -> std::optional<std::string_view>
+{
+    if (const auto i = std::ranges::find(renames, name, &Kit_rename::to); i != renames.end()) {
+        return i->from;
+    }
+    return (std::ranges::find(renames, name, &Kit_rename::from) == renames.end()) ? std::optional<std::string_view>{name} : std::optional<std::string_view>{};
+}
+
+auto find_name_after(const std::span<const Kit_rename> renames, const std::string_view name) -> std::string_view
+{
+    const auto i = std::ranges::find(renames, name, &Kit_rename::from);
+    return (i != renames.end()) ? std::string_view{i->to} : name;
+}
+
 void carry_parameter_values(
     const Kit_parameter_values&       from,
     const Kit_shape_definition&       to,
     const Kit_lengths&                lengths,
     Kit_parameter_values&             out_values,
-    std::vector<Kit_parameter_carry>& out_carry
+    std::vector<Kit_parameter_carry>& out_carry,
+    const std::span<const Kit_rename> renames
 )
 {
     out_values = make_default_values(to, lengths.module, lengths.wall_height);
@@ -33,7 +65,8 @@ void carry_parameter_values(
     for (std::size_t j = 0, end = to.parameters.size(); j < end; ++j) {
         const Kit_parameter& parameter = to.parameters[j];
         Kit_parameter_carry  carry{.name = parameter.name, .carry = Kit_carry::defaulted};
-        const std::optional<std::size_t> i = (from_shape != nullptr) ? from_shape->find_parameter(parameter.name) : std::optional<std::size_t>{};
+        const std::optional<std::string_view> old_name = find_name_before(renames, parameter.name);
+        const std::optional<std::size_t> i = ((from_shape != nullptr) && old_name.has_value()) ? from_shape->find_parameter(old_name.value()) : std::optional<std::size_t>{};
         if (!i.has_value() || (from_shape->parameters[i.value()].type != parameter.type)) {
             out_carry.push_back(std::move(carry));
             continue;
@@ -50,7 +83,7 @@ void carry_parameter_values(
                 break;
             }
             case Kit_parameter_type::enum_value: {
-                const std::string_view name = from.get_enum(parameter.name);
+                const std::string_view name = from.get_enum(old_name.value());
                 const std::vector<std::string>::const_iterator k = std::find(parameter.enum_values.begin(), parameter.enum_values.end(), name);
                 if (k == parameter.enum_values.end()) {
                     out_carry.push_back(std::move(carry));
@@ -79,12 +112,14 @@ void carry_parameter_values(
 void match_material_slots(
     const std::span<const std::string>       from_slots,
     const std::span<const std::string>       to_slots,
-    std::vector<std::optional<std::size_t>>& out_matches
+    std::vector<std::optional<std::size_t>>& out_matches,
+    const std::span<const Kit_rename>        renames
 )
 {
     out_matches.clear();
     for (const std::string& slot : to_slots) {
-        const std::span<const std::string>::iterator i = std::find(from_slots.begin(), from_slots.end(), slot);
+        const std::optional<std::string_view>        old_name = find_name_before(renames, slot);
+        const std::span<const std::string>::iterator i        = old_name.has_value() ? std::ranges::find(from_slots, old_name.value()) : from_slots.end();
         out_matches.push_back((i != from_slots.end()) ? std::optional<std::size_t>{static_cast<std::size_t>(i - from_slots.begin())} : std::optional<std::size_t>{});
     }
 }

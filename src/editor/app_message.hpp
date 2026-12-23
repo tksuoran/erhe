@@ -25,6 +25,7 @@ class Geometry_graph_window;
 class Graph_mesh;
 class Group_node;
 class Kit_shape_definition;
+class Kit_shape_renames;
 class Prepared_open;
 class Scene_root;
 class Scene_view;
@@ -145,6 +146,7 @@ class Kit_shape_changed_message
 public:
     const Kit_shape_definition* old_shape{nullptr};
     const Kit_shape_definition* new_shape{nullptr};
+    const Kit_shape_renames*    renames  {nullptr}; // from old_shape to new_shape; null: none
 };
 
 // A Kit_layout value of a node was written by an operation (execute, undo, redo; App_context::on_item_property_changed()).

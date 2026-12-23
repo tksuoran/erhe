@@ -5,6 +5,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "graph_editor/graph_serialization.hpp"
 #include "level/kit_piece.hpp"
+#include "level/kit_replace.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -337,16 +338,7 @@ void Scene_schematic::refresh_piece(const Piece& piece, const erhe::scene::Node&
     const Kit_shape_definition* const   shape   = (record.has_value() && problem.empty()) ? m_values.get_shape() : nullptr;
     if (!piece->has_pins_of(shape)) {
         park_links(*piece); // those to a parameter of the same name and type come back
-        std::vector<erhe::graph::Link*> links;
-        for (const auto* const pins : {&piece->get_input_pins(), &piece->get_output_pins()}) {
-            for (const erhe::graph::Pin& pin : *pins) {
-                links.insert(links.end(), pin.get_links().begin(), pin.get_links().end());
-            }
-        }
-        for (erhe::graph::Link* const link : links) {
-            static_cast<Geometry_graph_node&>(*link->get_sink()->get_owner_node()).mark_dirty();
-            m_graph.disconnect(link);
-        }
+        disconnect_links(*piece);
         piece->make_pins(shape);
         piece->mark_dirty();
     }
@@ -499,6 +491,54 @@ void Scene_schematic::park_links(Geometry_graph_node& node)
             for (const erhe::graph::Link* const link : pin.get_links()) {
                 m_parked_links.push_back(make_graph_link_record<Geometry_graph_node>(link->get_source(), link->get_sink()));
             }
+        }
+    }
+}
+
+void Scene_schematic::disconnect_links(Geometry_graph_node& node)
+{
+    std::vector<erhe::graph::Link*> links;
+    for (const auto* const pins : {&node.get_input_pins(), &node.get_output_pins()}) {
+        for (const erhe::graph::Pin& pin : *pins) {
+            links.insert(links.end(), pin.get_links().begin(), pin.get_links().end());
+        }
+    }
+    for (erhe::graph::Link* const link : links) {
+        static_cast<Geometry_graph_node&>(*link->get_sink()->get_owner_node()).mark_dirty();
+        m_graph.disconnect(link);
+    }
+}
+
+void Scene_schematic::note_shape_changed(const std::string_view shape_id)
+{
+    for (const auto& [node_id, piece] : m_pieces) {
+        if (piece->get_shape_id() != shape_id) {
+            continue;
+        }
+        if (const std::shared_ptr<erhe::scene::Node> node = piece->get_referenced_scene_node(); node) {
+            m_shown_system->note_values_changed(*node);
+        }
+    }
+}
+
+void Scene_schematic::rename_parameters(const std::string_view shape_id, const std::span<const Kit_rename> renames)
+{
+    const auto is_of_shape = [shape_id](const Geometry_graph_node& node) {
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
+        return (piece != nullptr) && (piece->get_shape_id() == shape_id);
+    };
+    for (const auto& [node_id, piece] : m_pieces) {
+        if (is_of_shape(*piece)) {
+            park_links(*piece); // update() makes the pins of the new names, which these then find
+            disconnect_links(*piece);
+        }
+    }
+    for (Graph_link_record<Geometry_graph_node>& record : m_parked_links) {
+        if (is_of_shape(*record.source_node)) {
+            record.source_pin.name = find_name_after(renames, record.source_pin.name);
+        }
+        if (is_of_shape(*record.sink_node)) {
+            record.sink_pin.name = find_name_after(renames, record.sink_pin.name);
         }
     }
 }

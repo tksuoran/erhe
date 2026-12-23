@@ -28,6 +28,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_list.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_piece.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_replace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
