@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_property/formula.hpp"
 #include "erhe_property/property_value.hpp"
 
 #include <memory>
@@ -8,8 +9,6 @@
 #include <string_view>
 #include <variant>
 #include <vector>
-
-struct te_expr;
 
 namespace erhe::property {
 
@@ -96,8 +95,8 @@ private:
     Property_type          m_type{Property_type::floating};
     std::string            m_error;
     std::vector<Reference> m_references;
-    std::vector<double>    m_values;     // one slot per reference, bound by tinyexpr; never resized after compile
-    std::vector<te_expr*>  m_components; // one compiled tree per component formula
+    std::vector<double>    m_values;     // of the references
+    std::vector<std::unique_ptr<Formula>> m_components; // one per component formula, over the references
     bool                   m_evaluating{false};
 };
 

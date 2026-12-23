@@ -20,6 +20,7 @@ add_executable(${_target}
     test_computed_default.cpp
     test_default_elision.cpp
     test_expressions.cpp
+    test_formula.cpp
     test_object_reference.cpp
 )
 

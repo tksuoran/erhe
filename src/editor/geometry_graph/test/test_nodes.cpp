@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/compare_node.hpp"
+#include "geometry_graph/nodes/expression_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
@@ -588,6 +589,60 @@ TEST(Geometry_graph_nodes, transform_carries_every_attribute)
     }
 }
 
+TEST(Geometry_graph_nodes, an_expression_keeps_its_formula_until_a_better_one)
+{
+    Test_graph           test;
+    Geometry_graph_node& number     = test.add("float", {{"value", 3.0f}});
+    Geometry_graph_node& expression = test.add("expression", {{"formula", "clamp(a * b, c, 10) + e"}, {"b", 4.0f}, {"c", 1.0f}, {"e", 0.5f}});
+    Geometry_graph_node& after      = test.add("math", {{"a", 100.0f}});
+    test.connect(number,     expression, 0);
+    test.connect(expression, after,      0);
+    test.graph.evaluate();
+    EXPECT_EQ(expression.get_output(0).get_float(), 10.5f);
+    EXPECT_TRUE(expression.get_warnings().empty());
+
+    // A text that is no formula, from a file or a script and through the property.
+    for (const char* const text : {"a +", "x", "", "a, b"}) {
+        EXPECT_FALSE(expression.refuse_parameters({{"formula", text}}).empty()) << text;
+        expression.read_parameters({{"formula", text}, {"b", 1.0f}});
+        test.graph.evaluate();
+        EXPECT_EQ(expression.get_output(0).get_float(), 10.5f) << text;
+        ASSERT_EQ(expression.get_warnings().size(), 1u);
+        EXPECT_NE(expression.get_warnings().front().find("the node keeps 'clamp(a * b, c, 10) + e'"), std::string::npos) << expression.get_warnings().front();
+        std::string error;
+        EXPECT_FALSE(expression.validate_value(editor::Expression_node::formula_property, std::string{text}, error));
+        EXPECT_FALSE(error.empty());
+    }
+    EXPECT_FALSE(expression.refuse_parameters({{"formula", std::string(2000, '(')}}).empty());
+    EXPECT_FALSE(expression.refuse_parameters({{"formul", "a"}}).empty());
+    EXPECT_FALSE(expression.refuse_parameters({{"a", "1"}}).empty());
+    expression.set_value(editor::Expression_node::formula_property, std::string{"a - b"});
+    test.graph.evaluate();
+    EXPECT_EQ(expression.get_output(0).get_float(), -1.0f);
+    EXPECT_TRUE(expression.get_warnings().empty());
+
+    // No result: no value, which the next node replaces by its constant, and a message.
+    for (const auto& [formula, message] : std::initializer_list<std::pair<const char*, const char*>>{
+        {"a / (a - 3)", "No output: the result is inf"}, {"sqrt(-a)", "No output: the result is"}, {"a ^ 400", "No output: the result is inf"}
+    }) {
+        expression.read_parameters({{"formula", formula}});
+        test.graph.evaluate();
+        EXPECT_FALSE(expression.get_output(0).has_value()) << formula;
+        EXPECT_EQ(after.get_output(0).get_float(), 100.0f);
+        ASSERT_EQ(expression.get_warnings().size(), 1u) << formula;
+        EXPECT_NE(expression.get_warnings().front().find(message), std::string::npos) << expression.get_warnings().front();
+        EXPECT_FALSE(expression.get_evaluation_problem().empty());
+    }
+    // An input that is not finite matters where the formula reads it.
+    static_cast<editor::Float_value_node&>(number).set_value(editor::Float_value_node::value_property, std::numeric_limits<float>::infinity());
+    expression.read_parameters({{"formula", "min(a, 2)"}});
+    test.graph.evaluate();
+    EXPECT_EQ(expression.get_evaluation_problem(), "the input a is inf");
+    expression.read_parameters({{"formula", "min(b, 2)"}});
+    test.graph.evaluate();
+    EXPECT_EQ(expression.get_output(0).get_float(), 2.0f);
+}
+
 TEST(Geometry_graph_nodes, parameters_round_trip)
 {
     const std::pair<const char*, nlohmann::json> cases[] = {
@@ -595,6 +650,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"compare",      {{"operation", 3}, {"a", 1.5f}, {"b", 2.5f}}},
         {"switch_vec3",  {{"index", 4}}},
         {"random",       {{"seed", 9}, {"stream", "turn"}, {"index", 3}, {"minimum", -1.0f}, {"maximum", 2.0f}}},
+        {"expression",   {{"formula", "b - h"}, {"a", 0.0f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 2.5f}}},
         {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
         {"repeat",       {{"count", 12}}},
     };

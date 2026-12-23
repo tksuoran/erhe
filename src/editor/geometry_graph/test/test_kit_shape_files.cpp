@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -71,7 +72,7 @@ class Shape_directory
 {
 public:
     Shape_directory()
-        : m_path{std::filesystem::path{testing::TempDir()} / (std::string{"kit_shape_files_"} + testing::UnitTest::GetInstance()->current_test_info()->name())}
+        : m_path{std::filesystem::path{testing::TempDir()} / (std::string{"kit_shape_files_"} + testing::UnitTest::GetInstance()->current_test_info()->name() + "_" + std::to_string(std::random_device{}()))} // tests of two trees can run at once
     {
         std::filesystem::remove_all(m_path);
         std::filesystem::create_directories(m_path);

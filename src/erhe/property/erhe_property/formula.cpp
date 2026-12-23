@@ -1,0 +1,185 @@
+#include "erhe_property/formula.hpp"
+
+#include "erhe_verify/verify.hpp"
+
+#include "tinyexpr/tinyexpr.h"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace erhe::property {
+
+namespace {
+
+// Functions beyond tinyexpr's own (abs, ceil, floor, sqrt, pow, exp, ln,
+// log10, the trigonometric set, fmod, pi, e): the vector-math and logic
+// helpers a formula needs, with comparisons as functions because tinyexpr
+// has no comparison operators. Logic values are 0 and 1.
+auto fn_min       (const double a, const double b) -> double { return (a < b) ? a : b; }
+auto fn_max       (const double a, const double b) -> double { return (a > b) ? a : b; }
+auto fn_clamp     (const double x, const double lo, const double hi) -> double { return (x < lo) ? lo : (x > hi) ? hi : x; }
+auto fn_lerp      (const double a, const double b, const double t) -> double { return a + (b - a) * t; }
+auto fn_step      (const double edge, const double x) -> double { return (x < edge) ? 0.0 : 1.0; }
+auto fn_smoothstep(const double e0, const double e1, const double x) -> double
+{
+    const double t = fn_clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+auto fn_sign  (const double x) -> double { return (x > 0.0) ? 1.0 : (x < 0.0) ? -1.0 : 0.0; }
+auto fn_round (const double x) -> double { return std::round(x); }
+auto fn_frac  (const double x) -> double { return x - std::floor(x); }
+auto fn_deg   (const double x) -> double { return x * 57.29577951308232; }
+auto fn_rad   (const double x) -> double { return x * 0.017453292519943295; }
+auto fn_lt    (const double a, const double b) -> double { return (a <  b) ? 1.0 : 0.0; }
+auto fn_le    (const double a, const double b) -> double { return (a <= b) ? 1.0 : 0.0; }
+auto fn_gt    (const double a, const double b) -> double { return (a >  b) ? 1.0 : 0.0; }
+auto fn_ge    (const double a, const double b) -> double { return (a >= b) ? 1.0 : 0.0; }
+auto fn_eq    (const double a, const double b) -> double { return (a == b) ? 1.0 : 0.0; }
+auto fn_ne    (const double a, const double b) -> double { return (a != b) ? 1.0 : 0.0; }
+auto fn_not   (const double a) -> double { return (a == 0.0) ? 1.0 : 0.0; }
+auto fn_and   (const double a, const double b) -> double { return ((a != 0.0) && (b != 0.0)) ? 1.0 : 0.0; }
+auto fn_or    (const double a, const double b) -> double { return ((a != 0.0) || (b != 0.0)) ? 1.0 : 0.0; }
+auto fn_select(const double c, const double a, const double b) -> double { return (c != 0.0) ? a : b; }
+
+// Material Maker's rand(vec2(s)) (shader_functions.tres) in float32, one rounding per statement as GLSL does;
+// cos is the double one rounded to float, as GLSL leaves its precision to the implementation.
+auto material_maker_rand(const float seed) -> float
+{
+    const float a        = seed * 13.9898f;
+    const float b        = seed * 8.141f;
+    const float dot      = a + b;
+    const float quotient = dot / 3.14f;
+    const float whole    = std::floor(quotient);
+    const float multiple = 3.14f * whole;
+    const float modulo   = dot - multiple;
+    const float cosine   = static_cast<float>(std::cos(static_cast<double>(modulo)));
+    const float scaled   = cosine * 43758.5f;
+    return scaled - std::floor(scaled);
+}
+
+// param_rnd(minimum, maximum, seed) of shader_functions.tres.
+auto material_maker_param_rnd(const float minimum, const float maximum, const float seed) -> float
+{
+    const float span   = maximum - minimum;
+    const float random = material_maker_rand(seed);
+    const float offset = span * random;
+    return minimum + offset;
+}
+
+auto fn_rnd(const double minimum, const double maximum, const double seed) -> double
+{
+    return static_cast<double>(material_maker_param_rnd(static_cast<float>(minimum), static_cast<float>(maximum), static_cast<float>(seed)));
+}
+
+// param_rndi(minimum, maximum, seed): floor(param_rnd(minimum, maximum + 1.0, seed)).
+auto fn_rndi(const double minimum, const double maximum, const double seed) -> double
+{
+    const float upper = static_cast<float>(maximum) + 1.0f;
+    return static_cast<double>(std::floor(material_maker_param_rnd(static_cast<float>(minimum), upper, static_cast<float>(seed))));
+}
+
+const te_variable c_functions[] = {
+    {"min",        reinterpret_cast<const void*>(&fn_min),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"max",        reinterpret_cast<const void*>(&fn_max),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"clamp",      reinterpret_cast<const void*>(&fn_clamp),      TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"lerp",       reinterpret_cast<const void*>(&fn_lerp),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"step",       reinterpret_cast<const void*>(&fn_step),       TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"smoothstep", reinterpret_cast<const void*>(&fn_smoothstep), TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"sign",       reinterpret_cast<const void*>(&fn_sign),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"round",      reinterpret_cast<const void*>(&fn_round),      TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"frac",       reinterpret_cast<const void*>(&fn_frac),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"deg",        reinterpret_cast<const void*>(&fn_deg),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"rad",        reinterpret_cast<const void*>(&fn_rad),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"lt",         reinterpret_cast<const void*>(&fn_lt),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"le",         reinterpret_cast<const void*>(&fn_le),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"gt",         reinterpret_cast<const void*>(&fn_gt),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"ge",         reinterpret_cast<const void*>(&fn_ge),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"eq",         reinterpret_cast<const void*>(&fn_eq),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"ne",         reinterpret_cast<const void*>(&fn_ne),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"not",        reinterpret_cast<const void*>(&fn_not),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"and",        reinterpret_cast<const void*>(&fn_and),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"or",         reinterpret_cast<const void*>(&fn_or),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
+    {"select",     reinterpret_cast<const void*>(&fn_select),     TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"rnd",        reinterpret_cast<const void*>(&fn_rnd),        TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"rndi",       reinterpret_cast<const void*>(&fn_rndi),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+};
+
+[[nodiscard]] auto reads(const te_expr* const tree, const double* const value) -> bool
+{
+    constexpr int c_call_flags = TE_FUNCTION0 | TE_CLOSURE0;
+    if ((tree->type & c_call_flags) == 0) {
+        return (tree->type == TE_VARIABLE) && (tree->bound == value);
+    }
+    constexpr int c_arity_mask = 7;
+    for (int i = 0, end = tree->type & c_arity_mask; i < end; ++i) {
+        if (reads(static_cast<const te_expr*>(tree->parameters[i]), value)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// tinyexpr reads a comma outside of a call as "the last one", and gives characters outside of ASCII to isalpha().
+[[nodiscard]] auto find_error(const std::string_view text) -> std::string
+{
+    int depth = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        depth += (c == '(') ? 1 : ((c == ')') ? -1 : 0);
+        if ((c == ',') && (depth == 0)) {
+            return fmt::format("more than one formula: a comma at position {}", i + 1);
+        }
+        const unsigned char code = static_cast<unsigned char>(c);
+        if ((code == 0) || (code > 127)) {
+            return fmt::format("a character that is not ASCII at position {}", i + 1);
+        }
+    }
+    return {};
+}
+
+} // anonymous namespace
+
+auto Formula::compile(const std::string_view text, const std::span<const std::string_view> variables, std::string& out_error) -> std::unique_ptr<Formula>
+{
+    out_error = find_error(text);
+    if (!out_error.empty()) {
+        return nullptr;
+    }
+    std::unique_ptr<Formula> formula{new Formula{}};
+    formula->m_values.assign(variables.size(), 0.0);
+    const std::vector<std::string> names{variables.begin(), variables.end()};
+    std::vector<te_variable>       lookup;
+    lookup.reserve(names.size() + std::size(c_functions));
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        lookup.push_back(te_variable{.name = names[i].c_str(), .address = &formula->m_values[i], .type = TE_VARIABLE, .context = nullptr});
+    }
+    lookup.insert(lookup.end(), std::begin(c_functions), std::end(c_functions));
+    int position = 0;
+    formula->m_tree = te_compile(std::string{text}.c_str(), lookup.data(), static_cast<int>(lookup.size()), &position);
+    if (formula->m_tree == nullptr) {
+        out_error = fmt::format("syntax error near position {}", position);
+        return nullptr;
+    }
+    return formula;
+}
+
+Formula::~Formula() noexcept
+{
+    te_free(m_tree);
+}
+
+auto Formula::evaluate(const std::span<const double> values) -> double
+{
+    ERHE_VERIFY(values.size() == m_values.size());
+    std::ranges::copy(values, m_values.begin());
+    return te_eval(m_tree);
+}
+
+auto Formula::uses(const std::size_t variable) const -> bool
+{
+    return reads(m_tree, &m_values.at(variable));
+}
+
+} // namespace erhe::property

@@ -469,6 +469,26 @@ TEST(Kit_graph_shape, values_without_a_mesh_give_the_message_and_an_empty_mesh)
     EXPECT_EQ(generate(make_values(shape, 1.0f, 2.0f, 1.0f)), generate(make_values(get_reference(), 1.0f, 2.0f, 1.0f))); // and it recovers
 }
 
+TEST(Kit_graph_shape, a_formula_without_a_result_refuses_the_shape)
+{
+    Block_builder     block;
+    const std::size_t inverse = block.builder.add_node("expression", {{"formula", "1 / (a - 2)"}});
+    block.builder.add_link(block.height, inverse,      0);
+    block.builder.add_link(inverse,      block.output, 2); // the ceiling scale has a constant that would hide it
+    const Kit_shape_definition shape  = make_shape(block, 1);
+    Kit_parameter_values       values = make_values(shape, 1.0f, 2.5f, 1.0f);
+    EXPECT_EQ(values.validate(), "");
+    EXPECT_EQ(shape.get_ceiling_scale(values), 2.0f);
+    values = make_values(shape, 1.0f, 2.0f, 1.0f);
+    EXPECT_NE(values.validate().find("the node 'Expression': the result is inf"), std::string::npos) << values.validate();
+    EXPECT_FALSE(check_kit_shape(values).is_valid());
+    EXPECT_EQ(make_values(shape, 1.0f, 2.5f, 1.0f).validate(), "");
+
+    Block_builder broken;
+    broken.builder.add_node("expression", {{"formula", "a +"}});
+    EXPECT_NE(broken.refuse().find("syntax error near position 3 in 'a +'"), std::string::npos) << broken.refuse();
+}
+
 TEST(Kit_graph_shape, too_many_parts_give_a_message)
 {
     Block_builder block;

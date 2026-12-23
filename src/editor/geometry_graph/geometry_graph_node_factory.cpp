@@ -5,6 +5,7 @@
 #include "geometry_graph/nodes/boolean_node.hpp"
 #include "geometry_graph/nodes/compare_node.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/expression_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
@@ -113,6 +114,7 @@ constexpr Node_type c_node_types[] = {
     { "bool",                   &make_node<Bool_value_node> },
     { "material",               nullptr },
     { "math",                   &make_node<Math_node> },
+    { "expression",             &make_node<Expression_node> },
     { "compare",                &make_node<Compare_node> },
     { "random",                 &make_node<Random_node> },
     { "frame",                  &make_node<Frame_node> },

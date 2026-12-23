@@ -3,8 +3,6 @@
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/enum_info.hpp"
 
-#include "tinyexpr/tinyexpr.h"
-
 #include <fmt/format.h>
 
 #include <cmath>
@@ -136,99 +134,6 @@ auto component_of(const Property_value& value, const int component, double& out)
     return false;
 }
 
-// Functions beyond tinyexpr's own (abs, ceil, floor, sqrt, pow, exp, ln,
-// log10, the trigonometric set, fmod, pi, e): the vector-math and logic
-// helpers a formula needs, with comparisons as functions because tinyexpr
-// has no comparison operators. Logic values are 0 and 1.
-auto fn_min       (const double a, const double b) -> double { return (a < b) ? a : b; }
-auto fn_max       (const double a, const double b) -> double { return (a > b) ? a : b; }
-auto fn_clamp     (const double x, const double lo, const double hi) -> double { return (x < lo) ? lo : (x > hi) ? hi : x; }
-auto fn_lerp      (const double a, const double b, const double t) -> double { return a + (b - a) * t; }
-auto fn_step      (const double edge, const double x) -> double { return (x < edge) ? 0.0 : 1.0; }
-auto fn_smoothstep(const double e0, const double e1, const double x) -> double
-{
-    const double t = fn_clamp((x - e0) / (e1 - e0), 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
-auto fn_sign  (const double x) -> double { return (x > 0.0) ? 1.0 : (x < 0.0) ? -1.0 : 0.0; }
-auto fn_round (const double x) -> double { return std::round(x); }
-auto fn_frac  (const double x) -> double { return x - std::floor(x); }
-auto fn_deg   (const double x) -> double { return x * 57.29577951308232; }
-auto fn_rad   (const double x) -> double { return x * 0.017453292519943295; }
-auto fn_lt    (const double a, const double b) -> double { return (a <  b) ? 1.0 : 0.0; }
-auto fn_le    (const double a, const double b) -> double { return (a <= b) ? 1.0 : 0.0; }
-auto fn_gt    (const double a, const double b) -> double { return (a >  b) ? 1.0 : 0.0; }
-auto fn_ge    (const double a, const double b) -> double { return (a >= b) ? 1.0 : 0.0; }
-auto fn_eq    (const double a, const double b) -> double { return (a == b) ? 1.0 : 0.0; }
-auto fn_ne    (const double a, const double b) -> double { return (a != b) ? 1.0 : 0.0; }
-auto fn_not   (const double a) -> double { return (a == 0.0) ? 1.0 : 0.0; }
-auto fn_and   (const double a, const double b) -> double { return ((a != 0.0) && (b != 0.0)) ? 1.0 : 0.0; }
-auto fn_or    (const double a, const double b) -> double { return ((a != 0.0) || (b != 0.0)) ? 1.0 : 0.0; }
-auto fn_select(const double c, const double a, const double b) -> double { return (c != 0.0) ? a : b; }
-
-// Material Maker's rand(vec2(s)) (shader_functions.tres) in float32, one rounding per statement as GLSL does;
-// cos is the double one rounded to float, as GLSL leaves its precision to the implementation.
-auto material_maker_rand(const float seed) -> float
-{
-    const float a        = seed * 13.9898f;
-    const float b        = seed * 8.141f;
-    const float dot      = a + b;
-    const float quotient = dot / 3.14f;
-    const float whole    = std::floor(quotient);
-    const float multiple = 3.14f * whole;
-    const float modulo   = dot - multiple;
-    const float cosine   = static_cast<float>(std::cos(static_cast<double>(modulo)));
-    const float scaled   = cosine * 43758.5f;
-    return scaled - std::floor(scaled);
-}
-
-// param_rnd(minimum, maximum, seed) of shader_functions.tres.
-auto material_maker_param_rnd(const float minimum, const float maximum, const float seed) -> float
-{
-    const float span   = maximum - minimum;
-    const float random = material_maker_rand(seed);
-    const float offset = span * random;
-    return minimum + offset;
-}
-
-auto fn_rnd(const double minimum, const double maximum, const double seed) -> double
-{
-    return static_cast<double>(material_maker_param_rnd(static_cast<float>(minimum), static_cast<float>(maximum), static_cast<float>(seed)));
-}
-
-// param_rndi(minimum, maximum, seed): floor(param_rnd(minimum, maximum + 1.0, seed)).
-auto fn_rndi(const double minimum, const double maximum, const double seed) -> double
-{
-    const float upper = static_cast<float>(maximum) + 1.0f;
-    return static_cast<double>(std::floor(material_maker_param_rnd(static_cast<float>(minimum), upper, static_cast<float>(seed))));
-}
-
-const te_variable c_functions[] = {
-    {"min",        reinterpret_cast<const void*>(&fn_min),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"max",        reinterpret_cast<const void*>(&fn_max),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"clamp",      reinterpret_cast<const void*>(&fn_clamp),      TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-    {"lerp",       reinterpret_cast<const void*>(&fn_lerp),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-    {"step",       reinterpret_cast<const void*>(&fn_step),       TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"smoothstep", reinterpret_cast<const void*>(&fn_smoothstep), TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-    {"sign",       reinterpret_cast<const void*>(&fn_sign),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"round",      reinterpret_cast<const void*>(&fn_round),      TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"frac",       reinterpret_cast<const void*>(&fn_frac),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"deg",        reinterpret_cast<const void*>(&fn_deg),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"rad",        reinterpret_cast<const void*>(&fn_rad),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"lt",         reinterpret_cast<const void*>(&fn_lt),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"le",         reinterpret_cast<const void*>(&fn_le),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"gt",         reinterpret_cast<const void*>(&fn_gt),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"ge",         reinterpret_cast<const void*>(&fn_ge),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"eq",         reinterpret_cast<const void*>(&fn_eq),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"ne",         reinterpret_cast<const void*>(&fn_ne),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"not",        reinterpret_cast<const void*>(&fn_not),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
-    {"and",        reinterpret_cast<const void*>(&fn_and),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"or",         reinterpret_cast<const void*>(&fn_or),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
-    {"select",     reinterpret_cast<const void*>(&fn_select),     TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-    {"rnd",        reinterpret_cast<const void*>(&fn_rnd),        TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-    {"rndi",       reinterpret_cast<const void*>(&fn_rndi),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
-};
-
 } // anonymous namespace
 
 auto Expression::Reference::describe() const -> std::string
@@ -330,39 +235,28 @@ auto Expression::compile(const std::string_view text, const Property_type type, 
         rewritten.push_back(std::move(out));
     }
 
-    // Pass 2: compile against the value slots. The slot vector is sized
-    // once here so the addresses tinyexpr binds stay valid.
+    // Pass 2: compile over the reference values.
     expression->m_values.assign(expression->m_references.size(), 0.0);
     std::vector<std::string> names;
-    std::vector<te_variable> variables{std::begin(c_functions), std::end(c_functions)};
-    names.reserve(expression->m_references.size());
-    variables.reserve(variables.size() + expression->m_references.size());
     for (std::size_t slot = 0; slot < expression->m_references.size(); ++slot) {
         names.push_back(fmt::format("ref{}", slot));
     }
-    for (std::size_t slot = 0; slot < expression->m_references.size(); ++slot) {
-        variables.push_back(te_variable{.name = names[slot].c_str(), .address = &expression->m_values[slot], .type = TE_VARIABLE, .context = nullptr});
-    }
+    const std::vector<std::string_view> variables{names.begin(), names.end()};
     for (std::size_t k = 0; k < rewritten.size(); ++k) {
-        int error = 0;
-        te_expr* tree = te_compile(rewritten[k].c_str(), variables.data(), static_cast<int>(variables.size()), &error);
-        if (tree == nullptr) {
+        std::string              error;
+        std::unique_ptr<Formula> formula = Formula::compile(rewritten[k], variables, error);
+        if (!formula) {
             out_error = (formulas.size() == 1)
-                ? fmt::format("syntax error near position {} in '{}'", error, trim(formulas[k]))
-                : fmt::format("component {}: syntax error near position {} in '{}'", k + 1, error, trim(formulas[k]));
+                ? fmt::format("{} in '{}'", error, trim(formulas[k]))
+                : fmt::format("component {}: {} in '{}'", k + 1, error, trim(formulas[k]));
             return nullptr;
         }
-        expression->m_components.push_back(tree);
+        expression->m_components.push_back(std::move(formula));
     }
     return expression;
 }
 
-Expression::~Expression() noexcept
-{
-    for (te_expr* tree : m_components) {
-        te_free(tree);
-    }
-}
+Expression::~Expression() noexcept = default;
 
 auto Expression::clone() const -> std::unique_ptr<Expression>
 {
@@ -400,7 +294,7 @@ auto Expression::evaluate(const Enum_info* enum_info) -> std::optional<Property_
     const int count = component_count(m_type);
     double result[4] = {0.0, 0.0, 0.0, 0.0};
     for (int k = 0; k < count; ++k) {
-        te_expr* tree = (m_components.size() == 1) ? m_components.front() : m_components[static_cast<std::size_t>(k)];
+        Formula& formula = (m_components.size() == 1) ? *m_components.front() : *m_components[static_cast<std::size_t>(k)];
         for (std::size_t slot = 0; slot < m_references.size(); ++slot) {
             const Reference& reference = m_references[slot];
             if (!reference.is_resolved()) {
@@ -428,7 +322,7 @@ auto Expression::evaluate(const Enum_info* enum_info) -> std::optional<Property_
             }
             m_values[slot] = d;
         }
-        const double v = te_eval(tree);
+        const double v = formula.evaluate(m_values);
         if (std::isnan(v)) {
             m_error = (count == 1) ? std::string{"result is not a number"} : fmt::format("component {} is not a number", component_letter(k));
             return std::nullopt;

@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <utility>
 
 namespace editor {
 
@@ -164,10 +165,17 @@ void Integer_value_node::imgui()
 auto Integer_value_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    if (get_input(0).has_value() && !is_input_integer()) {
-        warnings.push_back(fmt::format("{} is no integer; the node gives {}", get_input(0).get_float(), m_value));
+    if (std::string problem = get_evaluation_problem(); !problem.empty()) {
+        warnings.push_back(std::move(problem));
     }
     return warnings;
+}
+
+auto Integer_value_node::get_evaluation_problem() const -> std::string
+{
+    return (get_input(0).has_value() && !is_input_integer())
+        ? fmt::format("the input {} is no integer; the node gives {}", get_input(0).get_float(), m_value)
+        : std::string{};
 }
 
 void Integer_value_node::write_parameters(nlohmann::json& out) const

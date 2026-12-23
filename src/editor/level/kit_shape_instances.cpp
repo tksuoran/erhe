@@ -37,7 +37,11 @@ public:
         }
         inputs = run_inputs;
         subgraph.graph.evaluate_if_dirty();
-        return std::make_shared<const Kit_shape_products>(make_products());
+        Kit_shape_products run_products = make_products();
+        if (std::string problem = find_problem(); !problem.empty()) { // before an error of the nodes it reached
+            run_products.error = std::move(problem);
+        }
+        return std::make_shared<const Kit_shape_products>(std::move(run_products));
     }
 
     // The nodes that state the shape, the connectors in their order.
@@ -63,6 +67,20 @@ public:
         for (const Supply_node* const node : supplies) {
             supply_connector_names.push_back(get_static_connector_name(node->get_fields().connector));
         }
+    }
+
+    [[nodiscard]] auto find_problem() const -> std::string
+    {
+        std::string found;
+        visit_geometry_graph_nodes(group->get_subgraph_nodes(), [&found](const Geometry_graph_node& node) {
+            if (found.empty()) {
+                found = node.get_evaluation_problem();
+                if (!found.empty()) {
+                    found = fmt::format("the node '{}': {}", node.get_name(), found);
+                }
+            }
+        });
+        return found;
     }
 
     [[nodiscard]] auto make_products() const -> Kit_shape_products

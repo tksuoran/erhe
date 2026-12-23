@@ -89,6 +89,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/boolean_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_unary_operation_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/group_nodes.cpp

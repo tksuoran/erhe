@@ -442,7 +442,7 @@ def section_general_nodes():
     operations: values, limits, undo, a property write, and a group made of them, which writes and reads each node."""
     S = "general-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"bool": "Values", "compare": "Values", "random": "Values", "frame": "Values", "repeat": "Points",
+    expected = {"bool": "Values", "compare": "Values", "random": "Values", "frame": "Values", "expression": "Values", "repeat": "Points",
                 "switch_float": "Switch", "switch_int": "Switch", "switch_vec3": "Switch", "switch_geometry": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
@@ -456,6 +456,31 @@ def section_general_nodes():
     check(S, "compare reads its parameters", out_payload(limit) == {"type": "bool", "value": False}, str(out_payload(limit)))
     connect(size, 0, limit, 0)
     check(S, "compare reads its link", value(limit) is True, str(out_payload(limit)))
+    formula = add_node("expression")["id"]
+    set_param(formula, {"formula": "clamp(2 * a, b, 4) + 0.5", "b": 1.0})
+    connect(size, 0, formula, 0)
+    check(S, "an expression reads its link and its constants", value(formula) == 4.5, str(out_payload(formula)))
+    refused = call_expect_error("geometry_graph_set_parameter", {"node_id": formula, "parameters": {"formula": "2 * a +"}})
+    check(S, "a text that is no formula is refused with its place", "syntax error near position 7 in '2 * a +'" in str(refused) and value(formula) == 4.5, str(refused))
+    set_param(formula, {"formula": "1 / (a - 2.5)"})
+    warnings = node_by_id(get_graph(), formula).get("warnings", [])
+    check(S, "a formula without a finite result gives no output and says why", out_payload(formula) == {"type": "empty"} and any("the result is inf" in entry for entry in warnings), str(warnings))
+    # The same typed on the canvas, where the text stays in the field.
+    set_param(formula, {"formula": "a + b"})
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    wait_layout()
+    call("geometry_graph_set_view", {"zoom": 1.0})
+    wait_frames(5)
+    field = next((i for i in call("get_imgui_items", {"window": GRAPH_WINDOW, "limit": 2000})["items"] if (i.get("label") or "") == "##formula"), None)
+    if check(S, "the formula has a field on the canvas", field is not None):
+        for text, kept, has_warning in (("a + (b", "a + b", True), ("a - b", "a - b", False)):
+            call("mouse_click", {"x": field["center_x"], "y": field["center_y"]})
+            call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+            call("type_text", {"text": text})
+            call("key_press", {"key": "enter"})
+            wait_frames(5)
+            node = node_by_id(get_graph(), formula)
+            check(S, f"'{text}' typed leaves the node with '{kept}'", node["parameters"]["formula"] == kept and bool(node.get("warnings")) == has_warning, str(node))
     set_param(flag, {"value": True})
     check(S, "bool gives its value", out_payload(flag) == {"type": "bool", "value": True}, str(out_payload(flag)))
     undo()
