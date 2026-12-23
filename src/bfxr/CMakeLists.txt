@@ -157,6 +157,7 @@ target_link_libraries(
 )
 
 erhe_target_settings(${_target} "erhe-executables")
+erhe_target_windows_manifest(${_target})
 
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     add_subdirectory(test)

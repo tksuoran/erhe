@@ -1,6 +1,7 @@
 #include "scene/draw_mode_properties.hpp"
 
-#include "erhe_file/program_directories.hpp"
+#include "assets/asset_paths.hpp"
+
 #include "erhe_property/attached_group.hpp"
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene/node.hpp"
@@ -350,7 +351,7 @@ auto resolve_card_texture_path(const erhe::scene::Node& node, const Draw_mode_ca
     if (directory.empty()) {
         return path;
     }
-    return erhe::file::get_configuration_path((std::filesystem::path{directory} / path).lexically_normal());
+    return find_asset_file((std::filesystem::path{directory} / path).lexically_normal());
 }
 
 void set_draw_mode_source_directory(erhe::Hierarchy& root, const std::filesystem::path& file_path)

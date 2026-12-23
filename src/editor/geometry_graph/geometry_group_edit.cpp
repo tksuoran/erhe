@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "assets/asset_paths.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_embedded_group.hpp"
@@ -20,7 +21,6 @@
 
 #include "erhe_asset_store/key.hpp"
 #include "erhe_file/file.hpp"
-#include "erhe_file/program_directories.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_verify/verify.hpp"
@@ -109,7 +109,7 @@ void for_each_live_graph_mesh(App_context& context, const Visit& visit)
 
 [[nodiscard]] auto read_bytes(const std::string& path) -> std::optional<std::string>
 {
-    std::ifstream stream{erhe::file::get_configuration_path(path), std::ios::binary};
+    std::ifstream stream{find_asset_file(path), std::ios::binary};
     if (!stream) {
         return {};
     }

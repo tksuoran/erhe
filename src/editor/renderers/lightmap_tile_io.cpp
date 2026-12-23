@@ -1,6 +1,6 @@
 #include "renderers/lightmap_tile_io.hpp"
+#include "assets/asset_paths.hpp"
 
-#include "erhe_file/program_directories.hpp"
 #include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
@@ -12,6 +12,8 @@
 namespace editor {
 
 namespace {
+
+constexpr const char* c_manifest_name = "manifest.json";
 
 // 64-byte payload header (little-endian, tightly packed).
 struct Payload_header
@@ -36,9 +38,14 @@ auto Lightmap_tile_io::directory_for_scene(const std::filesystem::path& scene_pa
     if (scene_path.empty()) {
         return std::filesystem::path{"untitled.lightmap"};
     }
-    std::filesystem::path directory = erhe::file::get_user_path(scene_path);
+    std::filesystem::path directory = make_asset_path_key(scene_path);
     directory += ".lightmap";
     return directory;
+}
+
+auto Lightmap_tile_io::find_directory_for_scene(const std::filesystem::path& scene_path) -> std::filesystem::path
+{
+    return find_asset_file(directory_for_scene(scene_path) / c_manifest_name).parent_path();
 }
 
 auto Lightmap_tile_io::payload_name(const int level, const int ix, const int iz) -> std::string
@@ -62,7 +69,7 @@ auto Lightmap_tile_io::delete_tile_set(const std::filesystem::path& directory, s
         }
         const std::string filename = entry.path().filename().string();
         const bool is_set_file =
-            (filename == "manifest.json") ||
+            (filename == c_manifest_name) ||
             (filename.starts_with("tile_") && filename.ends_with(".lmt"));
         if (!is_set_file) {
             continue; // only set files; leave anything else alone
@@ -179,7 +186,7 @@ auto Lightmap_tile_io::write_manifest(const std::filesystem::path& directory, co
         {"bake_hash", manifest.bake_hash},
         {"tiles",     tiles}
     };
-    const std::filesystem::path file_path = directory / "manifest.json";
+    const std::filesystem::path file_path = directory / c_manifest_name;
     std::ofstream stream{file_path, std::ios::binary | std::ios::trunc};
     if (!stream) {
         if (error != nullptr) {
@@ -200,7 +207,7 @@ auto Lightmap_tile_io::write_manifest(const std::filesystem::path& directory, co
 
 auto Lightmap_tile_io::read_manifest(const std::filesystem::path& directory, Manifest& out_manifest, std::string* const error) -> bool
 {
-    const std::filesystem::path file_path = directory / "manifest.json";
+    const std::filesystem::path file_path = directory / c_manifest_name;
     std::ifstream stream{file_path, std::ios::binary};
     if (!stream) {
         if (error != nullptr) {

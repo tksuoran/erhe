@@ -527,7 +527,9 @@ count or vertex density.
   `Lightmap_tile_io` writes `<scene>.lightmap/tile_L<level>_<ix>_<iz>.lmt` (a
   64-byte ELMT header, which carries the saved sweep count, plus raw RGBA16F)
   and rewrites `manifest.json` (version, tile size, density, bake-parameter
-  hash, world bounds and the region table per tile, keyed by grid key). Only one
+  hash, world bounds and the region table per tile, keyed by grid key). In a
+  package the set is written below the user root and read from the package while
+  the user has none (`find_directory_for_scene()`). Only one
   tile's working set is ever resident. An incremental manifest lists every
   layout tile before all payloads exist, and the streamer stats payloads at
   manifest load and skips absent ones - those are not-yet-baked, not errors.

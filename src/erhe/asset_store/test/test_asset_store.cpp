@@ -823,6 +823,36 @@ TEST_F(Asset_store_test, wal_mode_file_reads_read_only_and_authoring_converts_it
     expect_no_side_files(store_path);
 }
 
+// A package is read-only, and its directory can have any name.
+TEST_F(Asset_store_test, immutable_read_only_makes_no_file_beside_a_wal_mode_file)
+{
+    const std::filesystem::path directory  = path("100% #1 \xc3\xa4");
+    const std::filesystem::path store_path = directory / "shipped.erhe_editor";
+    std::filesystem::create_directories(directory);
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::editor_read_write);
+        ASSERT_TRUE(store);
+        ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(500, 1))));
+        std::string error;
+        EXPECT_FALSE(Asset_store::open(store_path, Open_mode::immutable_read_only, error)); // the writer has it open
+        EXPECT_FALSE(error.empty());
+    }
+    const std::string bytes = read_file_bytes(store_path);
+    std::filesystem::permissions(directory, std::filesystem::perms::owner_write, std::filesystem::perm_options::remove);
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::immutable_read_only);
+        EXPECT_TRUE(store);
+        if (store) {
+            EXPECT_EQ(read_all(*store, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(500, 1)});
+            EXPECT_FALSE(store->put(make_item(make_key(2), make_payload(500, 2))));
+            expect_no_side_files(store_path);
+        }
+    }
+    std::filesystem::permissions(directory, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+    expect_no_side_files(store_path);
+    EXPECT_EQ(read_file_bytes(store_path), bytes);
+}
+
 
 // A writer that died inside its transaction: a copy of the file and its journal taken after uncommitted pages spilled
 // into the file, which syncs the journal and makes it hot.

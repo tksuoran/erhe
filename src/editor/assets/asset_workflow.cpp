@@ -13,6 +13,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/hierarchy.hpp"
@@ -34,6 +35,9 @@ auto write_material_container_file(
     std::string&                                                   out_error
 ) -> bool
 {
+    if (!path.parent_path().empty()) { // the user root may not have the directory of a shipped container
+        static_cast<void>(erhe::file::ensure_directory_exists(path.parent_path()));
+    }
     // Free root node with no children: the container carries materials
     // only, one empty scene keeps the file valid glTF.
     const std::shared_ptr<erhe::scene::Node> root_node = std::make_shared<erhe::scene::Xform>("asset container");
@@ -86,10 +90,11 @@ auto make_material_external(
     App_context&                                      context,
     Scene_root&                                       scene_root,
     const std::shared_ptr<erhe::primitive::Material>& material,
-    const std::filesystem::path&                      path,
+    const std::filesystem::path&                      requested_path,
     std::string&                                      out_error
 ) -> bool
 {
+    const std::filesystem::path path = erhe::file::get_user_path(requested_path); // nothing is written into a package
     if (context.asset_manager == nullptr) {
         out_error = "asset manager not available";
         return false;
@@ -115,9 +120,6 @@ auto make_material_external(
     }
     if (!asset_manager.can_bind_container_path(path, out_error)) {
         return false;
-    }
-    if (!path.parent_path().empty()) {
-        static_cast<void>(erhe::file::ensure_directory_exists(path.parent_path()));
     }
     // Write first (the export stamps the uid the file key needs), then
     // re-home; a failed re-home leaves a harmless file on disk.

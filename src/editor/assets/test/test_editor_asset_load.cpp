@@ -98,7 +98,7 @@ protected:
     void SetUp() override
     {
         const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
-        m_root = editor::normalize_asset_path(std::filesystem::temp_directory_path() / ("editor_asset_load_test_" + std::to_string(tick)));
+        m_root = editor::make_asset_path_key(std::filesystem::temp_directory_path() / ("editor_asset_load_test_" + std::to_string(tick)));
         std::filesystem::create_directories(m_root);
         m_source = m_root / "grids.glb";
         // Two soup meshes; written raw, as a source save writes them.
@@ -155,7 +155,7 @@ protected:
     {
         out_data = parse(scene);
         EXPECT_TRUE(out_data.errors.empty());
-        const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {});
+        const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {}, editor::Editor_asset_access::store);
         EXPECT_TRUE(asset);
         const std::vector<std::shared_ptr<erhe::primitive::Primitive>> primitives = get_primitives(out_data);
         const std::unique_ptr<Editor_asset_load> load = make_load(asset, primitives.size());
@@ -225,7 +225,7 @@ TEST_F(Editor_asset_load_test, first_open_derives_and_stores_the_second_loads)
             // The core is welded: fewer vertices than the soup's per-triangle corners.
             EXPECT_LT(shape->get_triangle_soup()->get_vertex_count(), authoring->get_vertex_count());
         }
-        const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {});
+        const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {}, editor::Editor_asset_access::store);
         for (std::size_t i = 0; i < jobs.size(); ++i) {
             const Editor_asset_job& job = jobs[i];
             EXPECT_TRUE(asset->get_store().contains(job.mesh_key));
@@ -280,7 +280,7 @@ TEST_F(Editor_asset_load_test, a_lod_request_asks_for_its_own_item)
     request.level_count = 2;
     request.ratio       = 0.5f;
     primitives.front()->lod_settings = request;
-    const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {});
+    const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {}, editor::Editor_asset_access::store);
     const std::unique_ptr<Editor_asset_load> load = make_load(asset, 1);
     const Editor_asset_job job = load->prepare_job(*primitives.front());
     load->finish_job();
@@ -295,7 +295,7 @@ TEST_F(Editor_asset_load_test, a_lod_request_asks_for_its_own_item)
 TEST_F(Editor_asset_load_test, a_primitive_without_a_soup_payload_is_built_as_before)
 {
     Editor_asset_registry registry{m_root / "cache"};
-    const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {});
+    const std::shared_ptr<editor::Editor_asset> asset = registry.get(m_source, {}, editor::Editor_asset_access::store);
     const std::unique_ptr<Editor_asset_load> load = make_load(asset, 1);
     erhe::primitive::Primitive resident{make_soup(2)}; // a soup the parse read: no payload left for the job
     const Editor_asset_job job = load->prepare_job(resident);

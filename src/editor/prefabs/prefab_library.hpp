@@ -77,7 +77,7 @@ public:
 class Prefab_key
 {
 public:
-    std::filesystem::path                            source_path{}; // canonical
+    std::filesystem::path                            source_path{}; // make_asset_path_key()
     std::string                                      prim_path{};
     std::vector<erhe::Composition_variant_selection> variant_selections{};
 
@@ -109,7 +109,7 @@ public:
 class Prefab
 {
 public:
-    std::filesystem::path                                   source_path;   // canonical
+    std::filesystem::path                                   source_path;   // make_asset_path_key()
     std::string                                             prim_path;     // USD source prim, empty for glTF
     std::vector<erhe::Composition_variant_selection>        variant_selections; // the consumed part of the arc's `variants`, empty for glTF
     // The variant sets this template's tree declares, its arcs' targets

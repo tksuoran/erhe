@@ -145,7 +145,8 @@ default window layout). Both start the editor in automated test mode, where
 it ignores the user's mouse and keyboard (`doc/agents/editor_runs.md`
 "Automated test mode"). A variable the caller has set stays.
 `launch_editor()` there launches one and returns its process and port once
-its log says it serves calls. A script takes
+its log says it serves calls; the editor writes below the working directory it
+is given (it sets `ERHE_USER_DIRECTORY`), never into another clone. A script takes
 `--editor` and `--port` from `prepared_asset_verify.add_editor_arguments()`
 and its client from `editor_client()`, which launches a headless editor for
 the run, or attaches to the one `--port` names.

@@ -10,9 +10,9 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "app_context.hpp"
+#include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
 
-#include "erhe_file/program_directories.hpp"
 #include "erhe_graph/pin.hpp"
 
 #include <fmt/format.h>
@@ -254,9 +254,7 @@ auto read_texture_group_parameter_statement(const nlohmann::json& entry, nlohman
 
 auto texture_group_asset_key(const std::string& path) -> std::string
 {
-    std::error_code error_code;
-    const std::filesystem::path canonical = std::filesystem::weakly_canonical(erhe::file::get_user_path(path), error_code);
-    return error_code ? path : canonical.string();
+    return asset_path_to_string(make_asset_path_key(path));
 }
 
 auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context, const Embedded_group* embedded_asset) -> bool
@@ -272,7 +270,7 @@ auto embedded_group_guard_key(const Embedded_group& entry) -> std::string
 
 auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::json& out_root, std::string& out_error) -> bool
 {
-    std::ifstream stream{erhe::file::get_configuration_path(path)};
+    std::ifstream stream{find_asset_file(path)};
     if (!stream) {
         out_error = fmt::format("cannot open '{}'", path.string());
         return false;

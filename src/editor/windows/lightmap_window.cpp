@@ -203,7 +203,7 @@ namespace {
     if ((tile < 0) || (tile >= layout.get_tile_count())) {
         return false;
     }
-    const std::filesystem::path directory = Lightmap_tile_io::directory_for_scene(scene_root->get_source_path());
+    const std::filesystem::path directory = Lightmap_tile_io::find_directory_for_scene(scene_root->get_source_path());
     std::error_code ec;
     if (!std::filesystem::exists(directory / "manifest.json", ec) || ec) {
         return false; // nothing baked to disk yet - the common quiet case

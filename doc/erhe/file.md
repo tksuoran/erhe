@@ -31,7 +31,7 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.
 - `ensure_directory_exists(path)` -- Create directory tree if needed.
-- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_resource_root_kind()`, `log_program_directories(version_line)` -- see "Program directories".
+- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_command_line_path(text, use)`, `get_resource_root_kind()`, `log_program_directories(version_line)` -- see "Program directories".
 - `select_file_for_read()` / `select_file_for_write()` -- Native file dialogs returning optional paths.
 
 ## Program directories
@@ -69,14 +69,30 @@ A write takes a path relative to the working directory. A read takes one of the 
 They return the path unchanged when the roots are one directory or none was entered. A file has one name in both roots:
 `get_configuration_path()` takes an absolute path below either root as the relative one, and any other absolute path stays.
 So a saved file stores its reference to a shipped file relative to `get_user_path()` of it, and `get_configuration_path()` finds
-the shipped file again, also after the package was moved or updated. Both roots are kept as canonical paths. The functions do
-not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (the layout `.ini`),
+the shipped file again, also after the package was moved or updated. Both roots are canonical paths, and so is
+the working directory. The functions do not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (the layout `.ini`),
 `Imgui_renderer` (the fonts), `Text_renderer` and `Debug_renderer` call them; `read()` does not, since it takes the paths
-of the user too. A program makes a relative path of its command line absolute before it enters its directories.
+of the user too.
+
+`get_command_line_path(text, use)` reads a path of the command line, after `enter_program_directories()`. A relative path of an
+`output` (`--screenshot`, `--shader-variant-browser`) names a place at the directory the program was started in. One of an
+`input` (`--scene`, `--commands`, `--benchmark`, `--script`) names the file there when it exists. Otherwise it stays as it was
+given, and the read finds it through `get_configuration_path()`: `editor --commands config/editor/commands_empty.json` works from
+any directory. The programs hand it the text as they got it, and use the result everywhere else.
 
 `log_program_directories(version_line)` writes the version line of the program ([version.md](version.md) "Version
 line"), both roots and the executable; a program calls it right after `erhe::file::initialize_logging()`, so that it
 is the first line of the log. `erhe::file` takes the text from the program and does not depend on `erhe::version`.
+
+### Paths on Windows
+
+A path in a `std::string` is UTF-8 in this repository, and code converts with `to_string()` and `from_string()`, or with
+`path.string()` and `path{text}`. On Windows the second pair uses the code page of the process, and throws for a name outside it.
+So the programs `editor`, `hextiles`, `hextiles_agent` and `bfxr` have the application manifest
+`cmake/windows_executable.manifest`, which makes that code page UTF-8; it takes effect on Windows 10 version 1903 and later. A new
+program calls `erhe_target_windows_manifest(<target>)` (`cmake/functions.cmake`), and CMake merges the file with the manifest of the
+linker. The manifest says nothing about DPI awareness, which SDL sets at run time. The arguments of `main()` are UTF-8 too:
+from SDL in the editor, whose `main()` `SDL_main.h` wraps, and from the code page in the other programs.
 
 ## Writing several files
 

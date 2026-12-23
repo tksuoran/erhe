@@ -751,10 +751,16 @@ public:
     Imgui_builtin_windows m_imgui_builtin_windows;
 };
 
-auto run_hextiles(const Run_options& options) -> int
+auto run_hextiles(const Run_options& given_options) -> int
 {
     if (erhe::file::enter_program_directories("hextiles") != erhe::file::Enter_result::entered) {
         return EXIT_FAILURE;
+    }
+    using erhe::file::Command_line_path_use;
+    Run_options options = given_options;
+    options.screenshot_path = erhe::file::to_string(erhe::file::get_command_line_path(options.screenshot_path, Command_line_path_use::output));
+    for (std::string* const path : {&options.continue_path, &options.script_path}) {
+        *path = erhe::file::to_string(erhe::file::get_configuration_path(erhe::file::get_command_line_path(*path, Command_line_path_use::input)));
     }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");

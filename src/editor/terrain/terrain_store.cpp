@@ -54,6 +54,7 @@ using erhe::asset_store::Write_transaction;
 
 namespace {
 
+constexpr const char*      c_container_extension   = ".erhe_terrain";
 constexpr std::string_view items_record_name       = "terrain.items";
 constexpr std::string_view save_serial_record_name = "terrain.save_serial";
 constexpr std::string_view save_token_record_name  = "terrain.save_token";
@@ -1018,8 +1019,8 @@ void log_store_problem(const Terrain_store_result& result, const std::string_vie
 
 auto get_terrain_container_path(const std::filesystem::path& scene_path) -> std::filesystem::path
 {
-    std::filesystem::path container = normalize_asset_path(scene_path);
-    container += ".erhe_terrain";
+    std::filesystem::path container = make_asset_path_key(scene_path);
+    container += c_container_extension;
     return container;
 }
 
@@ -1406,10 +1407,16 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const std::filesystem::path container = get_terrain_container_path(scene_path);
     const std::string container_text = get_terrain_container_name(container);
-    roll_back_hot_journal(container);
+    // The terrains beside the scene file that is read: a user's scene never takes those of the shipped one it replaces.
+    std::filesystem::path file = find_asset_file(scene_path);
+    file += c_container_extension;
+    const Open_mode read_mode = is_shipped_asset_file(scene_path) ? Open_mode::immutable_read_only : Open_mode::prepared_read_only;
+    if (read_mode == Open_mode::prepared_read_only) {
+        roll_back_hot_journal(file);
+    }
     std::error_code error_code;
-    const bool exists = std::filesystem::exists(container, error_code);
-    if (!error_code && (!exists || (std::filesystem::is_regular_file(container, error_code) && (std::filesystem::file_size(container, error_code) == 0)))) {
+    const bool exists = std::filesystem::exists(file, error_code);
+    if (!error_code && (!exists || (std::filesystem::is_regular_file(file, error_code) && (std::filesystem::file_size(file, error_code) == 0)))) {
         return; // no container, or an empty file: no terrains
     }
     Terrain_system& system = scene_root.get_terrain_system();
@@ -1428,7 +1435,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
     {
         // Read-only: an open never writes the container (doc/erhe/asset_store.md "prepared_read_only").
         std::string error;
-        std::unique_ptr<Asset_store> store = Asset_store::open(container, Open_mode::prepared_read_only, error);
+        std::unique_ptr<Asset_store> store = Asset_store::open(file, read_mode, error);
         if (!store) {
             refuse(fmt::format("it cannot be opened ({})", error));
             return;

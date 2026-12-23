@@ -139,7 +139,8 @@ auto main(int argc, char** argv) -> int
         ("definitions", "Directory of the unit and terrain types (default: those of hextiles)", cxxopts::value<std::string>())
         ("h,help",      "Print usage");
     hextiles::Agent_settings settings;
-    std::optional<std::filesystem::path> definitions;
+    std::string                          definitions_text; // paths, as given
+    std::string                          state_text;
     std::optional<uint64_t>              bot_seed;
     try {
         const cxxopts::ParseResult arguments = options.parse(argc, argv);
@@ -154,13 +155,15 @@ auto main(int argc, char** argv) -> int
         settings.address = arguments["address"].as<std::string>();
         settings.port    = arguments["port"].as<int>();
         settings.name    = arguments["name"].as<std::string>();
-        settings.state_directory = (arguments.count("state") != 0) ? std::filesystem::absolute(arguments["state"].as<std::string>()) : hextiles::make_default_state_directory(settings.name);
+        if (arguments.count("state") != 0) {
+            state_text = arguments["state"].as<std::string>();
+        }
         settings.host_silence_limit = std::chrono::seconds{arguments["give-up-after"].as<int>()};
         if (arguments.count("bot") != 0) {
             bot_seed = arguments["bot"].as<uint64_t>();
         }
         if (arguments.count("definitions") != 0) {
-            definitions = std::filesystem::absolute(arguments["definitions"].as<std::string>());
+            definitions_text = arguments["definitions"].as<std::string>();
         }
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n' << options.help() << '\n';
@@ -181,9 +184,17 @@ auto main(int argc, char** argv) -> int
 
     // Without a resource root the agent plays with --definitions and writes below its working directory
     const erhe::file::Enter_result directories = erhe::file::enter_program_directories("hextiles");
-    const bool is_playable = (directories == erhe::file::Enter_result::no_resource_root) && definitions.has_value();
+    const bool is_playable = (directories == erhe::file::Enter_result::no_resource_root) && !definitions_text.empty();
     if ((directories != erhe::file::Enter_result::entered) && !is_playable) {
         return EXIT_FAILURE;
+    }
+    using erhe::file::Command_line_path_use;
+    settings.state_directory = state_text.empty()
+        ? hextiles::make_default_state_directory(settings.name)
+        : erhe::file::get_command_line_path(state_text, Command_line_path_use::output);
+    std::optional<std::filesystem::path> definitions;
+    if (!definitions_text.empty()) {
+        definitions = erhe::file::get_command_line_path(definitions_text, Command_line_path_use::input);
     }
     initialize_logging(settings.name, directories);
     if (!hextiles::initialize_sessions()) {
@@ -191,7 +202,7 @@ auto main(int argc, char** argv) -> int
         return EXIT_FAILURE;
     }
     hextiles::log_agent->set_level(spdlog::level::info);
-    const std::filesystem::path definitions_directory = definitions.value_or(erhe::file::get_resource_path("res/hextiles"));
+    const std::filesystem::path definitions_directory = erhe::file::get_configuration_path(definitions.value_or("res/hextiles"));
     if (!std::filesystem::is_directory(definitions_directory)) {
         const std::string text = "There is no directory " + erhe::file::to_string(definitions_directory) + "; use --definitions";
         hextiles::log_agent->error("{}", text);

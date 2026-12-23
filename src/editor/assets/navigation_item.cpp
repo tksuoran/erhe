@@ -147,9 +147,7 @@ auto store_navigation_item(
         log_navigation->info("Navigation mesh item of '{}': the scene has no source file, so no editor asset - not stored", scene_root.get_name());
         return false;
     }
-    std::error_code error_code;
-    const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(source_path, error_code);
-    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(error_code ? source_path : canonical_path, record_path);
+    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, record_path, Editor_asset_access::store);
     if (!editor_asset) {
         log_navigation->error("Navigation mesh item of '{}': '{}' has no writable editor asset - not stored", scene_root.get_name(), erhe::file::to_string(source_path));
         return false;
@@ -217,7 +215,7 @@ void remove_navigation_item(App_context& context, Scene_root& scene_root)
     if (source_path.empty() || (context.editor_asset_registry == nullptr)) {
         return;
     }
-    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record());
+    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record(), Editor_asset_access::store);
     if (!editor_asset) {
         return;
     }

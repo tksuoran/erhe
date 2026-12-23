@@ -59,7 +59,6 @@
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_file/file.hpp"
-#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/scoped_worker_context.hpp"
@@ -257,7 +256,7 @@ auto resolve_material_asset_references(
             Asset_key key{
                 .scope = Asset_scope::file,
                 .type  = Asset_type::material,
-                .path  = asset_path_to_string(find_asset_file(file.resolved_path)),
+                .path  = asset_path_to_string(make_asset_path_key(file.resolved_path)),
                 .uid   = std::string{uid},
                 // The proxy's own name doubles as the 2.1 conforming-name
                 // fallback identifier (see the extension spec).
@@ -313,7 +312,7 @@ void acquire_import_materials_as_references(
     if (context.asset_manager == nullptr) {
         return;
     }
-    const std::string container_path = asset_path_to_string(normalize_asset_path(gltf_path));
+    const std::string container_path = asset_path_to_string(make_asset_path_key(gltf_path));
     for (std::size_t i = 0; i < gltf_data.materials.size(); ++i) {
         const std::shared_ptr<erhe::primitive::Material> material = gltf_data.materials[i];
         if (!material || reference_keys.contains(material.get())) {
@@ -1390,7 +1389,7 @@ auto make_import_gltf_operation(
             .device_options  = make_gltf_device_options(context, graphics_device),
             .root_node       = root_node,
             .mesh_layer_id   = scene_root->layers().content()->id,
-            .path            = path,
+            .path            = find_asset_file(path),
             .parallel        = (context.editor_settings == nullptr) || context.editor_settings->load.parallel_gltf_parse,
             .fix_spot_lights = context.fix_gltf_spot_lights,
             .content_hashes         = erhe::gltf::Gltf_content_hash_load::compute,
@@ -1816,7 +1815,7 @@ auto scan_gltf(const std::filesystem::path& path) -> Gltf_scan_summary
 {
     Gltf_scan_summary summary;
     std::vector<std::string>& out = summary.contents;
-    erhe::gltf::Gltf_scan scan = erhe::gltf::scan_gltf(path);
+    erhe::gltf::Gltf_scan scan = erhe::gltf::scan_gltf(find_asset_file(path));
     summary.bounding_box = scan.bounding_box;
     summary.errors       = scan.errors;
 
@@ -1904,7 +1903,7 @@ auto make_gltf_image_source_provider(const std::shared_ptr<Content_library>& con
         if ((source_path != nullptr) && !source_path->empty()) {
             const std::string extension = source_path->extension().generic_string();
             if ((extension != ".glb") && (extension != ".gltf")) {
-                const std::optional<std::string> file_content = erhe::file::read("gltf export image source fallback", *source_path);
+                const std::optional<std::string> file_content = erhe::file::read("gltf export image source fallback", find_asset_file(*source_path));
                 if (file_content.has_value() && !file_content->empty()) {
                     std::shared_ptr<erhe::gltf::Gltf_image_source> image_source = std::make_shared<erhe::gltf::Gltf_image_source>();
                     const std::byte* start = reinterpret_cast<const std::byte*>(file_content->data());
@@ -2172,11 +2171,11 @@ auto begin_scene_save_gltf(
                 }
             }
             if (!impl.mesh_bakes.empty()) {
-                const std::filesystem::path destination = normalize_asset_path(path);
-                const std::filesystem::path record = (destination == normalize_asset_path(scene_root.get_source_path()))
+                const std::filesystem::path destination = make_asset_path_key(path);
+                const std::filesystem::path record = (destination == make_asset_path_key(scene_root.get_source_path()))
                     ? scene_root.get_editor_asset_record()
                     : std::filesystem::path{};
-                impl.mesh_bake_asset = context.editor_asset_registry->get(destination, record);
+                impl.mesh_bake_asset = context.editor_asset_registry->get(destination, record, Editor_asset_access::store);
             }
         }
         impl.editor_asset_record = make_editor_asset_record(
@@ -2434,8 +2433,8 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
         report->rebound_image_count      = rebind_result.image_sources.size();
     }
 
-    if ((impl.kind == Gltf_scene_save_kind::scene) && (normalize_asset_path(path) == normalize_asset_path(scene_root.get_source_path()))) {
-        scene_root.set_editor_asset_record(normalize_asset_path(path.parent_path() / impl.editor_asset_record));
+    if ((impl.kind == Gltf_scene_save_kind::scene) && (make_asset_path_key(path) == make_asset_path_key(scene_root.get_source_path()))) {
+        scene_root.set_editor_asset_record(make_asset_path_key(path.parent_path() / impl.editor_asset_record));
     }
     if (impl.terrain_store) {
         impl.terrain_store_result = finish_terrain_store(scene_root, *impl.terrain_store);
@@ -2446,10 +2445,10 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
     if (impl.kind == Gltf_scene_save_kind::scene) {
 #if defined(ERHE_USE_DETOUR)
         // A scene built before it had a source file gets its item here (doc/editor/navigation.md "Saving").
-        static_cast<void>(store_navigation_item(context, scene_root, path, normalize_asset_path(path.parent_path() / impl.editor_asset_record)));
+        static_cast<void>(store_navigation_item(context, scene_root, path, make_asset_path_key(path.parent_path() / impl.editor_asset_record)));
 #endif
         if (context.texture_graph_baker != nullptr) {
-            context.texture_graph_baker->get_bake_store().store_scene(scene_root, path, normalize_asset_path(path.parent_path() / impl.editor_asset_record));
+            context.texture_graph_baker->get_bake_store().store_scene(scene_root, path, make_asset_path_key(path.parent_path() / impl.editor_asset_record));
         }
         // R5.8: a successful save clears the scene's container record dirty flag
         // (the file now matches the live asset state).
@@ -2463,13 +2462,9 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
     // Saving over a loaded prefab source refreshes every instance in every
     // scene (this side effect used to be the separate Save Prefab command).
     if ((impl.kind == Gltf_scene_save_kind::scene) && (context.prefab_library != nullptr)) {
-        std::error_code error_code;
-        std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-        if (error_code) {
-            canonical_path = path;
-        }
-        if (context.prefab_library->get_prefabs().contains(Prefab_key{.source_path = canonical_path})) {
-            context.prefab_library->reload(canonical_path);
+        const std::filesystem::path path_key = make_asset_path_key(path);
+        if (context.prefab_library->get_prefabs().contains(Prefab_key{.source_path = path_key})) {
+            context.prefab_library->reload(path_key);
         }
     }
 }
@@ -2518,11 +2513,10 @@ auto resolve_scene_save_path(const Scene_root& scene_root) -> std::filesystem::p
 {
     const std::filesystem::path& source_path = scene_root.get_source_path();
     if (!source_path.empty()) {
-        const std::filesystem::path user_path = erhe::file::get_user_path(source_path);
-        if (user_path != source_path) { // a shipped scene
-            static_cast<void>(erhe::file::ensure_directory_exists(user_path.parent_path()));
+        if (is_shipped_asset_file(source_path)) { // its directory may not be in the user root yet
+            static_cast<void>(erhe::file::ensure_directory_exists(source_path.parent_path()));
         }
-        return user_path;
+        return source_path;
     }
     // A scene with no file yet saves as glTF, the editor's own format; a
     // USD-backed scene always has the file it was opened from.
@@ -2564,14 +2558,10 @@ auto finish_open_scene_gltf(
     reset_scene_settings_groups(scene_root->get_scene_settings(), *context.editor_settings);
     // Remember where the scene came from (same as Scene_open_operation does
     // for foreign glTF): Save Scene writes back here, without confirmation.
-    {
-        std::error_code error_code;
-        const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-        scene_root->set_source_path(error_code ? path : canonical_path, Scene_source_format::gltf);
-    }
+    scene_root->set_source_path(path, Scene_source_format::gltf);
     scene_root->set_prepared_asset(prepared_asset);
     if (!scene_state->editor_asset.empty() && !prepared_asset) {
-        scene_root->set_editor_asset_record(normalize_asset_path(path.parent_path() / scene_state->editor_asset));
+        scene_root->set_editor_asset_record(make_asset_path_key(path.parent_path() / scene_state->editor_asset));
     }
 
     // Apply the ERHE_scene payload - the one thing the import path
@@ -2756,7 +2746,7 @@ auto finish_open_scene_gltf(
             }
         } else if (context.editor_asset_registry != nullptr) {
             const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(
-                scene_root->get_source_path(), scene_root->get_editor_asset_record()
+                scene_root->get_source_path(), scene_root->get_editor_asset_record(), Editor_asset_access::read
             );
             if (editor_asset) {
                 store = {editor_asset, &editor_asset->get_store()};
@@ -2843,7 +2833,7 @@ auto open_scene_gltf(
             .device_options  = make_gltf_device_options(context, *context.graphics_device),
             .root_node       = container_node,
             .mesh_layer_id   = Mesh_layer_id::content,
-            .path            = path,
+            .path            = find_asset_file(path),
             .parallel        = (context.editor_settings == nullptr) || context.editor_settings->load.parallel_gltf_parse,
             .fix_spot_lights = context.fix_gltf_spot_lights,
             .content_hashes         = (prepared_open != nullptr) ? erhe::gltf::Gltf_content_hash_load::none : erhe::gltf::Gltf_content_hash_load::compute,

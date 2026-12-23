@@ -121,6 +121,34 @@ TEST_F(Program_directories_test, a_package_is_the_same_wherever_it_is_started)
     }
 }
 
+TEST_F(Program_directories_test, a_command_line_path_starts_where_the_program_was_started)
+{
+    using erhe::file::Command_line_path_use;
+    make_resource_root(m_directory / "clone");
+    m_search.working_directory = m_directory / "clone" / "build";
+    m_search.executable        = m_directory / "clone" / "build" / "game";
+    std::filesystem::create_directories(m_search.working_directory);
+    write(m_search.working_directory / "local.json", "{}");
+    const Program_directories found = find();
+    EXPECT_EQ(found.get_command_line_path("local.json",     Command_line_path_use::input),  m_search.working_directory / "local.json");
+    EXPECT_EQ(found.get_command_line_path("../build/local.json", Command_line_path_use::input), m_search.working_directory / "local.json");
+    EXPECT_EQ(found.get_command_line_path("config/a.json",  Command_line_path_use::input),  "config/a.json"); // for the lookup
+    EXPECT_EQ(found.get_command_line_path("shot.png",       Command_line_path_use::output), m_search.working_directory / "shot.png");
+    EXPECT_EQ(found.get_command_line_path("",               Command_line_path_use::output), "");
+    EXPECT_EQ(found.get_command_line_path(m_directory / "none.json", Command_line_path_use::input),  m_directory / "none.json");
+    EXPECT_EQ(found.get_command_line_path(m_directory / "none.json", Command_line_path_use::output), m_directory / "none.json");
+}
+
+TEST_F(Program_directories_test, a_command_line_path_stays_when_the_program_was_started_in_its_user_root)
+{
+    using erhe::file::Command_line_path_use;
+    make_resource_root(m_directory / "started_here");
+    write(m_directory / "started_here" / "local.json", "{}");
+    const Program_directories found = find();
+    EXPECT_EQ(found.get_command_line_path("local.json", Command_line_path_use::input),  "local.json");
+    EXPECT_EQ(found.get_command_line_path("shot.png",   Command_line_path_use::output), "shot.png");
+}
+
 TEST_F(Program_directories_test, a_package_inside_a_clone_is_a_package)
 {
     make_resource_root(m_directory / "clone");

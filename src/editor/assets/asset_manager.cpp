@@ -365,6 +365,7 @@ auto Asset_manager::queue_load(
     if ((m_context.editor_settings == nullptr) || !m_context.editor_settings->load.async_gltf_load) {
         return {};
     }
+    request.path = find_asset_file(request.path);
     const std::filesystem::path path = request.path;
     const bool                  is_import = !request.import_target.expired();
     auto handle = std::make_shared<Asset_load_handle>(path);
@@ -850,7 +851,7 @@ auto Asset_manager::find_loaded(const Asset_key& key) const -> std::shared_ptr<e
             return resolve_builtin(key, ignored_error);
         }
         case Asset_scope::file: {
-            const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(std::filesystem::path{key.path}));
+            const std::shared_ptr<Asset_container_record> record = find_record_by_path(make_asset_path_key(std::filesystem::path{key.path}));
             if (!record) {
                 return {};
             }
@@ -1023,16 +1024,16 @@ void Asset_manager::on_scene_saved(Scene_root& scene_root)
 auto Asset_manager::find_open_scene(const std::filesystem::path& path) const -> std::shared_ptr<Scene_root>
 {
     verify_main_thread();
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(make_asset_path_key(path));
     return (record && record->is_open_as_scene()) ? record->scene_root.lock() : std::shared_ptr<Scene_root>{};
 }
 
 auto Asset_manager::save_container(const std::filesystem::path& path, std::string& out_error) -> bool
 {
     verify_main_thread();
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(make_asset_path_key(path));
     if (!record) {
-        out_error = fmt::format("container '{}' is not loaded", asset_path_to_string(normalize_asset_path(path)));
+        out_error = fmt::format("container '{}' is not loaded", asset_path_to_string(make_asset_path_key(path)));
         return false;
     }
     if (record->is_open_as_scene()) {
@@ -1120,7 +1121,7 @@ auto Asset_manager::request_unload(const Asset_key& key, const bool discard) -> 
         result.message = "file-scope key has no path";
         return result;
     }
-    const std::filesystem::path canonical_path = find_asset_file(std::filesystem::path{key.path});
+    const std::filesystem::path canonical_path = make_asset_path_key(std::filesystem::path{key.path});
     std::shared_ptr<Asset_container_record> record = find_record_by_path(canonical_path);
     if (!record) {
         result.message = fmt::format("container '{}' is not loaded", asset_path_to_string(canonical_path));
@@ -1247,7 +1248,7 @@ void Asset_manager::courtesy_unload_container(const std::uint64_t record_id)
 auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std::string& out_error) -> std::shared_ptr<Asset_container_record>
 {
     verify_main_thread();
-    const std::filesystem::path canonical_path = find_asset_file(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
     const std::shared_ptr<Asset_container_record> existing = find_record_by_path(canonical_path);
     if (existing) {
         // A scene's record IS the container for its path - file-scope
@@ -1259,8 +1260,9 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
         return existing;
     }
 
+    const std::filesystem::path file = find_asset_file(path);
     std::error_code error_code;
-    const bool exists = std::filesystem::exists(canonical_path, error_code);
+    const bool exists = std::filesystem::exists(file, error_code);
     if (!exists || error_code) {
         out_error = fmt::format("asset container file not found: {}", asset_path_to_string(canonical_path));
         return {};
@@ -1284,7 +1286,7 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
         .device_options  = make_gltf_device_options(m_context, *m_context.graphics_device),
         .root_node       = record->root_node,
         .mesh_layer_id   = 0,
-        .path            = canonical_path,
+        .path            = file,
         .fix_spot_lights = m_context.fix_gltf_spot_lights,
         .content_hashes         = erhe::gltf::Gltf_content_hash_load::compute,
         .triangle_soup_reload   = get_triangle_soup_reload(m_context)
@@ -1351,7 +1353,7 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
 
 auto Asset_manager::can_bind_container_path(const std::filesystem::path& path, std::string& out_error) const -> bool
 {
-    const std::filesystem::path canonical_path = normalize_asset_path(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
     const std::shared_ptr<Asset_container_record> existing = find_record_by_path(canonical_path);
     if (existing) {
         out_error = existing->is_open_as_scene()
@@ -1379,7 +1381,7 @@ auto Asset_manager::rehome_definition_to_container(const std::shared_ptr<erhe::I
     if (!can_bind_container_path(path, out_error)) {
         return false;
     }
-    const std::filesystem::path canonical_path = normalize_asset_path(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
 
     // Remove the item from its defining scene record's strong entries: the
     // scene stops being the definition site. The library node's usership
@@ -1459,7 +1461,7 @@ void Asset_manager::bind_record_path(Asset_container_record& record, const std::
     if (path.empty()) {
         return;
     }
-    record.canonical_path = normalize_asset_path(path);
+    record.canonical_path = make_asset_path_key(path);
     record.display_path   = asset_path_to_string(record.canonical_path);
     const auto [index_it, inserted] = m_path_index.try_emplace(record.canonical_path, record.id);
     if (!inserted && (index_it->second != record.id)) {
@@ -1522,7 +1524,7 @@ void Asset_manager::on_scene_registered(const std::shared_ptr<Scene_root>& scene
     // slots / references that refused the unload).
     const std::filesystem::path source_path = scene_root->get_source_path();
     if (!source_path.empty()) {
-        const std::shared_ptr<Asset_container_record> bound = find_record_by_path(normalize_asset_path(source_path));
+        const std::shared_ptr<Asset_container_record> bound = find_record_by_path(make_asset_path_key(source_path));
         if (bound && !bound->is_open_as_scene()) {
             if (!bound->is_scene_record()) {
                 bound->scene_record        = true;
@@ -1587,7 +1589,7 @@ auto Asset_manager::find_adoptable_container(const std::filesystem::path& path) 
     if (path.empty()) {
         return {};
     }
-    const std::shared_ptr<Asset_container_record> record = find_record_by_path(find_asset_file(path));
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(make_asset_path_key(path));
     if (!record || record->is_scene_record() || record->is_open_as_scene()) {
         return {};
     }
@@ -1608,7 +1610,7 @@ auto Asset_manager::take_adopted_parse(const Scene_root& scene_root, const std::
     if (!record || record->canonical_path.empty()) {
         return std::nullopt;
     }
-    if (record->canonical_path != find_asset_file(path)) {
+    if (record->canonical_path != make_asset_path_key(path)) {
         return std::nullopt;
     }
     const bool has_parse =
@@ -1847,7 +1849,7 @@ void Asset_manager::on_library_prim_attached(
             recorded_key.has_value() &&
             (recorded_key->scope == Asset_scope::file) &&
             !recorded_key->path.empty() &&
-            (find_asset_file(std::filesystem::path{recorded_key->path}) != record->canonical_path);
+            (make_asset_path_key(std::filesystem::path{recorded_key->path}) != record->canonical_path);
         if (is_managed(*item) || key_names_another_container) {
             log_asset->trace(
                 "scene container record {}: {} '{}' is listed but defined by another container",

@@ -1340,7 +1340,10 @@ the scene file (`get_terrain_container_path()`: `level.glb` has
 `erhe::asset_store` container (`doc/erhe/asset_store.md`). It is authoring
 data: it is not the editor asset `<stem>.erhe_editor`, which holds derived
 data only, and no editor action that drops or rebuilds derived data touches
-it. The code is `terrain/terrain_store.{hpp,cpp}`.
+it. The code is `terrain/terrain_store.{hpp,cpp}`. In a package an open reads
+the container beside the scene file that is read (`doc/editor/config.md`
+"Files"), so the user's scene never takes the terrains of the shipped one it
+replaces; a save writes the whole container beside the user's scene.
 
 - Items, keyed by the kind and the terrain's storage id (a 64-bit value
   `make_terrain()` makes at random and the store keeps), a region's also by

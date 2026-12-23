@@ -90,7 +90,7 @@ auto Lightmap_streamer::get_slot_origin(const int slot) const -> glm::ivec2
 
 auto Lightmap_streamer::try_load_manifest(Scene_root& scene_root) -> bool
 {
-    m_directory = Lightmap_tile_io::directory_for_scene(scene_root.get_source_path());
+    m_directory = Lightmap_tile_io::find_directory_for_scene(scene_root.get_source_path());
     std::error_code ec;
     if (!std::filesystem::exists(m_directory / "manifest.json", ec) || ec) {
         return false;

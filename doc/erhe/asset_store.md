@@ -75,6 +75,11 @@ container; scenes, glTF and the item formats belong to its callers.
     unchanged (SQLite leaves an empty `-wal` and a `-shm` file beside it,
     which a read-only connection cannot remove), so the terrain open reads
     an authoring container with it too.
+  - `immutable_read_only` -- as `prepared_read_only`, for a file inside a
+    package: it reads a WAL-mode file in a directory that cannot be written
+    and leaves no file beside it (SQLite's `immutable`). It takes no locks, so
+    it fails ("another program writes it") when a `-wal` file with content
+    shows a writer.
   - `authoring_read_write` -- for authoring data the user keeps, copies and
     versions (the terrain container): rollback journal (`DELETE`),
     `synchronous = FULL`. Creates the file when it is absent or empty. A file
@@ -309,6 +314,8 @@ resident set (VmHWM), so it is not used.
   a directory with the reason, keeping their bytes and leaving no side
   files; a WAL-mode file read by `prepared_read_only` with its bytes
   unchanged and switched to the rollback journal by `authoring_read_write`;
+  a WAL-mode file in a read-only directory read by `immutable_read_only`,
+  which leaves no side file and refuses a file with a writer;
   a copy of a container and its hot journal (taken inside a transaction
   whose pages spilled into the file) that `prepared_read_only` refuses and
   `authoring_read_write` rolls back to the last commit, removing the

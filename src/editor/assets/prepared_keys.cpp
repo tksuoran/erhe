@@ -1,6 +1,7 @@
 #include "assets/prepared_keys.hpp"
 
 #include "app_context.hpp"
+#include "assets/asset_paths.hpp"
 #include "assets/editor_asset.hpp"
 #include "assets/prepared_status.hpp"
 #include "assets/scene_export.hpp"
@@ -30,10 +31,10 @@ namespace {
     }
     std::error_code error_code;
     const std::filesystem::path& record_path = scene_root.get_editor_asset_record();
-    if (!record_path.empty() && std::filesystem::is_regular_file(record_path, error_code)) {
+    if (!record_path.empty() && std::filesystem::is_regular_file(find_asset_file(record_path), error_code)) {
         return true;
     }
-    return std::filesystem::is_regular_file(get_default_editor_asset_path(source_path), error_code);
+    return std::filesystem::is_regular_file(find_asset_file(get_default_editor_asset_path(source_path)), error_code);
 }
 
 } // anonymous namespace

@@ -70,6 +70,7 @@
 #include "operations/operation_drag_payload.hpp"
 #include "erhe_defer/defer.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
@@ -3758,8 +3759,9 @@ void Operations::export_callback(const char* const* filelist, int filter)
     m_context.imgui_windows->queue([this, path = std::filesystem::path{file}]() { export_gltf_to(path); });
 }
 
-void Operations::export_gltf_to(const std::filesystem::path& path)
+void Operations::export_gltf_to(const std::filesystem::path& requested_path)
 {
+    const std::filesystem::path path = erhe::file::get_user_path(requested_path); // nothing is written into a package
     std::shared_ptr<Scene_root> scene_root = get_target_scene_root();
     if (!scene_root) {
         return;

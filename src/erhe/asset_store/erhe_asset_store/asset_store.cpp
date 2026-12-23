@@ -107,6 +107,25 @@ constexpr std::array<const char*, static_cast<std::size_t>(Statement::count)> c_
     "PRAGMA quick_check(1)"
 };
 
+// https://www.sqlite.org/uri.html
+[[nodiscard]] auto make_immutable_uri(const std::filesystem::path& path) -> std::string
+{
+    std::error_code             error_code;
+    const std::filesystem::path absolute_path = std::filesystem::absolute(path, error_code);
+    const std::u8string         text          = (error_code ? path : absolute_path).generic_u8string();
+    std::string                 uri           = text.starts_with(u8'/') ? "file://" : "file:///"; // before a drive letter
+    for (const char8_t code : text) {
+        const char c        = static_cast<char>(code);
+        const bool is_plain = ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9')) || (std::string_view{"/:-_."}.find(c) != std::string_view::npos);
+        if (is_plain) {
+            uri += c;
+        } else {
+            uri += fmt::format("%{:02X}", static_cast<unsigned int>(code));
+        }
+    }
+    return uri + "?immutable=1";
+}
+
 class Connection
 {
 public:
@@ -126,14 +145,15 @@ public:
     Connection(const Connection&) = delete;
     auto operator=(const Connection&) -> Connection& = delete;
 
+    // Without it SQLite makes a -shm file beside a WAL-mode file, which a package does not allow
+    [[nodiscard]] auto open_immutable(const std::filesystem::path& path) -> int
+    {
+        return open_name(make_immutable_uri(path), SQLITE_OPEN_READONLY | SQLITE_OPEN_URI);
+    }
+
     [[nodiscard]] auto open(const std::filesystem::path& path, const int flags) -> int
     {
-        const std::string path_string = erhe::file::to_string(path);
-        const int result = sqlite3_open_v2(path_string.c_str(), &m_db, flags | SQLITE_OPEN_EXRESCODE, nullptr);
-        if (result == SQLITE_OK) {
-            sqlite3_extended_result_codes(m_db, 1);
-        }
-        return result;
+        return open_name(erhe::file::to_string(path), flags);
     }
 
     [[nodiscard]] auto get_db() const -> sqlite3*
@@ -204,6 +224,15 @@ public:
     }
 
 private:
+    [[nodiscard]] auto open_name(const std::string& path_string, const int flags) -> int
+    {
+        const int result = sqlite3_open_v2(path_string.c_str(), &m_db, flags | SQLITE_OPEN_EXRESCODE, nullptr);
+        if (result == SQLITE_OK) {
+            sqlite3_extended_result_codes(m_db, 1);
+        }
+        return result;
+    }
+
     sqlite3*                                                         m_db{nullptr};
     std::array<sqlite3_stmt*, static_cast<std::size_t>(Statement::count)> m_statements{};
     std::chrono::milliseconds                                        m_applied_timeout{-1};
@@ -395,6 +424,7 @@ auto c_str(const Open_mode mode) -> const char*
         case Open_mode::editor_read_write:   return "editor_read_write";
         case Open_mode::prepared_create:     return "prepared_create";
         case Open_mode::prepared_read_only:  return "prepared_read_only";
+        case Open_mode::immutable_read_only: return "immutable_read_only";
         case Open_mode::authoring_read_write: return "authoring_read_write";
         default:                             return "?";
     }
@@ -484,7 +514,7 @@ public:
     std::filesystem::path                    path;
     Open_mode                                mode{Open_mode::prepared_read_only};
     std::uintmax_t                           size_at_open{0}; // authoring_read_write: 0 for an absent or empty file
-    std::unique_ptr<Connection>              writer;       // null in prepared_read_only
+    std::unique_ptr<Connection>              writer;       // null in the read-only modes
     std::mutex                               write_mutex;  // one Write_transaction at a time per store
     std::vector<std::unique_ptr<Connection>> readers;
 
@@ -601,7 +631,10 @@ auto open_readers(Asset_store_impl& impl, std::string& out_error) -> bool
 {
     for (std::size_t i = 0; i < Asset_store::read_connection_count; ++i) {
         std::unique_ptr<Connection> connection = std::make_unique<Connection>();
-        if (connection->open(impl.path, SQLITE_OPEN_READONLY) != SQLITE_OK) {
+        const int open_result = (impl.mode == Open_mode::immutable_read_only)
+            ? connection->open_immutable(impl.path)
+            : connection->open(impl.path, SQLITE_OPEN_READONLY);
+        if (open_result != SQLITE_OK) {
             out_error = connection->error_message();
             log_asset_store->error("Cannot open asset '{}' for reading: {}", erhe::file::to_string(impl.path), out_error);
             return false;
@@ -655,11 +688,18 @@ auto Asset_store::open(const std::filesystem::path& path, const Open_mode mode, 
     impl->path = path;
     impl->mode = mode;
 
-    if (mode == Open_mode::prepared_read_only) {
+    if ((mode == Open_mode::prepared_read_only) || (mode == Open_mode::immutable_read_only)) {
         std::error_code error_code;
         if (!std::filesystem::is_regular_file(path, error_code)) {
             out_error = "it is not a readable file";
             log_asset_store->error("Prepared asset '{}' is not a readable file", erhe::file::to_string(path));
+            return {};
+        }
+        std::filesystem::path wal_path = path;
+        wal_path += "-wal";
+        if ((mode == Open_mode::immutable_read_only) && std::filesystem::exists(wal_path, error_code) && (std::filesystem::file_size(wal_path, error_code) > 0)) {
+            out_error = "another program writes it";
+            log_asset_store->info("Asset '{}' is not opened: {}", erhe::file::to_string(path), out_error);
             return {};
         }
     } else if (mode == Open_mode::prepared_create) {

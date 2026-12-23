@@ -228,7 +228,7 @@ void add_material_asset_references(
         return;
     }
     const std::filesystem::path export_directory = export_path.parent_path();
-    const std::filesystem::path canonical_export_path = normalize_asset_path(export_path);
+    const std::filesystem::path canonical_export_path = make_asset_path_key(export_path);
     Asset_manager* const asset_manager = content_library->get_asset_manager();
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{content_library->mutex};
 
@@ -294,7 +294,7 @@ void add_material_asset_references(
             }
             const Asset_key& key = node.asset_key.value();
             const std::filesystem::path container_path{key.path};
-            if (normalize_asset_path(container_path) == canonical_export_path) {
+            if (make_asset_path_key(container_path) == canonical_export_path) {
                 log_parsers->warn(
                     "glTF export: reference material '{}' points at the file being written ('{}') - self-reference prohibited, exporting full data",
                     material->get_name(), key.path
@@ -311,7 +311,7 @@ void add_material_asset_references(
                 const Asset_key live_key = asset_manager->make_key(*material);
                 const bool is_container_object =
                     (live_key.scope == Asset_scope::file) &&
-                    (normalize_asset_path(std::filesystem::path{live_key.path}) == normalize_asset_path(container_path));
+                    (make_asset_path_key(std::filesystem::path{live_key.path}) == make_asset_path_key(container_path));
                 if (is_container_object && !material->get_gltf_uid().empty()) {
                     uid = material->get_gltf_uid();
                 }

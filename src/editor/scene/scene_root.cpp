@@ -3114,10 +3114,11 @@ void Scene_root::set_usd_time_codes(const Usd_time_code_record& time_codes)
 void Scene_root::set_source_path(const std::filesystem::path& path, const Scene_source_format format)
 {
     // R2.2: the record belongs to the source file it was read from or written into.
-    if (normalize_asset_path(path) != normalize_asset_path(m_source_path)) {
+    const std::filesystem::path path_key = make_asset_path_key(path);
+    if (path_key != m_source_path) {
         m_editor_asset_record.clear();
     }
-    m_source_path   = path;
+    m_source_path   = path_key;
     m_source_format = format;
     // R5.3: the scene's container record follows the source path (first
     // save binds it, save-as re-homes it). The open paths call this before

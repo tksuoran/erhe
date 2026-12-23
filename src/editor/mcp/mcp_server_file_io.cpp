@@ -620,7 +620,7 @@ auto Mcp_server::action_save_scene(const json& args) -> std::string
     if (path_str.empty()) {
         path = resolve_scene_save_path(*scene_root);
     } else {
-        path = std::filesystem::path{path_str};
+        path = erhe::file::get_user_path(path_str);
         if (usd) {
             if (!editor::is_usd_file_extension(path)) {
                 path = std::filesystem::path{path.string() + ".usda"};
@@ -1192,7 +1192,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
     // Prefab instances export as glTF 2.1 externalAsset references instead
     // of flattened content; URIs are relativized against the export
     // directory.
-    const std::filesystem::path export_path{path_str};
+    const std::filesystem::path export_path = erhe::file::get_user_path(path_str);
     erhe::gltf::Gltf_export_arguments export_arguments{
         .root_node             = *root_node,
         .binary                = binary,
@@ -1543,7 +1543,7 @@ auto Mcp_server::action_set_prefab_template_property(const json& args) -> std::s
         return make_error_content("Prefab library not available");
     }
 
-    const std::filesystem::path source_path = find_asset_file(path_str);
+    const std::filesystem::path source_path = make_asset_path_key(path_str);
     std::shared_ptr<Prefab>     prefab;
     for (const auto& [key, candidate] : m_context.prefab_library->get_prefabs()) {
         if ((key.source_path == source_path) && (key.prim_path == prim_path)) {

@@ -110,9 +110,9 @@ Asset_key { scope, type, path, uid, name }
   which glTF file to look inside; `uid` / `name` then identify the asset
   within it. File scope only (empty for builtin and scene_local keys); a
   portable forward-slash string. All path conversions go through
-  `asset_paths.hpp` (`normalize_asset_path()` for the runtime registry's
-  weakly-canonical form, `asset_path_to_string()` for serialization), so
-  normalization cannot drift between subsystems.
+  `asset_paths.hpp` (`make_asset_path_key()` for the identity in the runtime
+  registry, `find_asset_file()` for the file to open, `asset_path_to_string()`
+  for serialization), described in `doc/editor/config.md` "Files".
 - `uid`: the glTF 2.1 unique ID - the primary identity within a container.
   Every item-backed object in an erhe-authored file carries a stable uid,
   generated once at export and stored back on the item, so re-saving never

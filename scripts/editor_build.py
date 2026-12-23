@@ -142,12 +142,14 @@ def wait_for_measurement(process, seconds):
 def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
                   mode_arguments=None, start_new_session=False):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
-    the MCP port of this process and frame 12 is done. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
+    the MCP port of this process and frame 12 is done. The editor writes below the working directory. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
     environment = check_environment() if environment is None else environment
     log = log_path(working_directory, environment)
+    # Without it an editor started in a directory that is no resource root writes into the clone of its executable.
+    environment = dict(environment, ERHE_USER_DIRECTORY=os.path.abspath(working_directory))
     os.makedirs(os.path.dirname(log), exist_ok=True)
     open(log, "w").close()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0

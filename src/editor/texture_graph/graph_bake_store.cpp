@@ -511,9 +511,7 @@ void Graph_bake_store::store_scene(Scene_root& scene_root, const std::filesystem
     if (graph_textures.empty()) {
         return;
     }
-    std::error_code error_code;
-    const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(source_path, error_code);
-    const std::shared_ptr<Editor_asset> editor_asset = m_context.editor_asset_registry->get(error_code ? source_path : canonical_path, record_path);
+    const std::shared_ptr<Editor_asset> editor_asset = m_context.editor_asset_registry->get(source_path, record_path, Editor_asset_access::store);
     if (!editor_asset) {
         log_textures->error("Texture graph bakes of '{}' are not stored: '{}' has no writable editor asset", scene_root.get_name(), source_path.string());
         return;

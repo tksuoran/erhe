@@ -130,6 +130,11 @@ void Editor_asset_load::flush(const Flush flush)
     std::vector<Pending_item> batch;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
+        if (m_create_info.editor_asset->get_location() == Editor_asset_location::shipped) {
+            m_pending.clear(); // the readers keep the bytes; nothing is written into a package
+            m_pending_bytes = 0;
+            return;
+        }
         const bool full = (m_pending.size() >= c_batch_item_count) || (m_pending_bytes >= c_batch_byte_count);
         if (m_pending.empty() || ((flush == Flush::when_full) && !full)) {
             return;

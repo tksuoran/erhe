@@ -1,12 +1,12 @@
 #include "assets/prepared_asset.hpp"
 
+#include "assets/asset_paths.hpp"
 #include "assets/item_keys.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
 #include "erhe_file/file.hpp"
-#include "erhe_file/program_directories.hpp"
 
 #include <fmt/format.h>
 
@@ -159,7 +159,7 @@ namespace {
     if (!source_record.has_value() || source_record->relative_path.empty()) {
         return false;
     }
-    out_recorded_source = erhe::file::get_configuration_path((prepared_asset_path.parent_path() / std::filesystem::path{source_record->relative_path}).lexically_normal());
+    out_recorded_source = find_asset_file((prepared_asset_path.parent_path() / std::filesystem::path{source_record->relative_path}).lexically_normal());
     return is_readable_file(out_recorded_source);
 }
 
@@ -214,7 +214,7 @@ constexpr std::string_view c_stamp_separator = " | ";
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
 
     std::string open_error;
-    std::unique_ptr<Asset_store> store = Asset_store::open(prepared_asset_path, erhe::asset_store::Open_mode::prepared_read_only, open_error);
+    std::unique_ptr<Asset_store> store = Asset_store::open(find_asset_file(prepared_asset_path), erhe::asset_store::Open_mode::prepared_read_only, open_error);
     if (!store) {
         return make_failed(fmt::format("prepared asset '{}' cannot be opened: {}", path_string, open_error));
     }

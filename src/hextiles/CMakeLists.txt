@@ -194,3 +194,4 @@ set_target_properties(
 )
 
 erhe_target_settings(${_target} "erhe-executables")
+erhe_target_windows_manifest(${_target})

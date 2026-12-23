@@ -245,7 +245,7 @@ auto Benchmark_camera_path::evaluate(const int64_t frame) const -> Benchmark_pos
 
 auto Benchmark_driver::load(const std::string& path) -> std::unique_ptr<Benchmark_driver>
 {
-    const std::optional<std::string> content = erhe::file::read("benchmark file", erhe::file::from_string(path));
+    const std::optional<std::string> content = erhe::file::read("benchmark file", erhe::file::get_configuration_path(erhe::file::from_string(path)));
     if (!content.has_value()) {
         log_startup->error("Benchmark failed {}: file not readable", path);
         return {};

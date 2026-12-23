@@ -13,6 +13,12 @@ enum class Resource_root_kind : unsigned int
     package    // has erhe_package.txt
 };
 
+enum class Command_line_path_use : unsigned int
+{
+    input = 0,
+    output
+};
+
 // Where a program reads and writes (doc/erhe/file.md "Program directories")
 class Program_directories
 {
@@ -21,10 +27,12 @@ public:
     [[nodiscard]] auto get_resource_path     (const std::filesystem::path& path) const -> std::filesystem::path;
     [[nodiscard]] auto get_configuration_path(const std::filesystem::path& path) const -> std::filesystem::path;
     [[nodiscard]] auto get_user_path         (const std::filesystem::path& path) const -> std::filesystem::path;
+    [[nodiscard]] auto get_command_line_path (const std::filesystem::path& path, Command_line_path_use use) const -> std::filesystem::path;
 
     std::filesystem::path resource_root; // only read
     std::filesystem::path user_root;     // the working directory of the running program
     std::filesystem::path executable;
+    std::filesystem::path start_directory; // the working directory at the start; empty before enter_program_directories()
     Resource_root_kind    resource_root_kind{Resource_root_kind::clone};
 
 private:
@@ -69,6 +77,10 @@ void log_program_directories(std::string_view version_line);
 
 // For writing a file, and for storing its path in one: an absolute path below the resource root becomes the one below the user root
 [[nodiscard]] auto get_user_path(const std::filesystem::path& path) -> std::filesystem::path;
+
+// A path of the command line, in UTF-8, after enter_program_directories(): a relative one names the file at the directory
+// the program was started in. An input that is not there stays as given, for the lookup in both roots.
+[[nodiscard]] auto get_command_line_path(const std::string& text, Command_line_path_use use) -> std::filesystem::path;
 
 // Clone before enter_program_directories(), and on Android
 [[nodiscard]] auto get_resource_root_kind() -> Resource_root_kind;

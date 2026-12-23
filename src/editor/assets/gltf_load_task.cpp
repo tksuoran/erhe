@@ -447,11 +447,9 @@ void Gltf_load_task::start_parse(Asset_load_tick_context& tick_context)
                 // R2.2: the editor asset the file records, else the default location (R2.4), else the fallback (R2.5).
                 const std::optional<Gltf_scene_state> scene_state = parse_gltf_scene_state(parse_result->gltf_data);
                 const std::filesystem::path record_path = (scene_state.has_value() && !scene_state->editor_asset.empty())
-                    ? normalize_asset_path(path.parent_path() / scene_state->editor_asset)
+                    ? make_asset_path_key(path.parent_path() / scene_state->editor_asset)
                     : std::filesystem::path{};
-                std::error_code error_code;
-                const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-                parse_result->editor_asset = editor_asset_registry->get(error_code ? path : canonical_path, record_path);
+                parse_result->editor_asset = editor_asset_registry->get(path, record_path, Editor_asset_access::read);
                 // The LOD request Export asks for a primitive without its own (the scene's export settings).
                 if (scene_state.has_value()) {
                     Scene_settings settings{};

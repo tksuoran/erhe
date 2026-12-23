@@ -2,6 +2,7 @@
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
+#include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_file/file.hpp"
@@ -186,17 +187,7 @@ auto is_texture_group_reserved_type_name(const std::string_view name) -> bool
 
 auto is_texture_group_library_path(const std::string& path) -> bool
 {
-    std::error_code error_code;
-    const std::filesystem::path directory = std::filesystem::weakly_canonical(std::filesystem::path{texture_group_library_directory}, error_code);
-    if (error_code) {
-        return false;
-    }
-    const std::filesystem::path file = std::filesystem::weakly_canonical(erhe::file::get_user_path(path), error_code);
-    if (error_code) {
-        return false;
-    }
-    const std::filesystem::path parent = file.parent_path();
-    return parent == directory;
+    return make_asset_path_key(path).parent_path() == make_asset_path_key(texture_group_library_directory);
 }
 
 } // namespace editor

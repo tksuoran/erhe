@@ -80,7 +80,6 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
-#include "erhe_file/program_directories.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/graph.hpp"
 #include "erhe_graph/link.hpp"
@@ -476,7 +475,7 @@ void enable_prim_content(
     }
 }
 
-// The file one arc names: the stage's own file for an internal reference, and
+// The asset path key of the file one arc names: the stage's own file for an internal reference, and
 // otherwise the asset path resolved against the referencing layer's directory.
 [[nodiscard]] auto resolve_reference_asset_path(
     const std::filesystem::path& source_path,
@@ -484,13 +483,9 @@ void enable_prim_content(
 ) -> std::filesystem::path
 {
     if (asset_path.empty()) {
-        return source_path; // internal reference: a prim of the same layer
+        return make_asset_path_key(source_path); // internal reference: a prim of the same layer
     }
-    const std::filesystem::path referenced{asset_path};
-    if (referenced.is_absolute()) {
-        return referenced;
-    }
-    return erhe::file::get_configuration_path(source_path.parent_path() / referenced);
+    return make_asset_path_key(source_path.parent_path() / std::filesystem::path{asset_path}); // an absolute one stays
 }
 
 // A MaterialX document, which a `references` arc can name and erhe's USD
@@ -3174,7 +3169,7 @@ auto make_import_usd_operation(
     const std::chrono::steady_clock::time_point load_start_time = std::chrono::steady_clock::now();
     erhe::usd::Usd_load_result result = erhe::usd::load_usd(
         erhe::usd::Usd_load_arguments{
-            .path          = path,
+            .path          = find_asset_file(path),
             .root_node     = root_node,
             .mesh_layer_id = scene_root->layers().content()->id
         }
@@ -3337,7 +3332,7 @@ auto load_usd_prefab_template(
     erhe::log::set_breadcrumb("usd: prefab template stage");
     erhe::usd::Usd_load_result result = erhe::usd::load_usd(
         erhe::usd::Usd_load_arguments{
-            .path          = path,
+            .path          = find_asset_file(path),
             .root_node     = container_node,
             // Instances are retargeted to the destination scene's content
             // layer when the template is cloned.
@@ -3513,7 +3508,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
     erhe::log::set_breadcrumb("usd: load stage");
     erhe::usd::Usd_load_result result = erhe::usd::load_usd(
         erhe::usd::Usd_load_arguments{
-            .path          = path,
+            .path          = find_asset_file(path),
             .root_node     = container_node,
             .mesh_layer_id = Mesh_layer_id::content
         }
@@ -3540,11 +3535,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
         make_scene_root_material_set_create_info(context, "Scene forward material set")
     );
     reset_scene_settings_groups(scene_root->get_scene_settings(), *context.editor_settings);
-    {
-        std::error_code error_code;
-        const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-        scene_root->set_source_path(error_code ? path : canonical_path, Scene_source_format::usd);
-    }
+    scene_root->set_source_path(path, Scene_source_format::usd);
 
     erhe::scene::Scene& scene = scene_root->get_scene();
     scene.set_ambient_light(scene_state.ambient_light);
@@ -3614,7 +3605,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
         usd_data.images.push_back(
             erhe::usd::Usd_image{
                 .name = texture.name,
-                .path = erhe::file::get_configuration_path((path.parent_path() / erhe::file::from_string(texture.file)).lexically_normal()),
+                .path = find_asset_file((path.parent_path() / erhe::file::from_string(texture.file)).lexically_normal()),
                 .srgb = texture.srgb
             }
         );

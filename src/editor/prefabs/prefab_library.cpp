@@ -331,7 +331,7 @@ auto Prefab_library::make_key(
     const std::vector<erhe::Composition_variant_selection>& variant_selections
 ) const -> Prefab_key
 {
-    const std::filesystem::path canonical_path = find_asset_file(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
     return Prefab_key{
         canonical_path,
         prim_path,
@@ -345,10 +345,10 @@ auto Prefab_library::get_or_load(
     const std::vector<erhe::Composition_variant_selection>& variant_selections
 ) -> std::shared_ptr<Prefab>
 {
-    const std::filesystem::path canonical_path = find_asset_file(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
 
     std::error_code error_code;
-    const bool exists = std::filesystem::exists(canonical_path, error_code);
+    const bool exists = std::filesystem::exists(find_asset_file(canonical_path), error_code);
     if (!exists || error_code) {
         log_parsers->error("Prefab source file not found: {}", erhe::file::to_string(canonical_path));
         return {};
@@ -465,7 +465,7 @@ void Prefab_library::get_or_load_async(
     std::function<void(const std::shared_ptr<Prefab>&)> on_ready
 )
 {
-    const std::filesystem::path canonical_path = find_asset_file(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
     const Prefab_key            key = make_key(canonical_path, prim_path, variant_selections);
 
     // Already loaded: no task, no frame of latency.
@@ -493,7 +493,7 @@ void Prefab_library::get_or_load_async(
     }
 
     std::error_code error_code;
-    const bool exists = std::filesystem::exists(canonical_path, error_code);
+    const bool exists = std::filesystem::exists(find_asset_file(canonical_path), error_code);
     if (!exists || error_code) {
         log_parsers->error("Prefab source file not found: {}", erhe::file::to_string(canonical_path));
         on_ready({});
@@ -577,7 +577,7 @@ auto Prefab_library::load_template(Prefab& prefab) -> bool
         .device_options  = make_gltf_device_options(m_context, *m_context.graphics_device),
         .root_node       = template_root,
         .mesh_layer_id   = 0, // instances are retargeted to the destination scene's content layer
-        .path            = prefab.source_path,
+        .path            = find_asset_file(prefab.source_path),
         .fix_spot_lights = m_context.fix_gltf_spot_lights,
         .content_hashes  = erhe::gltf::Gltf_content_hash_load::compute,
         .triangle_soup_reload = get_triangle_soup_reload(m_context)
@@ -598,7 +598,7 @@ auto Prefab_library::load_usd_template(Prefab& prefab) -> bool
     // reference cycle is caught exactly as a glTF one is.
     m_active_load_stack.push_back(prefab.get_key());
     Usd_prefab_template usd_template = load_usd_prefab_template(
-        m_context, *this, prefab.source_path, prefab.prim_path, prefab.variant_selections
+        m_context, *this, find_asset_file(prefab.source_path), prefab.prim_path, prefab.variant_selections
     );
     m_active_load_stack.pop_back();
 
@@ -757,7 +757,7 @@ auto Prefab_library::reload(const std::filesystem::path& path) -> bool
     if (m_context.operation_stack->refuse_during_play("Prefab reload")) { // it rebuilds the instances in every scene
         return false;
     }
-    const std::filesystem::path canonical_path = find_asset_file(path);
+    const std::filesystem::path canonical_path = make_asset_path_key(path);
 
     // A file can hold several templates (one per referenced USD prim); a
     // reload of the file rebuilds all of them.
@@ -783,7 +783,7 @@ auto Prefab_library::reload(const std::filesystem::path& path) -> bool
         if (it == m_prefabs.end()) {
             continue; // reference recorded for a load that later failed; nothing to rebuild
         }
-        const bool exists = std::filesystem::exists(affected_key.source_path, error_code);
+        const bool exists = std::filesystem::exists(find_asset_file(affected_key.source_path), error_code);
         if (!exists || error_code) {
             log_parsers->error("Prefab reload: source file missing: {}", erhe::file::to_string(affected_key.source_path));
             all_ok = false;

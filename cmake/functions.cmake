@@ -166,6 +166,16 @@ function(erhe_add_whole_gtest name target)
   )
 endfunction()
 
+# ---- Windows application manifest of a program ----
+
+# The UTF-8 code page, on which every path relies (doc/erhe/file.md "Paths on
+# Windows"). CMake merges a .manifest source with the one the linker makes.
+function(erhe_target_windows_manifest target)
+  if (WIN32)
+    target_sources(${target} PRIVATE "${PROJECT_SOURCE_DIR}/cmake/windows_executable.manifest")
+  endif ()
+endfunction()
+
 # ---- Register a test binary that brings up a graphics Device ----
 
 #[==[

@@ -18,6 +18,7 @@
 #include "brushes/brush.hpp"
 #include "brushes/brush_tool.hpp"
 #include "content_library/content_library.hpp"
+#include "parsers/gltf.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "tools/material_paint_tool.hpp"
@@ -378,7 +379,7 @@ auto Mcp_server::action_save_container(const json& args) -> std::string
             return make_error_content("save_container: " + refusal);
         }
         return make_json_content(
-            queue_save(Scene_save_job::save_scene, "save_container", scene_root, scene_root->get_source_path(), Scene_save_source_binding::keep)
+            queue_save(Scene_save_job::save_scene, "save_container", scene_root, resolve_scene_save_path(*scene_root), Scene_save_source_binding::keep)
         ).dump();
     }
     std::string error;

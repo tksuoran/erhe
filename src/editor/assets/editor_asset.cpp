@@ -22,7 +22,7 @@ auto get_default_editor_asset_path(const std::filesystem::path& source_path) -> 
 
 auto get_default_prepared_asset_path(const std::filesystem::path& source_path, const std::string_view target) -> std::filesystem::path
 {
-    const std::filesystem::path user_path = erhe::file::get_user_path(source_path);
+    const std::filesystem::path user_path = erhe::file::get_user_path(source_path); // nothing is written into a package
     std::filesystem::path path = user_path.parent_path() / user_path.stem();
     path += ".";
     path += std::string{target};
@@ -32,7 +32,7 @@ auto get_default_prepared_asset_path(const std::filesystem::path& source_path, c
 
 auto get_fallback_editor_asset_path(const std::filesystem::path& source_path, const std::filesystem::path& cache_directory) -> std::filesystem::path
 {
-    const std::string text = asset_path_to_string(normalize_asset_path(source_path));
+    const std::string text = asset_path_to_string(make_asset_path_key(source_path));
     const erhe::asset_store::Key hash = erhe::asset_store::Content_hasher::hash(std::as_bytes(std::span<const char>{text.data(), text.size()}));
     return cache_directory / (erhe::file::to_string(source_path.stem()) + "-" + hash.to_hex().substr(0, 16) + ".erhe_editor");
 }
@@ -43,6 +43,7 @@ auto c_str(const Editor_asset_location location) -> const char*
         case Editor_asset_location::record:           return "record";
         case Editor_asset_location::default_location: return "default";
         case Editor_asset_location::fallback:         return "fallback";
+        case Editor_asset_location::shipped:          return "shipped";
         default:                                      return "?";
     }
 }
@@ -131,8 +132,8 @@ void Editor_asset_registry::invalidate_item_catalogs()
 
 auto Editor_asset_registry::describe_unwritable(const std::filesystem::path& source_path, const std::filesystem::path& record_path) const -> std::string
 {
-    const std::filesystem::path normalized = normalize_asset_path(source_path);
-    const std::filesystem::path primary    = record_path.empty() ? get_default_editor_asset_path(normalized) : record_path;
+    const std::filesystem::path normalized = make_asset_path_key(source_path);
+    const std::filesystem::path primary    = record_path.empty() ? get_default_editor_asset_path(normalized) : make_asset_path_key(record_path);
     return fmt::format(
         "'{}' cannot be written at '{}' nor at the fallback '{}'",
         erhe::file::to_string(normalized), erhe::file::to_string(primary),
@@ -142,27 +143,40 @@ auto Editor_asset_registry::describe_unwritable(const std::filesystem::path& sou
 
 auto Editor_asset_registry::find(const std::filesystem::path& source_path) -> std::shared_ptr<Editor_asset>
 {
-    const std::filesystem::path normalized = normalize_asset_path(source_path);
+    const std::filesystem::path normalized = make_asset_path_key(source_path);
     const std::lock_guard<std::mutex> lock{m_mutex};
     const auto i = m_assets.find(normalized);
     return (i != m_assets.end()) ? i->second : std::shared_ptr<Editor_asset>{};
 }
 
-auto Editor_asset_registry::get(const std::filesystem::path& source_path, const std::filesystem::path& record_path) -> std::shared_ptr<Editor_asset>
+auto Editor_asset_registry::get(
+    const std::filesystem::path& source_path,
+    const std::filesystem::path& record_path,
+    const Editor_asset_access    access
+) -> std::shared_ptr<Editor_asset>
 {
-    const std::filesystem::path normalized = normalize_asset_path(source_path);
+    const std::filesystem::path normalized = make_asset_path_key(source_path);
     const std::lock_guard<std::mutex> lock{m_mutex};
     const auto i = m_assets.find(normalized);
-    if (i != m_assets.end()) {
+    if ((i != m_assets.end()) && ((access == Editor_asset_access::read) || (i->second->get_location() != Editor_asset_location::shipped))) {
         return i->second;
     }
     const Editor_asset_location primary_location = record_path.empty() ? Editor_asset_location::default_location : Editor_asset_location::record;
-    const std::filesystem::path primary_path     = record_path.empty() ? get_default_editor_asset_path(normalized) : record_path;
-    Editor_asset_location location = primary_location;
+    const std::filesystem::path primary_path     = record_path.empty() ? get_default_editor_asset_path(normalized) : make_asset_path_key(record_path);
+    Editor_asset_location location   = primary_location;
     std::filesystem::path asset_path = primary_path;
-    const bool is_shipped = (erhe::file::get_user_path(primary_path) != primary_path); // nothing is written beside it
     std::unique_ptr<erhe::asset_store::Asset_store> store;
-    if (!is_shipped) {
+    if ((access == Editor_asset_access::read) && is_shipped_asset_file(primary_path)) {
+        location   = Editor_asset_location::shipped;
+        asset_path = find_asset_file(primary_path);
+        store      = erhe::asset_store::Asset_store::open(asset_path, erhe::asset_store::Open_mode::immutable_read_only);
+    }
+    if (!store) {
+        location   = primary_location;
+        asset_path = primary_path;
+        if (is_shipped_asset_file(normalized)) { // the user root has the directory of a shipped source from its first file on
+            static_cast<void>(erhe::file::ensure_directory_exists(asset_path.parent_path()));
+        }
         store = erhe::asset_store::Asset_store::open(asset_path, erhe::asset_store::Open_mode::editor_read_write);
     }
     if (!store) {
@@ -184,7 +198,7 @@ auto Editor_asset_registry::get(const std::filesystem::path& source_path, const 
     }
     log_export->info("Editor asset '{}' ({}) opened for '{}'", erhe::file::to_string(asset_path), c_str(location), erhe::file::to_string(normalized));
     std::shared_ptr<Editor_asset> asset = std::make_shared<Editor_asset>(normalized, std::move(store), location);
-    m_assets.emplace(normalized, asset);
+    m_assets.insert_or_assign(normalized, asset);
     return asset;
 }
 
@@ -195,7 +209,7 @@ auto make_editor_asset_record(
     const std::filesystem::path& scene_record_path
 ) -> std::string
 {
-    const std::filesystem::path directory = normalize_asset_path(source_path).parent_path();
+    const std::filesystem::path directory = make_asset_path_key(source_path).parent_path();
     const auto relative = [&directory](const std::filesystem::path& path) -> std::string {
         return make_stored_path(path, directory).generic_string();
     };
@@ -203,10 +217,10 @@ auto make_editor_asset_record(
     if (open_asset && (open_asset->get_location() != Editor_asset_location::fallback)) {
         return relative(open_asset->get_asset_path());
     }
-    if (!open_asset && !scene_record_path.empty() && (normalize_asset_path(scene_source_path) == normalize_asset_path(source_path))) {
+    if (!open_asset && !scene_record_path.empty() && (make_asset_path_key(scene_source_path) == make_asset_path_key(source_path))) {
         return relative(scene_record_path);
     }
-    return relative(get_default_editor_asset_path(normalize_asset_path(source_path)));
+    return relative(get_default_editor_asset_path(make_asset_path_key(source_path)));
 }
 
 }

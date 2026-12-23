@@ -23,6 +23,7 @@ enum class Open_mode : unsigned int
     editor_read_write,   // WAL; creates when absent, recreates on an unread format version
     prepared_create,     // rollback journal; creates a new container, fails when the path exists
     prepared_read_only,  // fails on a missing file or an unread format version
+    immutable_read_only, // as prepared_read_only, for a file of a package: makes no file beside it; fails when a writer has it open
     authoring_read_write // rollback journal; creates when absent, fails untouched on an unread version or a non-container file
 };
 

@@ -240,6 +240,19 @@ auto Program_directories::get_user_path(const std::filesystem::path& path) const
     return path_in_root.empty() ? path : (user_root / path_in_root);
 }
 
+auto Program_directories::get_command_line_path(const std::filesystem::path& path, const Command_line_path_use use) const -> std::filesystem::path
+{
+    if (path.empty() || start_directory.empty()) {
+        return path;
+    }
+    const std::filesystem::path started = (start_directory / path).lexically_normal(); // an absolute path stays
+    std::error_code             error_code;
+    if ((use == Command_line_path_use::input) && !std::filesystem::exists(started, error_code)) {
+        return path;
+    }
+    return ((user_root / path).lexically_normal() == started) ? path : started;
+}
+
 auto find_program_directories(const Program_directory_search& search) -> std::optional<Program_directories>
 {
     const std::filesystem::path resource_root = find_resource_root(search);
@@ -250,6 +263,7 @@ auto find_program_directories(const Program_directory_search& search) -> std::op
         .resource_root      = resource_root,
         .user_root          = find_user_root(search, resource_root),
         .executable         = search.executable,
+        .start_directory    = search.working_directory,
         .resource_root_kind = is_package(resource_root) ? Resource_root_kind::package : Resource_root_kind::clone
     };
 }
@@ -269,6 +283,7 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
         .user_directory      = get_named_user_directory(),
         .user_data_directory = get_user_data_directory()
     };
+    s_program_directories.start_directory = search.working_directory; // for a program that goes on without a resource root
     const std::optional<Program_directories> found = find_program_directories(search);
     if (!found.has_value()) {
         std::fprintf(
@@ -278,7 +293,7 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
         );
         return Enter_result::no_resource_root;
     }
-    const Program_directories& directories = found.value();
+    Program_directories directories = found.value();
     if (directories.user_root.empty()) {
         std::fprintf(stderr, "The system names no directory for the files of the user; ERHE_USER_DIRECTORY can name one\n");
         return Enter_result::no_user_root;
@@ -289,6 +304,13 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
         std::fprintf(stderr, "The directory '%s' can not be made: %s\n", user_root.c_str(), error_code.message().c_str());
         return Enter_result::no_user_root;
     }
+    // Canonical, as the working directory and the paths of files are that a program compares with them
+    for (std::filesystem::path* const directory : {&directories.resource_root, &directories.user_root, &directories.start_directory}) {
+        const std::filesystem::path canonical = std::filesystem::canonical(*directory, error_code);
+        if (!error_code) {
+            *directory = canonical;
+        }
+    }
     std::filesystem::current_path(directories.user_root, error_code);
     if (error_code) {
         std::fprintf(stderr, "The directory '%s' can not be entered: %s\n", user_root.c_str(), error_code.message().c_str());
@@ -298,14 +320,7 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
         std::fprintf(stderr, "The directory '%s' can not be written to; ERHE_USER_DIRECTORY can name another one\n", user_root.c_str());
         return Enter_result::no_user_root;
     }
-    // Canonical, as the paths of files are that a program compares with them
     s_program_directories = directories;
-    for (std::filesystem::path* const root : {&s_program_directories.resource_root, &s_program_directories.user_root}) {
-        const std::filesystem::path canonical = std::filesystem::canonical(*root, error_code);
-        if (!error_code) {
-            *root = canonical;
-        }
-    }
     return Enter_result::entered;
 #endif
 }
@@ -334,6 +349,15 @@ auto get_configuration_path(const std::filesystem::path& path) -> std::filesyste
 auto get_user_path(const std::filesystem::path& path) -> std::filesystem::path
 {
     return s_program_directories.get_user_path(path);
+}
+
+auto get_command_line_path(const std::string& text, const Command_line_path_use use) -> std::filesystem::path
+{
+    const std::filesystem::path path = from_string(text);
+    if (path.empty() && !text.empty()) {
+        std::fprintf(stderr, "The path '%s' of the command line can not be read\n", text.c_str());
+    }
+    return s_program_directories.get_command_line_path(path, use);
 }
 
 auto get_resource_root_kind() -> Resource_root_kind

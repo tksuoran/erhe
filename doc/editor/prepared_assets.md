@@ -21,7 +21,7 @@ The code is in `src/editor/assets/` (`editor_asset`, `item_keys`,
 
 - The editor asset of a source file is found in this order, by
   `Editor_asset_registry::get()` (`App_context::editor_asset_registry`),
-  which opens it on first use, keyed by the normalized source path, and
+  which opens it on first use, keyed by the asset path key of the source (`doc/editor/config.md` "Files"), and
   keeps it open for the editor's lifetime, so scenes that share a source
   file share one store (R10.1):
   1. the path the source records (R2.2): Save Scene writes `ERHE_scene`
@@ -34,7 +34,7 @@ The code is in `src/editor/assets/` (`editor_asset`, `item_keys`,
      records none (R2.4);
   3. when that location cannot be written (a read-only asset pack), the
      fallback `cache/editor_assets/<stem>-<16 hex digits of XXH3-128 of the
-     normalized source path>.erhe_editor` under the editor's working
+     asset path key of the source>.erhe_editor` under the editor's working
      directory (R2.5), logged once per file per session ("Editor asset of
      '<source>': '<path>' cannot be written - using the fallback
      '<fallback>'"). A fallback editor asset is never recorded: a Save writes
@@ -45,8 +45,14 @@ The code is in `src/editor/assets/` (`editor_asset`, `item_keys`,
      cannot be written at '<path>' nor at the fallback '<fallback>'" (a
      prefab source or material container: "no editor asset of the <role>
      '<path>' can be written") and stores nothing (R10.8).
+  With a package, these are paths below the user root. While the user root
+  has no editor asset at 1 or 2 and the package has one, the open of a scene
+  and the status read that one (`Editor_asset_access::read`,
+  `Open_mode::immutable_read_only`), and nothing is stored; a save, a bake or
+  an Export (`Editor_asset_access::store`) makes the user's own, which is used
+  from then on.
   Each Export's report names where each editor asset was found
-  (`location`: `record`, `default` or `fallback`). An editor asset runs in
+  (`location`: `record`, `default`, `fallback` or `shipped`). An editor asset runs in
   WAL mode: `-wal` / `-shm` files exist beside it while the editor runs.
   Closing the last connection on a clean exit removes both sidecars.
 - The prepared asset of target `<target>` (`pc` or `quest`, "Targets"

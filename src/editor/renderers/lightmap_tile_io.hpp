@@ -93,7 +93,9 @@ public:
         std::vector<Tile_entry> tiles;
     };
 
+    // Where the tile set of a scene is written; find_directory_for_scene() is where it is read, which may be in the package
     [[nodiscard]] static auto directory_for_scene(const std::filesystem::path& scene_path) -> std::filesystem::path;
+    [[nodiscard]] static auto find_directory_for_scene(const std::filesystem::path& scene_path) -> std::filesystem::path;
     // Grid-keyed payload file name: tile_L<level>_<ix>_<iz>.lmt (negative
     // indices keep their minus sign).
     [[nodiscard]] static auto payload_name       (int level, int ix, int iz) -> std::string;

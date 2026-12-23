@@ -19,9 +19,20 @@ In a package it writes below the user root, with the relative paths of a clone:
 - `logs/`, `state/`, `cache/`, `spirv_cache/`, `pipeline_cache/`.
 
 The Asset Browser shows the scenes and assets of both roots in one tree; of two files with one name it shows the user's.
-A scene opened from a shipped file is saved below the user root and lives there afterwards; its editor asset is in
-`cache/editor_assets/`. `make_stored_path()` and `find_asset_file()` (`assets/asset_paths.hpp`) write and resolve the
-references of saved files to other files. Shipped kit shapes are edited in a clone only.
+A scene opened from a shipped file is saved below the user root, where its editor asset is from the start
+(`doc/editor/prepared_assets.md` "Locations"). Nothing is written into the package: a save, an export or a container that names a
+path in it goes to the same path below the user root.
+
+A shipped file and the user's file of the same name are one asset. `assets/asset_paths.hpp` has one function for each side of that:
+
+- `make_asset_path_key()` is the identity: the canonical path, that of a shipped file as if it were below the user root. The asset
+  manager, the prefab library, the editor asset registry, group files and every comparison use it, and it is where the file is
+  written. `Scene_root::get_source_path()` and the source path of a prefab or composition arc are keys.
+- `find_asset_file()` is the file to open at this moment: that of the user, else the shipped one. Only the code that reads a file
+  calls it, right at the read.
+
+So when a save gives the user a file, the container record and the prefab stay the same ones, and the next load or prefab reload
+reads the user's file. `make_stored_path()` writes the reference of a saved file to another file, as a relative path. Shipped kit shapes are edited in a clone only.
 
 ## Key Types
 

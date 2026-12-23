@@ -39,6 +39,7 @@
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_gltf/gltf_fastgltf.hpp"
@@ -367,7 +368,7 @@ private:
 class Export_file
 {
 public:
-    std::filesystem::path                      source_path; // normalized
+    std::filesystem::path                      source_path; // make_asset_path_key()
     Export_file_role                           role {Export_file_role::scene};
     std::size_t                                depth{0};
     std::shared_ptr<Editor_asset>              editor_asset{};
@@ -383,10 +384,16 @@ public:
     std::optional<Scene_export_settings> export_settings;
 };
 
+[[nodiscard]] auto get_editor_asset_access(const Scene_export_mode mode, const Prepared_drop drop) -> Editor_asset_access
+{
+    const bool only_reads = ((mode == Scene_export_mode::status) || (mode == Scene_export_mode::key_check)) && (drop == Prepared_drop::none);
+    return only_reads ? Editor_asset_access::read : Editor_asset_access::store;
+}
+
 // The glTF JSON of a .glb (its JSON chunk) or a .gltf file; nullopt when the file cannot be read.
 [[nodiscard]] auto read_gltf_json(const std::filesystem::path& path) -> std::optional<std::string>
 {
-    std::ifstream stream{path, std::ios::binary};
+    std::ifstream stream{find_asset_file(path), std::ios::binary};
     if (!stream) {
         return std::nullopt;
     }
@@ -435,7 +442,7 @@ public:
     }
     const nlohmann::json& erhe_scene = scene["extensions"]["ERHE_scene"];
     if (erhe_scene.contains("editor_asset") && erhe_scene["editor_asset"].is_string()) {
-        state.record_path = normalize_asset_path(path.parent_path() / erhe_scene["editor_asset"].get<std::string>());
+        state.record_path = make_asset_path_key(path.parent_path() / erhe_scene["editor_asset"].get<std::string>());
     }
     if (erhe_scene.contains("settings") && erhe_scene["settings"].is_object()) {
         nlohmann::json settings_json = erhe_scene["settings"];
@@ -783,7 +790,7 @@ auto begin_scene_export(
     const std::filesystem::path& source_path = scene_root.get_source_path();
     ERHE_VERIFY(context.editor_asset_registry != nullptr);
     // R10.8: an editor asset that cannot be written fails the job on its worker, naming the file.
-    std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record());
+    std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record(), get_editor_asset_access(mode, drop));
 
     std::unique_ptr<Scene_export> scene_export = std::make_unique<Scene_export>();
     scene_export->impl = std::make_unique<Scene_export::Impl>(scene_root);
@@ -794,14 +801,14 @@ auto begin_scene_export(
     impl.target              = std::string{target};
     // As stored: get_scene_id() would generate one, changing the scene and its Scene item.
     impl.scene_id            = scene_root.get_scene_settings().scene_id;
-    impl.source_path         = normalize_asset_path(source_path);
+    impl.source_path         = make_asset_path_key(source_path);
     if (!editor_asset) {
         impl.error = fmt::format(
             "{} of '{}' failed: the editor asset of the scene {}", verb, scene_root.get_name(),
             context.editor_asset_registry->describe_unwritable(source_path, scene_root.get_editor_asset_record())
         );
     }
-    impl.prepared_asset_path = prepared_asset_path.empty() ? get_default_prepared_asset_path(impl.source_path, target) : prepared_asset_path;
+    impl.prepared_asset_path = prepared_asset_path.empty() ? get_default_prepared_asset_path(impl.source_path, target) : erhe::file::get_user_path(prepared_asset_path);
     static_cast<void>(erhe::file::ensure_directory_exists(impl.prepared_asset_path.parent_path())); // new for a shipped source
     impl.editor_asset        = std::move(editor_asset);
     impl.executor            = context.foreground_executor;
@@ -899,7 +906,7 @@ auto begin_scene_export(
         if (
             (metadata != nullptr) && metadata->asset_key.has_value() && (metadata->asset_key->scope == Asset_scope::file) &&
             !metadata->asset_key->path.empty() &&
-            (normalize_asset_path(std::filesystem::path{metadata->asset_key->path}) != impl.source_path)
+            (make_asset_path_key(std::filesystem::path{metadata->asset_key->path}) != impl.source_path)
         ) {
             impl.unresolved.push_back(fmt::format(
                 "the material container '{}' of material '{}' was not read when the scene was opened - the scene holds a stub of the material",
@@ -1000,7 +1007,7 @@ auto begin_scene_export(
                 continue;
             }
             for (const auto& [prefab_key, prefab] : context.prefab_library->get_prefabs()) {
-                if ((normalize_asset_path(prefab_key.source_path) != file.source_path) || !prefab) {
+                if ((make_asset_path_key(prefab_key.source_path) != file.source_path) || !prefab) {
                     continue;
                 }
                 for (const std::filesystem::path& unresolved : prefab->unresolved_sources) {
@@ -1104,7 +1111,7 @@ auto begin_scene_export(
 
 auto Scene_export::Impl::add_file(const std::filesystem::path& path, const Export_file_role role, const std::size_t depth) -> std::size_t
 {
-    const std::filesystem::path normalized = normalize_asset_path(path);
+    const std::filesystem::path normalized = make_asset_path_key(path);
     const auto i = file_indices.find(normalized);
     if (i != file_indices.end()) {
         Export_file& file = files[i->second];
@@ -1163,7 +1170,7 @@ auto Scene_export::Impl::open_dependency_files() -> bool
         if (mode == Scene_export_mode::bake_world_meshes) {
             continue;
         }
-        file.editor_asset = editor_asset_registry->get(file.source_path, state->record_path);
+        file.editor_asset = editor_asset_registry->get(file.source_path, state->record_path, get_editor_asset_access(mode, drop));
         if (!file.editor_asset) {
             fail(fmt::format(
                 "{} of '{}' failed: no editor asset of the {} '{}' can be written (details above)",
@@ -2575,7 +2582,7 @@ auto store_pvs_item(App_context& context, const Scene_root& scene_root, const er
         log_export->error("PVS item of '{}': the scene has no source file, so no editor asset", scene_root.get_name());
         return std::nullopt;
     }
-    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record());
+    const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(source_path, scene_root.get_editor_asset_record(), Editor_asset_access::store);
     if (!editor_asset) {
         return std::nullopt;
     }

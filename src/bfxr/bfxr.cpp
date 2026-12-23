@@ -403,10 +403,20 @@ private:
     std::unique_ptr<Input_script>   m_script; // only with --script
 };
 
-auto run_bfxr(const Run_options& options) -> int
+auto run_bfxr(const Run_options& given_options) -> int
 {
     if (erhe::file::enter_program_directories("bfxr") != erhe::file::Enter_result::entered) {
         return EXIT_FAILURE;
+    }
+    using erhe::file::Command_line_path_use;
+    const auto find_input = [](const std::string& path) -> std::string {
+        return erhe::file::to_string(erhe::file::get_configuration_path(erhe::file::get_command_line_path(path, Command_line_path_use::input)));
+    };
+    Run_options options = given_options;
+    options.screenshot_path = erhe::file::to_string(erhe::file::get_command_line_path(options.screenshot_path, Command_line_path_use::output));
+    options.script_path     = find_input(options.script_path);
+    for (std::string& path : options.open_paths) {
+        path = find_input(path);
     }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");

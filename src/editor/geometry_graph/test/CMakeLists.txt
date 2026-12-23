@@ -87,6 +87,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph_snapshot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph_timing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_file.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../assets/asset_paths.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_parameter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_node_grouping.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_payload.cpp

@@ -380,17 +380,16 @@ private:
     std::error_code             error_code{};
     const std::filesystem::path canonical_source  = std::filesystem::weakly_canonical(source_path,  error_code);
     const std::filesystem::path canonical_written = std::filesystem::weakly_canonical(written_path, error_code);
-    const std::filesystem::path source            = error_code ? source_path  : canonical_source;
-    const std::filesystem::path written           = error_code ? written_path : canonical_written;
+    // A shipped file is stored as if it were below the user root (doc/erhe/file.md "Program directories")
+    const std::filesystem::path source            = erhe::file::get_user_path(error_code ? source_path  : canonical_source);
+    const std::filesystem::path written           = erhe::file::get_user_path(error_code ? written_path : canonical_written);
     if (source == written) {
         return std::string{}; // internal reference: a prim of this same layer
     }
     std::error_code             relative_error{};
-    // A shipped file is stored as if it were below the user root (doc/erhe/file.md "Program directories")
-    const std::filesystem::path user_source = erhe::file::get_user_path(source);
-    const std::filesystem::path relative = std::filesystem::relative(user_source, written.parent_path(), relative_error);
+    const std::filesystem::path relative = std::filesystem::relative(source, written.parent_path(), relative_error);
     if (relative_error || relative.empty()) {
-        return user_source.generic_string();
+        return source.generic_string();
     }
     return relative.generic_string();
 }

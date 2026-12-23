@@ -104,7 +104,7 @@ public:
     [[nodiscard]] auto is_open_as_scene() const -> bool { return scene_open; }
 
     std::uint64_t                      id{0};
-    std::filesystem::path              canonical_path;  // path-index key (normalize_asset_path form); empty for session (never-saved) scene records
+    std::filesystem::path              canonical_path;  // path-index key (make_asset_path_key()); empty for session (never-saved) scene records
     std::string                        display_path;    // portable string for messages / MCP; empty for session scene records
     erhe::gltf::Gltf_data              gltf_data;
     std::shared_ptr<erhe::scene::Node> root_node;

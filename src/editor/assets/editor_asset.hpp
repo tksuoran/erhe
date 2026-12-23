@@ -21,7 +21,7 @@ namespace editor {
 [[nodiscard]] auto get_default_editor_asset_path  (const std::filesystem::path& source_path) -> std::filesystem::path;
 // <source stem>.<target>.erhe_prepared beside the source file (R2.4).
 [[nodiscard]] auto get_default_prepared_asset_path(const std::filesystem::path& source_path, std::string_view target) -> std::filesystem::path;
-// R2.5: <cache directory>/<source stem>-<hash of the normalized source path>.erhe_editor.
+// R2.5: <cache directory>/<source stem>-<hash of the asset path key of the source>.erhe_editor.
 [[nodiscard]] auto get_fallback_editor_asset_path (const std::filesystem::path& source_path, const std::filesystem::path& cache_directory) -> std::filesystem::path;
 
 // Where an editor asset was found or made (doc/editor/prepared_assets.md "Locations").
@@ -29,7 +29,14 @@ enum class Editor_asset_location : unsigned int
 {
     record = 0,       // the path the source file records (R2.2)
     default_location, // beside the source file (R2.4)
-    fallback          // under the editor's cache directory (R2.5)
+    fallback,         // under the editor's cache directory (R2.5)
+    shipped           // in the package, read-only: the user has none yet
+};
+
+enum class Editor_asset_access : unsigned int
+{
+    read = 0, // the shipped one does while the user has none
+    store     // one that can be written
 };
 
 [[nodiscard]] auto c_str(Editor_asset_location location) -> const char*;
@@ -85,7 +92,7 @@ private:
     std::shared_ptr<const Item_catalog>             m_catalog;
 };
 
-// The open editor assets, one per normalized source path (R10.1); thread-safe.
+// The open editor assets, one per asset path key of the source (R10.1); thread-safe.
 class Editor_asset_registry
 {
 public:
@@ -98,7 +105,11 @@ public:
     // source records (R2.2), else its default location (R2.4), else the
     // fallback (R2.5); null (logged, naming the file and both locations) when
     // none can be written. record_path: absolute, empty when the source records none.
-    [[nodiscard]] auto get(const std::filesystem::path& source_path, const std::filesystem::path& record_path) -> std::shared_ptr<Editor_asset>;
+    [[nodiscard]] auto get(
+        const std::filesystem::path& source_path,
+        const std::filesystem::path& record_path,
+        Editor_asset_access          access
+    ) -> std::shared_ptr<Editor_asset>;
     // The editor asset of a source file when it is open; null otherwise.
     [[nodiscard]] auto find(const std::filesystem::path& source_path) -> std::shared_ptr<Editor_asset>;
     [[nodiscard]] auto get_cache_directory() const -> const std::filesystem::path&;
