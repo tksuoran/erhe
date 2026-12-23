@@ -789,7 +789,7 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec3 into = place.at(glm::vec3{0.0f, (0.9f * shaft) + (0.5f * ((0.1f * shaft) + deck)), 0.85f * form.front});
         const float     half = 0.5f * shaft;
         for (const float side : {-1.0f, 1.0f}) {
-            const float x = side * (form.bed - (2.2f * shaft));
+            const float x = side * std::max(form.bed - (2.2f * shaft), 0.6f * shaft); // apart under a narrow bed too
             builder.add_box(Kit_frame{}, glm::vec3{x - half, 0.0f, into.z - half}, glm::vec3{x + half, into.y, into.z + half}, make_kit_box_map_along(Kit_axis::y));
         }
     }

@@ -143,7 +143,7 @@ def author_crate(editor):
                     "floor on two skids, and a lid of planks along X under two battens. The lid lies on the crate, stands open "
                     "on its back edge (-Z), or is left out. Crates stack base on top.",
         tags=["obstacle", "decoration", "prop", "crate", "stack", "size:0.75x0.75"], material_slots=["wood"],
-        collision="box", mirror_planes=["x"]
+        collision="convex_hull", mirror_planes=["x"]
     )
     shape.show_parts(right_skid, floor, posts, side_slats, lid_part)
     shape.link(sizes["collision"], output, "collision")
@@ -864,7 +864,7 @@ def author_cart(editor):
         "into_z = sy + cz",
         "half = shaft / 2",
         "apart = single(2.2) * shaft",
-        "at = bed - apart",
+        "at = max(single(bed - apart), single(single(0.6) * shaft))",  # apart under a narrow bed too
         "back = into_z - half",
         "front_z = into_z + half"
     ], width=340)

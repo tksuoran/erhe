@@ -599,7 +599,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B2 | Built: the `part` pin, `Kit_part_list`, `box`, `transform_part`, `repeat_part`, `switch_part`, `part_to_geometry` (`doc/editor/level_kit_shapes.md` "Part lists"). For B10: `output` and the previews render with point normals, not the kit's corner normals | M | opus | B1, S4 |
 | B3 | Built: the fields of `group_input`, `shape_output`, `Kit_shape_instances`, `make_kit_shape_definition()` | M | opus | B2 |
 | B4 | Built: `connector`, `handle`, `supply`, `finish_kit_shape_definition()`, `compare_kit_shapes()`. Left out: `light_frame` and `check` nodes | M | opus | B3 |
-| B5 | Built: the shape files, failed shapes, `get_reference_shape()`, the near miss check, which six C++ shapes do not pass (`get_kit_near_miss_shapes()`) | M | opus | B4 |
+| B5 | Built: the shape files, failed shapes, `get_reference_shape()`, the near miss check, which five C++ shapes do not pass (`get_kit_near_miss_shapes()`) | M | opus | B4 |
 | B6 | Built: `basic.block`, `scripts/kit_shape_author.py`, the comparison over the directory. For B7: a save registers the shape, clears `m_record_connectors` and calls `Kit_thumbnails::on_shapes_changed()`; opening a shape keeps the author's node places. For B8: `get_static_connector_name()` keeps each text, so a rename applies at the commit | S | opus | B5 |
 | B7 | Built (`doc/editor/level_kit_graph_shapes.md` "Editing a shape") | M | opus | B6, S3 |
 | B8 | Built (`doc/editor/level_kit_graph_shapes.md` "Editing a shape"). For B14: `make_state()` takes any `Kit_graph_shape`; the id comes from the path in `find_shape_id()` alone | L | opus | B7 |

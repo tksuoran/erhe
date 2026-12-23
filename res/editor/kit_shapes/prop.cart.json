@@ -3325,7 +3325,7 @@
                     "into_z = sy + cz",
                     "half = shaft / 2",
                     "apart = single(2.2) * shaft",
-                    "at = bed - apart",
+                    "at = max(single(bed - apart), single(single(0.6) * shaft))",
                     "back = into_z - half",
                     "front_z = into_z + half"
                 ]

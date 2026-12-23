@@ -2720,7 +2720,7 @@
         {
             "parameters": {
                 "ceiling_scale": 1.0,
-                "collision": "box",
+                "collision": "convex_hull",
                 "default_shading": "faceted",
                 "description": "Slatted wooden crate at its origin: slats on the four sides between corner posts that stand out of them, a floor on two skids, and a lid of planks along X under two battens. The lid lies on the crate, stands open on its back edge (-Z), or is left out. Crates stack base on top.",
                 "display_name": "Crate",
