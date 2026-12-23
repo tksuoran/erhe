@@ -76,7 +76,44 @@ makes the six shipped graphs. The drag steps are in
 below were not answered; "Proceed" came after them, so ask before the originals
 are removed (unit 11) or `hextiles` is merged.
 
-**Scope.** 99 of the 104 C++ shapes remain. The groups below come from a scan of the generators' calls; each unit re-reads its shapes first. Defects you find in the current test are fixed before unit 1.
+### Next steps
+
+The user paused the port on 2026-12-23 and resumes it in a new session. 16 of
+the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
+to 2 are built and reviewed by Fable; unit 3 has its first batch. In order:
+
+1. **Shape Output gives the shape's mesh** (user, 2026-12-23: "Proceed").
+   A shape graph has `part_to_geometry` and `group_output` only so that the
+   shape is also an ordinary group in another graph; the kit reads
+   `shape_output` alone, each part is linked twice, and a forgotten second
+   link makes the two meshes differ. Wanted: an instance of a shape group has a
+   mesh output made from the parts linked to `shape_output`, which also shows
+   the preview; the shipped files, the templates, New Shape and the author
+   script lose the two nodes. The user's own shapes in
+   `config/editor/kit_shapes/` (untracked, three files) have the two nodes and
+   must go on loading; do not write these files. An `opus` unit.
+2. **`scripts/kit_shape_files_verify.py` is slow** (19 minutes for 16 shapes):
+   its measuring (200 drag steps and 5 x 500 pieces per shape and run) checks
+   nothing and goes behind `--measure`; `--shapes <id> ...` compares those
+   alone; the code run and the first part of the file run go side by side.
+   The author script exits non-zero and says that the file was not written
+   when anything fails.
+3. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
+   then units 4 to 11. The brief of the first batch in short: port only with
+   nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
+   on a shape that needs more and report what is missing, change no node and no
+   tolerance, `Kit_shape_match.<shape>` and renders beside the original.
+
+Later, not now (user, 2026-12-23: "You can ignore graphs looking complex for
+now, we will deal with that later"): a sub-assembly as a named group that runs
+once, layout by the real sizes of the nodes, at most about 40 nodes on a canvas
+(`prop.table` has 188). The user's layout of `machine.gear` is committed and
+need not be kept ("can be ignored for now"); `basic.block` keeps its layout.
+
+One coder at a time in this checkout: a second build tree does not fit the
+disk.
+
+**Scope.** 99 of the 104 C++ shapes remained at the start. The groups below come from a scan of the generators' calls; each unit re-reads its shapes first. Defects you find in the current test are fixed before unit 1.
 
 **What is missing today.** `repeat_part` only repeats one part under one fixed step. Most generators loop with values that change per step, build point rings, name single faces, or draw random numbers. So nodes come first, each proven on a pilot shape.
 
