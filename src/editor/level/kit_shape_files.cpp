@@ -73,9 +73,21 @@ constexpr std::string_view c_json_extension{".json"};
     return names;
 }
 
-// The file as a save of the Geometry Graph window writes it (doc/editor/geometry_nodes.md "Group files").
-[[nodiscard]] auto read_shape(App_context& context, const std::string& path, const std::string_view id, const std::size_t instance_count, Kit_graph_shape& out_shape) -> std::string
+} // anonymous namespace
+
+auto get_kit_shape_file_id(const std::string_view path) -> std::string
 {
+    std::string_view id = path.substr(path.find_last_of('/') + 1); // npos + 1 is 0
+    if (id.ends_with(c_json_extension)) {
+        id.remove_suffix(c_json_extension.size());
+    }
+    return std::string{id};
+}
+
+// The file as a save of the Geometry Graph window writes it (doc/editor/geometry_nodes.md "Group files").
+auto read_kit_shape_file(App_context& context, const std::string& path, const std::size_t instance_count, Kit_graph_shape& out_shape) -> std::string
+{
+    const std::string id = get_kit_shape_file_id(path);
     const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::from_string(path));
     if (!text.has_value()) {
         return "the file cannot be read, or is empty";
@@ -93,29 +105,26 @@ constexpr std::string_view c_json_extension{".json"};
     } catch (const nlohmann::json::exception& exception) {
         return fmt::format("the asset is malformed: {}", exception.what());
     }
-    if (std::string refusal = make_kit_shape_definition(context, group, instance_count, out_shape); !refusal.empty()) {
+    Kit_graph_shape shape;
+    if (std::string refusal = make_kit_shape_definition(context, group, instance_count, shape); !refusal.empty()) {
         return refusal;
     }
-    if (out_shape.definition.id != id) {
-        return fmt::format("it states the id '{}', which is not the name of the file", out_shape.definition.id);
+    if (shape.definition.id != id) {
+        return fmt::format("it states the id '{}', which is not the name of the file", shape.definition.id);
     }
-    out_shape.definition.file = path;
+    shape.definition.file = path;
+    out_shape = std::move(shape);
     return {};
 }
-
-} // anonymous namespace
 
 auto load_kit_shape_file(App_context& context, const std::string& path, const std::size_t instance_count, Kit_shape_library& library) -> std::string
 {
     ERHE_PROFILE_FUNCTION();
-    std::string id = path.substr(path.find_last_of('/') + 1); // npos + 1 is 0
-    if (id.ends_with(c_json_extension)) {
-        id.resize(id.size() - c_json_extension.size());
-    }
-    Kit_graph_shape shape;
-    std::string     refusal = read_shape(context, path, id, instance_count, shape);
+    const std::string id = get_kit_shape_file_id(path);
+    Kit_graph_shape   shape;
+    std::string       refusal = read_kit_shape_file(context, path, instance_count, shape);
     if (refusal.empty()) {
-        refusal = library.add_graph_shape(std::move(shape.definition));
+        refusal = library.add_graph_shape(std::move(shape));
     }
     if (!refusal.empty()) {
         log_scene->error("Kit shape file '{}': {}", path, refusal);

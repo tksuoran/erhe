@@ -363,6 +363,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
 {
     const Shape_output_node& output    = instances->get_instances()->get_shape_output();
     const auto               is_linked = [&output](const std::size_t slot) { return !output.get_input_pins()[slot].get_links().empty(); };
+    out.get_mesh_revision = [instances]() { return instances->get_mesh_revision(); };
     // At the values the detail scales, as finish_kit_shape_definition() has the callbacks of the mesh: one run for all.
     out.check_combination = [instances](const Kit_parameter_values& values) -> std::string {
         const std::shared_ptr<const Kit_shape_products> products = evaluate_scaled(*instances, values);

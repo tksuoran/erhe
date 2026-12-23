@@ -17,6 +17,7 @@
 #include "brushes/brush_tool.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
 #include "operations/scene_settings_operation.hpp"
@@ -131,6 +132,11 @@ Level_kit_window::Level_kit_window(
             on_kit_values_changed(message.change);
         }
     );
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message& message) {
+            on_kit_shape_changed(message);
+        }
+    );
     // A connector switch edit, its undo and redo: the Connect rows offer the enabled connectors only (U33).
     m_kit_piece_connectors_changed_subscription = app_message_bus.kit_piece_connectors_changed.subscribe(
         [this](Kit_piece_connectors_changed_message&) {
@@ -239,6 +245,47 @@ void Level_kit_window::on_kit_values_changed(const Kit_values_change change)
     m_place_message = m_place_values.validate();
 }
 
+void Level_kit_window::on_kit_shape_changed(const Kit_shape_changed_message& message)
+{
+    m_piece_editor->mark_dirty();
+    m_replace_selection_changed = true;
+    m_connect_selection_changed = true;
+    if (message.old_shape == nullptr) {
+        return;
+    }
+    if (m_replace_shape == message.old_shape) {
+        m_replace_shape = message.new_shape;
+    }
+    if (m_shape == message.old_shape) {
+        m_context.level_kits->follow_shape_change(message, m_place_values, m_place_slot_materials);
+        m_shape         = message.new_shape;
+        m_place_message = m_place_values.validate();
+        read_place_connectors();
+    }
+}
+
+void Level_kit_window::read_place_connectors()
+{
+    get_shape_connectors(m_place_values, m_connect_place_connectors);
+    const auto has_name = [this](const Kit_connector& connector) { return m_connect_place_connector == connector.name; };
+    if (std::ranges::none_of(m_connect_place_connectors, has_name)) {
+        m_connect_place_connector = m_connect_place_connectors.empty() ? std::string{} : m_connect_place_connectors.front().name;
+    }
+}
+
+void Level_kit_window::edit_shape_button(const std::string& shape_id)
+{
+    Kit_shape_edits&  edits   = m_context.level_kits->get_shape_edits();
+    const std::string refusal = edits.refuse_edit(shape_id);
+    ImGui::BeginDisabled(!refusal.empty());
+    if (ImGui::Button("Edit Shape")) {
+        // Next frame: the window leaves the group it shows, which saves it.
+        m_context.imgui_windows->queue([this, shape_id]() { m_edit_shape_message = m_context.level_kits->get_shape_edits().edit(shape_id); });
+    }
+    ImGui::EndDisabled();
+    tooltip(refusal.empty() ? "Opens the shape's graph in the Geometry Graph window. A save there changes every placed piece of the shape." : refusal.c_str());
+}
+
 void Level_kit_window::select_shape(const Kit_shape_definition& shape, const Scene_root& scene_root)
 {
     m_shape         = &shape;
@@ -326,12 +373,27 @@ void Level_kit_window::shapes_imgui(const std::shared_ptr<Scene_root>& scene_roo
         ImGui::PopID();
     }
     ImGui::PopStyleVar();
-    if (!library.get_failed_shapes().empty() && ImGui::CollapsingHeader("Failed Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.4f, 0.4f, 1.0f});
+    const std::vector<Kit_shape_file_problem>& file_problems = m_context.level_kits->get_shape_edits().get_file_problems();
+    if ((!library.get_failed_shapes().empty() || !file_problems.empty()) && ImGui::CollapsingHeader("Failed Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        const auto failed_row = [this](const std::string& id, const std::string& message) {
+            ImGui::PushID(id.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.4f, 0.4f, 1.0f});
+            ImGui::TextWrapped("%s: %s", id.c_str(), message.c_str());
+            ImGui::PopStyleColor();
+            edit_shape_button(id);
+            ImGui::SameLine();
+            if (ImGui::Button("Read File Again")) {
+                m_context.imgui_windows->queue([this, id]() { static_cast<void>(m_context.level_kits->get_shape_edits().register_file(id)); });
+            }
+            ImGui::SetItemTooltip("%s", "Takes the shape of the saved file into use, once what is in its way is gone");
+            ImGui::PopID();
+        };
         for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
-            ImGui::TextWrapped("%s: %s", failed.id.c_str(), failed.failure.c_str());
+            failed_row(failed.id, failed.failure);
         }
-        ImGui::PopStyleColor();
+        for (const Kit_shape_file_problem& problem : file_problems) {
+            failed_row(problem.id, fmt::format("the pieces keep the shape in use; the saved file fails at the next start or changes them then: {}", problem.message));
+        }
     }
     if (m_place_hint_dirty) {
         update_place_hint();
@@ -413,7 +475,12 @@ void Level_kit_window::place_parameters_imgui(const Scene_root& scene_root)
         select_shape(*m_shape, scene_root);
     }
     tooltip("The shape's defaults at the scene's module and wall height, and its slots' default materials.");
+    ImGui::SameLine();
+    edit_shape_button(m_shape->id);
     ImGui::PopID();
+    if (!m_edit_shape_message.empty()) {
+        ImGui::TextWrapped("Not opened: %s", m_edit_shape_message.c_str());
+    }
     kit_stairs_line(m_place_values);
     kit_message_line(m_place_message);
 }

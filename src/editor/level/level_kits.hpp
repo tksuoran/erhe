@@ -578,6 +578,7 @@ public:
 // The normal style the shape's renderable meshes are built with.
 [[nodiscard]] auto get_kit_normal_style(const Kit_parameter_values& values) -> erhe::primitive::Normal_style;
 
+class Kit_shape_edits;
 class Kit_thumbnails;
 
 // The level kit editor part (D2.2): the shape library, the kit brush cache and piece placement.
@@ -687,6 +688,21 @@ public:
     void set_surface_max_distance(float distance); // the distance must pass check_surface_max_distance()
     // Startup, main thread, before a scene loads: the shapes of res/editor/kit_shapes.
     void load_shape_files();
+    [[nodiscard]] auto get_shape_edits() -> Kit_shape_edits&;
+    // A shape of the library was made anew (Kit_shape_changed_message): sends the message and queues each placed piece of
+    // it to take the new mesh, without an undo entry. old_shape is null for an id that had none. Returns their count.
+    auto on_shape_changed(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape) -> std::size_t;
+    // The pieces of the shape in the open scenes, but for prepared runs, which keep the meshes they were built with.
+    void for_each_placed_piece(
+        std::string_view shape_id,
+        const std::function<void(const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record)>& visit
+    ) const;
+    // An operation gave the item back as it was: a kit piece in it whose shape was edited since is queued to take the new mesh.
+    void on_item_restored(const std::shared_ptr<erhe::Item_base>& item);
+    // Values of the changed shape in the place of those of old_shape, by name (carry_parameter_values()), and its slots'
+    // materials; the defaults where the carried ones are refused. Both stay when the values are of another shape.
+    void follow_shape_change(const Kit_shape_changed_message& message, Kit_parameter_values& io_values, std::vector<std::string>& io_slot_materials) const;
+    void follow_shape_change(const Kit_shape_changed_message& message, Kit_item& io_item) const;
     // Reports and replaces a surface max distance of the loaded editor settings that check_surface_max_distance() refuses.
     void validate_surface_settings();
     void set_surface_orient(Surface_orient orient);
@@ -1647,6 +1663,7 @@ private:
 
     App_context&                                m_context;
     Kit_shape_library                           m_library;
+    std::unique_ptr<Kit_shape_edits>            m_shape_edits;
     // Weak: pieces (Brush_placement.brush) and undo entries hold the brushes (doc/editor/level_tools.md).
     std::map<std::string, std::weak_ptr<Brush>> m_brushes;
     // The brushes with preview tangents the steps of drags made; the step at the drag's end takes the final brush.
@@ -1755,10 +1772,15 @@ private:
     Kit_piece_light_sync                                    m_light_sync; // D3.15, scratch kept across calls
     Kit_layout_indicators                                   m_layout_indicators;
 
+    enum class Refresh_reason : unsigned int {
+        load = 0,
+        shape_change // the pieces were shown before: those that cache their geometry are told
+    };
     class Scene_refresh
     {
     public:
         std::shared_ptr<Scene_root>                     scene_root;
+        Refresh_reason                                  reason{Refresh_reason::load};
         std::vector<std::weak_ptr<erhe::scene::Mesh>>   pieces{};
         std::size_t                                     next{0};
         Kit_refresh_report                              report{};
@@ -1767,6 +1789,9 @@ private:
     // Returns true when it made a new brush.
     auto refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erhe::scene::Mesh>& mesh) -> bool;
     void finish_scene_refresh(Scene_refresh& refresh);
+    void queue_shape_refresh(const std::shared_ptr<Scene_root>& scene_root, std::vector<std::weak_ptr<erhe::scene::Mesh>>&& pieces);
+    // The mesh is that of a brush of the values, at the shape's current mesh revision.
+    [[nodiscard]] auto has_current_brush(const erhe::scene::Mesh& mesh, const Kit_parameter_values& values) const -> bool;
     std::vector<Scene_refresh>                              m_scene_refreshes; // in load order
 };
 

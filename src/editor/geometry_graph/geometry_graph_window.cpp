@@ -33,6 +33,8 @@
 #include "content_library/content_library.hpp"
 #include "graph_editor/graph_clipboard.hpp"
 #include "graph_editor/graph_serialization.hpp"
+#include "level/kit_shape_edits.hpp"
+#include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "preview/brush_preview.hpp"
@@ -279,6 +281,16 @@ auto Geometry_graph_window::enter_group(const std::shared_ptr<Geometry_graph_nod
     show_window(); // a closed window leaves its groups
     m_app_context.geometry_graph_residency->restore_if_resident(*m_graph_mesh);
     return {};
+}
+
+auto Geometry_graph_window::show_entered(const std::shared_ptr<Graph_mesh>& graph_mesh, const std::shared_ptr<Geometry_graph_node>& group) -> std::string
+{
+    set_target(graph_mesh);
+    if (!m_entered_levels.empty()) {
+        show_window();
+        return {};
+    }
+    return enter_group(group);
 }
 
 auto Geometry_graph_window::leave_groups(const std::size_t depth) -> std::string
@@ -2141,6 +2153,14 @@ void Geometry_graph_window::breadcrumb_imgui()
     }
     if (m_entered_levels.empty()) {
         return;
+    }
+    const std::shared_ptr<Group_node>   outermost = m_entered_levels.front().group.lock();
+    const Kit_shape_file_problem* const problem   =
+        (outermost && (m_app_context.level_kits != nullptr)) ? m_app_context.level_kits->get_shape_edits().find_file_problem(outermost->get_path()) : nullptr;
+    if (problem != nullptr) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Saved, but the kit shape in use is the one before: %s", problem->message.c_str());
+        ImGui::PopTextWrapPos();
     }
     // Leaving and saving replace subgraphs: they run next frame, outside the canvas.
     const auto part = [this](const std::string& name, const std::size_t depth) {

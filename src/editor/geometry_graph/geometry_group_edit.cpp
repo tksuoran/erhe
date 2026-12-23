@@ -12,6 +12,8 @@
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/graph_serialization.hpp"
+#include "level/kit_shape_edits.hpp"
+#include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "windows/editor_windows.hpp"
@@ -140,6 +142,9 @@ void for_each_live_graph_mesh(App_context& context, const Visit& visit)
     log_graph_editor->info(
         "Saved group file '{}': {} instances reloaded, {} kept their definition", path, static_cast<std::ptrdiff_t>(out_results.size()) - kept_count, kept_count
     );
+    if (context.level_kits != nullptr) {
+        context.level_kits->get_shape_edits().on_group_file_saved(path);
+    }
     return {};
 }
 

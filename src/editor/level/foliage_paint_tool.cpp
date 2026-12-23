@@ -222,6 +222,11 @@ Foliage_paint_tool::Foliage_paint_tool(
             update_brush();
         }
     );
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message&) {
+            parse_palette(); // the entries are text; their rows hold values of the shape
+        }
+    );
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) {
             on_close_scene(static_cast<const erhe::Item_host*>(message.scene_root.get()));

@@ -343,6 +343,7 @@ private:
     // Level kit tools (mcp_server_level.cpp, doc/editor/level_tools.md "MCP").
     auto query_level_kits                     (const nlohmann::json& args) -> std::string;
     auto query_level_kit_thumbnails           (const nlohmann::json& args) -> std::string;
+    auto action_level_edit_kit_shape          (const nlohmann::json& args) -> std::string;
     auto action_level_place_pieces            (const nlohmann::json& args) -> std::string;
     auto action_level_group_nodes             (const nlohmann::json& args) -> std::string;
     auto action_level_ungroup                 (const nlohmann::json& args) -> std::string;

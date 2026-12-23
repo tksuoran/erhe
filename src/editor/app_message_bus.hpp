@@ -31,6 +31,7 @@ public:
     erhe::message_bus::Message_bus<Mesh_geometry_changed_message, sync>  mesh_geometry_changed;
     erhe::message_bus::Message_bus<Mesh_materials_changed_message, sync> mesh_materials_changed;
     erhe::message_bus::Message_bus<Kit_values_changed_message,    sync>  kit_values_changed;
+    erhe::message_bus::Message_bus<Kit_shape_changed_message,     sync>  kit_shape_changed;
     erhe::message_bus::Message_bus<Kit_layout_changed_message,    queue> kit_layout_changed;
     erhe::message_bus::Message_bus<Kit_piece_connectors_changed_message, queue> kit_piece_connectors_changed;
     erhe::message_bus::Message_bus<Curve_changed_message,         sync>  curve_changed;

@@ -452,6 +452,12 @@ Properties::Properties(
             m_floor_connection_rows.mark_dirty();
         }
     );
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message&) {
+            m_kit_piece_editor->mark_dirty();
+            m_kit_layout_editor.mark_dirty();
+        }
+    );
     // A path layout's run follows its own curve: a curve edit, its undo or redo reads it again.
     m_curve_changed_subscription = app_message_bus.curve_changed.subscribe(
         [this](Curve_changed_message& message) {

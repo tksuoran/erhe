@@ -4,7 +4,10 @@
 
 #include "windows/inventory_slot_payload.hpp"
 
+#include "app_message.hpp"
 #include "config/generated/inventory_slot.hpp"
+
+#include "erhe_message_bus/message_bus.hpp"
 
 #include <memory>
 #include <string>
@@ -21,6 +24,7 @@ namespace erhe::primitive { class Material; }
 namespace editor {
 
 class App_context;
+class App_message_bus;
 class Brush;
 class Kit_item;
 class Slot_entry;
@@ -33,6 +37,7 @@ public:
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
         App_context&                 app_context,
+        App_message_bus&             app_message_bus,
         const Inventory_config&      config
     );
 
@@ -87,6 +92,7 @@ private:
     std::vector<Tool*>      m_all_tools;         // All toolbox-flagged tools (palette)
     std::vector<Slot_entry> m_grid_slots;        // Main inventory grid
     std::vector<Slot_entry> m_hotbar_slots;      // Hotbar row
+    erhe::message_bus::Subscription<Kit_shape_changed_message> m_kit_shape_changed_subscription;
     int                     m_column_count;
     int                     m_row_count;
     int                     m_hotbar_slot_count;

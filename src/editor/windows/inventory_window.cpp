@@ -2,6 +2,7 @@
 #include "windows/inventory_slot_payload.hpp"
 
 #include "app_context.hpp"
+#include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "assets/asset_manager.hpp"
@@ -82,6 +83,7 @@ Inventory_window::Inventory_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
     App_context&                 app_context,
+    App_message_bus&             app_message_bus,
     const Inventory_config&      config
 )
     : Imgui_window      {imgui_renderer, imgui_windows, "Inventory", "inventory"}
@@ -91,6 +93,16 @@ Inventory_window::Inventory_window(
     , m_hotbar_slot_count{config.hotbar_slot_count}
     , m_known_tools      {config.known_tools}
 {
+    // The hotbar has copies of its row, which it changes too.
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message& message) {
+            for (std::vector<Slot_entry>* const slots : {&m_grid_slots, &m_hotbar_slots}) {
+                for (Slot_entry& slot : *slots) {
+                    m_context.level_kits->follow_shape_change(message, slot.kit_item);
+                }
+            }
+        }
+    );
     const int grid_count = m_column_count * m_row_count;
     m_grid_slots.resize(grid_count);
     m_hotbar_slots.resize(m_hotbar_slot_count);

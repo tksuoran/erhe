@@ -402,10 +402,15 @@ void Kit_thumbnails::on_shapes_changed()
     for (std::size_t i = 0, end = shapes.size(); i < end; ++i) {
         const Kit_shape_definition* const shape = &shapes[i];
         m_shape_indices.emplace(shape, i);
-        if (m_thumbnails[i].shape != shape) {
+        if ((m_thumbnails[i].shape != nullptr) && (m_thumbnails[i].shape->id == shape->id)) {
+            m_thumbnails[i].shape = shape;
+        } else {
             m_thumbnails[i] = Kit_thumbnail{.shape = shape, .mesh_key = {}};
             m_requested_mesh_keys[i].clear(); // a build in flight is released unrendered
         }
+    }
+    if (m_lengths.has_value()) {
+        queue_outdated();
     }
 }
 
@@ -454,8 +459,13 @@ void Kit_thumbnails::apply_lengths(const Kit_lengths& lengths)
         return;
     }
     m_lengths = lengths;
-    // Only the thumbnails whose defaults these lengths change render again; they show their image until then. A queued
-    // or building shape whose request has other lengths is requested again; its older build is released unrendered.
+    queue_outdated();
+    log_scene->trace("Kit thumbnails: lengths {} / {}, {} queued", lengths.module, lengths.wall_height, get_queued_count());
+}
+
+void Kit_thumbnails::queue_outdated()
+{
+    // They show their image until the new one is made; the older build of a queued or building shape is released unrendered.
     for (std::size_t i = 0, end = m_thumbnails.size(); i < end; ++i) {
         const Kit_thumbnail_state state = m_thumbnails[i].state;
         if (state == Kit_thumbnail_state::none) {
@@ -467,7 +477,6 @@ void Kit_thumbnails::apply_lengths(const Kit_lengths& lengths)
             queue(i);
         }
     }
-    log_scene->trace("Kit thumbnails: lengths {} / {}, {} queued", lengths.module, lengths.wall_height, get_queued_count());
 }
 
 void Kit_thumbnails::queue(const std::size_t shape_index)

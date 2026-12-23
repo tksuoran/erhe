@@ -78,6 +78,7 @@
 #include "level/kit_piece_handle_tool.hpp"
 #include "level/level_kit_window.hpp"
 #include "level/kit_thumbnails.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "assets/asset_manager.hpp"
 #include "brushes/brush.hpp"
@@ -4020,6 +4021,7 @@ public:
                     *m_imgui_renderer.get(),
                     *m_imgui_windows.get(),
                     m_app_context,
+                    *m_app_message_bus.get(),
                     m_user_state.inventory
                 );
                 m_hover_tool = std::make_unique<Hover_tool>(
@@ -4685,6 +4687,9 @@ public:
         if (m_app_scenes && m_geometry_graph_window && m_operation_stack) {
             for (const std::shared_ptr<Scene_root>& scene_root : m_app_scenes->get_scene_roots()) {
                 write_geometry_group_file_edits(m_app_context, *scene_root);
+            }
+            if (m_level_kits) {
+                m_level_kits->get_shape_edits().close();
             }
         }
         // The packet holds strong references (the indirect diffuse scene

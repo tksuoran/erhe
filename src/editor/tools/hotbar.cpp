@@ -402,6 +402,13 @@ Hotbar::Hotbar(
             on_close_scene(static_cast<const erhe::Item_host*>(message.scene_root.get()));
         }
     );
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message& message) {
+            for (Slot_entry& entry : m_slots) {
+                m_context.level_kits->follow_shape_change(message, entry.kit_item);
+            }
+        }
+    );
 }
 
 Hotbar::~Hotbar() noexcept = default;

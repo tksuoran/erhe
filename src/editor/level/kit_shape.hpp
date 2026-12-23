@@ -185,6 +185,8 @@ public:
 
     [[nodiscard]] auto resolve_float_default(float module, float wall_height) const -> float;
     [[nodiscard]] auto resolve_derive_range (float module, float wall_height) const -> Kit_derive_range;
+
+    [[nodiscard]] auto operator==(const Kit_parameter&) const -> bool = default;
 };
 
 class Kit_parameter_value
@@ -277,6 +279,7 @@ using Kit_connectors_function = std::function<void(const Kit_parameter_values& v
 using Kit_light_frames_function = std::function<void(const Kit_parameter_values& values, std::vector<Kit_light_frame>& out_frames)>;
 using Kit_collision_function    = std::function<Kit_collision(const Kit_parameter_values& values)>;
 using Kit_ceiling_scale_function = std::function<float(const Kit_parameter_values& values)>;
+using Kit_mesh_revision_function = std::function<std::uint64_t()>;
 using Kit_supply_function       = std::function<void(const Kit_piece_view& piece, std::string_view connector_name, Kit_supply_list& out_supply)>;
 
 // The shared parameter every shape has, its last: the level of detail (doc/editor/level_kit_shapes.md "Level of
@@ -296,6 +299,8 @@ public:
     int         dimensions{1};
     int         step      {1};
     int         least     {0}; // the fewest the detail lowers it to, above the parameter's minimum: a round part keeps its form
+
+    [[nodiscard]] auto operator==(const Kit_detail_count&) const -> bool = default;
 };
 
 // Whether a shape's mesh follows the detail: fixed shapes build one mesh at every detail.
@@ -323,6 +328,8 @@ public:
     float         level1_c4_share   {erhe::scene::c_wind_c4_share_taper_0_1}; // level 1 taper
     float         leaf_amplitude    {0.0f};
     Kit_wind_data data              {Kit_wind_data::level0_only};
+
+    [[nodiscard]] auto operator==(const Kit_wind&) const -> bool = default;
 };
 
 [[nodiscard]] auto is_valid_kit_wind(const Kit_wind& wind) -> bool;
@@ -357,6 +364,7 @@ public:
     Kit_seam_sides_function    get_seam_sides;         // optional: sides that fill their bounds rectangle
     std::vector<Kit_property_mapping> property_mappings; // C2.2: the standard properties the shape takes, onto parameters or slots
     Kit_supply_function        get_supply;             // optional (C3.3): the values a piece supplies over one of its connectors
+    Kit_mesh_revision_function get_mesh_revision;      // a graph shape: raised when the same values give another mesh; 0 until the shape is edited
     std::optional<float>       foliage_radius;         // meters; set: a foliage shape, the default radius of its items (doc/editor/level_tools.md "Foliage paint")
     std::optional<Kit_wind>    wind;                   // set: the pieces sway in the wind (doc/editor/level_tools.md "Wind")
     std::vector<Kit_detail_count> detail_counts;       // count parameters the detail scales; finish_kit_shape_definition() makes such a shape scaled
@@ -366,6 +374,13 @@ public:
     [[nodiscard]] auto find_parameter(std::string_view name) const -> std::optional<std::size_t>;
     [[nodiscard]] auto has_tag       (std::string_view tag) const -> bool;
 };
+
+// Whether both state the same but for the mesh and the numbers their callbacks give at each value: the pieces, values and
+// records of one are those of the other. Two shapes of one id; compared at their defaults where a callback states names.
+[[nodiscard]] auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shape_definition& b) -> bool;
+
+// The mesh revision of the shape; 0 without one.
+[[nodiscard]] auto get_kit_mesh_revision(const Kit_shape_definition& shape) -> std::uint64_t;
 
 // The detail over its default, 1 for a fixed shape: the factor the counts' triangles take.
 [[nodiscard]] auto get_kit_detail_factor(const Kit_parameter_values& values) -> float;

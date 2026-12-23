@@ -339,8 +339,9 @@ void Kit_shape_library::collect_foliage_shapes()
     }
 }
 
-auto Kit_shape_library::add_graph_shape(Kit_shape_definition&& definition) -> std::string
+auto Kit_shape_library::add_graph_shape(Kit_graph_shape&& graph_shape) -> std::string
 {
+    Kit_shape_definition& definition = graph_shape.definition;
     ERHE_VERIFY(!definition.file.empty());
     if (find_kit(definition.kit) == nullptr) {
         return fmt::format("there is no kit '{}'", definition.kit);
@@ -353,14 +354,24 @@ auto Kit_shape_library::add_graph_shape(Kit_shape_definition&& definition) -> st
         m_shapes.push_back(shape);
     }
     std::erase_if(m_failed_shapes, [shape](const Kit_failed_shape& failed) { return failed.id == shape->id; });
+    m_instances.insert_or_assign(shape->id, std::move(graph_shape.instances));
     collect_foliage_shapes();
     return {};
+}
+
+auto Kit_shape_library::find_instances(const std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>
+{
+    const auto i = m_instances.find(id);
+    return (i != m_instances.end()) ? i->second : std::shared_ptr<Kit_shape_instances_holder>{};
 }
 
 void Kit_shape_library::add_failed_shape(Kit_failed_shape&& failed)
 {
     std::erase_if(m_shapes,        [&failed](const Kit_shape_definition* const shape) { return shape->id == failed.id; });
     std::erase_if(m_failed_shapes, [&failed](const Kit_failed_shape& other) { return other.id == failed.id; });
+    if (const auto i = m_instances.find(failed.id); i != m_instances.end()) {
+        m_instances.erase(i);
+    }
     m_failed_shapes.push_back(std::move(failed));
     collect_foliage_shapes();
 }
@@ -420,8 +431,13 @@ auto read_kit_piece_record(
     if (shape == nullptr) {
         return library.explain_missing_shape(shape_id);
     }
-    out_values = Kit_parameter_values{*shape};
-    const std::string parse_error = parse_canonical_text(*shape, parameters, out_values);
+    return read_kit_parameters_text(*shape, parameters, out_values);
+}
+
+auto read_kit_parameters_text(const Kit_shape_definition& shape, const std::string_view parameters, Kit_parameter_values& out_values) -> std::string
+{
+    out_values = Kit_parameter_values{shape};
+    const std::string parse_error = parse_canonical_text(shape, parameters, out_values);
     if (!parse_error.empty()) {
         return fmt::format("the parameters do not read: {}", parse_error);
     }

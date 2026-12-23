@@ -1209,6 +1209,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_set_tool_settings",      &Mcp_server::action_terrain_set_tool_settings     },
         { "level_get_kits",                 &Mcp_server::query_level_kits                     },
         { "level_get_kit_thumbnails",       &Mcp_server::query_level_kit_thumbnails           },
+        { "level_edit_kit_shape",           &Mcp_server::action_level_edit_kit_shape          },
         { "level_place_pieces",             &Mcp_server::action_level_place_pieces            },
         { "level_group_nodes",              &Mcp_server::action_level_group_nodes             },
         { "level_ungroup",                  &Mcp_server::action_level_ungroup                 },

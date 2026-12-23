@@ -1,4 +1,5 @@
 #include "level/kit_shape.hpp"
+#include "level/kit_connector.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_random.hpp"
 
@@ -802,6 +803,63 @@ auto parse_canonical_text(const Kit_shape_definition& shape, const std::string_v
     }
     out_values = values;
     return {};
+}
+
+auto get_kit_mesh_revision(const Kit_shape_definition& shape) -> std::uint64_t
+{
+    return shape.get_mesh_revision ? shape.get_mesh_revision() : 0;
+}
+
+auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shape_definition& b) -> bool
+{
+    const auto have_same_callbacks = [&a, &b]() {
+        return
+            (static_cast<bool>(a.get_ceiling_scale) == static_cast<bool>(b.get_ceiling_scale)) &&
+            (static_cast<bool>(a.get_collision)     == static_cast<bool>(b.get_collision))     &&
+            (static_cast<bool>(a.get_connectors)    == static_cast<bool>(b.get_connectors))    &&
+            (static_cast<bool>(a.get_light_frames)  == static_cast<bool>(b.get_light_frames))  &&
+            (static_cast<bool>(a.check_combination) == static_cast<bool>(b.check_combination)) &&
+            (static_cast<bool>(a.check_walkability) == static_cast<bool>(b.check_walkability)) &&
+            (static_cast<bool>(a.get_seam_sides)    == static_cast<bool>(b.get_seam_sides))    &&
+            (static_cast<bool>(a.get_supply)        == static_cast<bool>(b.get_supply));
+    };
+    const auto have_same_connector_names = [&a, &b]() {
+        const Kit_lengths          lengths;
+        std::vector<Kit_connector> a_connectors;
+        std::vector<Kit_connector> b_connectors;
+        get_shape_connectors(make_default_values(a, lengths.module, lengths.wall_height), a_connectors);
+        get_shape_connectors(make_default_values(b, lengths.module, lengths.wall_height), b_connectors);
+        return std::ranges::equal(
+            a_connectors, b_connectors,
+            [](const Kit_connector& x, const Kit_connector& y) { return std::string_view{x.name} == std::string_view{y.name}; }
+        );
+    };
+    return
+        (a.id                      == b.id)                      &&
+        (a.file                    == b.file)                    &&
+        (a.kit                     == b.kit)                     &&
+        (a.display_name            == b.display_name)            &&
+        (a.description             == b.description)             &&
+        (a.tags                    == b.tags)                    &&
+        (a.parameters              == b.parameters)              &&
+        (a.material_slots          == b.material_slots)          &&
+        (a.normal_style            == b.normal_style)            &&
+        (a.hard_edge_angle_degrees == b.hard_edge_angle_degrees) &&
+        (a.default_shading         == b.default_shading)         &&
+        (a.triangle_budget         == b.triangle_budget)         &&
+        (a.collision               == b.collision)               &&
+        (a.mesh_kind               == b.mesh_kind)               &&
+        (a.randomness              == b.randomness)              &&
+        (a.origin_rule             == b.origin_rule)             &&
+        (a.mirror_planes           == b.mirror_planes)           &&
+        (a.property_mappings       == b.property_mappings)       &&
+        (a.foliage_radius          == b.foliage_radius)          &&
+        (a.wind                    == b.wind)                    &&
+        (a.detail_counts           == b.detail_counts)           &&
+        (a.detail_response         == b.detail_response)         &&
+        (a.handles                 == b.handles)                 &&
+        have_same_callbacks() &&
+        have_same_connector_names();
 }
 
 auto get_kit_detail_factor(const Kit_parameter_values& values) -> float

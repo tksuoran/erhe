@@ -4,6 +4,7 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -84,6 +85,11 @@ public:
     void swap(const std::shared_ptr<Kit_shape_instances>& instances);
     [[nodiscard]] auto get_instances() const -> std::shared_ptr<Kit_shape_instances>;
 
+    // What the callers that keep a mesh by its values keep beside them: it is raised with a change of the shape, and is
+    // of this session alone.
+    [[nodiscard]] auto get_mesh_revision() const -> std::uint64_t;
+    void set_mesh_revision(std::uint64_t revision); // main thread
+
 private:
     class Entry
     {
@@ -94,6 +100,7 @@ private:
 
     mutable std::mutex                  m_mutex;
     std::vector<std::unique_ptr<Entry>> m_entries; // the last is the current one
+    std::uint64_t                       m_mesh_revision{0};
 };
 
 } // namespace editor

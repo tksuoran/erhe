@@ -215,6 +215,7 @@ private:
     [[nodiscard]] auto kit() const -> const Kit_brush_source&;
     void fill_kit_source(Kit_brush_source& source, const Kit_parameter_values& values, const std::shared_ptr<Brush>& brush, std::span<const std::string> slot_materials);
     void take_next_kit_seed(const Scene_root& scene_root);
+    void on_kit_shape_changed(const Kit_shape_changed_message& message);
     void update_kit_preview_transform(Brush& brush, const std::optional<Hover_placement_hit>* motion_placement);
     void update_kit_join(Scene_root& scene_root, const Hover_placement_hit& placement);
     [[nodiscard]] auto apply_kit_join(
@@ -270,6 +271,7 @@ private:
     erhe::message_bus::Subscription<Kit_piece_connectors_changed_message> m_kit_piece_connectors_changed_subscription;
     erhe::message_bus::Subscription<Curve_changed_message>                m_curve_changed_subscription;
     erhe::message_bus::Subscription<Kit_layout_changed_message>           m_kit_layout_changed_subscription;
+    erhe::message_bus::Subscription<Kit_shape_changed_message>            m_kit_shape_changed_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message>        m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Mesh_materials_changed_message>       m_mesh_materials_changed_subscription;
     Brush_preview_command                   m_preview_command;

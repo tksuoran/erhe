@@ -2822,6 +2822,30 @@
     "name": "level_get_kit_thumbnails"
   },
   {
+    "description": "Edit a kit shape that is a file of res/editor/kit_shapes, as Edit Shape of the Level Kit window. action edit shows the Geometry Graph window with the shape's group entered; the geometry_graph_* tools then act on it, and geometry_graph_group save writes the file, takes the shape into use and gives every placed piece of the open scenes the new mesh over the next frames (get_async_status). A saved file whose shape cannot be taken into use is named by kit_shape_problem of geometry_graph_group and by file_problems of level_get_kits; the shape in use stays. action read_file reads the file again and takes its shape into use. Refused for a shape made by code.",
+    "inputSchema": {
+      "properties": {
+        "shape": {
+          "description": "The shape id (level_get_kits), which may be one of failed_shapes",
+          "type": "string"
+        },
+        "action": {
+          "description": "edit (default) or read_file",
+          "enum": [
+            "edit",
+            "read_file"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "type": "object"
+    },
+    "name": "level_edit_kit_shape"
+  },
+  {
     "description": "Place kit pieces (doc/editor/level_tools.md \"Placing\") as ONE undo entry. Each piece is a mesh node sharing the mesh of every piece of the same shape and parameter values, with its kit record (Kit_piece.shape, Kit_piece.parameters), one mesh primitive per material slot of its shape with that slot's material (materials: slot name to material name; a slot not named takes its default palette material), and a static physics body (convex hull, or a triangle mesh for stairs, door wall, arch, land mass and tree). Parameters not given take their defaults at the scene's level settings (set_scene_settings settings.level). Derive from seed (doc/editor/level_tools.md \"Derive from seed\"): the parameters named in parameters.derive (default: the shape's default mask) take values derived from the seed and their derive range; giving a value for such a parameter is an error naming it. Every piece is checked before any is placed: an unknown key, an unknown shape or parameter, a value outside its range (the message names the parameter and its range), a bad rotation, an unknown slot or a material neither in the scene nor in the palette fails the call naming the piece index, and nothing is placed. Positions and rotations are in the scene root's space (meters). The module snap applies first, then the surface options (doc/editor/level_tools.md \"Surface placement\"): the piece moves along surface_direction, either way, to the nearest place where its base rests on a surface (the top face of a solid) and the piece fits along the direction (no solid between its base and its top at its base points), at most surface_max_distance (meters, default 1) from where it was given; equal distances along and against the direction go along it. surface_snap uses the base center and base corners; surface_orient uses the base center, then tilts the piece's up axis to that surface's normal (heading kept); both = orient. Every mesh rests on its local -Y face (U51): without orient the piece is not turned and its Y face leading along the direction meets the surface (the -Y face of a piece standing against a downward direction, the top face of an upright piece searching up); with orient its -Y face turns onto the surface, so a piece searching up turns over onto a ceiling by its base (a half turn about its local X first, heading kept). Pieces of the same call are not surfaces for each other. With surface_rest 'anchor' (U60; default 'leading_face') snap without orient instead lands the piece's origin on the nearest surface on one line along the direction, no fit test. No such place within the distance: the piece stays at the given point and reports surface_found false. Returns scene_name, snap, surface_max_distance, surface_rest, level {module, wall_height}, count and per piece id, name, shape, parameters (effective values and derive, the derived names), position and rotation_xyzw (after snapping and the surface options), surface_found (false also when no surface option applied), world_aabb {min, max}, triangle_count, materials (slot name to material name), brush_id (pieces with equal brush_id share one mesh) and mesh_key (shape id + canonical parameter text). A piece with connect takes its pose from a connector join (doc/editor/level_tools.md \"Connectors\"): its connector meets the to_connector of the existing kit piece to_piece_id exactly, so snap, surface_snap and surface_orient do not apply to it and it gives no position, rotation_xyzw, surface_snap or surface_orient. flow_mask and auto_connect override the settings for this call (C6.2). Also returns flow (doc/editor/level_tools.md \"Flow report\"): what the property flow of the call's undo entry did - taken, not_taken, responses, new_connections, removed_connections, apart_connections, refusal, limit_reached, rounds, pending and summary - or null when the entry ran no flow. Surface attachments (doc/editor/level_tools.md \"Surface attachments\"): with attach (default true) a piece placed with surface_snap or surface_orient whose rest lies on a support (a kit piece, a kit layout's generated floor or staircase; not a child of a locked kit layout node) and that has no parent_id, parent_index or connect is inserted under the support with an active Kit_piece.surface_attachment record; each piece's reply gives support {id, name}, null when it was not attached, and the reply echoes attach.",
     "inputSchema": {
       "properties": {

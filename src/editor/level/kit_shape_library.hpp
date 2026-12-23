@@ -1,9 +1,12 @@
 #pragma once
 
+#include "level/kit_graph_shape.hpp"
 #include "level/kit_shape.hpp"
 
 #include <glm/glm.hpp>
 
+#include <functional>
+#include <map>
 #include <memory>
 #include <ranges>
 #include <span>
@@ -90,7 +93,9 @@ public:
 
     // Main thread. A graph shape: it takes the place in the table of the shape or failed shape that has its id, else a new
     // one at the end. Returns the refusal, else empty.
-    [[nodiscard]] auto add_graph_shape      (Kit_shape_definition&& definition) -> std::string;
+    [[nodiscard]] auto add_graph_shape      (Kit_graph_shape&& shape) -> std::string;
+    // What the callbacks of the graph shape in the table run on; null for another id.
+    [[nodiscard]] auto find_instances       (std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>;
     // Main thread. No shape has the id then: a C++ shape does not stand in for its file.
     void               add_failed_shape     (Kit_failed_shape&& failed);
     [[nodiscard]] auto get_failed_shapes    () const -> const std::vector<Kit_failed_shape>&;
@@ -106,11 +111,15 @@ private:
     std::vector<Kit_definition>       m_kits;
     std::vector<std::unique_ptr<const Kit_shape_definition>> m_definitions; // each one ever added
     std::vector<const Kit_shape_definition*> m_shapes; // the table
+    std::map<std::string, std::shared_ptr<Kit_shape_instances_holder>, std::less<>> m_instances; // by id
     std::vector<Kit_failed_shape>     m_failed_shapes;
     std::vector<const Kit_shape_definition*> m_foliage_shapes;
     std::vector<Kit_palette_material> m_palette;
     std::vector<Kit_slot_palette>     m_slot_palettes;
 };
+
+// The values of a parameter text of the shape. Returns the reason it does not read, empty on success.
+[[nodiscard]] auto read_kit_parameters_text(const Kit_shape_definition& shape, std::string_view parameters, Kit_parameter_values& out_values) -> std::string;
 
 // The values of a saved piece record: its shape id and its parameter text. Returns the reason the
 // record does not read (an unknown shape, a text parse_canonical_text() refuses, a value out of range), empty on success.

@@ -24,6 +24,7 @@ namespace editor {
 class Geometry_graph_window;
 class Graph_mesh;
 class Group_node;
+class Kit_shape_definition;
 class Prepared_open;
 class Scene_root;
 class Scene_view;
@@ -135,6 +136,15 @@ class Kit_values_changed_message
 {
 public:
     Kit_values_change change{Kit_values_change::next_seed};
+};
+
+// A kit shape is made anew from its file (doc/plans/level_kit_graph_shapes.md D6): each holder of old_shape takes
+// new_shape, and with it values of its parameters. They are the same object when the mesh alone may differ.
+class Kit_shape_changed_message
+{
+public:
+    const Kit_shape_definition* old_shape{nullptr};
+    const Kit_shape_definition* new_shape{nullptr};
 };
 
 // A Kit_layout value of a node was written by an operation (execute, undo, redo; App_context::on_item_property_changed()).

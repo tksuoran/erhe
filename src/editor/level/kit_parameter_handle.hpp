@@ -46,6 +46,8 @@ class Kit_handle_condition
 public:
     std::string              parameter;
     std::vector<std::string> values;
+
+    [[nodiscard]] auto operator==(const Kit_handle_condition&) const -> bool = default;
 };
 
 enum class Kit_handle_unit : unsigned int {
@@ -66,6 +68,8 @@ public:
     Kit_handle_unit unit {Kit_handle_unit::bounds_share};
     float           value{0.5f};
     std::string     parameter; // from_origin: a float parameter in meters value is the factor of; none: value is in meters
+
+    [[nodiscard]] auto operator==(const Kit_handle_coordinate&) const -> bool = default;
 };
 
 using Kit_handle_place = std::array<Kit_handle_coordinate, 3>;
@@ -83,6 +87,8 @@ public:
     Kit_handle_place at;                                // where it crosses the other two axes; the own axis is not read
     std::string     start_parameter;                    // line: starts at this from_base parameter's reach, not at the origin plane
     Kit_handle_condition condition;
+
+    [[nodiscard]] auto operator==(const Kit_parameter_handle&) const -> bool = default;
 };
 
 // Where a handle is at a piece's values, in the piece's local frame.

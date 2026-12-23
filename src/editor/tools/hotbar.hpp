@@ -226,6 +226,7 @@ private:
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
     erhe::message_bus::Subscription<Tool_select_message>      m_tool_select_subscription;
     erhe::message_bus::Subscription<Close_scene_message>      m_close_scene_subscription;
+    erhe::message_bus::Subscription<Kit_shape_changed_message> m_kit_shape_changed_subscription;
 
     // Commands
     Toggle_menu_visibility_command            m_toggle_visibility_command;

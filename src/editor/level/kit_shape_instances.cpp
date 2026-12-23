@@ -295,4 +295,16 @@ auto Kit_shape_instances_holder::get_instances() const -> std::shared_ptr<Kit_sh
     return m_entries.back()->instances;
 }
 
+auto Kit_shape_instances_holder::get_mesh_revision() const -> std::uint64_t
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_mesh_revision;
+}
+
+void Kit_shape_instances_holder::set_mesh_revision(const std::uint64_t revision)
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_mesh_revision = revision;
+}
+
 } // namespace editor

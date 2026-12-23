@@ -41,6 +41,8 @@ class Kit_property_mapping
 public:
     Kit_standard_property property{Kit_standard_property::room_height};
     std::string           target;
+
+    [[nodiscard]] auto operator==(const Kit_property_mapping&) const -> bool = default;
 };
 
 // One value a piece supplies over a connector (C3.3), with its priority (C4). The material is a resolved name (never empty)

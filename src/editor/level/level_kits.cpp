@@ -7,11 +7,13 @@
 #include "level/kit_piece.hpp"
 #include "level/kit_piece_light.hpp"
 #include "level/kit_piece_operation.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/kit_shape_files.hpp"
 #include "level/kit_surface_attachment.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
+#include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "brushes/brush.hpp"
@@ -298,6 +300,7 @@ private:
 
 Level_kits::Level_kits(App_context& context, App_message_bus& app_message_bus, erhe::graphics::Device& graphics_device, tf::Executor& background_executor)
     : m_context             {context}
+    , m_shape_edits         {std::make_unique<Kit_shape_edits>(context, *this, m_library)}
     , m_thumbnails          {std::make_unique<Kit_thumbnails>(*this, context, app_message_bus, graphics_device, background_executor)}
     , m_connector_indicators{*this}
     , m_layout_indicators   {*this}
@@ -687,6 +690,140 @@ void Level_kits::load_shape_files()
     load_kit_shape_files(m_context, c_kit_shape_directory, c_kit_shape_instance_limit, m_library);
     m_record_connectors.clear();
     m_thumbnails->on_shapes_changed();
+}
+
+auto Level_kits::get_shape_edits() -> Kit_shape_edits&
+{
+    return *m_shape_edits;
+}
+
+void Level_kits::for_each_placed_piece(
+    const std::string_view shape_id,
+    const std::function<void(const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record)>& visit
+) const
+{
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (scene_root->is_prepared_run()) {
+            continue;
+        }
+        scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+            const std::optional<Kit_piece_data>      record = read_kit_piece(*node);
+            const std::shared_ptr<erhe::scene::Mesh> mesh   = record.has_value() ? std::dynamic_pointer_cast<erhe::scene::Mesh>(node) : std::shared_ptr<erhe::scene::Mesh>{};
+            if (mesh && (record.value().shape == shape_id)) {
+                visit(*scene_root, mesh, record.value());
+            }
+            return true;
+        });
+    }
+}
+
+auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape) -> std::size_t
+{
+    m_record_connectors.clear();
+    m_connector_indicators.forget_all();
+    m_layout_indicators.forget_all();
+    m_thumbnails->on_shapes_changed();
+    const Kit_shape_changed_message message{.old_shape = old_shape, .new_shape = &new_shape};
+    follow_shape_change(message, m_dragged_kit_item);
+    m_context.app_message_bus->kit_shape_changed.send_message(message);
+    std::map<const Scene_root*, std::vector<std::weak_ptr<erhe::scene::Mesh>>> pieces;
+    std::size_t                                                                count = 0;
+    for_each_placed_piece(new_shape.id, [&pieces, &count](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data&) {
+        pieces[&scene_root].push_back(mesh);
+        ++count;
+    });
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (const auto i = pieces.find(scene_root.get()); i != pieces.end()) {
+            queue_shape_refresh(scene_root, std::move(i->second));
+        }
+    }
+    return count;
+}
+
+void Level_kits::queue_shape_refresh(const std::shared_ptr<Scene_root>& scene_root, std::vector<std::weak_ptr<erhe::scene::Mesh>>&& pieces)
+{
+    Scene_refresh refresh{.scene_root = scene_root, .reason = Refresh_reason::shape_change, .pieces = std::move(pieces)};
+    refresh.report.piece_count = refresh.pieces.size();
+    m_scene_refreshes.push_back(std::move(refresh));
+}
+
+auto Level_kits::has_current_brush(const erhe::scene::Mesh& mesh, const Kit_parameter_values& values) const -> bool
+{
+    const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
+    const std::string                         key       = get_mesh_key(values);
+    for (const std::map<std::string, std::weak_ptr<Brush>>* const cache : {&m_brushes, &m_preview_brushes}) { // a drag's step shows a preview brush
+        const std::map<std::string, std::weak_ptr<Brush>>::const_iterator i     = cache->find(key);
+        const std::shared_ptr<Brush>                                      brush = (i != cache->end()) ? i->second.lock() : std::shared_ptr<Brush>{};
+        if (brush && placement.has_value() && (placement.value().brush == brush)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Level_kits::on_item_restored(const std::shared_ptr<erhe::Item_base>& item)
+{
+    if (!m_shape_edits->has_changed_shapes()) {
+        return;
+    }
+    const std::shared_ptr<erhe::Hierarchy> root = std::dynamic_pointer_cast<erhe::Hierarchy>(item);
+    if (!root) {
+        return;
+    }
+    Scene_root* scene_root = nullptr;
+    std::vector<std::weak_ptr<erhe::scene::Mesh>> pieces;
+    root->for_each<erhe::scene::Mesh>([&](erhe::scene::Mesh& mesh) -> bool {
+        const std::optional<Kit_piece_data> record = read_kit_piece(mesh);
+        Kit_parameter_values values;
+        if (
+            record.has_value() &&
+            (mesh.get_item_host() != nullptr) &&
+            read_piece_values(record.value(), values).empty() &&
+            (get_kit_mesh_revision(*values.get_shape()) > 0) &&
+            !has_current_brush(mesh, values)
+        ) {
+            scene_root = static_cast<Scene_root*>(mesh.get_item_host()); // scene items are hosted by their Scene_root
+            pieces.push_back(std::static_pointer_cast<erhe::scene::Mesh>(mesh.shared_from_this()));
+        }
+        return true;
+    });
+    if ((scene_root != nullptr) && !scene_root->is_prepared_run()) {
+        queue_shape_refresh(scene_root->shared_from_this(), std::move(pieces));
+    }
+}
+
+void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, Kit_parameter_values& io_values, std::vector<std::string>& io_slot_materials) const
+{
+    if ((message.old_shape == nullptr) || (message.old_shape == message.new_shape) || (io_values.get_shape() != message.old_shape)) {
+        return;
+    }
+    const Kit_shape_definition&       new_shape = *message.new_shape;
+    const Kit_lengths                 lengths   = m_thumbnails->get_lengths().value_or(Kit_lengths{});
+    Kit_parameter_values              values;
+    std::vector<Kit_parameter_carry>  carry;
+    carry_parameter_values(io_values, new_shape, lengths, values, carry);
+    io_values = values.validate().empty() ? values : editor::make_default_values(new_shape, lengths.module, lengths.wall_height);
+    std::vector<std::string>                slot_materials;
+    std::vector<std::optional<std::size_t>> matches;
+    get_default_slot_materials(new_shape, slot_materials);
+    match_material_slots(message.old_shape->material_slots, new_shape.material_slots, matches);
+    for (std::size_t slot = 0, end = slot_materials.size(); slot < end; ++slot) {
+        if (matches[slot].has_value() && (matches[slot].value() < io_slot_materials.size())) {
+            slot_materials[slot] = io_slot_materials[matches[slot].value()];
+        }
+    }
+    io_slot_materials = std::move(slot_materials);
+}
+
+void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, Kit_item& io_item) const
+{
+    if (io_item.get_shape() == nullptr) {
+        return;
+    }
+    Kit_parameter_values     values         = io_item.get_values();
+    std::vector<std::string> slot_materials = io_item.get_slot_materials();
+    follow_shape_change(message, values, slot_materials);
+    io_item = Kit_item{values, slot_materials};
 }
 
 void Level_kits::validate_surface_settings()
@@ -1189,7 +1326,10 @@ auto get_placed_ground(const Kit_shape_definition& shape) -> Kit_piece_ground
 auto Level_kits::get_mesh_key(const Kit_parameter_values& values) -> std::string
 {
     const Kit_shape_definition* shape = values.get_shape();
-    return fmt::format("{} {}", (shape != nullptr) ? shape->id : std::string{}, values.to_canonical_text());
+    const std::uint64_t         revision = (shape != nullptr) ? get_kit_mesh_revision(*shape) : 0;
+    return (revision == 0)
+        ? fmt::format("{} {}", (shape != nullptr) ? shape->id : std::string{}, values.to_canonical_text())
+        : fmt::format("{} {} #{}", shape->id, values.to_canonical_text(), revision);
 }
 
 auto Level_kits::snap_to_module(const glm::vec3& position, const float module) -> glm::vec3
@@ -1586,6 +1726,9 @@ auto Level_kits::refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erh
     }
     refresh.report.light_change_count += m_light_sync.apply_now(scene_root, mesh, values);
     ++refresh.report.follow_count;
+    if (refresh.reason == Refresh_reason::shape_change) {
+        m_context.app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = mesh});
+    }
     return made;
 }
 
@@ -1607,6 +1750,9 @@ void Level_kits::finish_scene_refresh(Scene_refresh& refresh)
 
 void Level_kits::update_scene_refreshes()
 {
+    if (m_parameter_preview.has_value() || !m_layout_preview.empty()) {
+        return; // the drag gives back at a cancel what the pieces have now
+    }
     // Pieces whose brush is cached cost little; making a brush can take 200 ms in a Debug build, so a frame
     // makes at most one. A piece count, not a time budget, keeps runs on the deterministic clock alike.
     bool made = false;

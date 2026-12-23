@@ -208,6 +208,8 @@ public:
     };
     void set_target(const std::shared_ptr<Graph_mesh>& graph_mesh, Target_change change = Target_change::save_edits);
     [[nodiscard]] auto get_target() -> std::shared_ptr<Graph_mesh>;
+    // Makes the graph the target and enters the group of it, unless one is entered; returns the refusal, else empty.
+    [[nodiscard]] auto show_entered(const std::shared_ptr<Graph_mesh>& graph_mesh, const std::shared_ptr<Geometry_graph_node>& group) -> std::string;
 
     // The graph currently being edited: the resolved target Graph_mesh
     // asset, or null when the target is unset / expired - the window then

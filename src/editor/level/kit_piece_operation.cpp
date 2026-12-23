@@ -98,6 +98,9 @@ void Kit_piece_parameters_operation::apply(App_context& context, const Kit_piece
         context.level_kits->update_piece_wind(*m_mesh);
     }
     context.app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = m_mesh});
+    if (context.level_kits != nullptr) {
+        context.level_kits->on_item_restored(m_mesh);
+    }
 }
 
 void Kit_piece_parameters_operation::execute(App_context& context)

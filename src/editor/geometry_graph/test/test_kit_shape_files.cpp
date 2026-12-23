@@ -2,8 +2,10 @@
 #include "geometry_graph/test/group_instance.hpp"
 
 #include "level/kit_connector.hpp"
+#include "level/kit_graph_shape.hpp"
 #include "level/kit_shape_checks.hpp"
 #include "level/kit_shape_files.hpp"
+#include "level/kit_shape_instances.hpp"
 #include "level/kit_shape_library.hpp"
 #include "level/test/kit_shape_compare.hpp"
 
@@ -20,6 +22,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -308,6 +311,52 @@ TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
         static_cast<void>(load_changed(without));
     }
     EXPECT_GT(failed_count, pointers.size());
+}
+
+// An edit of the mesh alone keeps the definition the pieces' values point at; one of what they are values of does not.
+TEST(Kit_shape_files, a_declaration_differs_with_its_fields_not_with_its_mesh)
+{
+    const Shape_directory directory;
+    const std::string     path  = directory.get_path() + "/basic.fixture_block.json";
+    const auto            read  = [&](const json& asset, Kit_graph_shape& out_shape) {
+        directory.write("basic.fixture_block.json", asset.dump());
+        ASSERT_EQ(read_kit_shape_file(get_empty_context(), path, 1, out_shape), "");
+    };
+    const auto find_node = [](json& asset, const std::string& type) -> json& {
+        return std::ranges::find_if(asset["nodes"], [&type](const json& node) { return node["type"] == type; }).value()["parameters"];
+    };
+    Kit_graph_shape shape;
+    read(read_fixture(), shape);
+
+    json moved = read_fixture();
+    find_node(moved, "math")["b"] = -0.75;
+    Kit_graph_shape other_mesh;
+    read(moved, other_mesh);
+    EXPECT_TRUE(is_same_kit_shape_declaration(shape.definition, other_mesh.definition));
+
+    for (const auto& [type, key, value] : {
+        std::tuple<std::string, std::string, json>{"group_input",  "description", "Another text"},
+        std::tuple<std::string, std::string, json>{"group_input",  "max",         32.0},
+        std::tuple<std::string, std::string, json>{"shape_output", "description", "Another text"},
+        std::tuple<std::string, std::string, json>{"shape_output", "collision",   "triangle_mesh"}
+    }) {
+        json changed = read_fixture();
+        ASSERT_NE(find_node(changed, type)[key], value);
+        find_node(changed, type)[key] = value;
+        Kit_graph_shape other;
+        read(changed, other);
+        EXPECT_FALSE(is_same_kit_shape_declaration(shape.definition, other.definition)) << type << " " << key;
+    }
+
+    // The definition gives the revision of its holder, before and after it is moved into a library.
+    EXPECT_EQ(get_kit_mesh_revision(shape.definition), 0u);
+    shape.instances->set_mesh_revision(3);
+    Kit_shape_library library;
+    ASSERT_EQ(library.add_graph_shape(std::move(shape)), "");
+    EXPECT_EQ(get_kit_mesh_revision(*library.find("basic.fixture_block")), 3u);
+    library.find_instances("basic.fixture_block")->set_mesh_revision(4);
+    EXPECT_EQ(get_kit_mesh_revision(*library.find("basic.fixture_block")), 4u);
+    EXPECT_EQ(library.find_instances("basic.arch"), nullptr);
 }
 
 // The slots of a file are those of the pins at its save; a pin added before others moves them, its name does not.

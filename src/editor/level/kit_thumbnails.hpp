@@ -110,7 +110,7 @@ public:
     void update(erhe::graphics::Command_buffer& command_buffer);
     // Shutdown, before the executors drain: refuses further requests and drops the queued ones and the finished builds.
     void stop();
-    // Main thread, after the library's shapes changed: a shape at its former place keeps its image.
+    // Main thread, after the library's shapes changed: a shape shows the image of its id until its new one is made.
     void on_shapes_changed();
     // Level_kits::on_level_lengths_changed(): the next follow_scene() reads the lengths again.
     void on_level_lengths_changed();
@@ -125,6 +125,8 @@ public:
 private:
     void apply_lengths     (const Kit_lengths& lengths);
     void queue             (std::size_t shape_index);
+    // Queues each requested shape whose default values have another mesh now.
+    void queue_outdated    ();
     // A preset change (Thumbnails's preset key) queues every rendered shape again.
     void on_graphics_settings_changed(const Graphics_preset_entry* graphics_preset);
     void make_texture      (erhe::graphics::Command_buffer& command_buffer);

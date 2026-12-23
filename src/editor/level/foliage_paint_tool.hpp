@@ -239,6 +239,7 @@ private:
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
     erhe::message_bus::Subscription<Hover_mesh_message>       m_hover_mesh_subscription;
     erhe::message_bus::Subscription<Close_scene_message>      m_close_scene_subscription;
+    erhe::message_bus::Subscription<Kit_shape_changed_message> m_kit_shape_changed_subscription;
     Foliage_paint_stroke_command                              m_paint_command;
     Foliage_paint_stroke_command                              m_remove_command;
     Foliage_paint_radius_command                              m_radius_command;

@@ -101,6 +101,11 @@ private:
     // D3.4: the selected piece's slot takes the palette material in the queued call, one undo entry.
     void queue_slot_material    (const std::shared_ptr<Scene_root>& scene_root, const std::shared_ptr<erhe::scene::Mesh>& piece, std::size_t slot, const std::string& palette_name);
     void on_kit_values_changed  (Kit_values_change change);
+    void on_kit_shape_changed   (const Kit_shape_changed_message& message);
+    // The connectors of m_place_values; the chosen one stays when it is still there.
+    void read_place_connectors  ();
+    // Opens the shape's graph in the queued call; disabled with the reason for a shape made by code.
+    void edit_shape_button      (const std::string& shape_id);
     // Hands the Brush tool the kit brush of m_place_values and makes it the active tool in kit mode (D4.4).
     void queue_kit_brush        (Kit_tangents tangents);
     void update_place_hint      ();
@@ -147,6 +152,7 @@ private:
     Kit_parameter_values        m_place_values;
     std::vector<std::string>    m_place_slot_materials;
     std::string                 m_place_message; // validate() of m_place_values; empty when valid
+    std::string                 m_edit_shape_message; // why the last Edit Shape did not open
 
     // The line naming the Brush tool's place and rotate bindings; rebuilt when the bindings change.
     std::string m_place_hint;
@@ -227,6 +233,7 @@ private:
     erhe::message_bus::Subscription<Active_item_changed_message>   m_active_item_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Kit_values_changed_message>    m_kit_values_changed_subscription;
+    erhe::message_bus::Subscription<Kit_shape_changed_message>     m_kit_shape_changed_subscription;
     erhe::message_bus::Subscription<Kit_piece_connectors_changed_message> m_kit_piece_connectors_changed_subscription;
 };
 

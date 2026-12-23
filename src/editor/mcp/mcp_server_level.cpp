@@ -29,6 +29,7 @@
 #include "level/kit_shape_checks.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_thumbnails.hpp"
+#include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "level/level_queries.hpp"
 #include "level/level_repeat.hpp"
@@ -620,6 +621,33 @@ constexpr std::array<std::pair<const char*, std::optional<Kit_layout_direction>>
 
 } // anonymous namespace
 
+// The Level Kit window's Edit Shape and Read File Again.
+auto Mcp_server::action_level_edit_kit_shape(const json& args) -> std::string
+{
+    const std::string unrecognized = unrecognized_keys(args, {"shape", "action"});
+    if (!unrecognized.empty()) {
+        return make_error_content("level_edit_kit_shape: unrecognized argument(s): " + unrecognized + " (accepted: shape, action)");
+    }
+    const std::string shape  = args.value("shape",  std::string{});
+    const std::string action = args.value("action", std::string{"edit"});
+    Kit_shape_edits&  edits  = m_context.level_kits->get_shape_edits();
+    std::string       refusal;
+    if (action == "edit") {
+        refusal = edits.edit(shape);
+    } else if (action == "read_file") {
+        refusal = edits.refuse_edit(shape);
+        if (refusal.empty()) {
+            refusal = edits.register_file(shape);
+        }
+    } else {
+        return make_error_content("level_edit_kit_shape: action must be edit or read_file");
+    }
+    if (!refusal.empty()) {
+        return make_error_content("level_edit_kit_shape: refused: " + refusal);
+    }
+    return make_json_content({{"shape", shape}, {"action", action}}).dump();
+}
+
 // The Level Kit window's shape thumbnails (doc/editor/level_tools.md "Shape thumbnails").
 auto Mcp_server::query_level_kit_thumbnails(const json& args) -> std::string
 {
@@ -796,6 +824,10 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
     for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
         failed_shapes.push_back({{"id", failed.id}, {"file", failed.file}, {"failure", failed.failure}});
     }
+    json file_problems = json::array();
+    for (const Kit_shape_file_problem& problem : m_context.level_kits->get_shape_edits().get_file_problems()) {
+        file_problems.push_back({{"id", problem.id}, {"file", problem.file}, {"message", problem.message}});
+    }
     json palette = json::array();
     for (const Kit_palette_material& material : library.get_palette()) {
         palette.push_back({{"name", material.name}, {"base_color", vec3_json(material.base_color)}, {"roughness", material.roughness}, {"metallic", material.metallic}, {"emissive", vec3_json(material.emissive)}});
@@ -807,6 +839,7 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         {"shape_count", library.get_shapes().size()},
         {"shapes",      shapes},
         {"failed_shapes", failed_shapes},
+        {"file_problems", file_problems},
         {"palette",     palette},
         {"cached_brush_count", level_kits.get_cached_brush_count()},
         {"brush_builds",       {{"final", level_kits.get_brush_build_count(Kit_tangents::final)}, {"preview", level_kits.get_brush_build_count(Kit_tangents::preview)}}}

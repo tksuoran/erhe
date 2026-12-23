@@ -258,6 +258,9 @@ void Item_insert_remove_operation::execute(App_context& context)
         m_inserted_once = true;
         // A kit piece's Attached row names its target, which may be the node coming (back) into the scene.
         queue_kit_piece_rows_refresh(context);
+        if (context.level_kits != nullptr) {
+            context.level_kits->on_item_restored(m_item);
+        }
     }
     on_materials_changed(context);
 
@@ -320,6 +323,9 @@ void Item_insert_remove_operation::undo_in_scene(App_context& context)
     }
     if (m_mode == Mode::remove) {
         queue_kit_piece_rows_refresh(context);
+        if (context.level_kits != nullptr) {
+            context.level_kits->on_item_restored(m_item);
+        }
     }
     on_materials_changed(context);
 

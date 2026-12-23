@@ -226,6 +226,11 @@ Brush_tool::Brush_tool(
             }
         }
     );
+    m_kit_shape_changed_subscription = app_message_bus.kit_shape_changed.subscribe(
+        [this](Kit_shape_changed_message& message) {
+            on_kit_shape_changed(message);
+        }
+    );
     // A floor target's values (thickness, wall thickness) move its edge connectors: read its frames again.
     m_kit_layout_changed_subscription = app_message_bus.kit_layout_changed.subscribe(
         [this](Kit_layout_changed_message& message) {
@@ -850,6 +855,26 @@ auto Brush_tool::try_insert_kit_piece() -> bool
         take_next_kit_seed(*scene_root);
     }
     return true;
+}
+
+void Brush_tool::on_kit_shape_changed(const Kit_shape_changed_message& message)
+{
+    // The values a join supplied may be of the shape, also when the tool places another one.
+    m_kit_join_flow.valid = false;
+    if ((message.old_shape == nullptr) || (get_kit_shape() != message.old_shape)) {
+        return;
+    }
+    Kit_parameter_values     values         = m_kit.values;
+    std::vector<std::string> slot_materials = m_kit.slot_materials;
+    m_context.level_kits->follow_shape_change(message, values, slot_materials);
+    const std::shared_ptr<Brush> brush = m_context.level_kits->get_brush(values, Kit_tangents::final);
+    if (!brush) {
+        leave_kit_mode();
+        return;
+    }
+    const int yaw_steps = m_kit.yaw_steps;
+    set_kit_brush(values, brush, slot_materials);
+    m_kit.yaw_steps = yaw_steps;
 }
 
 void Brush_tool::take_next_kit_seed(const Scene_root& scene_root)

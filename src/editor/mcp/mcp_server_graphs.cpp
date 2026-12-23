@@ -20,6 +20,8 @@
 #include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
+#include "level/kit_shape_edits.hpp"
+#include "level/level_kits.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
@@ -452,7 +454,13 @@ public:
     // graph construction never places nodes, so without this the canvas
     // ends up a spawn-grid pile. Applied deferred, once the window has
     // drawn every node with a stable measured size.
-    static void on_structure_edited(Window& window) { window.request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build); }
+    // An entered group is laid out by its author: what is there keeps its place.
+    static void on_structure_edited(Window& window)
+    {
+        if (const std::shared_ptr<Geometry_graph_level>& level = window.get_level(); level && !level->get_group()) {
+            window.request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+        }
+    }
 };
 
 // The schematic of the scene args name; its edits need no window.
@@ -1039,7 +1047,7 @@ auto Mcp_server::action_geometry_graph_add_group(const json& args) -> std::strin
     if (!node) {
         return make_error_content("geometry_graph_add_group: refused: " + refusal + "; nothing was added");
     }
-    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
+    Geometry_graph_tools::on_structure_edited(*window);
     return make_json_content(geometry_graph_node_json(*node)).dump();
 }
 
@@ -1127,7 +1135,15 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
     if (!refusal.empty()) {
         return make_error_content("geometry_graph_group: " + action + " refused: " + refusal);
     }
-    return make_json_content({{"graph_mesh_name", graph_mesh->get_name()}, {"level", geometry_graph_level_json(*window)}}).dump();
+    json reply{{"graph_mesh_name", graph_mesh->get_name()}, {"level", geometry_graph_level_json(*window)}};
+    if (!groups.empty() && (m_context.level_kits != nullptr)) {
+        // The file is written, but the kit shape of it is not the one in use.
+        const Kit_shape_file_problem* const problem = m_context.level_kits->get_shape_edits().find_file_problem(groups.front()->get_path());
+        if (problem != nullptr) {
+            reply["kit_shape_problem"] = problem->message;
+        }
+    }
+    return make_json_content(reply).dump();
 }
 
 auto Mcp_server::action_geometry_graph_group_selected(const json& args) -> std::string
