@@ -291,3 +291,16 @@ With a Debug build; everything else is checked by the tests and
 
 - Windows and macOS: neither built nor run there.
 - The GLFW window: compiled, not linked or run.
+
+## Known and left
+
+- Ctrl+Shift+Enter in the seed field of Jinglr does not play; it does on the page.
+- `Collection_model` keeps the unknown top-level keys of each `.bcol` it opens.
+  Several files with about a thousand of them each, which no program writes,
+  could give a saved `.bcol` above the limit of 1024 keys, which then does not
+  open.
+- bfxr2 does not say which licence the footstep patches have, nor what it took
+  from "Sound Effects Generator" (its README).
+- A Bluetooth headset in call mode plays at 16000 Hz, which cuts the high
+  frequencies: the log line "Sound is played with" tells the rate. Compare with
+  bfxr2 on another device or profile.
