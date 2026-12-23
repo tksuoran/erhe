@@ -9,8 +9,8 @@ class Swarmr final : public Preset_synth
 public:
     Swarmr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
-    [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
+    void               set_param       (std::string_view name, const Parameter_value& value, Locks locks) override;
+    [[nodiscard]] auto render          (Random& math_random) const -> std::vector<float> override;
 };
 
 } // namespace erhe::bfxr
