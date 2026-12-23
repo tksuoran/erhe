@@ -75,7 +75,7 @@ class Shape_directory
 {
 public:
     Shape_directory()
-        : m_path{std::filesystem::path{testing::TempDir()} / (std::string{"kit_shape_files_"} + testing::UnitTest::GetInstance()->current_test_info()->name() + "_" + std::to_string(std::random_device{}()))} // tests of two trees can run at once
+        : m_path{std::filesystem::path{testing::TempDir()} / ("kit_shape_files_" + std::to_string(std::random_device{}()))} // tests of two trees can run at once
     {
         std::filesystem::remove_all(m_path);
         std::filesystem::create_directories(m_path);
@@ -552,21 +552,45 @@ TEST(Kit_shape_files, every_file_registers)
     }
 }
 
-// What "matches" means: doc/plans/level_kit_graph_shapes.md D8.
-TEST(Kit_shape_files, every_file_matches_the_code_shape_of_its_id)
+// One case for each shape file that has a code shape of its id.
+class Kit_shape_match : public ::testing::TestWithParam<std::string>
 {
-    Kit_shape_library library;
-    load(ERHE_KIT_SHAPE_DIR, library);
-    std::size_t compared_count = 0;
-    for (const Kit_shape_definition& shape : library.get_shapes()) {
-        const Kit_shape_definition* const reference = library.get_reference_shape(shape.id);
-        if (reference != nullptr) {
-            EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(*reference, shape), "") << shape.file;
-            ++compared_count;
+};
+
+[[nodiscard]] auto get_converted_shape_ids() -> std::vector<std::string>
+{
+    const Kit_shape_library  code_shapes;
+    std::vector<std::string> ids;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{ERHE_KIT_SHAPE_DIR}) {
+        const std::string id = entry.path().stem().string();
+        if ((entry.path().extension() == ".json") && (code_shapes.find(id) != nullptr)) {
+            ids.push_back(id);
         }
     }
-    EXPECT_GT(compared_count, 0u);
+    std::ranges::sort(ids);
+    return ids;
 }
+
+// What "matches" means: doc/plans/level_kit_graph_shapes.md D8.
+TEST_P(Kit_shape_match, the_file_matches_the_code_shape)
+{
+    const std::string     name = GetParam() + ".json";
+    const Shape_directory directory;
+    std::filesystem::copy_file(std::filesystem::path{ERHE_KIT_SHAPE_DIR} / name, std::filesystem::path{directory.get_path()} / name);
+    Kit_shape_library library;
+    load(directory.get_path(), library);
+    ASSERT_TRUE(library.get_failed_shapes().empty()) << library.get_failed_shapes().front().failure;
+    const Kit_shape_definition* const reference = library.get_reference_shape(GetParam());
+    const Kit_shape_definition* const shape     = library.find(GetParam());
+    ASSERT_TRUE((reference != nullptr) && (shape != nullptr) && !shape->file.empty());
+    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(*reference, *shape), "");
+}
+
+INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_converted_shape_ids()), [](const ::testing::TestParamInfo<std::string>& info) {
+    std::string name = info.param;
+    std::ranges::replace(name, '.', '_');
+    return name;
+});
 
 // Logs only.
 TEST(Kit_shape_timing, DISABLED_files)

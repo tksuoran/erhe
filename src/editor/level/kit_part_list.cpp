@@ -98,7 +98,8 @@ Kit_part_list::Kit_part_list(Content&& content)
         m_refusal = &refused->reason;
     } else {
         m_part_count = 1;
-        m_slot_count = static_cast<std::size_t>(std::get<Part>(m_content).slot) + 1;
+        const Part& part = std::get<Part>(m_content);
+        m_slot_count = std::max(static_cast<std::size_t>(part.slot) + 1, part.block->get_slot_count());
     }
 }
 

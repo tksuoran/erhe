@@ -1,5 +1,7 @@
 #include "level/kit_frame.hpp"
 
+#include <cmath>
+
 namespace editor {
 
 auto make_kit_frame(const glm::mat4& matrix) -> Kit_frame
@@ -38,6 +40,13 @@ auto make_kit_frame_along(const glm::vec3& origin, const glm::vec3& direction) -
         x = glm::normalize(x);
     }
     return Kit_frame{.origin = origin, .x = x, .y = direction, .z = glm::cross(x, direction)};
+}
+
+auto make_kit_frame_beam(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
+{
+    const glm::vec3 reference = (std::abs(direction.y) > 0.99f) ? -kit_z_axis : kit_y_axis;
+    const glm::vec3 side      = glm::normalize(glm::cross(direction, reference));
+    return Kit_frame{.origin = origin, .x = direction, .y = glm::normalize(glm::cross(side, direction)), .z = side};
 }
 
 } // namespace editor

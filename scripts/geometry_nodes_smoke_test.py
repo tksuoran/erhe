@@ -553,7 +553,7 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -564,6 +564,20 @@ def section_part_nodes():
         return node_by_id(get_graph(), node_id).get("warnings", [])
 
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    fresh_graph()
+    outline, extrusion, extruded = [add_node(name)["id"] for name in ("formula_profile", "extrusion", "part_to_geometry")]
+    connect(outline, 0, extrusion, 1)
+    connect(extrusion, 0, extruded, 0)
+    check(S, "an outline of two points makes no part", len(warnings(extrusion)) == 1 and "it takes 3 or more" in warnings(extrusion)[0], str(warnings(extrusion)))
+    set_param(outline, {"rows": ["0; 0", "a; 0", "a; 1", "0; 1"], "a": 2.0})
+    check(S, "an outline of formulas is extruded", geometry_counts(extruded) == (8, 6) and not warnings(extrusion), f"{geometry_counts(extruded)}, {warnings(extrusion)}")
+    set_param(outline, {"rows": ["i; 0", "1 / (i - 1); 1"], "count": 2})
+    check(S, "a point that is no number is told on the node", len(warnings(outline)) == 1 and "at i = 1" in warnings(outline)[0], str(warnings(outline)))
+    undo()
+    for node_id, field, value in ((outline, "rows", ["a; b; c; d"]), (extrusion, "axis", "w"), (extrusion, "pieces", [[0, -1]])):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
+        check(S, f"{field} {value} is refused", error is not None, str(error))
+    check(S, "the extrusion is as before", geometry_counts(extruded) == (8, 6), str(geometry_counts(extruded)))
     fresh_graph()
     width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
         "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]
@@ -635,7 +649,7 @@ def section_shape_group():
         call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
-SHAPE_MEMBERS = ("connector", "handle", "supply", "map_property", "detail_count")
+SHAPE_MEMBERS = ("connector", "handle", "supply", "map_property", "detail_count", "check", "light_frame")
 SHAPE_FIELDS = {"id": "smoke.crate", "kit": "smoke", "display_name": "Crate", "material_slots": ["wood", "iron"], "seam_sides": ["-y"], "collision": "box"}
 
 
@@ -660,9 +674,11 @@ def shape_group_asset():
         ("map_property",     {"property": "child.length"}),
         ("detail_count",     {"least": 3}),
         ("group_input",      {"name": "count", "type": "int", "order": 4, "default": 8, "min": 3, "max": 64}),
+        ("check",            {"b": 0.1, "message": "width {a} m is less than {b} m"}),
+        ("light_frame",      {"position": [0.0, 1.0, 0.0]}),
     ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (3, 0, 6, 0), (4, 0, 6, 0), (5, 0, 7, 0), (0, 0, 8, 0), (0, 0, 9, 1), (0, 0, 12, 1),
         (13, 0, 0, 0), (0, 0, 11, 0), (9, 0, 12, 0), (0, 0, 14, 0), (16, 0, 15, 0),  # the seed, and what a member refers to
-        (9, 0, 6, 9), (10, 0, 6, 9), (11, 0, 6, 10), (12, 0, 6, 11), (14, 0, 6, 12), (15, 0, 6, 13)])  # the members of the shape
+        (9, 0, 6, 9), (10, 0, 6, 9), (11, 0, 6, 10), (12, 0, 6, 11), (14, 0, 6, 12), (15, 0, 6, 13), (0, 0, 17, 0), (17, 0, 6, 14), (18, 0, 6, 15)])  # the members of the shape
 
 
 def shape_group_fields(S):
@@ -725,7 +741,7 @@ def shape_group_fields(S):
 def shape_group_output(S):
     fresh_graph()
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    for type_name in ("shape_output", *SHAPE_MEMBERS):
+    for type_name in ("shape_output", *SHAPE_MEMBERS, "agent", "detail"):
         error = call_expect_error("geometry_graph_add_node", {"type": type_name})
         check(S, f"{type_name} is offered, and refused at top level", palette.get(type_name) == "Kit Shape" and error is not None and "belongs in a group" in error
               and get_graph()["nodes"] == [], str(error))
@@ -734,8 +750,8 @@ def shape_group_output(S):
     wait_layout()
     shape = node_of_type("shape_output")
     node = node_by_id(get_graph(), shape)
-    check(S, "it has nine inputs of values, five of members, and no output",
-          [pin["name"] for pin in node["inputs"][9:]] == ["connectors", "handles", "supplies", "properties", "detail counts"] and node["outputs"] == [] and not node.get("warnings"), str(node))
+    check(S, "it has nine inputs of values, seven of members, and no output",
+          [pin["name"] for pin in node["inputs"][9:]] == ["connectors", "handles", "supplies", "properties", "detail counts", "checks", "light frames"] and node["outputs"] == [] and not node.get("warnings"), str(node))
     error = call_expect_error("geometry_graph_add_node", {"type": "shape_output"})
     check(S, "a second one is refused", error is not None and "has one 'shape_output'" in error, str(error))
     for name, value in (("collision", "sphere"), ("material_slots", "wood"), ("seam_sides", ["up"])):
@@ -792,8 +808,9 @@ def shape_group_pin_kinds(S):
     before, depth = graph_shape(), undo_depth()
     check(S, "all kinds of pins are shown at first", view() == ([], []), str(view()))
     kinds = {kind["name"] for kind in call("geometry_graph_set_view", {"zoom": 0.4})["pin_kinds"]}
-    check(S, "the kinds are those of the graph's pins", {"float", "int", "part", "geometry", "connector", "handle", "supply", "property", "detail_count"} <= kinds and "curve" not in kinds, str(sorted(kinds)))
-    for name, type_name in (("handle", "handle"), ("property", "map_property"), ("detail_count", "detail_count"), ("connector", "connector")):
+    check(S, "the kinds are those of the graph's pins", {"float", "int", "part", "geometry", "connector", "handle", "supply", "property", "detail_count", "check", "light_frame"} <= kinds and "curve" not in kinds, str(sorted(kinds)))
+    for name, type_name in (("handle", "handle"), ("property", "map_property"), ("detail_count", "detail_count"), ("connector", "connector"),
+                            ("check", "check"), ("light_frame", "light_frame")):
         # The input 'count' goes to the detail count alone, so it goes with it.
         expected = sorted(ids(type_name) + ([node_named("count")] if name == "detail_count" else []))
         check(S, f"without the pins of {name} its nodes are hidden, and what leads to them alone", view(hidden_pin_kinds=[name]) == ([name], expected), str(view()))
@@ -801,7 +818,7 @@ def shape_group_pin_kinds(S):
     view(hidden_pin_kinds=[])
     selected = call("geometry_graph_select_nodes", {"node_ids": members})["selected_count"]
     wait_frames(5)
-    hidden = view(hidden_pin_kinds=["connector", "handle", "supply", "property", "detail_count"])
+    hidden = view(hidden_pin_kinds=["connector", "handle", "supply", "property", "detail_count", "check", "light_frame"])
     check(S, "without the pins of members the graph of the mesh is left", set(members) <= set(hidden[1]) and not set(hidden[1]) & set(ids("box", "part_to_geometry", "shape_output", "group_output")), str(hidden))
     check(S, "the rows of the hidden nodes are not on the canvas", "length" not in rows() and {"ceiling scale", "low x"} <= rows(), str(sorted(rows())))
     deleted = call("delete_selected_graph_items", {"graph_mesh": _current_graph_name, "scene_name": scene_name_of_test()})
@@ -818,11 +835,12 @@ def shape_group_members(S):
     members = lambda: sorted(json.dumps([n["type"], n["parameters"]], sort_keys=True) for n in get_graph()["nodes"] if n["type"] in SHAPE_MEMBERS)
     right, handle, supply = connector("right"), node_of_type("handle"), node_of_type("supply")
     nodes = [node_by_id(get_graph(), node_of_type(type_name)) for type_name in SHAPE_MEMBERS]
-    check(S, "a connector has six inputs, a handle six, a supply two, the others one", [len(n["inputs"]) for n in nodes] == [6, 6, 2, 1, 1]
+    check(S, "a connector, a handle and a light frame have six inputs, a check five, a supply two, the others one", [len(n["inputs"]) for n in nodes] == [6, 6, 2, 1, 1, 5, 6]
           and all(len(n["outputs"]) == 1 and not n.get("warnings") for n in nodes), str([(n["type"], n.get("warnings")) for n in nodes]))
     shape_group_member_links(S)
     before = members()
-    for node_id, name, value in ((right["id"], "types", ["door"]), (right["id"], "outward", [1.0]), (handle, "side", "up"), (supply, "property", "color")):
+    for node_id, name, value in ((right["id"], "types", ["door"]), (right["id"], "outward", [1.0]), (handle, "side", "up"), (supply, "property", "color"),
+                                 (node_of_type("check"), "failure", "equal"), (node_of_type("light_frame"), "type", "area")):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {name: value}})
         check(S, f"{name} {value} is refused", error is not None and f"'{name}' must be" in error and members() == before, str(error))
     set_param(right["id"], {"up": [2.0, 0.0, 0.0]})

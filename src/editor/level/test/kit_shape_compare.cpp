@@ -416,6 +416,12 @@ void compare_at_values(
         return shape.get_ceiling_scale ? shape.get_ceiling_scale(values) : 1.0f;
     };
     comparison.equal  ("walkability",   get_walkability(reference, reference_values),    get_walkability(converted, converted_values));
+    // An agent that few shapes suit: whether a check reads the agent shows with one it is not built for.
+    const auto suits_large_agent = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
+        const Kit_agent large_agent{.height = 3.0f, .radius = 0.8f, .max_climb = 0.1f, .max_slope_degrees = 15.0f};
+        return !shape.check_walkability || shape.check_walkability(values, large_agent).empty();
+    };
+    comparison.equal  ("walkability for a large agent", suits_large_agent(reference, reference_values), suits_large_agent(converted, converted_values));
     comparison.equal  ("collision",     get_collision_kind(reference, reference_values), get_collision_kind(converted, converted_values));
     comparison.near_to("ceiling scale", get_ceiling(reference, reference_values),        get_ceiling(converted, converted_values), c_position_tolerance);
     comparison.equal  ("seam sides",    get_sorted_sides(reference, reference_values),   get_sorted_sides(converted, converted_values));

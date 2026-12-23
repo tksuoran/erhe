@@ -903,7 +903,8 @@ its top is the walking surface. Parameters `width` and `depth` (2 modules
 each) and `thickness` (0.2 m, 0.01 - 4); slot `floor`; connectors base, top,
 and front, back, left and right at the top's edges; a box body;
 mirror planes x and z; every side a seam side; tags `walkable`, `floor` and
-`tiles`. Six quads over eight corners, 12 triangles.
+`tiles`. Six quads over eight corners, 12 triangles. Built from
+`res/editor/kit_shapes/basic.floor_slab.json`.
 Handles: faces of `width` (x), `depth` (z) and `thickness` (+y).
 
 ## Architecture kit
@@ -3395,7 +3396,8 @@ mirror plane x; tags `walkable`, `quay`, `harbour`, `wall` and `tiles`.
 Handles: faces of `length` (x) and lines of `height` (+y, up the middle to the
 walking surface; the kerb stands up to 12 cm over it, so no face) and
 `thickness` (z, centered, just under the top, which is that wide; the batter's
-foot widens the bounds, so no face).
+foot widens the bounds, so no face). Built from
+`res/editor/kit_shapes/harbour.quay_wall.json`.
 
 - The land face (-Z) is upright at half the thickness. The water face (+Z)
   leans out: its foot stands `height` * tan(`batter`) beyond half the

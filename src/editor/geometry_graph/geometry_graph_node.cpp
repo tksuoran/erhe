@@ -70,6 +70,8 @@ auto get_geometry_pin_color(const std::size_t key) -> ImU32
         case Geometry_pin_key::kit_property:     return IM_COL32(228, 128, 190, 255); // rose
         case Geometry_pin_key::kit_detail_count: return IM_COL32(120, 210, 170, 255); // mint
         case Geometry_pin_key::kit_seed:         return IM_COL32(178, 214,  90, 255); // lime
+        case Geometry_pin_key::kit_check:        return IM_COL32(232, 100,  96, 255); // coral
+        case Geometry_pin_key::kit_light_frame:  return IM_COL32(255, 232, 140, 255); // candle
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }

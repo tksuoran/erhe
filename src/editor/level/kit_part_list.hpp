@@ -44,6 +44,8 @@ public:
     virtual ~Kit_part_block() noexcept;
     // frame is placed already; placement is for the block's other values in piece coordinates.
     virtual void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const = 0;
+    // One more than the highest slot the block names itself, beside that of the part.
+    [[nodiscard]] virtual auto get_slot_count() const -> std::size_t { return 0; }
 };
 
 // Immutable and shared: joining, transforming and repeating make one entry that refers to the lists it is made from.

@@ -37,6 +37,8 @@ Shape_output_node::Shape_output_node()
     make_input_pin(Geometry_pin_key::kit_supply,       "supplies",      true);
     make_input_pin(Geometry_pin_key::kit_property,     "properties",    true);
     make_input_pin(Geometry_pin_key::kit_detail_count, "detail counts", true);
+    make_input_pin(Geometry_pin_key::kit_check,        "checks",        true);
+    make_input_pin(Geometry_pin_key::kit_light_frame,  "light frames",  true);
 }
 
 void Shape_output_node::evaluate(Geometry_graph&)
@@ -137,7 +139,7 @@ void Shape_output_node::properties_widgets()
 
 void Shape_output_node::members_imgui()
 {
-    for (std::size_t slot = c_connectors_slot; slot <= c_detail_counts_slot; ++slot) {
+    for (std::size_t slot = c_connectors_slot; slot <= c_light_frames_slot; ++slot) {
         const erhe::graph::Pin& pin = get_input_pins()[slot];
         std::array<char, 16> count{};
         fmt::format_to_n(count.data(), count.size() - 1, "{}", pin.get_links().size());

@@ -28,8 +28,10 @@ with one `shape_output` node.
   of its own; a member without that link is not of the shape, and says so.
   `connector`, `handle` and `supply` declare what a C++ shape declares with
   `Kit_connector`, `Kit_parameter_handle` and `Kit_shape_supply`,
-  `map_property` a `Kit_property_mapping` and `detail_count` a
-  `Kit_detail_count`. No value flows over these links.
+  `map_property` a `Kit_property_mapping`, `detail_count` a
+  `Kit_detail_count`, `light_frame` a `Kit_light_frame` and `check` a message
+  of `check_combination()` or `check_walkability()`. No value flows over these
+  links.
 - What a member refers to is a link too, never a name: a handle, a mapped
   property and a detail count take their parameter from a `group_input` itself
   (another node is refused, since a drag writes the parameter), a supply takes
@@ -37,13 +39,30 @@ with one `shape_output` node.
   `order` field alone gives the place of a connector or handle in its list, and
   equal orders are refused. Records name connectors, so their names are part of
   the shape's interface.
+- A `check` fails when its value `a` is `less`, or `greater`, than `b`, and
+  only if its input `only if` is true or unlinked. Its message shows the values
+  where it has `{a}` to `{d}`; other braces are refused. The first check by
+  `order` that fails gives the message, those of the kind `combination` before
+  the error an evaluation gives at the same values.
+- A `light_frame` is the light at its position and direction, there only if its
+  input `only if` is true or unlinked: several with one name and the opposite
+  conditions are one light that changes its kind. Two of one name at the same
+  values are an error at those values; at the defaults the shape is refused.
+- `agent` gives the values of the `Kit_agent` a walkability check is asked for,
+  with the clear width and height it needs. Only a check of the kind
+  `walkability` may depend on it, since the mesh is of the parameters alone.
+- `detail` gives a count scaled by the detail of the piece
+  (`kit_detail_count()`), and the factor. It is for a count that is no
+  parameter; `detail_count` is for one that is. Its use makes the shape's
+  detail response `scaled`. `agent` and `detail` belong in the graph of the
+  shape itself, not in a nested group.
 - The definition and its instances take the members from one function,
   `find_shape_members()`. A supply names a connector of the shape: one that is
   linked to the supply alone is refused.
 - The order of the links to `shape_output` says nothing: property mappings are
   listed by property, detail counts by parameter and supplies by connector and
   property. Two detail counts on one input and two equal mappings are refused.
-- `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` make the mesh
+- `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it
   passes the checks of a kit mesh; what it fails is told on the node. The part
@@ -70,7 +89,8 @@ The callbacks of the definition run detached instances of the group
 (`Kit_shape_instances`, at most `c_kit_shape_instance_limit` per shape).
 `evaluate()` works on any thread: an instance that last ran the same inputs
 gives its products without a run, else the free instance with the most equal
-inputs runs, and with none free the caller waits. A run calls no shape
+inputs runs, and with none free the caller waits. The detail and the agent are
+inputs of a run too, of a shape that reads them. A run calls no shape
 callback, so the wait ends. Products are immutable and shared; the generator
 runs their part list on a builder of its own.
 
@@ -183,9 +203,10 @@ New and Save As refuse an id that is taken and name a free one.
 
 `scripts/kit_shape_author.py <id>` makes the shipped files with the editor's
 MCP tools: it builds the graph, places the nodes and saves. The test
-`Kit_shape_files.every_file_matches_the_code_shape_of_its_id` compares each
-file with the C++ shape of its id through `compare_kit_shapes_over_sweep()`:
-mesh, declarations, connectors, handles, collision and supply at the defaults,
+`Kit_shape_match` has a case for each file with a C++ shape of its id
+(`--gtest_filter=*Kit_shape_match*basic_block`) and compares the two through
+`compare_kit_shapes_over_sweep()`: mesh, declarations, connectors, handles,
+collision, supply and the messages of both kinds of checks at the defaults,
 the range corners, a value inside each range, multiples of each default, lengths at and one bit
 beside a multiple of another length, sets of values spread over the ranges,
 the enum values and several seeds. `editor_level_tests`
@@ -194,18 +215,20 @@ the id and the parameter text, so a conversion with equal meshes leaves
 prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
 failure and the switch from C++ to a file in the headless editor.
 
-`architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder` and
-`traversal.ladder` are files. Block, wall and cylinder equal their C++ shape to
-the bit; ladder and pillar within 1e-5, so prepared scenes make those two
-meshes anew. A handle drag step in ms (Debug, one run of two alike):
+`architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder`,
+`basic.floor_slab`, `harbour.quay_wall` and `traversal.ladder` are files. Block,
+floor slab, wall and cylinder equal their C++ shape to the bit; ladder, pillar
+and quay wall within 1e-5, so prepared scenes make those three meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
 | Shape | C++ | File |
 |---|---|---|
-| block | 1.39 | 1.46 |
-| wall | 2.99 | 3.09 |
-| cylinder | 2.42 | 2.47 |
-| ladder | 4.11 | 4.22 |
-| pillar | 5.28 | 5.36 |
+| block | 1.64 | 1.69 |
+| floor slab | 1.72 | 1.71 |
+| quay wall | 3.75 | 3.88 |
+| wall | 3.77 | 3.94 |
+| cylinder | 2.76 | 2.78 |
+| ladder | 4.43 | 4.59 |
+| pillar | 5.61 | 5.74 |
 
 `architecture.opening_wall`, a wall with an opening at any place, has no C++
 original. Its step takes 5.6 ms with one piece and 10.8 ms with 500 sizes, most

@@ -7,7 +7,6 @@
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
-#include "level/kit_shape_checks.hpp"
 
 #include "erhe_graph/pin.hpp"
 
@@ -73,33 +72,6 @@ template <typename T>
 [[nodiscard]] auto is_finite(const glm::vec2& v) -> bool
 {
     return std::isfinite(v.x) && std::isfinite(v.y);
-}
-
-[[nodiscard]] auto get_doubled_area(const std::vector<glm::vec2>& points) -> float
-{
-    float area = 0.0f;
-    for (std::size_t i = 0, end = points.size(); i < end; ++i) {
-        const glm::vec2& a = points[i];
-        const glm::vec2& b = points[(i + 1) % end];
-        area += (a.x * b.y) - (b.x * a.y);
-    }
-    return area;
-}
-
-// The first of two neighbors that check_kit_mesh() would take for one vertex. The extent counts as a meter at least.
-[[nodiscard]] auto find_doubled_point(const std::vector<glm::vec2>& points, const bool is_closed) -> std::size_t
-{
-    float extent = 1.0f;
-    for (const glm::vec2& point : points) {
-        extent = std::max({extent, std::abs(point.x), std::abs(point.y)});
-    }
-    const std::size_t count = points.size();
-    for (std::size_t i = 0, end = is_closed ? count : (count - 1); i < end; ++i) {
-        if (glm::distance(points[i], points[(i + 1) % count]) <= (c_kit_near_miss_distance * extent)) {
-            return i;
-        }
-    }
-    return count;
 }
 
 } // anonymous namespace
@@ -170,6 +142,9 @@ void Profile_node::evaluate(Geometry_graph&)
     for (const glm::vec2& row : m_rows) {
         const glm::vec2 scaled = row * scale;
         profile->points.push_back(offset + scaled);
+    }
+    if (!profile->slots.empty()) {
+        profile->slots.resize(profile->points.size(), c_kit_part_own_slot);
     }
     set_output(0, Geometry_payload{.value = std::shared_ptr<const Kit_profile>{profile}});
 }
@@ -361,10 +336,10 @@ auto Lathe_part_node::get_refusal() const -> std::string
         if (!std::ranges::all_of(plan->points, is_finite)) {
             return "The plan is not finite";
         }
-        if (const std::size_t i = find_doubled_point(plan->points, true); i < plan->points.size()) {
+        if (const std::size_t i = find_doubled_kit_point(plan->points, Kit_loft_wrap::closed); i < plan->points.size()) {
             return fmt::format("The points {} and {} of the plan are one", i + 1, ((i + 1) % plan->points.size()) + 1);
         }
-        if (!(get_doubled_area(plan->points) < 0.0f)) { // (x, z): x toward -z is counter-clockwise from above
+        if (!(get_doubled_kit_area(plan->points) < 0.0f)) { // (x, z): x toward -z is counter-clockwise from above
             return "The plan runs clockwise seen from above";
         }
     } else if ((lathe.segments < c_min_kit_part_segments) || (lathe.segments > c_max_kit_part_segments)) {
@@ -379,7 +354,7 @@ auto Lathe_part_node::get_refusal() const -> std::string
         }
     }
     const bool is_loop = (lathe.bottom == Kit_lathe_cap::loop) || (lathe.top == Kit_lathe_cap::loop);
-    if (const std::size_t i = find_doubled_point(profile->points, is_loop); i < profile->points.size()) {
+    if (const std::size_t i = find_doubled_kit_point(profile->points, is_loop ? Kit_loft_wrap::closed : Kit_loft_wrap::open); i < profile->points.size()) {
         return fmt::format("The points {} and {} of the profile are one", i + 1, ((i + 1) % profile->points.size()) + 1);
     }
     std::vector<glm::vec2> section = profile->points; // of the solid on one side of the axis
@@ -387,7 +362,7 @@ auto Lathe_part_node::get_refusal() const -> std::string
         section.emplace_back(0.0f, (lathe.top    == Kit_lathe_cap::point) ? lathe.top_y    : profile->points.back ().y);
         section.emplace_back(0.0f, (lathe.bottom == Kit_lathe_cap::point) ? lathe.bottom_y : profile->points.front().y);
     }
-    if (!(get_doubled_area(section) > 0.0f)) {
+    if (!(get_doubled_kit_area(section) > 0.0f)) {
         return "The profile encloses nothing or runs the wrong way: it goes from the bottom outward, up and back inward";
     }
     return is_kit_part_transform(get_input(c_lathe_frame_slot).get_mat4()) ? std::string{} : std::string{"The frame mirrors or flattens"};

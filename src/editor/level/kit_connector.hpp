@@ -64,7 +64,7 @@ public:
 [[nodiscard]] auto connector_types_text(Kit_connector_types types) -> std::string;
 
 // A named frame on a shape where another shape attaches (R5.3, D1.12): unit outward and up axes, up normal to outward.
-// The name has static storage (a literal, or get_static_connector_name()), so filling and copying connectors allocates nothing.
+// The name has static storage (a literal, or get_static_kit_name()), so filling and copying connectors allocates nothing.
 class Kit_connector
 {
 public:

@@ -6,6 +6,8 @@
 #include "geometry_graph/nodes/compare_node.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
 #include "geometry_graph/nodes/expression_node.hpp"
+#include "geometry_graph/nodes/extrusion_node.hpp"
+#include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/frame_node.hpp"
 #include "geometry_graph/nodes/geometry_part_nodes.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
@@ -29,6 +31,7 @@
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
+#include "geometry_graph/nodes/shape_run_nodes.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
@@ -105,7 +108,9 @@ constexpr Node_type c_node_types[] = {
     { "box",                    &make_node<Box_part_node> },
     { "prism",                  &make_node<Prism_part_node> },
     { "profile",                &make_node<Profile_node> },
+    { "formula_profile",        &make_node<Formula_profile_node> },
     { "lathe",                  &make_node<Lathe_part_node> },
+    { "extrusion",              &make_node<Extrusion_part_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },
@@ -117,6 +122,10 @@ constexpr Node_type c_node_types[] = {
     { "supply",                 &make_node<Supply_node> },
     { "map_property",           &make_node<Map_property_node> },
     { "detail_count",           &make_node<Detail_count_node> },
+    { "check",                  &make_node<Check_node> },
+    { "light_frame",            &make_node<Light_frame_node> },
+    { "agent",                  &make_node<Agent_node> },
+    { "detail",                 &make_node<Detail_node> },
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },

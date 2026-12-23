@@ -35,5 +35,7 @@ public:
 [[nodiscard]] auto make_kit_frame_rising (const glm::vec3& origin, float rise) -> Kit_frame;
 // Local +Y along `direction` (unit), local +X as near down as it can be: a lying lathe with a ring side facing down.
 [[nodiscard]] auto make_kit_frame_along  (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
+// Local +X along `direction` (unit), local +Y as near up as it can be (the back, -Z, for a nearly upright one): that of Kit_mesh_builder::add_beam().
+[[nodiscard]] auto make_kit_frame_beam   (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
 
 } // namespace editor

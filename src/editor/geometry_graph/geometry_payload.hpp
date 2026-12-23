@@ -46,6 +46,8 @@ public:
     static constexpr std::size_t kit_detail_count = 19;
     // Of a group_input with a seed rule: an int, on a kind of its own so that a canvas can hide the seed links alone.
     static constexpr std::size_t kit_seed         = 20;
+    static constexpr std::size_t kit_check        = 21; // members of a kit shape, as 15 to 19
+    static constexpr std::size_t kit_light_frame  = 22;
 };
 
 // Points scattered on a surface, flowing through "points" pins

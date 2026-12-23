@@ -19,7 +19,8 @@ public:
         leaning  = 2, // make_kit_frame_leaning(): lean x, lean z
         sloping  = 3, // make_kit_frame_sloping(): slope
         rising   = 4, // make_kit_frame_rising(): rise
-        along    = 5  // make_kit_frame_along(): direction
+        along    = 5, // make_kit_frame_along(): direction
+        beam     = 6  // make_kit_frame_beam(): direction
     };
 
     Frame_node();

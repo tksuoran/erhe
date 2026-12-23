@@ -97,6 +97,8 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/extrusion_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_profile_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_unary_operation_node.cpp
@@ -117,6 +119,8 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_member_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_output_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_run_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shown_text_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/subdivide_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/switch_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transform_node.cpp

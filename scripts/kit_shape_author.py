@@ -49,6 +49,8 @@ class Shape_author:
         self.input_count = 0
         self.connector_count = 0
         self.handle_count = 0
+        self.check_count = 0
+        self.light_frame_count = 0
         self.placed = {}
         self.image_zoom = 0.7
 
@@ -77,9 +79,9 @@ class Shape_author:
             self.pins[node_id] = [entry["name"] for entry in next(node for node in self.nodes() if node["id"] == node_id)["inputs"]]
         return self.pins[node_id][0]
 
-    def link(self, source, sink, pin):
+    def link(self, source, sink, pin, source_slot=0):
         self.first_pin(sink)
-        self.editor.call("geometry_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
+        self.editor.call("geometry_graph_connect", {"source_node_id": source, "source_slot": source_slot, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
 
     def unlink(self, source, sink, pin):
         self.editor.call("geometry_graph_disconnect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
@@ -140,13 +142,13 @@ class Shape_author:
         return node
 
     def handle(self, parameter, side, span="centered", at=(0.5, 0.5, 0.5), **parameters):
-        """parameter is an input node. at has for each axis a share of the bounds, or (factor, input node) from the origin."""
+        """parameter is an input node. at has for each axis a share of the bounds, or (factor, input node) from the origin; (meters, None) too."""
         coordinates = [{"unit": "from_origin", "value": entry[0]} if isinstance(entry, tuple) else {"unit": "bounds_share", "value": entry} for entry in at]
         node = self.member("handle", "handles", 120, order=self.handle_count, side=side, span=span, at=coordinates, **parameters)
         self.handle_count += 1
         self.link(parameter, node, "parameter")
         for axis, entry in zip("xyz", at):
-            if isinstance(entry, tuple):
+            if isinstance(entry, tuple) and entry[1] is not None:
                 self.link(entry[1], node, f"{axis} of")
 
     def supply(self, connector, property_name, length=None, **parameters):
@@ -165,6 +167,46 @@ class Shape_author:
     def detail_count(self, parameter, **parameters):
         node = self.member("detail_count", "detail counts", 160, **parameters)
         self.link(parameter, node, "parameter")
+
+    def check(self, position, kind, failure, message, *sources):
+        """The message shows when the first source is less, or greater, than the second. A source is a node, (node, output slot) or a
+        float; {a}, {b}, ... in the message show them."""
+        node = self.add("check", position, order=self.check_count, kind=kind, failure=failure, message=message)
+        self.check_count += 1
+        self.link(node, self.output, "checks")
+        for source, name in zip(sources, "abcd"):
+            if isinstance(source, float):
+                self.set(node, **{name: source})
+            else:
+                source, slot = source if isinstance(source, tuple) else (source, 0)
+                self.link(source, node, name, slot)
+        return node
+
+    def light_frame(self, position, name, at=(), **parameters):
+        """at is (axis, source node) pairs; the other coordinates are those of the field position."""
+        node = self.add("light_frame", position, order=self.light_frame_count, name=name, **parameters)
+        self.light_frame_count += 1
+        self.link(node, self.output, "light frames")
+        for axis, source in at:
+            self.link(source, node, axis)
+        return node
+
+    def formula_profile(self, position, rows, *sources, **parameters):
+        """rows are "x; y" or "x; y; slot" over a, b, ... which are the sources in their order."""
+        node = self.add("formula_profile", position, rows=rows, **parameters)
+        for source, name in zip(sources, "abcdefgh"):
+            self.link(source, node, name)
+        return node
+
+    def box(self, position, low, high, **parameters):
+        """low and high have for each axis a source node or a float."""
+        numbers = [[value if isinstance(value, float) else 0.0 for value in corner] for corner in (low, high)]
+        node = self.add("box", position, lo=numbers[0], hi=numbers[1], **parameters)
+        for name, corner in (("low", low), ("high", high)):
+            for axis, value in zip("xyz", corner):
+                if not isinstance(value, float):
+                    self.link(value, node, f"{name} {axis}")
+        return node
 
     def save(self, path, image):
         self.wait_layout()  # the edits ask for the automatic layout; the places given are set after it
@@ -237,6 +279,131 @@ def author_block(editor):
     box_connectors(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})])
     for side, span in FACE_HANDLES:
         shape.handle(lengths["xyz".index(side[1])], side, span)
+    return shape
+
+
+CLEAR_WIDTH = 4  # the output of the agent node: twice its radius and the margin
+
+
+def author_floor_slab(editor):
+    shape = Shape_author(editor, "Floor slab")
+    width = shape.length((0, -130), "width", "Size along X", 2.0, (0.1, 64.0), (1.0, 4.0, 0.5))
+    depth = shape.length((0, 760), "depth", "Size along Z", 2.0, (0.1, 64.0), (1.0, 4.0, 0.5))
+    thickness = shape.length((0, 260), "thickness", "Size along Y", 0.2, (0.01, 4.0), (0.1, 0.4, 0.05), scale="meters")
+    shape.reaches = box_part(shape, width, thickness, depth)
+    shape.shape_output(
+        (1280, -130), (960, -130), shape.part,
+        id="basic.floor_slab", kit="basic", display_name="Floor slab",
+        description="Flat slab with its origin at the center of its base; its top is the walking surface.",
+        tags=["walkable", "floor", "tiles", "size:2x2"], material_slots=["floor"], collision="box",
+        mirror_planes=["x", "z"], seam_sides=ALL_SIDES
+    )
+    connectors = box_connectors(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})])
+    for name in ("front", "back", "left", "right"):  # at the edge of the walking surface
+        shape.link(thickness, connectors[name], "y")
+    for side, span in FACE_HANDLES:
+        shape.handle({"x": width, "y": thickness, "z": depth}[side[1]], side, span)
+    narrow = shape.add("math", (320, 1080), operation=5)  # minimum
+    shape.link(width, narrow, "A")
+    shape.link(depth, narrow, "B")
+    shape.check((960, 1080), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", narrow, (shape.add("agent", (320, 1240)), CLEAR_WIDTH))
+    return shape
+
+
+def author_quay_wall(editor):
+    shape = Shape_author(editor, "Quay wall", part="extrusion")
+    shape.image_zoom = 0.38
+    length = shape.length((0, 0), "length", "Size along X", 2.0, (1.0, 32.0), (2.0, 6.0, 1.0))
+    height = shape.length((0, 420), "height", "Height of the walking surface", 1.0, (0.5, 16.0), (0.5, 1.25, 0.25), scale="wall_heights")
+    thickness = shape.length((0, 840), "thickness", "Size of the top along Z; the agent fixes the least", 1.0, (1.0, 8.0), (1.0, 2.0, 0.5))
+    batter = shape.input((0, 1260), name="batter", type="float", default=5.0, description="How far the water face leans from upright", unit="degrees",
+                         min=0.0, max=10.0, derive={"min": 0.0, "max": 10.0, "step": 2.5})
+    fenders = shape.input((0, 1680), name="fenders", type="int", default=2, description="Timber fenders on the water face", unit="count",
+                          min=0, max=4, derive={"min": 1, "max": 3})
+    shape.seed((-300, 0))
+
+    left, right = shape.times((320, 0), length, -0.5), shape.times((320, 130), length, 0.5)
+    half_top = shape.times((320, 840), thickness, 0.5)
+    slope = shape.expression((320, 1260), "tan(rad(a))", batter)
+    coping = shape.expression((640, 420), "min(0.15, 0.2 * a)", height)
+    plinth = shape.expression((640, 620), "clamp(0.1 * a, 0.08, 0.3)", height)
+    kerb = shape.expression((640, 840), "min(0.15, 0.24 * a)", half_top)
+    foot = shape.expression((640, 1100), "a + b * c", half_top, height, slope)  # z of the water face at the base
+
+    # The wall and the coping seen from +X, as (z, y): along the base to the land face, up it, over the coping's overhang and back
+    # under it to the water face.
+    outline = shape.formula_profile(
+        (960, 420),
+        ["e; 0", "-a; 0", "-a; b - c", "-a; b", "a + c * d; b", "a + 0.06; b", "a + 0.06; b - c", "a + c * d; b - c"],
+        half_top, height, coping, slope, foot
+    )
+    wall = shape.part
+    shape.set(wall, axis="x", map="along", pieces=[[0, 1, 2, 7], [7, 2, 3, 4], [6, 7, 4, 5]])
+    for source, pin in ((outline, "outline"), (right, "front"), (left, "back")):
+        shape.link(source, wall, pin)
+    footing = shape.box((1280, 560), (left, 0.0, shape.expression((960, 900), "a - 0.05", half_top)), (right, plinth, shape.expression((960, 1100), "a + 0.06", foot)))
+    timber = shape.box(
+        (1280, 1120), (left, shape.expression((960, 1300), "a - 0.01", height), shape.expression((960, 1500), "a - b", half_top, kerb)),
+        (right, shape.expression((960, 1700), "a + min(0.12, 0.8 * b)", height, kerb), shape.expression((960, 1900), "a + 0.03", half_top)),
+        map_mode="along", map_axis="x", slot=1
+    )
+
+    # The fenders lean with the water face, from over the plinth to under the coping, in the middles of equal shares of the length.
+    share = shape.expression((640, 2100), "a / max(b, 1)", length, fenders)
+    first = shape.expression((960, 2100), "a + 0.5 * b", left, share)
+    half = shape.expression((640, 2300), "min(0.08, 0.1 * a)", right)
+    leaning = shape.add("frame", (960, 2840), form=2)
+    foot_line = shape.add("vector", (640, 2700))
+    shape.link(foot, foot_line, "z")
+    shape.link(foot_line, leaning, "origin")
+    shape.link(shape.times((640, 2840), slope, -1.0), leaning, "lean z")
+    fender = shape.box(
+        (1280, 2100), (shape.expression((960, 2300), "a - b", first, half), shape.times((960, 2700), plinth, 0.6), -0.02),
+        (shape.expression((960, 2500), "a + b", first, half), shape.expression((640, 2500), "a - 1.3 * b", height, coping), 0.13),
+        map_mode="along", map_axis="y", map_space="piece", slot=1
+    )
+    shape.link(leaning, fender, "frame")
+    shape.link(leaning, fender, "texture frame")
+    step, offset = shape.add("frame", (1280, 2700)), shape.add("vector", (960, 3000))
+    shape.link(share, offset, "x")
+    shape.link(offset, step, "origin")
+    row = shape.add("repeat_part", (1600, 2100))
+    for source, pin in ((fender, "in"), (fenders, "count"), (step, "step")):
+        shape.link(source, row, pin)
+
+    output = shape.shape_output(
+        (2240, 0), (1920, 0), wall,
+        id="harbour.quay_wall", kit="harbour", display_name="Quay wall",
+        description="Quay segment along X, walkable on top: a stone wall upright toward the land (-Z) and battered toward the "
+                    "water (+Z), where its foot stands out by the batter, on a plinth under a coping. A timber kerb runs along "
+                    "the water's edge and timber fenders lean on the water face. The origin is under the middle of the top.",
+        tags=["walkable", "quay", "harbour", "wall", "tiles", "size:2x1x3"], material_slots=["stone", "wood"],
+        collision="triangle_mesh", origin_rule="base_contains_origin", mirror_planes=["x"]
+    )
+    for source in (footing, timber, row):
+        shape.link(source, output, "mesh")
+        shape.link(source, shape.mesh, "part")
+    # An upright face without fenders is a box (3), else a triangle mesh (1).
+    collision = shape.add("integer", (1600, 2400))
+    shape.link(shape.expression((1280, 2860), "1 + 2 * and(eq(a, 0), eq(b, 0))", batter, fenders), collision, "value")
+    shape.link(collision, output, "collision")
+
+    shape.placed.update({wall: (1280, 0), shape.mesh: (2240, 700), shape.mesh_output: (2560, 700)})
+    shape.set(shape.mesh_output, name="mesh")
+    for i, (name, side, reach) in enumerate((("start", "-x", left), ("end", "+x", right), ("base", "-y", None), ("top", "+y", None))):
+        connector = shape.connector((1600, 210 * i), name, SIDES[side], up=(0.0, 0.0, 1.0) if side[1] == "y" else (0.0, 1.0, 0.0))
+        if reach is not None:
+            shape.link(reach, connector, "x")
+        if name != "base":
+            shape.link(height, connector, "y")
+    shape.handle(length, "+x")
+    shape.handle(length, "-x")
+    shape.handle(height, "+y", "from_base", kind="line", at=(0.5, 0.5, (0.0, None)))
+    shape.handle(thickness, "+z", kind="line", at=(0.5, 0.95, 0.5))
+    shape.handle(thickness, "-z", kind="line", at=(0.5, 0.95, 0.5))
+    # Between the land face and the kerb.
+    clear = shape.expression((1280, 3060), "2 * a - b", half_top, kerb)
+    shape.check((1920, 700), "walkability", "less", "the top's clear width {a} m is narrower than the agent's {b} m", clear, (shape.add("agent", (1600, 3060)), CLEAR_WIDTH))
     return shape
 
 
@@ -526,7 +693,7 @@ def author_opening_wall(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar,
+AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "harbour.quay_wall": author_quay_wall, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar,
            "architecture.opening_wall": author_opening_wall}
 
 

@@ -39,7 +39,7 @@ public:
     auto add_input (std::string_view name, float default_value) -> std::size_t;
     auto add_output(std::string_view name, std::string_view type, std::size_t source_node) -> std::size_t;
     auto add_math  (int operation, std::size_t a_node, std::size_t b_node) -> std::size_t;
-    void add_link  (std::size_t source_node, std::size_t sink_node, std::size_t sink_slot);
+    void add_link  (std::size_t source_node, std::size_t sink_node, std::size_t sink_slot, std::size_t source_slot = 0);
     // From the group_input of the name; nothing without one.
     void add_link_from_input(std::string_view name, std::size_t sink_node, std::size_t sink_slot);
     // From the input 'seed' to each input with a seed range.

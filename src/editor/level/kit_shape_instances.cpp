@@ -3,6 +3,7 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
+#include "geometry_graph/nodes/shape_run_nodes.hpp"
 #include "level/kit_shape_member.hpp"
 
 #include "erhe_verify/verify.hpp"
@@ -30,12 +31,31 @@ public:
     [[nodiscard]] auto run(const std::vector<Kit_parameter_value>& run_inputs) -> std::shared_ptr<const Kit_shape_products>
     {
         Geometry_group_subgraph& subgraph = group->get_subgraph();
-        for (std::size_t slot = 0, end = run_inputs.size(); slot < end; ++slot) {
+        const std::size_t        input_count = subgraph.input_nodes.size();
+        for (std::size_t slot = 0; slot < input_count; ++slot) {
             Group_input_node& node     = static_cast<Group_input_node&>(*subgraph.nodes[subgraph.input_nodes[slot].value()]);
             const bool        is_float = (node.get_group_pin().key == Geometry_pin_key::float_value);
             if (inputs.empty() || !(inputs[slot] == run_inputs[slot])) {
                 node.set_group_value(is_float ? Geometry_payload{.value = run_inputs[slot].float_value} : Geometry_payload{.value = run_inputs[slot].int_value});
                 node.mark_dirty();
+            }
+        }
+        std::size_t next = input_count; // as evaluate() appends them
+        if (!detail_nodes.empty()) {
+            const float factor = run_inputs[next++].float_value;
+            for (Detail_node* const node : detail_nodes) {
+                node->set_factor(factor);
+            }
+        }
+        if (!agent_nodes.empty()) {
+            const Kit_agent agent{
+                .height            = run_inputs[next    ].float_value,
+                .radius            = run_inputs[next + 1].float_value,
+                .max_climb         = run_inputs[next + 2].float_value,
+                .max_slope_degrees = run_inputs[next + 3].float_value
+            };
+            for (Agent_node* const node : agent_nodes) {
+                node->set_agent(agent);
             }
         }
         inputs = run_inputs;
@@ -50,7 +70,15 @@ public:
     {
         connector_names       .clear();
         supply_connector_names.clear();
+        light_frame_names     .clear();
+        detail_nodes          .clear();
+        agent_nodes           .clear();
         for (const std::shared_ptr<Geometry_graph_node>& node : group->get_subgraph_nodes()) {
+            if (Detail_node* const detail = dynamic_cast<Detail_node*>(node.get()); detail != nullptr) {
+                detail_nodes.push_back(detail);
+            } else if (Agent_node* const agent = dynamic_cast<Agent_node*>(node.get()); agent != nullptr) {
+                agent_nodes.push_back(agent);
+            }
             if (const Shape_output_node* const shape_output = dynamic_cast<const Shape_output_node*>(node.get()); shape_output != nullptr) {
                 output = shape_output;
             }
@@ -61,12 +89,15 @@ public:
         const erhe::graph::Node* problem_node = nullptr;
         ERHE_VERIFY(find_shape_members(*output, members, problem_node).empty()); // the definition has the same links
         for (const Connector_node* const node : members.connectors) {
-            connector_names.push_back(get_static_connector_name(node->get_fields().name));
+            connector_names.push_back(get_static_kit_name(node->get_fields().name));
+        }
+        for (const Light_frame_node* const node : members.light_frames) {
+            light_frame_names.push_back(get_static_kit_name(node->get_fields().name));
         }
         for (const Supply_node* const node : members.supplies) {
             const Connector_node* connector = nullptr;
             ERHE_VERIFY(node->find_connector(connector).empty());
-            supply_connector_names.push_back(get_static_connector_name(connector->get_fields().name));
+            supply_connector_names.push_back(get_static_kit_name(connector->get_fields().name));
         }
     }
 
@@ -136,6 +167,19 @@ public:
                 products.problem_node_index = get_asset_node_index(supplies[i]);
             }
         }
+        for (std::size_t i = 0, end = members.light_frames.size(); i < end; ++i) {
+            const std::string refusal = members.light_frames[i]->add_frame(light_frame_names[i], products.light_frames);
+            if (!refusal.empty() && products.error.empty()) {
+                products.error              = refusal;
+                products.problem_node_index = get_asset_node_index(members.light_frames[i]);
+            }
+        }
+        for (const Check_node* const check : members.checks) {
+            std::string& failure = (check->get_fields().kind == Kit_check_kind::combination) ? products.combination_failure : products.walkability_failure;
+            if (failure.empty()) {
+                failure = check->get_failure();
+            }
+        }
         return products;
     }
 
@@ -145,6 +189,9 @@ public:
     Shape_member_nodes                        members;
     std::vector<const char*>                  connector_names;
     std::vector<const char*>                  supply_connector_names;
+    std::vector<const char*>                  light_frame_names;
+    std::vector<Detail_node*>                 detail_nodes;
+    std::vector<Agent_node*>                  agent_nodes;
     std::vector<Kit_parameter_value>          inputs;   // of the last run; empty: none
     std::shared_ptr<const Kit_shape_products> products; // null: never run, or running now
     bool                                      is_free{true};
@@ -168,7 +215,9 @@ Kit_shape_instances::Kit_shape_instances(
         instance->find_nodes();
         ERHE_VERIFY((instance->output != nullptr) || !out_refusal.empty());
     }
-    m_input_count = m_instances.front()->group->get_group_pins().inputs.size();
+    m_input_count  = m_instances.front()->group->get_group_pins().inputs.size();
+    m_reads_detail = !m_instances.front()->detail_nodes.empty();
+    m_reads_agent  = !m_instances.front()->agent_nodes .empty();
 }
 
 Kit_shape_instances::~Kit_shape_instances() noexcept = default;
@@ -204,11 +253,19 @@ auto Kit_shape_instances::find_free_instance(const std::vector<Kit_parameter_val
     return best;
 }
 
-auto Kit_shape_instances::evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>
+auto Kit_shape_instances::evaluate(const Kit_parameter_values& values, const Kit_agent& agent) -> std::shared_ptr<const Kit_shape_products>
 {
     ERHE_VERIFY(values.get_values().size() >= m_input_count); // the values are of the shape the definition made
     static thread_local std::vector<Kit_parameter_value> inputs; // the run below calls no shape callback, so nothing nests
     inputs.assign(values.get_values().begin(), values.get_values().begin() + static_cast<std::ptrdiff_t>(m_input_count));
+    if (m_reads_detail) {
+        inputs.push_back(Kit_parameter_value{.float_value = get_kit_detail_factor(values)});
+    }
+    if (m_reads_agent) {
+        for (const float value : {agent.height, agent.radius, agent.max_climb, agent.max_slope_degrees}) {
+            inputs.push_back(Kit_parameter_value{.float_value = value});
+        }
+    }
 
     Instance* instance = nullptr;
     {
@@ -334,6 +391,11 @@ auto Kit_shape_instances::get_shape_output() const -> const Shape_output_node&
     return *m_instances.front()->output;
 }
 
+auto Kit_shape_instances::reads_detail() const -> bool
+{
+    return m_reads_detail;
+}
+
 auto Kit_shape_instances::get_run_count() const -> std::size_t
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
@@ -345,7 +407,7 @@ Kit_shape_instances_holder::Kit_shape_instances_holder(const std::shared_ptr<Kit
     m_entries.push_back(std::make_unique<Entry>(Entry{.instances = instances}));
 }
 
-auto Kit_shape_instances_holder::evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>
+auto Kit_shape_instances_holder::evaluate(const Kit_parameter_values& values, const Kit_agent& agent) -> std::shared_ptr<const Kit_shape_products>
 {
     Entry* entry = nullptr;
     {
@@ -353,7 +415,7 @@ auto Kit_shape_instances_holder::evaluate(const Kit_parameter_values& values) ->
         entry = m_entries.back().get();
         ++entry->call_count;
     }
-    std::shared_ptr<const Kit_shape_products> products = entry->instances->evaluate(values);
+    std::shared_ptr<const Kit_shape_products> products = entry->instances->evaluate(values, agent);
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         --entry->call_count;

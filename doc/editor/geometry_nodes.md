@@ -579,18 +579,27 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` pass a
+- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` pass a
   `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
   parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
+- **Extrusion**: `extrusion` moves the outline of a profile along the `axis` of
+  its frame from `front` to `back`, or to a point. The outline's points are
+  (z, y) for axis x, (x, z) for y and (x, y) for z, counter-clockwise seen from
+  the front, which faces away from the back. A concave outline states its convex
+  `pieces` by point numbers; they must cover it once. The two ends may have
+  slots of their own.
+- **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
+  `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
   (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
 - **Profiles**: `profile` makes a list of 2D points from typed rows, which its
   scale and offset pins act on, after the points of `before`; `lathe` sweeps
   one around the frame's axis, along a circle or a `plan` profile;
   `switch_profile` picks one. Rows are edited on the canvas or in the JSON.
+  `formula_profile` gives rows of formulas ("Formula profile" below).
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -641,6 +650,19 @@ class). It shows the inputs the formula reads.
   shape at those values, also in a branch no switch selects.
 - sin, tan, exp, ln and pow are the platform's, so their last bit can differ
   between platforms.
+
+### Formula profile
+
+The `formula_profile` node runs its rows `count` times and adds a point for each
+row after the points of `before`. A row is `x; y` or `x; y; slot`, formulas as
+those of `expression` over the inputs `a` - `h`, the index `i` from 0 and the
+count `n`.
+
+- The slot is that of the lathe band that ends at the point (at a loop's first
+  point, the band that closes it); -1, as a row without a slot, is the slot of
+  the part. An outline of an extrusion does not use it.
+- A profile has at most 256 points. More, a point that is not finite or a slot
+  that is none gives no output and a warning, as for `expression`.
 
 ## Groups
 

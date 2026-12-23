@@ -1,10 +1,10 @@
 #pragma once
 
-#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/nodes/shown_text_node.hpp"
 #include "level/kit_shape_member.hpp"
 
-#include <cstdint>
-#include <optional>
+#include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -18,44 +18,7 @@ class Shape_output_node;
 // What the one link of an input that takes a parameter names. Returns why it names none, else empty.
 [[nodiscard]] auto get_linked_parameter(const Geometry_graph_node& node, std::size_t slot, std::string& out_name) -> std::string;
 
-// What a member shows is text made of its links, so it is held until the node, a linked one or the graph changes.
-class Shape_member_node : public Geometry_graph_node
-{
-public:
-    using Geometry_graph_node::Geometry_graph_node;
-
-    class Shown
-    {
-    public:
-        std::string              title;
-        std::vector<std::string> inputs;   // by slot: the name that an input which takes one has by its link
-        std::vector<std::string> warnings;
-    };
-    [[nodiscard]] auto get_shown   () -> const Shown&;
-    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
-
-protected:
-    // out is empty.
-    virtual void make_shown(Shown& out) const = 0;
-    [[nodiscard]] auto tells_use_problem() -> bool override;
-    // The row of an input that takes a name.
-    void show_input_name(std::size_t slot);
-
-private:
-    class Shown_state
-    {
-    public:
-        [[nodiscard]] auto operator==(const Shown_state&) const -> bool = default;
-
-        std::uint64_t graph_change_count{0};
-        std::uint64_t dirty_mark_count  {0}; // of the node and those linked to its inputs, which the graph's count tells
-        std::uint64_t output_revision   {0};
-    };
-    Shown                      m_shown;
-    std::optional<Shown_state> m_shown_state; // that m_shown is of
-};
-
-class Connector_node : public Shape_member_node
+class Connector_node : public Shown_text_node
 {
 public:
     static constexpr std::size_t c_position_slot = 0;
@@ -83,7 +46,7 @@ private:
 };
 
 // It takes parameters and not their values: a handle follows from those of a piece and the bounds of its mesh.
-class Handle_node : public Shape_member_node
+class Handle_node : public Shown_text_node
 {
 public:
     static constexpr std::size_t c_parameter_slot = 0;
@@ -111,7 +74,7 @@ private:
     Kit_handle_fields m_fields;
 };
 
-class Supply_node : public Shape_member_node
+class Supply_node : public Shown_text_node
 {
 public:
     static constexpr std::size_t c_connector_slot = 0;
@@ -142,7 +105,7 @@ private:
 };
 
 // A standard property that a piece of the shape takes from its scene, layout or neighbour.
-class Map_property_node : public Shape_member_node
+class Map_property_node : public Shown_text_node
 {
 public:
     Map_property_node();
@@ -165,7 +128,7 @@ private:
 };
 
 // A count of the shape that the level of detail scales.
-class Detail_count_node : public Shape_member_node
+class Detail_count_node : public Shown_text_node
 {
 public:
     Detail_count_node();
@@ -186,8 +149,70 @@ private:
     Kit_detail_count m_fields; // but the parameter
 };
 
+// A message that shows when A is less, or greater, than B.
+class Check_node : public Shown_text_node
+{
+public:
+    static constexpr std::size_t c_value_count  = 4; // a, b, c, d
+    static constexpr std::size_t c_only_if_slot = c_value_count;
+
+    Check_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void properties_widgets() override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+
+    [[nodiscard]] auto get_fields () const -> const Kit_check_fields&;
+    // The message at the inputs of the last evaluation; empty when the check holds or is not asked.
+    [[nodiscard]] auto get_failure() const -> std::string;
+
+private:
+    [[nodiscard]] auto uses_pin(const erhe::graph::Pin& pin) const -> bool override;
+    [[nodiscard]] auto get_values() const -> std::array<float, c_value_count>;
+    [[nodiscard]] auto is_asked  () const -> bool;
+    void make_shown(Shown& out) const override;
+
+    Kit_check_fields m_fields;
+    std::string      m_edit;    // the text field of the message
+    std::string      m_refusal; // of a message that was not taken
+};
+
+// Where a piece has a light node, and the values that one starts with.
+class Light_frame_node : public Shown_text_node
+{
+public:
+    static constexpr std::size_t c_position_slot        = 0;
+    static constexpr std::size_t c_first_component_slot = 1; // x, y, z: each over the position's
+    static constexpr std::size_t c_direction_slot       = 4;
+    static constexpr std::size_t c_only_if_slot         = 5;
+
+    Light_frame_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void properties_widgets() override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+
+    [[nodiscard]] auto get_fields() const -> const Kit_light_frame_fields&;
+    // Adds the frame at the inputs of the last evaluation, or none where the values have none; name as Kit_light_frame::name.
+    // Returns why the frames are no longer those of a shape, else empty.
+    [[nodiscard]] auto add_frame(const char* name, std::vector<Kit_light_frame>& io_frames) const -> std::string;
+
+private:
+    [[nodiscard]] auto get_position() const -> glm::vec3;
+    void make_shown(Shown& out) const override;
+
+    Kit_light_frame_fields m_fields;
+};
+
 // The nodes linked to the pins of a shape_output, which are the members of the shape: the definition and each instance have
-// them from here. Connectors and handles are by their order, supplies by connector and property, the others as they are linked.
+// them from here. Connectors, handles, checks and light frames are by their order, supplies by connector and property, the others as they are linked.
 class Shape_member_nodes
 {
 public:
@@ -196,6 +221,8 @@ public:
     std::vector<const Supply_node*>       supplies;
     std::vector<const Map_property_node*> property_mappings;
     std::vector<const Detail_count_node*> detail_counts;
+    std::vector<const Check_node*>        checks;
+    std::vector<const Light_frame_node*>  light_frames;
 };
 
 // Returns why a link gives no member, and the node of which that is, else empty.

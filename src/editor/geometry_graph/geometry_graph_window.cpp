@@ -1410,7 +1410,9 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "box",              .label = "Box"},
                 Palette_entry{.type_name = "prism",            .label = "Prism"},
                 Palette_entry{.type_name = "lathe",            .label = "Lathe"},
+                Palette_entry{.type_name = "extrusion",        .label = "Extrusion"},
                 Palette_entry{.type_name = "profile",          .label = "Profile"},
+                Palette_entry{.type_name = "formula_profile",  .label = "Formula Profile"},
                 Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
                 Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
                 Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"},
@@ -1427,7 +1429,11 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "handle",       .label = "Handle"},
                 Palette_entry{.type_name = "supply",       .label = "Supply"},
                 Palette_entry{.type_name = "map_property", .label = "Map Property"},
-                Palette_entry{.type_name = "detail_count", .label = "Detail Count"}
+                Palette_entry{.type_name = "detail_count", .label = "Detail Count"},
+                Palette_entry{.type_name = "check",        .label = "Check"},
+                Palette_entry{.type_name = "light_frame",  .label = "Light Frame"},
+                Palette_entry{.type_name = "agent",        .label = "Agent"},
+                Palette_entry{.type_name = "detail",       .label = "Detail"}
             }
         },
         Palette_category{

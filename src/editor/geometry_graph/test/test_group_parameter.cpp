@@ -12,6 +12,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <string_view>
 
 namespace {
 
@@ -117,8 +119,9 @@ TEST(Geometry_group_parameter, a_change_keeps_the_rest_and_the_whole_state_repla
 
 TEST(Geometry_group_parameter, a_pin_of_a_group_has_no_type_of_a_shape_member)
 {
+    constexpr std::array<std::string_view, 8> c_shape_types{"connector", "handle", "supply", "property", "detail_count", "seed", "check", "light_frame"};
     for (const std::string& type : editor::get_geometry_pin_type_names()) {
-        const bool is_of_group = type != "connector" && type != "handle" && type != "supply" && type != "property" && type != "detail_count" && type != "seed";
+        const bool is_of_group = std::ranges::find(c_shape_types, type) == c_shape_types.end();
         const json result      = round_trip({{"type", type}});
         EXPECT_EQ(result.is_object(), is_of_group) << result;
         EXPECT_EQ(std::ranges::find(editor::get_geometry_group_pin_type_names(), type) != editor::get_geometry_group_pin_type_names().end(), is_of_group) << type;

@@ -42,14 +42,15 @@ using json = nlohmann::json;
 // a callback of a shape: Kit_shape_instances::evaluate() keeps its inputs in a thread_local that a nested call would reuse.
 constexpr std::string_view c_node_types[] = {
     "float", "integer", "vector", "components", "bool", "math", "expression", "compare", "random", "frame",
-    "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part",
+    "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part", "switch_profile",
     "passthrough", "group_input", "group_output",
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
     "join", "mesh_boolean", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
-    "box", "prism", "lathe", "profile", "transform_part", "repeat_part", "part_to_geometry", "geometry_part", "kit_map",
+    "box", "prism", "lathe", "extrusion", "profile", "formula_profile", "transform_part", "repeat_part", "part_to_geometry", "geometry_part", "kit_map",
     c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type,
-    c_map_property_node_type, c_detail_count_node_type
+    c_map_property_node_type, c_detail_count_node_type, c_check_node_type, c_light_frame_node_type,
+    c_agent_node_type, c_detail_node_type
 };
 
 [[nodiscard]] auto refuse_type(const std::string_view type_name, const std::string_view node_name, const std::string_view group_name) -> std::string
@@ -111,6 +112,9 @@ constexpr std::string_view c_node_types[] = {
         }
         if (const Group_node* const nested = dynamic_cast<const Group_node*>(&node); (nested == nullptr) || !nested->is_entry_instance()) {
             refusal = is_kit_shape_node_type(type_name) ? std::string{} : refuse_type(type_name, node.get_name(), (enclosing == &group) ? std::string{} : label);
+        }
+        if (refusal.empty() && (enclosing != &group) && is_kit_shape_run_node_type(type_name)) {
+            refusal = fmt::format("the node '{}' in the group '{}' belongs in the graph of the shape itself; give its value to the group by an input", node.get_name(), label);
         }
         for (const erhe::graph::Pin& pin : node.get_input_pins()) {
             if (refusal.empty() && (pin.get_key() == Geometry_pin_key::material)) {
@@ -285,6 +289,8 @@ public:
     std::vector<Kit_supply_fields>    supplies;
     std::vector<Kit_property_mapping> property_mappings;
     std::vector<Kit_detail_count>     detail_counts;
+    std::vector<Kit_check_fields>     checks;
+    std::vector<Kit_light_frame_fields> light_frames;
 };
 
 [[nodiscard]] auto refuse_references(const Kit_shape_definition& shape, const Shape_members& members) -> std::string
@@ -371,6 +377,12 @@ public:
         }
         out.detail_counts.push_back(std::move(count));
     }
+    for (const Check_node* const node : nodes.checks) {
+        out.checks.push_back(node->get_fields());
+    }
+    for (const Light_frame_node* const node : nodes.light_frames) {
+        out.light_frames.push_back(node->get_fields());
+    }
     std::ranges::sort(out.property_mappings, {}, [](const Kit_property_mapping& mapping) { return std::tie(mapping.property, mapping.target); });
     std::ranges::sort(out.detail_counts,     {}, [&shape](const Kit_detail_count& count) { return shape.find_parameter(count.parameter); });
     return {};
@@ -397,12 +409,43 @@ public:
     return {};
 }
 
+// The agent is no parameter of a piece, so it reaches the messages about walking alone.
+[[nodiscard]] auto check_agent_use(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, const erhe::graph::Node*& out_problem_node) -> std::string
+{
+    std::vector<const erhe::graph::Node*> reached;
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        if (node->get_factory_type_name() == c_agent_node_type) {
+            reached.push_back(node.get());
+        }
+    }
+    for (std::size_t i = 0; i < reached.size(); ++i) {
+        for (const erhe::graph::Pin& pin : reached[i]->get_output_pins()) {
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                const erhe::graph::Node* const sink  = link->get_sink()->get_owner_node();
+                const Check_node* const        check = dynamic_cast<const Check_node*>(sink);
+                const bool is_product =
+                    (dynamic_cast<const Shape_output_node*>(sink) != nullptr) && (link->get_sink()->get_slot() != Shape_output_node::c_checks_slot);
+                if (is_product || ((check != nullptr) && (check->get_fields().kind != Kit_check_kind::walkability))) {
+                    out_problem_node = is_product ? reached[i] : sink;
+                    return fmt::format("the agent reaches '{}', and only a check of kind walkability may depend on it", sink->get_name());
+                }
+                if (std::ranges::find(reached, sink) == reached.end()) {
+                    reached.push_back(sink);
+                }
+            }
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] auto take_members(const Shape_members& members, Kit_shape_definition& io_shape) -> std::string
 {
     for (const std::string& refusal : {
         check_kit_connector_fields(members.connectors),
         check_kit_handle_fields   (io_shape, members.handles),
-        check_kit_supply_fields   (io_shape, members.supplies)
+        check_kit_supply_fields   (io_shape, members.supplies),
+        check_kit_check_fields    (members.checks),
+        check_kit_light_frame_fields(members.light_frames)
     }) {
         if (!refusal.empty()) {
             return refusal;
@@ -449,8 +492,25 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     // At the values the detail scales, as finish_kit_shape_definition() has the callbacks of the mesh: one run for all.
     out.check_combination = [instances](const Kit_parameter_values& values) -> std::string {
         const std::shared_ptr<const Kit_shape_products> products = evaluate_scaled(*instances, values);
-        return products->error.empty() ? std::string{} : fmt::format("{}: {}", values.get_shape()->id, products->error);
+        const std::string&                              problem  = products->combination_failure.empty() ? products->error : products->combination_failure;
+        return problem.empty() ? std::string{} : fmt::format("{}: {}", values.get_shape()->id, problem);
     };
+    if (std::ranges::find(members.checks, Kit_check_kind::walkability, &Kit_check_fields::kind) != members.checks.end()) {
+        out.check_walkability = [instances](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
+            const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values, agent);
+            return products->walkability_failure.empty() ? std::string{} : fmt::format("{}: {}", values.get_shape()->id, products->walkability_failure);
+        };
+    }
+    if (!members.light_frames.empty()) {
+        out.get_light_frames = [instances](const Kit_parameter_values& values, std::vector<Kit_light_frame>& out_frames) {
+            const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
+            if (products->error.empty()) {
+                out_frames.assign(products->light_frames.begin(), products->light_frames.end());
+            } else {
+                out_frames.clear();
+            }
+        };
+    }
     // The list is immutable and shared: it runs here, on a builder of the call, after the instance is free again.
     out.generator = [instances](const Kit_parameter_values& values, GEO::Mesh& mesh) {
         const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
@@ -579,6 +639,9 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     if (member_refusal.empty()) {
         member_refusal = read_members(shape, member_nodes, members, problem_node);
     }
+    if (member_refusal.empty()) {
+        member_refusal = check_agent_use(live_nodes, problem_node);
+    }
     if (!member_refusal.empty()) {
         const auto get_node = [](const std::shared_ptr<Geometry_graph_node>& node) { return static_cast<const erhe::graph::Node*>(node.get()); };
         out_problem_node_index = static_cast<std::size_t>(std::ranges::find(live_nodes, problem_node, get_node) - live_nodes.begin());
@@ -601,6 +664,9 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     }
     const std::shared_ptr<Kit_shape_instances_holder> instances = std::make_shared<Kit_shape_instances_holder>(pool);
     set_callbacks(instances, members, shape);
+    if (pool->reads_detail()) {
+        shape.detail_response = Kit_detail_response::scaled;
+    }
     finish_kit_shape_definition(shape);
     if (shape.parameters.size() > c_schematic_piece_pin_limit) {
         return fmt::format("it has {} parameters with '{}' and '{}', over the limit of {}", shape.parameters.size(), c_kit_shading_parameter, c_kit_detail_parameter, c_schematic_piece_pin_limit);

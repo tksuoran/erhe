@@ -413,6 +413,7 @@ TEST(Geometry_graph_nodes, frame_forms_are_the_kit_frames)
     EXPECT_EQ(evaluate(Form::sloping, {{"slope", 0.75f}}),                        to_matrix(editor::make_kit_frame_sloping(origin, 0.75f)));
     EXPECT_EQ(evaluate(Form::rising,  {{"rise", 0.5f}}),                          to_matrix(editor::make_kit_frame_rising (origin, 0.5f)));
     EXPECT_EQ(evaluate(Form::along,   {{"direction", {0.6f, 0.0f, 0.8f}}}),       to_matrix(editor::make_kit_frame_along  (origin, level)));
+    EXPECT_EQ(evaluate(Form::beam,    {{"direction", {0.6f, 0.0f, 0.8f}}}),       to_matrix(editor::make_kit_frame_beam   (origin, level)));
     // A direction is made unit, level for turned; without a length it is +X for turned and +Y for along.
     EXPECT_EQ(evaluate(Form::turned,  {{"direction", {4.0f, 5.0f, 0.0f}}}),       to_matrix(editor::make_kit_frame_turned (origin, glm::vec3{1.0f, 0.0f, 0.0f})));
     EXPECT_EQ(evaluate(Form::along,   {{"direction", {0.0f, 0.0f, 4.0f}}}),       to_matrix(editor::make_kit_frame_along  (origin, glm::vec3{0.0f, 0.0f, 1.0f})));
@@ -654,6 +655,13 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"expression",   {{"formula", "b - h"}, {"a", 0.0f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 2.5f}}},
         {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
         {"repeat",       {{"count", 12}}},
+        {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"a", 0.5f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 0.0f}}},
+        {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"map", "along"}, {"map_space", "piece"},
+                          {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},
+        {"detail",       {{"own", 5}, {"least", 4}, {"most", 10}, {"dimensions", 2}, {"step", 2}}},
+        {"check",        {{"order", 3}, {"kind", "walkability"}, {"failure", "greater"}, {"a", 0.5f}, {"b", 1.0f}, {"c", 0.0f}, {"d", 2.0f}, {"message", "{a} m over {b} m"}}},
+        {"light_frame",  {{"order", 2}, {"name", "lamp"}, {"type", "spot"}, {"position", {1.0f, 2.0f, 3.0f}}, {"direction", {1.0f, 0.0f, 0.0f}}, {"color", {1.0f, 0.5f, 0.25f}},
+                          {"intensity", 12.0f}, {"range", 6.0f}, {"inner_spot_angle", 0.25f}, {"outer_spot_angle", 0.5f}}},
     };
     for (const auto& [type, parameters] : cases) {
         Test_graph     test;

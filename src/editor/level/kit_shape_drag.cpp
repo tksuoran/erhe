@@ -39,7 +39,7 @@ constexpr std::chrono::microseconds c_step_budget{3000};
 // Nodes that state the shape's declaration, or have pins their parameters make: a change is of more than their values.
 constexpr std::string_view c_structural_types[] = {
     "group", "group_input", "group_output", "expression", c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type,
-    c_map_property_node_type, c_detail_count_node_type
+    c_map_property_node_type, c_detail_count_node_type, c_check_node_type, c_light_frame_node_type
 };
 
 constexpr const char* c_name_key = "name";

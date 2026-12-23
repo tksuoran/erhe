@@ -5,6 +5,8 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -95,13 +97,175 @@ using json = nlohmann::json;
     return check_condition(shape, handle.condition);
 }
 
+constexpr std::array<const char*, 4> c_check_value_names{"a", "b", "c", "d"};
+
+[[nodiscard]] auto get_placeholder(const std::size_t index) -> std::string
+{
+    return fmt::format("{{{}}}", c_check_value_names[index]);
+}
+
+// What a message must be when it is not; empty when it is.
+[[nodiscard]] auto refuse_message(const std::string_view message) -> std::string
+{
+    for (std::size_t i = 0, end = message.size(); i < end; ++i) {
+        if (message[i] == '}') {
+            return "a text in which braces stand around a, b, c or d alone";
+        }
+        if (message[i] == '{') {
+            if (((i + 2) >= end) || (message[i + 1] < 'a') || (message[i + 1] > 'd') || (message[i + 2] != '}')) {
+                return "a text in which braces stand around a, b, c or d alone";
+            }
+            i += 2;
+        }
+    }
+    return {};
+}
+
 } // anonymous namespace
 
 auto is_kit_shape_member_node_type(const std::string_view type_name) -> bool
 {
     return
         (type_name == c_connector_node_type)    || (type_name == c_handle_node_type) || (type_name == c_supply_node_type) ||
-        (type_name == c_map_property_node_type) || (type_name == c_detail_count_node_type);
+        (type_name == c_map_property_node_type) || (type_name == c_detail_count_node_type) ||
+        (type_name == c_check_node_type)        || (type_name == c_light_frame_node_type);
+}
+
+auto is_kit_shape_run_node_type(const std::string_view type_name) -> bool
+{
+    return (type_name == c_agent_node_type) || (type_name == c_detail_node_type);
+}
+
+auto c_str(const Kit_check_kind kind) -> const char*
+{
+    switch (kind) {
+        case Kit_check_kind::combination: return "combination";
+        case Kit_check_kind::walkability: return "walkability";
+        default:                          return "?";
+    }
+}
+
+auto c_str(const Kit_check_failure failure) -> const char*
+{
+    switch (failure) {
+        case Kit_check_failure::less:    return "less";
+        case Kit_check_failure::greater: return "greater";
+        default:                         return "?";
+    }
+}
+
+auto read_kit_check_fields(const json& in, Kit_check_fields& out_fields) -> std::string
+{
+    Kit_check_fields fields = out_fields;
+    Kit_field_reader reader{in};
+    reader.read_int ("order",   fields.order);
+    reader.read_name("kind",    Kit_check_kind::walkability, fields.kind);
+    reader.read_name("failure", Kit_check_failure::greater, fields.failure);
+    for (std::size_t i = 0; i < fields.values.size(); ++i) {
+        reader.read_float(c_check_value_names[i], fields.values[i]);
+    }
+    reader.read_text("message", fields.message);
+    if (reader.finish().empty() && !refuse_message(fields.message).empty()) {
+        reader.refuse("message", refuse_message(fields.message));
+    }
+    if (reader.finish().empty()) {
+        out_fields = std::move(fields);
+    }
+    return reader.finish();
+}
+
+void write_kit_check_fields(const Kit_check_fields& fields, json& out)
+{
+    out["order"]   = fields.order;
+    out["kind"]    = c_str(fields.kind);
+    out["failure"] = c_str(fields.failure);
+    for (std::size_t i = 0; i < fields.values.size(); ++i) {
+        out[c_check_value_names[i]] = fields.values[i];
+    }
+    out["message"] = fields.message;
+}
+
+auto has_kit_check_value(const Kit_check_fields& fields, const std::size_t index) -> bool
+{
+    return fields.message.find(get_placeholder(index)) != std::string::npos;
+}
+
+auto get_kit_check_failure(const Kit_check_fields& fields, const std::array<float, 4>& values) -> std::string
+{
+    const bool is_failure = (fields.failure == Kit_check_failure::less) ? (values[0] < values[1]) : (values[0] > values[1]);
+    if (!is_failure) {
+        return {};
+    }
+    std::string message;
+    for (std::size_t i = 0, end = fields.message.size(); i < end; ) {
+        if (fields.message[i] == '{') { // refuse_message() lets nothing else than a value follow
+            fmt::format_to(std::back_inserter(message), "{}", values[static_cast<std::size_t>(fields.message[i + 1] - 'a')]);
+            i += 3;
+        } else {
+            message += fields.message[i++];
+        }
+    }
+    return message;
+}
+
+auto read_kit_light_frame_fields(const json& in, Kit_light_frame_fields& out_fields) -> std::string
+{
+    Kit_light_frame_fields fields = out_fields;
+    Kit_field_reader       reader{in};
+    reader.read_int  ("order",            fields.order);
+    reader.read_text ("name",             fields.name);
+    reader.read_name ("type",             Kit_light_type::spot, fields.start.type);
+    reader.read_vec3 ("position",         fields.position);
+    reader.read_vec3 ("direction",        fields.direction);
+    reader.read_vec3 ("color",            fields.start.color);
+    reader.read_float("intensity",        fields.start.intensity);
+    reader.read_float("range",            fields.start.range);
+    reader.read_float("inner_spot_angle", fields.start.inner_spot_angle);
+    reader.read_float("outer_spot_angle", fields.start.outer_spot_angle);
+    if (reader.finish().empty()) {
+        out_fields = std::move(fields);
+    }
+    return reader.finish();
+}
+
+void write_kit_light_frame_fields(const Kit_light_frame_fields& fields, json& out)
+{
+    out["order"]            = fields.order;
+    out["name"]             = fields.name;
+    out["type"]             = c_str(fields.start.type);
+    out["position"]         = vec3_json(fields.position);
+    out["direction"]        = vec3_json(fields.direction);
+    out["color"]            = vec3_json(fields.start.color);
+    out["intensity"]        = fields.start.intensity;
+    out["range"]            = fields.start.range;
+    out["inner_spot_angle"] = fields.start.inner_spot_angle;
+    out["outer_spot_angle"] = fields.start.outer_spot_angle;
+}
+
+auto check_kit_check_fields(const std::vector<Kit_check_fields>& checks) -> std::string
+{
+    for (std::size_t i = 0, end = checks.size(); i < end; ++i) {
+        if (checks[i].message.empty()) {
+            return fmt::format("the check {} has no message", checks[i].order);
+        }
+        if ((i > 0) && (checks[i - 1].order == checks[i].order)) {
+            return fmt::format("the checks '{}' and '{}' have the same order {}", checks[i - 1].message, checks[i].message, checks[i].order);
+        }
+    }
+    return {};
+}
+
+auto check_kit_light_frame_fields(const std::vector<Kit_light_frame_fields>& frames) -> std::string
+{
+    for (std::size_t i = 0, end = frames.size(); i < end; ++i) {
+        if (frames[i].name.empty()) {
+            return fmt::format("the light frame {} has no name", frames[i].order);
+        }
+        if ((i > 0) && (frames[i - 1].order == frames[i].order)) {
+            return fmt::format("the light frames '{}' and '{}' have the same order {}", frames[i - 1].name, frames[i].name, frames[i].order);
+        }
+    }
+    return {};
 }
 
 auto read_kit_map_property_fields(const json& in, Kit_map_property_fields& out_fields) -> std::string
@@ -340,7 +504,7 @@ auto make_kit_connector(
     return {};
 }
 
-auto get_static_connector_name(const std::string_view name) -> const char*
+auto get_static_kit_name(const std::string_view name) -> const char*
 {
     static std::mutex                      s_mutex;
     static std::unordered_set<std::string> s_names;

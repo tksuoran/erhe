@@ -207,6 +207,15 @@ SWITCH_SHAPES = [
                  [{}, {"width": 0.05}, {"width": 64.0, "height": 0.05}, {"width": 1.3, "height": 2.7, "depth": 0.6}, {"depth": 33.3},
                   {"seed": 17, "derive": ["width", "height", "depth"]}, {"width": 2.0, "shading": "smooth"}],
                  {"width": 1.75, "height": 0.6}, ("left", "right"), {"width": 0.8}, "width"),
+    Switch_shape("basic.floor_slab",
+                 [{}, {"width": 0.1, "depth": 0.1, "thickness": 0.01}, {"width": 64.0, "thickness": 4.0}, {"width": 1.3, "depth": 2.7, "thickness": 0.15},
+                  {"seed": 17, "derive": ["width", "depth", "thickness"]}, {"shading": "smooth"}],
+                 {"width": 1.75, "thickness": 0.3}, ("left", "right"), {"width": 0.8}, "width"),
+    Switch_shape("harbour.quay_wall",
+                 [{}, {"length": 1.0, "height": 0.5, "thickness": 1.0}, {"length": 32.0, "height": 16.0, "batter": 10.0, "fenders": 4}, {"batter": 0.0, "fenders": 0},
+                  {"length": 2.3, "height": 1.7, "thickness": 1.35, "batter": 3.5, "fenders": 3}, {"seed": 17, "derive": ["length", "height", "thickness", "batter", "fenders"]},
+                  {"shading": "smooth"}],
+                 {"length": 3.5, "fenders": 1}, ("start", "end"), {"length": 1.5}, "height", near=True),
     Switch_shape("architecture.wall",
                  [{}, {"length": 0.1}, {"length": 64.0, "thickness": 0.02}, {"length": 2.3, "height": 2.7, "thickness": 0.6},
                   {"seed": 17, "derive": ["length", "height", "thickness"]}, {"shading": "smooth"}],
@@ -379,6 +388,7 @@ def first_difference(a, b, path=""):
 def describe_shape(editor, scene, shape_id):
     shape = editor.call("level_get_kits", {"scene_name": scene, "shapes": [shape_id]})["shapes"][0]
     source = {key: shape.pop(key) for key in ("file", "replaces_code_shape")}
+    shape["property_mappings"].sort(key=lambda mapping: mapping["property"])  # their order says nothing (kit_shape_compare.cpp sorts them too)
     return shape, source
 
 

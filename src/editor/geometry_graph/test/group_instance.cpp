@@ -73,9 +73,9 @@ auto Group_builder::add_math(const int operation, const std::size_t a_node, cons
     return node;
 }
 
-void Group_builder::add_link(const std::size_t source_node, const std::size_t sink_node, const std::size_t sink_slot)
+void Group_builder::add_link(const std::size_t source_node, const std::size_t sink_node, const std::size_t sink_slot, const std::size_t source_slot)
 {
-    m_links.push_back(nlohmann::json{{"source_node", source_node}, {"source_slot", 0}, {"sink_node", sink_node}, {"sink_slot", sink_slot}});
+    m_links.push_back(nlohmann::json{{"source_node", source_node}, {"source_slot", source_slot}, {"sink_node", sink_node}, {"sink_slot", sink_slot}});
 }
 
 auto Group_builder::make(const std::string_view name, const std::vector<std::shared_ptr<const Embedded_group>>& nested) const -> std::shared_ptr<const Embedded_group>

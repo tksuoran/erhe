@@ -24,6 +24,8 @@ public:
     static constexpr std::size_t c_supplies_slot      = 11;
     static constexpr std::size_t c_properties_slot    = 12;
     static constexpr std::size_t c_detail_counts_slot = 13;
+    static constexpr std::size_t c_checks_slot        = 14;
+    static constexpr std::size_t c_light_frames_slot  = 15;
 
     Shape_output_node();
 

@@ -11,10 +11,12 @@
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <imgui/misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iterator>
 #include <string_view>
 #include <utility>
@@ -60,39 +62,6 @@ void add_member_warning(const Geometry_graph_node& node, const std::string& refu
 
 } // anonymous namespace
 
-auto Shape_member_node::get_shown() -> const Shown&
-{
-    Shown_state state{.graph_change_count = get_graph_change_count(), .dirty_mark_count = get_dirty_mark_count(), .output_revision = get_output_revision()};
-    for (const erhe::graph::Pin& pin : get_input_pins()) {
-        for (const erhe::graph::Link* const link : pin.get_links()) {
-            state.dirty_mark_count += static_cast<const Geometry_graph_node*>(link->get_source()->get_owner_node())->get_dirty_mark_count();
-        }
-    }
-    if (m_shown_state != state) {
-        m_shown       = Shown{};
-        m_shown_state = state;
-        make_shown(m_shown);
-    }
-    return m_shown;
-}
-
-auto Shape_member_node::get_warnings() const -> std::vector<std::string>
-{
-    Shown shown;
-    make_shown(shown);
-    return shown.warnings;
-}
-
-auto Shape_member_node::tells_use_problem() -> bool
-{
-    return std::ranges::any_of(get_shown().warnings, [this](const std::string& warning) { return get_use_problem().ends_with(warning); });
-}
-
-void Shape_member_node::show_input_name(const std::size_t slot)
-{
-    graph_input_row(get_input_pins()[slot], get_shown().inputs[slot].c_str());
-}
-
 auto get_linked_parameter(const Geometry_graph_node& node, const std::size_t slot, std::string& out_name) -> std::string
 {
     const erhe::graph::Pin& pin = node.get_input_pins()[slot];
@@ -109,7 +78,7 @@ auto get_linked_parameter(const Geometry_graph_node& node, const std::size_t slo
 }
 
 Connector_node::Connector_node()
-    : Shape_member_node{"Connector"}
+    : Shown_text_node{"Connector"}
 {
     make_input_pin(Geometry_pin_key::vec3_value,  "position");
     make_input_pin(Geometry_pin_key::float_value, "x");
@@ -233,7 +202,7 @@ void Connector_node::read_parameters(const nlohmann::json& in)
 }
 
 Handle_node::Handle_node()
-    : Shape_member_node{"Handle"}
+    : Shown_text_node{"Handle"}
 {
     make_input_pin(Geometry_pin_key::float_value, "parameter");
     make_input_pin(Geometry_pin_key::float_value, "starts at");
@@ -311,7 +280,7 @@ void Handle_node::imgui()
     ImGui::TextUnformatted(get_shown().title.c_str());
     for (std::size_t slot = 0, end = get_input_pins().size(); slot < end; ++slot) {
         if (is_pin_shown(get_input_pins()[slot])) {
-            show_input_name(slot);
+            show_input_text(slot);
         }
     }
     graph_show_warnings(get_shown().warnings);
@@ -369,7 +338,7 @@ void Handle_node::read_parameters(const nlohmann::json& in)
 }
 
 Supply_node::Supply_node()
-    : Shape_member_node{"Supply"}
+    : Shown_text_node{"Supply"}
 {
     make_input_pin(Geometry_pin_key::kit_connector, "connector");
     make_input_pin(Geometry_pin_key::float_value,   "length");
@@ -433,7 +402,7 @@ void Supply_node::imgui()
 {
     graph_text_line();
     ImGui::TextUnformatted(get_shown().title.c_str());
-    show_input_name(c_connector_slot);
+    show_input_text(c_connector_slot);
     const erhe::graph::Pin& pin = get_input_pins()[c_length_slot];
     if (is_pin_shown(pin)) {
         const float length = get_length();
@@ -483,7 +452,7 @@ void Supply_node::read_parameters(const nlohmann::json& in)
 }
 
 Map_property_node::Map_property_node()
-    : Shape_member_node{"Map Property"}
+    : Shown_text_node{"Map Property"}
 {
     make_input_pin (Geometry_pin_key::float_value,  "parameter");
     make_output_pin(Geometry_pin_key::kit_property, "property");
@@ -523,7 +492,7 @@ void Map_property_node::imgui()
     graph_text_line();
     ImGui::TextUnformatted(get_shown().title.c_str());
     if (is_pin_shown(get_input_pins()[0])) {
-        show_input_name(0);
+        show_input_text(0);
     }
     graph_show_warnings(get_shown().warnings);
 }
@@ -562,7 +531,7 @@ void Map_property_node::read_parameters(const nlohmann::json& in)
 }
 
 Detail_count_node::Detail_count_node()
-    : Shape_member_node{"Detail Count"}
+    : Shown_text_node{"Detail Count"}
 {
     make_input_pin (Geometry_pin_key::int_value,        "parameter");
     make_output_pin(Geometry_pin_key::kit_detail_count, "detail count");
@@ -587,7 +556,7 @@ void Detail_count_node::make_shown(Shown& out) const
 
 void Detail_count_node::imgui()
 {
-    show_input_name(0);
+    show_input_text(0);
     properties_widgets();
     graph_show_warnings(get_shown().warnings);
 }
@@ -621,6 +590,282 @@ void Detail_count_node::write_parameters(nlohmann::json& out) const
 void Detail_count_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_detail_count_fields(in, m_fields); !refusal.empty()) {
+        log_refused(*this, refusal);
+        return;
+    }
+    mark_dirty();
+}
+
+Check_node::Check_node()
+    : Shown_text_node{"Check"}
+{
+    for (const char* const name : {"a", "b", "c", "d"}) {
+        make_input_pin(Geometry_pin_key::float_value, name);
+    }
+    make_input_pin (Geometry_pin_key::bool_value, "only if");
+    make_output_pin(Geometry_pin_key::kit_check,  "check");
+}
+
+auto Check_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
+{
+    const std::size_t slot = pin.get_slot();
+    return pin.is_source() || (slot < 2) || (slot >= c_value_count) || has_kit_check_value(m_fields, slot);
+}
+
+auto Check_node::get_values() const -> std::array<float, c_value_count>
+{
+    std::array<float, c_value_count> values{};
+    for (std::size_t i = 0; i < c_value_count; ++i) {
+        values[i] = get_input(i).get_float(m_fields.values[i]);
+    }
+    return values;
+}
+
+auto Check_node::is_asked() const -> bool
+{
+    return get_input(c_only_if_slot).get_bool(true);
+}
+
+void Check_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+}
+
+auto Check_node::get_evaluation_problem() const -> std::string
+{
+    const std::array<float, c_value_count> values = get_values();
+    for (std::size_t i = 0; i < c_value_count; ++i) {
+        if (!std::isfinite(values[i]) && is_asked()) {
+            return fmt::format("the input {} is {}", get_input_pins()[i].get_name(), values[i]);
+        }
+    }
+    return {};
+}
+
+auto Check_node::get_fields() const -> const Kit_check_fields&
+{
+    return m_fields;
+}
+
+auto Check_node::get_failure() const -> std::string
+{
+    return is_asked() ? get_kit_check_failure(m_fields, get_values()) : std::string{};
+}
+
+void Check_node::make_shown(Shown& out) const
+{
+    out.title = fmt::format("{}: {} (A {} B)", m_fields.order, c_str(m_fields.kind), (m_fields.failure == Kit_check_failure::less) ? "<" : ">");
+    add_member_warning(*this, check_kit_check_fields({m_fields}), out.warnings);
+    const std::string problem = get_evaluation_problem();
+    out.inputs.push_back(!problem.empty() ? problem : get_failure());
+}
+
+void Check_node::imgui()
+{
+    const Shown& shown = get_shown();
+    graph_text_line();
+    ImGui::TextUnformatted(shown.title.c_str());
+    const std::array<float, c_value_count> values     = get_values();
+    bool                                   is_changed = false;
+    for (std::size_t slot = 0; slot < c_value_count; ++slot) {
+        const erhe::graph::Pin& pin = get_input_pins()[slot];
+        if (is_pin_shown(pin)) {
+            is_changed = graph_input_row(pin, &m_fields.values[slot], is_linked(pin) ? &values[slot] : nullptr, 1) || is_changed;
+        }
+    }
+    const erhe::graph::Pin& only_if = get_input_pins()[c_only_if_slot];
+    graph_input_row(only_if, !is_linked(only_if) ? "always" : (is_asked() ? "true" : "false"));
+    if (is_changed) {
+        mark_dirty();
+    }
+    const std::string& state = shown.inputs.front();
+    graph_wrapped_text(ImGui::GetStyleColorVec4(ImGuiCol_Text), state.empty() ? "holds" : state.c_str());
+    graph_show_warnings(shown.warnings);
+}
+
+void Check_node::properties_widgets()
+{
+    constexpr const char* c_kinds   [] = {"Combination", "Walkability"};
+    constexpr const char* c_failures[] = {"A less than B", "A greater than B"};
+    constexpr const char* c_labels  [] = {"A", "B", "C", "D"};
+    graph_parameter_row("Order");
+    bool is_changed = ImGui::DragInt("##order", &m_fields.order, 0.05f);
+    is_changed = graph_enum_row("Kind",       m_fields.kind,    c_kinds,    content_scale()) || is_changed;
+    ImGui::SetItemTooltip("%s", "Combination: the values give no shape. Walkability: an agent cannot walk on the piece");
+    is_changed = graph_enum_row("Fails when", m_fields.failure, c_failures, content_scale()) || is_changed;
+    for (std::size_t i = 0; i < c_value_count; ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginDisabled(is_linked(get_input_pins()[i]));
+        graph_parameter_row(c_labels[i]);
+        is_changed = ImGui::DragFloat("##value", &m_fields.values[i], 0.01f) || is_changed;
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+    graph_parameter_row("Message");
+    ImGui::InputText("##message", &m_edit);
+    const bool is_edited = ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::SetItemTooltip("%s", "{a} to {d} show the values");
+    if (is_edited) {
+        Kit_check_fields fields = m_fields;
+        m_refusal = read_kit_check_fields(nlohmann::json{{"message", m_edit}}, fields); // the text stays in the field for the author to mend
+        if (m_refusal.empty()) {
+            m_fields   = std::move(fields);
+            is_changed = true;
+        }
+    }
+    if (is_changed) {
+        mark_dirty();
+    }
+    if (!m_refusal.empty()) {
+        graph_wrapped_text(ImGui::GetStyleColorVec4(ImGuiCol_Text), m_refusal.c_str());
+    }
+    graph_show_warnings(get_shown().warnings);
+}
+
+auto Check_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Kit_check_fields fields = m_fields;
+    return read_kit_check_fields(in, fields);
+}
+
+void Check_node::write_parameters(nlohmann::json& out) const
+{
+    write_kit_check_fields(m_fields, out);
+}
+
+void Check_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_kit_check_fields(in, m_fields); !refusal.empty()) {
+        log_refused(*this, refusal);
+        return;
+    }
+    m_edit = m_fields.message;
+    m_refusal.clear();
+    mark_dirty();
+}
+
+Light_frame_node::Light_frame_node()
+    : Shown_text_node{"Light Frame"}
+{
+    make_input_pin(Geometry_pin_key::vec3_value,  "position");
+    make_input_pin(Geometry_pin_key::float_value, "x");
+    make_input_pin(Geometry_pin_key::float_value, "y");
+    make_input_pin(Geometry_pin_key::float_value, "z");
+    make_input_pin(Geometry_pin_key::vec3_value,  "direction");
+    make_input_pin(Geometry_pin_key::bool_value,  "only if");
+    make_output_pin(Geometry_pin_key::kit_light_frame, "light frame");
+}
+
+void Light_frame_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+}
+
+auto Light_frame_node::get_fields() const -> const Kit_light_frame_fields&
+{
+    return m_fields;
+}
+
+auto Light_frame_node::get_position() const -> glm::vec3
+{
+    glm::vec3 position = get_input(c_position_slot).get_vec3(m_fields.position);
+    for (glm::length_t i = 0; i < 3; ++i) {
+        position[i] = get_input(c_first_component_slot + static_cast<std::size_t>(i)).get_float(position[i]);
+    }
+    return position;
+}
+
+auto Light_frame_node::add_frame(const char* const name, std::vector<Kit_light_frame>& io_frames) const -> std::string
+{
+    if (!get_input(c_only_if_slot).get_bool(true)) {
+        return {};
+    }
+    const glm::vec3 direction = get_input(c_direction_slot).get_vec3(m_fields.direction);
+    const float     length    = glm::length(direction);
+    const bool      is_unit   = std::abs(length - 1.0f) <= 1.0e-6f; // such a direction keeps its bits
+    if (!std::isfinite(length) || !(length > 0.0f)) {
+        return fmt::format("the light frame '{}' has no direction", name);
+    }
+    io_frames.push_back(Kit_light_frame{.name = name, .position = get_position(), .direction = is_unit ? direction : (direction / length), .start = m_fields.start});
+    return check_light_frames(io_frames);
+}
+
+void Light_frame_node::make_shown(Shown& out) const
+{
+    out.title = fmt::format("{}: {} ({})", m_fields.order, m_fields.name.empty() ? "(no name)" : m_fields.name.c_str(), c_str(m_fields.start.type));
+    std::vector<Kit_light_frame> frames;
+    add_member_warning(*this, add_frame(m_fields.name.c_str(), frames), out.warnings);
+}
+
+void Light_frame_node::imgui()
+{
+    graph_text_line();
+    ImGui::TextUnformatted(get_shown().title.c_str());
+    // The rows of x, y and z hold the constant of the position.
+    const bool      has_position = is_linked(get_input_pins()[c_position_slot]);
+    const glm::vec3 position     = get_position();
+    bool            is_changed   = false;
+    graph_input_row(get_input_pins()[c_position_slot], has_position ? "linked" : "");
+    for (std::size_t i = 0; i < 3; ++i) {
+        const erhe::graph::Pin& pin  = get_input_pins()[c_first_component_slot + i];
+        const glm::length_t     axis = static_cast<glm::length_t>(i);
+        is_changed = graph_input_row(pin, &m_fields.position[axis], (has_position || is_linked(pin)) ? &position[axis] : nullptr, 1) || is_changed;
+    }
+    const erhe::graph::Pin& direction_pin = get_input_pins()[c_direction_slot];
+    const glm::vec3         direction     = get_input(c_direction_slot).get_vec3(m_fields.direction);
+    is_changed = graph_input_row(direction_pin, &m_fields.direction.x, is_linked(direction_pin) ? &direction.x : nullptr, 3) || is_changed;
+    const erhe::graph::Pin& only_if = get_input_pins()[c_only_if_slot];
+    graph_input_row(only_if, !is_linked(only_if) ? "always" : (get_input(c_only_if_slot).get_bool(true) ? "true" : "false"));
+    if (is_changed) {
+        mark_dirty();
+    }
+    graph_show_warnings(get_shown().warnings);
+}
+
+void Light_frame_node::properties_widgets()
+{
+    constexpr const char* c_types[] = {"Point", "Spot"};
+    Kit_light_start& start      = m_fields.start;
+    bool             is_changed = graph_text_row("Name", "##name", m_fields.name);
+    graph_parameter_row("Order");
+    is_changed = ImGui::DragInt("##order", &m_fields.order, 0.05f) || is_changed;
+    is_changed = graph_enum_row("Type", start.type, c_types, content_scale()) || is_changed;
+    graph_parameter_row("Position");
+    is_changed = ImGui::DragFloat3("##position", &m_fields.position.x, 0.01f) || is_changed;
+    graph_parameter_row("Direction");
+    is_changed = ImGui::DragFloat3("##direction", &m_fields.direction.x, 0.01f) || is_changed;
+    graph_parameter_row("Color");
+    is_changed = ImGui::ColorEdit3("##color", &start.color.x, ImGuiColorEditFlags_Float) || is_changed;
+    graph_parameter_row("Intensity (cd)");
+    is_changed = ImGui::DragFloat("##intensity", &start.intensity, 0.5f, 0.01f, 100000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+    graph_parameter_row("Range (m)");
+    is_changed = ImGui::DragFloat("##range", &start.range, 0.1f, 0.01f, 10000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+    if (start.type == Kit_light_type::spot) {
+        graph_parameter_row("Inner cone");
+        is_changed = ImGui::SliderAngle("##inner", &start.inner_spot_angle, 0.0f, 179.0f) || is_changed;
+        graph_parameter_row("Outer cone");
+        is_changed = ImGui::SliderAngle("##outer", &start.outer_spot_angle, 0.0f, 179.0f) || is_changed;
+    }
+    if (is_changed) {
+        mark_dirty();
+    }
+    graph_show_warnings(get_shown().warnings);
+}
+
+auto Light_frame_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Kit_light_frame_fields fields = m_fields;
+    return read_kit_light_frame_fields(in, fields);
+}
+
+void Light_frame_node::write_parameters(nlohmann::json& out) const
+{
+    write_kit_light_frame_fields(m_fields, out);
+}
+
+void Light_frame_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_kit_light_frame_fields(in, m_fields); !refusal.empty()) {
         log_refused(*this, refusal);
         return;
     }
@@ -662,8 +907,12 @@ auto find_shape_members(const Shape_output_node& output, Shape_member_nodes& out
     if (std::string refusal = collect_members(output, Output::c_supplies_slot,      c_supply_node_type,       out.supplies,          out_problem_node); !refusal.empty()) { return refusal; }
     if (std::string refusal = collect_members(output, Output::c_properties_slot,    c_map_property_node_type, out.property_mappings, out_problem_node); !refusal.empty()) { return refusal; }
     if (std::string refusal = collect_members(output, Output::c_detail_counts_slot, c_detail_count_node_type, out.detail_counts,     out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_checks_slot,        c_check_node_type,        out.checks,            out_problem_node); !refusal.empty()) { return refusal; }
+    if (std::string refusal = collect_members(output, Output::c_light_frames_slot,  c_light_frame_node_type,  out.light_frames,      out_problem_node); !refusal.empty()) { return refusal; }
     std::ranges::stable_sort(out.connectors, {}, [](const Connector_node* const node) { return node->get_fields().order; });
     std::ranges::stable_sort(out.handles,    {}, [](const Handle_node*    const node) { return node->get_fields().order; });
+    std::ranges::stable_sort(out.checks,       {}, [](const Check_node*       const node) { return node->get_fields().order; });
+    std::ranges::stable_sort(out.light_frames, {}, [](const Light_frame_node* const node) { return node->get_fields().order; });
 
     const auto find_place = [&out](const Supply_node* const supply) { // of its connector and property
         const Connector_node* connector = nullptr;

@@ -37,10 +37,10 @@ public:
     Kit_shape_instances(const Kit_shape_instances&) = delete;
     void operator=(const Kit_shape_instances&) = delete;
 
-    // Any thread. The inputs are the shape's first parameters, in their order; those after them (the shading, the detail)
-    // change nothing. Waits while every instance runs; a run calls no callback of a shape, so it always ends.
+    // Any thread. The inputs are the shape's first parameters, in their order, and the detail and the agent when nodes of the
+    // shape read them; nothing else changes a product. Waits while every instance runs; a run calls no callback of a shape, so it always ends.
     // Allocates nothing when an instance has the products of the values.
-    [[nodiscard]] auto evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>;
+    [[nodiscard]] auto evaluate(const Kit_parameter_values& values, const Kit_agent& agent = {}) -> std::shared_ptr<const Kit_shape_products>;
 
     using Find_node = std::function<Geometry_graph_node*(std::size_t asset_node_index)>; // null: the shape does not depend on it
     // Main thread. Waits until no instance runs, while evaluate() starts none, then has the change made to the nodes of
@@ -60,6 +60,7 @@ public:
     // The node of the first instance, for what every run has alike: its fields and links. Main thread.
     [[nodiscard]] auto get_shape_output() const -> const Shape_output_node&;
     [[nodiscard]] auto get_input_count () const -> std::size_t;
+    [[nodiscard]] auto reads_detail    () const -> bool;
     [[nodiscard]] auto get_run_count   () const -> std::size_t;
 
 private:
@@ -73,6 +74,8 @@ private:
     std::condition_variable                m_state_changed; // an instance is free, or apply() is done
     std::vector<std::unique_ptr<Instance>> m_instances;
     std::size_t                            m_input_count{0};
+    bool                                   m_reads_detail{false};
+    bool                                   m_reads_agent {false};
     std::shared_ptr<const Embedded_group>  m_group;
     std::vector<std::size_t>               m_asset_node_indices;
     bool                                   m_has_applied_changes{false};
@@ -89,7 +92,7 @@ public:
     void operator=(const Kit_shape_instances_holder&) = delete;
 
     // Any thread.
-    [[nodiscard]] auto evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>;
+    [[nodiscard]] auto evaluate(const Kit_parameter_values& values, const Kit_agent& agent = {}) -> std::shared_ptr<const Kit_shape_products>;
 
     // Main thread. The new ones have as many inputs: another interface is another definition. A call that runs ends on the
     // old ones, which this or a later swap, or the destructor, destroys.

@@ -331,6 +331,228 @@ TEST(Geometry_graph_parts, a_profile_that_makes_no_solid_is_refused)
     EXPECT_FALSE(first.refuse_parameters({{"rows", {{1.0f}}}}).empty());
 }
 
+// The call of generate_quay_wall(): a concave outline toward +X, its convex pieces stated.
+TEST(Geometry_graph_parts, an_extrusion_takes_an_outline_with_its_pieces)
+{
+    const nlohmann::json outline_rows{"-1; 0", "0.5; 0", "0.5; 1", "0; 1", "0; 2", "-1; 2"}; // (x, y), counter-clockwise from +Z
+    const std::vector<std::vector<uint32_t>> pieces{{0, 1, 2, 3}, {0, 3, 4, 5}};
+    const nlohmann::json                     parameters{{"axis", "z"}, {"front", 0.75f}, {"back", -0.25f}, {"map", "along"}, {"pieces", pieces}, {"slot", 1}, {"front_slot", 3}};
+    Part_graph           test;
+    Geometry_graph_node& outline = test.add("formula_profile", {{"rows", outline_rows}});
+    Geometry_graph_node& plain   = test.add("extrusion", parameters);
+    Geometry_graph_node& meshes  = test.add("part_to_geometry");
+    test.connect(outline, plain,  1);
+    test.connect(plain,   meshes, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(plain.get_warnings(), std::vector<std::string>{});
+    EXPECT_EQ(plain.get_output(0).get_part()->get_slot_count(), 4u);
+    const std::vector<glm::vec3> front{{-1.0f, 0.0f, 0.75f}, {0.5f, 0.0f, 0.75f}, {0.5f, 1.0f, 0.75f}, {0.0f, 1.0f, 0.75f}, {0.0f, 2.0f, 0.75f}, {-1.0f, 2.0f, 0.75f}};
+    const std::array<uint32_t, 2> end_slots{1, 3};
+    EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+        builder.set_slot(1);
+        static_cast<void>(editor::add_extrusion(builder, editor::Kit_extrusion{
+            .outline = front, .depth = glm::vec3{0.0f, 0.0f, -1.0f}, .cap_pieces = pieces, .map = editor::Kit_extrusion_map::along, .end_slots = end_slots
+        }));
+    }));
+}
+
+// The points are (z, y) for X, (x, z) for Y and (x, y) for Z, and the front faces away from the back.
+TEST(Geometry_graph_parts, an_extrusion_runs_along_each_axis_both_ways)
+{
+    class Case
+    {
+    public:
+        const char*                     axis;
+        std::array<const char*, 3>      rows;
+        float                           front;
+        float                           back;
+        std::array<glm::vec3, 3>        points;
+        glm::vec3                       apex; // of the point (0.5, 0.25)
+    };
+    for (const Case& entry : {
+        Case{"x", {"1; 0", "0; 0", "0; 2"},  3.0f, -1.0f, {{{ 3, 0, 1}, { 3, 0, 0}, { 3, 2, 0}}}, {-1.0f, 0.25f, 0.5f}},
+        Case{"x", {"0; 2", "0; 0", "1; 0"}, -1.0f,  3.0f, {{{-1, 2, 0}, {-1, 0, 0}, {-1, 0, 1}}}, { 3.0f, 0.25f, 0.5f}},
+        Case{"y", {"1; 0", "0; 0", "0; 2"},  3.0f, -1.0f, {{{ 1, 3, 0}, { 0, 3, 0}, { 0, 3, 2}}}, { 0.5f, -1.0f, 0.25f}},
+        Case{"y", {"0; 2", "0; 0", "1; 0"}, -1.0f,  3.0f, {{{ 0, -1, 2}, { 0, -1, 0}, { 1, -1, 0}}}, { 0.5f, 3.0f, 0.25f}},
+        Case{"z", {"0; 2", "0; 0", "1; 0"},  3.0f, -1.0f, {{{ 0, 2, 3}, { 0, 0, 3}, { 1, 0, 3}}}, { 0.5f, 0.25f, -1.0f}},
+        Case{"z", {"1; 0", "0; 0", "0; 2"}, -1.0f,  3.0f, {{{ 1, 0, -1}, { 0, 0, -1}, { 0, 2, -1}}}, { 0.5f, 0.25f, 3.0f}}
+    }) {
+        const glm::vec3 depth = (entry.back - entry.front) * glm::vec3{entry.axis[0] == 'x', entry.axis[0] == 'y', entry.axis[0] == 'z'};
+        for (const bool is_point : {false, true}) {
+            Part_graph           test;
+            Geometry_graph_node& outline = test.add("formula_profile", {{"rows", entry.rows}});
+            Geometry_graph_node& front   = test.add("float", {{"value", entry.front}});
+            Geometry_graph_node& part    = test.add("extrusion", {{"axis", entry.axis}, {"back", entry.back}, {"end", is_point ? "point" : "flat"}, {"point", {0.5f, 0.25f}}});
+            Geometry_graph_node& meshes  = test.add("part_to_geometry");
+            test.connect(outline, part,   1);
+            test.connect(front,   part,   2);
+            test.connect(part,    meshes, 0);
+            test.graph.evaluate();
+            EXPECT_EQ(part.get_warnings(), std::vector<std::string>{}) << entry.axis << entry.front;
+            EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+                editor::Kit_extrusion extrusion{.outline = entry.points, .depth = depth};
+                if (is_point) {
+                    extrusion.apex = entry.apex;
+                }
+                static_cast<void>(editor::add_extrusion(builder, extrusion));
+            })) << entry.axis << entry.front << is_point;
+        }
+    }
+}
+
+TEST(Geometry_graph_parts, an_outline_that_makes_no_solid_is_refused)
+{
+    class Case
+    {
+    public:
+        nlohmann::json rows;
+        nlohmann::json extrusion;
+        const char*    message;
+    };
+    const nlohmann::json square = {"0; 0", "1; 0", "1; 1", "0; 1"};
+    const nlohmann::json corner = {"0; 0", "2; 0", "2; 1", "1; 1", "1; 2", "0; 2"};
+    const nlohmann::json plain  = nlohmann::json::object();
+    for (const Case& entry : {
+        Case{square,                             plain,                                          ""},
+        Case{nlohmann::json{"0; 0", "1; 0"},     plain,                                          "The outline has 2 points; it takes 3 or more"},
+        Case{{"0; 0", "1; 0", "1; 0.000001"},    plain,                                          "The points 2 and 3 of the outline are one"},
+        Case{square,                             {{"front", 1.0f}, {"back", 1.0f}},              "The extrusion has no depth"},
+        Case{square,                             {{"front", 0.0f}, {"back", 1.0f}},              "The outline runs clockwise seen from its front"},
+        Case{square,                             {{"axis", "x"}},                                "The outline runs clockwise seen from its front"},
+        Case{corner,                             plain,                                          "The outline is concave: state its convex pieces"},
+        Case{corner,                             {{"pieces", {{0, 1, 2, 3}, {0, 3, 4, 5}}}},     ""},
+        Case{corner,                             {{"pieces", {{0, 1, 2, 3}, {0, 3, 4, 6}}}},     "The piece 2 has the point 6 of 6"},
+        Case{corner,                             {{"pieces", {{0, 1, 2, 3}, {0, 5, 4, 3}}}},     "The piece 2 is no convex polygon"},
+        Case{corner,                             {{"pieces", {{0, 1, 2, 3}}}},                   "The pieces do not cover the outline once"}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& part = test.add("extrusion", entry.extrusion);
+        test.connect(test.add("formula_profile", {{"rows", entry.rows}}), part, 1);
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        if (std::string_view{entry.message}.empty()) {
+            EXPECT_TRUE(warnings.empty()) << warnings.front();
+            EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), 1u);
+        } else {
+            ASSERT_EQ(warnings.size(), 1u) << entry.message;
+            EXPECT_NE(warnings.front().find(entry.message), std::string::npos) << warnings.front();
+            EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), 0u);
+        }
+    }
+    Part_graph           test;
+    Geometry_graph_node& alone = test.add("extrusion");
+    test.graph.evaluate();
+    EXPECT_EQ(alone.get_warnings(), std::vector<std::string>{"The extrusion has no outline"});
+    for (const nlohmann::json& bad : {nlohmann::json{{"axis", "w"}}, nlohmann::json{{"pieces", {{0, -1, 2}}}}, nlohmann::json{{"pieces", {3}}}, nlohmann::json{{"front_slot", 16}}, nlohmann::json{{"depth", 1}}}) {
+        EXPECT_FALSE(alone.refuse_parameters(bad).empty()) << bad;
+    }
+}
+
+// The stripes of generate_lighthouse(): the count of the rings and the slots of the bands follow a number.
+TEST(Geometry_graph_parts, a_formula_profile_repeats_its_rows_and_names_the_slots_of_bands)
+{
+    for (const int bands : {1, 3, 6}) {
+        const int            stripes = (2 * bands) + 1;
+        Part_graph           test;
+        Geometry_graph_node& count   = test.add("integer", {{"value", stripes + 1}});
+        Geometry_graph_node& tower   = test.add("formula_profile", {{"rows", {"a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"}}, {"a", 2.0f}, {"b", 1.5f}, {"c", 6.0f}});
+        Geometry_graph_node& lathe   = test.add("lathe", {{"segments", 9}, {"slot", 2}});
+        Geometry_graph_node& meshes  = test.add("part_to_geometry");
+        test.connect(count, tower,  1);
+        test.connect(tower, lathe,  1);
+        test.connect(lathe, meshes, 0);
+        test.graph.evaluate();
+        EXPECT_EQ(tower.get_evaluation_problem(), "");
+        std::vector<editor::Kit_lathe_ring> rings;
+        std::vector<uint32_t>               slots;
+        for (int k = 0; k <= stripes; ++k) {
+            rings.push_back({.radius = static_cast<float>(2.0 + (-0.5 * k / stripes)), .y = static_cast<float>(6.0 * k / stripes)});
+            if (k < stripes) {
+                slots.push_back(((k % 2) == 1) ? 1u : 0u);
+            }
+        }
+        EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+            static_cast<void>(editor::add_lathe(builder, Kit_frame{}, editor::Kit_lathe{.rings = rings, .segments = 9, .band_slots = slots}));
+        }));
+    }
+}
+
+// A loop's last band ends at its first ring, and a row without a slot has the part's.
+TEST(Geometry_graph_parts, a_loop_and_joined_profiles_keep_their_slots)
+{
+    Part_graph           test;
+    Geometry_graph_node& plain  = test.add("profile", {{"rows", {{1.0f, 0.0f}, {1.0f, 1.0f}}}});
+    Geometry_graph_node& inner  = test.add("formula_profile", {{"rows", {"0.5; 1; 3", "0.5; 0; -1"}}});
+    Geometry_graph_node& lathe  = test.add("lathe", {{"segments", 6}, {"slot", 1}, {"bottom", "loop"}});
+    Geometry_graph_node& meshes = test.add("part_to_geometry");
+    test.connect(plain, inner,  0);
+    test.connect(inner, lathe,  1);
+    test.connect(lathe, meshes, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(lathe.get_output(0).get_part()->get_slot_count(), 4u);
+    EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+        const std::array<editor::Kit_lathe_ring, 4> rings{{{1.0f, 0.0f}, {1.0f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}}};
+        const std::array<uint32_t, 4>               slots{1, 3, 1, 1};
+        static_cast<void>(editor::add_lathe(builder, Kit_frame{}, editor::Kit_lathe{.rings = rings, .segments = 6, .bottom = editor::Kit_lathe_cap::loop, .top = editor::Kit_lathe_cap::loop, .band_slots = slots}));
+    }));
+}
+
+TEST(Geometry_graph_parts, a_formula_profile_without_points_says_why)
+{
+    class Case
+    {
+    public:
+        nlohmann::json parameters;
+        const char*    problem;
+    };
+    for (const Case& entry : {
+        Case{{{"rows", {"a / b; 0"}}},                    "the row 1 gives"},
+        Case{{{"rows", {"1; i"}}, {"count", 256}},        ""},
+        Case{{{"rows", {"1; i", "2; i"}}, {"count", 200}}, "400 points; a profile takes at most 256"},
+        Case{{{"rows", {"1; 0; 16"}}},                    "the row 1 gives the slot 16"},
+        Case{{{"rows", {"1; 0; -2"}}},                    "the row 1 gives the slot -2"}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& node = test.add("formula_profile", entry.parameters);
+        test.graph.evaluate();
+        EXPECT_TRUE(node.get_evaluation_problem().starts_with(entry.problem)) << node.get_evaluation_problem();
+        EXPECT_EQ(node.get_evaluation_problem().empty(), std::string_view{entry.problem}.empty());
+        EXPECT_EQ(node.get_output(0).has_value(), node.get_evaluation_problem().empty());
+        EXPECT_EQ(node.get_warnings().empty(), node.get_evaluation_problem().empty());
+    }
+    Part_graph           test;
+    Geometry_graph_node& node = test.add("formula_profile");
+    for (const nlohmann::json& bad : {nlohmann::json{{"rows", {"1"}}}, nlohmann::json{{"rows", {"1; 2; 3; 4"}}}, nlohmann::json{{"rows", {"1; k"}}}, nlohmann::json{{"rows", {"1; "}}}, nlohmann::json{{"count", 257}}}) {
+        EXPECT_FALSE(node.refuse_parameters(bad).empty()) << bad;
+    }
+}
+
+// add_beam() between two points is a box in its frame.
+TEST(Geometry_graph_parts, a_box_in_a_beam_frame_is_a_beam)
+{
+    for (const glm::vec3& along : {glm::vec3{1.0f, 0.5f, -0.75f}, glm::vec3{-0.02f, 2.0f, 0.05f}, glm::vec3{0.0f, -1.0f, 0.0f}}) {
+        const glm::vec3      from{0.25f, 0.5f, -1.0f};
+        Part_graph           test;
+        Geometry_graph_node& frame = test.add("frame", {{"form", 6}, {"origin", {from.x, from.y, from.z}}, {"direction", {along.x, along.y, along.z}}});
+        Geometry_graph_node& box   = test.add("box", {{"lo", {0.0f, -0.1f, -0.05f}}, {"hi", {glm::length(along), 0.1f, 0.05f}}, {"map_mode", "along"}, {"map_axis", "x"}});
+        Geometry_graph_node& mesh  = test.add("part_to_geometry");
+        test.connect(frame, box,  0);
+        test.connect(box,   mesh, 0);
+        test.graph.evaluate();
+        Kit_mesh_builder builder;
+        builder.add_beam(from, from + along, 0.1f, 0.2f);
+        GEO::Mesh expected{3, true};
+        builder.write(expected);
+        const GEO::Mesh& made = mesh.get_output(0).get_geometry()->get_mesh();
+        ASSERT_EQ(made.vertices.nb(), expected.vertices.nb());
+        for (GEO::index_t vertex = 0; vertex < expected.vertices.nb(); ++vertex) {
+            const GEO::vec3f a = erhe::geometry::get_pointf(expected.vertices, vertex);
+            const GEO::vec3f b = erhe::geometry::get_pointf(made.vertices, vertex);
+            EXPECT_LT(GEO::distance(a, b), 1.0e-5f) << vertex;
+        }
+    }
+}
+
 // The corner normals of a part's mesh fit it while its surface is the same; an operator gives another surface.
 TEST(Geometry_graph_parts, the_corner_normals_show_until_the_surface_changes)
 {

@@ -42,7 +42,7 @@ from schematic_verify import Schematic, add_value, difference, drag, item_center
 
 REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
-CODE_SHAPE = "basic.floor_slab"
+CODE_SHAPE, CODE_LABEL = "basic.wedge", "Wedge / slope"  # any shape without a file
 OPENING_WALL = "architecture.opening_wall"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")
 KIT_WINDOW = "Level Kit"
@@ -178,7 +178,7 @@ def make_saved_scene(editor, pieces, path):
 def open_from_window(editor, scene):
     labels = files.window_labels(editor, scene)
     check("the Level Kit window lists the block", "Block" in labels, "")
-    click(editor, KIT_WINDOW, "Floor slab")
+    click(editor, KIT_WINDOW, CODE_LABEL)
     button = find_items(editor, KIT_WINDOW, "Edit Shape")
     check("Edit Shape is disabled for a shape made by code", len(button) == 1 and button[0]["status"]["disabled"], json.dumps(button)[:300])
     error = files.call_error(editor, "level_edit_kit_shape", {"shape": CODE_SHAPE})

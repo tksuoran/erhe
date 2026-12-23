@@ -127,10 +127,10 @@ auto get_geometry_pin_type_names() -> const std::vector<std::string>&
     // Index i is Geometry_pin_key value i + 1.
     static const std::vector<std::string> s_names{
         "geometry", "float", "int", "bool", "vec3", "vec4", "mat4", "material", "points", "instances", "sdf", "sdf_function", "part", "profile",
-        "connector", "handle", "supply", "property", "detail_count", "seed"
+        "connector", "handle", "supply", "property", "detail_count", "seed", "check", "light_frame"
     };
     static_assert(Geometry_pin_key::geometry == 1);
-    static_assert(Geometry_pin_key::kit_seed == 20);
+    static_assert(Geometry_pin_key::kit_light_frame == 22);
     return s_names;
 }
 

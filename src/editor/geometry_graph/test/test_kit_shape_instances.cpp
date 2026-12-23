@@ -4,6 +4,7 @@
 #include "graph_editor/embedded_group.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_graph_shape.hpp"
+#include "level/kit_light.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_shape_checks.hpp"
 #include "level/kit_shape_fields.hpp"
@@ -24,6 +25,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace {
@@ -150,9 +152,11 @@ public:
             {"handle",       {{"parameter", 0}, {"start_parameter", 1}, {"condition", 5}}},
             {"supply",       {{"connector", 0}}},
             {"map_property", {{"parameter", 0}}},
-            {"detail_count", {{"parameter", 0}}}
+            {"detail_count", {{"parameter", 0}}},
+            {"check",        {}},
+            {"light_frame",  {}}
         };
-        static const std::map<std::string, std::size_t, std::less<>> s_output_slots{{"connector", 9}, {"handle", 10}, {"supply", 11}, {"map_property", 12}, {"detail_count", 13}};
+        static const std::map<std::string, std::size_t, std::less<>> s_output_slots{{"connector", 9}, {"handle", 10}, {"supply", 11}, {"map_property", 12}, {"detail_count", 13}, {"check", 14}, {"light_frame", 15}};
         json                                          fields = parameters;
         std::vector<std::pair<std::string, std::size_t>> names;
         for (const Name& name : s_names.find(type)->second) {
@@ -407,6 +411,12 @@ TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
         Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}},                         "a material needs a slot"},
         Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}, {"slot", "wood"}},       "there is no slot 'wood'"},
         Member{"supply",    {{"connector", "top"}, {"property", "room.height"}, {"slot", "stone"}},        "a length has no slot"},
+        Member{"check",     {{"order", 1}},                                                                "the check 1 has no message"},
+        Member{"check",     {{"message", "{e}"}},                                                          "'message' must be a text in which braces stand around a, b, c or d alone"},
+        Member{"check",     {{"message", "m"}, {"kind", "door"}},                                          "'kind' must be one of combination, walkability"},
+        Member{"light_frame", {{"name", ""}},                                                              "the light frame 0 has no name"},
+        Member{"light_frame", {{"range", 0.0f}},                                                           "light frame 'light': the range and the intensity must be positive"},
+        Member{"light_frame", {{"direction", {0, 0, 0}}},                                                  "the light frame 'light' has no direction"},
         Member{"group_input", {{"name", "detail"}, {"type", "float"}, {"order", 9}, {"min", 0}, {"max", 1}}, "the input 'detail' has the name of one that every shape gets"}
     }) {
         Block_builder block = make_full_block();
@@ -719,6 +729,179 @@ TEST(Kit_graph_shape, the_detail_scales_the_counts)
         EXPECT_EQ(values.validate(), "");
     }
     EXPECT_EQ(get_kit_detail_values(values).get_int("count"), 20);
+}
+
+// Kit_generator's own counts: the detail scales them in the graph.
+TEST(Kit_graph_shape, a_detail_node_reads_the_detail_of_a_piece)
+{
+    Block_builder     block;
+    const std::size_t detail = block.builder.add_node("detail", {{"own", 10}, {"least", 4}, {"most", 16}});
+    const std::size_t repeat = block.builder.add_node("repeat_part");
+    block.builder.add_link(block.box, repeat, 0);
+    block.builder.add_link(detail,    repeat, 1);
+    block.builder.add_link(block.builder.add_node("frame", {{"origin", {0.0f, 70.0f, 0.0f}}}), repeat, 2);
+    block.builder.add_link(repeat, block.output, 0);
+    const Kit_shape_definition shape = make_shape(block, 1);
+    EXPECT_EQ(shape.detail_response, Kit_detail_response::scaled);
+    EXPECT_TRUE(shape.detail_counts.empty());
+    Kit_parameter_values values = make_default_values(shape, 1.0f, 3.0f);
+    for (const float value : {0.1f, 0.25f, 0.5f, 1.0f}) {
+        ASSERT_TRUE(values.set_float("detail", value));
+        GEO::Mesh mesh{3, true};
+        shape.generator(values, mesh);
+        EXPECT_EQ(mesh.facets.nb(), 6u * static_cast<GEO::index_t>(1 + kit_detail_count(values, 10, 4, 16))) << value;
+    }
+    EXPECT_EQ(make_shape(Block_builder{}, 1).detail_response, Kit_detail_response::fixed);
+}
+
+TEST(Kit_graph_shape, checks_give_the_first_message_that_fails)
+{
+    Block_builder block;
+    const auto add_check = [&block](const json& fields, const std::size_t a, const std::optional<std::size_t> b = {}) {
+        const std::size_t check = block.add_member("check", fields);
+        block.builder.add_link(a, check, 0);
+        if (b.has_value()) {
+            block.builder.add_link(b.value(), check, 1);
+        }
+        return check;
+    };
+    // Added against their order.
+    add_check({{"order", 2}, {"message", "depth {a} m is less than width {b} m"}}, block.depth, block.width);
+    add_check({{"order", 1}, {"message", "height {a} m is over {b} m, by {c}"}, {"failure", "greater"}, {"b", 2.0f}, {"c", 0.25f}}, block.height);
+    const std::size_t slim = add_check({{"order", 3}, {"message", "slim"}, {"b", 1.5f}}, block.width);
+    const std::size_t tall = block.builder.add_node("compare", {{"operation", 2}, {"b", 1.0f}});
+    block.builder.add_link(block.height, tall, 0);
+    block.builder.add_link(tall, slim, 4); // only if
+    const Kit_shape_definition shape = make_shape(block, 1);
+    EXPECT_FALSE(static_cast<bool>(shape.check_walkability));
+    EXPECT_EQ(make_values(shape, 1.0f, 1.0f, 1.0f).validate(),   "");
+    EXPECT_EQ(make_values(shape, 1.0f, 2.5f, 0.5f).validate(),   "basic.block: height 2.5 m is over 2 m, by 0.25");
+    EXPECT_EQ(make_values(shape, 1.1f, 1.0f, 0.7f).validate(),   "basic.block: depth 0.7 m is less than width 1.1 m");
+    EXPECT_EQ(make_values(shape, 1.0f, 1.5f, 1.0f).validate(),   "basic.block: slim");
+}
+
+TEST(Kit_graph_shape, a_walkability_check_takes_the_agent_it_is_asked_for)
+{
+    Block_builder     block = make_full_block();
+    const std::size_t agent = block.builder.add_node("agent");
+    const std::size_t width = block.add_member("check", {{"order", 0}, {"kind", "walkability"}, {"message", "'width' {a} m is narrower than the agent's {b} m"}});
+    block.builder.add_link(block.width, width, 0);
+    block.builder.add_link(agent,       width, 1, 4); // the clear width
+    const std::size_t rise = block.add_member("check", {{"order", 1}, {"kind", "walkability"}, {"failure", "greater"}, {"message", "climb {b}"}});
+    block.builder.add_link(block.height, rise, 0);
+    block.builder.add_link(agent,        rise, 1, 2);
+    Kit_graph_shape             graph  = make_graph_shape(block, 1);
+    const Kit_shape_definition& shape  = graph.definition;
+    const Kit_parameter_values  low    = make_values(shape, 1.0f, 0.3f, 1.0f);
+    const Kit_parameter_values  narrow = make_values(shape, 0.5f, 0.3f, 1.0f);
+    const Kit_agent             large{.radius = 0.5f};
+    const Kit_agent             lazy {.max_climb = 0.25f};
+    for (int i = 0; i < 2; ++i) { // the agents take turns on the one instance
+        EXPECT_EQ(shape.check_walkability(low,    Kit_agent{}), "");
+        EXPECT_EQ(shape.check_walkability(low,    large),       "basic.block: 'width' 1 m is narrower than the agent's 1.2 m");
+        EXPECT_EQ(shape.check_walkability(low,    lazy),        "basic.block: climb 0.25");
+        EXPECT_EQ(shape.check_walkability(narrow, Kit_agent{}), "basic.block: 'width' 0.5 m is narrower than the agent's 0.8 m");
+        EXPECT_EQ(low.validate(), "");
+    }
+    // The mesh is of the values alone.
+    const std::shared_ptr<const Kit_shape_products> a = graph.instances->evaluate(low);
+    const std::shared_ptr<const Kit_shape_products> b = graph.instances->evaluate(low, large);
+    EXPECT_EQ(a->mesh, b->mesh);
+}
+
+TEST(Kit_graph_shape, the_agent_reaches_walkability_checks_alone)
+{
+    const auto expect = [](const Block_builder& block, const std::string_view cause, const std::vector<std::shared_ptr<const Embedded_group>>& nested = {}) {
+        EXPECT_NE(block.refuse(nested).find(cause), std::string::npos) << block.refuse(nested);
+    };
+    {
+        Block_builder block;
+        block.builder.add_link(block.builder.add_node("agent"), block.box, 6);
+        expect(block, "the agent reaches 'Shape Output', and only a check of kind walkability may depend on it");
+    }
+    {
+        Block_builder     block;
+        const std::size_t check = block.add_member("check", {{"message", "m"}});
+        const std::size_t twice = block.builder.add_node("math", {{"operation", c_multiply}, {"b", 2.0f}});
+        block.builder.add_link(block.builder.add_node("agent"), twice, 0);
+        block.builder.add_link(twice, check, 0);
+        expect(block, "the agent reaches 'Check'");
+    }
+    for (const char* const type : {"agent", "detail"}) {
+        Group_builder inner;
+        inner.add_node(type);
+        Block_builder block;
+        block.builder.add_node("test_inner");
+        expect(block, "belongs in the graph of the shape itself", {inner.make("test_inner")});
+    }
+}
+
+// The beam of harbour.lighthouse, which has the inputs of its position in common with this block: radius, height, taper.
+TEST(Kit_graph_shape, a_light_frame_is_that_of_the_lighthouse)
+{
+    Block_builder     block;
+    const std::size_t light = block.add_member("light_frame", {
+        {"type", "spot"}, {"direction", {1.0f, 0.0f, 0.0f}}, {"intensity", 4000.0f}, {"range", 100.0f}, {"inner_spot_angle", 0.15f}, {"outer_spot_angle", 0.3f}
+    });
+    const std::size_t x = block.builder.add_node("expression", {{"formula", "0.62 * a * b + max(0.15, 0.12 * a * b)"}});
+    const std::size_t y = block.builder.add_node("expression", {{"formula", "0.836 * a"}}); // the middle of 0.772 and 0.9
+    block.builder.add_link(block.width,  x, 0);
+    block.builder.add_link(block.depth,  x, 1);
+    block.builder.add_link(block.height, y, 0);
+    block.builder.add_link(x, light, 1);
+    block.builder.add_link(y, light, 2);
+    const Kit_shape_definition  shape     = make_shape(block, 1);
+    const Kit_shape_definition& reference = get_reference("harbour.lighthouse");
+    for (const float radius : {1.0f, 2.0f, 10.0f}) {
+        for (const float height : {6.0f, 12.0f, 60.0f}) {
+            for (const float taper : {0.5f, 0.7f, 0.9f}) {
+                Kit_parameter_values lighthouse = make_default_values(reference, 1.0f, 3.0f);
+                ASSERT_TRUE(lighthouse.set_float("base_radius", radius));
+                ASSERT_TRUE(lighthouse.set_float("height",      height));
+                ASSERT_TRUE(lighthouse.set_float("taper",       taper));
+                std::vector<Kit_light_frame> expected;
+                std::vector<Kit_light_frame> frames;
+                get_shape_light_frames(lighthouse, expected);
+                get_shape_light_frames(make_values(shape, radius, height, taper), frames);
+                ASSERT_EQ(frames.size(),   1u);
+                ASSERT_EQ(expected.size(), 1u);
+                EXPECT_STREQ(frames[0].name, expected[0].name);
+                EXPECT_LT(glm::distance(frames[0].position, expected[0].position), 1.0e-5f);
+                EXPECT_EQ(frames[0].direction,              expected[0].direction);
+                EXPECT_EQ(frames[0].start.type,             expected[0].start.type);
+                EXPECT_EQ(frames[0].start.color,            expected[0].start.color);
+                EXPECT_EQ(frames[0].start.intensity,        expected[0].start.intensity);
+                EXPECT_EQ(frames[0].start.range,            expected[0].start.range);
+                EXPECT_EQ(frames[0].start.inner_spot_angle, expected[0].start.inner_spot_angle);
+                EXPECT_EQ(frames[0].start.outer_spot_angle, expected[0].start.outer_spot_angle);
+            }
+        }
+    }
+}
+
+// light.lamp_post: the head states the kind of the light and the arms the count.
+TEST(Kit_graph_shape, a_light_frame_is_there_only_if)
+{
+    Block_builder     block;
+    const std::size_t is_tall  = block.builder.add_node("compare", {{"operation", 2}, {"b", 2.0f}});
+    const std::size_t is_small = block.builder.add_node("compare", {{"operation", 1}, {"b", 2.0f}});
+    const std::size_t point    = block.add_member("light_frame", {{"order", 1}, {"name", "lamp"}});
+    const std::size_t spot     = block.add_member("light_frame", {{"order", 0}, {"name", "lamp"}, {"type", "spot"}, {"outer_spot_angle", 1.0f}, {"direction", {0.0f, -2.0f, 0.0f}}});
+    block.builder.add_link(block.height, is_tall,  0);
+    block.builder.add_link(block.height, is_small, 0);
+    block.builder.add_link(is_tall,      spot,     5);
+    block.builder.add_link(is_small,     point,    5);
+    const Kit_shape_definition   shape = make_shape(block, 1);
+    std::vector<Kit_light_frame> frames;
+    get_shape_light_frames(make_values(shape, 1.0f, 1.0f, 1.0f), frames);
+    ASSERT_EQ(frames.size(), 1u);
+    EXPECT_EQ(frames[0].start.type, Kit_light_type::point);
+    get_shape_light_frames(make_values(shape, 1.0f, 3.0f, 1.0f), frames);
+    ASSERT_EQ(frames.size(), 1u);
+    EXPECT_EQ(frames[0].start.type, Kit_light_type::spot);
+    EXPECT_EQ(frames[0].direction, (glm::vec3{0.0f, -1.0f, 0.0f}));
+    block.add_member("light_frame", {{"order", 2}, {"name", "lamp"}});
+    EXPECT_NE(block.refuse().find("light frame name 'lamp' is repeated"), std::string::npos) << block.refuse();
 }
 
 TEST(Kit_graph_shape, refusals_name_the_cause)

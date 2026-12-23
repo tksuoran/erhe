@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/kit_connector.hpp"
+#include "level/kit_light.hpp"
 #include "level/kit_shape.hpp"
 #include "level/kit_standard_property.hpp"
 
@@ -37,6 +38,9 @@ public:
     std::vector<Kit_side>                seam_sides;
     std::vector<Kit_connector>           connectors;
     std::vector<Kit_shape_supply>        supply;
+    std::vector<Kit_light_frame>         light_frames;
+    std::string                          combination_failure; // the message of the first check that fails, else empty
+    std::string                          walkability_failure; // the same for the agent of the run
 };
 
 } // namespace editor

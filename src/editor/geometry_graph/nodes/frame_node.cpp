@@ -27,12 +27,13 @@ constexpr erhe::property::Enum_entry c_frame_form_entries[] = {
     {"Sloping",  static_cast<int32_t>(Frame_form::sloping)},
     {"Rising",   static_cast<int32_t>(Frame_form::rising)},
     {"Along",    static_cast<int32_t>(Frame_form::along)},
+    {"Beam",     static_cast<int32_t>(Frame_form::beam)},
 };
 const erhe::property::Enum_info c_frame_form_enum_info{"Frame_form", c_frame_form_entries};
 
 [[nodiscard]] auto has_direction(const Frame_form form) -> bool
 {
-    return (form == Frame_form::turned) || (form == Frame_form::along);
+    return (form == Frame_form::turned) || (form == Frame_form::along) || (form == Frame_form::beam);
 }
 
 [[nodiscard]] auto visible_for_form(const Frame_form form) -> Property_ui::Visible_when
@@ -146,6 +147,7 @@ void Frame_node::evaluate(Geometry_graph&)
         case Frame_form::sloping:  frame = make_kit_frame_sloping(origin, get_input(4).get_float(m_slope)); break;
         case Frame_form::rising:   frame = make_kit_frame_rising (origin, get_input(5).get_float(m_rise)); break;
         case Frame_form::along:    frame = make_kit_frame_along  (origin, make_unit(direction, glm::vec3{0.0f, 1.0f, 0.0f})); break;
+        case Frame_form::beam:     frame = make_kit_frame_beam   (origin, make_unit(direction, glm::vec3{1.0f, 0.0f, 0.0f})); break;
     }
     set_output(
         0,
@@ -157,7 +159,7 @@ void Frame_node::evaluate(Geometry_graph&)
 
 void Frame_node::imgui()
 {
-    const char* form_names[] = { "Identity", "Turned", "Leaning", "Sloping", "Rising", "Along" };
+    const char* form_names[] = { "Identity", "Turned", "Leaning", "Sloping", "Rising", "Along", "Beam" };
     int form = static_cast<int>(m_form);
     graph_parameter_row("Form");
     if (imgui_enum_combo("form", form, form_names, IM_ARRAYSIZE(form_names), content_scale())) {
@@ -199,7 +201,7 @@ void Frame_node::write_parameters(nlohmann::json& out) const
 
 void Frame_node::read_parameters(const nlohmann::json& in)
 {
-    m_form      = read_enum_index(in, "form", m_form, Frame_form::along);
+    m_form      = read_enum_index(in, "form", m_form, Frame_form::beam);
     m_origin    = read_vec3(in, "origin",    m_origin);
     m_direction = read_vec3(in, "direction", m_direction);
     m_lean_x    = in.value("lean_x", m_lean_x);
