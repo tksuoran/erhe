@@ -60,6 +60,8 @@ public:
     // editor: the start of its prepare phase, so the operations of frame N
     // run in frame N+1 before anything renders).
     void queue                  (std::function<void()>&& operation);
+    // Whether the windows are being drawn: what changes the state they draw has to wait.
+    [[nodiscard]] auto is_iterating() const -> bool;
     void flush_queue            ();
     void register_imgui_window  (Imgui_window* window);
     void unregister_imgui_window(Imgui_window* window);

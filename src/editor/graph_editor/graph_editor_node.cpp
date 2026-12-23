@@ -639,6 +639,11 @@ auto Graph_editor_node::layout_pins(const Node_layout& layout) const -> Pin_layo
     return result;
 }
 
+auto Graph_editor_node::get_pin_color(const erhe::graph::Pin& pin) const -> ImU32
+{
+    return pin_key_color(pin.get_key());
+}
+
 void Graph_editor_node::show_pins(
     ax::NodeEditor::EditorContext&                                  node_editor,
     ImDrawList&                                                     draw_list,
@@ -680,7 +685,7 @@ void Graph_editor_node::show_pins(
         const ImVec2 clip_max{std::min(pin_center.x + radius + 1.0f, canvas_max.x), std::min(pin_center.y + radius + 1.0f, canvas_max.y)};
         if ((clip_min.x < clip_max.x) && (clip_min.y < clip_max.y)) {
             draw_list.PushClipRect(clip_min, clip_max, false);
-            draw_list.AddCircleFilled(pin_center, radius, pin_key_color(pin.get_key()));
+            draw_list.AddCircleFilled(pin_center, radius, get_pin_color(pin));
             draw_list.PopClipRect();
         }
 

@@ -153,7 +153,7 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
     m_node_editor->Begin(canvas_name, ImVec2{0.0f, 0.0f});
     for (erhe::graph::Node* const graph_node : graph->get_nodes()) {
         Graph_editor_node* const node = dynamic_cast<Graph_editor_node*>(graph_node);
-        if (node == nullptr) {
+        if ((node == nullptr) || !is_on_canvas(*graph_node)) {
             continue;
         }
         if (node->has_canvas_position() && !m_synced_positions.contains(node->get_id()) && node->get_canvas_content().has_value()) {
@@ -197,12 +197,31 @@ void Graph_editor_window_base::draw_node(App_context& context, Graph_editor_node
 void Graph_editor_window_base::draw_links(erhe::graph::Graph& graph)
 {
     for (const std::unique_ptr<erhe::graph::Link>& link : graph.get_links()) {
+        if (!is_on_canvas(*link)) {
+            continue;
+        }
         m_node_editor->Link(
             ax::NodeEditor::LinkId{link.get()},
             ax::NodeEditor::PinId{link->get_source()},
-            ax::NodeEditor::PinId{link->get_sink()}
+            ax::NodeEditor::PinId{link->get_sink()},
+            get_link_color(*link)
         );
     }
+}
+
+auto Graph_editor_window_base::is_on_canvas(const erhe::graph::Node&) const -> bool
+{
+    return true;
+}
+
+auto Graph_editor_window_base::is_on_canvas(const erhe::graph::Link& link) const -> bool
+{
+    return is_on_canvas(*link.get_source()->get_owner_node()) && is_on_canvas(*link.get_sink()->get_owner_node());
+}
+
+auto Graph_editor_window_base::get_link_color(const erhe::graph::Link&) const -> ImVec4
+{
+    return ImVec4{1.0f, 1.0f, 1.0f, 1.0f};
 }
 
 void Graph_editor_window_base::draw_zoom_overlay(const ImVec2& canvas_position)
@@ -649,7 +668,7 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
     std::size_t node_count = 0;
     for (erhe::graph::Node* graph_node : graph->get_nodes()) {
         Graph_editor_node* node = dynamic_cast<Graph_editor_node*>(graph_node);
-        if (node == nullptr) {
+        if ((node == nullptr) || !is_on_canvas(*graph_node)) {
             continue;
         }
         const std::size_t            id = get_layout_node_id(*graph_node);
@@ -696,6 +715,9 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
     erhe::graph::Link_curve_params           canvas_curve_params;
     for (const std::unique_ptr<erhe::graph::Link>& link_ptr : graph->get_links()) {
         erhe::graph::Link* link = link_ptr.get();
+        if (!is_on_canvas(*link)) {
+            continue;
+        }
         read_link_routing_from_canvas(*m_node_editor, *link, canvas_mid_points, canvas_curve_params);
         const auto synced_it = m_synced_link_routing.find(link);
         if (synced_it == m_synced_link_routing.end()) {
@@ -793,7 +815,8 @@ void Graph_editor_window_base::apply_automatic_layout()
     if (!pending) {
         return;
     }
-    const std::vector<erhe::graph::Node*>& nodes = graph->get_nodes();
+    std::vector<erhe::graph::Node*> nodes;
+    std::ranges::copy_if(graph->get_nodes(), std::back_inserter(nodes), [this](const erhe::graph::Node* node) { return is_on_canvas(*node); });
     if (nodes.empty()) {
         m_pending_layouts.erase(pending_it);
         return;

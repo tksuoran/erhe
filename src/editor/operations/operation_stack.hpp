@@ -209,6 +209,12 @@ public:
     using Record_hook = std::function<std::shared_ptr<Operation>(const std::shared_ptr<Operation>& operation)>;
     void set_record_hook(Record_hook hook);
 
+    // What a new entry causes and its undo has to take back: called after each entry's first execute, it executes the change
+    // and returns it, or null for none. It becomes the last part of the entry. For an entry made while the ImGui windows are
+    // drawn it runs before the next one, undo or redo, at the latest in update() (doc/editor/operations.md).
+    using Follow_up_hook = std::function<std::shared_ptr<Operation>()>;
+    void set_follow_up_hook(Follow_up_hook hook);
+
     // Drops every operation queued but not yet executed (both the main-thread
     // queue and the cross-thread inbox) without running it. Returns the
     // number dropped. Used by the editor state reset: a queued operation
@@ -266,6 +272,13 @@ private:
     void begin_recording();
     void end_recording(const Operation& operation);
     void mark_prepared_status_stale();
+    enum class Follow_up : unsigned int {
+        none = 0,
+        joins_last, // the newest entry, group member or live edit part
+        is_entry    // what caused it is recorded elsewhere
+    };
+    void request_follow_up(Follow_up follow_up);
+    void run_follow_up();
     [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
 
     App_context&  m_context;
@@ -283,6 +296,8 @@ private:
     erhe::message_bus::Subscription<Scene_play_message> m_scene_play_subscription; // the end of the last play clears the notice
     std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
     Record_hook                             m_record_hook;
+    Follow_up_hook                          m_follow_up_hook;
+    Follow_up                               m_follow_up{Follow_up::none}; // waits for run_follow_up()
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};
 

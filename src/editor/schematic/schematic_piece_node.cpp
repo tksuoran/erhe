@@ -4,6 +4,7 @@
 #include "level/kit_shape.hpp"
 #include "schematic/schematic_properties.hpp"
 
+#include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_verify/verify.hpp"
@@ -12,6 +13,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <vector>
 
 namespace editor {
@@ -31,7 +34,6 @@ auto c_str(const Schematic_piece_state state) -> const char*
         case Schematic_piece_state::active:    return "active";
         case Schematic_piece_state::absent:    return "absent";
         case Schematic_piece_state::ambiguous: return "ambiguous";
-        case Schematic_piece_state::hidden:    return "hidden";
         default:                               return "?";
     }
 }
@@ -49,6 +51,130 @@ Schematic_piece_node::~Schematic_piece_node() noexcept = default;
 void Schematic_piece_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
+    if (is_dormant() || (m_values.get_shape() == nullptr)) {
+        for (std::size_t i = 0, end = m_output_pins.size(); i < end; ++i) {
+            set_output(i, Geometry_payload{});
+        }
+        return;
+    }
+    take_linked_values();
+    const std::vector<Kit_parameter>&       parameters = m_linked_values.get_shape()->parameters;
+    const std::vector<Kit_parameter_value>& values     = m_linked_values.get_values();
+    for (std::size_t i = 0, end = m_output_pins.size(); i < end; ++i) {
+        set_output(
+            i,
+            (parameters[i].type == Kit_parameter_type::float_value) ? Geometry_payload{.value = values[i].float_value} : Geometry_payload{.value = values[i].int_value}
+        );
+    }
+}
+
+void Schematic_piece_node::take_linked_values()
+{
+    m_linked_values = m_values;
+    for (std::string& refusal : m_refusals) {
+        refusal.clear();
+    }
+    const std::shared_ptr<erhe::scene::Node> scene_node = m_scene_node.lock();
+    const std::vector<Kit_parameter>&        parameters = m_values.get_shape()->parameters;
+    const auto set_from_link = [this, &parameters](Kit_parameter_values& values, const std::size_t i) {
+        Kit_parameter_value value = values.get_values()[i];
+        if (parameters[i].type == Kit_parameter_type::float_value) {
+            value.float_value = get_input(i).get_float();
+        } else {
+            value.int_value = get_input(i).get_int();
+        }
+        values.set_value(i, value);
+        values.set_value_source(i, Kit_value_source::explicit_value);
+    };
+    std::array<bool, c_schematic_piece_pin_limit> waits{};
+    Kit_parameter_values trial = m_values;
+    for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+        if (get_input(i).has_value()) { // else no link, or its source is dormant
+            const Kit_parameter_values before = trial;
+            set_from_link(trial, i);
+            waits[i] = !(trial == before);
+        }
+    }
+    if (!scene_node || (trial == m_values)) {
+        return;
+    }
+    if (m_kept_refusal.empty() && m_services.settle_values(*scene_node, trial).empty()) {
+        m_linked_values = std::move(trial);
+        return;
+    }
+    // Not all of them at once: each that can, in any order.
+    for (bool has_progress = m_kept_refusal.empty(); has_progress;) {
+        has_progress = false;
+        for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+            if (!waits[i]) {
+                continue;
+            }
+            trial = m_linked_values;
+            set_from_link(trial, i);
+            m_refusals[i] = m_services.settle_values(*scene_node, trial);
+            if (m_refusals[i].empty()) {
+                m_linked_values = trial;
+                waits[i]        = false;
+                has_progress    = true;
+            }
+        }
+    }
+    if (!m_kept_refusal.empty()) {
+        for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+            if (waits[i]) {
+                m_refusals[i] = m_kept_refusal;
+            }
+        }
+    }
+}
+
+auto Schematic_piece_node::get_linked_values() const -> const Kit_parameter_values&
+{
+    return m_linked_values;
+}
+
+auto Schematic_piece_node::is_asked_for_other_values() const -> bool
+{
+    return !is_dormant() && !(m_linked_values == m_values);
+}
+
+void Schematic_piece_node::keep_values(const std::string_view refusal)
+{
+    m_kept_refusal = refusal;
+    mark_dirty();
+}
+
+void Schematic_piece_node::release_values()
+{
+    if (!m_kept_refusal.empty()) {
+        m_kept_refusal.clear();
+        mark_dirty();
+    }
+}
+
+auto Schematic_piece_node::get_refusal(const std::size_t parameter_index) const -> const std::string&
+{
+    static const std::string s_none{};
+    return (!is_dormant() && (parameter_index < m_refusals.size())) ? m_refusals[parameter_index] : s_none;
+}
+
+auto Schematic_piece_node::get_driver_text(const std::size_t parameter_index, std::string& out) const -> bool
+{
+    if ((parameter_index >= m_input_pins.size()) || m_input_pins[parameter_index].get_links().empty() || !get_input(parameter_index).has_value()) {
+        return false;
+    }
+    const erhe::graph::Pin&          source      = *m_input_pins[parameter_index].get_links().front()->get_source();
+    const Schematic_piece_node* const piece      = dynamic_cast<const Schematic_piece_node*>(source.get_owner_node());
+    const std::string_view            node_name  = (piece != nullptr) ? std::string_view{piece->get_title()} : std::string_view{source.get_owner_node()->get_name()};
+    out.assign(node_name);
+    out.append(".");
+    out.append(source.get_name());
+    return true;
+}
+
+auto Schematic_piece_node::get_pin_color(const erhe::graph::Pin& pin) const -> ImU32
+{
+    return (!pin.is_source() && !get_refusal(pin.get_slot()).empty()) ? c_refused_color : Geometry_graph_node::get_pin_color(pin);
 }
 
 void Schematic_piece_node::imgui()
@@ -67,9 +193,6 @@ void Schematic_piece_node::imgui()
         m_rows->imgui(*this);
     }
     ImGui::EndDisabled();
-    if (has_input_link()) {
-        graph_wrapped_text(ImVec4{1.0f, 0.75f, 0.3f, 1.0f}, "Links do not set values yet");
-    }
 }
 
 void Schematic_piece_node::write_parameters(nlohmann::json& out) const
@@ -119,16 +242,16 @@ void Schematic_piece_node::note_layout_changed()
 
 auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_content>
 {
-    // imgui() has a line for a link into the piece, which no call here reports.
     return Canvas_content{
-        .version    = (2 * m_canvas_version) + (has_input_link() ? 1 : 0),
+        .version    = m_canvas_version,
         .line_count = static_cast<int>(1 + m_input_pins.size()) + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
     };
 }
 
-auto Schematic_piece_node::has_input_link() const -> bool
+auto Schematic_piece_node::has_link() const -> bool
 {
-    return std::ranges::any_of(m_input_pins, [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); });
+    const auto is_linked = [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); };
+    return std::ranges::any_of(m_input_pins, is_linked) || std::ranges::any_of(m_output_pins, is_linked);
 }
 
 void Schematic_piece_node::set_scene_node(const std::shared_ptr<erhe::scene::Node>& node)
@@ -142,7 +265,7 @@ void Schematic_piece_node::set_scene_node(const std::shared_ptr<erhe::scene::Nod
 
 auto Schematic_piece_node::get_shown_scene_node() const -> std::shared_ptr<erhe::scene::Node>
 {
-    const bool is_shown = (m_state == Schematic_piece_state::active) || (m_state == Schematic_piece_state::ambiguous);
+    const bool is_shown = (m_state != Schematic_piece_state::absent) && !is_hidden();
     return is_shown ? m_scene_node.lock() : std::shared_ptr<erhe::scene::Node>{};
 }
 
@@ -159,14 +282,28 @@ auto Schematic_piece_node::get_uid() const -> const std::string&
 void Schematic_piece_node::set_state(const Schematic_piece_state state)
 {
     if (state != m_state) {
+        const bool was_dormant = is_dormant();
         m_state = state;
         ++m_canvas_version;
+        if (is_dormant() != was_dormant) {
+            mark_dirty();
+        }
     }
 }
 
 auto Schematic_piece_node::get_state() const -> Schematic_piece_state
 {
     return m_state;
+}
+
+void Schematic_piece_node::set_visibility(const Schematic_visibility visibility)
+{
+    m_visibility = visibility;
+}
+
+auto Schematic_piece_node::is_hidden() const -> bool
+{
+    return m_visibility == Schematic_visibility::hidden;
 }
 
 auto Schematic_piece_node::is_dormant() const -> bool
@@ -193,6 +330,11 @@ void Schematic_piece_node::make_pins(const Kit_shape_definition* const shape)
 {
     clear_pins();
     ++m_canvas_version;
+    m_values        = Kit_parameter_values{};
+    m_linked_values = Kit_parameter_values{};
+    m_kept_refusal.clear();
+    m_refusals.clear();
+    m_refusals.resize((shape != nullptr) ? shape->parameters.size() : 0);
     if (shape == nullptr) {
         return;
     }
@@ -217,19 +359,8 @@ void Schematic_piece_node::set_record(const std::string_view shape_id, const std
 
 void Schematic_piece_node::set_values(const Kit_parameter_values& values)
 {
-    const std::vector<Kit_parameter>&       parameters = values.get_shape()->parameters;
-    const std::vector<Kit_parameter_value>& shown      = values.get_values();
-    bool changed = false;
-    for (std::size_t i = 0, end = parameters.size(); i < end; ++i) {
-        const Geometry_payload payload = (parameters[i].type == Kit_parameter_type::float_value)
-            ? Geometry_payload{.value = shown[i].float_value}
-            : Geometry_payload{.value = shown[i].int_value};
-        if (get_output(i) != payload) {
-            set_output(i, payload);
-            changed = true;
-        }
-    }
-    if (changed) {
+    if (!(values == m_values)) {
+        m_values = values;
         mark_dirty();
     }
 }

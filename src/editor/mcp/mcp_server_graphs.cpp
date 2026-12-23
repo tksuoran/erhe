@@ -1312,6 +1312,7 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
             node_json["shape"]         = piece->get_shape_id();
             node_json["problem"]       = piece->get_problem();
             node_json["layout_edited"] = piece->has_layout_edit();
+            node_json["hidden"]        = piece->is_hidden();
         }
         nodes.push_back(std::move(node_json));
     }
@@ -1324,6 +1325,14 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
         {"links",         geometry_graph_links_json(schematic->graph())},
         {"last_update",   {{"change_count", statistics.change_count}, {"apply_ms", statistics.apply_ms}, {"evaluate_ms", statistics.evaluate_ms}}}
     };
+    std::size_t link_index = 0;
+    for (const std::unique_ptr<erhe::graph::Link>& link : schematic->graph().get_links()) { // in the order of the links above
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(link->get_sink()->get_owner_node());
+        if ((piece != nullptr) && !piece->get_refusal(link->get_sink()->get_slot()).empty()) {
+            result["links"][link_index]["refusal"] = piece->get_refusal(link->get_sink()->get_slot());
+        }
+        ++link_index;
+    }
     if (include_nodes) {
         result["nodes"] = std::move(nodes);
     }

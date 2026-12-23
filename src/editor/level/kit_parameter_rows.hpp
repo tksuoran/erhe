@@ -40,7 +40,8 @@ enum class Kit_row_label : unsigned int {
 // The widget of one parameter of the values' shape: a drag per float (range, unit) or integer, a combo per enum;
 // a derivable parameter has a "from seed" toggle in front, its masked value shown disabled, and the seed a New button
 // (D4.5). A seed or mask change derives the masked values again, ranges resolved against the lengths.
-[[nodiscard]] auto kit_parameter_row(Kit_parameter_values& values, std::size_t index, Kit_row_label label, const Kit_lengths& lengths) -> Kit_row_edit;
+// driver: the source of the link that has the parameter, which the row then only shows; null for none.
+[[nodiscard]] auto kit_parameter_row(Kit_parameter_values& values, std::size_t index, Kit_row_label label, const Kit_lengths& lengths, const std::string* driver = nullptr) -> Kit_row_edit;
 
 // kit_parameter_row() for every parameter, names beside the widgets.
 [[nodiscard]] auto kit_parameter_rows(Kit_parameter_values& values, const Kit_lengths& lengths) -> Kit_row_edit;
@@ -163,6 +164,8 @@ public:
 
     // C6.3: the piece's connection rows, both ends' records, read at the first call after the record was.
     [[nodiscard]] auto get_connection_rows() -> Kit_connection_rows&;
+    // The source of the schematic link that drives the parameter; null for none. Valid until the next call.
+    [[nodiscard]] auto get_driver(std::size_t parameter_index) -> const std::string*;
     // S7.1: the support and status of the piece's surface attachment, read with the record; empty without a record.
     [[nodiscard]] auto get_surface_attachment_text() const -> const std::string&;
 
@@ -181,6 +184,7 @@ private:
     Kit_connector_switches           m_connector_switches;
     Kit_connection_rows              m_connection_rows;
     std::string                      m_surface_attachment_text;
+    std::string                      m_driver_text; // scratch
 };
 
 } // namespace editor

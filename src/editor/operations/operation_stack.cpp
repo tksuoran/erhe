@@ -23,6 +23,7 @@
 #include <imgui/imgui.h>
 
 #include <thread>
+#include <utility>
 
 namespace editor {
 
@@ -150,9 +151,11 @@ auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Oper
             m_refusal_notice = operation->get_error();
             return Operation_outcome::refused;
         }
-        if (const std::shared_ptr<Operation> entry = make_entry(operation); entry) {
+        const std::shared_ptr<Operation> entry = make_entry(operation);
+        if (entry) {
             m_group.add(entry);
         }
+        request_follow_up(entry ? Follow_up::joins_last : Follow_up::is_entry);
         return Operation_outcome::executed;
     }
 
@@ -248,7 +251,7 @@ auto Operation_stack::get_queued_count() -> std::size_t
 {
     verify_main_thread();
     // update() undoes the refused ones during a play too.
-    return m_refused_applied.size() + (is_any_scene_playing() ? 0 : get_waiting_count());
+    return m_refused_applied.size() + ((m_follow_up != Follow_up::none) ? 1 : 0) + (is_any_scene_playing() ? 0 : get_waiting_count());
 }
 
 auto Operation_stack::get_held_count() -> std::size_t
@@ -295,6 +298,7 @@ void Operation_stack::record_play(const std::shared_ptr<Operation>& operation)
 
 auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& operation) -> Operation_outcome
 {
+    run_follow_up();
     begin_recording();
     operation->execute(m_context);
     end_recording(*operation);
@@ -305,14 +309,16 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
     }
     const std::shared_ptr<Operation> entry = make_entry(operation);
     if (!entry) {
+        request_follow_up(Follow_up::is_entry);
         return Operation_outcome::executed;
     }
     if (m_group.is_open()) {
         m_group.add(entry);
-        return Operation_outcome::executed;
+    } else {
+        m_executed.push_back(entry);
+        m_undone.clear();
     }
-    m_executed.push_back(entry);
-    m_undone.clear();
+    request_follow_up(Follow_up::joins_last);
     return Operation_outcome::executed;
 }
 
@@ -407,6 +413,7 @@ auto Operation_stack::execute_in_live_edit(const Live_edit_token& token, const s
         return true;
     }
     m_live_edit.add(operation);
+    request_follow_up(Follow_up::joins_last);
     return true;
 }
 
@@ -503,7 +510,7 @@ void Operation_stack::update()
     if (!m_refused_applied.empty()) {
         undo_refused_applied();
     }
-    if (m_queued.empty() && !m_undo_requested && !m_redo_requested) {
+    if (m_queued.empty() && !m_undo_requested && !m_redo_requested && (m_follow_up == Follow_up::none)) {
         return;
     }
 
@@ -517,6 +524,8 @@ void Operation_stack::update()
         }
         return;
     }
+
+    run_follow_up();
 
     // The Operations window's undo / redo requests, before this frame's
     // queued operations (the order the immediate calls had).
@@ -546,10 +555,13 @@ void Operation_stack::update()
             m_refusal_notice = operation->get_error();
             continue;
         }
-        if (std::shared_ptr<Operation> entry = make_entry(operation); entry) {
+        std::shared_ptr<Operation> entry = make_entry(operation);
+        const Follow_up            follow_up = entry ? Follow_up::joins_last : Follow_up::is_entry;
+        if (entry) {
             m_executed.push_back(std::move(entry));
             recorded = true;
         }
+        request_follow_up(follow_up);
     }
     m_queued.clear();
     // A refused change leaves the redo history as it was.
@@ -613,6 +625,7 @@ void Operation_stack::undo()
         m_refusal_notice = refusal;
         return;
     }
+    run_follow_up(); // it is part of the entry to undo
     if (const std::string refusal = m_executed.back()->get_undo_refusal(m_context); !refusal.empty()) {
         note_refusal(fmt::format("Undo of '{}' refused: {}", m_executed.back()->describe(), refusal));
         return;
@@ -683,6 +696,51 @@ void Operation_stack::set_record_hook(Record_hook hook)
     m_record_hook = std::move(hook);
 }
 
+void Operation_stack::set_follow_up_hook(Follow_up_hook hook)
+{
+    m_follow_up_hook = std::move(hook);
+}
+
+void Operation_stack::request_follow_up(const Follow_up follow_up)
+{
+    if (!m_follow_up_hook) {
+        return;
+    }
+    m_follow_up = follow_up;
+    // A window that is being drawn may iterate over what the follow-up changes, and records no uploads.
+    if ((m_context.imgui_windows == nullptr) || !m_context.imgui_windows->is_iterating()) {
+        run_follow_up();
+    }
+}
+
+void Operation_stack::run_follow_up()
+{
+    if ((m_follow_up == Follow_up::none) || ((m_context.imgui_windows != nullptr) && m_context.imgui_windows->is_iterating())) {
+        return;
+    }
+    const Follow_up follow_up = std::exchange(m_follow_up, Follow_up::none);
+    m_executing = true;
+    m_recording = true;
+    std::shared_ptr<Operation> operation = m_follow_up_hook();
+    m_executing = false;
+    m_recording = false;
+    if (!operation) {
+        return;
+    }
+    mark_prepared_status_stale();
+    if (m_live_edit.is_open()) {
+        m_live_edit.add(operation);
+    } else if (m_group.is_open()) {
+        m_group.add(operation);
+    } else if ((follow_up == Follow_up::is_entry) || m_executed.empty()) {
+        m_executed.push_back(std::move(operation));
+        m_undone.clear();
+    } else {
+        std::shared_ptr<Operation>& entry = m_executed.back();
+        entry = std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {entry, std::move(operation)}});
+    }
+}
+
 auto Operation_stack::make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>
 {
     return m_record_hook ? m_record_hook(operation) : operation;
@@ -744,6 +802,10 @@ void Operation_stack::redo()
     if (const std::string refusal = get_play_refusal("Redo"); !refusal.empty()) {
         log_operations->info("{}", refusal);
         m_refusal_notice = refusal;
+        return;
+    }
+    run_follow_up();
+    if (m_undone.empty()) { // the follow-up became an entry
         return;
     }
     if (const std::string refusal = m_undone.back()->get_redo_refusal(m_context); !refusal.empty()) {

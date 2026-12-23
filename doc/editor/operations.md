@@ -351,6 +351,15 @@ entry; a play refuses them ("While a scene plays").
   tools with it. `validate_tool_list_against_dispatch()` verifies at
   startup that every name of the table is a dispatched tool.
 
+## Follow-up of an entry
+
+`set_follow_up_hook()` sets the function that makes what a new entry causes:
+it runs after the entry's first execute, and what it executed becomes the last
+part of that entry, open group or live edit. For an entry made while ImGui
+windows are drawn it runs before the next entry, undo or redo, at the latest
+in `update()`. The schematic's links are the one user
+(`doc/editor/schematic_view.md` "Links drive parameters").
+
 ## While a scene plays
 
 While any scene plays (`Scene_play`, `doc/editor/physics.md` "Play") the undo

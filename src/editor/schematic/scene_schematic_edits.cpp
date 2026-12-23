@@ -9,10 +9,16 @@
 #include "operations/property_set_operation.hpp"
 #include "schematic/schematic_properties.hpp"
 
+#include "erhe_graph/link.hpp"
+#include "erhe_graph/pin.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/scene_host.hpp"
 #include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <vector>
 
 // The edits that go on the undo stack, apart from the graph itself, which the unit tests build without the stack.
 
@@ -65,16 +71,24 @@ void Scene_schematic::remove_items(const std::vector<std::shared_ptr<Graph_edito
     const std::shared_ptr<Scene_schematic> self = std::dynamic_pointer_cast<Scene_schematic>(shared_from_this());
     std::vector<std::shared_ptr<Graph_editor_node>> value_nodes;
     std::vector<std::shared_ptr<Operation>>         hides;
+    std::vector<erhe::graph::Link*>                 removed_links{links.begin(), links.end()};
     for (const std::shared_ptr<Graph_editor_node>& node : nodes) {
         const std::shared_ptr<Schematic_piece_node> piece = std::dynamic_pointer_cast<Schematic_piece_node>(node);
         if (!piece) {
             value_nodes.push_back(node);
         } else if (const std::shared_ptr<erhe::scene::Node> scene_node = piece->get_shown_scene_node(); scene_node) {
             hides.push_back(make_shown_operation(scene_node, false));
+            for (const auto* const pins : {&piece->get_input_pins(), &piece->get_output_pins()}) {
+                for (const erhe::graph::Pin& pin : *pins) {
+                    removed_links.insert(removed_links.end(), pin.get_links().begin(), pin.get_links().end());
+                }
+            }
         }
     }
     Compound_operation::Parameters parameters;
-    collect_graph_node_removals<Schematic_op_traits>(*this, self, value_nodes, links, parameters.operations);
+    std::ranges::sort(removed_links); // a link between two of the pieces, or one also selected, is there twice
+    removed_links.erase(std::ranges::unique(removed_links).begin(), removed_links.end());
+    collect_graph_node_removals<Schematic_op_traits>(*this, self, value_nodes, removed_links, parameters.operations);
     parameters.operations.insert(parameters.operations.end(), hides.begin(), hides.end()); // undone first: the links find their piece
     if (!parameters.operations.empty()) {
         m_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));

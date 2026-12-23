@@ -1955,6 +1955,10 @@ is authored as its `model:` attribute inside the block, with the two
 `extentsHint` values held and written together; the text is the authored one,
 so a card texture opinion keeps the path the file spelled.
 
+### String attributes
+
+A string attribute keeps its exact text over a save and a load. The writer
+escapes a quote or backslash at the places LightUSD misreads.
 
 ## Dependency
 

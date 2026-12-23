@@ -1057,6 +1057,18 @@ public:
     [[nodiscard]] auto get_fitted_walls() const -> const std::vector<std::shared_ptr<erhe::scene::Node>>& { return m_fitted_walls; }
     // The parameter change of set_parameters() as an operation, not executed; null when the values are the piece's.
     [[nodiscard]] auto make_parameters_operation(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, std::string& out_error) -> std::shared_ptr<Operation>;
+    // Appends that operation and those of the piece's kit lights; returns the refusal.
+    [[nodiscard]] auto append_parameters_change(
+        Scene_root&                               scene_root,
+        const std::shared_ptr<erhe::scene::Node>& node,
+        const Kit_parameter_values&               values,
+        std::vector<std::shared_ptr<Operation>>&  out_operations
+    ) -> std::string;
+    // The schematic link that drives a parameter of the piece, as "<node>.<pin>"; false for none.
+    auto get_driver_text(const erhe::scene::Node& node, std::size_t parameter_index, std::string& out) const -> bool;
+    // Why an author cannot edit the parameter, or give the piece these values: a link drives what would change. Empty when they can.
+    [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, std::string_view parameter) const -> std::string;
+    [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, const Kit_parameter_values& values) const -> std::string;
     void build_attachment_follow_ups(
         Scene_root&                                         scene_root,
         std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes,

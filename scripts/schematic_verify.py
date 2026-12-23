@@ -8,6 +8,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   edits      value nodes, links, parameters and layout through the schematic_* tools, their refusals, undo and redo
   inline-edit  the Schematic window: a row drag read mid-drag, selection both ways, Delete, the clipboard, layout, hidden
              pieces, a play, several scenes; writes logs/schematic_window.png and logs/schematic_mid_drag.png
+  links      a value node drives parameters: the undo entry, refusals, other writers, hiding, a Replace, followers, save and load
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -239,9 +240,10 @@ def check_edits(editor, _work):
     step(editor, "undo")
     check("the link is there after the undo of the piece's removal", Schematic(editor, scene).graph() == with_piece)
     step(editor, "set_item_property", {"item_id": piece, "property": SHOWN, "value": False})
-    check("a hidden piece has no link", len(Schematic(editor, scene).links) == 1)
+    hidden = Schematic(editor, scene)
+    check("a hidden piece keeps its link", hidden.graph() == with_piece and hidden.node("wall")["hidden"], str(hidden.node("wall")))
     step(editor, "undo")
-    check("the link is there after the undo of the hiding", Schematic(editor, scene).graph() == with_piece)
+    check("the undo of the hiding shows it", Schematic(editor, scene).graph() == with_piece and not Schematic(editor, scene).node("wall")["hidden"])
 
     # Refusals leave no entry.
     depth = len(editor.call("get_undo_redo_stack").get("undo", []))
@@ -268,6 +270,182 @@ def load(editor, path):
     before = set(editor.scene_names())
     editor.load(path)
     return next(iter(set(editor.scene_names()) - before))
+
+
+def slot_of(node, pin):
+    return next(i for i, p in enumerate(node["inputs"]) if p["name"] == pin)
+
+
+def drive(editor, scene, source, piece, pin, tool="schematic_connect"):
+    node = Schematic(editor, scene).node(piece)
+    return connect(editor, scene, source, node["id"], slot_of(node, pin), tool)
+
+
+def level_state(editor, scene):
+    """The pieces with their values and bounds, the graph and the refusals: what an undo and a load give back."""
+    schematic = Schematic(editor, scene)
+    pieces = {p["name"]: (p["shape"], p["parameters"], p["world_aabb"]) for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]}
+    return pieces, schematic.graph(), sorted(link.get("refusal", "") for link in schematic.links)
+
+
+def entry(editor, scene, label, tool, arguments):
+    """One edit that is one undo entry, whose undo and redo give the states before and after; returns the state after."""
+    before, depth = level_state(editor, scene), undo_depth(editor)
+    step(editor, tool, arguments)
+    after = level_state(editor, scene)
+    check(f"{label} is one undo entry", undo_depth(editor) == depth + 1, f"{undo_depth(editor) - depth}")
+    step(editor, "undo")
+    check(f"its undo gives everything back", level_state(editor, scene) == before)
+    step(editor, "redo")
+    check(f"its redo gives everything again", level_state(editor, scene) == after)
+    return after
+
+
+def check_links(editor, work):
+    scene = create_scene(editor)
+    walls = [("architecture.wall", name, [0.0, 0.0, 3.0 * i], {}) for i, name in enumerate(("a", "b", "c"))]
+    ids = place(editor, scene, *walls, ("basic.block", "top", [0.0, 3.0, 0.0], {}), ("basic.block", "source", [20.0, 0.0, 0.0], {"height": 2.0}))
+    height = lambda name: level_state(editor, scene)[0][name][1]["height"]
+    top_base = lambda: level_state(editor, scene)[0]["top"][2]["min"][1]
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": ids[3], "connector": "base", "to_piece_id": ids[0], "to_connector": "top"})
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-600.0, 0.0])
+    twice = add_value(editor, scene, "math", {"operation": 2, "b": 2.0}, [-300.0, 0.0])
+    connect(editor, scene, number, twice)
+
+    # SV3: one constant through a math node sets the height of three walls; the piece on a wall follows.
+    node = Schematic(editor, scene).node("a")
+    entry(editor, scene, "a link into a wall's height", "schematic_connect", {"scene_name": scene, "source_node_id": twice, "sink_node_id": node["id"], "sink_slot": slot_of(node, "height")})
+    check("the wall takes the value at once, and the piece on it follows", height("a") == 4.0 and abs(top_base() - 4.0) < 1e-3, f"{height('a')}, {top_base()}")
+    drive(editor, scene, twice, "b", "height")
+    drive(editor, scene, twice, "c", "height")
+    entry(editor, scene, "a change of the constant", "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": 2.5}})
+    check("the three walls have it", [height(n) for n in "abc"] == [5.0, 5.0, 5.0] and abs(top_base() - 5.0) < 1e-3, str([height(n) for n in "abc"]))
+    changes = editor.call("get_schematic", {"scene_name": scene, "include_nodes": False})
+    check("and the schematic's outputs", all(Schematic(editor, scene).values(n)["height"] == 5.0 for n in "abc"), str(changes["last_update"]))
+
+    # Other writers.
+    depth, before = undo_depth(editor), level_state(editor, scene)
+    text = refused(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": ids[1], "parameters": {"height": 7.0}})
+    check("a set of a driven parameter is refused and names the driver", "driven by Math.out" in text and undo_depth(editor) == depth and level_state(editor, scene) == before, text)
+    entry(editor, scene, "a set of another parameter of the wall", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids[1], "parameters": {"length": 6.0}})
+    record = next(p for p in editor.call("get_item_properties", {"item_id": ids[1]})["properties"] if p["name"].endswith("Kit_piece.parameters"))["value"]
+    entry(editor, scene, "a write of the raw record", "set_item_property", {"item_id": ids[1], "property": "Kit_piece.parameters", "value": record.replace("0x1.4p+2", "0x1p+3")})
+    check("the link's value came back in it", height("b") == 5.0 and height("a") == 5.0, str(height("b")))
+    text = refused(editor, "set_item_property", {"item_id": number, "property": "value", "expression": "{../a/world_translation.x}"})
+    check("an expression on a node of the schematic is refused", "no expressions" in text, text)
+
+    handles = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": ids[1]})["handles"]
+    index = next((i for i, handle in enumerate(handles) if handle["parameter"] == "height"), None)
+    if check("the wall has a height handle", index is not None, str(handles)[:300]):
+        depth, before = undo_depth(editor), level_state(editor, scene)
+        text = refused(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": ids[1], "index": index, "offset": 0.5})
+        editor.wait_idle()
+        check("a drag of a driven parameter's handle changes nothing and names the driver", "driven by Math.out" in text and undo_depth(editor) == depth and level_state(editor, scene) == before, text)
+    batch = [{"tool": "schematic_set_parameter", "arguments": {"scene_name": scene, "node_id": number, "parameters": {"value": v}}} for v in (1.5, 2.0)]
+    entry(editor, scene, "a batch of two changes", "batch", {"calls": batch})
+    check("the walls have the last value of the batch", height("a") == 4.0, str(height("a")))
+    step(editor, "undo")
+
+    # A value the piece cannot have.
+    entry(editor, scene, "a constant of a refused height", "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": -1.0}})
+    schematic = Schematic(editor, scene)
+    refusals = [link.get("refusal") for link in schematic.links if link["source_node_id"] == twice]
+    check("the walls keep their last height and the links say why", height("a") == 5.0 and len(refusals) == 3 and all("height" in (r or "") for r in refusals), str(refusals))
+    step(editor, "undo")
+
+    # A Replace by a shape without the parameter: the link waits; two undos with nothing read between them.
+    before = level_state(editor, scene)
+    drive(editor, scene, number, "b", "thickness")
+    step(editor, "level_replace_pieces", {"scene_name": scene, "node_ids": [ids[1]], "shape": "basic.block"})
+    replaced = Schematic(editor, scene)
+    check("a replaced piece has the link's height, and the link to a parameter it has not got waits", height("b") == 5.0 and len(replaced.links) == 4, str(len(replaced.links)))
+    step(editor, "undo", {"count": 2})
+    check("the two undos take the link away", level_state(editor, scene) == before)
+    step(editor, "redo", {"count": 2})
+    check("the two redos bring the replaced piece back", len(Schematic(editor, scene).links) == 4 and level_state(editor, scene)[0]["b"][0] == "basic.block")
+    step(editor, "undo", {"count": 2})
+    check("and the undos again", level_state(editor, scene) == before)
+
+    # A hidden piece is driven; a disconnected one keeps its value.
+    entry(editor, scene, "the hiding of a driven wall", "set_item_property", {"item_id": ids[2], "property": SHOWN, "value": False})
+    step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": 3.0}})
+    check("the hidden wall follows its link", height("c") == 6.0 and Schematic(editor, scene).node("c")["hidden"])
+    step(editor, "undo", {"count": 2})
+    check("two undos give value and view back", level_state(editor, scene) == before)
+    step(editor, "redo", {"count": 2})
+    drive(editor, scene, twice, "b", "height", "schematic_disconnect")
+    check("a wall without its link keeps the height", height("b") == 6.0)
+    step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": 1.0}})
+    check("and takes no more", [height(n) for n in "abc"] == [2.0, 6.0, 2.0], str([height(n) for n in "abc"]))
+
+    # A piece drives another at the entry's end; its removal and return.
+    source = Schematic(editor, scene).node("source")
+    sink = Schematic(editor, scene).node("b")
+    step(editor, "schematic_connect", {"scene_name": scene, "source_node_id": source["id"], "source_slot": slot_of(source, "height"), "sink_node_id": sink["id"], "sink_slot": slot_of(sink, "height")})
+    entry(editor, scene, "an edit of a driving piece", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids[4], "parameters": {"height": 3.5}})
+    check("its driven piece follows", height("b") == 3.5)
+    entry(editor, scene, "the removal of the driving piece", "delete_nodes", {"scene_name": scene, "ids": [ids[4]]})
+    check("the driven piece keeps its height", height("b") == 3.5)
+    step(editor, "undo")
+
+    # Save and load, the hidden driven wall included. The place of a node that was never moved is no part of a save.
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("top")["id"], "position": [77.0, 88.0]})
+    saved = level_state(editor, scene)
+    path = os.path.join(work, "links.glb")
+    editor.save(scene, path)
+    editor.close(scene)
+    loaded = load(editor, path)
+    after = level_state(editor, loaded)
+    differs = [(a, b) for old, new in zip((*saved[:1], *saved[1].values(), saved[2]), (*after[:1], *after[1].values(), after[2])) if old != new
+               for a, b in zip(old.items() if isinstance(old, dict) else old, new.items() if isinstance(new, dict) else new) if a != b]
+    check("a load gives pieces, graph and refusals back", not differs and len(after[1]["links"]) == len(saved[1]["links"]), str(differs))
+    check("the hidden wall found its node", Schematic(editor, loaded).node("c")["hidden"] and Schematic(editor, loaded).node("c")["state"] == "active")
+    number = next(n["id"] for n in Schematic(editor, loaded).nodes if n["name"] == "Float")
+    step(editor, "schematic_set_parameter", {"scene_name": loaded, "node_id": number, "parameters": {"value": 4.0}})
+    heights = {n: level_state(editor, loaded)[0][n][1]["height"] for n in "abc"}
+    check("the loaded links drive", heights == {"a": 8.0, "b": 3.5, "c": 8.0}, str(heights))
+    editor.close(loaded)
+
+    # The canvas Delete of a driven piece: its link goes, the piece hides, one entry.
+    open_window(editor, editor.scene_names()[0])
+    scene = create_scene(editor)  # its viewport may take the tab in front of the schematic: open_window() brings it back
+    place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-300.0, 0.0])
+    drive(editor, scene, number, "wall", "height")
+    open_window(editor, scene)
+    wall = Schematic(editor, scene).node("wall")["id"]
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [wall]})
+    editor.wait_frames(2)
+    after = entry(editor, scene, "the canvas Delete of a driven piece", "schematic_delete_selected", {"scene_name": scene})
+    check("its link is gone and the piece hidden with its height", not after[1]["links"] and len(after[1]["nodes"]) == 1 and after[0]["wall"][1]["height"] == 2.0, str(after[1]))
+    editor.close(scene)
+
+    # A value widget on the canvas: the entry forms while the windows are drawn, the driven change joins it.
+    # The window is hidden meanwhile, so that it frames the whole graph.
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-300.0, 0.0])
+    drive(editor, scene, number, "wall", "height")
+    open_window(editor, scene)
+    depth = undo_depth(editor)
+    x, y = item_center(editor, "##value")
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 100.0, y], "frames": 5, "hold": True})
+    editor.wait_idle()
+    held = level_state(editor, scene)[0]["wall"][1]["height"]
+    editor.call("mouse_release", {})
+    editor.wait_idle()
+    value = Schematic(editor, scene)
+    constant = next(n["output_payloads"][0]["value"] for n in value.nodes if n["id"] == number)
+    released = level_state(editor, scene)[0]["wall"][1]["height"]
+    check("until A5 the wall takes a dragged constant at the release, in one entry", held == 2.0 and constant > 2.0 and released == constant and undo_depth(editor) == depth + 1,
+          f"held {held}, constant {constant}, released {released}, undo {undo_depth(editor) - depth}")
+    step(editor, "undo")
+    check("one undo gives both back", level_state(editor, scene)[0]["wall"][1]["height"] == 2.0)
+    step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": -1.0}})
+    editor.wait_frames(3)
+    editor.call("capture_screenshot", {"path": os.path.join(pav.REPO_ROOT, "logs", "schematic_refusal.png")})
+    editor.close(scene)
 
 
 def check_roundtrip(editor, work):
@@ -639,7 +817,7 @@ def check_canvas(editor, _work, count):
     editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

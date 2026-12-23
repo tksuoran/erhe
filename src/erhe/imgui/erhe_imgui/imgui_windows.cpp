@@ -62,6 +62,11 @@ void Imgui_windows::queue(std::function<void()>&& operation)
     m_queued_operations.push_back(std::move(operation));
 }
 
+auto Imgui_windows::is_iterating() const -> bool
+{
+    return m_iterating;
+}
+
 void Imgui_windows::flush_queue()
 {
     // An operation runs outside the lock: it may queue another one, which this flush then runs too.

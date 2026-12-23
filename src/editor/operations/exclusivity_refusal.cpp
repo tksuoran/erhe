@@ -2,10 +2,12 @@
 
 #include "app_context.hpp"
 #include "content_library/content_library.hpp"
+#include "geometry_graph/geometry_graph_node.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/sequence_edit_operation.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_property/dependency_property.hpp"
@@ -157,6 +159,10 @@ auto get_channel_expression_refusal(const erhe::Item_base& item, const erhe::pro
 
 auto get_expression_write_refusal(App_context& context, const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string
 {
+    // Its result would reach the pieces outside an undo entry (doc/editor/schematic_view.md).
+    if (const Geometry_graph_node* const node = dynamic_cast<const Geometry_graph_node*>(&item); (node != nullptr) && std::dynamic_pointer_cast<Scene_schematic>(node->get_owner())) {
+        return fmt::format("'{}' is a node of a schematic, which takes no expressions; link a value to it", item.get_name());
+    }
     if (!erhe::scene::is_animatable(item, property)) {
         return {}; // a channel a file holds on it does not play
     }

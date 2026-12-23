@@ -380,7 +380,7 @@ auto Kit_piece_handle_tool::on_drag_ready() -> bool
     const glm::vec3   direction = glm::mat3{target->world_from_node()} * handle_shape->direction;
     const std::string refusal   = m_context.level_kits->begin_handle_drag(target, index, Kit_handle_drag_source::pointer);
     if (!refusal.empty()) {
-        log_scene->trace("Kit piece: no drag of a parameter handle of '{}': {}", target->get_name(), refusal);
+        m_context.operation_stack->note_refusal(refusal);
         return false;
     }
     m_pointer_drag = Pointer_drag{

@@ -32,7 +32,9 @@ class App_context;
 // disconnect_pins / get_node_position / set_node_position taking (Asset&, ...)
 // (see doc/editor/graph_editor.md C5). An optional
 //   static void on_parameters_edited(Node&);
-// runs after each parameter execute, undo and redo. The per-editor headers instantiate
+// runs after each parameter execute, undo and redo, and an optional
+//   static void sync(Window&);
+// before a node or link operation resolves its pins, where the graph follows something else lazily. The per-editor headers instantiate
 // these under the original concrete operation names via using-aliases, so
 // distinct Traits give distinct instantiations - the templates sidestep the ODR
 // clash that would otherwise force the identically-shaped classes apart.
@@ -174,6 +176,14 @@ template <typename NodeT>
     return record;
 }
 
+template <typename Traits>
+void sync_graph(typename Traits::Window& window)
+{
+    if constexpr (requires { Traits::sync(window); }) {
+        Traits::sync(window);
+    }
+}
+
 // Connects the recorded link with its routing, at its place on the sink pin.
 template <typename Traits>
 void restore_graph_link(typename Traits::Window& window, typename Traits::Asset& asset, const Graph_link_record<typename Traits::Node>& record)
@@ -229,8 +239,8 @@ public:
     }
 
     // Implements Operation
-    void execute(App_context&) override { if (m_mode == Mode::insert) { insert(); } else { remove(); } }
-    void undo   (App_context&) override { if (m_mode == Mode::insert) { remove(); } else { insert(); } }
+    void execute(App_context&) override { sync_graph<Traits>(m_window); if (m_mode == Mode::insert) { insert(); } else { remove(); } }
+    void undo   (App_context&) override { sync_graph<Traits>(m_window); if (m_mode == Mode::insert) { remove(); } else { insert(); } }
     [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override { return filter(*m_node) ? Dropped_edits::all : Dropped_edits::none; }
 
 private:
@@ -382,8 +392,8 @@ public:
     }
 
     // Implements Operation
-    void execute(App_context&) override { if (m_mode == Mode::insert) { insert(); } else { remove(); } }
-    void undo   (App_context&) override { if (m_mode == Mode::insert) { remove(); } else { insert(); } }
+    void execute(App_context&) override { sync_graph<Traits>(m_window); if (m_mode == Mode::insert) { insert(); } else { remove(); } }
+    void undo   (App_context&) override { sync_graph<Traits>(m_window); if (m_mode == Mode::insert) { remove(); } else { insert(); } }
     [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override { return filter(*m_link.sink_node) ? Dropped_edits::all : Dropped_edits::none; } // both ends are in one graph
 
 private:

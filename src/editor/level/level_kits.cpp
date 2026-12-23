@@ -37,6 +37,7 @@
 #include "scene/node_raytrace.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
 #include "scene/scene_view.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
@@ -3330,7 +3331,10 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     std::shared_ptr<erhe::scene::Mesh> mesh;
     Kit_piece_data                     record;
-    const std::string error = check_piece_values(m_library, node, values, mesh, record);
+    std::string error = check_piece_values(m_library, node, values, mesh, record);
+    if (error.empty()) {
+        error = get_driver_refusal(*node, values);
+    }
     if (!error.empty()) {
         return error;
     }
@@ -3456,6 +3460,9 @@ auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& nod
     std::shared_ptr<erhe::scene::Mesh> checked_mesh;
     Kit_piece_data                     checked_record;
     problem = check_piece_values(m_library, node, values, checked_mesh, checked_record);
+    if (problem.empty()) {
+        problem = get_driver_refusal(*node, handles[handle_index].parameter);
+    }
     if (!problem.empty()) {
         return problem;
     }
@@ -3522,6 +3529,9 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     std::shared_ptr<erhe::scene::Mesh> mesh;
     Kit_piece_data                     record;
     result.error = check_piece_values(m_library, node, values, mesh, record);
+    if (result.error.empty()) {
+        result.error = get_driver_refusal(*node, values);
+    }
     if (!result.error.empty()) {
         if (is_previewing(*node)) {
             cancel_parameter_preview();
@@ -4082,6 +4092,64 @@ auto Level_kits::make_parameters_operation(const std::shared_ptr<erhe::scene::No
         .animation       = before.animation
     };
     return std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after));
+}
+
+auto Level_kits::append_parameters_change(
+    Scene_root&                               scene_root,
+    const std::shared_ptr<erhe::scene::Node>& node,
+    const Kit_parameter_values&               values,
+    std::vector<std::shared_ptr<Operation>>&  out_operations
+) -> std::string
+{
+    std::string error;
+    std::shared_ptr<Operation> operation = make_parameters_operation(node, values, error);
+    if (operation) {
+        out_operations.push_back(std::move(operation));
+        m_light_sync.append(m_context, scene_root, node, values, out_operations);
+    }
+    return error;
+}
+
+auto Level_kits::get_driver_text(const erhe::scene::Node& node, const std::size_t parameter_index, std::string& out) const -> bool
+{
+    // Scene items are hosted by their Scene_root.
+    const Scene_root* const                     scene_root = static_cast<const Scene_root*>(node.get_item_host());
+    const Scene_schematic* const                schematic  = (scene_root != nullptr) ? scene_root->find_schematic() : nullptr;
+    const std::shared_ptr<Schematic_piece_node> piece      = (schematic != nullptr) ? schematic->find_piece_node(node) : std::shared_ptr<Schematic_piece_node>{};
+    return piece && !piece->is_dormant() && piece->get_driver_text(parameter_index, out);
+}
+
+auto Level_kits::get_driver_refusal(const erhe::scene::Node& node, const std::string_view parameter) const -> std::string
+{
+    const std::optional<Kit_piece_data> record = read_kit_piece(node);
+    const Kit_shape_definition* const   shape  = record.has_value() ? m_library.find(record.value().shape) : nullptr;
+    if (shape == nullptr) {
+        return {};
+    }
+    const auto  i = std::ranges::find(shape->parameters, parameter, &Kit_parameter::name);
+    std::string driver;
+    if ((i == shape->parameters.end()) || !get_driver_text(node, static_cast<std::size_t>(i - shape->parameters.begin()), driver)) {
+        return {};
+    }
+    return fmt::format("'{}' of '{}' is driven by {}; disconnect the link to edit it", parameter, node.get_name(), driver);
+}
+
+auto Level_kits::get_driver_refusal(const erhe::scene::Node& node, const Kit_parameter_values& values) const -> std::string
+{
+    const std::optional<Kit_piece_data> record = read_kit_piece(node);
+    Kit_parameter_values now;
+    if (!record.has_value() || !read_piece_values(record.value(), now).empty() || (now.get_shape() != values.get_shape())) {
+        return {};
+    }
+    for (std::size_t i = 0, end = now.get_values().size(); i < end; ++i) {
+        Kit_parameter_values changed = now;
+        changed.set_value(i, values.get_values()[i]);
+        changed.set_value_source(i, values.get_value_source(i));
+        if (std::string refusal = (changed == now) ? std::string{} : get_driver_refusal(node, now.get_shape()->parameters[i].name); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    return {};
 }
 
 void Level_kits::append_record_mesh_follow_up(const std::shared_ptr<erhe::scene::Node>& node, std::vector<std::shared_ptr<Operation>>& out_operations)

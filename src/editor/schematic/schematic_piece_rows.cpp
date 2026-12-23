@@ -4,6 +4,7 @@
 #include "level/kit_parameter_rows.hpp"
 #include "level/kit_shape_library.hpp"
 #include "level/level_kits.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -52,7 +53,7 @@ public:
                 graph_line_pin(node.get_input_pins ()[i]);
                 graph_line_pin(node.get_output_pins()[i]);
             }
-            edit = merge(edit, kit_parameter_row(m_editor->get_values(), i, Kit_row_label::recorded, m_editor->get_lengths()));
+            edit = merge(edit, kit_parameter_row(m_editor->get_values(), i, Kit_row_label::recorded, m_editor->get_lengths(), node.get_driver_text(i, m_driver_text) ? &m_driver_text : nullptr));
         }
         if (!m_editor->get_message().empty()) {
             graph_wrapped_text(ImVec4{1.0f, 0.35f, 0.35f, 1.0f}, m_editor->get_message().c_str());
@@ -67,6 +68,7 @@ public:
 private:
     App_context&                      m_context;
     std::shared_ptr<Kit_piece_editor> m_editor;
+    std::string                       m_driver_text; // scratch
 };
 
 } // anonymous namespace
@@ -84,6 +86,20 @@ auto Schematic_level_kits::find_shape(const std::string_view shape_id) const -> 
 auto Schematic_level_kits::read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string
 {
     return m_context.level_kits->read_shown_values(node, out_values);
+}
+
+auto Schematic_level_kits::settle_values(const erhe::scene::Node& node, Kit_parameter_values& io_values) const -> std::string
+{
+    // Scene items are hosted by their Scene_root.
+    if (const Scene_root* const scene_root = static_cast<const Scene_root*>(node.get_item_host()); (scene_root != nullptr) && (io_values.get_derive_mask() != 0)) {
+        const Kit_lengths lengths = m_context.level_kits->get_lengths(*scene_root);
+        io_values.resolve_derived(lengths.module, lengths.wall_height);
+    }
+    std::string problem = io_values.validate();
+    if (problem.empty() && io_values.get_shape()->check_combination) {
+        problem = io_values.get_shape()->check_combination(io_values);
+    }
+    return problem;
 }
 
 auto Schematic_level_kits::make_rows() -> std::unique_ptr<ISchematic_piece_rows>

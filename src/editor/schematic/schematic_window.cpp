@@ -12,6 +12,7 @@
 #include "schematic/schematic_properties.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_scene/node.hpp"
@@ -114,6 +115,7 @@ void Schematic_window::imgui()
         select_in_scene(ImGui::GetIO().KeyCtrl ? Unshown_items::keep_selected : Unshown_items::deselect);
     }
     reveal_node();
+    refusal_tooltip();
 }
 
 void Schematic_window::toolbar_imgui()
@@ -180,7 +182,7 @@ void Schematic_window::collect_selected_nodes(std::vector<std::shared_ptr<Graph_
         return;
     }
     for (const std::shared_ptr<Geometry_graph_node>& node : schematic->get_nodes()) {
-        if (m_node_editor->IsNodeSelected(ax::NodeEditor::NodeId{node->get_id()})) {
+        if (is_on_canvas(*node) && m_node_editor->IsNodeSelected(ax::NodeEditor::NodeId{node->get_id()})) {
             out.push_back(node);
         }
     }
@@ -202,6 +204,46 @@ auto Schematic_window::get_referenced_scene_node(const Graph_editor_node& node) 
 {
     const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
     return (piece != nullptr) ? piece->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
+}
+
+auto Schematic_window::is_on_canvas(const erhe::graph::Node& node) const -> bool
+{
+    const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
+    return (piece == nullptr) || !piece->is_hidden();
+}
+
+namespace {
+
+// Why the parameter at the pin does not have its link's value; null when it has.
+[[nodiscard]] auto get_pin_refusal(const erhe::graph::Pin& pin) -> const char*
+{
+    const Schematic_piece_node* const piece = pin.is_source() ? nullptr : dynamic_cast<const Schematic_piece_node*>(pin.get_owner_node());
+    return ((piece != nullptr) && !piece->get_refusal(pin.get_slot()).empty()) ? piece->get_refusal(pin.get_slot()).c_str() : nullptr;
+}
+
+} // anonymous namespace
+
+auto Schematic_window::get_link_color(const erhe::graph::Link& link) const -> ImVec4
+{
+    return (get_pin_refusal(*link.get_sink()) != nullptr) ? ImGui::ColorConvertU32ToFloat4(c_refused_color) : Graph_editor_window_base::get_link_color(link);
+}
+
+void Schematic_window::refusal_tooltip()
+{
+    const ax::NodeEditor::PinId  pin_id  = m_node_editor->GetHoveredPin();
+    const ax::NodeEditor::LinkId link_id = m_node_editor->GetHoveredLink();
+    if (!pin_id && !link_id) {
+        return;
+    }
+    for (const std::unique_ptr<erhe::graph::Link>& link : m_schematic.lock()->graph().get_links()) {
+        if ((ax::NodeEditor::PinId{link->get_sink()} != pin_id) && (ax::NodeEditor::LinkId{link.get()} != link_id)) {
+            continue;
+        }
+        if (const char* const refusal = get_pin_refusal(*link->get_sink()); refusal != nullptr) {
+            ImGui::SetTooltip("The piece keeps its last value: %s", refusal);
+            return;
+        }
+    }
 }
 
 auto Schematic_window::can_copy(const Graph_editor_node& node) const -> bool
@@ -405,8 +447,7 @@ void Schematic_window::write_scene_selection(const Unshown_items unshown_items)
 void Schematic_window::open(const std::shared_ptr<Scene_root>& scene_root)
 {
     m_app_context.selection->set_active_scene_root(scene_root);
-    show_window();
-    request_focus();
+    request_window_focus(); // also from behind another dock tab
 }
 
 void Schematic_window::show_node(const std::shared_ptr<erhe::scene::Node>& node)

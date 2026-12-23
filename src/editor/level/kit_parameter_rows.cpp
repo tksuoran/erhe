@@ -96,7 +96,7 @@ void name_row_item(const Kit_parameter& parameter, const Kit_row_label label, co
 
 } // anonymous namespace
 
-auto kit_parameter_row(Kit_parameter_values& values, const std::size_t index, const Kit_row_label label, const Kit_lengths& lengths) -> Kit_row_edit
+auto kit_parameter_row(Kit_parameter_values& values, const std::size_t index, const Kit_row_label label, const Kit_lengths& lengths, const std::string* const driver) -> Kit_row_edit
 {
     const Kit_shape_definition* const shape = values.get_shape();
     if ((shape == nullptr) || (index >= shape->parameters.size())) {
@@ -111,6 +111,10 @@ auto kit_parameter_row(Kit_parameter_values& values, const std::size_t index, co
     const bool  one_detail  = (parameter.name == c_kit_detail_parameter) && (shape->detail_response == Kit_detail_response::fixed);
     const char* widget_name = beside ? parameter.name.c_str() : "##value";
     ImGui::PushID(parameter.name.c_str());
+    if (driver != nullptr) {
+        ImGui::BeginGroup(); // one item for the tooltip
+        ImGui::BeginDisabled();
+    }
     Kit_row_edit edit    = Kit_row_edit::none;
     bool         changed = false;
 
@@ -210,6 +214,13 @@ auto kit_parameter_row(Kit_parameter_values& values, const std::size_t index, co
     if (changed && is_seed) {
         // Every masked value follows the seed, live during a drag like any other row (D3.6).
         values.resolve_derived(lengths.module, lengths.wall_height);
+    }
+    if (driver != nullptr) {
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("Driven by %s\nDisconnect the link in the Schematic window to edit it", driver->c_str());
+        }
     }
     ImGui::PopID();
     return merge(edit, toggle_edit);
@@ -374,6 +385,12 @@ void Kit_connection_rows::read(const std::shared_ptr<erhe::scene::Node>& node)
 auto Kit_connection_rows::get_rows() const -> const std::vector<Row>&
 {
     return m_rows;
+}
+
+auto Kit_piece_editor::get_driver(const std::size_t parameter_index) -> const std::string*
+{
+    const std::shared_ptr<erhe::scene::Mesh> piece = m_piece.lock();
+    return (piece && m_context.level_kits->get_driver_text(*piece, parameter_index, m_driver_text)) ? &m_driver_text : nullptr;
 }
 
 void Kit_piece_editor::on_edit(const Kit_row_edit edit)

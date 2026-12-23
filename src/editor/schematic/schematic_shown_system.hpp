@@ -45,10 +45,13 @@ public:
     void refresh(erhe::scene::Node& node);
 
     // Clears out and gives it, by node id, every shown node at the first call and later what changed since the last one:
-    // each node once, a hidden or absent one only when it was given as shown before.
+    // each node once, a hidden or absent one only when it is followed: given as shown before, until it is given as absent.
     void take_changes(std::vector<Schematic_node_change>& out);
-    // The values a shown node shows changed without a write of its record (a parameter preview).
-    void note_values_changed(const erhe::scene::Node& node);
+    // The reader keeps a node that is hidden or was given as absent, and hears of it until unfollow().
+    void follow  (std::size_t node_id);
+    void unfollow(std::size_t node_id);
+    // The values a node shows changed without a write of its record (a parameter preview).
+    void note_values_changed(erhe::scene::Node& node);
 
 private:
     enum class Default_change : unsigned int {
@@ -63,9 +66,9 @@ private:
     std::unordered_set<const erhe::scene::Node*> m_shown_by_default; // the nodes of the scene whose default is true
     std::unordered_map<const erhe::scene::Node*, std::weak_ptr<erhe::scene::Node>> m_shown; // the nodes of the scene that show
     // The changes wait here for the main thread; none are recorded before the first take_changes().
-    bool                                                   m_is_followed{false};
+    bool                                                   m_is_reader_known{false};
     std::unordered_map<std::size_t, Schematic_node_change> m_changes;
-    std::unordered_set<std::size_t>                        m_given_as_shown;
+    std::unordered_set<std::size_t>                        m_followed;
 };
 
 } // namespace editor

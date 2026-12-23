@@ -60,6 +60,8 @@ private:
     // Implements Graph_editor_window_base
     void draw_node(App_context& context, Graph_editor_node& node) override;
     void apply_canvas_selection() override;
+    [[nodiscard]] auto is_on_canvas(const erhe::graph::Node& node) const -> bool override;
+    [[nodiscard]] auto get_link_color(const erhe::graph::Link& link) const -> ImVec4 override; // red for a refused value
     [[nodiscard]] auto can_copy(const Graph_editor_node& node) const -> bool override;
     [[nodiscard]] auto lays_out_stacked_nodes() const -> bool override;
     [[nodiscard]] auto get_lone_node_columns(std::size_t lone_node_count) const -> std::size_t override;
@@ -84,6 +86,7 @@ private:
     void select_in_scene      (Unshown_items unshown_items);
     void write_scene_selection(Unshown_items unshown_items);
     void reveal_node();
+    void refusal_tooltip(); // of the link or pin under the pointer
 
     class Canvas_view
     {

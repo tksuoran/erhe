@@ -323,6 +323,7 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
     // their attached pieces (a preview step moves them without writing records, S3.7), then the moved and snapped nodes
     // are judged (a preview step attaches and detaches nothing).
     changed.insert(changed.end(), reflowed.begin(), reflowed.end());
+    m_changed_pieces = changed;
     std::vector<std::shared_ptr<erhe::scene::Node>> judged_elsewhere = m_moved_nodes;
     for (const Kit_surface_snap& snap : m_surface_snaps) {
         judged_elsewhere.push_back(snap.node);
@@ -359,6 +360,11 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
     }
     level_kits.build_surface_attachment_follow_ups(scene_root, judged, m_surface_snaps, connected, m_operations);
     return run(surface_begin);
+}
+
+auto Kit_attachment_follow_operation::get_changed_pieces() const -> const std::vector<std::shared_ptr<erhe::scene::Node>>&
+{
+    return m_changed_pieces;
 }
 
 void Kit_attachment_follow_operation::undo(App_context& context)

@@ -15,6 +15,7 @@ public:
     // Implements ISchematic_piece_services
     [[nodiscard]] auto find_shape       (std::string_view shape_id) const -> const Kit_shape_definition* override;
     [[nodiscard]] auto read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string override;
+    [[nodiscard]] auto settle_values    (const erhe::scene::Node& node, Kit_parameter_values& io_values) const -> std::string override;
     [[nodiscard]] auto make_rows        () -> std::unique_ptr<ISchematic_piece_rows> override;
 
 private:

@@ -42,10 +42,10 @@ void Schematic_shown_system::note(erhe::scene::Node& node, const Schematic_prese
     } else {
         m_shown.erase(&node);
     }
-    if (!m_is_followed) {
+    if (!m_is_reader_known) {
         return;
     }
-    if ((presence == Schematic_presence::shown) || m_given_as_shown.contains(node.get_id())) {
+    if ((presence == Schematic_presence::shown) || m_followed.contains(node.get_id())) {
         m_changes.insert_or_assign(
             node.get_id(),
             Schematic_node_change{.node_id = node.get_id(), .node = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()), .presence = presence}
@@ -55,23 +55,40 @@ void Schematic_shown_system::note(erhe::scene::Node& node, const Schematic_prese
     }
 }
 
-void Schematic_shown_system::note_values_changed(const erhe::scene::Node& node)
+void Schematic_shown_system::note_values_changed(erhe::scene::Node& node)
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    const auto shown = m_shown.find(&node);
-    if (m_is_followed && (shown != m_shown.end())) {
+    const bool is_shown = m_shown.contains(&node);
+    if (m_is_reader_known && (is_shown || m_followed.contains(node.get_id()))) {
         m_changes.insert_or_assign(
-            node.get_id(), Schematic_node_change{.node_id = node.get_id(), .node = shown->second, .presence = Schematic_presence::shown}
+            node.get_id(),
+            Schematic_node_change{
+                .node_id  = node.get_id(),
+                .node     = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()),
+                .presence = is_shown ? Schematic_presence::shown : Schematic_presence::hidden
+            }
         );
     }
+}
+
+void Schematic_shown_system::follow(const std::size_t node_id)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_followed.insert(node_id);
+}
+
+void Schematic_shown_system::unfollow(const std::size_t node_id)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_followed.erase(node_id);
 }
 
 void Schematic_shown_system::take_changes(std::vector<Schematic_node_change>& out)
 {
     out.clear();
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    if (!m_is_followed) {
-        m_is_followed = true;
+    if (!m_is_reader_known) {
+        m_is_reader_known = true;
         for (const auto& [key, weak_node] : m_shown) {
             const std::shared_ptr<erhe::scene::Node> node = weak_node.lock();
             if (node) {
@@ -86,7 +103,9 @@ void Schematic_shown_system::take_changes(std::vector<Schematic_node_change>& ou
     }
     for (const Schematic_node_change& change : out) {
         if (change.presence == Schematic_presence::shown) {
-            m_given_as_shown.insert(change.node_id);
+            m_followed.insert(change.node_id);
+        } else if (change.presence == Schematic_presence::absent) {
+            m_followed.erase(change.node_id);
         }
     }
     std::ranges::sort(out, {}, &Schematic_node_change::node_id);

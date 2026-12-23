@@ -13,8 +13,7 @@ units still to build is `doc/plans/schematic_view.md`.
   item and no generated child of a kit layout.
 - A piece node (`Schematic_piece_node`) has an input and an output pin per
   parameter of its shape, at most 16. An output has the value the piece shows,
-  during a parameter preview the previewed one. A link into a piece does not
-  change it. A node that is no kit piece has no pins.
+  during a parameter preview the previewed one. A node that is no kit piece has no pins.
 - The value nodes a schematic offers (`get_schematic_kind()`): float, integer,
   vector, bool, math, compare, random, frame and the float, int and vec3
   switches.
@@ -28,10 +27,10 @@ A piece node is in one of these states (`Schematic_piece_state`):
 | `active` | its scene node shows |
 | `absent` | its scene node is not in the scene; the node keeps its links until the undo history lets the scene node go |
 | `ambiguous` | more than one shown scene node has its uid |
-| `hidden` | `Schematic.shown` is false: the node is out of the graph and its links return with it |
 
 A shape replacement keeps the links to parameters of the same name and type;
-the others return when the shape does. A link made meanwhile keeps the input.
+the others wait and return when the shape has the pin again; a save leaves
+them out. A link made meanwhile keeps the input.
 
 ## Following the scene
 
@@ -54,14 +53,37 @@ Schematic" in the hierarchy's context menu opens it on a node, and sets
 - Piece nodes are selected as their scene nodes are; value nodes are selected
   on the canvas alone. A click without Ctrl on a piece also deselects the
   scene items the canvas does not show.
-- Delete sets `Schematic.shown` false on a piece and removes value nodes and
-  links, as one undo entry. Show All Kit Pieces brings hidden pieces back.
+- Delete removes the links of a piece and sets its `Schematic.shown` false,
+  and removes value nodes and links, as one undo entry. Show All Kit Pieces brings hidden pieces back.
 - The clipboard takes value nodes and the links among them.
 - Automatic Layout runs only on command. While a scene plays the canvas is
   read only.
 - A node outside the view is kept without being drawn
   (`doc/editor/graph_editor.md` "Nodes outside the view"). A change of a
   node's size or pins calls `note_layout_changed()`.
+
+## Links drive parameters
+
+A link into an input of a piece sets that parameter. The change is the last
+part of the undo entry that caused it (`Schematic_drive_operation`, made by
+the follow-up of `Operation_stack`, `doc/editor/operations.md`): connecting
+sets the value at once, disconnecting leaves the last one, and the connection
+followers of a driven piece are part of the entry. `Schematic_driver`
+evaluates the graph and tells which pieces their links ask for other values;
+pieces changed by it feed the next round, at most 16.
+
+- A value the piece cannot have is refused: the piece keeps its last value,
+  and the link and the pin turn red and say why (`refusal` in
+  `get_schematic`).
+- A driven parameter is edited at its source: its row is disabled and names
+  the driver, and MCP and handle drags are refused. A raw record write or a
+  Replace is followed by the link's value in the same entry.
+- A dormant source drives nothing. A link ends "from seed" for its parameter.
+- Nodes of a schematic take no expressions.
+
+`Schematic.shown` is a view state: a hidden piece with a link stays in the
+graph, is driven, drives and is saved; the canvas draws neither it nor its
+links. A hidden piece without a link is not in the graph.
 
 ## Save and load
 

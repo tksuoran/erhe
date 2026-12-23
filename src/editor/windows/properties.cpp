@@ -1332,7 +1332,7 @@ void Properties::kit_piece_properties(const std::shared_ptr<erhe::scene::Mesh>& 
     }
     for (std::size_t i = 0, end = shape->parameters.size(); i < end; ++i) {
         add_entry({Property_row_id::properties_kit_parameter, i}, std::string{shape->parameters[i].name}, [this, i]() {
-            m_kit_piece_editor.on_edit(kit_parameter_row(m_kit_piece_editor.get_values(), i, Kit_row_label::recorded, m_kit_piece_editor.get_lengths()));
+            m_kit_piece_editor.on_edit(kit_parameter_row(m_kit_piece_editor.get_values(), i, Kit_row_label::recorded, m_kit_piece_editor.get_lengths(), m_kit_piece_editor.get_driver(i)));
         });
     }
     if (shape->id == "basic.stairs") {

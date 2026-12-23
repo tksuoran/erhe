@@ -922,6 +922,10 @@ erhe_target_sources_grouped(
     schematic/scene_schematic.cpp
     schematic/scene_schematic.hpp
     schematic/scene_schematic_edits.cpp
+    schematic/schematic_drive_operation.cpp
+    schematic/schematic_drive_operation.hpp
+    schematic/schematic_driver.cpp
+    schematic/schematic_driver.hpp
     schematic/schematic_piece_node.cpp
     schematic/schematic_piece_node.hpp
     schematic/schematic_piece_rows.cpp

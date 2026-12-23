@@ -242,6 +242,7 @@ protected:
 
     // Per-editor hooks.
     [[nodiscard]] virtual auto pin_key_color(std::size_t key) const -> ImU32 = 0;
+    [[nodiscard]] virtual auto get_pin_color(const erhe::graph::Pin& pin) const -> ImU32; // pin_key_color() of its key
     virtual void commit_parameter_operation(App_context& context, std::string&& before_parameters, std::string&& after_parameters) = 0;
     virtual void after_node_content(App_context& context);
 

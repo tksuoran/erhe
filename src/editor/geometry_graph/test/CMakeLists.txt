@@ -42,6 +42,7 @@ add_executable(${_target}
     ${_config_out}/surface_support.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/scene_schematic.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_piece_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_properties.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_shown_system.cpp

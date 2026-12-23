@@ -16,10 +16,13 @@
 
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+namespace erhe::scene { class Scene; }
 
 namespace editor {
 
@@ -64,6 +67,8 @@ public:
         double      apply_ms    {0.0};
         double      evaluate_ms {0.0};
     };
+    // False: no value can reach a piece.
+    [[nodiscard]] auto has_links() -> bool;
     [[nodiscard]] auto get_update_statistics() const -> const Update_statistics&;
 
     // The undoable edits, one entry each.
@@ -76,7 +81,7 @@ public:
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>;
     // Clears an authored Schematic.shown of false on the scene's kit pieces, one undo entry; returns how many had one.
     auto show_all_kit_pieces() -> std::size_t;
-    // Null for a node the schematic does not show.
+    // Null for a node that is not in the graph.
     [[nodiscard]] auto find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>;
     auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
     auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
@@ -112,9 +117,13 @@ private:
     void add_to_index     (Schematic_piece_node& piece);
     void remove_from_index(Schematic_piece_node& piece);
     void drop_gone_pieces();
-    // Whether the node is a hidden piece's, whose links wait in m_parked_links.
-    [[nodiscard]] auto is_parked(const erhe::graph::Node& node) const -> bool;
-    // A link whose end left the graph or lost its pin waits here for both to be back.
+    // After a load: the hidden scene nodes of the pieces read, which the shown system does not report.
+    void find_loaded_pieces(erhe::scene::Scene& scene);
+    // False for a node that is neither in the graph nor a hidden piece's, which comes back with its first link.
+    auto enter_graph(Geometry_graph_node& node) -> bool;
+    // Takes a hidden piece without a link out of the graph.
+    void leave_if_unused(erhe::graph::Node& node);
+    // A link to a parameter that a Replace removed waits for the pin to be back.
     void park_links(Geometry_graph_node& node);
     void restore_parked_links();
 
@@ -126,6 +135,7 @@ private:
     std::unordered_multimap<std::string, Schematic_piece_node*>  m_index;         // by uid
     std::vector<std::size_t>                                     m_absent;        // the pieces to drop once their scene node is gone
     std::vector<Graph_link_record<Geometry_graph_node>>          m_parked_links;
+    bool                                                         m_has_loaded{false}; // until the first update()
     Update_statistics                                            m_statistics;
     std::vector<Schematic_node_change>                           m_changes; // scratch of update()
     Kit_parameter_values                                         m_values;  // scratch of refresh_piece()
@@ -139,6 +149,7 @@ public:
     using Asset  = Scene_schematic;
     using Node   = Geometry_graph_node;
     static constexpr const char* label = "Schematic";
+    static void sync(Scene_schematic& schematic) { schematic.update(); } // undos in a row leave no read of the scene between them
 };
 
 using Schematic_node_insert_remove_operation = Graph_node_insert_remove_operation<Schematic_op_traits>;

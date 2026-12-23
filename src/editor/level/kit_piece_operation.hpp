@@ -145,6 +145,9 @@ public:
     void undo   (App_context& context) override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
+    // After the first execute: the pieces whose values the change or this operation changed.
+    [[nodiscard]] auto get_changed_pieces() const -> const std::vector<std::shared_ptr<erhe::scene::Node>>&;
+
 private:
     // The first execute's fits, flow, following and auto-connect, applied; returns a refusal, with what ran undone.
     [[nodiscard]] auto record(App_context& context, Scene_root& scene_root) -> std::string;

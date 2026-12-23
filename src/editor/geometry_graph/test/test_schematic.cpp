@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_payload.hpp"
 #include "level/kit_shape.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_driver.hpp"
 #include "schematic/schematic_piece_node.hpp"
 #include "schematic/test/schematic_test_host.hpp"
 
@@ -12,6 +13,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -77,6 +79,13 @@ public:
         out_values = make_default_values(*shape, 1.0f, 1.0f);
         return (record.parameters == "{}") ? std::string{} : parse_canonical_text(*shape, record.parameters, out_values);
     }
+    // A block is never higher than ten times its width.
+    [[nodiscard]] auto settle_values(const Node&, Kit_parameter_values& io_values) const -> std::string override
+    {
+        io_values.resolve_derived(1.0f, 1.0f);
+        const bool is_slender = (io_values.get_shape()->id == "block") && (io_values.get_float("height") > 10.0f * io_values.get_float("width"));
+        return is_slender ? std::string{"too slender"} : io_values.validate();
+    }
     [[nodiscard]] auto make_rows() -> std::unique_ptr<ISchematic_piece_rows> override { return {}; }
 
     std::map<std::string, Kit_shape_definition, std::less<>> shapes;
@@ -90,7 +99,9 @@ protected:
 
     [[nodiscard]] auto make_schematic(Schematic_test_host& in_host) -> std::shared_ptr<Scene_schematic>
     {
-        std::shared_ptr<Scene_schematic> result = std::make_shared<Scene_schematic>(context, std::make_unique<Test_kits>(), in_host.system);
+        std::unique_ptr<Test_kits> services = std::make_unique<Test_kits>();
+        kits_of_schematic = services.get();
+        std::shared_ptr<Scene_schematic> result = std::make_shared<Scene_schematic>(context, std::move(services), in_host.system);
         result->set_item_host(&in_host);
         return result;
     }
@@ -132,6 +143,7 @@ protected:
 
     App_context                      context;
     Schematic_test_host              host;
+    Test_kits*                       kits_of_schematic{nullptr}; // of the last one made
     std::shared_ptr<Scene_schematic> schematic;
 };
 
@@ -213,7 +225,8 @@ TEST_F(Scene_schematic_test, a_node_that_leaves_is_dormant_until_it_returns_or_i
     EXPECT_EQ(find(*piece), node.lock());
     EXPECT_EQ(node.lock()->get_state(), Schematic_piece_state::active);
 
-    // A hidden node leaves the graph; it comes back with its links and place.
+    // A hidden node without a link leaves the graph; it comes back at its place.
+    ASSERT_TRUE(schematic->disconnect_pins(*schematic, &value->get_output_pins()[0], &node.lock()->get_input_pins()[0]));
     node.lock()->set_canvas_position(12.0f, 34.0f);
     piece->set_value(Schematic::shown_property, false);
     schematic->update();
@@ -221,7 +234,6 @@ TEST_F(Scene_schematic_test, a_node_that_leaves_is_dormant_until_it_returns_or_i
     EXPECT_TRUE(schematic->graph().get_links().empty());
     piece->clear_value(Schematic::shown_property);
     EXPECT_EQ(find(*piece), node.lock());
-    EXPECT_EQ(schematic->graph().get_links().size(), 1u);
     EXPECT_EQ(node.lock()->get_canvas_y(), 34.0f);
 
     piece->set_parent(std::shared_ptr<erhe::Hierarchy>{});
@@ -346,27 +358,6 @@ TEST_F(Scene_schematic_test, a_load_drops_what_does_not_read_and_keeps_the_rest)
     by_slot->detach();
 }
 
-TEST_F(Scene_schematic_test, a_link_undone_while_its_piece_is_hidden_returns_with_the_piece)
-{
-    const std::shared_ptr<Mesh>                 piece = place("piece");
-    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 7.0f}});
-    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
-    ASSERT_TRUE(link(*value, 0, *node, 0));
-    Schematic_link_insert_remove_operation remove{
-        *schematic, schematic, &value->get_output_pins()[0], &node->get_input_pins()[0], Schematic_link_insert_remove_operation::Mode::remove
-    };
-    remove.execute(context);
-    piece->set_value(Schematic::shown_property, false);
-    schematic->update();
-    remove.undo(context);
-    EXPECT_TRUE(schematic->graph().get_links().empty());
-    remove.execute(context); // a redo takes the waiting link away
-    remove.undo(context);
-    piece->clear_value(Schematic::shown_property);
-    schematic->update();
-    EXPECT_EQ(schematic->graph().get_links().size(), 1u);
-}
-
 TEST_F(Scene_schematic_test, the_canvas_version_changes_with_size_and_pins)
 {
     const std::shared_ptr<Mesh>                 piece = place("piece");
@@ -381,13 +372,250 @@ TEST_F(Scene_schematic_test, the_canvas_version_changes_with_size_and_pins)
     schematic->update();
     EXPECT_FALSE(has_new_version());
     ASSERT_TRUE(link(*value, 0, *node, 0));
-    EXPECT_TRUE(has_new_version());
+    EXPECT_FALSE(has_new_version());
     write_kit_piece(*piece, Kit_piece_data{.shape = "cylinder", .parameters = "{}"});
     schematic->update();
     EXPECT_TRUE(has_new_version());
     piece->set_parent(std::shared_ptr<erhe::Hierarchy>{});
     schematic->update();
     EXPECT_TRUE(has_new_version());
+}
+
+TEST_F(Scene_schematic_test, two_undos_without_a_read_between_them_take_the_link_away)
+{
+    const std::shared_ptr<Mesh>                 piece = place("piece");
+    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 7.0f}});
+    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
+    Schematic_link_insert_remove_operation connect{
+        *schematic, schematic, &value->get_output_pins()[0], &node->get_input_pins()[0], Schematic_link_insert_remove_operation::Mode::insert
+    };
+    connect.execute(context);
+    write_kit_piece(*piece, Kit_piece_data{.shape = "cylinder", .parameters = "{}"}); // has no width
+    schematic->update();
+    EXPECT_TRUE(schematic->graph().get_links().empty());
+    write_kit_piece(*piece, Kit_piece_data{.shape = "block", .parameters = "{}"}); // the undo of the Replace
+    connect.undo(context);
+    schematic->update();
+    EXPECT_TRUE(schematic->graph().get_links().empty());
+}
+
+TEST_F(Scene_schematic_test, a_hidden_piece_stays_in_the_graph_while_it_has_a_link)
+{
+    const std::shared_ptr<Mesh>                 piece = place("piece");
+    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 7.0f}});
+    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
+    Schematic_link_insert_remove_operation connect{
+        *schematic, schematic, &value->get_output_pins()[0], &node->get_input_pins()[0], Schematic_link_insert_remove_operation::Mode::insert
+    };
+    connect.execute(context);
+    piece->set_value(Schematic::shown_property, false);
+    schematic->update();
+    EXPECT_EQ(schematic->graph().get_links().size(), 1u);
+    EXPECT_EQ(find(*piece), node);
+    EXPECT_FALSE(node->get_shown_scene_node());
+    const nlohmann::json saved = schematic->write_graph();
+    EXPECT_EQ(saved["nodes"].size(), 2u);
+
+    // The last link takes the hidden piece out of the graph, its undo brings both back.
+    connect.undo(context);
+    EXPECT_EQ(schematic->nodes().size(), 1u);
+    connect.execute(context);
+    EXPECT_EQ(schematic->nodes().size(), 2u);
+    EXPECT_EQ(schematic->graph().get_links().size(), 1u);
+
+    // The removal of the hidden piece and its undo.
+    piece->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update();
+    EXPECT_TRUE(node->is_dormant());
+    piece->set_parent(host.scene.get_root_node());
+    schematic->update();
+    EXPECT_FALSE(node->is_dormant());
+
+    // A load finds the scene node of a hidden piece.
+    Schematic_test_host                    other_host;
+    const std::shared_ptr<Scene_schematic> loaded = make_schematic(other_host);
+    ASSERT_TRUE(loaded->read_graph(saved));
+    const std::shared_ptr<Mesh> copy = make_piece("piece");
+    copy->set_gltf_uid(piece->get_gltf_uid());
+    copy->set_value(Schematic::shown_property, false);
+    copy->set_parent(other_host.scene.get_root_node());
+    const std::shared_ptr<Schematic_piece_node> loaded_node = find(*loaded, *copy);
+    ASSERT_TRUE(loaded_node);
+    EXPECT_FALSE(loaded_node->is_dormant());
+    EXPECT_EQ(loaded->write_graph(), saved);
+    loaded->detach();
+}
+
+class Schematic_driver_test : public Scene_schematic_test
+{
+protected:
+    // What an undo entry ends in, without the undo: the pieces take the values of their links.
+    auto drive() -> std::vector<std::string>
+    {
+        std::vector<std::string>            changed;
+        std::vector<Schematic_piece_values> driven;
+        Schematic_driver                    driver{*schematic};
+        driver.begin();
+        driver.evaluate({}, driven);
+        for (int round = 0; !driven.empty(); ++round) {
+            EXPECT_LT(round, 10);
+            for (const Schematic_piece_values& entry : driven) {
+                changed.push_back(entry.piece->get_title());
+                entry.piece->get_referenced_scene_node()->set_value(Kit_piece::parameters_property, entry.values.to_canonical_text());
+            }
+            const std::vector<Schematic_piece_values> taken = driven;
+            driver.evaluate(taken, driven);
+        }
+        return changed;
+    }
+    static void set(Geometry_graph_node& node, const nlohmann::json& parameters) { node.read_parameters(parameters); }
+    [[nodiscard]] auto read(const Node& node, const char* const name) const -> float
+    {
+        Kit_parameter_values values;
+        EXPECT_EQ(kits.read_shown_values(node, values), "");
+        return values.get_float(name);
+    }
+
+    Test_kits kits;
+};
+
+TEST_F(Schematic_driver_test, a_value_through_math_drives_three_pieces_and_nothing_else)
+{
+    const std::vector<std::shared_ptr<Mesh>>   walls{place("a"), place("b"), place("c")};
+    const std::shared_ptr<Mesh>                other  = place("other");
+    const std::shared_ptr<Geometry_graph_node> value  = add_value("float", {{"value", 2.0f}});
+    const std::shared_ptr<Geometry_graph_node> twice  = add_value("math",  {{"operation", 2}, {"b", 2.0f}});
+    const std::shared_ptr<Geometry_graph_node> count  = add_value("integer", {{"value", 9}});
+    ASSERT_TRUE(link(*value, 0, *twice, 0));
+    for (const std::shared_ptr<Mesh>& wall : walls) {
+        ASSERT_TRUE(link(*twice, 0, *find(*wall), 1));
+    }
+    ASSERT_TRUE(link(*count, 0, *find(*other), 2));
+    EXPECT_EQ(drive().size(), 4u);
+    EXPECT_EQ(read(*walls[2], "height"), 4.0f);
+    EXPECT_TRUE(drive().empty()); // the change of the scene that update() reads finds equal values
+
+    set(*value, {{"value", 5.0f}});
+    std::vector<std::string> changed = drive();
+    std::ranges::sort(changed);
+    EXPECT_EQ(changed, (std::vector<std::string>{"a", "b", "c"}));
+    EXPECT_EQ(read(*walls[0], "height"), 10.0f);
+    EXPECT_EQ(find(*walls[0])->get_output(1).get_float(), 10.0f);
+    std::string driver;
+    EXPECT_TRUE(find(*walls[0])->get_driver_text(1, driver));
+    EXPECT_EQ(driver, "Math.out");
+    EXPECT_FALSE(find(*walls[0])->get_driver_text(0, driver));
+
+    // Any other writer: the link's value comes back in the same entry.
+    walls[1]->set_value(Kit_piece::parameters_property, make_default_values(*kits.find_shape("block"), 1.0f, 1.0f).to_canonical_text());
+    EXPECT_EQ(drive(), std::vector<std::string>{"b"});
+    EXPECT_EQ(read(*walls[1], "height"), 10.0f);
+
+    // Without the link the value stays.
+    const std::shared_ptr<Schematic_piece_node> b = find(*walls[1]); // find() evaluates
+    ASSERT_TRUE(schematic->disconnect_pins(*schematic, &twice->get_output_pins()[0], &b->get_input_pins()[1]));
+    EXPECT_FALSE(b->get_driver_text(1, driver)); // before the next evaluation too
+    EXPECT_TRUE(drive().empty());
+    EXPECT_EQ(read(*walls[1], "height"), 10.0f);
+}
+
+TEST_F(Schematic_driver_test, a_refused_value_leaves_the_last_one_and_says_why)
+{
+    const std::shared_ptr<Mesh>                 piece  = place("piece"); // width 2, height 3
+    const std::shared_ptr<Geometry_graph_node>  width  = add_value("float", {{"value", 1.0f}});
+    const std::shared_ptr<Geometry_graph_node>  height = add_value("float", {{"value", 5.0f}});
+    const std::shared_ptr<Schematic_piece_node> node   = find(*piece);
+    ASSERT_TRUE(link(*width,  0, *node, 0));
+    ASSERT_TRUE(link(*height, 0, *node, 1));
+    EXPECT_EQ(drive().size(), 1u);
+    set(*height, {{"value", 15.0f}});
+    EXPECT_TRUE(drive().empty());
+    EXPECT_EQ(node->get_refusal(1), "too slender");
+    EXPECT_TRUE(node->get_refusal(0).empty());
+    EXPECT_EQ(node->get_output(1).get_float(), 5.0f);
+    set(*width, {{"value", 2.0f}}); // now both fit
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_TRUE(node->get_refusal(1).empty());
+    EXPECT_EQ(read(*piece, "height"), 15.0f);
+
+    // A change of both that no order of single changes reaches.
+    set(*width, {{"value", 90.0f}});
+    set(*height, {{"value", 90.0f}});
+    drive();
+    set(*width, {{"value", 1.0f}});
+    set(*height, {{"value", 10.0f}});
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "width"), 1.0f);
+
+    // A value refused where it is applied is kept until the next entry tries again.
+    set(*width, {{"value", 3.0f}});
+    node->keep_values("the floor refuses");
+    schematic->update();
+    EXPECT_FALSE(node->is_asked_for_other_values());
+    EXPECT_EQ(node->get_refusal(0), "the floor refuses");
+    EXPECT_EQ(node->get_output(0).get_float(), 1.0f);
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "width"), 3.0f);
+}
+
+TEST_F(Schematic_driver_test, a_chain_of_pieces_settles_and_a_dormant_source_drives_nothing)
+{
+    const std::shared_ptr<Mesh>                first  = place("first");
+    const std::shared_ptr<Mesh>                second = place("second");
+    const std::shared_ptr<Geometry_graph_node> value  = add_value("float", {{"value", 7.0f}});
+    ASSERT_TRUE(link(*value, 0, *find(*first), 1));
+    ASSERT_TRUE(link(*find(*first), 1, *find(*second), 1));
+    EXPECT_EQ(drive(), (std::vector<std::string>{"first", "second"}));
+    EXPECT_EQ(read(*second, "height"), 7.0f);
+
+    first->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    set(*value, {{"value", 8.0f}});
+    EXPECT_TRUE(drive().empty());
+    EXPECT_EQ(read(*second, "height"), 7.0f);
+    std::string driver;
+    EXPECT_FALSE(find(*second)->get_driver_text(1, driver));
+    first->set_parent(host.scene.get_root_node());
+    EXPECT_EQ(drive().size(), 2u);
+    EXPECT_EQ(read(*second, "height"), 8.0f);
+
+    // Hidden pieces drive and are driven.
+    first ->set_value(Schematic::shown_property, false);
+    second->set_value(Schematic::shown_property, false);
+    set(*value, {{"value", 9.0f}});
+    EXPECT_EQ(drive().size(), 2u);
+    EXPECT_EQ(read(*second, "height"), 9.0f);
+}
+
+TEST_F(Schematic_driver_test, a_driven_seed_moves_what_derives_from_it_and_a_link_ends_the_derivation)
+{
+    // The block's height derives from the seed.
+    Kit_shape_definition& block = kits_of_schematic->shapes["block"];
+    Kit_parameter seed = make_int("seed", 1);
+    seed.int_max = 1000;
+    block.parameters.push_back(seed);
+    block.parameters[1].derive           = Kit_derive::derivable;
+    block.parameters[1].derive_float_min = 1.0f;
+    block.parameters[1].derive_float_max = 9.0f;
+    block.parameters[1].derive_float_step = 0.25f;
+    const std::shared_ptr<Mesh> piece = place("piece");
+    Kit_parameter_values values = make_default_values(block, 1.0f, 1.0f);
+    values.set_value_source(1, Kit_value_source::seed);
+    values.resolve_derived(1.0f, 1.0f);
+    piece->set_value(Kit_piece::parameters_property, values.to_canonical_text());
+    const std::shared_ptr<Geometry_graph_node> number = add_value("integer", {{"value", 77}});
+    ASSERT_TRUE(link(*number, 0, *find(*piece), 3));
+    EXPECT_EQ(drive().size(), 1u);
+    Kit_parameter_values now;
+    ASSERT_EQ(kits_of_schematic->read_shown_values(*piece, now), "");
+    EXPECT_EQ(now.get_seed(), 77);
+    EXPECT_NE(now.get_float("height"), values.get_float("height"));
+    EXPECT_EQ(now.get_value_source(1), Kit_value_source::seed);
+
+    const std::shared_ptr<Geometry_graph_node> height = add_value("float", {{"value", now.get_float("height")}});
+    ASSERT_TRUE(link(*height, 0, *find(*piece), 1));
+    EXPECT_EQ(drive().size(), 1u); // the same value, no longer derived
+    ASSERT_EQ(kits_of_schematic->read_shown_values(*piece, now), "");
+    EXPECT_EQ(now.get_value_source(1), Kit_value_source::explicit_value);
 }
 
 TEST_F(Scene_schematic_test, no_kind_offers_the_piece_node)

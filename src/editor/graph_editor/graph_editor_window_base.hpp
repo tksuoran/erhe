@@ -211,6 +211,10 @@ protected:
     // the canvas has a new node only once it was drawn.
     virtual void apply_canvas_selection();
     // Whether cut, copy and duplicate take the node; the base takes every node.
+    // Whether the canvas shows the node; it shows a link when it shows both ends.
+    [[nodiscard]] virtual auto is_on_canvas(const erhe::graph::Node& node) const -> bool;
+    [[nodiscard]] auto is_on_canvas(const erhe::graph::Link& link) const -> bool;
+    [[nodiscard]] virtual auto get_link_color(const erhe::graph::Link& link) const -> ImVec4;
     [[nodiscard]] virtual auto can_copy(const Graph_editor_node& node) const -> bool;
     // Whether a graph whose nodes all share one place is laid out when it is first shown.
     [[nodiscard]] virtual auto lays_out_stacked_nodes() const -> bool;
