@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <system_error>
 #include <utility>
 
@@ -205,9 +206,19 @@ auto Kit_shape_edits::delete_shape(const std::string& id) -> std::string
         return "its graph holds edits that are not saved";
     }
     check_saved_files();
-    const std::string                file  = m_homes.get_file(id);
-    const std::optional<std::string> bytes = erhe::file::read("Kit shape file", erhe::file::from_string(file));
-    const std::shared_ptr<Operation> operation = std::make_shared<Kit_shape_delete_operation>(id, file, std::string{bytes.value_or(std::string{})}, Kit_shape_state{get_state(id)});
+    const std::string          file = m_homes.get_file(id);
+    std::optional<std::string> bytes;
+    std::error_code            error;
+    if (std::filesystem::exists(std::filesystem::path{file}, error) || error) {
+        std::ifstream     stream{std::filesystem::path{file}, std::ios::binary};
+        std::stringstream text; // of an empty file too, which erhe::file::read() refuses
+        text << stream.rdbuf();
+        if (!stream.is_open() || stream.bad() || ((std::filesystem::file_size(std::filesystem::path{file}, error) != text.str().size()) || error)) {
+            return fmt::format("'{}' cannot be read, so that an undo could not give it back", file);
+        }
+        bytes = text.str();
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Kit_shape_delete_operation>(id, file, std::move(bytes), Kit_shape_state{get_state(id)});
     return (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) ? operation->get_error() : std::string{};
 }
 

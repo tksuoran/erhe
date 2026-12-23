@@ -1032,6 +1032,30 @@ def keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path):
     check("the redo deletes again", state() == (False, False, False), str(state()))
     step(editor, "undo")
     check("the undo gives them back again", state() == (True, True, True), str(state()))
+    gate_path = os.path.join(user_shapes, f"{GATE}.json")
+
+    def delete_gate():
+        files.window_labels(editor, scene)
+        click(editor, KIT_WINDOW, "Town Gate")
+        click(editor, KIT_WINDOW, "Delete Shape")
+        click(editor, "Delete Shape?", "Delete")
+
+    steps = undo_depth(editor)
+    os.chmod(gate_path, 0)
+    if os.access(gate_path, os.R_OK):
+        print("[SKIP] a file that cannot be read: the permission bits do not hold for this user", flush=True)
+    else:
+        delete_gate()
+        check("a shape whose file cannot be read is not deleted", state() == (True, True, True) and undo_depth(editor) == steps, str(state()))
+    os.chmod(gate_path, stat.S_IRUSR | stat.S_IWUSR)
+    check("its file is as it was", open(gate_path, encoding="utf-8").read() == text, "")
+    os.unlink(gate_path)
+    delete_gate()
+    check("a shape whose file is gone is deleted", state() == (False, False, False) and undo_depth(editor) == steps + 1, str(state()))
+    step(editor, "undo")
+    check("its undo gives the shape back and makes no file", state() == (False, True, True) and not catalog(editor, scene)["file_problems"], str(state()))
+    with open(gate_path, "w", encoding="utf-8") as file:
+        file.write(text)
     editor.stop()
     check("the second editor ended without an error, and the file is there", editor.process.returncode == 0 and open(os.path.join(user_shapes, f"{GATE}.json"), encoding="utf-8").read() == text, str(editor.process.returncode))
     os.unlink(os.path.join(user_shapes, f"{SHAPE}.json"))

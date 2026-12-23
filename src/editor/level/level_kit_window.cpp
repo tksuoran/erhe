@@ -459,7 +459,7 @@ void Level_kit_window::delete_shape_popup()
     const Kit_shape_homes& homes = m_context.level_kits->get_shape_edits().get_homes();
     ImGui::Text("Delete the shape %s and its file?", m_delete_shape_id.c_str());
     ImGui::TextUnformatted(homes.get_file(m_delete_shape_id).c_str());
-    ImGui::TextUnformatted("Its pieces in scenes that are not open keep their meshes and are of a missing shape then.");
+    ImGui::TextUnformatted("Scenes that are not open may have pieces of it: these keep their meshes, and are of a missing shape from then on.");
     ImGui::TextUnformatted("Undo brings the shape back until the editor ends.");
     if (ImGui::Button("Delete")) {
         m_context.imgui_windows->queue([this, id = m_delete_shape_id]() { m_delete_shape_message = m_context.level_kits->get_shape_edits().delete_shape(id); });

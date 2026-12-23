@@ -157,7 +157,7 @@ void Kit_shape_change_operation::collect_item_references(std::unordered_set<cons
     }
 }
 
-Kit_shape_delete_operation::Kit_shape_delete_operation(const std::string& id, const std::string& file, std::string&& file_bytes, Kit_shape_state&& state)
+Kit_shape_delete_operation::Kit_shape_delete_operation(const std::string& id, const std::string& file, std::optional<std::string>&& file_bytes, Kit_shape_state&& state)
     : m_id        {id}
     , m_file      {file}
     , m_file_bytes{std::move(file_bytes)}
@@ -185,7 +185,10 @@ void Kit_shape_delete_operation::undo(App_context& context)
     std::error_code  error;
     if (std::filesystem::exists(std::filesystem::path{m_file}, error)) {
         log_scene->warn("Kit shape '{}': there is a file '{}' again, which stays", m_id, m_file);
-    } else if (!erhe::file::ensure_directory_exists(std::filesystem::path{m_file}.parent_path()) || !erhe::file::write_file_via_temp(std::filesystem::path{m_file}, m_file_bytes)) {
+    } else if (!m_file_bytes.has_value()) {
+        edits.put_in_use(m_id, m_state);
+        return;
+    } else if (!erhe::file::ensure_directory_exists(std::filesystem::path{m_file}.parent_path()) || !erhe::file::write_file_via_temp(std::filesystem::path{m_file}, m_file_bytes.value())) {
         log_scene->error("Kit shape '{}' is back without its file: '{}' cannot be written", m_id, m_file);
     }
     edits.put_in_use(m_id, m_state);

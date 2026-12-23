@@ -117,11 +117,11 @@ private:
     std::vector<std::shared_ptr<Operation>> m_follow; // of the first execute: what is joined to the pieces and rests on them
 };
 
-// A user's shape is deleted, with its file. The undo writes the file again.
+// A user's shape is deleted, with its file. The undo writes the file again; without bytes there was none.
 class Kit_shape_delete_operation : public Operation
 {
 public:
-    Kit_shape_delete_operation(const std::string& id, const std::string& file, std::string&& file_bytes, Kit_shape_state&& state);
+    Kit_shape_delete_operation(const std::string& id, const std::string& file, std::optional<std::string>&& file_bytes, Kit_shape_state&& state);
     ~Kit_shape_delete_operation() noexcept override;
 
     // Implements Operation
@@ -130,10 +130,10 @@ public:
     [[nodiscard]] auto get_redo_refusal(App_context& context) const -> std::string override;
 
 private:
-    std::string     m_id;
-    std::string     m_file;
-    std::string     m_file_bytes;
-    Kit_shape_state m_state;
+    std::string                m_id;
+    std::string                m_file;
+    std::optional<std::string> m_file_bytes;
+    Kit_shape_state            m_state;
 };
 
 } // namespace editor
