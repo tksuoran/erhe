@@ -7,6 +7,7 @@
 #include "level/kit_piece.hpp"
 #include "level/kit_piece_light.hpp"
 #include "level/kit_piece_operation.hpp"
+#include "level/kit_shape_files.hpp"
 #include "level/kit_surface_attachment.hpp"
 
 #include "app_context.hpp"
@@ -677,6 +678,13 @@ void Level_kits::set_surface_attach(const Surface_attach attach)
     if (m_context.app_settings != nullptr) {
         m_context.app_settings->settings_store().touch();
     }
+}
+
+void Level_kits::load_shape_files()
+{
+    load_kit_shape_files(m_context, c_kit_shape_directory, c_kit_shape_instance_limit, m_library);
+    m_record_connectors.clear();
+    m_thumbnails->on_shapes_changed();
 }
 
 void Level_kits::validate_surface_settings()
@@ -3711,7 +3719,7 @@ auto Level_kits::set_slot_material(
     }
     const Kit_shape_definition* const shape = m_library.find(record.value().shape);
     if (shape == nullptr) {
-        result.error = fmt::format("the kits have no shape '{}'", record.value().shape);
+        result.error = m_library.explain_missing_shape(record.value().shape);
         return result;
     }
     if (slot >= shape->material_slots.size()) {

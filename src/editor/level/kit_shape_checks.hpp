@@ -4,12 +4,24 @@
 
 #include <glm/glm.hpp>
 
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace GEO { class Mesh; }
 
 namespace editor {
+
+// Two vertices of a mesh this share of its extent apart, or less, were meant to be one, and an edge this short is none.
+// The extent counts as a meter at least.
+constexpr float c_kit_near_miss_distance = 1.0e-5f;
+
+// Whether two vertices within c_kit_near_miss_distance are a problem.
+enum class Kit_near_miss : unsigned int {
+    refused = 0,
+    allowed
+};
 
 class Kit_mesh_report
 {
@@ -27,7 +39,10 @@ public:
 
 // R2.5: manifold, consistent winding, convex planar non-degenerate facets, no duplicates; a solid is closed with
 // outward winding, a surface may have an open boundary.
-[[nodiscard]] auto check_kit_mesh(const GEO::Mesh& mesh, Kit_mesh_kind mesh_kind = Kit_mesh_kind::solid) -> Kit_mesh_report;
+[[nodiscard]] auto check_kit_mesh(const GEO::Mesh& mesh, Kit_mesh_kind mesh_kind = Kit_mesh_kind::solid, Kit_near_miss near_miss = Kit_near_miss::refused) -> Kit_mesh_report;
+
+// C++ shapes whose separate parts come this close at some values; check_kit_shape() allows it to them alone.
+[[nodiscard]] auto get_kit_near_miss_shapes() -> std::span<const std::string_view>;
 
 // R2.4: the facets on the given side of the bounds fill that side's rectangle exactly. Empty when it holds.
 [[nodiscard]] auto check_kit_seam_side(const GEO::Mesh& mesh, Kit_side side) -> std::string;

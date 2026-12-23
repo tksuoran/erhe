@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "label": "Fixture Block",
+ "nodes": [
+  {"type": "group_input", "parameters": {"name": "width", "type": "float", "order": 0, "default": 1.0, "description": "Size along X", "unit": "m", "min": 0.05, "max": 64.0, "default_scale": "modules", "derive": {"min": 0.5, "max": 3.0, "step": 0.25}}},
+  {"type": "group_input", "parameters": {"name": "height", "type": "float", "order": 1, "default": 1.0, "description": "Size along Y", "unit": "m", "min": 0.05, "max": 64.0, "default_scale": "modules", "derive": {"min": 0.5, "max": 3.0, "step": 0.25}}},
+  {"type": "group_input", "parameters": {"name": "depth", "type": "float", "order": 2, "default": 1.0, "description": "Size along Z", "unit": "m", "min": 0.05, "max": 64.0, "default_scale": "modules", "derive": {"min": 0.5, "max": 3.0, "step": 0.25}}},
+  {"type": "group_input", "parameters": {"name": "seed", "type": "int", "order": 3, 

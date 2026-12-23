@@ -221,7 +221,7 @@ private:
 {
     const Kit_shape_definition* const shape = library.find(entry.shape);
     if (shape == nullptr) {
-        return fmt::format("the kits have no shape '{}'", entry.shape);
+        return library.explain_missing_shape(entry.shape);
     }
     // The default level lengths: begin() checks the variants again at the painted scene's lengths.
     const Kit_lengths    lengths{};

@@ -639,7 +639,7 @@ auto Mcp_server::query_level_kit_thumbnails(const json& args) -> std::string
         }
         requested_count = thumbnails.request_all();
     }
-    const std::vector<Kit_shape_definition>& shapes     = m_context.level_kits->get_library().get_shapes();
+    const Kit_shape_range                    shapes     = m_context.level_kits->get_library().get_shapes();
     const std::vector<Kit_thumbnail>&        entries    = thumbnails.get_thumbnails();
     std::array<std::size_t, c_kit_thumbnail_state_count> state_counts{};
     json shape_entries = json::array();
@@ -695,7 +695,7 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         listed_shapes.emplace();
         for (const json& id : ids) {
             if (!id.is_string() || (library.find(id.get<std::string>()) == nullptr)) {
-                return make_error_content("level_get_kits: no shape " + id.dump());
+                return make_error_content("level_get_kits: " + (id.is_string() ? library.explain_missing_shape(id.get<std::string>()) : ("no shape " + id.dump())));
             }
             listed_shapes->insert(id.get<std::string>());
         }
@@ -757,6 +757,8 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
             {"detail_counts",   detail_counts},
             {"detail_scaled",   shape.detail_response == editor::Kit_detail_response::scaled},
             {"kit",             shape.kit},
+            {"file",            shape.file},
+            {"replaces_code_shape", !shape.file.empty() && (library.get_reference_shape(shape.id) != nullptr)},
             {"name",            shape.display_name},
             {"kind",            shape.parameters.empty() ? "basic" : "parametric"},
             {"description",     shape.description},
@@ -777,6 +779,10 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
             {"mirror_planes",   mirror_planes_json(shape.mirror_planes)}
         });
     }
+    json failed_shapes = json::array();
+    for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
+        failed_shapes.push_back({{"id", failed.id}, {"file", failed.file}, {"failure", failed.failure}});
+    }
     json palette = json::array();
     for (const Kit_palette_material& material : library.get_palette()) {
         palette.push_back({{"name", material.name}, {"base_color", vec3_json(material.base_color)}, {"roughness", material.roughness}, {"metallic", material.metallic}, {"emissive", vec3_json(material.emissive)}});
@@ -787,6 +793,7 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         {"kits",        kits},
         {"shape_count", library.get_shapes().size()},
         {"shapes",      shapes},
+        {"failed_shapes", failed_shapes},
         {"palette",     palette},
         {"cached_brush_count", level_kits.get_cached_brush_count()},
         {"brush_builds",       {{"final", level_kits.get_brush_build_count(Kit_tangents::final)}, {"preview", level_kits.get_brush_build_count(Kit_tangents::preview)}}}

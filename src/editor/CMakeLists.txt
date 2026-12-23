@@ -568,6 +568,8 @@ erhe_target_sources_grouped(
     level/kit_shape_fields.hpp
     level/kit_shape_instances.cpp
     level/kit_shape_instances.hpp
+    level/kit_shape_files.cpp
+    level/kit_shape_files.hpp
     level/kit_shape_library.cpp
     level/kit_shape_library.hpp
     level/kit_shape_member.cpp

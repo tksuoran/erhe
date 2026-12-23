@@ -326,6 +326,13 @@ void Level_kit_window::shapes_imgui(const std::shared_ptr<Scene_root>& scene_roo
         ImGui::PopID();
     }
     ImGui::PopStyleVar();
+    if (!library.get_failed_shapes().empty() && ImGui::CollapsingHeader("Failed Shapes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.4f, 0.4f, 1.0f});
+        for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
+            ImGui::TextWrapped("%s: %s", failed.id.c_str(), failed.failure.c_str());
+        }
+        ImGui::PopStyleColor();
+    }
     if (m_place_hint_dirty) {
         update_place_hint();
     }
@@ -835,24 +842,19 @@ void Level_kit_window::replace_imgui(const std::shared_ptr<Scene_root>& scene_ro
             }
         }
     }
-    const std::vector<Kit_shape_definition>& shapes = m_context.level_kits->get_library().get_shapes();
-    if (m_replace_labels.empty()) {
-        for (const Kit_shape_definition& shape : shapes) {
-            m_replace_labels.push_back(fmt::format("{} ({})", shape.display_name, shape.id));
-        }
-    }
     const bool replace_open = ImGui::BeginCombo("Replace With", m_replace_preview.c_str(), ImGuiComboFlags_HeightLargest);
     if (!replace_open) {
         // Dear ImGui reports no label for a combo (doc/agents/mcp_ui_driving.md "How an item gets a label").
         erhe::imgui::set_item_debug_label("Replace With");
         tooltip("The shape Replace Selected gives the selected kit pieces.");
     } else {
-        for (std::size_t i = 0, end = shapes.size(); i < end; ++i) {
-            const Kit_shape_definition& shape = shapes[i];
+        std::array<char, 256> label{};
+        for (const Kit_shape_definition& shape : m_context.level_kits->get_library().get_shapes()) {
+            *fmt::format_to_n(label.data(), label.size() - 1, "{} ({})", shape.display_name, shape.id).out = '\0';
             ImGui::PushID(shape.id.c_str());
-            if (ImGui::Selectable(m_replace_labels[i].c_str(), &shape == m_replace_shape)) {
+            if (ImGui::Selectable(label.data(), &shape == m_replace_shape)) {
                 m_replace_shape   = &shape;
-                m_replace_preview = m_replace_labels[i];
+                m_replace_preview = label.data();
                 m_replace_message.clear();
             }
             ImGui::PopID();

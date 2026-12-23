@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace erhe::graphics {
@@ -50,6 +51,7 @@ inline constexpr std::size_t c_kit_thumbnail_state_count{static_cast<std::size_t
 class Kit_thumbnail
 {
 public:
+    const Kit_shape_definition* shape    {nullptr};
     Kit_thumbnail_state state       {Kit_thumbnail_state::none};
     bool                has_image   {false};
     std::string         mesh_key;           // of the default values the image shows (Level_kits::get_mesh_key())
@@ -108,6 +110,8 @@ public:
     void update(erhe::graphics::Command_buffer& command_buffer);
     // Shutdown, before the executors drain: refuses further requests and drops the queued ones and the finished builds.
     void stop();
+    // Main thread, after the library's shapes changed: a shape at its former place keeps its image.
+    void on_shapes_changed();
     // Level_kits::on_level_lengths_changed(): the next follow_scene() reads the lengths again.
     void on_level_lengths_changed();
 
@@ -133,6 +137,7 @@ private:
     Level_kits&                                             m_level_kits;
     App_context&                                            m_context;
     std::vector<Kit_thumbnail>                              m_thumbnails;
+    std::unordered_map<const Kit_shape_definition*, std::size_t> m_shape_indices;
     std::vector<std::string>                                m_requested_mesh_keys; // per shape: the key of its latest request
     std::shared_ptr<Kit_thumbnail_builds>                   m_builds;         // co-owned by the build tasks in flight
     std::vector<Kit_thumbnail_build_start>                  m_taken_starts;   // update() scratch
@@ -143,7 +148,7 @@ private:
     std::uint64_t                                           m_render_count{0};
     std::string                                             m_rendered_preset_key;
     erhe::message_bus::Subscription<Graphics_settings_message> m_graphics_settings_subscription;
-    std::shared_ptr<erhe::graphics::Texture>                m_texture;        // 2D array, one layer per shape
+    std::shared_ptr<erhe::graphics::Texture>                m_texture;        // 2D array, one layer per shape and c_spare_layer_count
     std::vector<std::shared_ptr<erhe::graphics::Texture>>   m_layer_views;    // per layer, on devices with texture views
     std::map<std::string, std::shared_ptr<erhe::primitive::Material>> m_materials; // by palette material name
     std::vector<std::string>                                m_slot_names;     // render scratch

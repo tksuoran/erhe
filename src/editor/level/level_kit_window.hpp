@@ -168,7 +168,6 @@ private:
     // Replace (D4.10): the target shape and the count of selected pieces, counted again on the selection and active item messages.
     const Kit_shape_definition* m_replace_shape{nullptr};
     std::string                 m_replace_preview{"(choose a shape)"};
-    std::vector<std::string>    m_replace_labels; // per library shape, made once
     const Scene_root*           m_replace_scene{nullptr};
     std::size_t                 m_replace_piece_count{0};
     bool                        m_replace_selection_changed{true};

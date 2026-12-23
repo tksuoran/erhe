@@ -40,6 +40,12 @@
 
 namespace editor {
 
+namespace {
+
+constexpr int c_spare_layer_count = 8; // shapes that can be added before the images are made again
+
+}
+
 auto c_str(const Kit_thumbnail_state state) -> const char*
 {
     switch (state) {
@@ -305,9 +311,7 @@ Kit_thumbnails::Kit_thumbnails(
     }
     , m_background_work{*context.executor_status, "kit_thumbnails", [this]() { return m_builds->get_counts(); }}
 {
-    const std::size_t shape_count = level_kits.get_library().get_shapes().size();
-    m_thumbnails.resize(shape_count);
-    m_requested_mesh_keys.resize(shape_count);
+    on_shapes_changed();
     // As Thumbnails: the preset selects the shader variants the thumbnails draw with.
     m_graphics_settings_subscription = app_message_bus.graphics_settings.subscribe(
         [this](Graphics_settings_message& message) {
@@ -378,9 +382,31 @@ void Kit_thumbnails::on_level_lengths_changed()
 
 auto Kit_thumbnails::get_shape_index(const Kit_shape_definition& shape) const -> std::size_t
 {
-    const std::vector<Kit_shape_definition>& shapes = m_level_kits.get_library().get_shapes();
-    ERHE_VERIFY((&shape >= shapes.data()) && (&shape < (shapes.data() + shapes.size())));
-    return static_cast<std::size_t>(&shape - shapes.data());
+    const std::unordered_map<const Kit_shape_definition*, std::size_t>::const_iterator i = m_shape_indices.find(&shape);
+    ERHE_VERIFY(i != m_shape_indices.end());
+    return i->second;
+}
+
+void Kit_thumbnails::on_shapes_changed()
+{
+    const Kit_shape_range shapes = m_level_kits.get_library().get_shapes();
+    m_thumbnails.resize(shapes.size());
+    m_requested_mesh_keys.resize(shapes.size());
+    if (m_texture && (shapes.size() > static_cast<std::size_t>(m_texture->get_array_layer_count()))) {
+        // The next image makes a texture with a layer for each.
+        m_layer_views.clear();
+        m_texture.reset();
+        std::ranges::fill(m_thumbnails, Kit_thumbnail{});
+    }
+    m_shape_indices.clear();
+    for (std::size_t i = 0, end = shapes.size(); i < end; ++i) {
+        const Kit_shape_definition* const shape = &shapes[i];
+        m_shape_indices.emplace(shape, i);
+        if (m_thumbnails[i].shape != shape) {
+            m_thumbnails[i] = Kit_thumbnail{.shape = shape, .mesh_key = {}};
+            m_requested_mesh_keys[i].clear(); // a build in flight is released unrendered
+        }
+    }
 }
 
 auto Kit_thumbnails::get_mesh_key(const Kit_shape_definition& shape) const -> std::string
@@ -430,7 +456,6 @@ void Kit_thumbnails::apply_lengths(const Kit_lengths& lengths)
     m_lengths = lengths;
     // Only the thumbnails whose defaults these lengths change render again; they show their image until then. A queued
     // or building shape whose request has other lengths is requested again; its older build is released unrendered.
-    const std::vector<Kit_shape_definition>& shapes = m_level_kits.get_library().get_shapes();
     for (std::size_t i = 0, end = m_thumbnails.size(); i < end; ++i) {
         const Kit_thumbnail_state state = m_thumbnails[i].state;
         if (state == Kit_thumbnail_state::none) {
@@ -438,7 +463,7 @@ void Kit_thumbnails::apply_lengths(const Kit_lengths& lengths)
         }
         const bool in_progress = (state == Kit_thumbnail_state::queued) || (state == Kit_thumbnail_state::building);
         const std::string& wanted_key = in_progress ? m_requested_mesh_keys[i] : m_thumbnails[i].mesh_key;
-        if (get_mesh_key(shapes[i]) != wanted_key) {
+        if (get_mesh_key(*m_thumbnails[i].shape) != wanted_key) {
             queue(i);
         }
     }
@@ -449,7 +474,7 @@ void Kit_thumbnails::queue(const std::size_t shape_index)
 {
     ERHE_VERIFY(m_lengths.has_value());
     ERHE_VERIFY(m_context.mesh_memory != nullptr);
-    const Kit_shape_definition& shape   = m_level_kits.get_library().get_shapes()[shape_index];
+    const Kit_shape_definition& shape   = *m_thumbnails[shape_index].shape;
     const Kit_lengths&          lengths = m_lengths.value();
     Kit_parameter_values values = make_default_values(shape, lengths.module, lengths.wall_height);
     const erhe::primitive::Normal_style normal_style = get_kit_normal_style(values);
@@ -567,7 +592,7 @@ auto Kit_thumbnails::prepare_slot_image(const Kit_shape_definition& shape) -> bo
 void Kit_thumbnails::make_texture(erhe::graphics::Command_buffer& command_buffer)
 {
     erhe::graphics::Device& device      = *m_context.graphics_device;
-    const int               layer_count = static_cast<int>(m_thumbnails.size());
+    const int               layer_count = static_cast<int>(m_thumbnails.size()) + c_spare_layer_count;
     const int               size_pixels = get_size_pixels();
     m_texture = std::make_shared<erhe::graphics::Texture>(
         device,
@@ -593,7 +618,7 @@ void Kit_thumbnails::make_texture(erhe::graphics::Command_buffer& command_buffer
         return;
     }
     // As Thumbnails: a single-layer view per shape, sampled as sampler2D.
-    m_layer_views.reserve(m_thumbnails.size());
+    m_layer_views.reserve(static_cast<std::size_t>(layer_count));
     for (int layer = 0; layer < layer_count; ++layer) {
         erhe::graphics::Texture_create_info view_info = erhe::graphics::Texture_create_info::make_view(device, m_texture);
         view_info.type                  = erhe::graphics::Texture_type::texture_2d;
@@ -624,6 +649,9 @@ void Kit_thumbnails::update(erhe::graphics::Command_buffer& command_buffer)
         }
     }
     for (const Kit_thumbnail_build_start& start : m_taken_starts) {
+        if (start.shape_index >= m_thumbnails.size()) {
+            continue; // fewer shapes since its request
+        }
         Kit_thumbnail& thumbnail = m_thumbnails[start.shape_index];
         if ((thumbnail.state == Kit_thumbnail_state::queued) && (m_requested_mesh_keys[start.shape_index] == start.mesh_key)) {
             thumbnail.state = Kit_thumbnail_state::building;
@@ -644,8 +672,11 @@ void Kit_thumbnails::update(erhe::graphics::Command_buffer& command_buffer)
 
 void Kit_thumbnails::apply_result(erhe::graphics::Command_buffer& command_buffer, const Kit_thumbnail_build_result& result)
 {
-    const Kit_shape_definition& shape     = m_level_kits.get_library().get_shapes()[result.shape_index];
+    if (result.shape_index >= m_thumbnails.size()) {
+        return; // fewer shapes since its request
+    }
     Kit_thumbnail&              thumbnail = m_thumbnails[result.shape_index];
+    const Kit_shape_definition& shape     = *thumbnail.shape;
     const bool in_progress = (thumbnail.state == Kit_thumbnail_state::queued) || (thumbnail.state == Kit_thumbnail_state::building);
     if (!in_progress || (m_requested_mesh_keys[result.shape_index] != result.mesh_key)) {
         // Superseded lengths, or a duplicate build of an image already rendered: released unrendered (D6.3).

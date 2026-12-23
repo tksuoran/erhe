@@ -4877,6 +4877,7 @@ public:
         m_app_context.editor_settings          = &m_editor_settings;
         if (m_level_kits) {
             m_level_kits->validate_surface_settings();
+            m_level_kits->load_shape_files();
         }
         m_app_context.render_settings.frames   = &m_render_settings;
         // The main thread reads the latest copy from here on; the init

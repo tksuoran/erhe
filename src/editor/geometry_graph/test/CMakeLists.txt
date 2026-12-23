@@ -7,6 +7,7 @@ add_executable(${_target}
     test_group_instance.cpp
     test_group_parameter.cpp
     test_group_threads.cpp
+    test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
     test_nodes.cpp
     test_part_nodes.cpp
@@ -50,6 +51,7 @@ add_executable(${_target}
     ${_config_out}/surface_support.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_checks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_fields.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_files.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_instances.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_library.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_member.cpp
@@ -168,6 +170,11 @@ target_link_libraries(${_target}
         imgui
         nlohmann_json::nlohmann_json
         Taskflow
+)
+
+target_compile_definitions(${_target} PRIVATE
+    "ERHE_KIT_SHAPE_DIR=\"${CMAKE_SOURCE_DIR}/res/editor/kit_shapes\""
+    "ERHE_KIT_SHAPE_FIXTURES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/kit_shapes\""
 )
 
 erhe_target_settings(${_target} "erhe/tests")

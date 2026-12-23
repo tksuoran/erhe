@@ -70,7 +70,7 @@ void read_entry_values(const Kit_shape_library& library, const Foliage_palette_e
     }
     const Kit_shape_definition* const shape = library.find(entry.shape);
     if (shape == nullptr) {
-        out_rows.problem = fmt::format("the kits have no shape '{}'", entry.shape);
+        out_rows.problem = library.explain_missing_shape(entry.shape);
         return;
     }
     const Kit_lengths lengths{};

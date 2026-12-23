@@ -4,6 +4,9 @@
 
 #include <glm/glm.hpp>
 
+#include <memory>
+#include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,18 +46,35 @@ public:
     std::vector<std::string> alternatives;
 };
 
-// Every kit and shape definition, built once (D1.5); adding a shape is one generator and one table entry.
+// A shape whose file gives no definition. Pieces of it keep their record and their mesh.
+class Kit_failed_shape
+{
+public:
+    std::string id;
+    std::string file;
+    std::string failure;
+};
+
+class Kit_shape_dereference
+{
+public:
+    [[nodiscard]] auto operator()(const Kit_shape_definition* const shape) const -> const Kit_shape_definition& { return *shape; }
+};
+using Kit_shape_range = std::ranges::transform_view<std::span<const Kit_shape_definition* const>, Kit_shape_dereference>;
+
+// The kits and their shapes: the C++ ones, built once (D1.5), and the graph shapes added later. A definition keeps its
+// address until the library ends, also when another takes its place: values, brushes and undo entries point at it.
 class Kit_shape_library
 {
 public:
     Kit_shape_library();
-    // Kit_parameter_values point at the definitions, so the table never moves.
     Kit_shape_library(const Kit_shape_library&) = delete;
     auto operator=(const Kit_shape_library&) -> Kit_shape_library& = delete;
 
     [[nodiscard]] auto get_kits  () const -> const std::vector<Kit_definition>&;
-    [[nodiscard]] auto get_shapes() const -> const std::vector<Kit_shape_definition>&;
-    // The shape of the id; null for an unknown id.
+    // Good until a shape is added.
+    [[nodiscard]] auto get_shapes() const -> Kit_shape_range;
+    // The shape of the id; null for an unknown id and for a failed shape.
     [[nodiscard]] auto find      (std::string_view id) const -> const Kit_shape_definition*;
     [[nodiscard]] auto find_kit  (std::string_view name) const -> const Kit_definition*;
     // The shapes that state a foliage radius, in library order.
@@ -68,9 +88,25 @@ public:
     // The default palette material of the slot name; null for a slot without a palette.
     [[nodiscard]] auto find_slot_default    (std::string_view slot) const -> const Kit_palette_material*;
 
+    // Main thread. A graph shape: it takes the place in the table of the shape or failed shape that has its id, else a new
+    // one at the end. Returns the refusal, else empty.
+    [[nodiscard]] auto add_graph_shape      (Kit_shape_definition&& definition) -> std::string;
+    // Main thread. No shape has the id then: a C++ shape does not stand in for its file.
+    void               add_failed_shape     (Kit_failed_shape&& failed);
+    [[nodiscard]] auto get_failed_shapes    () const -> const std::vector<Kit_failed_shape>&;
+    [[nodiscard]] auto find_failed_shape    (std::string_view id) const -> const Kit_failed_shape*;
+    // The C++ shape a file has taken the id of, for their comparison; null: there is none.
+    [[nodiscard]] auto get_reference_shape  (std::string_view id) const -> const Kit_shape_definition*;
+    // Why find() is null for the id.
+    [[nodiscard]] auto explain_missing_shape(std::string_view id) const -> std::string;
+
 private:
+    void collect_foliage_shapes();
+
     std::vector<Kit_definition>       m_kits;
-    std::vector<Kit_shape_definition> m_shapes;
+    std::vector<std::unique_ptr<const Kit_shape_definition>> m_definitions; // each one ever added
+    std::vector<const Kit_shape_definition*> m_shapes; // the table
+    std::vector<Kit_failed_shape>     m_failed_shapes;
     std::vector<const Kit_shape_definition*> m_foliage_shapes;
     std::vector<Kit_palette_material> m_palette;
     std::vector<Kit_slot_palette>     m_slot_palettes;

@@ -221,34 +221,26 @@ Kit_shape_library::Kit_shape_library()
         Kit_definition{.name = "industrial",   .display_name = "Industrial",   .triangle_ceiling = 2000},
         Kit_definition{.name = "machine",      .display_name = "Machine Elements", .triangle_ceiling = 2000}
     };
-    add_basic_shapes           (m_shapes);
-    add_architecture_shapes    (m_shapes);
-    add_nature_shapes          (m_shapes);
-    add_build_13_16_shapes     (m_shapes);
-    add_build_17_20_shapes     (m_shapes);
-    add_build_21_24_shapes     (m_shapes);
-    add_extra_01_08_shapes     (m_shapes);
-    add_extra_09_16_shapes     (m_shapes);
-    add_extra_17_24_shapes     (m_shapes);
-    add_extra_25_32_shapes     (m_shapes);
-    add_extra_33_36_shapes     (m_shapes);
-    add_machine_01_08_shapes   (m_shapes);
-    add_machine_09_18_shapes   (m_shapes);
-    for (Kit_shape_definition& shape : m_shapes) {
+    std::vector<Kit_shape_definition> shapes;
+    add_basic_shapes           (shapes);
+    add_architecture_shapes    (shapes);
+    add_nature_shapes          (shapes);
+    add_build_13_16_shapes     (shapes);
+    add_build_17_20_shapes     (shapes);
+    add_build_21_24_shapes     (shapes);
+    add_extra_01_08_shapes     (shapes);
+    add_extra_09_16_shapes     (shapes);
+    add_extra_17_24_shapes     (shapes);
+    add_extra_25_32_shapes     (shapes);
+    add_extra_33_36_shapes     (shapes);
+    add_machine_01_08_shapes   (shapes);
+    add_machine_09_18_shapes   (shapes);
+    for (Kit_shape_definition& shape : shapes) {
         finish_kit_shape_definition(shape);
+        ERHE_VERIFY(find(shape.id) == nullptr); // every id names one shape
+        m_shapes.push_back(m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(shape))).get());
     }
-    // Every id names one shape.
-    std::vector<std::string_view> names;
-    for (const Kit_shape_definition& shape : m_shapes) {
-        names.push_back(shape.id);
-    }
-    std::sort(names.begin(), names.end());
-    ERHE_VERIFY(std::adjacent_find(names.begin(), names.end()) == names.end());
-    for (const Kit_shape_definition& shape : m_shapes) {
-        if (shape.foliage_radius.has_value()) {
-            m_foliage_shapes.push_back(&shape);
-        }
-    }
+    collect_foliage_shapes();
     // Base colors are linear.
     m_palette = {
         Kit_palette_material{.name = "Kit Stone",          .base_color = glm::vec3{0.50f, 0.50f, 0.47f}, .roughness = 0.85f},
@@ -332,9 +324,74 @@ auto Kit_shape_library::get_kits() const -> const std::vector<Kit_definition>&
     return m_kits;
 }
 
-auto Kit_shape_library::get_shapes() const -> const std::vector<Kit_shape_definition>&
+auto Kit_shape_library::get_shapes() const -> Kit_shape_range
 {
-    return m_shapes;
+    return Kit_shape_range{std::span<const Kit_shape_definition* const>{m_shapes}, Kit_shape_dereference{}};
+}
+
+void Kit_shape_library::collect_foliage_shapes()
+{
+    m_foliage_shapes.clear();
+    for (const Kit_shape_definition* const shape : m_shapes) {
+        if (shape->foliage_radius.has_value()) {
+            m_foliage_shapes.push_back(shape);
+        }
+    }
+}
+
+auto Kit_shape_library::add_graph_shape(Kit_shape_definition&& definition) -> std::string
+{
+    ERHE_VERIFY(!definition.file.empty());
+    if (find_kit(definition.kit) == nullptr) {
+        return fmt::format("there is no kit '{}'", definition.kit);
+    }
+    const Kit_shape_definition* const                         shape = m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(definition))).get();
+    const std::vector<const Kit_shape_definition*>::iterator place = std::ranges::find(m_shapes, shape->id, &Kit_shape_definition::id);
+    if (place != m_shapes.end()) {
+        *place = shape;
+    } else {
+        m_shapes.push_back(shape);
+    }
+    std::erase_if(m_failed_shapes, [shape](const Kit_failed_shape& failed) { return failed.id == shape->id; });
+    collect_foliage_shapes();
+    return {};
+}
+
+void Kit_shape_library::add_failed_shape(Kit_failed_shape&& failed)
+{
+    std::erase_if(m_shapes,        [&failed](const Kit_shape_definition* const shape) { return shape->id == failed.id; });
+    std::erase_if(m_failed_shapes, [&failed](const Kit_failed_shape& other) { return other.id == failed.id; });
+    m_failed_shapes.push_back(std::move(failed));
+    collect_foliage_shapes();
+}
+
+auto Kit_shape_library::get_failed_shapes() const -> const std::vector<Kit_failed_shape>&
+{
+    return m_failed_shapes;
+}
+
+auto Kit_shape_library::find_failed_shape(const std::string_view id) const -> const Kit_failed_shape*
+{
+    const std::vector<Kit_failed_shape>::const_iterator i = std::ranges::find(m_failed_shapes, id, &Kit_failed_shape::id);
+    return (i != m_failed_shapes.end()) ? &*i : nullptr;
+}
+
+auto Kit_shape_library::get_reference_shape(const std::string_view id) const -> const Kit_shape_definition*
+{
+    for (const std::unique_ptr<const Kit_shape_definition>& definition : m_definitions) {
+        if ((definition->id == id) && definition->file.empty()) {
+            return (find(id) != definition.get()) ? definition.get() : nullptr;
+        }
+    }
+    return nullptr;
+}
+
+auto Kit_shape_library::explain_missing_shape(const std::string_view id) const -> std::string
+{
+    const Kit_failed_shape* const failed = find_failed_shape(id);
+    return (failed != nullptr)
+        ? fmt::format("the file of the shape '{}' gives no shape: {}", id, failed->failure)
+        : fmt::format("the kits have no shape '{}'", id);
 }
 
 auto Kit_shape_library::get_foliage_shapes() const -> const std::vector<const Kit_shape_definition*>&
@@ -344,9 +401,9 @@ auto Kit_shape_library::get_foliage_shapes() const -> const std::vector<const Ki
 
 auto Kit_shape_library::find(const std::string_view id) const -> const Kit_shape_definition*
 {
-    for (const Kit_shape_definition& shape : m_shapes) {
-        if (shape.id == id) {
-            return &shape;
+    for (const Kit_shape_definition* const shape : m_shapes) {
+        if (shape->id == id) {
+            return shape;
         }
     }
     return nullptr;
@@ -361,7 +418,7 @@ auto read_kit_piece_record(
 {
     const Kit_shape_definition* const shape = library.find(shape_id);
     if (shape == nullptr) {
-        return fmt::format("the kits have no shape '{}'", shape_id);
+        return library.explain_missing_shape(shape_id);
     }
     out_values = Kit_parameter_values{*shape};
     const std::string parse_error = parse_canonical_text(*shape, parameters, out_values);

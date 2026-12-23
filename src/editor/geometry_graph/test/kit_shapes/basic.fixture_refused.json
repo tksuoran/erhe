@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "label": "Fixture Block",
+ "nodes": [
+  {"type": "material", "parameters": {}},
+  {"type": "shape_output", "parameters": {"id": "basic.fixture_refused", "kit": "basic", "display_name": "Refused", "material_slots": ["stone"]}}
+ ],
+ "links": [
+
+ ]
+}

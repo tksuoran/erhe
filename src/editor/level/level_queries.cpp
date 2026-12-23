@@ -892,7 +892,7 @@ void run_level_check(
         Level_finding_kind kind = Level_finding_kind::unwalkable_parameters;
         if (shape == nullptr) {
             kind    = Level_finding_kind::unreadable_piece;
-            problem = fmt::format("{}: unknown shape '{}'", mesh->get_name(), record.value().shape);
+            problem = fmt::format("{}: {}", mesh->get_name(), library.explain_missing_shape(record.value().shape));
         } else if (shape->check_walkability) {
             Kit_parameter_values values{*shape};
             const std::string error = parse_canonical_text(*shape, record.value().parameters, values);

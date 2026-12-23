@@ -331,6 +331,7 @@ class Kit_shape_definition
 {
 public:
     std::string                id;           // <kit>.<shape>
+    std::string                file;         // the group file that states a graph shape; empty: a C++ shape
     std::string                kit;
     std::string                display_name;
     std::string                description;

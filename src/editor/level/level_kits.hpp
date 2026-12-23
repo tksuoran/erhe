@@ -672,6 +672,8 @@ public:
     [[nodiscard]] auto get_surface_snap() const -> Surface_snap;
     void set_surface_snap  (Surface_snap snap);
     void set_surface_max_distance(float distance); // the distance must pass check_surface_max_distance()
+    // Startup, main thread, before a scene loads: the shapes of res/editor/kit_shapes.
+    void load_shape_files();
     // Reports and replaces a surface max distance of the loaded editor settings that check_surface_max_distance() refuses.
     void validate_surface_settings();
     void set_surface_orient(Surface_orient orient);

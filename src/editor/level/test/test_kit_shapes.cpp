@@ -210,6 +210,48 @@ TEST(Kit_shape_library, triangle_counts_at_defaults)
     }
 }
 
+// Two boxes whose facing sides are the gap apart.
+TEST(Kit_mesh_check, near_miss_of_two_vertices)
+{
+    const auto check_gap = [](const float second_min) -> std::vector<std::string> {
+        editor::Kit_mesh_builder builder;
+        builder.add_box(glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 1.0f, 1.0f});
+        builder.add_box(glm::vec3{second_min, 0.0f, 0.0f}, glm::vec3{2.0f, 1.0f, 1.0f});
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        return editor::check_kit_mesh(mesh).problems;
+    };
+    const std::string near_miss = "which is neither one position nor two";
+    const std::vector<std::string> equal = check_gap(1.0f);
+    ASSERT_EQ(equal.size(), 1u);
+    EXPECT_NE(equal.front().find("two vertices share position"), std::string::npos) << equal.front();
+    for (const float second_min : {std::nextafter(1.0f, 2.0f), std::nextafter(1.0f, 0.0f), 1.00001f}) {
+        const std::vector<std::string> problems = check_gap(second_min);
+        ASSERT_EQ(problems.size(), 1u) << second_min;
+        EXPECT_NE(problems.front().find(near_miss), std::string::npos) << problems.front();
+        EXPECT_TRUE(problems.front().starts_with("vertices ")) << problems.front();
+    }
+    EXPECT_TRUE(check_gap(1.0001f).empty()); // apart
+}
+
+TEST(Kit_mesh_check, near_misses_are_allowed_to_the_listed_shapes_alone)
+{
+    for (const std::string_view id : editor::get_kit_near_miss_shapes()) {
+        static_cast<void>(get_shape(std::string{id}.c_str())); // it exists
+    }
+    Kit_parameter_values values = defaults(get_shape("ruin.cracked_floor"));
+    ASSERT_TRUE(values.set_float("width", 0.1f));
+    ASSERT_TRUE(values.set_float("depth", 64.0f));
+    GEO::Mesh mesh{3, true};
+    EXPECT_TRUE (editor::check_kit_shape(values, mesh).is_valid());
+    EXPECT_FALSE(editor::check_kit_mesh(mesh).is_valid());
+    editor::Kit_shape_definition other = *values.get_shape();
+    other.id = "ruin.other_floor";
+    Kit_parameter_values other_values{other};
+    ASSERT_EQ(editor::parse_canonical_text(other, values.to_canonical_text(), other_values), "");
+    EXPECT_FALSE(editor::check_kit_shape(other_values).is_valid());
+}
+
 TEST(Kit_shape_checks, checks_reject_broken_meshes)
 {
     const auto make_box = [](const int variant) -> std::unique_ptr<GEO::Mesh> {
