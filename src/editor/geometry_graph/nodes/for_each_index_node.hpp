@@ -4,7 +4,7 @@
 
 namespace editor {
 
-// In a group that runs once per index: the index of the run, from 0, and the count (doc/editor/geometry_nodes.md "For each part").
+// In a group that runs once per index: the index of the run, from 0, and the count (doc/editor/geometry_nodes.md "For each index").
 class For_each_index_node : public Geometry_graph_node
 {
 public:
@@ -16,8 +16,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
-    void capture_evaluation_state(const Geometry_graph_node& live_node) override;
-    void take_evaluation_state   (const Geometry_graph_node& from) override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
 
 private:
     int m_index{0};

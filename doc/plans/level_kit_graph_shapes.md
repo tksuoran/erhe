@@ -90,6 +90,7 @@ are removed (unit 11) or `hextiles` is merged.
    - Math shows the incoming value of a linked input, as Box does.
 1. **Small nodes**, built: `extrusion`, `check`, `light_frame`, `detail`, and `agent` (walkability checks) and `formula_profile`, which the pilots needed. Pilots: `basic.floor_slab` and `harbour.quay_wall`; the lighthouse needs `for_each_part`. No lit shape is converted yet, so `light_frame` has unit tests only.
 2. **`for_each_part`** and **`formulas`**, built. Pilots: `machine.gear`, `harbour.lighthouse`; the quay wall is made again with `formulas` (55 to 31 nodes). Not covered: state carried from one index to the next (rope bridge, barrel bands, cargo stack, arc length sums, arch voussoirs), which units 4 to 7 decide with their shapes. The gear and the lighthouse are over the 5 ms of D9 (18 to 21 ms), as their C++ originals are.
+   The Fable review of units 1 and 2 is done and its findings are fixed. Open: the drag steps of gear, lighthouse and quay wall were last measured beside other builds; measure them again on an idle machine.
 3. **The solid shapes** (boxes, prisms, lathes, extrusions), by the survey of unit 1:
    - portable with unit 1: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`; `industrial.tank`, `container`; `architecture.timber_bay`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`, `pillow_block`, probably `bearing`;
    - with `for_each_part`: `light.lantern`, `light.lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`; `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
@@ -117,7 +118,7 @@ are removed (unit 11) or `hextiles` is merged.
 
 ### Your decisions
 
-- **Numbers in check messages** (made, for your review): a message matches its original when the texts are equal and each number differs by at most one unit of its last printed digit, since formulas compute in double and C++ in float (as OB3 for positions).
+- **Numbers in check messages** (made, for your review): a message matches its original when the texts are equal and each number differs by at most one unit of its last printed digit, when both print the same count of decimals and at least three, since formulas compute in double and C++ in float (as OB3 for positions).
 - **Complex nature shapes:** I recommend shared C++ nodes for algorithms such as the rock form and leaf shell, with the graph composing them. Pure graphs would be very large and slow.
 - **Seeded shapes** will look different at the same seed after unit 8. I recommend accepting that, as you ruled old scenes need no support.
 - **Removing C++ originals:** may the five already converted go now, and later groups after their review? I recommend yes.

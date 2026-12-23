@@ -127,6 +127,7 @@ public:
     // A node of the subgraph, at any nesting level, waits for an evaluation.
     [[nodiscard]] auto is_evaluation_needed() const -> bool;
     void update_derived_state();
+    void find_index_nodes();
     // Finds the interface node of each pin by name and type.
     void map_interface(const Geometry_group_interface& pins);
 
@@ -138,10 +139,12 @@ public:
     std::vector<std::optional<Group_input_sources>>   input_sources; // parallel to the input pins; unset: never taken
     std::optional<erhe::asset_store::Key>             definition_hash; // set once built
     // update_derived_state()
+    std::vector<For_each_index_node*>                 index_nodes;
     std::vector<Geometry_graph_node*>                 updated_nodes; // the live nodes that track the scene
     std::string                                       nested_error;  // the first of a group in the subgraph
     // Of a group that runs once per index: what its outputs gave at each index, the outputs of one index together.
-    std::vector<Geometry_payload>                     run_outputs;
+    // The live node and its shadow share it; null: none.
+    std::shared_ptr<const std::vector<Geometry_payload>> run_outputs;
     std::shared_ptr<Group_edit_scope>                 edit_scope{std::make_shared<Group_edit_scope>()};
 };
 
@@ -152,11 +155,18 @@ enum class Lost_link_policy : unsigned int
     drop_links           // the links go; the caller records them for undo
 };
 
-// How often a group runs in one evaluation (doc/editor/geometry_nodes.md "For each part").
+// How often a group runs in one evaluation (doc/editor/geometry_nodes.md "For each index").
 enum class Group_run : unsigned int
 {
     once = 0,
     for_each_index // as often as its int input 'count' says; its parts are joined
+};
+
+// Whether the input 'count' of a group is another than at its last evaluation.
+enum class Group_count : unsigned int
+{
+    same = 0,
+    changed
 };
 
 inline constexpr std::string_view c_group_node_type        {"group"};
@@ -189,6 +199,7 @@ public:
     void prepare_for_evaluation() override;
     void update_live           () override;
     [[nodiscard]] auto is_updated_live() const -> bool override;
+    void capture_evaluation_state(const Geometry_graph_node&) override {} // make_shadow() did
     void take_evaluation_state(const Geometry_graph_node& from) override;
     void take_back_dirty_state(const Geometry_graph_node& shadow_node) override;
     [[nodiscard]] auto takes_results_of(const Geometry_graph_node& shadow_node) const -> bool override;
@@ -239,6 +250,7 @@ public:
     [[nodiscard]] auto get_embedded_group () const -> const std::shared_ptr<const Embedded_group>&;
     [[nodiscard]] auto is_entry_instance  () const -> bool;
     [[nodiscard]] auto get_run            () const -> Group_run;
+    [[nodiscard]] auto get_run_count      () const -> int; // of the last evaluation; 0 also when it refused the count
     [[nodiscard]] auto get_path           () const -> const std::string&;
     [[nodiscard]] auto get_label          () const -> const std::string&;
     [[nodiscard]] auto get_group_pins     () const -> const Geometry_group_interface&;
@@ -339,8 +351,12 @@ private:
 
     void set_run          (Group_run run);
     void run_imgui        ();
-    void evaluate_for_each(bool is_count_changed); // on the shadow, with the inputs given
-    [[nodiscard]] auto run_indices(int count) -> std::string; // the first problem of a run
+    void evaluate_for_each(Group_count group_count); // on the shadow, with the inputs given
+    // Runs the indices that io_outputs lacks; returns the first problem of a run.
+    [[nodiscard]] auto run_indices(int count, std::vector<Geometry_payload>& io_outputs) -> std::string;
+    void set_index(int index, int count);
+    // What waits in the shadow's subgraph waits in the live one again.
+    void take_back_inner_dirty_state(const Group_node& shadow);
 
     // On the shadow, after pull_inputs(): what the subgraph gets, and from where.
     [[nodiscard]] auto make_input_payload(std::size_t slot) const -> Geometry_payload;
@@ -396,8 +412,8 @@ private:
     std::unique_ptr<Edit>                      m_edit;                // while open
     bool                                       m_makes_inner_previews{false}; // on the shadow of an open group
     Group_run                                  m_run{Group_run::once};
-    std::string                                m_run_problem; // of the last evaluation
-    std::vector<For_each_index_node*>          m_index_nodes; // while it is evaluated
+    std::string                                m_run_problem;  // of the last evaluation
+    int                                        m_run_count{1}; // as above
 };
 
 // The problem of the last evaluation of the node, or of one in its group, with the name of the node; empty: none.

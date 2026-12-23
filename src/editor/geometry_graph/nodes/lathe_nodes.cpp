@@ -1,6 +1,5 @@
 #include "geometry_graph/nodes/lathe_nodes.hpp"
 
-#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "level/kit_field_reader.hpp"
@@ -242,7 +241,7 @@ auto Profile_node::read_fields(const nlohmann::json& in) -> std::string
 void Profile_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -491,7 +490,7 @@ auto Lathe_part_node::read_fields(const nlohmann::json& in) -> std::string
 void Lathe_part_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();

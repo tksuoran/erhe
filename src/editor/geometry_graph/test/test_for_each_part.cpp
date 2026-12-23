@@ -1,6 +1,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/geometry_graph_snapshot.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/geometry_node_grouping.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
@@ -89,7 +90,131 @@ void set_for_each(Group_node& node, const json& values = json::object())
     return starts;
 }
 
+// Evaluates a group as the editor does: on a shadow of the graph that holds it, whose results the live nodes take.
+class Shadow_runs
+{
+public:
+    explicit Shadow_runs(const std::shared_ptr<const Embedded_group>& definition)
+        : group{std::make_shared<Group_node>(get_empty_context())}
+        , nodes{group}
+    {
+        group->set_embedded_group(definition);
+        EXPECT_EQ(group->get_definition_error(), "");
+        graph.register_node(group.get());
+    }
+    ~Shadow_runs() noexcept { graph.unregister_node(group.get()); }
+
+    void run(const json& values)
+    {
+        set_for_each(*group, values);
+        run();
+    }
+    void run()
+    {
+        group->mark_dirty();
+        Geometry_graph                                    shadow_graph;
+        std::vector<std::shared_ptr<Geometry_graph_node>> shadow_nodes;
+        make_evaluation_snapshot(get_empty_context(), nodes, graph, shadow_graph, shadow_nodes);
+        shadow_graph.evaluate_if_dirty();
+        EXPECT_TRUE(take_evaluation_results(*group, *shadow_nodes[0]));
+        shadow_graph.unregister_node(shadow_nodes[0].get());
+        EXPECT_FALSE(graph.is_evaluation_needed()); // a run asks for no other run
+    }
+    [[nodiscard]] auto get_revision(const std::size_t node) const -> std::uint64_t { return group->get_subgraph_nodes()[node]->get_output_revision(); }
+
+    std::shared_ptr<Group_node>                       group;
+    std::vector<std::shared_ptr<Geometry_graph_node>> nodes;
+    Geometry_graph                                    graph;
+};
+
+// A box that no index reaches, moved to the index.
+[[nodiscard]] auto make_moved_box(const std::vector<std::string>& rows = {"vec3 at = i; 0; 0"}) -> std::shared_ptr<const Embedded_group>
+{
+    Group_builder     builder;
+    const std::size_t count   = builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 0}, {"default", 1}});
+    const std::size_t index   = builder.add_node("for_each_index");
+    const std::size_t formula = builder.add_node("formulas", make_formula_parameters({"i"}, rows));
+    const std::size_t frame   = builder.add_node("frame");
+    const std::size_t box     = builder.add_node("box", {{"lo", {0.0f, 0.0f, 0.0f}}});
+    const std::size_t move    = builder.add_node("transform_part");
+    static_cast<void>(count);
+    builder.add_link(index,   formula, 0);
+    builder.add_link(formula, frame,   0);
+    builder.add_link(box,     move,    0);
+    builder.add_link(frame,   move,    4); // the matrix
+    builder.add_output("part", "part", move);
+    return builder.make("moved_box");
+}
+
 } // anonymous namespace
+
+TEST(Geometry_graph_for_each, a_run_of_no_index_keeps_what_waits)
+{
+    for (const int count : {0, -1, 1001}) {
+        Shadow_runs runs{make_moved_box()};
+        runs.run({{"count", count}});
+        EXPECT_FALSE(runs.group->get_output(0).has_value());
+        runs.run({{"count", 2}});
+        EXPECT_EQ(get_starts(runs.group->get_output(0)), (std::vector<float>{0.0f, 1.0f})) << count;
+        runs.run({{"count", count}});
+        runs.run({{"count", 3}});
+        EXPECT_EQ(get_starts(runs.group->get_output(0)), (std::vector<float>{0.0f, 1.0f, 2.0f})) << count;
+    }
+}
+
+TEST(Geometry_graph_for_each, an_inner_group_of_no_index_does_not_run_the_outer_one_again)
+{
+    Group_builder     builder;
+    const std::size_t count   = builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 0}, {"default", 3}});
+    const std::size_t index   = builder.add_node("for_each_index");
+    const std::size_t formula = builder.add_node("formulas", make_formula_parameters({"i"}, {"int n = 0 * i"}));
+    const std::size_t inner   = builder.add_node("moved_box", {{"for_each", true}});
+    static_cast<void>(count);
+    builder.add_link(index,   formula, 0);
+    builder.add_link(formula, inner,   0);
+    builder.add_output("part", "part", inner);
+    const std::shared_ptr<const Embedded_group> definition = builder.make("outer", {make_moved_box()});
+    Shadow_runs                                 runs{definition};
+    runs.run({{"count", 3}});
+    const std::uint64_t before = runs.get_revision(formula);
+    runs.run({{"count", 3}});
+    EXPECT_EQ(runs.get_revision(formula), before);
+    runs.run({{"count", 4}});
+    EXPECT_EQ(runs.get_revision(formula), before + 1);
+    Group_instance instance{definition}; // as a kit shape runs: without a shadow
+    set_for_each(instance.get_node(), {{"count", 3}});
+    instance.evaluate();
+    const std::uint64_t instance_before = instance.get_revisions()[formula];
+    instance.evaluate();
+    EXPECT_EQ(instance.get_revisions()[formula], instance_before);
+}
+
+TEST(Geometry_graph_for_each, a_run_that_goes_on_after_a_problem_still_has_it)
+{
+    constexpr const char* c_problem = "at index 2, the node 'Formulas': the row 'at' is inf";
+    Shadow_runs           runs{make_moved_box({"vec3 at = i + 1 / (2 - i); 0; 0"})};
+    for (const int count : {4, 4, 5}) {
+        runs.run({{"count", count}});
+        EXPECT_FALSE(runs.group->get_output(0).has_value());
+        EXPECT_EQ(runs.group->get_evaluation_problem(), c_problem);
+    }
+    runs.run({{"count", 2}});
+    EXPECT_EQ(runs.group->get_evaluation_problem(), "");
+    EXPECT_EQ(runs.group->get_output(0).get_part()->get_part_count(), 2u);
+
+    // The problem of a group in another.
+    Group_builder     builder;
+    const std::size_t count = builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 0}, {"default", 3}});
+    const std::size_t inner = builder.add_node("moved_box", {{"for_each", true}, {"values", {{"count", -1}}}});
+    static_cast<void>(count);
+    builder.add_output("part", "part", inner);
+    Shadow_runs outer{builder.make("outer", {make_moved_box()})};
+    for (const int outer_count : {2, 3}) {
+        outer.run({{"count", outer_count}});
+        EXPECT_FALSE(outer.group->get_output(0).has_value());
+        EXPECT_NE(outer.group->get_evaluation_problem().find("the count is -1"), std::string::npos) << outer.group->get_evaluation_problem();
+    }
+}
 
 TEST(Geometry_graph_for_each, the_parts_of_each_index_are_joined_in_order)
 {
@@ -134,7 +259,8 @@ TEST(Geometry_graph_for_each, an_unchanged_index_does_not_run_again)
         EXPECT_EQ(count_runs(instance, row.formulas, {{"count", 4}}), 0u);
         EXPECT_EQ(count_runs(instance, row.formulas, {{"count", 6}}), 2u);
         EXPECT_EQ(get_starts(instance.get_node().get_output(0)), (std::vector<float>{0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f}));
-        EXPECT_EQ(count_runs(instance, row.formulas, {{"count", 2}}), 0u);
+        EXPECT_EQ(count_runs(instance, row.formulas, {{"count", 2}}), 1u); // the last index again: what the nodes show
+        EXPECT_EQ(instance.get_inner_nodes()[row.index]->get_output(0).get_int(), 1);
         EXPECT_EQ(get_starts(instance.get_node().get_output(0)), (std::vector<float>{0.0f, 1.0f}));
         EXPECT_FALSE(instance.get_node().is_subgraph_evaluation_needed());
         EXPECT_EQ(count_runs(instance, row.formulas, {{"count", 3}, {"length", 14.0f}}), 3u);
@@ -352,4 +478,22 @@ TEST(Geometry_graph_for_each, instances_run_on_threads_at_once)
         thread.join();
     }
     EXPECT_EQ(difference_counts, (std::array<std::size_t, thread_count>{}));
+}
+
+TEST(Geometry_graph_for_each, the_live_nodes_and_the_next_shadow_have_the_problem_of_a_run)
+{
+    Group_builder     builder;
+    const std::size_t part     = builder.add_node("geometry_part"); // of nothing
+    const std::size_t formulas = builder.add_node("formulas", make_formula_parameters({"a"}, {"x = 1 / a"}));
+    const std::size_t profile  = builder.add_node("formula_profile", {{"rows", {"ln(-1); 0"}}});
+    builder.add_output("part", "part", part);
+    Shadow_runs runs{builder.make("problems")};
+    runs.run();
+    for (const std::size_t node : {part, formulas, profile}) {
+        const Geometry_graph_node&                 live   = *runs.group->get_subgraph_nodes()[node];
+        const std::shared_ptr<Group_node>          shadow = runs.group->make_shadow();
+        EXPECT_NE(live.get_evaluation_problem(), "") << live.get_name();
+        EXPECT_FALSE(shadow->get_subgraph_nodes()[node]->is_dirty());
+        EXPECT_EQ(shadow->get_subgraph_nodes()[node]->get_evaluation_problem(), live.get_evaluation_problem());
+    }
 }

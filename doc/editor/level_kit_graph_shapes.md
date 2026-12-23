@@ -43,7 +43,8 @@ with one `shape_output` node.
   only if its input `only if` is true or unlinked. Its message shows the values
   where it has `{a}` to `{d}`; other braces are refused. The first check by
   `order` that fails gives the message, those of the kind `combination` before
-  the error an evaluation gives at the same values.
+  the error an evaluation gives at the same values. Several conditions at once
+  are a bool row of `formulas` linked to `only if`.
 - A `light_frame` is the light at its position and direction, there only if its
   input `only if` is true or unlinked: several with one name and the opposite
   conditions are one light that changes its kind. Two of one name at the same
@@ -64,6 +65,11 @@ with one `shape_output` node.
   property. Two detail counts on one input and two equal mappings are refused.
 - `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
+- `extrusion` takes a concave outline with its convex `pieces`, each a list of
+  points counted from 0. A point may be a formula without spaces over `n`, the
+  points of the outline, and `i`, from 0 to the `piece count`, for which the pieces
+  repeat: `i i+1 n-2-i n-1-i` are the quads of a band whose outline runs along
+  one side and back along the other, and `0 i+1 i+2` a fan.
 - `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it
   passes the checks of a kit mesh; what it fails is told on the node. The part
   holds a copy no later run writes. Its edges are hard by angle, all hard, or as
@@ -213,17 +219,20 @@ parts with their links, connectors, handles and supplies. The test
 `Kit_shape_match` has a case for each file with a C++ shape of its id
 (`--gtest_filter=*Kit_shape_match*basic_block`) and compares the two through
 `compare_kit_shapes_over_sweep()`: mesh, declarations, connectors, handles,
-collision, supply and the messages of both kinds of checks at the defaults,
-the range corners, a value inside each range, multiples of each default, lengths at and one bit
-beside a multiple of another length, sets of values spread over the ranges,
-the enum values and several seeds. Two check messages are equal when their
-texts are and each decimal number in them differs by at most one unit of its
-last printed digit, since formulas compute in double and the C++ in float
-(`is_same_check_message()`). `editor_level_tests`
-loads the shipped files too, so its cases check the file's shape. Mesh keys are
-the id and the parameter text, so a conversion with equal meshes leaves
-prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
-failure and the switch from C++ to a file in the headless editor.
+collision, supply and the messages of both kinds of checks. The sweep runs the
+defaults and each other enum label, one parameter at a time, through the range
+corners, a value inside each range, multiples of each default, lengths at and one
+bit beside a multiple of another length, and sets of values spread over the
+ranges; those sets for several seeds too. Walkability is asked for the default
+agent and for four that are stricter in one field each. Two check messages are
+equal when their texts and numbers are; numbers that both print three or more
+decimals, as many as the other, may differ by one unit of the last digit, since
+formulas compute in double and the C++ in float (`is_same_check_message()`);
+`single()` rounds as that does ("Formulas" in `doc/editor/geometry_nodes.md`).
+`editor_level_tests` loads the shipped files too, so its cases check the file's
+shape. Mesh keys are the id and the parameter text, so a conversion with equal
+meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
+loading, failure and the switch from C++ to a file in the headless editor.
 
 `architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder`,
 `basic.floor_slab`, `harbour.lighthouse`, `harbour.quay_wall`, `machine.gear` and

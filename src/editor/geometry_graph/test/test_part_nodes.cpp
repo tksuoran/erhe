@@ -448,6 +448,55 @@ TEST(Geometry_graph_parts, an_outline_that_makes_no_solid_is_refused)
     }
 }
 
+// The call of add_spandrel_wall(), a wall between a polyline and a level line, for any count of its points.
+TEST(Geometry_graph_parts, the_pieces_of_an_extrusion_may_repeat_by_formulas)
+{
+    const nlohmann::json pieces_by_formula{{"n-2-i", "n-1-i", "i", "i+1"}};
+    for (const uint32_t count : {2u, 3u, 7u}) {
+        Part_graph           test;
+        Geometry_graph_node& repeats   = test.add("integer", {{"value", count - 1}});
+        Geometry_graph_node& upper     = test.add("formula_profile", {{"count", count}, {"rows", {"0 - i; 2"}}});
+        Geometry_graph_node& outline   = test.add("formula_profile", {{"count", count}, {"rows", {"i + 1 - n; 0.5 * ((n - 1 - i) % 2)"}}});
+        Geometry_graph_node& extrusion = test.add("extrusion", {{"axis", "z"}, {"front", 0.25f}, {"back", -0.25f}, {"map", "along"}, {"pieces", pieces_by_formula}});
+        Geometry_graph_node& meshes    = test.add("part_to_geometry");
+        test.connect(upper,     outline,   0);
+        test.connect(outline,   extrusion, 1);
+        test.connect(repeats,   extrusion, 6);
+        test.connect(extrusion, meshes,    0);
+        test.graph.evaluate();
+        EXPECT_EQ(extrusion.get_warnings(), std::vector<std::string>{});
+        std::vector<glm::vec3>             points;
+        std::vector<std::vector<uint32_t>> pieces;
+        for (uint32_t i = 0; i < count; ++i) {
+            points.push_back(glm::vec3{0.0f - static_cast<float>(i), 2.0f, 0.25f});
+        }
+        for (uint32_t i = count; i-- > 0; ) {
+            points.push_back(glm::vec3{0.0f - static_cast<float>(i), 0.5f * static_cast<float>(i % 2), 0.25f});
+        }
+        for (uint32_t i = 0; (i + 1) < count; ++i) {
+            pieces.push_back({(2 * count) - 2 - i, (2 * count) - 1 - i, i, i + 1});
+        }
+        EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+            static_cast<void>(editor::add_extrusion(builder, editor::Kit_extrusion{
+                .outline = points, .depth = glm::vec3{0.0f, 0.0f, -0.5f}, .cap_pieces = pieces, .map = editor::Kit_extrusion_map::along
+            }));
+        }));
+        nlohmann::json written = nlohmann::json::object();
+        extrusion.write_parameters(written);
+        EXPECT_EQ(written["pieces"], pieces_by_formula);
+        extrusion.read_parameters({{"pieces", {{0, "n", 1}}}, {"piece_count", 1}});
+        test.graph.evaluate();
+        ASSERT_EQ(extrusion.get_warnings().size(), 1u);
+        EXPECT_TRUE(extrusion.get_warnings().front().starts_with("The piece 1 has the point ")) << extrusion.get_warnings().front();
+    }
+    Part_graph           test;
+    Geometry_graph_node& alone = test.add("extrusion");
+    for (const char* const bad : {"i i", "i,n", "k", "i +", ""}) {
+        EXPECT_FALSE(alone.refuse_parameters({{"pieces", {{0, 1, bad}}}}).empty()) << bad;
+    }
+    EXPECT_EQ(alone.refuse_parameters({{"pieces", {{3, "(3+i)%n", "(4+i)%n"}}}}), "");
+}
+
 // The stripes of generate_lighthouse(): the count of the rings and the slots of the bands follow a number.
 TEST(Geometry_graph_parts, a_formula_profile_repeats_its_rows_and_names_the_slots_of_bands)
 {
@@ -455,7 +504,7 @@ TEST(Geometry_graph_parts, a_formula_profile_repeats_its_rows_and_names_the_slot
         const int            stripes = (2 * bands) + 1;
         Part_graph           test;
         Geometry_graph_node& count   = test.add("integer", {{"value", stripes + 1}});
-        Geometry_graph_node& tower   = test.add("formula_profile", {{"rows", {"a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"}}, {"a", 2.0f}, {"b", 1.5f}, {"c", 6.0f}});
+        Geometry_graph_node& tower   = test.add("formula_profile", {{"rows", {"a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"}}, {"inputs", {{{"name", "a"}, {"value", 2.0f}}, {{"name", "b"}, {"value", 1.5f}}, {{"name", "c"}, {"value", 6.0f}}}}});
         Geometry_graph_node& lathe   = test.add("lathe", {{"segments", 9}, {"slot", 2}});
         Geometry_graph_node& meshes  = test.add("part_to_geometry");
         test.connect(count, tower,  1);
@@ -506,7 +555,7 @@ TEST(Geometry_graph_parts, a_formula_profile_without_points_says_why)
         const char*    problem;
     };
     for (const Case& entry : {
-        Case{{{"rows", {"a / b; 0"}}},                    "the row 1 gives"},
+        Case{{{"rows", {"i / i; 0"}}},                    "the row 1 gives"},
         Case{{{"rows", {"1; i"}}, {"count", 256}},        ""},
         Case{{{"rows", {"1; i", "2; i"}}, {"count", 200}}, "400 points; a profile takes at most 256"},
         Case{{{"rows", {"1; 0; 16"}}},                    "the row 1 gives the slot 16"},

@@ -1,6 +1,5 @@
 #include "geometry_graph/nodes/shape_output_node.hpp"
 
-#include "editor_log.hpp"
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_part_list.hpp"
@@ -207,7 +206,7 @@ void Shape_output_node::write_parameters(nlohmann::json& out) const
 void Shape_output_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_shape_fields(in, m_fields); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();

@@ -286,6 +286,9 @@ namespace {
     if (!node.get_use_problem().empty()) {
         warnings.push_back(node.get_use_problem());
     }
+    if (!node.get_refused_parameters().empty()) {
+        warnings.push_back(node.get_refused_parameters());
+    }
     if (!warnings.empty()) {
         result["warnings"] = warnings;
     }

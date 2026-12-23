@@ -25,6 +25,7 @@ namespace {
 constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
 constexpr float c_texcoord_tolerance = 1.0e-5f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
+constexpr std::size_t c_rounded_decimals = 3; // a number with fewer is one that rounding does not change
 constexpr float c_inside_share       = 0.137f;  // of a range
 constexpr int   c_series_count       = 24;      // value sets over the insides of all ranges
 constexpr std::array c_default_multiples{0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f};
@@ -414,8 +415,8 @@ void compare_at_values(
     if (!comparison.is_equal() || !reference_refusal.empty()) {
         return; // neither gives a mesh
     }
-    const auto get_walkability = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
-        return shape.check_walkability ? shape.check_walkability(values, Kit_agent{}) : std::string{"none stated"};
+    const auto get_walkability = [](const Kit_shape_definition& shape, const Kit_parameter_values& values, const Kit_agent& agent) {
+        return shape.check_walkability ? shape.check_walkability(values, agent) : std::string{"none stated"};
     };
     const auto get_collision_kind = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
         return shape.get_collision ? shape.get_collision(values) : shape.collision;
@@ -423,13 +424,24 @@ void compare_at_values(
     const auto get_ceiling = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
         return shape.get_ceiling_scale ? shape.get_ceiling_scale(values) : 1.0f;
     };
-    comparison.message("walkability",   get_walkability(reference, reference_values),    get_walkability(converted, converted_values));
-    // An agent that few shapes suit: whether a check reads the agent shows with one it is not built for.
-    const auto suits_large_agent = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
-        const Kit_agent large_agent{.height = 3.0f, .radius = 0.8f, .max_climb = 0.1f, .max_slope_degrees = 15.0f};
-        return !shape.check_walkability || shape.check_walkability(values, large_agent).empty();
+    // One field stricter than the default at a time: a check that reads another field than its original shows.
+    class Agent_case
+    {
+    public:
+        const char* what;
+        Kit_agent   agent;
     };
-    comparison.equal  ("walkability for a large agent", suits_large_agent(reference, reference_values), suits_large_agent(converted, converted_values));
+    for (const Agent_case& agent_case : {
+        Agent_case{"walkability",                         Kit_agent{}},
+        Agent_case{"walkability for a high agent",        Kit_agent{.height            = 3.0f}},
+        Agent_case{"walkability for a wide agent",        Kit_agent{.radius            = 0.8f}},
+        Agent_case{"walkability for an agent of a low climb",  Kit_agent{.max_climb         = 0.1f}},
+        Agent_case{"walkability for an agent of a flat slope", Kit_agent{.max_slope_degrees = 15.0f}}
+    }) {
+        comparison.message(
+            agent_case.what, get_walkability(reference, reference_values, agent_case.agent), get_walkability(converted, converted_values, agent_case.agent)
+        );
+    }
     comparison.equal  ("collision",     get_collision_kind(reference, reference_values), get_collision_kind(converted, converted_values));
     comparison.near_to("ceiling scale", get_ceiling(reference, reference_values),        get_ceiling(converted, converted_values), c_position_tolerance);
     comparison.equal  ("seam sides",    get_sorted_sides(reference, reference_values),   get_sorted_sides(converted, converted_values));
@@ -488,14 +500,10 @@ public:
     return number;
 }
 
-[[nodiscard]] auto is_same_number(Printed_number a, Printed_number b) -> bool
+[[nodiscard]] auto is_same_number(const Printed_number& a, const Printed_number& b) -> bool
 {
-    if ((a.decimals == 0) && (b.decimals == 0)) {
-        return a.units == b.units;
-    }
-    for (; a.decimals < b.decimals; ++a.decimals) { a.units *= 10; }
-    for (; b.decimals < a.decimals; ++b.decimals) { b.units *= 10; }
-    return std::abs(a.units - b.units) <= 1;
+    const long long tolerance = (a.decimals >= c_rounded_decimals) ? 1 : 0;
+    return (a.decimals == b.decimals) && (std::abs(a.units - b.units) <= tolerance);
 }
 
 } // anonymous namespace
@@ -567,99 +575,165 @@ auto compare_kit_shapes(const Kit_shape_definition& reference, const Kit_shape_d
     return comparison.is_equal() ? std::string{} : fmt::format("{} (at {})", comparison.get_difference(), values.to_canonical_text());
 }
 
-auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
+namespace {
+
+// Compares at one set of values after another until a difference is found.
+class Sweep
 {
-    const Kit_parameter_values default_values = make_default_values(reference, default_module, default_wall_height);
-    std::string                difference     = compare_kit_shapes(reference, converted, default_values);
-    std::vector<std::string>   ranged;
-    for (const Kit_parameter& parameter : reference.parameters) {
-        if (parameter.type == Kit_parameter_type::enum_value) {
-            for (const std::string& label : parameter.enum_values) {
-                Kit_parameter_values values = default_values;
-                values.set_enum(parameter.name, label);
-                difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+public:
+    Sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted)
+        : m_reference{reference}
+        , m_converted{converted}
+        , m_defaults {make_default_values(reference, default_module, default_wall_height)}
+    {
+        for (const Kit_parameter& parameter : reference.parameters) {
+            if ((parameter.type != Kit_parameter_type::enum_value) && (parameter.name != "seed")) {
+                m_ranged.push_back(parameter.name);
             }
-        } else if (parameter.name != "seed") {
-            ranged.push_back(parameter.name);
         }
     }
-    for (const int seed : {1, 3, 17}) {
-        Kit_parameter_values values = default_values;
-        values.set_int("seed", seed);
-        values.resolve_derived(default_module, default_wall_height);
-        difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+
+    [[nodiscard]] auto run() -> std::string
+    {
+        run_ranges(m_defaults);
+        for (const Kit_parameter& parameter : m_reference.parameters) {
+            for (const std::string& label : parameter.enum_values) {
+                Kit_parameter_values values = m_defaults;
+                values.set_enum(parameter.name, label);
+                if (label != m_defaults.get_enum(parameter.name)) {
+                    run_ranges(values);
+                }
+            }
+        }
+        for (const int seed : {1, 3, 17}) {
+            Kit_parameter_values values = m_defaults;
+            values.set_int("seed", seed);
+            values.resolve_derived(default_module, default_wall_height);
+            compare(values);
+            run_series(values);
+        }
+        return m_difference;
     }
-    // Within the range too, one parameter at a time and all at once: a count of steps shows between the corners.
-    const auto set_share = [&reference](Kit_parameter_values& values, const std::string& name, const float share) {
-        const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
+
+private:
+    void compare(const Kit_parameter_values& values)
+    {
+        if (m_difference.empty()) {
+            m_difference = compare_kit_shapes(m_reference, m_converted, values);
+        }
+    }
+
+    [[nodiscard]] auto get_parameter(const std::string& name) const -> const Kit_parameter&
+    {
+        return m_reference.parameters[m_reference.find_parameter(name).value()];
+    }
+
+    void set_share(Kit_parameter_values& values, const std::string& name, const float share) const
+    {
+        const Kit_parameter& parameter = get_parameter(name);
         if (parameter.type == Kit_parameter_type::float_value) {
             values.set_float(name, std::lerp(parameter.float_min, parameter.float_max, share));
         } else {
             values.set_int(name, parameter.int_min + static_cast<int>(static_cast<float>(parameter.int_max - parameter.int_min) * share));
         }
-    };
-    Kit_parameter_values all_inside = default_values;
-    for (const std::string& name : ranged) {
-        Kit_parameter_values inside = default_values;
-        set_share(inside,     name, c_inside_share);
-        set_share(all_inside, name, c_inside_share);
-        difference = difference.empty() ? compare_kit_shapes(reference, converted, inside) : difference;
-        for (const float multiple : c_default_multiples) {
-            const Kit_parameter& parameter   = reference.parameters[reference.find_parameter(name).value()];
-            Kit_parameter_values values      = default_values;
-            bool                 is_in_range = false;
-            if (parameter.type == Kit_parameter_type::float_value) {
-                const float value = multiple * default_values.get_float(name);
-                is_in_range = (value >= parameter.float_min) && (value <= parameter.float_max);
-                values.set_float(name, value);
-            } else {
-                const int value = static_cast<int>(multiple * static_cast<float>(default_values.get_int(name)));
-                is_in_range = (value >= parameter.int_min) && (value <= parameter.int_max);
-                values.set_int(name, value);
+    }
+
+    // All that the ranges have, with the labels and the seed of the base.
+    void run_ranges(const Kit_parameter_values& base)
+    {
+        compare(base);
+        run_insides(base);
+        run_steps  (base);
+        run_series (base);
+        if (m_reference.find_parameter(c_kit_detail_parameter).has_value()) {
+            for (const float detail : {c_kit_detail_min, 0.5f, 1.0f}) { // of the default counts, which the corners do not have
+                Kit_parameter_values values = base;
+                values.set_float(c_kit_detail_parameter, detail);
+                compare(values);
             }
-            difference = (is_in_range && difference.empty()) ? compare_kit_shapes(reference, converted, values) : difference;
+        }
+        for_each_corner(base, m_ranged, [this](const Kit_parameter_values& corner) { compare(corner); });
+    }
+
+    // Within the range, one parameter at a time and all at once: a count of steps shows between the corners.
+    void run_insides(const Kit_parameter_values& base)
+    {
+        Kit_parameter_values all_inside = base;
+        for (const std::string& name : m_ranged) {
+            Kit_parameter_values inside = base;
+            set_share(inside,     name, c_inside_share);
+            set_share(all_inside, name, c_inside_share);
+            compare(inside);
+            const Kit_parameter& parameter = get_parameter(name);
+            for (const float multiple : c_default_multiples) {
+                if (parameter.type == Kit_parameter_type::float_value) {
+                    compare_in_range(base, parameter, multiple * base.get_float(name));
+                    continue;
+                }
+                const int value = static_cast<int>(multiple * static_cast<float>(base.get_int(name)));
+                if ((value >= parameter.int_min) && (value <= parameter.int_max)) {
+                    Kit_parameter_values values = base;
+                    values.set_int(name, value);
+                    compare(values);
+                }
+            }
+        }
+        compare(all_inside);
+    }
+
+    void compare_in_range(const Kit_parameter_values& base, const Kit_parameter& parameter, const float value)
+    {
+        if ((value >= parameter.float_min) && (value <= parameter.float_max)) {
+            Kit_parameter_values values = base;
+            values.set_float(parameter.name, value);
+            compare(values);
         }
     }
-    difference = difference.empty() ? compare_kit_shapes(reference, converted, all_inside) : difference;
+
     // A count takes its next step where a length is a whole number of another one: there, and one bit beside it.
-    for (const std::string& name : ranged) {
-        for (const std::string& unit_name : ranged) {
-            const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
-            const Kit_parameter& unit      = reference.parameters[reference.find_parameter(unit_name).value()];
-            if ((name == unit_name) || (parameter.unit != Kit_unit::meters) || (unit.unit != Kit_unit::meters)) {
-                continue;
-            }
-            for (const float count : {2.0f, 3.0f, 5.0f, 8.0f}) {
-                const float whole = count * default_values.get_float(unit_name);
-                for (const float value : {std::nextafter(whole, 0.0f), whole, std::nextafter(whole, 2.0f * whole)}) {
-                    Kit_parameter_values values = default_values;
-                    values.set_float(name, value);
-                    const bool is_in_range = (value >= parameter.float_min) && (value <= parameter.float_max);
-                    difference = (is_in_range && difference.empty()) ? compare_kit_shapes(reference, converted, values) : difference;
+    void run_steps(const Kit_parameter_values& base)
+    {
+        for (const std::string& name : m_ranged) {
+            for (const std::string& unit_name : m_ranged) {
+                const Kit_parameter& parameter = get_parameter(name);
+                if ((name == unit_name) || (parameter.unit != Kit_unit::meters) || (get_parameter(unit_name).unit != Kit_unit::meters)) {
+                    continue;
+                }
+                for (const float count : {2.0f, 3.0f, 5.0f, 8.0f}) {
+                    const float whole = count * base.get_float(unit_name);
+                    for (const float value : {std::nextafter(whole, 0.0f), whole, std::nextafter(whole, 2.0f * whole)}) {
+                        compare_in_range(base, parameter, value);
+                    }
                 }
             }
         }
     }
+
     // Every parameter runs through its range at its own pace, so that their ratios vary.
-    for (int i = 1; i <= c_series_count; ++i) {
-        Kit_parameter_values values = default_values;
-        for (std::size_t k = 0; k < ranged.size(); ++k) {
-            const float turns = static_cast<float>(i) * static_cast<float>(k + 1) * 0.618034f; // of the golden ratio: an even spread
-            set_share(values, ranged[k], turns - std::floor(turns));
-        }
-        difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
-    }
-    if (reference.find_parameter(c_kit_detail_parameter).has_value()) {
-        for (const float detail : {c_kit_detail_min, 0.5f, 1.0f}) { // of the default counts, which the corners do not have
-            Kit_parameter_values values = default_values;
-            values.set_float(c_kit_detail_parameter, detail);
-            difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+    void run_series(const Kit_parameter_values& base)
+    {
+        for (int i = 1; i <= c_series_count; ++i) {
+            Kit_parameter_values values = base;
+            for (std::size_t k = 0; k < m_ranged.size(); ++k) {
+                const float turns = static_cast<float>(i) * static_cast<float>(k + 1) * 0.618034f; // of the golden ratio: an even spread
+                set_share(values, m_ranged[k], turns - std::floor(turns));
+            }
+            compare(values);
         }
     }
-    for_each_corner(default_values, ranged, [&](const Kit_parameter_values& corner) {
-        difference = difference.empty() ? compare_kit_shapes(reference, converted, corner) : difference;
-    });
-    return difference;
+
+    const Kit_shape_definition& m_reference;
+    const Kit_shape_definition& m_converted;
+    Kit_parameter_values        m_defaults;
+    std::vector<std::string>    m_ranged; // the names of the parameters that have a range, without the seed
+    std::string                 m_difference;
+};
+
+} // anonymous namespace
+
+auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
+{
+    return Sweep{reference, converted}.run();
 }
 
 } // namespace editor::kit_test

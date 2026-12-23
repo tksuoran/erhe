@@ -31,6 +31,11 @@ auto Geometry_graph::consume_forced_full() -> bool
     return forced_full;
 }
 
+auto Geometry_graph::is_forced_full() const -> bool
+{
+    return m_dirty;
+}
+
 auto Geometry_graph::is_evaluation_needed() const -> bool
 {
     if (m_dirty) {

@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace erhe::property {
@@ -29,6 +30,7 @@ auto fn_smoothstep(const double e0, const double e1, const double x) -> double
 }
 auto fn_sign  (const double x) -> double { return (x > 0.0) ? 1.0 : (x < 0.0) ? -1.0 : 0.0; }
 auto fn_round (const double x) -> double { return std::round(x); }
+auto fn_single(const double x) -> double { return static_cast<double>(static_cast<float>(x)); }
 auto fn_frac  (const double x) -> double { return x - std::floor(x); }
 auto fn_deg   (const double x) -> double { return x * 57.29577951308232; }
 auto fn_rad   (const double x) -> double { return x * 0.017453292519943295; }
@@ -89,6 +91,7 @@ const te_variable c_functions[] = {
     {"smoothstep", reinterpret_cast<const void*>(&fn_smoothstep), TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
     {"sign",       reinterpret_cast<const void*>(&fn_sign),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"round",      reinterpret_cast<const void*>(&fn_round),      TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"single",     reinterpret_cast<const void*>(&fn_single),     TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"frac",       reinterpret_cast<const void*>(&fn_frac),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"deg",        reinterpret_cast<const void*>(&fn_deg),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"rad",        reinterpret_cast<const void*>(&fn_rad),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
@@ -163,6 +166,16 @@ auto Formula::compile(const std::string_view text, const std::span<const std::st
         return nullptr;
     }
     return formula;
+}
+
+auto Formula::has_name(const std::string_view name) -> bool
+{
+    // tinyexpr does not list its own names: one that is known compiles with the arguments it takes.
+    const std::string text{name};
+    std::string       error;
+    return std::ranges::any_of(std::array{"", "(1)", "(1, 1)", "(1, 1, 1)"}, [&text, &error](const char* const arguments) {
+        return static_cast<bool>(compile(text + arguments, {}, error));
+    });
 }
 
 Formula::~Formula() noexcept

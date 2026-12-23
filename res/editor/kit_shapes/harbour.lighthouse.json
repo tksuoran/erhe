@@ -317,7 +317,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "a",
+            "sink_pin": "foot",
             "sink_slot": 2,
             "source_node": 4,
             "source_pin": "float",
@@ -325,7 +325,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "b",
+            "sink_pin": "head",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "head",
@@ -333,11 +333,19 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "c",
+            "sink_pin": "shaft",
             "sink_slot": 4,
             "source_node": 10,
             "source_pin": "shaft",
             "source_slot": 1
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "rings",
+            "source_slot": 2
         },
         {
             "sink_node": 0,
@@ -356,16 +364,8 @@
             "source_slot": 0
         },
         {
-            "sink_node": 11,
-            "sink_pin": "count",
-            "sink_slot": 1,
-            "source_node": 10,
-            "source_pin": "rings",
-            "source_slot": 2
-        },
-        {
             "sink_node": 12,
-            "sink_pin": "a",
+            "sink_pin": "head",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "head",
@@ -373,7 +373,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "b",
+            "sink_pin": "shaft",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "shaft",
@@ -381,7 +381,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "c",
+            "sink_pin": "height",
             "sink_slot": 4,
             "source_node": 3,
             "source_pin": "float",
@@ -389,7 +389,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "d",
+            "sink_pin": "edge",
             "sink_slot": 5,
             "source_node": 10,
             "source_pin": "edge",
@@ -397,7 +397,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "e",
+            "sink_pin": "deck",
             "sink_slot": 6,
             "source_node": 10,
             "source_pin": "deck",
@@ -421,7 +421,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "a",
+            "sink_pin": "room",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "room",
@@ -429,7 +429,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "b",
+            "sink_pin": "deck",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "deck",
@@ -437,7 +437,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "c",
+            "sink_pin": "glass",
             "sink_slot": 4,
             "source_node": 10,
             "source_pin": "glass",
@@ -445,7 +445,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "d",
+            "sink_pin": "height",
             "sink_slot": 5,
             "source_node": 3,
             "source_pin": "float",
@@ -469,7 +469,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "a",
+            "sink_pin": "head",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "head",
@@ -477,7 +477,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "b",
+            "sink_pin": "glass",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "glass",
@@ -485,7 +485,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "c",
+            "sink_pin": "height",
             "sink_slot": 4,
             "source_node": 3,
             "source_pin": "float",
@@ -621,7 +621,7 @@
         },
         {
             "sink_node": 21,
-            "sink_pin": "a",
+            "sink_pin": "at",
             "sink_slot": 2,
             "source_node": 19,
             "source_pin": "at",
@@ -629,7 +629,7 @@
         },
         {
             "sink_node": 21,
-            "sink_pin": "b",
+            "sink_pin": "half",
             "sink_slot": 3,
             "source_node": 19,
             "source_pin": "half",
@@ -637,7 +637,7 @@
         },
         {
             "sink_node": 21,
-            "sink_pin": "c",
+            "sink_pin": "top",
             "sink_slot": 4,
             "source_node": 19,
             "source_pin": "top",
@@ -1070,17 +1070,23 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "foot",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "head",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "shaft",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"
+                    "foot + (head - foot) * i / (n - 1); shaft * i / (n - 1); 1 - i % 2"
                 ]
             },
             "type": "formula_profile",
@@ -1089,19 +1095,33 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "head",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "shaft",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "edge",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "deck",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "0.98 * a; b - 0.02 * c",
-                    "d; b - 0.003 * c",
-                    "d; e"
+                    "0.98 * head; shaft - 0.02 * height",
+                    "edge; shaft - 0.003 * height",
+                    "edge; deck"
                 ]
             },
             "type": "formula_profile",
@@ -1124,18 +1144,28 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "room",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "deck",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "glass",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "a; b - 0.004 * d",
-                    "a; c"
+                    "room; deck - 0.004 * height",
+                    "room; glass"
                 ]
             },
             "type": "formula_profile",
@@ -1158,19 +1188,25 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "head",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "glass",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "0.8 * a; b - 0.004 * c",
-                    "0.74 * a; b + 0.012 * c",
-                    "0.2 * a; 0.97 * c"
+                    "0.8 * head; glass - 0.004 * height",
+                    "0.74 * head; glass + 0.012 * height",
+                    "0.2 * head; 0.97 * height"
                 ]
             },
             "type": "formula_profile",
@@ -1291,20 +1327,26 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "at",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "top",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "a + 1.5 * b; c - 2 * b",
-                    "a + 1.5 * b; c + b",
-                    "a - 1.5 * b; c + b",
-                    "a - 1.5 * b; c - 2 * b"
+                    "at + 1.5 * half; top - 2 * half",
+                    "at + 1.5 * half; top + half",
+                    "at - 1.5 * half; top + half",
+                    "at - 1.5 * half; top - 2 * half"
                 ]
             },
             "type": "formula_profile",

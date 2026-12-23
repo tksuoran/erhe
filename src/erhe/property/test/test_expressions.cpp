@@ -1,6 +1,7 @@
 #include "test_object.hpp"
 #include "erhe_property/enum_info.hpp"
 #include "erhe_property/expression.hpp"
+#include "erhe_property/formula.hpp"
 #include "erhe_property/property_set.hpp"
 
 #include <gtest/gtest.h>
@@ -154,6 +155,20 @@ TEST(Expressions, rejects_bad_text_without_changing_anything)
     EXPECT_EQ(o.get_value(ex_float), 1.5f);
     EXPECT_EQ(o.get_value_source(ex_float.get()), Value_source::local);
     EXPECT_FALSE(o.get_expression(ex_string.get()).has_value());
+}
+
+TEST(Expressions, the_formula_language_tells_its_names_and_rounds_to_a_float)
+{
+    for (const char* const name : {"pi", "e", "min", "clamp", "sin", "atan2", "single", "step"}) {
+        EXPECT_TRUE(Formula::has_name(name)) << name;
+    }
+    for (const char* const name : {"a", "p", "mi", "minimum", "height"}) {
+        EXPECT_FALSE(Formula::has_name(name)) << name;
+    }
+    std::string                    error;
+    const std::unique_ptr<Formula> formula = Formula::compile("single(1 / 3)", {}, error);
+    ASSERT_TRUE(formula) << error;
+    EXPECT_EQ(formula->evaluate({}), static_cast<double>(1.0f / 3.0f));
 }
 
 TEST(Expressions, constant_and_self_reference_formulas)

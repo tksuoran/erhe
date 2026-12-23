@@ -151,6 +151,10 @@ public:
     void set_use_problem(const std::string& problem);
     [[nodiscard]] auto get_use_problem() const -> const std::string&;
 
+    // Logs why read_parameters() took nothing, and shows it below the content until the node changes: after an undo or a load.
+    void note_refused_parameters(const std::string& refusal);
+    [[nodiscard]] auto get_refused_parameters() const -> const std::string&; // the shown text; empty: none
+
     // Why the last evaluation gave no value although the node makes one: a kit shape is refused for it. Empty: none.
     [[nodiscard]] virtual auto get_evaluation_problem() const -> std::string { return {}; }
 
@@ -189,8 +193,9 @@ public:
     // read_parameters during the snapshot: copy evaluation state that does
     // not travel through JSON (captured source geometries). Shadows must not
     // resolve assets or register asset userships - a shadow clone can be
-    // destroyed off the main thread.
-    virtual void capture_evaluation_state(const Geometry_graph_node&) {}
+    // destroyed off the main thread. By default what take_evaluation_state()
+    // copies, so a clean shadow tells the last result (its problem) as well.
+    virtual void capture_evaluation_state(const Geometry_graph_node& live_node) { take_evaluation_state(live_node); }
 
     // Main thread after prepare_for_evaluation(); false means the inputs cannot be keyed.
     [[nodiscard]] virtual auto append_external_bake_inputs(Graph_mesh_bake_inputs&) const -> bool { return false; }
@@ -327,6 +332,7 @@ protected:
     std::shared_ptr<Group_edit_scope> m_edit_scope;
     std::string                   m_content_key;
     std::string                   m_use_problem;
+    std::string                   m_refused_parameters;
     std::size_t                   m_log_source_id{0};
     std::uint64_t                 m_output_revision{0};
     std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()

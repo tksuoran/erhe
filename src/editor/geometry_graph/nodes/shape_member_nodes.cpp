@@ -1,6 +1,5 @@
 #include "geometry_graph/nodes/shape_member_nodes.hpp"
 
-#include "editor_log.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
 #include "geometry_graph/nodes/shape_rows.hpp"
@@ -29,11 +28,6 @@ constexpr const char* c_property_names[] = {"Room height", "Floor thickness", "W
 static_assert(std::size(c_property_names) == c_standard_property_count);
 
 constexpr const char* c_side_names[] = {"-X", "+X", "-Y", "+Y", "-Z", "+Z"};
-
-void log_refused(const Geometry_graph_node& node, const std::string& refusal)
-{
-    log_graph_editor->warn("{} node: {}; its fields stay as they were", node.get_name(), refusal);
-}
 
 [[nodiscard]] auto is_linked(const erhe::graph::Pin& pin) -> bool
 {
@@ -195,7 +189,7 @@ void Connector_node::write_parameters(nlohmann::json& out) const
 void Connector_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_connector_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -331,7 +325,7 @@ void Handle_node::write_parameters(nlohmann::json& out) const
 void Handle_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_handle_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -445,7 +439,7 @@ void Supply_node::write_parameters(nlohmann::json& out) const
 void Supply_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_supply_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -524,7 +518,7 @@ void Map_property_node::write_parameters(nlohmann::json& out) const
 void Map_property_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_map_property_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -590,7 +584,7 @@ void Detail_count_node::write_parameters(nlohmann::json& out) const
 void Detail_count_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_detail_count_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -736,7 +730,7 @@ void Check_node::write_parameters(nlohmann::json& out) const
 void Check_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_check_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     m_edit = m_fields.message;
@@ -866,7 +860,7 @@ void Light_frame_node::write_parameters(nlohmann::json& out) const
 void Light_frame_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_kit_light_frame_fields(in, m_fields); !refusal.empty()) {
-        log_refused(*this, refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();

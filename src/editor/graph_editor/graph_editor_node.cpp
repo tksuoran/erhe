@@ -200,6 +200,11 @@ void Graph_editor_node::clear_dirty()
     m_dirty = false;
 }
 
+void Graph_editor_node::restore_dirty()
+{
+    m_dirty = true;
+}
+
 void Graph_editor_node::imgui()
 {
 }
@@ -261,9 +266,9 @@ void Graph_editor_node::edit_in_properties(App_context& app_context, const std::
         m_committed_parameters = dump_parameters(); // baseline for parameter undo
     }
     release_widget();
-    const bool was_dirty_before_widgets = is_dirty();
+    const std::uint64_t dirty_mark_count = get_dirty_mark_count(); // the flag may wait for an evaluation
     widgets();
-    if (!was_dirty_before_widgets && is_dirty()) {
+    if (get_dirty_mark_count() != dirty_mark_count) {
         note_widget_change();
     }
     m_content_scale = saved_content_scale;
@@ -604,11 +609,11 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         }
     );
     release_widget();
-    const bool was_dirty_before_widgets = is_dirty();
+    const std::uint64_t dirty_mark_count = get_dirty_mark_count(); // the flag may wait for an evaluation
     graph_parameter_rows_begin();
     imgui();
     graph_parameter_rows_end();
-    if (!was_dirty_before_widgets && is_dirty()) {
+    if (get_dirty_mark_count() != dirty_mark_count) {
         note_widget_change();
     }
     after_node_content(app_context);

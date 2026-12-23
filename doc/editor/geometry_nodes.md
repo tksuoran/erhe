@@ -592,8 +592,9 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   its frame from `front` to `back`, or to a point. The outline's points are
   (z, y) for axis x, (x, z) for y and (x, y) for z, counter-clockwise seen from
   the front, which faces away from the back. A concave outline states its convex
-  `pieces` by point numbers; they must cover it once. The two ends may have
-  slots of their own.
+  `pieces` by point numbers or formulas of them
+  (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape"); they must
+  cover it once. The two ends may have slots of their own.
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
@@ -656,23 +657,33 @@ class). It shows the inputs the formula reads, those with a link and one more.
 
 ### Formulas
 
-The `formulas` node is a list of named formulas over named float inputs, with an
+The `formulas` node is a list of named formulas over named inputs, with an
 output pin for each row:
 
 ```json
-{ "inputs": [ { "name": "width", "value": 1.0 } ],
-  "rows": [ "half = width / 2", "int count = 2.6 * half", "bool wide = gt(width, 3)", "vec3 at = half; 0; count" ] }
+{ "inputs": [ { "name": "width", "value": 1.0 }, { "name": "posts", "type": "int", "value": 4 } ],
+  "rows": [ "half = width / 2", "int count = 2.6 * half", "bool wide = gt(width, 3)", "vec3 at = half; 0; count", "reach = at.x + posts" ] }
 ```
 
 - A row is `name = formula`, with `int`, `bool` or `vec3` before the name for
-  another type than float. The language is that of `expression`. An int is
-  rounded to the nearest whole number, a bool is true when the value is not 0,
-  and a vec3 has three formulas.
+  another type than float. The language is that of `expression`. A bool is true
+  when the value is not 0, and a vec3 has three formulas.
+- An int row is rounded to the nearest whole number, where a C++
+  `static_cast<int>` cuts: `floor(x)` does so for a positive value and `ceil(x)`
+  for a negative one.
+- An input is a float, an `int` or a `bool`, by its `type` in the file and by the
+  word before its name on the canvas. An int is read whole at any size, a bool
+  as 0 or 1.
 - A row reads the inputs and the rows above it, as the value their pins give:
-  a float in single precision, a bool as 0 or 1. A vec3 row is read by no other
-  row. The formulas compute in double precision.
+  a float in single precision, a bool as 0 or 1, and a vec3 `p` by its components
+  `p.x`, `p.y` and `p.z`. The formulas compute in double precision; `single(x)`
+  rounds to a float. One bit decides a count at a whole number of steps, so a
+  formula that must give the count of C++ float code writes the quotient as
+  `single(length / step)`.
 - A name is a letter and then letters, digits and `_`, at most 64 characters,
-  not a type and not used twice. A node has at most 32 inputs and 32 rows.
+  not a type, not used twice, without two `_` side by side, and no function or
+  constant of the language (`pi`, `e`, `min`, `step`). A node has at most 32
+  inputs and 32 rows.
 - Links follow the names when rows or inputs move. A new name in the place of
   one that went is a rename and keeps the link. A linked row or input that goes
   or changes its type is refused: disconnect it first. A rename typed on the
@@ -687,9 +698,9 @@ output pin for each row:
 ### Formula profile
 
 The `formula_profile` node runs its rows `count` times and adds a point for each
-row after the points of `before`. A row is `x; y` or `x; y; slot`, formulas as
-those of `expression` over the inputs `a` - `h`, the index `i` from 0 and the
-count `n`.
+row after the points of `before`. A row is `x; y` or `x; y; slot`, over the index
+`i` from 0, the count `n` and named inputs, which are those of `formulas`: their
+types, names, and the links that follow a move or a rename. It has at most 30.
 
 - The slot is that of the lathe band that ends at the point (at a loop's first
   point, the band that closes it); -1, as a row without a slot, is the slot of
@@ -778,7 +789,8 @@ parameter of the same name turns it on and off, one undo entry.
   `c_max_for_each_count` = 1000; one outside gives no output and a warning.
 - A run that fails gives no output, and one part that a block refuses refuses
   the joined part; the message names the index ("at index 3: ..."). The nodes
-  inside show the last run.
+  inside show the last index, or the one that failed; after a smaller count the
+  last index left runs again for it. `for_each_index` shows - when none runs.
 - One for-each group in another makes a grid. The inner group has the index of
   the outer one as an input.
 - Parts of neighboring indices share points to the bit when one formula makes
@@ -787,7 +799,11 @@ parameter of the same name turns it on and off, one undo entry.
 - The node has one subgraph for all runs and builds none in an evaluation. The
   parts of each index are kept: a new count runs only the added indices, unless
   the group reads the count. Any other changed input runs every index, and in
-  it only the nodes the input or the index reaches.
+  it only the nodes the input or the index reaches. The live node and the
+  shadow of a run share the kept parts.
+- A count of 0, or a refused one, runs no index: the nodes a change reached stay
+  dirty until the next count runs them. That leaves the group itself clean, so a
+  group around it does not run again.
 - Group Selected leaves `for_each_index` in its group, as an interface node.
   Ungroup of a for-each group is refused; turned off, it can be ungrouped.
 
@@ -1051,6 +1067,11 @@ top level, at every nesting level.
   the held payload is released, the input is unchanged if its source nodes have
   not evaluated since (`Group_input_source`). The `editor.graph_editor` trace
   names the evaluated nodes of subgraphs too.
+- The snapshot takes the dirty marks of the live nodes; a node of a subgraph that
+  the run did not get to has its mark back when the run finishes
+  (`Group_node::take_back_inner_dirty_state()`). The group stays clean, as
+  nothing asks for another run. A shadow starts with the state the live node has
+  from its last run, its problem included (`capture_evaluation_state()`).
 - When a run does not evaluate a group whose subgraph was dirty, because it
   failed before it got there, the subgraph is marked to evaluate whole and stays
   so until a run evaluates the group (`take_back_dirty_state()`). When the graph
@@ -1159,6 +1180,9 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
   pushed, so the first execute only records state. A widget edit commits one
   operation per completed gesture (pushed when the active widget deactivates),
   and the MCP set-parameter tool pushes through the same class.
+- A node that refuses the parameters an undo, a load or a paste gives it keeps
+  its own, and shows the refusal below its content until it changes; the MCP node
+  summary has it among the `warnings` (`note_refused_parameters()`).
 - `Operation_stack::execute_now()` executes immediately on the main thread and
   records for undo, so toolbar, canvas and MCP edits observe their effects in
   the same frame. Every operation re-evaluates the graph after execute and

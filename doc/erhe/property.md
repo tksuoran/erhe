@@ -160,6 +160,8 @@ inventory (and the owner's design section when the design changed).
   or to every property of it (`add_observer` without a property).
 - **`Formula`** (`formula.hpp`) - one tinyexpr formula over named variables,
   with the function table `Expression` uses. Evaluating it allocates nothing.
+  `single(x)` rounds to a float. `has_name()` tells whether the language has a
+  function or constant of a name.
 - **`Expression`** (`expression.hpp`) - a compiled formula driving one
   property (`doc/erhe/property_system.md` D22): comma-separated tinyexpr
   expressions, one per component, with `{[object/]property[.x|.y|.z|.w]}`

@@ -157,23 +157,63 @@ TEST(Kit_shape_compare, finds_a_difference_of_the_handles)
     });
 }
 
-TEST(Kit_shape_compare, a_message_may_differ_in_the_last_digit_of_a_decimal_number)
+TEST(Kit_shape_compare, a_message_may_differ_in_the_last_digit_of_a_number_of_three_decimals)
 {
     using Texts = std::pair<const char*, const char*>;
     for (const auto& [a, b] : std::initializer_list<Texts>{
-        {"", ""}, {"'width' 0.60 m", "'width' 0.60 m"}, {"'width' 0.60 m is", "'width' 0.61 m is"}, {"1.00 m", "0.99 m"}, {"-0.00 m", "0.00 m"}, {"-0.01", "-0.02"},
-        {"1 m", "0.9999 m"}, {"0.3, 0.71", "0.4, 0.70"}, {"2 steps of 0.25", "2 steps of 0.26"}
+        {"", ""}, {"'width' 0.60 m", "'width' 0.60 m"}, {"'width' 0.600 m is", "'width' 0.601 m is"}, {"1.000 m", "0.999 m"}, {"-0.000 m", "0.000 m"},
+        {"-0.001", "-0.002"}, {"2 steps of 0.25", "2 steps of 0.25"}, {"0.6000001 and 2", "0.6000002 and 2"}
     }) {
         EXPECT_TRUE(is_same_check_message(a, b)) << a << " / " << b;
         EXPECT_TRUE(is_same_check_message(b, a)) << a << " / " << b;
     }
     for (const auto& [a, b] : std::initializer_list<Texts>{
         {"", "0.60 m"}, {"0.60 m", "0.62 m"}, {"0.60 m", "0.60 cm"}, {"0.60 m", "0.60 m "}, {"3 steps", "4 steps"}, {"'width' 0.60", "'depth' 0.60"}, {"1.0", "0.8"},
-        {"0.60 m and 1.20 m", "0.60 m and 1.22 m"}, {"0.60 m", "-0.60 m"}, {"0.601 m", "0.60 m and"}, {"1 m", "0.99 cm"}
+        {"0.60 m and 1.20 m", "0.60 m and 1.22 m"}, {"0.60 m", "-0.60 m"}, {"0.601 m", "0.60 m and"}, {"1 m", "0.99 cm"},
+        {"2", "2.1"}, {"1.5", "1.6"}, {"0.60 m", "0.61 m"}, {"1 m", "0.9999 m"}, {"0.600", "0.602"}, {"0.600", "0.6"}, {"0.600", "0.6000"}, {"1.000", "1"}
     }) {
         EXPECT_FALSE(is_same_check_message(a, b)) << a << " / " << b;
         EXPECT_FALSE(is_same_check_message(b, a)) << a << " / " << b;
     }
+}
+
+TEST(Kit_shape_compare, finds_a_walkability_check_that_reads_another_field_of_the_agent)
+{
+    using Field = float Kit_agent::*;
+    const auto make = [](const Field field, const float limit) {
+        Kit_shape_definition shape = get_shape("basic.block");
+        shape.check_walkability = [field, limit](const Kit_parameter_values&, const Kit_agent& agent) {
+            return ((agent.*field > Kit_agent{}.*field) || (agent.*field < limit)) ? std::string{"strict"} : std::string{};
+        };
+        return shape;
+    };
+    const std::initializer_list<std::pair<Field, float>> fields{
+        {&Kit_agent::height, 0.0f}, {&Kit_agent::radius, 0.0f}, {&Kit_agent::max_climb, 0.2f}, {&Kit_agent::max_slope_degrees, 30.0f}
+    };
+    for (const auto& [field, limit] : fields) {
+        for (const auto& [other_field, other_limit] : fields) {
+            const Kit_shape_definition reference  = make(field, limit);
+            const std::string          difference = compare_kit_shapes(reference, make(other_field, other_limit), defaults(reference));
+            EXPECT_EQ(difference.empty(), field == other_field) << difference;
+        }
+    }
+}
+
+TEST(Kit_shape_compare, finds_a_difference_within_the_range_at_another_label_or_seed)
+{
+    const Kit_shape_definition& reference = get_shape("basic.block");
+    const auto find = [&reference](const auto& is_wrong) {
+        Kit_shape_definition converted = reference;
+        converted.get_ceiling_scale = [is_wrong](const Kit_parameter_values& values) { return is_wrong(values) ? 2.0f : 1.0f; };
+        return compare_kit_shapes_over_sweep(reference, converted);
+    };
+    const Kit_parameter& width     = reference.parameters[0];
+    const auto           is_inside = [&width](const Kit_parameter_values& values) {
+        return (values.get_float("width") > width.float_min) && (values.get_float("width") < width.float_max) && (values.get_float("width") != width.float_default);
+    };
+    EXPECT_EQ(find([](const Kit_parameter_values&) { return false; }), "");
+    EXPECT_NE(find([&](const Kit_parameter_values& values) { return is_inside(values) && (values.get_enum("shading") == "smooth"); }).find("ceiling scale"), std::string::npos);
+    EXPECT_NE(find([&](const Kit_parameter_values& values) { return is_inside(values) && (values.get_int("seed") == 17); }).find("ceiling scale"), std::string::npos);
 }
 
 TEST(Kit_shape_compare, finds_a_difference_at_the_values)

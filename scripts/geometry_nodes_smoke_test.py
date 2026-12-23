@@ -569,12 +569,25 @@ def section_part_nodes():
     connect(outline, 0, extrusion, 1)
     connect(extrusion, 0, extruded, 0)
     check(S, "an outline of two points makes no part", len(warnings(extrusion)) == 1 and "it takes 3 or more" in warnings(extrusion)[0], str(warnings(extrusion)))
-    set_param(outline, {"rows": ["0; 0", "a; 0", "a; 1", "0; 1"], "a": 2.0})
+    set_param(outline, {"rows": ["0; 0", "wide; 0", "wide; 1", "0; 1"], "inputs": [{"name": "wide", "value": 2.0}]})
     check(S, "an outline of formulas is extruded", geometry_counts(extruded) == (8, 6) and not warnings(extrusion), f"{geometry_counts(extruded)}, {warnings(extrusion)}")
     set_param(outline, {"rows": ["i; 0", "1 / (i - 1); 1"], "count": 2})
     check(S, "a point that is no number is told on the node", len(warnings(outline)) == 1 and "at i = 1" in warnings(outline)[0], str(warnings(outline)))
     undo()
-    for node_id, field, value in ((outline, "rows", ["a; b; c; d"]), (extrusion, "axis", "w"), (extrusion, "pieces", [[0, -1]])):
+    set_param(extrusion, {"pieces": [["0", "i+1", "i+2"]], "piece_count": 2})
+    check(S, "pieces by a formula repeat", geometry_counts(extruded) == (8, 8) and not warnings(extrusion), f"{geometry_counts(extruded)}, {warnings(extrusion)}")
+    set_param(extrusion, {"piece_count": 3})
+    check(S, "a piece past the outline is told", "The piece 3 has the point 4 of 4" in str(warnings(extrusion)), str(warnings(extrusion)))
+    undo(2)
+    number = add_node("float")["id"]
+    connect(number, 0, outline, 2)
+    set_param(number, {"value": 3.0})
+    links = len(get_graph()["links"])
+    set_param(outline, {"rows": ["0; 0", "broad; 0", "broad; 1", "0; 1"], "inputs": [{"name": "broad", "value": 2.0}]})
+    check(S, "a renamed input of a profile keeps its link", len(get_graph()["links"]) == links and geometry_counts(extruded) == (8, 6), str(geometry_counts(extruded)))
+    undo(4)
+    for node_id, field, value in ((outline, "rows", ["a; b; c; d"]), (outline, "inputs", [{"name": "e"}]), (extrusion, "axis", "w"), (extrusion, "pieces", [[0, -1]]),
+                                  (extrusion, "pieces", [[0, 1, "k"]])):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
         check(S, f"{field} {value} is refused", error is not None, str(error))
     check(S, "the extrusion is as before", geometry_counts(extruded) == (8, 6), str(geometry_counts(extruded)))
@@ -684,6 +697,18 @@ def section_for_each():
     undo()
     check(S, "and the undo clears it", not warnings(formulas), str(warnings(formulas)))
 
+    # Inputs of a type, a component of a vec3, and names the language has.
+    fresh_graph()
+    typed, whole = [add_node(name)["id"] for name in ("formulas", "integer")]
+    set_param(typed, {"inputs": [{"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}],
+                      "rows": ["vec3 p = sides; select(open, 1, 2); 0.5", "sum = p.x + 10 * p.y"]})
+    set_param(whole, {"value": 7})
+    connect(whole, 0, typed, 0)
+    check(S, "an int and a bool are read, and the components of a vec3", values(typed)[1] == 17.0, str(values(typed)))
+    for name in ("pi", "e", "min"):
+        error = refusal(typed, rows=[f"{name} = 1"])
+        check(S, f"a row of the name '{name}' is refused", f"'{name}' is a function or constant" in error, error)
+
     # A row of boxes: a group made of a part node, a count and the index.
     fresh_graph()
     box, mesh, output, count, step = [add_node(name)["id"] for name in ("box", "part_to_geometry", "output", "integer", "float")]
@@ -696,8 +721,8 @@ def section_for_each():
     nodes = {node["type"]: node["id"] for node in get_graph()["nodes"]}
     index, place, count_input, step_input = [add_node(name)["id"] for name in ("for_each_index", "formulas", "group_input", "group_input")]
     set_param(count_input, {"name": "count", "type": "int", "order": 0, "default": 1})
-    set_param(step_input, {"name": "step", "type": "float", "order": 1})
-    set_param(place, {"inputs": [{"name": "i", "value": 0.0}, {"name": "step", "value": 1.0}], "rows": ["low = i * step", "high = low + 1"]})
+    set_param(step_input, {"name": "pitch", "type": "float", "order": 1})
+    set_param(place, {"inputs": [{"name": "i", "type": "int"}, {"name": "pitch", "value": 1.0}], "rows": ["low = i * pitch", "high = low + 1"]})
     for link_ in ((index, 0, place, 0), (step_input, 0, place, 1), (place, 0, nodes["box"], 1), (place, 1, nodes["box"], 4)):
         connect(*link_)
     leave()
@@ -717,7 +742,7 @@ def section_for_each():
     check(S, "a count over the bound is told", any("0 to 1000" in warning for warning in warnings(row)), str(warnings(row)))
     set_param(count, {"value": 5})
     enter(row)
-    set_param(place, {"rows": ["low = i * step", "high = low + 3 - i"]})
+    set_param(place, {"rows": ["low = i * pitch", "high = low + 3 - i"]})
     leave()
     check(S, "a run without a part names its index", any("at index 3" in warning for warning in warnings(row)), str(warnings(row)))
     undo()
@@ -725,6 +750,36 @@ def section_for_each():
 
     scene, carrier = scene_name_of_test(), "For Each Carrier"
     bind_node(scene, carrier)
+    wait_layout()
+
+    # While no window shows the graph, a count of 0 leaves the nodes of the group waiting: the next count runs them.
+    depth = undo_depth()
+    enter(row)
+    nodes = {node["type"]: node["id"] for node in get_graph()["nodes"]}
+    still = add_node("box")["id"]  # no input and no index reaches it
+    set_param(still, {"lo": [0.0, 5.0, 0.0], "hi": [1.0, 7.0, 1.0]})
+    connect(still, 0, nodes["group_output"], 0)
+    leave()
+    both = output_mesh(scene, carrier)
+
+    def run_hidden(change):
+        """The change on a graph that no window shows and that is released; the run it causes has ended after it."""
+        call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})  # an enter and a leave show it
+        entry = wait_memory(lambda memory: is_released(memory) and not memory["resident"])
+        change()
+        wait_memory(lambda memory: memory["baked_revision"] > entry["baked_revision"])
+        return is_released(entry) and not entry["resident"]
+
+    set_param(count, {"value": 0})
+    enter(row)
+    set_param(still, {"hi": [1.0, 6.0, 1.0]})
+    set_param(still, {"hi": [1.0, 7.0, 1.0]})
+    leave()
+    was_released = [run_hidden(undo), run_hidden(redo), run_hidden(lambda: set_param(count, {"value": 5}))]
+    check(S, "a hidden graph has all parts after a count of 0", all(was_released) and output_mesh(scene, carrier, evaluated=False) == both, f"released: {was_released}")
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    while undo_depth() > depth:
+        undo()
     wait_layout()
     before_mesh, before = output_mesh(scene, carrier), graph_shape()
     outer = group_selected([row])["id"]
@@ -4992,9 +5047,11 @@ def graph_shape():
     return {"nodes": sorted(key.values()), "links": sinks}
 
 
-def output_mesh(scene, carrier):
-    """Every vertex and facet of the mesh a node has from the graph, in order."""
-    get_graph()
+def output_mesh(scene, carrier, evaluated=True):
+    """Every vertex and facet of the mesh a node has from the graph, in order; evaluated: once the graph is, whose payloads the
+    question brings back."""
+    if evaluated:
+        get_graph()
     children = [child for child in node_details(scene, carrier).get("children", []) if not child.endswith(" Ghost Mesh")]
     for name in [carrier] + children:
         try:

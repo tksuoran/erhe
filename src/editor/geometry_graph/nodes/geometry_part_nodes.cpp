@@ -1,6 +1,5 @@
 #include "geometry_graph/nodes/geometry_part_nodes.hpp"
 
-#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "level/kit_field_reader.hpp"
@@ -204,6 +203,13 @@ auto Geometry_part_node::get_evaluation_problem() const -> std::string
     return m_problem;
 }
 
+void Geometry_part_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    const Geometry_part_node& node = static_cast<const Geometry_part_node&>(from);
+    m_problem       = node.m_problem;
+    m_has_texcoords = node.m_has_texcoords;
+}
+
 auto Geometry_part_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
@@ -253,7 +259,7 @@ auto Geometry_part_node::read_fields(const nlohmann::json& in) -> std::string
 void Geometry_part_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -368,7 +374,7 @@ auto Kit_map_node::read_fields(const nlohmann::json& in) -> std::string
 void Kit_map_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();

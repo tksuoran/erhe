@@ -618,6 +618,7 @@ auto Geometry_group_subgraph::is_evaluation_needed() const -> bool
 
 void Geometry_group_subgraph::update_derived_state()
 {
+    find_index_nodes();
     updated_nodes.clear();
     nested_error.clear();
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
@@ -633,6 +634,16 @@ void Geometry_group_subgraph::update_derived_state()
                 nested_error = *error;
                 break;
             }
+        }
+    }
+}
+
+void Geometry_group_subgraph::find_index_nodes()
+{
+    index_nodes.clear();
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        if (For_each_index_node* const index_node = dynamic_cast<For_each_index_node*>(node.get()); index_node != nullptr) {
+            index_nodes.push_back(index_node);
         }
     }
 }
@@ -1348,6 +1359,8 @@ auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
     shadow->set_factory_type_name(get_factory_type_name());
     Geometry_group_subgraph& subgraph = *shadow->m_subgraph;
     shadow->m_run               = m_run;
+    shadow->m_run_problem       = m_run_problem;
+    shadow->m_run_count         = m_run_count;
     shadow->m_path              = m_path;
     shadow->m_entry             = m_entry;
     shadow->m_entry_missing     = m_entry_missing;
@@ -1362,6 +1375,7 @@ auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
     shadow->m_makes_inner_previews = builds_inner_previews();
     shadow->rebuild_pins();
     make_evaluation_snapshot(m_context, m_subgraph->nodes, m_subgraph->graph, subgraph.graph, subgraph.nodes);
+    subgraph.find_index_nodes();
     return shadow;
 }
 
@@ -1371,12 +1385,19 @@ void Group_node::take_evaluation_state(const Geometry_graph_node& from)
     m_subgraph->input_sources = shadow.m_subgraph->input_sources;
     m_subgraph->run_outputs   = shadow.m_subgraph->run_outputs;
     m_run_problem             = shadow.m_run_problem;
+    m_run_count               = shadow.m_run_count;
+    if (shadow.m_subgraph->graph.is_forced_full()) {
+        m_subgraph->graph.mark_dirty(); // no index ran
+    }
     for (std::size_t i = 0, end = shadow.m_subgraph->nodes.size(); i < end; ++i) {
         Geometry_graph_node&       shadow_node = *shadow.m_subgraph->nodes[i];
         Geometry_graph_node* const live_node   = find_live_node(m_subgraph->nodes, i, shadow_node);
         if (live_node != nullptr) {
             if (!take_evaluation_results(*live_node, shadow_node)) {
                 continue;
+            }
+            if (shadow_node.is_dirty()) {
+                live_node->restore_dirty(); // no index ran
             }
             live_node->take_preview(shadow_node);
             if (live_node->get_preview_sdf().input && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending) && (m_context.sdf_raymarch_renderer != nullptr)) {
@@ -1388,9 +1409,29 @@ void Group_node::take_evaluation_state(const Geometry_graph_node& from)
 
 void Group_node::take_back_dirty_state(const Geometry_graph_node& shadow_node)
 {
-    // The request leaves this node clean, so a run that fails is not repeated at once.
-    if (shadow_node.is_dirty() || static_cast<const Group_node&>(shadow_node).is_subgraph_evaluation_needed()) {
+    const Group_node& shadow = static_cast<const Group_node&>(shadow_node);
+    if (shadow.is_dirty()) {
+        m_subgraph->graph.mark_dirty(); // this node stays clean, so a run that fails is not repeated at once
+        return;
+    }
+    take_back_inner_dirty_state(shadow);
+}
+
+void Group_node::take_back_inner_dirty_state(const Group_node& shadow)
+{
+    if (shadow.m_subgraph->graph.is_forced_full()) {
         m_subgraph->graph.mark_dirty();
+    }
+    for (std::size_t i = 0, end = shadow.m_subgraph->nodes.size(); i < end; ++i) {
+        const Geometry_graph_node& shadow_node = *shadow.m_subgraph->nodes[i];
+        Geometry_graph_node* const live_node   = find_live_node(m_subgraph->nodes, i, shadow_node);
+        if ((live_node == nullptr) || !live_node->takes_results_of(shadow_node)) {
+            continue;
+        }
+        if (shadow_node.is_dirty()) {
+            live_node->restore_dirty();
+        }
+        live_node->take_back_dirty_state(shadow_node);
     }
 }
 
@@ -1484,7 +1525,7 @@ void Group_node::evaluate(Geometry_graph& graph)
         }
         return;
     }
-    bool is_count_changed = false;
+    Group_count group_count = Group_count::same;
     for (std::size_t slot = 0, end = m_subgraph->input_nodes.size(); slot < end; ++slot) {
         if (!m_subgraph->input_nodes[slot].has_value()) {
             continue; // an interface node without a pin outputs its default until the edit is saved
@@ -1498,7 +1539,7 @@ void Group_node::evaluate(Geometry_graph& graph)
             : (payload == node.get_output(0));
         node.set_group_value(payload);
         if (!is_unchanged && (m_run == Group_run::for_each_index) && (m_group_pins.inputs[slot].name == c_for_each_count_input)) {
-            is_count_changed = true; // evaluate_for_each() marks it, as few groups read it
+            group_count = Group_count::changed; // evaluate_for_each() marks it, as few groups read it
         } else if (!is_unchanged) {
             node.mark_dirty();
         }
@@ -1520,19 +1561,12 @@ void Group_node::evaluate(Geometry_graph& graph)
     }
     m_subgraph->graph.set_render_geometries(graph.get_render_geometries());
     m_subgraph->graph.set_sdf_raymarch_renderer(graph.get_sdf_raymarch_renderer());
-    m_index_nodes.clear();
-    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
-        if (For_each_index_node* const index_node = dynamic_cast<For_each_index_node*>(node.get()); index_node != nullptr) {
-            m_index_nodes.push_back(index_node);
-        }
-    }
     if (m_run == Group_run::for_each_index) {
-        evaluate_for_each(is_count_changed);
+        evaluate_for_each(group_count);
         return;
     }
-    for (For_each_index_node* const node : m_index_nodes) {
-        node->set_index(0, 1);
-    }
+    m_run_count = 1;
+    set_index(0, 1);
     m_subgraph->graph.evaluate();
     for (std::size_t slot = 0, end = m_subgraph->output_nodes.size(); slot < end; ++slot) {
         const std::optional<std::size_t> index = m_subgraph->output_nodes[slot];
@@ -1540,28 +1574,37 @@ void Group_node::evaluate(Geometry_graph& graph)
     }
 }
 
-void Group_node::evaluate_for_each(const bool is_count_changed)
+void Group_node::set_index(const int index, const int count)
+{
+    for (For_each_index_node* const node : m_subgraph->index_nodes) {
+        node->set_index(index, count);
+    }
+}
+
+void Group_node::evaluate_for_each(const Group_count group_count)
 {
     Geometry_group_subgraph& subgraph     = *m_subgraph;
     const std::size_t        output_count = get_output_pins().size();
     int                      count        = 0;
     // The runs there are stay unless something changed that they read.
-    bool is_changed = subgraph.is_evaluation_needed();
+    // A node that waits in a group within does not count: that group is clean, as it ran no index.
+    bool is_changed = subgraph.graph.is_evaluation_needed();
     for (std::size_t slot = 0, end = m_group_pins.inputs.size(); slot < end; ++slot) {
         const std::optional<std::size_t>& index = subgraph.input_nodes[slot];
         if (m_group_pins.inputs[slot].name != c_for_each_count_input) {
             continue;
         }
         count = make_input_payload(slot).get_int();
-        if (is_count_changed && index.has_value()) {
+        if ((group_count == Group_count::changed) && index.has_value()) {
             subgraph.nodes[index.value()]->mark_dirty();
             const bool is_read = !subgraph.nodes[index.value()]->get_output_pins()[0].get_links().empty();
-            is_changed = is_changed || is_read || std::ranges::any_of(m_index_nodes, &For_each_index_node::is_count_read);
+            is_changed = is_changed || is_read || std::ranges::any_of(subgraph.index_nodes, &For_each_index_node::is_count_read);
         }
     }
     if (is_changed) {
-        subgraph.run_outputs.clear();
+        subgraph.run_outputs.reset();
     }
+    m_run_count = 0;
     erhe::scene_renderer::Mesh_memory* const preview_mesh_memory = subgraph.graph.get_preview_mesh_memory();
     subgraph.graph.set_preview_mesh_memory(nullptr); // only what shows in the end gets previews
     const char* const refusal = refuse_for_each(m_group_pins);
@@ -1570,14 +1613,29 @@ void Group_node::evaluate_for_each(const bool is_count_changed)
     } else if ((count < 0) || (count > c_max_for_each_count)) {
         m_run_problem = fmt::format("the count is {}; it is from 0 to {}", count, c_max_for_each_count);
     } else {
-        m_run_problem = run_indices(count);
+        const std::size_t held_count   = subgraph.run_outputs ? subgraph.run_outputs->size() : 0;
+        const std::size_t wanted_count = static_cast<std::size_t>(count) * output_count;
+        m_run_count = count;
+        m_run_problem.clear();
+        if (held_count != wanted_count) {
+            const std::shared_ptr<std::vector<Geometry_payload>> outputs = std::make_shared<std::vector<Geometry_payload>>();
+            outputs->reserve(wanted_count);
+            if (held_count > 0) {
+                outputs->assign(subgraph.run_outputs->begin(), subgraph.run_outputs->begin() + static_cast<std::ptrdiff_t>(std::min(held_count, wanted_count)));
+            }
+            m_run_problem = run_indices(count, *outputs);
+            subgraph.run_outputs = outputs;
+        }
+        if (m_run_problem.empty() && (count > 0)) {
+            set_index(count - 1, count); // after a smaller count: what shows is of the last index there is
+        }
     }
     if (preview_mesh_memory != nullptr) {
         subgraph.graph.set_preview_mesh_memory(preview_mesh_memory);
         subgraph.graph.set_evaluation_scope(Evaluation_scope::missing);
     }
-    // The count that nothing reads when no index ran, previews, and released payloads.
-    if (((count > 0) && m_run_problem.empty() && subgraph.is_evaluation_needed()) || (subgraph.graph.get_evaluation_scope() == Evaluation_scope::missing)) {
+    // The count that nothing reads when no index ran, the last index of a smaller count, previews, and released payloads.
+    if (((count > 0) && m_run_problem.empty() && subgraph.graph.is_evaluation_needed()) || (subgraph.graph.get_evaluation_scope() == Evaluation_scope::missing)) {
         subgraph.graph.evaluate();
     }
     if (!m_run_problem.empty()) {
@@ -1588,25 +1646,18 @@ void Group_node::evaluate_for_each(const bool is_count_changed)
     }
     for (std::size_t slot = 0; slot < output_count; ++slot) {
         Geometry_payload joined;
-        for (std::size_t i = slot; i < subgraph.run_outputs.size(); i += output_count) {
-            joined += subgraph.run_outputs[i];
+        for (std::size_t i = slot, end = subgraph.run_outputs ? subgraph.run_outputs->size() : 0; i < end; i += output_count) {
+            joined += (*subgraph.run_outputs)[i];
         }
         set_output(slot, joined);
     }
 }
 
-auto Group_node::run_indices(const int count) -> std::string
+auto Group_node::run_indices(const int count, std::vector<Geometry_payload>& io_outputs) -> std::string
 {
-    Geometry_group_subgraph&       subgraph     = *m_subgraph;
-    std::vector<Geometry_payload>& run_outputs  = subgraph.run_outputs;
-    const std::size_t              output_count = get_output_pins().size();
-    if (run_outputs.size() > (static_cast<std::size_t>(count) * output_count)) {
-        run_outputs.resize(static_cast<std::size_t>(count) * output_count);
-    }
-    for (int i = static_cast<int>(run_outputs.size() / output_count); i < count; ++i) {
-        for (For_each_index_node* const node : m_index_nodes) {
-            node->set_index(i, count);
-        }
+    Geometry_group_subgraph& subgraph = *m_subgraph;
+    for (int i = static_cast<int>(io_outputs.size() / get_output_pins().size()); i < count; ++i) {
+        set_index(i, count);
         subgraph.graph.evaluate();
         for (const std::shared_ptr<Geometry_graph_node>& node : subgraph.nodes) {
             if (const std::string problem = find_evaluation_problem(*node); !problem.empty()) {
@@ -1620,7 +1671,7 @@ auto Group_node::run_indices(const int count) -> std::string
             if (refusal != nullptr) {
                 output.value = make_refused_kit_part(fmt::format("at index {}: {}", i, *refusal));
             }
-            run_outputs.push_back(std::move(output));
+            io_outputs.push_back(std::move(output));
         }
     }
     return {};
@@ -1647,6 +1698,11 @@ auto Group_node::get_evaluation_problem() const -> std::string
     return m_run_problem;
 }
 
+auto Group_node::get_run_count() const -> int
+{
+    return m_run_count;
+}
+
 auto Group_node::get_run() const -> Group_run
 {
     return m_run;
@@ -1662,7 +1718,7 @@ void Group_node::set_run(const Group_run run)
     }
     m_run = run;
     m_run_problem.clear();
-    m_subgraph->run_outputs.clear();
+    m_subgraph->run_outputs.reset();
     if (!is_entry_instance()) {
         set_factory_type_name(std::string{(run == Group_run::for_each_index) ? c_for_each_part_node_type : c_group_node_type});
     }

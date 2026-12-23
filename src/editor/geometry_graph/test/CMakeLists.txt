@@ -99,6 +99,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/extrusion_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/for_each_index_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_inputs.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_profile_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formulas_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp

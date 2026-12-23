@@ -345,6 +345,17 @@ auto Geometry_graph_node::get_use_problem() const -> const std::string&
     return m_use_problem;
 }
 
+void Geometry_graph_node::note_refused_parameters(const std::string& refusal)
+{
+    log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+    m_refused_parameters = fmt::format("Not changed: {}", refusal);
+}
+
+auto Geometry_graph_node::get_refused_parameters() const -> const std::string&
+{
+    return m_refused_parameters;
+}
+
 auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
@@ -368,6 +379,9 @@ void Geometry_graph_node::after_node_content(App_context& context)
 {
     if (!m_use_problem.empty() && !tells_use_problem()) {
         graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_use_problem.c_str());
+    }
+    if (!m_refused_parameters.empty()) {
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_refused_parameters.c_str());
     }
     // Houdini-style display ("D") / ghost ("G") designation badges. Hidden
     // for scene outputs (designating the output is a no-op), for nodes
@@ -903,6 +917,7 @@ void Geometry_graph_node::on_dirty()
 {
     const bool was_dirty = is_dirty();
     Graph_editor_node::on_dirty();
+    m_refused_parameters.clear(); // the change may be what the refusal asks for
     if (m_enclosing_group != nullptr) {
         m_enclosing_group->on_inner_node_dirty(*this);
         m_enclosing_group->mark_dirty();

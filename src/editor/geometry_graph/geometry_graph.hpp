@@ -56,6 +56,7 @@ public:
     // Returns whether a full re-evaluation was requested and clears the
     // request.
     [[nodiscard]] auto consume_forced_full() -> bool;
+    [[nodiscard]] auto is_forced_full() const -> bool;
 
     // Houdini-style display / ghost designation (one node each, 0 = none).
     // The display node's geometry replaces the output node's wired input in

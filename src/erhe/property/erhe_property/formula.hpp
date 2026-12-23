@@ -18,6 +18,9 @@ public:
     // A variable goes before a function or constant of its name. Null with out_error when the text is not one formula.
     [[nodiscard]] static auto compile(std::string_view text, std::span<const std::string_view> variables, std::string& out_error) -> std::unique_ptr<Formula>;
 
+    // Whether the language has a function or constant of the name, which a variable of that name would hide.
+    [[nodiscard]] static auto has_name(std::string_view name) -> bool;
+
     Formula(const Formula&) = delete;
     Formula& operator=(const Formula&) = delete;
     ~Formula() noexcept;

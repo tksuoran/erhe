@@ -5,6 +5,11 @@ editing, through the editor's MCP tools, ending with Save As.
 The file is the one the editor writes; this script never writes it. It is the starting point of a shape: once a file is
 edited in the editor, the file is the original and the script's entry goes.
 
+Formulas compute in double where a C++ generator computes in float. Where a count or a comparison follows from a length, one bit
+decides at a whole number of steps: write single(length / step) for the float quotient, as in
+"int count = round(single(length / step))", and floor(), ceil() or round() for the function the generator has. An int row alone
+rounds to the nearest, where static_cast<int> cuts: floor() for a positive value.
+
 Usage: python3 scripts/kit_shape_author.py <shape id> [--output FILE] [--image PNG] [--editor PATH] [--cwd DIR]
 """
 
@@ -204,15 +209,30 @@ class Shape_author:
             self.link(source, node, name)
         return node
 
-    def formulas(self, position, inputs, rows, width=460):
-        """Named formulas in one node: inputs is {name: source or float}, rows are "name = formula" over the inputs and the rows
-        above, with int, bool or vec3 (x; y; z) before a name of that type. Returns the Rows: rows["name"] is a source."""
-        node = self.add("formulas", position, inputs=[{"name": name, "value": source if isinstance(source, float) else 0.0} for name, source in inputs.items()], rows=list(rows))
-        self.widths[node] = width
-        self.refresh(node)
+    def add_formulas(self, type_name, position, inputs, **parameters):
+        """A node with formulas over named inputs: {name: source or float}, or ("int" or "bool", source) for an input of that type."""
+        entries, links = [], {}
         for name, source in inputs.items():
-            if not isinstance(source, float):
-                self.link(source, node, name)
+            is_typed = isinstance(source, tuple) and isinstance(source[0], str)
+            entry = {"name": name, "type": source[0]} if is_typed else {"name": name}
+            value = source[1] if is_typed else source
+            if isinstance(value, float):
+                entry["value"] = value
+            else:
+                links[name] = value
+            entries.append(entry)
+        node = self.add(type_name, position, inputs=entries, **parameters)
+        self.refresh(node)
+        for name, source in links.items():
+            self.link(source, node, name)
+        return node
+
+    def formulas(self, position, inputs, rows, width=460):
+        """Named formulas in one node over inputs (add_formulas()): rows are "name = formula" over the inputs and the rows above,
+        with int, bool or vec3 (x; y; z) before a name of that type; p.x, p.y and p.z read a vec3 p. Returns the Rows: rows["name"]
+        is a source."""
+        node = self.add_formulas("formulas", position, inputs, rows=list(rows))
+        self.widths[node] = width
         return Rows(node, self.outputs[node])
 
     def for_each(self, position, label, part, count, **inputs):
@@ -317,12 +337,11 @@ class Shape_author:
             self.link(source, node, axis)
         return node
 
-    def formula_profile(self, position, rows, *sources, **parameters):
-        """rows are "x; y" or "x; y; slot" over a, b, ... which are the sources in their order."""
-        node = self.add("formula_profile", position, rows=rows, **parameters)
-        for source, name in zip(sources, "abcdefgh"):
-            self.link(source, node, name)
-        self.last_profile = node
+    def formula_profile(self, position, inputs, rows, count=None):
+        """rows are "x; y" or "x; y; slot" over the inputs (add_formulas()), i and n; count is the source of n, 1 without it."""
+        node = self.add_formulas("formula_profile", position, inputs, rows=list(rows))
+        if count is not None:
+            self.link(count, node, "count")
         return node
 
     def box(self, position, low, high, **parameters):
@@ -470,9 +489,9 @@ def author_quay_wall(editor):
     # The wall and the coping seen from +X, as (z, y): along the base to the land face, up it, over the coping's overhang and back
     # under it to the water face.
     outline = shape.formula_profile(
-        (900, 0),
-        ["e; 0", "-a; 0", "-a; b - c", "-a; b", "a + c * d; b", "a + 0.06; b", "a + 0.06; b - c", "a + c * d; b - c"],
-        sizes["half_top"], height, sizes["coping"], sizes["slope"], sizes["foot"]
+        (900, 0), {"half_top": sizes["half_top"], "height": height, "coping": sizes["coping"], "slope": sizes["slope"], "foot": sizes["foot"]},
+        ["foot; 0", "-half_top; 0", "-half_top; height - coping", "-half_top; height", "half_top + coping * slope; height",
+         "half_top + 0.06; height", "half_top + 0.06; height - coping", "half_top + coping * slope; height - coping"]
     )
     wall = shape.part_node("extrusion", (1280, 0), {"outline": outline, "front": sizes["right"], "back": sizes["left"]}, node=shape.part,
                            axis="x", map="along", pieces=[[0, 1, 2, 7], [7, 2, 3, 4], [6, 7, 4, 5]])
@@ -503,11 +522,11 @@ def author_quay_wall(editor):
             "high_y = height - 1.3 * coping",
             "lean = -slope",
             "vec3 foot_line = 0; 0; foot",
-            "vec3 step = share; 0; 0"
+            "vec3 spacing = share; 0; 0"
         ]
     )
     leaning = shape.part_node("frame", (900, 1980), {"origin": fender_sizes["foot_line"], "lean z": fender_sizes["lean"]}, form=2)
-    step = shape.part_node("frame", (900, 2420), {"origin": fender_sizes["step"]})
+    step = shape.part_node("frame", (900, 2420), {"origin": fender_sizes["spacing"]})
     fender = shape.box((1280, 1680), (fender_sizes["low_x"], fender_sizes["low_y"], -0.02), (fender_sizes["high_x"], fender_sizes["high_y"], 0.13),
                        map_mode="along", map_axis="y", map_space="piece", slot=1)
     shape.link(leaning, fender, "frame")
@@ -851,16 +870,21 @@ def author_gear(editor):
         "int segments = clamp(2 * teeth, 16, 48)"
     ])
 
-    def turned(y, rows, *sources, node=None):
-        profile = shape.formula_profile((900, y), rows, *(sizes[name] if isinstance(name, str) else name for name in sources))
-        return shape.part_node("lathe", (1280, y), {"profile": profile, "segments": sizes["segments"]}, node=node, bottom="loop", top="loop")
+    def turned(y, inputs, rows, node=None):
+        return shape.part_node("lathe", (1280, y), {"profile": shape.formula_profile((900, y), inputs, rows), "segments": sizes["segments"]}, node=node,
+                               bottom="loop", top="loop")
 
-    solid = turned(0, ["a; 0", "b; 0", "b; e", "c; e", "c; d", "a; d"], "hole", "root", "hub", "top", width, node=shape.part)
-    web = turned(560, [
-        "a; 0", "c; 0", "c; 0.33 * f", "d; 0.33 * f", "d; 0", "b; 0", "b; f", "d; f", "d; 0.67 * f", "c; 0.67 * f", "c; e", "a; e"
-    ], "hole", "root", "hub", "rim", "top", width)
-    ring_rows = ["b; 0", "b; c", "a; c", "a; 0"]
-    outer, inner = turned(1240, ring_rows, "rim", "root", width), turned(1720, ring_rows, "hole", "hub", "top")
+    def take(*names):
+        return {name: width if name == "width" else sizes[name] for name in names}
+
+    solid = turned(0, take("hole", "root", "hub", "top", "width"), ["hole; 0", "root; 0", "root; width", "hub; width", "hub; top", "hole; top"], node=shape.part)
+    web = turned(560, take("hole", "root", "hub", "rim", "top", "width"), [
+        "hole; 0", "hub; 0", "hub; 0.33 * width", "rim; 0.33 * width", "rim; 0", "root; 0",
+        "root; width", "rim; width", "rim; 0.67 * width", "hub; 0.67 * width", "hub; top", "hole; top"
+    ])
+    ring_rows = ["outside; 0", "outside; high", "inside; high", "inside; 0"]
+    outer = turned(1240, {"inside": sizes["rim"],  "outside": sizes["root"], "high": width},        ring_rows)
+    inner = turned(1720, {"inside": sizes["hole"], "outside": sizes["hub"],  "high": sizes["top"]}, ring_rows)
     with shape.for_each((1280, 2200), "Spokes", "box", spokes, root=("float", sizes["root"]), hub=("float", sizes["hub"]), rim=("float", sizes["rim"]),
                         half=("float", sizes["half"]), width=("float", width)) as each:
         reach = shape.formulas((340, 340), {"i": each.i, "n": each.n, "root": each.inputs["root"], "hub": each.inputs["hub"], "rim": each.inputs["rim"],
@@ -891,9 +915,10 @@ def author_gear(editor):
             "vec3 at = pitch * x; 0; pitch * z"
         ])
         frame = shape.part_node("frame", (900, 680), {"origin": place["at"], "direction": place["out"]}, form=1)
-        outline = shape.formula_profile((900, 100), [
-            "-1.4 * a; 1.05 * a", "0; pi * a / 4", "a; 0.4 * a", "a; -0.4 * a", "0; -pi * a / 4", "-1.4 * a; -1.05 * a"
-        ], each.inputs["module"])
+        outline = shape.formula_profile((900, 100), {"module": each.inputs["module"]}, [
+            "-1.4 * module; 1.05 * module", "0; pi * module / 4", "module; 0.4 * module",
+            "module; -0.4 * module", "0; -pi * module / 4", "-1.4 * module; -1.05 * module"
+        ])
         shape.part_node("extrusion", (1240, 340), {"frame": frame, "outline": outline, "front": each.inputs["width"]}, node=each.part, axis="y", back=0.0, map_space="piece")
         shape.placed[each.output] = (1600, 340)
 
@@ -962,15 +987,18 @@ def author_lighthouse(editor):
         "door_top = min(2.2, 0.12 * height)"
     ])
 
-    def turned(y, rows, sources, node=None, **parameters):
-        profile = shape.formula_profile((900, y), rows, *(sizes[name] if isinstance(name, str) else name for name in sources))
+    def turned(y, inputs, rows, node=None, count=None, **parameters):
+        profile = shape.formula_profile((900, y), inputs, rows, count=count)
         return shape.part_node("lathe", (1280, y), {"profile": profile, "segments": segments}, node=node, **parameters)
 
-    tower = turned(0, ["a + (b - a) * i / (n - 1); c * i / (n - 1); 1 - i % 2"], (radius, "head", "shaft"), node=shape.part)
-    shape.link(sizes["rings"], shape.last_profile, "count")
-    floor = turned(520, ["0.98 * a; b - 0.02 * c", "d; b - 0.003 * c", "d; e"], ("head", "shaft", height, "edge", "deck"), slot=1)
-    room = turned(1040, ["a; b - 0.004 * d", "a; c"], ("room", "deck", "glass", height), slot=2)
-    roof = turned(1560, ["0.8 * a; b - 0.004 * c", "0.74 * a; b + 0.012 * c", "0.2 * a; 0.97 * c"], ("head", "glass", height), slot=1, top="point")
+    tower = turned(0, {"foot": radius, "head": sizes["head"], "shaft": sizes["shaft"]},
+                   ["foot + (head - foot) * i / (n - 1); shaft * i / (n - 1); 1 - i % 2"], node=shape.part, count=sizes["rings"])
+    floor = turned(520, {"head": sizes["head"], "shaft": sizes["shaft"], "height": height, "edge": sizes["edge"], "deck": sizes["deck"]},
+                   ["0.98 * head; shaft - 0.02 * height", "edge; shaft - 0.003 * height", "edge; deck"], slot=1)
+    room = turned(1040, {"room": sizes["room"], "deck": sizes["deck"], "glass": sizes["glass"], "height": height},
+                  ["room; deck - 0.004 * height", "room; glass"], slot=2)
+    roof = turned(1560, {"head": sizes["head"], "glass": sizes["glass"], "height": height},
+                  ["0.8 * head; glass - 0.004 * height", "0.74 * head; glass + 0.012 * height", "0.2 * head; 0.97 * height"], slot=1, top="point")
     shape.link(height, roof, "top y")
     door = shape.box((1280, 2120), (sizes["door_back"], 0.02, -0.5), (sizes["door_front"], sizes["door_top"], 0.5), slot=1)
 
@@ -994,8 +1022,9 @@ def author_lighthouse(editor):
         shape.part_node("box", (900, 340), {"low x": place["low_x"], "low y": each.inputs["foot"], "low z": place["low_z"], "high x": place["high_x"],
                                             "high y": each.inputs["top"], "high z": place["high_z"]}, node=each.part, map_mode="along", map_axis="y", slot=1)
         shape.placed[each.output] = (1240, 340)
-    ring = turned(3140, ["a + 1.5 * b; c - 2 * b", "a + 1.5 * b; c + b", "a - 1.5 * b; c + b", "a - 1.5 * b; c - 2 * b"],
-                  (rail["at"], rail["half"], rail["top"]), slot=1, bottom="loop", top="loop")
+    ring = turned(3140, {"at": rail["at"], "half": rail["half"], "top": rail["top"]},
+                  ["at + 1.5 * half; top - 2 * half", "at + 1.5 * half; top + half", "at - 1.5 * half; top + half", "at - 1.5 * half; top - 2 * half"],
+                  slot=1, bottom="loop", top="loop")
     railing = shape.part_node("switch_part", (1600, 2680), {"index": gallery, "option 1": each.node})
     shape.link(ring, railing, "option 1")
 

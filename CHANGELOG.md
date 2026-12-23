@@ -10,6 +10,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 ### Added
 
 - `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()`, `serialize_sound()`, `parse_collection()` and `render_sound()` (`decoder.hpp`), `Collection` for an editor (`file_formats.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
+- `erhe::property`: `Formula::has_name()` tells whether the formula language has a function or constant of a name, and the function `single()` rounds to a float (`doc/erhe/property.md`).
 - `erhe::property`: `Formula` (`formula.hpp`) is one tinyexpr formula over named variables, in the language of `Expression`, which is made of them (`doc/erhe/property.md`).
 - `erhe::property`: `Property_ui::object_ui` gives the range, step, unit, value labels and description of one object's value, and `Property_ui::get_object_ui()` resolves them (`doc/erhe/property_system.md`).
 - `erhe::property`: `Dependency_object::refresh_computed_default()` is public, so the owner of an attached property can report a change of its computed default (`doc/erhe/property_system.md` D31).

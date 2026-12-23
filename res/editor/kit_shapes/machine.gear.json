@@ -371,7 +371,7 @@
                     },
                     {
                         "sink_node": 9,
-                        "sink_pin": "a",
+                        "sink_pin": "module",
                         "sink_slot": 2,
                         "source_node": 3,
                         "source_pin": "float",
@@ -413,6 +413,7 @@
                             "front_slot": -1,
                             "map": "around",
                             "map_space": "piece",
+                            "piece_count": 1,
                             "pieces": [],
                             "point": [
                                 0.0,
@@ -537,22 +538,20 @@
                     },
                     {
                         "parameters": {
-                            "a": 0.0,
-                            "b": 0.0,
-                            "c": 0.0,
                             "count": 1,
-                            "d": 0.0,
-                            "e": 0.0,
-                            "f": 0.0,
-                            "g": 0.0,
-                            "h": 0.0,
+                            "inputs": [
+                                {
+                                    "name": "module",
+                                    "value": 0.0
+                                }
+                            ],
                             "rows": [
-                                "-1.4 * a; 1.05 * a",
-                                "0; pi * a / 4",
-                                "a; 0.4 * a",
-                                "a; -0.4 * a",
-                                "0; -pi * a / 4",
-                                "-1.4 * a; -1.05 * a"
+                                "-1.4 * module; 1.05 * module",
+                                "0; pi * module / 4",
+                                "module; 0.4 * module",
+                                "module; -0.4 * module",
+                                "0; -pi * module / 4",
+                                "-1.4 * module; -1.05 * module"
                             ]
                         },
                         "type": "formula_profile",
@@ -562,7 +561,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_d3e1178f3b8ca759"
+            "name": "geometry_group_346d948b5b52b60a"
         }
     ],
     "label": "Gear",
@@ -657,7 +656,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "a",
+            "sink_pin": "hole",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "hole",
@@ -665,7 +664,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "b",
+            "sink_pin": "root",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "root",
@@ -673,7 +672,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "c",
+            "sink_pin": "hub",
             "sink_slot": 4,
             "source_node": 10,
             "source_pin": "hub",
@@ -681,7 +680,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "d",
+            "sink_pin": "top",
             "sink_slot": 5,
             "source_node": 10,
             "source_pin": "top",
@@ -689,7 +688,7 @@
         },
         {
             "sink_node": 11,
-            "sink_pin": "e",
+            "sink_pin": "width",
             "sink_slot": 6,
             "source_node": 5,
             "source_pin": "float",
@@ -713,7 +712,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "a",
+            "sink_pin": "hole",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "hole",
@@ -721,7 +720,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "b",
+            "sink_pin": "root",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "root",
@@ -729,7 +728,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "c",
+            "sink_pin": "hub",
             "sink_slot": 4,
             "source_node": 10,
             "source_pin": "hub",
@@ -737,7 +736,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "d",
+            "sink_pin": "rim",
             "sink_slot": 5,
             "source_node": 10,
             "source_pin": "rim",
@@ -745,7 +744,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "e",
+            "sink_pin": "top",
             "sink_slot": 6,
             "source_node": 10,
             "source_pin": "top",
@@ -753,7 +752,7 @@
         },
         {
             "sink_node": 12,
-            "sink_pin": "f",
+            "sink_pin": "width",
             "sink_slot": 7,
             "source_node": 5,
             "source_pin": "float",
@@ -777,7 +776,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "a",
+            "sink_pin": "inside",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "rim",
@@ -785,7 +784,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "b",
+            "sink_pin": "outside",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "root",
@@ -793,7 +792,7 @@
         },
         {
             "sink_node": 14,
-            "sink_pin": "c",
+            "sink_pin": "high",
             "sink_slot": 4,
             "source_node": 5,
             "source_pin": "float",
@@ -817,7 +816,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "a",
+            "sink_pin": "inside",
             "sink_slot": 2,
             "source_node": 10,
             "source_pin": "hole",
@@ -825,7 +824,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "b",
+            "sink_pin": "outside",
             "sink_slot": 3,
             "source_node": 10,
             "source_pin": "hub",
@@ -833,7 +832,7 @@
         },
         {
             "sink_node": 16,
-            "sink_pin": "c",
+            "sink_pin": "high",
             "sink_slot": 4,
             "source_node": 10,
             "source_pin": "top",
@@ -1369,22 +1368,36 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "hole",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "root",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "hub",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "top",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "a; 0",
-                    "b; 0",
-                    "b; e",
-                    "c; e",
-                    "c; d",
-                    "a; d"
+                    "hole; 0",
+                    "root; 0",
+                    "root; width",
+                    "hub; width",
+                    "hub; top",
+                    "hole; top"
                 ]
             },
             "type": "formula_profile",
@@ -1393,28 +1406,46 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "hole",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "root",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "hub",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rim",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "top",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "a; 0",
-                    "c; 0",
-                    "c; 0.33 * f",
-                    "d; 0.33 * f",
-                    "d; 0",
-                    "b; 0",
-                    "b; f",
-                    "d; f",
-                    "d; 0.67 * f",
-                    "c; 0.67 * f",
-                    "c; e",
-                    "a; e"
+                    "hole; 0",
+                    "hub; 0",
+                    "hub; 0.33 * width",
+                    "rim; 0.33 * width",
+                    "rim; 0",
+                    "root; 0",
+                    "root; width",
+                    "rim; width",
+                    "rim; 0.67 * width",
+                    "hub; 0.67 * width",
+                    "hub; top",
+                    "hole; top"
                 ]
             },
             "type": "formula_profile",
@@ -1437,20 +1468,26 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "inside",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "outside",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "high",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "b; 0",
-                    "b; c",
-                    "a; c",
-                    "a; 0"
+                    "outside; 0",
+                    "outside; high",
+                    "inside; high",
+                    "inside; 0"
                 ]
             },
             "type": "formula_profile",
@@ -1473,20 +1510,26 @@
         },
         {
             "parameters": {
-                "a": 0.0,
-                "b": 0.0,
-                "c": 0.0,
                 "count": 1,
-                "d": 0.0,
-                "e": 0.0,
-                "f": 0.0,
-                "g": 0.0,
-                "h": 0.0,
+                "inputs": [
+                    {
+                        "name": "inside",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "outside",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "high",
+                        "value": 0.0
+                    }
+                ],
                 "rows": [
-                    "b; 0",
-                    "b; c",
-                    "a; c",
-                    "a; 0"
+                    "outside; 0",
+                    "outside; high",
+                    "inside; high",
+                    "inside; 0"
                 ]
             },
             "type": "formula_profile",
@@ -1589,7 +1632,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_d3e1178f3b8ca759",
+            "type": "geometry_group_346d948b5b52b60a",
             "x": 1600.0,
             "y": 0.0
         },

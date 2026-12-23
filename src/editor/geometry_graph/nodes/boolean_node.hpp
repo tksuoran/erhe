@@ -26,6 +26,7 @@ public:
     void imgui   () override;
     [[nodiscard]] auto get_warnings          () const -> std::vector<std::string> override;
     [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 

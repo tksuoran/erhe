@@ -102,6 +102,8 @@ public:
     // Storage written by a property write (a bridge set): the property system notifies that property's readers.
     void mark_dirty_by_property_write();
     void clear_dirty();
+    // The flag alone, which an evaluation that did not get to the node had taken: nobody is told, as nothing changed.
+    void restore_dirty();
 
     // The text of the header row.
     [[nodiscard]] virtual auto get_title() const -> const std::string& { return get_name(); }

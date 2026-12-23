@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/for_each_index_node.hpp"
 
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_graph/pin.hpp"
@@ -44,18 +45,19 @@ void For_each_index_node::evaluate(Geometry_graph&)
 
 void For_each_index_node::imgui()
 {
+    const Group_node* const group     = dynamic_cast<const Group_node*>(get_enclosing_group());
+    const bool              has_index = (group == nullptr) || (group->get_run_count() > 0);
     graph_parameter_row("index");
     graph_line_pin(get_output_pins()[c_index_slot]);
-    ImGui::Text("%d", m_index);
-    ImGui::SetItemTooltip("%s", "From 0; what shows is of the last run");
+    if (has_index) {
+        ImGui::Text("%d", m_index);
+    } else {
+        ImGui::TextUnformatted("-");
+    }
+    ImGui::SetItemTooltip("%s", "Counts from 0 to count - 1. The group shows its last index, or the one that fails; - when it runs none");
     graph_parameter_row("count");
     graph_line_pin(get_output_pins()[c_count_slot]);
-    ImGui::Text("%d", m_count);
-}
-
-void For_each_index_node::capture_evaluation_state(const Geometry_graph_node& live_node)
-{
-    take_evaluation_state(live_node);
+    ImGui::Text("%d", has_index ? m_count : 0);
 }
 
 void For_each_index_node::take_evaluation_state(const Geometry_graph_node& from)

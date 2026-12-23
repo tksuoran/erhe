@@ -1,6 +1,5 @@
 #include "geometry_graph/nodes/part_nodes.hpp"
 
-#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "level/kit_field_reader.hpp"
@@ -339,7 +338,7 @@ auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
 void Box_part_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();
@@ -522,7 +521,7 @@ auto Prism_part_node::read_fields(const nlohmann::json& in) -> std::string
 void Prism_part_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
-        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        note_refused_parameters(refusal);
         return;
     }
     mark_dirty();

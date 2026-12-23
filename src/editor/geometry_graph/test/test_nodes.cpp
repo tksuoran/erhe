@@ -1,4 +1,5 @@
 #include "geometry_graph/test/group_instance.hpp"
+#include "level/kit_profile.hpp"
 
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
@@ -667,8 +668,8 @@ TEST(Geometry_graph_nodes, formulas_read_the_inputs_and_the_rows_above)
     Test_graph           test;
     Geometry_graph_node& number   = test.add("float", {{"value", 3.0f}});
     Geometry_graph_node& formulas = test.add("formulas", {
-        {"inputs", make_inputs({{"height", 0.0f}, {"e", 2.0f}})},
-        {"rows", make_rows({"half = height / 2", "int n = half * e + 0.6", "bool is_high = gt(height, 2.5)", "vec3 at = half; n; is_high", "next = n + half"})}
+        {"inputs", make_inputs({{"height", 0.0f}, {"twice", 2.0f}})},
+        {"rows", make_rows({"half = height / 2", "int n = half * twice + 0.6", "bool is_high = gt(height, 2.5)", "vec3 at = half; n; is_high", "next = n + half"})}
     });
     test.connect(number, formulas, 0);
     test.graph.evaluate();
@@ -683,6 +684,47 @@ TEST(Geometry_graph_nodes, formulas_read_the_inputs_and_the_rows_above)
     formulas.read_parameters({{"rows", make_rows({"third = height / 9", "same = eq(third, height / 9)"})}});
     test.graph.evaluate();
     EXPECT_EQ(formulas.get_output(1).get_float(), 0.0f);
+}
+
+TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3)
+{
+    Test_graph           test;
+    Geometry_graph_node& number   = test.add("float", {{"value", 3.0f}});
+    Geometry_graph_node& large    = test.add("integer", {{"value", 16777217}}); // no float has it
+    Geometry_graph_node& compare  = test.add("compare", {{"operation", 2}, {"b", 1.0f}});
+    Geometry_graph_node& formulas = test.add("formulas", {
+        {"inputs", {{{"name", "large"}, {"type", "int"}, {"value", 2}}, {{"name", "is_on"}, {"type", "bool"}, {"value", false}}, {{"name", "x"}, {"value", 0.5f}}}},
+        {"rows", {"int next = large - 16777210", "picked = select(is_on, 1, 2)", "vec3 p = x; 2 * x; x / 3", "sum = p.x + 10 * p.y", "same = eq(p.z, single(x / 3))", "vec3 q = p.z; p.y; p.x"}}
+    });
+    test.graph.evaluate();
+    EXPECT_EQ(formulas.get_output(1).get_float(), 2.0f);
+    EXPECT_EQ(formulas.get_output(3).get_float(), 10.5f);
+    EXPECT_EQ(formulas.get_output(4).get_float(), 1.0f);
+    EXPECT_EQ(formulas.get_output(5).get_vec3(), (glm::vec3{0.5f / 3.0f, 1.0f, 0.5f}));
+    test.connect(number,  compare,  0);
+    test.connect(large,   formulas, 0);
+    test.connect(compare, formulas, 1);
+    compare.mark_dirty(); // its sink too
+    test.graph.evaluate();
+    EXPECT_EQ(formulas.get_output(0).get_int(), 7);
+    EXPECT_EQ(formulas.get_output(1).get_float(), 1.0f);
+    EXPECT_FALSE(formulas.refuse_parameters({{"inputs", {{{"name", "large"}}, {{"name", "is_on"}, {"type", "bool"}}, {{"name", "x"}}}}}).empty()); // a linked type
+    const std::string before = formulas.dump_parameters();
+    formulas.read_parameters(nlohmann::json::parse(before));
+    EXPECT_EQ(formulas.dump_parameters(), before);
+}
+
+TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
+{
+    Test_graph test;
+    for (const char* const type : {"formulas", "formula_profile", "extrusion", "check", "box", "lathe", "shape_output"}) {
+        Geometry_graph_node& node = test.add(type);
+        EXPECT_EQ(node.get_refused_parameters(), "") << type;
+        node.read_parameters({{"no_such_field", 1}});
+        EXPECT_EQ(node.get_refused_parameters(), "Not changed: there is no field 'no_such_field'") << type;
+        node.read_parameters(nlohmann::json::object());
+        EXPECT_EQ(node.get_refused_parameters(), "") << type;
+    }
 }
 
 TEST(Geometry_graph_nodes, formulas_that_are_refused_leave_the_node_as_it_was)
@@ -701,7 +743,15 @@ TEST(Geometry_graph_nodes, formulas_that_are_refused_leave_the_node_as_it_was)
         {{{"rows", make_rows({"x = a", "x = 2"})}},                 "two of the name 'x'"},
         {{{"rows", make_rows({"a = 2"})}},                          "two of the name 'a'"},
         {{{"rows", make_rows({"vec3 p = 1; 2; 3", "p = 1"})}},      "two of the name 'p'"},
-        {{{"rows", make_rows({"vec3 p = 1; 2; 3", "q = p"})}},      "the row 'q': syntax error"},
+        {{{"rows", make_rows({"vec3 p = 1; 2; 3", "q = p"})}},      "'p' is a vec3: read p.x, p.y or p.z"},
+        {{{"rows", make_rows({"vec3 p = 1; 2; 3", "q = p.w"})}},    "'p' is a vec3"},
+        {{{"rows", make_rows({"pi = 3"})}},                         "'pi' is a function or constant"},
+        {{{"rows", make_rows({"min = 3"})}},                        "'min' is a function or constant"},
+        {{{"rows", make_rows({"a__x = 3"})}},                       "two _ side by side"},
+        {{{"inputs", {{{"name", "e"}}}}},                           "'e' is a function or constant"},
+        {{{"inputs", {{{"name", "a"}, {"type", "vec3"}}}}},         "'inputs' must be"},
+        {{{"inputs", {{{"name", "a"}, {"type", "int"}, {"value", 0.5f}}}}},  "'inputs' must be"},
+        {{{"inputs", {{{"name", "a"}, {"type", "bool"}, {"value", 1}}}}},    "'inputs' must be"},
         {{{"rows", make_rows({"vec3 p = 1; 2"})}},                  "has 2 formulas"},
         {{{"rows", make_rows({"x = 1; 2"})}},                       "has 2 formulas"},
         {{{"rows", make_rows({"vec2 p = 1"})}},                     "'vec2' is no type"},
@@ -772,6 +822,40 @@ TEST(Geometry_graph_nodes, links_of_formulas_follow_their_names)
     EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
 }
 
+TEST(Geometry_graph_nodes, links_of_a_formula_profile_follow_its_inputs)
+{
+    Test_graph           test;
+    Geometry_graph_node& one     = test.add("float", {{"value", 1.0f}});
+    Geometry_graph_node& two     = test.add("float", {{"value", 2.0f}});
+    Geometry_graph_node& count   = test.add("integer", {{"value", 2}});
+    Geometry_graph_node& profile = test.add("formula_profile", {{"inputs", make_inputs({{"wide", 0.0f}, {"high", 0.0f}})}, {"rows", {"wide; high * i"}}});
+    test.connect(count, profile, 1);
+    test.connect(one,   profile, 2);
+    test.connect(two,   profile, 3);
+    const std::string before      = profile.dump_parameters();
+    const auto        expect_last = [&](const float x, const float y) {
+        test.graph.evaluate();
+        ASSERT_TRUE(profile.get_output(0).get_profile()) << profile.get_evaluation_problem();
+        EXPECT_EQ(profile.get_output(0).get_profile()->points, (std::vector<glm::vec2>{{x, 0.0f}, {x, y}}));
+    };
+    expect_last(1.0f, 2.0f);
+    profile.read_parameters({{"inputs", make_inputs({{"high", 0.0f}, {"more", 0.0f}, {"wide", 0.0f}})}}); // moved
+    expect_last(1.0f, 2.0f);
+    profile.read_parameters(nlohmann::json::parse(before)); // an undo
+    EXPECT_EQ(profile.dump_parameters(), before);
+    expect_last(1.0f, 2.0f);
+    profile.read_parameters({{"inputs", make_inputs({{"broad", 0.0f}, {"high", 0.0f}})}, {"rows", {"broad; high * i"}}}); // renamed
+    expect_last(1.0f, 2.0f);
+    for (const auto& [parameters, message] : std::initializer_list<std::pair<nlohmann::json, const char*>>{
+        {{{"inputs", make_inputs({{"broad", 0.0f}})}, {"rows", {"broad; 0"}}}, "the input 'high' is linked"},
+        {{{"inputs", make_inputs({{"broad", 0.0f}, {"high", 0.0f}, {"i", 0.0f}})}}, "two of the name 'i'"},
+        {{{"inputs", make_inputs({{"broad", 0.0f}, {"high", 0.0f}, {"count", 0.0f}})}}, "'count' is an input the node has"},
+        {{{"inputs", make_inputs({{"broad", 0.0f}, {"high", 0.0f}, {"e", 0.0f}})}}, "'e' is a function or constant"}
+    }) {
+        EXPECT_NE(profile.refuse_parameters(parameters).find(message), std::string::npos) << profile.refuse_parameters(parameters);
+    }
+}
+
 TEST(Geometry_graph_nodes, parameters_round_trip)
 {
     const std::pair<const char*, nlohmann::json> cases[] = {
@@ -783,9 +867,9 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"expression",   {{"formula", "b - h"}, {"a", 0.0f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 2.5f}}},
         {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
         {"repeat",       {{"count", 12}}},
-        {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"a", 0.5f}, {"b", 1.5f}, {"c", 0.0f}, {"d", 0.0f}, {"e", 0.0f}, {"f", 0.0f}, {"g", 0.0f}, {"h", 0.0f}}},
+        {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"type", "int"}, {"value", 2}}}}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
-        {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"map", "along"}, {"map_space", "piece"},
+        {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},
                           {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},
         {"detail",       {{"own", 5}, {"least", 4}, {"most", 10}, {"dimensions", 2}, {"step", 2}}},
         {"check",        {{"order", 3}, {"kind", "walkability"}, {"failure", "greater"}, {"a", 0.5f}, {"b", 1.0f}, {"c", 0.0f}, {"d", 2.0f}, {"message", "{a} m over {b} m"}}},

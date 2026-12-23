@@ -96,6 +96,11 @@ auto Boolean_node::get_evaluation_problem() const -> std::string
     return m_problem;
 }
 
+void Boolean_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_problem = static_cast<const Boolean_node&>(from).m_problem;
+}
+
 auto Boolean_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
