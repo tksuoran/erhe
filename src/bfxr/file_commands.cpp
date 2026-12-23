@@ -2,6 +2,7 @@
 #include "bfxr_log.hpp"
 #include "collection.hpp"
 
+#include "erhe_bfxr/synth_registry.hpp"
 #include "erhe_file/file.hpp"
 
 #include <fmt/format.h>
@@ -55,8 +56,11 @@ auto File_commands::open_path(const std::string& path) -> bool
     if (!m_model.open_data(file_name, text.value(), error)) {
         return refuse(path, fmt::format("The file does not hold a {} ({})", is_collection ? "collection" : "sound", error));
     }
-    m_status = fmt::format("Opened {}", file_name);
-    log_files->info("Opened {}", path);
+    const std::string left_out = is_collection ? m_model.get_left_out_synth() : std::string{};
+    m_status = left_out.empty()
+        ? fmt::format("Opened {}", file_name)
+        : fmt::format("Opened {}. Its {} sounds are not shown: {}. Save Collection keeps them", file_name, left_out, erhe::bfxr::make_left_out_message(left_out));
+    log_files->info("{}", m_status);
     return true;
 }
 

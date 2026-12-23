@@ -195,3 +195,21 @@ set_target_properties(
 
 erhe_target_settings(${_target} "erhe-executables")
 erhe_target_windows_manifest(${_target})
+erhe_install_program(${_target}
+    CONFIG
+        erhe_graphics.json
+        logging.json
+        window.json
+        window_imgui_host_imgui.ini # the default layout; without it the windows lie on each other
+        windows.json
+    RESOURCES
+        res/fonts/OFL.txt
+        res/fonts/SourceCodePro-Semibold.otf
+        res/fonts/SourceSansPro-Regular.otf
+        res/hextiles
+        res/shaders/text.frag
+        res/shaders/text.vert
+    EXCLUDE
+        res/hextiles/images # nothing reads them
+        res/hextiles/store  # old versions
+)

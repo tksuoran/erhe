@@ -11,8 +11,8 @@ one. Shader files and icons hold code of others, which `License.txt` lists.
 | `res/editor/assets (other files)` | not stated | no licence stated; in no package | <https://github.com/tksuoran/erhe> | none |
 | `res/editor/assets/RiggedFigure` | not named | CC-BY-4.0 (`res/editor/assets/RiggedFigure/LICENSE.md`); in no package | <http://creativecommons.org/licenses/by/4.0/> | none |
 | `res/editor/assets/textures/grid.png` | Timo Suoranta | no licence stated; in no package | <https://github.com/tksuoran/erhe> | none |
-| `res/editor/graphs` | Timo Suoranta | no licence stated | <https://github.com/tksuoran/erhe> | editor |
-| `res/editor/icons` | Timo Suoranta (21 icons), drawn by Claude for erhe (29 icons) | no licence stated | <https://github.com/tksuoran/erhe> | editor |
+| `res/editor/graphs` | Timo Suoranta | no licence stated | <https://github.com/tksuoran/erhe> | none |
+| `res/editor/icons` | Timo Suoranta (21 icons), drawn by Claude for erhe (29 icons) | no licence stated | <https://github.com/tksuoran/erhe> | none |
 | `res/editor/images` | not stated | no licence stated | <https://github.com/tksuoran/erhe> | none |
 | `res/editor/kit_shape_templates` | Timo Suoranta | no licence stated | <https://github.com/tksuoran/erhe> | editor |
 | `res/editor/kit_shapes` | Timo Suoranta | no licence stated | <https://github.com/tksuoran/erhe> | editor |

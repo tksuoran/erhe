@@ -8,7 +8,6 @@
 #include "erhe_bfxr/synths/choirr.hpp"
 #include "erhe_bfxr/synths/clonkr.hpp"
 #include "erhe_bfxr/synths/crittr.hpp"
-#include "erhe_bfxr/synths/footsteppr.hpp"
 #include "erhe_bfxr/synths/fractr.hpp"
 #include "erhe_bfxr/synths/glitchr.hpp"
 #include "erhe_bfxr/synths/jinglr.hpp"
@@ -23,8 +22,14 @@
 #include "erhe_bfxr/synths/transfxr.hpp"
 #include "erhe_bfxr/synths/whooshr.hpp"
 #include "erhe_bfxr/synths/zappr.hpp"
+#if defined(ERHE_BFXR_FOOTSTEPPR)
+#   include "erhe_bfxr/synths/footsteppr.hpp"
+#endif
+
+#include <fmt/format.h>
 
 #include <array>
+#include <cstddef>
 
 namespace erhe::bfxr {
 
@@ -38,9 +43,11 @@ template <typename T>
 
 using Factory = std::unique_ptr<Synth> (*)();
 
-constexpr std::array<std::string_view, 23> c_names{
+constexpr std::array c_names = std::to_array<std::string_view>({
     "Bfxr",
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     "Footsteppr",
+#endif
     "Mixr",
     "Transfxr",
     "Jinglr",
@@ -62,11 +69,13 @@ constexpr std::array<std::string_view, 23> c_names{
     "Riftr",
     "Zappr",
     "Glitchr"
-};
+});
 
-constexpr std::array<Factory, 23> c_factories{
+constexpr std::array c_factories = std::to_array<Factory>({
     &make<Bfxr>,
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     &make<Footsteppr>,
+#endif
     &make<Mixr>,
     &make<Transfxr>,
     &make<Jinglr>,
@@ -88,7 +97,8 @@ constexpr std::array<Factory, 23> c_factories{
     &make<Riftr>,
     &make<Zappr>,
     &make<Glitchr>
-};
+});
+static_assert(c_names.size() == c_factories.size());
 
 } // anonymous namespace
 
@@ -105,6 +115,20 @@ auto make_synth(const std::string_view name) -> std::unique_ptr<Synth>
         }
     }
     return {};
+}
+
+auto is_left_out([[maybe_unused]] const std::string_view name) -> bool
+{
+#if defined(ERHE_BFXR_FOOTSTEPPR)
+    return false;
+#else
+    return name == "Footsteppr";
+#endif
+}
+
+auto make_left_out_message(const std::string_view name) -> std::string
+{
+    return fmt::format("this program was built without the synth {}", name);
 }
 
 } // namespace erhe::bfxr

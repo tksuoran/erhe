@@ -22,9 +22,11 @@ constexpr std::size_t c_max_sources     = 2;
 constexpr std::size_t c_max_name_length = 60;
 
 // Mixr.sources(). Mixr is not one of them, so a mix never holds a mix.
-constexpr std::array<std::string_view, 22> c_source_names{
+constexpr std::array c_source_names = std::to_array<std::string_view>({
     "Bfxr",
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     "Footsteppr",
+#endif
     "Transfxr",
     "Clonkr",
     "Machinr",
@@ -45,7 +47,7 @@ constexpr std::array<std::string_view, 22> c_source_names{
     "Choirr",
     "Pluckr",
     "Glitchr"
-};
+});
 
 // Mixr.source()
 [[nodiscard]] auto make_source_synth(const std::string_view name) -> std::unique_ptr<Synth>
@@ -118,6 +120,16 @@ constexpr std::array<std::string_view, 22> c_source_names{
         }
     }
     return sources;
+}
+
+// The value of "sources": text, or the array itself, which a file can hold
+[[nodiscard]] auto read_sources(const Parameter_value& value, const std::size_t max_length) -> std::vector<std::optional<Mix_source>>
+{
+    if (const std::string* const text = value.find_text(); text != nullptr) {
+        return read_sources(js::slice(*text, max_length));
+    }
+    const Other_value* const other = value.find_other();
+    return (other != nullptr) ? read_sources(other->json) : std::vector<std::optional<Mix_source>>{};
 }
 
 // An entry of the "sources" text: null, or a known synth with valid parameters
@@ -233,13 +245,21 @@ void Mixr::set_param(const std::string_view name, const Parameter_value& value, 
     if ((locks == Locks::respect) && locked_param(name)) {
         return;
     }
-    std::vector<std::optional<Mix_source>> sources;
-    if (const std::string* const text = value.find_text(); text != nullptr) {
-        sources = read_sources(js::slice(*text, get_param_info(name)->max_length));
-    } else if (const Other_value* const other = value.find_other(); other != nullptr) {
-        sources = read_sources(other->json); // a file can hold the array itself
+    set_sources(read_sources(value, get_param_info(name)->max_length));
+}
+
+auto Mixr::find_left_out_source(const Params& params) const -> std::string
+{
+    const Parameter_value* const value = params.find("sources");
+    if (value == nullptr) {
+        return {};
     }
-    set_sources(sources);
+    for (const std::optional<Mix_source>& source : read_sources(*value, get_param_info("sources")->max_length)) {
+        if (source.has_value() && is_left_out(source->synth)) {
+            return source->synth;
+        }
+    }
+    return {};
 }
 
 void Mixr::set_sources(const std::vector<std::optional<Mix_source>>& sources)

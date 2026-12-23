@@ -208,7 +208,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
 
  * Footsteppr patches (Andy Farnell)
         Origin:    <https://gist.github.com/increpare/dc5d54d7484211b259de9ef9fb0d140c>
-        Comes in:  copied to src/erhe/bfxr/data/puredata
+        Comes in:  copied to src/erhe/bfxr/data/puredata; with ERHE_BFXR_FOOTSTEPPR=ON
         Used for:  footstep sounds
         License:   no licence stated
         Copyright: Andy Farnell (obiwannabe)
@@ -730,11 +730,11 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
 
  * Pure Data parts
         Origin:    <https://github.com/pure-data/pure-data>
-        Comes in:  copied to src/erhe/bfxr/LICENSE
+        Comes in:  copied to src/erhe/bfxr/LICENSE-Footsteppr; with ERHE_BFXR_FOOTSTEPPR=ON
         Used for:  filters of Footsteppr
         License:   BSD-3-Clause
         Copyright: Miller Puckette and others
-        File:      src/erhe/bfxr/LICENSE
+        File:      src/erhe/bfxr/LICENSE-Footsteppr
 
  * quickhull
         Origin:    <https://github.com/akuukka/quickhull>

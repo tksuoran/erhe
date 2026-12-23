@@ -2137,6 +2137,47 @@ set_target_properties(
 erhe_target_settings(${_target} "erhe-executables")
 erhe_target_windows_manifest(${_target})
 
+# Not in a package: the commands_*.json and benchmark_*.json that scripts of a clone name, res/editor/assets and
+# models (test scenes), graphs (of a test), icons (the sources of icons.ttf) and images (unused)
+set(_openxr_config "")
+if (${ERHE_XR_LIBRARY} STREQUAL "openxr")
+    set(_openxr_config
+        graphics_presets_openxr.json
+        openxr_commands.json
+        openxr_editor_settings.json
+        openxr_hud_imgui.ini
+        openxr_windows.json
+    )
+endif ()
+erhe_install_program(${_target}
+    CONFIG
+        commands.json
+        default_layout.json
+        default_viewport_config.json
+        desktop_default_windows.json
+        desktop_windows.json
+        editor_settings.json
+        erhe_graphics.json
+        graphics_presets.json
+        logging.json
+        mcp_tools.json
+        mesh_memory.json
+        renderer.json
+        text_renderer.json
+        window.json
+        ${_openxr_config}
+    RESOURCES
+        res/editor/kit_shape_templates
+        res/editor/kit_shapes
+        res/editor/polyhedra
+        res/editor/shaders
+        res/editor/texture_graph
+        res/fonts
+        res/shaders
+    EXCLUDE
+        res/fonts/materialdesignicons.css # for GenerateIconFontCppHeaders.py
+)
+
 if (MSVC)
     # editor.cpp exceeds the default COFF section limit (C1128).
     set_source_files_properties(editor.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")

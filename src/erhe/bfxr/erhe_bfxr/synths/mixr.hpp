@@ -20,6 +20,7 @@ public:
     // Implements IMix_synth
     [[nodiscard]] auto get_sources    () const -> std::vector<std::optional<Mix_source>> override;
     [[nodiscard]] auto get_synth_names() const -> const std::vector<std::string>& override;
+    [[nodiscard]] auto find_left_out_source(const Params& params) const -> std::string override;
     auto set_source       (int slot, const Synth* synth, std::string_view name) -> bool override;
     auto set_generator    (int slot, std::string_view synth_name, std::string_view generator, Random& math_random) -> bool override;
     auto regenerate_source(int slot, Random& math_random) -> bool override;

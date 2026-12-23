@@ -176,6 +176,9 @@ attempt and the launch must be retried.
 | `ERHE_TEXT_LAYOUT_LIBRARY` | Text layout | `harfbuzz`, `freetype`, `none` | `harfbuzz` |
 | `ERHE_TERMINAL_LIBRARY` | Terminal integration | `cpp-terminal`, `none` | `none` |
 | `ERHE_SPIRV` | Enable SPIR-V shader compilation | `ON`, `OFF` | `OFF` |
+| `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |
+| `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, `-g1` and a build ID; not with MSVC yet | `ON`, `OFF` | `OFF` |
+| `ERHE_PACKAGE_SOURCE_DIR` | Where the install rules take `res/` and `config/` from ("Release packages") | path | the repository |
 | `ERHE_BUILD_TESTS` | Build the `erhe_<name>_tests` gtest targets | `ON`, `OFF` | `OFF` |
 | `ERHE_TESTS_PER_CASE` | Register each case of the deviceless test binaries as its own ctest test (one process per case) instead of one test per binary or shard | `ON`, `OFF` | `OFF` |
 | `ERHE_GPU_TESTS_PER_PROCESS` | Register each case of the `gpu`-labelled test binaries as its own ctest test (one process per case) instead of one test per binary | `ON`, `OFF` | `OFF` |
@@ -287,6 +290,42 @@ themselves (see `doc/agents/windows.md`):
 -   `scripts/configure_xcode_vulkan_asan.sh` -- Vulkan with AddressSanitizer
 -   `scripts/configure_xcode_vulkan_minimal.sh` -- Vulkan with optional libraries off
 -   `scripts/run_graphics_tests_metal.sh` -- configures, builds and runs the graphics tests serially on `build_xcode_metal`; `METAL_BACKEND=metal4` selects `build_xcode_metal4`
+
+## Release packages
+
+`python3 scripts/package.py` makes the packages of `editor`, `hextiles` and `bfxr` (on Linux; Windows and macOS:
+[plans/releases.md](plans/releases.md) step 9). It
+
+1. refuses a working tree with uncommitted changes, unless `--allow-dirty` is given; the version of the programs then says `-dirty`;
+2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
+   working tree has beside or in place of the committed files gets into a package;
+3. runs `scripts/configure_release_linux.sh` and builds the programs in `build_release_linux/`;
+4. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
+5. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package.
+
+The result is in `build_release_linux/packages/`.
+
+| Option | Does |
+| --- | --- |
+| `<program> ...` | Makes these packages only |
+| `--no-build` | Packs what is built; refused when a program is of another commit |
+| `--allow-dirty` | See 1. The resource files stay those of the commit |
+| `--output <directory>` | Another directory for the result |
+| `--jobs <n>` | Compile jobs |
+
+`scripts/configure_release_linux.sh` sets the options of a release: Release, Vulkan, Jolt, LightUSD, no Tracy, OpenXR, tests,
+sanitizers or Footsteppr. Unlike in the other wrappers the arguments of the caller come last, so they win. The compiler is that of
+`CC` and `CXX`, else the default one, which is GCC 13 on Ubuntu 24.04, as in CI. `ERHE_PACKAGE_BUILD`
+keeps the paths of the build machine out of the programs (`-ffile-prefix-map`; the names of source files start at the root of the
+repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front) and gives the symbol files line numbers (`-g1`). A backtrace of a user is read with
+`addr2line -Cfe editor.debug <address>`, and gdb takes the file with `symbol-file`.
+
+An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
+and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
+`cmake --install <build tree> --component <program> --prefix <directory>` lays out the same directory from any build
+tree, unstripped and with the files of the working tree. Always name the component: without one the
+install rules of the dependencies run too. What a package holds is written in the `CMakeLists.txt` of the program
+([cmake_conventions.md](cmake_conventions.md) "Packages").
 
 ## Future work
 

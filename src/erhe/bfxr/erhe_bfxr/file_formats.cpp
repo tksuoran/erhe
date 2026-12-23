@@ -5,6 +5,7 @@
 #include "erhe_bfxr/js_json.hpp"
 #include "erhe_bfxr/js_math.hpp"
 #include "erhe_bfxr/synth.hpp"
+#include "erhe_bfxr/synth_interfaces.hpp"
 #include "erhe_bfxr/synth_registry.hpp"
 
 #include <fmt/format.h>
@@ -41,10 +42,19 @@ constexpr std::string_view c_active_tab_index = "active_tab_index";
 }
 
 // The parameters a synth holds after it was given those of a file
-[[nodiscard]] auto read_params(Synth& synth, const Json& json) -> Params
+[[nodiscard]] auto read_params(Synth& synth, const Json& json, std::string& out_error) -> std::optional<Params>
 {
+    const Params            params    = params_from_json(json);
+    const IMix_synth* const mix_synth = synth.get_mix_synth();
+    if (mix_synth != nullptr) {
+        const std::string left_out = mix_synth->find_left_out_source(params);
+        if (!left_out.empty()) {
+            out_error = make_left_out_message(left_out);
+            return {};
+        }
+    }
     synth.set_params(synth.default_params());
-    synth.sanitize_params(params_from_json(json));
+    synth.sanitize_params(params);
     return synth.get_params();
 }
 
@@ -63,7 +73,11 @@ constexpr std::string_view c_active_tab_index = "active_tab_index";
         out_error = "a sound state is not an object";
         return false;
     }
-    out_params = read_params(synth, params.value());
+    std::optional<Params> read = read_params(synth, params.value(), out_error);
+    if (!read.has_value()) {
+        return false;
+    }
+    out_params = std::move(read.value());
     return true;
 }
 
@@ -280,10 +294,14 @@ auto parse_sound(const std::string_view text, std::string& out_error) -> std::op
     }
     const std::unique_ptr<Synth> synth = make_synth(*synth_type);
     if (!synth) {
-        out_error = "Unknown synth: " + *synth_type;
+        out_error = is_left_out(*synth_type) ? make_left_out_message(*synth_type) : ("Unknown synth: " + *synth_type);
         return {};
     }
-    return Sound{.synth_type = *synth_type, .name = *file_name, .params = read_params(*synth, *params)};
+    std::optional<Params> read = read_params(*synth, *params, out_error);
+    if (!read.has_value()) {
+        return {};
+    }
+    return Sound{.synth_type = *synth_type, .name = *file_name, .params = std::move(read.value())};
 }
 
 auto serialize_sound(const Sound& sound) -> std::string

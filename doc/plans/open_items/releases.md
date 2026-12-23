@@ -9,7 +9,7 @@ and `doc/cmake_conventions.md`.
 
 ## An agent can close
 
-- Steps 5, 6b, 7, 8, 10 and 11 of `doc/plans/releases.md`, in its order.
+- Steps 6b, 8, 10 and 11 of `doc/plans/releases.md`, in its order.
 
 ## Needs another platform or hardware
 

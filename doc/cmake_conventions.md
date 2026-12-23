@@ -31,7 +31,8 @@ dependencies. The configure options themselves are tabulated in
   `cmake/JoltPhysicsCompatibility.cmake` on x86-64), so values meant to be
   bit-equal - welded vertices, content hashes, keys - would differ from the
   Clang and MSVC builds. Geogram gets the same flag on every non-MSVC
-  compiler (`doc/erhe/geogram.md`).
+  compiler (`doc/erhe/geogram.md`), and with GCC `-fno-openmp`: its GCC platform alone turns OpenMP on, which makes the
+  programs need `libgomp` of the system.
 - Clang keeps its default `-ffp-contract=on`, which fuses a multiply-add
   within one expression only, and MSVC builds with `/fp:precise` (its
   default, also set by `cmake/JoltPhysicsCompatibility.cmake` through
@@ -67,6 +68,22 @@ the build directory. A program contains a row when the build has the package
 and one of the row's targets is in the program's link closure; assets name
 their programs in the table. The editor's "Open Source Licenses" window shows
 the same data (`erhe_licenses/licenses.hpp`, generated into the editor).
+
+## Packages
+
+`erhe_install_program()` (`cmake/package.cmake`), called at the end of the `CMakeLists.txt` of `editor`, `hextiles` and `bfxr`, names
+what a package of the program holds ([building.md](building.md) "Release packages").
+
+- **A resource directory or file** that a program starts to read goes into its `RESOURCES`. A directory is installed whole;
+  what no program reads is named in `EXCLUDE`. Add the row of new assets to `cmake/third_party_licenses.json` with the program
+  in `programs`: the notices list what those say, not what is installed.
+- **A configuration file** goes into `CONFIG`, by name: a developer's `config/<program>/` also has the files that
+  running the program wrote.
+- **A shared library** needs nothing when it is a target of the build: those in the link closure of the program are
+  installed beside it, with the run path `$ORIGIN`, but for one that the linker left out since nothing of it is used
+  (`--as-needed`, the default of the GCC of Ubuntu). An imported library, one of the system or one that is opened by name at
+  run time is not.
+- Only a committed file gets into a package, since `scripts/package.py` takes them from the commit.
 
 ## Dependencies
 

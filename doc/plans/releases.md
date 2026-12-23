@@ -28,11 +28,14 @@ P4. Reads, by program:
 | --- | --- |
 | all three | `config/<program>/` (graphics settings, log levels, window and ImGui layout); `res/fonts/SourceSansPro-Regular.otf` and `SourceCodePro-Semibold.otf` (`src/erhe/imgui/erhe_imgui/imgui_renderer.hpp:44`) |
 | `bfxr` | nothing else: its presets and its licence are compiled in (`src/erhe/bfxr/erhe_bfxr/embedded_data.hpp`), the ImGui shaders are in the code |
-| `hextiles` | `res/shaders/text.*` with their includes (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
-| `editor` | all of `res/shaders/`, `res/fonts/` (also the two icon fonts) and of `res/editor/`: `shaders/`, `icons/`, `polyhedra/`, `kit_shapes/`, `kit_shape_templates/`, `graphs/`, `texture_graph/library/`, and what the asset browser lists below `res/editor/` (`src/editor/asset_browser/asset_browser.cpp:312`); `config/editor/` with the startup script `commands.json` |
+| `hextiles` | `res/shaders/text.vert` and `text.frag`, which include nothing (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
+| `editor` | all of `res/shaders/`, `res/fonts/` (also the two icon fonts) and of `res/editor/`: `shaders/`, `polyhedra/`, `kit_shapes/`, `kit_shape_templates/`, `texture_graph/library/`, and what the asset browser lists below `res/editor/assets/` and `scenes/`, which a package does not have; `config/editor/` with the startup script `commands.json` |
 
 No program source names `res/hextiles/store/` (old versions and a paint file), `res/hextiles/images/`,
-`res/editor/images/`, `res/editor/models/` or `res/example/` (the last is for `src/example`).
+`res/editor/images/`, `res/editor/models/` or `res/example/` (the last is for `src/example`), nor a file of `res/editor/icons/`
+(the sources of `icons.ttf`) or `res/editor/graphs/` (four files of `geometry_nodes_smoke_test.py`).
+The default window layout of hextiles is `config/hextiles/window_imgui_host_imgui.ini`: no code builds one, and without
+the file its windows lie on each other.
 P5. Writes, all below the working directory: `logs/` (`log.txt`, `stderr.txt`, `vulkan.txt`), `spirv_cache/`,
 `pipeline_cache/`, `cache/` (present calibration, shader analytics), `state/` (hextiles: `rejoin/`,
 `connection.json`, `view.json`, `recordings/`, `src/hextiles/game/game.cpp:31`; the editor's per-user state),
@@ -62,31 +65,38 @@ P9. 16 MiB in 553 files; `config/` is 1.0 MiB in 44 files, nearly all `config/ed
 | `res/editor/kit_shapes` | 1118 | `res/editor/texture_graph` | 265 |
 | `res/editor/shaders` | 157 | `res/editor/icons`, `images`, `graphs`, `kit_shape_templates` | 163 |
 
-By P4 the sets are about 0.4 MiB for bfxr, 1.3 MiB for hextiles and about 4 MiB for the editor
-(D12: without `res/editor/models/`, `res/editor/assets/` and the unused polyhedra). A working clone holds
+The sets of the packages, `res/` and `config/` together, are 0.4 MiB for bfxr, 0.6 MiB for hextiles and 4.9 MiB for the
+editor. A working clone holds
 far more that is untracked and ignored (`res/editor/assets/*` reaches gigabytes, `config/editor/user_state.json`,
 `*.ini`), and tracked configuration files carry the user's own edits; the Android build stages tracked files
 only for this reason (`android-project/app/build.gradle:164`).
 
 ### Build, libraries, CI
 
-P10. No `install()` rule, CPack setup, bundle property or release workflow exists. `releases` is in `.gitignore`.
-P11. The configure wrappers put their own options after the caller's, so a caller cannot turn Tracy or the tests
-off (`doc/building.md` "Notes on Specific Options"): a release needs wrappers of its own. The Windows wrappers
+P10. The Linux packages are made by `scripts/package.py` ([../building.md](../building.md) "Release packages"). No bundle property,
+release wrapper for Windows or macOS, or release workflow exists.
+P11. The wrappers for development put their own options after the caller's, so a caller cannot turn Tracy or the tests
+off (`doc/building.md` "Notes on Specific Options"): a release has wrappers of its own (R10). The Windows wrappers
 set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=lightusd`; Linux sets `box3d`
 physics.
-P12. Linux, measured on the binaries of an Ubuntu 24.04 clang tree with `readelf -d` and `objdump -T`:
-- Built with the tree and needed beside the executable: `libgeogram.so.1.10.2`, `libtbb.so.12`, and with
-  OpenXR `libopenxr_loader.so.1`. All three programs need them, bfxr too (through `erhe::renderer`).
-- From the system: `libz`, `libX11`, `libatomic`, `libstdc++`, `libgcc_s`, `libm`, `libc`. FreeType, HarfBuzz and
+P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built with GCC 13 on Ubuntu 24.04:
+- Built with the tree and needed beside the executable: `libgeogram.so.1.10.2` and `libtbb.so.12`, by the editor alone. The GCC
+  of Ubuntu links with `--as-needed`; in a tree of clang hextiles and bfxr need both too (through `erhe::renderer`).
+- From the system: `libz`, `libX11`, `libstdc++`, `libgcc_s`, `libm`, `libc`, and with clang `libatomic`. FreeType, HarfBuzz and
   fastgltf link no library that the build machine has installed (`doc/cmake_conventions.md` "Dependencies").
   Opened by name at run time: `libvulkan.so.1` (volk), the Wayland and X libraries (SDL, static), the sound
   system (miniaudio).
-- OpenSSL, miniupnpc, libnatpmp and SDL are static (`cmake/triplets/`, `CMakeLists.txt:854`).
-- Floors: `GLIBC_2.38`, `GLIBCXX_3.4.32`. The run path is the absolute build directory.
+- OpenSSL, miniupnpc, libnatpmp and SDL are static (`cmake/triplets/`, `CMakeLists.txt`). OpenSSL holds the path of the
+  build tree that vcpkg built it in, as the places of engines and provider modules, of which the programs load none.
+- Floors: `GLIBC_2.38`, `GLIBCXX_3.4.32`. The run path is `$ORIGIN`.
 - x86-64 code is compiled for AVX2 and FMA (`cmake/JoltPhysicsCompatibility.cmake:63`).
-- The Release editor with Tracy and USD is 139 MB, 101 MB stripped. Release sizes of hextiles and bfxr are
-  unverified (Debug: 406 MB and 274 MB).
+- Sizes in MiB:
+
+  | | Archive | Unpacked | Executable |
+  | --- | --- | --- | --- |
+  | editor | 53.7 | 137.8 | 125.9 |
+  | hextiles | 16.3 | 39.3 | 38.3 |
+  | bfxr | 9.5 | 23.4 | 22.7 |
 - `hextiles_agent` needs `libz` and the C and C++ runtimes only.
 P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`): `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, and for the
 editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (measured with `dumpbin`), the Vulkan loader
@@ -247,16 +257,20 @@ R6. The first log line names the version, both roots and the executable.
 
 ### Package
 
-R7. Install rules are CMake `install()` commands with one component per program, in the `CMakeLists.txt` of
-the program; a resource directory a program reads is installed whole, with the exceptions named beside it.
-CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux, one per component).
+R7. Install rules are CMake `install()` commands with one component per program: `erhe_install_program()` (`cmake/package.cmake`)
+in the `CMakeLists.txt` of the program ([../cmake_conventions.md](../cmake_conventions.md) "Packages"). A resource directory a
+program reads is installed whole, with the exceptions named beside it; configuration files are named one by one.
+CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux), with one configuration per program, since the
+name of the top directory is one for a whole configuration.
 R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
 macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res/`, `config/<program>/`, `LICENSE.txt`,
 `THIRD_PARTY_NOTICES.txt`, and for hextiles `manual.html`. The run path is `$ORIGIN` and
-`@executable_path/../Frameworks`. The libraries come from `install(RUNTIME_DEPENDENCY_SET)` limited to what the
-build made, and on Windows from `InstallRequiredSystemLibraries` for the C runtime.
-R9. Resource files come from a `git archive` of the built commit, never from the working tree (P9).
-R10. A release build is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
+`@executable_path/../Frameworks`. The libraries are the shared library targets in the link closure of the program
+(`install(RUNTIME_DEPENDENCY_SET)` leaves out what the build itself makes), and on Windows those of `InstallRequiredSystemLibraries` for
+the C runtime.
+R9. Resource files come from a `git archive` of the built commit, never from the working tree (P9): `scripts/package.py` unpacks
+it into `<build>/package_source/` and names that directory to the install rules with `ERHE_PACKAGE_SOURCE_DIR`.
+R10. A release build (`ERHE_PACKAGE_BUILD`) is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
 Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8. Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
 R11. A package's `THIRD_PARTY_NOTICES.txt` is the `THIRD_PARTY_NOTICES_<program>.txt` that configure writes
 (P17). `res/NOTICES.md` names every group of files below `res/`, which the package test checks.
@@ -351,7 +365,8 @@ that the user starts.
 1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Assets: apply D12. Left: `res/editor/models/` and the test scenes out of the package set, Footsteppr.
+2. Done: D12. A package has no test scenes and no models (P4), and bfxr is packed without Footsteppr
+   ([../bfxr.md](../bfxr.md) "Footsteppr"), which comes back with a permission: `ERHE_BFXR_FOOTSTEPPR` in the release wrapper.
 3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6). Not
    verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
 4. Done on Linux: directories for the editor (R5) and `--mcp` (D9). Not verified: Windows, macOS and Android are not built;
@@ -371,9 +386,9 @@ that the user starts.
 6b. The code of P21: written anew, credited or deleted, one commit per row or group, with the table of licences brought up to date.
    Check: for a shader, images of a scene that uses it before and after (`render_scene_image`), equal but for rounding; for the hash,
    a test with the vectors of the specification.
-7. Install rules, release wrappers and `scripts/package.py` on Linux (R7 - R10, R12). Check: three archives, their
-   file lists against P4, `readelf -d` shows `$ORIGIN`.
-   - The install rules write the marker `erhe_package.txt` into the resource root (R2).
+7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
+   - `manual.html` of hextiles: its place is named in `cmake/package.cmake` (step 10);
+   - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
 8. `scripts/package_verify.py` with the trace (R13 - R15, "Package test"). Check: it passes on the Linux
    archives and fails when one resource file is removed from an archive and when an unused file is added.
    - The verify scripts set `ERHE_USER_DIRECTORY` to their working directory, so they run a packaged program too; a group

@@ -26,10 +26,6 @@ erhe_target_sources_grouped(
     erhe_bfxr/preset_family.hpp
     erhe_bfxr/preset_synth.cpp
     erhe_bfxr/preset_synth.hpp
-    erhe_bfxr/puredata.cpp
-    erhe_bfxr/puredata.hpp
-    erhe_bfxr/puredata_parser.cpp
-    erhe_bfxr/puredata_parser.hpp
     erhe_bfxr/random.cpp
     erhe_bfxr/random.hpp
     erhe_bfxr/silhouette.cpp
@@ -57,8 +53,6 @@ erhe_target_sources_grouped(
     erhe_bfxr/synths/clonkr.hpp
     erhe_bfxr/synths/crittr.cpp
     erhe_bfxr/synths/crittr.hpp
-    erhe_bfxr/synths/footsteppr.cpp
-    erhe_bfxr/synths/footsteppr.hpp
     erhe_bfxr/synths/fractr.cpp
     erhe_bfxr/synths/fractr.hpp
     erhe_bfxr/synths/glitchr.cpp
@@ -101,7 +95,6 @@ set(_data_files
     definitions/Choirr.json
     definitions/Clonkr.json
     definitions/Crittr.json
-    definitions/Footsteppr.json
     definitions/Fractr.json
     definitions/Glitchr.json
     definitions/Jinglr.json
@@ -117,13 +110,34 @@ set(_data_files
     definitions/Whooshr.json
     definitions/Zappr.json
     definitions/index.json
-    puredata/dirt.pd
-    puredata/grass.pd
-    puredata/gravel.pd
-    puredata/snow.pd
-    puredata/wood.pd
     templates/Bfxr/pickup_coin.bcol
 )
+
+# Its patches have no licence (doc/bfxr.md "Footsteppr"). The target names the option in the link closure, for the
+# rows of cmake/third_party_licenses.json.
+if (ERHE_BFXR_FOOTSTEPPR)
+    add_library(erhe_bfxr_footsteppr INTERFACE)
+    target_compile_definitions(erhe_bfxr_footsteppr INTERFACE ERHE_BFXR_FOOTSTEPPR)
+    target_link_libraries(${_target} PUBLIC erhe_bfxr_footsteppr)
+    erhe_target_sources_grouped(
+        ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_bfxr/puredata.cpp
+        erhe_bfxr/puredata.hpp
+        erhe_bfxr/puredata_parser.cpp
+        erhe_bfxr/puredata_parser.hpp
+        erhe_bfxr/synths/footsteppr.cpp
+        erhe_bfxr/synths/footsteppr.hpp
+    )
+    list(APPEND _data_files
+        ../LICENSE-Footsteppr
+        definitions/Footsteppr.json
+        puredata/dirt.pd
+        puredata/grass.pd
+        puredata/gravel.pd
+        puredata/snow.pd
+        puredata/wood.pd
+    )
+endif ()
 list(TRANSFORM _data_files PREPEND "${_data_dir}/" OUTPUT_VARIABLE _data_paths)
 set(_generator     "${CMAKE_CURRENT_SOURCE_DIR}/generate_embedded_data.py")
 set(_embedded_data "${CMAKE_CURRENT_BINARY_DIR}/embedded_data.cpp")

@@ -1,5 +1,5 @@
 // Ported from js/audio/puredata.js of bfxr2. generate_table(), sigbp_qcos(), pd_bp(), pd_lop(), pd_hip() and pd_vcf() have code
-// of Pure Data, Copyright (c) 1997-2024 Miller Puckette and others: Standard Improved BSD License (src/erhe/bfxr/LICENSE).
+// of Pure Data, Copyright (c) 1997-2024 Miller Puckette and others: Standard Improved BSD License (src/erhe/bfxr/LICENSE-Footsteppr).
 
 #include "erhe_bfxr/puredata.hpp"
 

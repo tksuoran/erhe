@@ -87,8 +87,21 @@ saved state, the selection, the two flags and the locks, and the active tab. `fi
 `src/erhe/bfxr/data/` holds the definitions of the synths, the `.bcol` templates and the PureData patches, all written by
 `scripts/bfxr_reference.py definitions` from a bfxr2 clone and not edited by hand. They are the only source of parameters,
 presets and templates. The build compiles them and `LICENSE` into the library (`generate_embedded_data.py`, `embedded_data.hpp`).
-`LICENSE` holds the licences of what the library takes from others: bfxr2, SfxrSynth, Pure Data and the AKWF waveforms.
+`LICENSE` holds the licences of what the library takes from others: bfxr2, SfxrSynth and the AKWF waveforms;
+`LICENSE-Footsteppr` those of Footsteppr: the footstep patches and Pure Data.
 The order of the keys matters: generation draws random numbers in that order.
+
+### A build without Footsteppr
+
+`ERHE_BFXR_FOOTSTEPPR=OFF` leaves out Footsteppr, its patches, its PureData interpreter and `LICENSE-Footsteppr`
+([../bfxr.md](../bfxr.md) "Footsteppr"). `is_left_out()` (`synth_registry.hpp`) tells such a synth from an unknown name. Then:
+
+- `make_synth()` gives no synth for the name, and `get_synth_names()`, the definitions and the sources of Mixr do not have it.
+- A `.bfxr` text of Footsteppr is refused with a message, and so is a sound of Mixr, also one in a `.bcol` text, that has a
+  Footsteppr sound as a source, since Mixr would lose it.
+- The Footsteppr record of a `.bcol` text is kept as those of retired synths are (`Collection::retired`), and written back.
+
+The tests need the option, which configure checks.
 
 ## Numbers
 

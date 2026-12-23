@@ -210,6 +210,12 @@ auto Collection_model::open_collection(const std::string_view text, std::string&
     return true;
 }
 
+auto Collection_model::get_left_out_synth() const -> std::string
+{
+    const auto i = std::ranges::find_if(m_loaded.retired, [](const Retired_record& record) { return erhe::bfxr::is_left_out(record.name); });
+    return (i != m_loaded.retired.end()) ? i->name : std::string{};
+}
+
 auto Collection_model::open_data(const std::string_view file_name, const std::string_view text, std::string& out_error) -> bool
 {
     if (has_extension(file_name, ".bfxr")) {

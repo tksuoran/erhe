@@ -40,14 +40,18 @@ constexpr std::array<Shortcut, 10> c_shortcuts{
     Shortcut{"Arrow keys",         "Go to a button or slider, which Space and Enter then press"}
 };
 
-[[nodiscard]] auto get_license() -> std::string_view
+// LICENSE, and LICENSE-Footsteppr when the library has it
+[[nodiscard]] auto get_license() -> std::string
 {
+    std::string text;
     for (const erhe::bfxr::Embedded_file& file : erhe::bfxr::get_embedded_files()) {
-        if (file.name == "../LICENSE") {
-            return file.data;
+        if (file.name.starts_with("../LICENSE")) {
+            text += text.empty() ? "" : "\n";
+            text += file.data;
         }
     }
-    ERHE_FATAL("The licence is not in the library");
+    ERHE_VERIFY(!text.empty());
+    return text;
 }
 
 void draw_paragraph(const std::string_view text)
@@ -71,12 +75,16 @@ void draw_about()
     draw_paragraph("Make sound effects for your games!");
     draw_paragraph(version_line);
     draw_paragraph("Bfxr is an open-source tool based on DrPetter's sfxr, written by your friendly neighbourhood increpare. This program is a port of bfxr2 to C++.");
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     draw_paragraph("Footsteppr is a port of obiwannabe's footstep generator, originally written in puredata.");
+#endif
     draw_link("increpare",                     "https://increpare.com/");
     draw_link("bfxr2, the source of the port", "https://github.com/increpare/bfxr2");
     draw_link("Where bfxr came from",          "https://github.com/increpare/bfxr2?tab=readme-ov-file#archaeology");
     draw_link("sfxr",                          "https://www.drpetter.se/project_sfxr.html");
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     draw_link("obiwannabe",                    "https://obiwannabe.co.uk/");
+#endif
 }
 
 void draw_shortcuts()
@@ -102,9 +110,11 @@ void draw_credits()
     draw_paragraph("sfxr, on which Bfxr is based: DrPetter.");
     draw_paragraph("as3sfxr, the port of sfxr from which Bfxr was made: Tom Vian. The synth Bfxr has modified code of its SfxrSynth, Copyright 2010 Thomas Vian, Apache License 2.0.");
     draw_paragraph("Pink noise: bfxr2 names http://www.firstpr.com.au/dsp/pink-noise/#Filtering as a source. Its synths make no pink noise now.");
+#if defined(ERHE_BFXR_FOOTSTEPPR)
     draw_paragraph("The footstep patches of Footsteppr: Andy Farnell (obiwannabe). Bfxr2 gives no licence for them besides its own.");
-    draw_paragraph("The waveforms of the AKWF collection: Adventure Kid, converted by Brad Roy. CC0 1.0.");
     draw_paragraph("Parts of the PureData objects of Footsteppr: Pure Data by Miller Puckette and others. Standard Improved BSD License (BSD 3-clause), see Licence.");
+#endif
+    draw_paragraph("The waveforms of the AKWF collection: Adventure Kid, converted by Brad Roy. CC0 1.0.");
 }
 
 } // anonymous namespace
@@ -150,7 +160,10 @@ void About_dialog::draw()
             draw_page("About",     draw_about);
             draw_page("Shortcuts", draw_shortcuts);
             draw_page("Credits",   draw_credits);
-            draw_page("Licence",   []() -> void { draw_paragraph(get_license()); });
+            draw_page("Licence",   []() -> void {
+                static const std::string license = get_license();
+                draw_paragraph(license);
+            });
             ImGui::EndTabBar();
         }
     }

@@ -2,6 +2,7 @@
 
 #include "erhe_bfxr/embedded_data.hpp"
 #include "erhe_bfxr/js_json.hpp"
+#include "erhe_bfxr/synth_registry.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -208,7 +209,9 @@ Definitions::Definitions()
     const Json index = Json::parse(get_file("definitions/index.json"));
     m_legacy_tabs = to_strings(index.at("legacy_tabs"));
     for (const std::string& name : to_strings(index.at("synths"))) {
-        m_synths.push_back(load_synth(name));
+        if (!is_left_out(name)) {
+            m_synths.push_back(load_synth(name));
+        }
     }
 }
 

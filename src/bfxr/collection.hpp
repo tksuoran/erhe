@@ -54,6 +54,9 @@ public:
     [[nodiscard]] auto open_collection(std::string_view text, std::string& out_error) -> bool; // .bcol
     [[nodiscard]] auto open_data      (std::string_view file_name, std::string_view text, std::string& out_error) -> bool; // either
 
+    // A synth this build leaves out that an opened collection has sounds of; they are written back. Else empty.
+    [[nodiscard]] auto get_left_out_synth() const -> std::string;
+
 private:
     void activate(Sound_tab& tab);
 

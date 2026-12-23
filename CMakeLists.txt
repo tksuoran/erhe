@@ -77,9 +77,14 @@ set_option(ERHE_BASIS_ENCODER              "Build the Basis Universal encoder (E
 set_option(ERHE_SPIRV                      "Enable SPIR-V"                                                              "OFF"      "ON;OFF")
 set_option(ERHE_USE_DETOUR                  "Editor navigation mesh with Detour; forced OFF on Android"                 "ON"       "ON;OFF")
 set_option(ERHE_USE_RECAST                  "Editor navigation mesh build with Recast (needs ERHE_USE_DETOUR); forced OFF on Android" "ON" "ON;OFF")
+set_option(ERHE_BFXR_FOOTSTEPPR            "The synth Footsteppr of bfxr, whose patches have no licence: OFF in a package" "ON"      "ON;OFF")
 set_option(ERHE_BUILD_TESTS                "Build erhe unit tests"                                                      "OFF"      "ON;OFF")
 set_option(ERHE_TESTS_PER_CASE             "Register each case of the deviceless test binaries as its own ctest process" "OFF"       "ON;OFF")
 set_option(ERHE_GPU_TESTS_PER_PROCESS       "Register each case of the gpu-labelled test binaries as its own ctest process" "OFF"      "ON;OFF")
+
+if ((${ERHE_BUILD_TESTS} STREQUAL "ON") AND NOT ERHE_BFXR_FOOTSTEPPR)
+    message(FATAL_ERROR "ERHE_BUILD_TESTS=ON needs ERHE_BFXR_FOOTSTEPPR=ON: the tests compare every synth of bfxr2.")
+endif ()
 
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     enable_testing()
@@ -104,6 +109,7 @@ message("Compiler = ${CMAKE_CXX_COMPILER_ID}")
 include(${CMAKE_CXX_COMPILER_ID})
 include(common_options)
 include(functions)
+include(package)
 include(optimize_in_debug)
 
 if (WIN32)
@@ -467,6 +473,9 @@ endforeach ()
 if (CMAKE_C_COMPILER_ID STREQUAL "GNU")
     foreach (geo_target geogram geogram_third_party geogram_num_3rdparty)
         if (TARGET ${geo_target})
+            # Geogram uses OpenMP with GCC only; without it the program does not need libgomp of the system.
+            target_compile_options(${geo_target} PRIVATE -fno-openmp)
+            target_link_options   (${geo_target} PRIVATE -fno-openmp)
             target_compile_options(${geo_target} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-std=gnu99>")
         endif ()
     endforeach ()
@@ -1648,7 +1657,6 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 add_subdirectory(src)
 
 # After every target is defined: the notices follow the link graph
-include(third_party_licenses)
 erhe_third_party_licenses()
 
 if (MSVC)

@@ -30,6 +30,14 @@ the screenshot. The log (`logs/log.txt`, or `ERHE_LOG_FILE`) has the reason. Wit
 
 `config/bfxr/` has the graphics settings and the log levels.
 
+## Footsteppr
+
+The footstep patches of Footsteppr have no licence ([plans/releases.md](plans/releases.md) D12). The CMake option
+`ERHE_BFXR_FOOTSTEPPR` (default `ON`) turned `OFF` makes a program without the synth, its tab and its patches, and without
+their rows in the third-party notices; the release packages are built so. Such a program does not open a Footsteppr
+sound or a mix that has one, and the status line says why. A collection opens: its Footsteppr sounds are not shown, and
+Save Collection writes them back.
+
 ## Sources
 
 | Files of `src/bfxr/` | Hold |
