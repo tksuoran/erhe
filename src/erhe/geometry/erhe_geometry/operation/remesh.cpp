@@ -347,7 +347,10 @@ void Remesh::build()
         write_geogram_remesh_repro(input, m_target_point_count, dim);
     }
 #endif
-    GEO::remesh_smooth(input, destination_mesh, m_target_point_count, dim);
+    // Geogram is built without its Newton optimizer HLBFGS (non-commercial licence); 200 Lloyd iterations are as even
+    constexpr GEO::index_t lloyd_iteration_count  = 200;
+    constexpr GEO::index_t newton_iteration_count = 0;
+    GEO::remesh_smooth(input, destination_mesh, m_target_point_count, dim, lloyd_iteration_count, newton_iteration_count);
 
     // Robustness guard against a degenerate remesh result. Geogram's
     // remesh_smooth() can return an empty surface for some inputs -- e.g. the

@@ -10,7 +10,6 @@ and `doc/cmake_conventions.md`.
 ## An agent can close
 
 - Steps 5, 7, 8, 10 and 11 of `doc/plans/releases.md`, in its order.
-- D15 of the plan: build Geogram without HLBFGS, after a comparison of remeshing.
 - The code snippets without a stated licence (P18 of the plan): find the licence of each, or write a replacement.
 
 ## Needs another platform or hardware

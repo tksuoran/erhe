@@ -256,15 +256,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright (c) 2012-2022 Denis Demidov
         File:      src/lib/geogram/third_party/amgcl/LICENSE.md of geogram
 
- * geogram: HLBFGS
-        Origin:    <http://www.loria.fr/~liuyang/software/HLBFGS/>
-        Comes in:  inside geogram
-        Used for:  quasi-Newton optimizer
-        License:   LicenseRef-HLBFGS-noncommercial
-        Copyright: Copyright (C) 2009-2010 Yang Liu
-        File:      src/lib/geogram/third_party/HLBFGS/README.txt of geogram
-        Note:      non-commercial use only
-
  * geogram: libMeshb
         Origin:    <https://github.com/LoicMarechal/libMeshb>
         Comes in:  inside geogram

@@ -116,10 +116,9 @@ hextiles and bfxr do not link it, and no program shows a version or has `--versi
 P17. `cmake/third_party_licenses.json` lists the dependencies, the copied code and the files below `res/`;
 `License.txt`, `res/NOTICES.md` and configure's `THIRD_PARTY_NOTICES_<program>.txt` come from it
 (`doc/cmake_conventions.md` "Third-party licences").
-P18. Geogram is built without TetGen (GNU Affero GPL 3) and Triangle (no commercial use without an arrangement),
-D11; erhe calls neither (its Delaunay is `BDEL`, `src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
-Terms that bind a package of the Linux Vulkan build (the table states each): Geogram's HLBFGS is free for
-non-commercial purposes only (`GEOGRAM_WITH_HLBFGS` is `ON`, all three programs, D15); Mango compiles UnRAR (its
+P18. Geogram is built without TetGen (GNU Affero GPL 3), Triangle (no commercial use without an arrangement),
+D11, and HLBFGS (non-commercial purposes only), D15; erhe calls neither of the first two (its Delaunay is `BDEL`, `src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
+Terms that bind a package of the Linux Vulkan build (the table states each): Mango compiles UnRAR (its
 licence forbids re-creating RAR compression and its text goes into the documentation); libdwarf, linked statically
 through cpptrace, is LGPL 2.1 (a package offers the source and the means to relink); one texture graph shader
 function is CC BY-SA 3.0; several shader snippets and `erhe_hash/xxhash.hpp` state no licence; FreeType (FTL),
@@ -198,8 +197,9 @@ Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non 
 UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The snippets that state
 no licence and the footstep patches stay open, since nobody has given a permission for them.
 
-D15. HLBFGS (P18): `GEOGRAM_WITH_HLBFGS` `OFF` for every build, after a comparison of remeshing. Reason: its
-non-commercial term is no part of an open source licence, and binds who takes erhe further.
+D15. HLBFGS (P18): done, `GEOGRAM_WITH_HLBFGS` is `OFF` for every build. Reason: its non-commercial term is no part of an
+open source licence, and binds who takes erhe further. `remesh()` runs 200 Lloyd iterations in place of 5 and 30 Newton
+iterations: the same evenness on a sphere and a torus with 2000 points, in about 0.24 s in place of 0.06 s.
 D16. The least macOS version: `CMAKE_OSX_DEPLOYMENT_TARGET` 14.0, for the vcpkg triplet too, unless the
 Metal backend needs a newer one (step 9 finds out). Reason: without a target only a Mac as new as the build machine's
 SDK starts the program (P13).

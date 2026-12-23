@@ -247,7 +247,6 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [Garrett Gunnell Post-Processing](https://github.com/GarrettGunnell/Post-Processing) | MIT | Kuwahara filter nodes |
 | [geogram](https://github.com/tksuoran/geogram) | BSD-3-Clause | polygon meshes, remeshing, boolean operations |
 | [geogram: amgcl](https://github.com/ddemidov/amgcl) | MIT | algebraic multigrid headers |
-| [geogram: HLBFGS](http://www.loria.fr/~liuyang/software/HLBFGS/) | LicenseRef-HLBFGS-noncommercial | quasi-Newton optimizer |
 | [geogram: libMeshb](https://github.com/LoicMarechal/libMeshb) | MIT | mesh file format |
 | [geogram: OpenNL](https://github.com/BrunoLevy/geogram) | BSD-3-Clause | sparse linear solvers |
 | [geogram: PoissonRecon](https://github.com/mkazhdan/PoissonRecon) | BSD-3-Clause | surface reconstruction |

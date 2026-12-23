@@ -426,7 +426,7 @@ CPMAddPackage(
                    "GEOGRAM_SUB_BUILD ON"
                "GEOGRAM_WITH_GRAPHICS OFF"
         "GEOGRAM_WITH_LEGACY_NUMERICS OFF"
-                 "GEOGRAM_WITH_HLBFGS ON"
+                "GEOGRAM_WITH_HLBFGS OFF"
                  "GEOGRAM_WITH_TETGEN OFF"
                "GEOGRAM_WITH_TRIANGLE OFF"
                     "GEOGRAM_WITH_LUA OFF"
