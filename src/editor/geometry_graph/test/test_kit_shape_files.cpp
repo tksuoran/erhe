@@ -785,7 +785,10 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
         {"prop.cart", "length", 1.5f}, {"prop.well", "radius", 0.5f}, {"architecture.timber_bay", "length", 1.5f},
         {"industrial.tank", "radius", 0.5f}, {"industrial.container", "door_angle", 10.0f}, {"machine.rack", "face_width", 0.1f},
         {"machine.piston", "diameter", 0.3f}, {"machine.connecting_rod", "length", 0.5f}, {"machine.follower", "stem", 0.3f},
-        {"machine.pulley", "diameter", 0.5f}, {"machine.cylinder", "height", 0.5f}
+        {"machine.pulley", "diameter", 0.5f}, {"machine.cylinder", "height", 0.5f}, {"machine.pillow_block", "width", 0.4f},
+        {"machine.bearing", "diameter", 0.3f}, {"light.lantern", "size", 0.3f}, {"light.lamp_post", "height", 3.0f},
+        {"traversal.trestle", "height", 1.0f}, {"traversal.scaffold", "width", 2.0f}, {"industrial.truss", "length", 4.0f},
+        {"industrial.vent", "width", 1.0f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

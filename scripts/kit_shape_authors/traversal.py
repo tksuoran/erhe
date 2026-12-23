@@ -68,4 +68,199 @@ def author_ladder(editor):
     return shape
 
 
-AUTHORS = {"traversal.ladder": author_ladder}
+def author_trestle(editor):
+    shape = Shape_author(editor, "Trestle")
+    shape.image_zoom = 0.45
+    height = shape.length((0, 0), "height", "Height of the cap beam's top", 1.0, (0.5, 16.0), (0.5, 1.25, 0.25), scale="wall_heights")
+    width = shape.length((0, 420), "width", "Length of the cap beam along Z", 1.0, (0.5, 8.0), (1.0, 2.0, 0.5))
+    splay = shape.input((0, 840), name="splay", type="float", default=8.0, description="How far each leg leans outward toward its foot",
+                        unit="degrees", min=0.0, max=15.0, derive={"min": 0.0, "max": 15.0, "step": 2.5})
+    braces = shape.seeded_int((0, 1260), "braces", "Braces between the legs", 2, (0, 3), (0, 3))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"height": height, "width": width, "splay": splay, "braces_in": ("int", braces)}, [
+        "hw = 0.5 * width",
+        "lean = tan(rad(splay))",                                  # along Z per meter up
+        "int braces = clamp(braces_in, 0, 3)",
+        "leg = clamp(0.16 * hw, 0.06, 0.18)",
+        "low = 0.3 * leg",
+        "high = height - 0.7 * leg",
+        "foot_z = hw - 0.8 * leg + (high - low) * lean",           # a leg's middle at its foot
+        "run = high - low",
+        "lean_left = lean", "lean_right = -lean",
+        "vec3 left_at = 0; low; -foot_z", "vec3 right_at = 0; low; foot_z",
+        "sill_x = 0.7 * leg", "sill_left = -0.7 * leg", "sill_high = 0.6 * leg",
+        "sill_front = foot_z + leg", "sill_back = -(foot_z + leg)",
+        "cap_low = height - leg", "back = -hw",
+        "leg_half = 0.5 * leg", "leg_left = -0.5 * leg",
+    ], width=360)
+
+    sill = shape.box((1300, 0), (sizes["sill_left"], 0.0, sizes["sill_back"]), (sizes["sill_x"], sizes["sill_high"], sizes["sill_front"]),
+                     node=shape.part, map_mode="along", map_axis="z")
+    cap = shape.box((1300, 620), (sizes["sill_left"], sizes["cap_low"], sizes["back"]), (sizes["sill_x"], height, sizes["hw"]),
+                    map_mode="along", map_axis="z")
+    legs = []
+    for n, side in enumerate(("left", "right")):
+        frame = shape.part_node("frame", (900, 1240 + 620 * n), {"origin": sizes[f"{side}_at"], "lean z": sizes[f"lean_{side}"]}, form=2)
+        legs.append(shape.box((1300, 1240 + 620 * n), (sizes["leg_left"], 0.0, sizes["leg_left"]), (sizes["leg_half"], sizes["run"], sizes["leg_half"]),
+                              frame=frame, map_mode="along", map_axis="y"))
+
+    with shape.for_each((1700, 2500), "Braces", "box", sizes["braces"], total=("int", sizes["braces"]), height=height, leg=sizes["leg"], lean=sizes["lean"],
+                        low=sizes["low"], foot_z=sizes["foot_z"]) as each:
+        v = each.formulas([
+            "bottom = 1.2 * leg",
+            "top = height - 1.6 * leg",
+            "y0 = bottom + (top - bottom) * i / total",
+            "y1 = bottom + (top - bottom) * (i + 1) / total",
+            "mid = 0.5 * (y0 + y1)",
+            "reach = foot_z - (mid - low) * lean",                 # a leg's middle at that height
+            "way = select(eq(i % 2, 0), 1, -1)",
+            "slope = way * 0.7 * (y1 - y0) / (2 * reach)",
+            "vec3 at = 0; mid; 0",
+            "right = 0.22 * leg", "left = -0.22 * leg", "up = 0.35 * leg", "down = -0.35 * leg", "back = -reach",
+        ])
+        frame = shape.part_node("frame", (900, 340), {"origin": v["at"], "slope": v["slope"]}, form=3)
+        shape.box((1300, 340), (v["left"], v["down"], v["back"]), (v["right"], v["up"], v["reach"]), node=each.part, frame=frame,
+                  map_mode="along", map_axis="z")
+
+    shape.shape_output(
+        (2500, 0), (2100, 0), sill,
+        id="traversal.trestle", kit="traversal", display_name="Trestle",
+        description="Support under a deck at its origin: two legs across Z, splayed outward toward their feet, on a sill "
+                    "under a cap beam the width long, whose top is the height. Braces cross the bays between the legs, each "
+                    "the other way from the one below.",
+        tags=["obstacle", "traversal", "trestle", "support", "size:1x3"], material_slots=["wood"], collision="triangle_mesh", mirror_planes=["x"]
+    )
+    shape.show_parts(cap, *legs, each.node)
+    shape.base_and_top((2100, 500), height)
+    shape.handle(height, "+y", "from_base")
+    for side in ("+z", "-z"):
+        shape.handle(width, side, at=(1.0, 1.0, 0.5), kind="line")
+    return shape
+
+
+def author_scaffold(editor):
+    shape = Shape_author(editor, "Scaffold")
+    shape.image_zoom = 0.3
+    width = shape.length((0, 0), "width", "Size along X", 2.0, (1.0, 8.0), (2.0, 3.0, 0.5))
+    depth = shape.length((0, 420), "depth", "Size along Z; the agent fixes the least", 1.0, (1.0, 4.0), (1.0, 1.5, 0.25))
+    levels = shape.seeded_int((0, 840), "levels", "Decks", 2, (1, 6), (1, 3))
+    level_height = shape.input((0, 1100), name="level_height", type="float", default=2.4, description="From a deck to the next", unit="m",
+                               min=2.2, max=6.0, default_scale="meters")
+    braces = shape.choice((0, 1360), "braces", "Braces across the back face under every deck", ["none", "single", "cross"], default=2)
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"width": width, "depth": depth, "levels_in": ("int", levels), "level": level_height, "braces": ("int", braces)}, [
+        "int levels = clamp(levels_in, 1, 6)",
+        "hw = 0.5 * width", "hd = 0.5 * depth",
+        "pole = single(clamp(single(single(0.03) * width), single(0.05), single(0.07)))",
+        "top = single(level * levels)",
+        "clear = single(2 * single(single(hd - single(0.02)) - pole))",   # between the poles of the two faces
+        "headroom = single(level - single(0.12))",
+        "x_mid = hw - 0.02 - 0.5 * pole",                                 # a pole's middle
+        "z_mid = hd - 0.02 - 0.5 * pole",
+        "inner_z = z_mid - 0.5 * pole - 0.005",
+        "rail = top + 1 - 0.02",
+        "left = -hw", "back = -hd",
+        "vec3 left_at = -hw; 0; 0", "vec3 right_at = hw; 0; 0", "vec3 front_at = 0; 0; hd", "vec3 back_at = 0; 0; -hd",
+    ], width=420)
+
+    corners = shape.add("integer", (560, 700), value=4)
+    with shape.for_each((900, 700), "Poles", "box", corners, pole=sizes["pole"], x_mid=sizes["x_mid"], z_mid=sizes["z_mid"], top=sizes["top"]) as each:
+        v = each.formulas([
+            "x = select(ge(i, 2), x_mid, -x_mid)",
+            "z = select(eq(i % 2, 0), -z_mid, z_mid)",
+            "foot_x0 = x - 0.5 * pole - 0.02", "foot_x1 = x + 0.5 * pole + 0.02",
+            "foot_z0 = z - 0.5 * pole - 0.02", "foot_z1 = z + 0.5 * pole + 0.02",
+            "x0 = x - 0.5 * pole", "x1 = x + 0.5 * pole", "z0 = z - 0.5 * pole", "z1 = z + 0.5 * pole",
+            "plate = 0.03", "start = 0.02", "end = top + 1",
+        ])
+        each.boxes(
+            ((v["foot_x0"], 0.0, v["foot_z0"]), (v["foot_x1"], v["plate"], v["foot_z1"]), {"slot": 1}),
+            ((v["x0"], v["start"], v["z0"]), (v["x1"], v["end"], v["z1"]), {"map_mode": "along", "map_axis": "y"}),
+        )
+    poles = each.node
+
+    with shape.for_each((900, 1400), "Levels", "box", sizes["levels"], braces=("int", braces), level=level_height, hw=sizes["hw"], pole=sizes["pole"],
+                        x_mid=sizes["x_mid"], z_mid=sizes["z_mid"], inner_z=sizes["inner_z"]) as each:
+        rows = [
+            "deck = level * (i + 1)",
+            "plank_left = -(hw - 0.004)", "plank_right = hw - 0.004", "plank_low = deck - 0.04",
+            "pitch = 2 * inner_z / 3",
+        ]
+        for k in range(3):
+            rows += [f"z0_{k} = -inner_z + pitch * {k} + 0.005", f"z1_{k} = -inner_z + pitch * {k + 1} - 0.005"]
+        v = each.formulas(rows + [
+            "neg_x = -x_mid", "neg_z = -z_mid",
+            "ledger_low = deck - 0.1", "ledger_high = deck - 0.035",
+            "transom_low = deck - 0.12", "transom_high = deck - 0.06",
+        ], width=360)
+        u = shape.formulas((340, 1100), {"deck": v["deck"], "pole": each.inputs["pole"], "x_mid": each.inputs["x_mid"], "z_mid": each.inputs["z_mid"],
+                                         "level": each.inputs["level"], "i": each.i}, [
+            "back_z0 = -z_mid - 0.3 * pole", "back_z1 = -z_mid + 0.3 * pole", "front_z0 = z_mid - 0.3 * pole", "front_z1 = z_mid + 0.3 * pole",
+            "left_x0 = -x_mid - 0.3 * pole", "left_x1 = -x_mid + 0.3 * pole", "right_x0 = x_mid - 0.3 * pole", "right_x1 = x_mid + 0.3 * pole",
+            "low = deck - level + 0.15", "high = deck - 0.25",
+            "slope = (high - low) / (2 * x_mid)",
+            "way = select(eq((i + 1) % 2, 0), -1, 1)",
+            "rise = way * slope", "fall = -way * slope",
+            "vec3 first = 0; 0.5 * (low + high); -z_mid - 0.25 * pole",
+            "vec3 second = 0; 0.5 * (low + high); -z_mid + 0.25 * pole",
+            "up = 0.02", "down = -0.02", "out = 0.012", "in = -0.012",
+        ], width=360)
+        along_x = {"map_mode": "along", "map_axis": "x"}
+        along_z = {"map_mode": "along", "map_axis": "z"}
+        each.boxes(
+            *[((v["plank_left"], v["plank_low"], v[f"z0_{k}"]), (v["plank_right"], v["deck"], v[f"z1_{k}"]), along_x) for k in range(3)],
+            ((v["neg_x"], v["ledger_low"], u["back_z0"]), (each.inputs["x_mid"], v["ledger_high"], u["back_z1"]), along_x),
+            ((u["left_x0"], v["transom_low"], v["neg_z"]), (u["left_x1"], v["transom_high"], each.inputs["z_mid"]), along_z),
+            ((v["neg_x"], v["ledger_low"], u["front_z0"]), (each.inputs["x_mid"], v["ledger_high"], u["front_z1"]), along_x),
+            ((u["right_x0"], v["transom_low"], v["neg_z"]), (u["right_x1"], v["transom_high"], each.inputs["z_mid"]), along_z),
+        )
+        braced = []
+        for n, (at, rise) in enumerate((("first", "rise"), ("second", "fall"))):
+            frame = shape.part_node("frame", (900, 4000 + 520 * n), {"origin": u[at], "rise": u[rise]}, form=4)
+            braced.append(shape.box((1300, 4000 + 520 * n), (v["neg_x"], u["down"], u["in"]), (each.inputs["x_mid"], u["up"], u["out"]), frame=frame,
+                                    slot=1, **along_x))
+        chosen = shape.part_node("switch_part", (1700, 4000), {"index": each.inputs["braces"], "option 1": braced[0]})
+        shape.join_option(chosen, 2, *braced)
+        shape.link(chosen, each.output, "part")
+        shape.placed[each.output] = (2100, 340)
+    decks = each.node
+
+    rail = shape.formulas((340, 1100), {"rail": sizes["rail"], "pole": sizes["pole"], "x_mid": sizes["x_mid"], "z_mid": sizes["z_mid"]}, [
+        "neg_x = -x_mid", "neg_z = -z_mid",
+        "back_low = rail - 0.06", "back_z0 = -z_mid - 0.25 * pole", "back_z1 = -z_mid + 0.25 * pole",
+        "side_low = rail - 0.08", "side_high = rail - 0.02",
+        "left_x0 = -x_mid - 0.25 * pole", "left_x1 = -x_mid + 0.25 * pole", "right_x0 = x_mid - 0.25 * pole", "right_x1 = x_mid + 0.25 * pole",
+    ], width=360)
+    back_rail = shape.box((1700, 2100), (rail["neg_x"], rail["back_low"], rail["back_z0"]), (sizes["x_mid"], sizes["rail"], rail["back_z1"]),
+                          node=shape.part, map_mode="along", map_axis="x")
+    side_rails = [shape.box((1700, 2720 + 620 * n), (rail[f"{side}_x0"], rail["side_low"], rail["neg_z"]),
+                            (rail[f"{side}_x1"], rail["side_high"], sizes["z_mid"]), map_mode="along", map_axis="z")
+                  for n, side in enumerate(("left", "right"))]
+
+    shape.shape_output(
+        (2900, 0), (2500, 0), poles,
+        id="traversal.scaffold", kit="traversal", display_name="Scaffold",
+        description="One scaffold bay at its origin: four poles on base plates (slot metal), and at every level a walkable "
+                    "deck of three planks along X on ledgers. Braces (slot metal) cross the back face (-Z) under every deck, "
+                    "one or two to a level, and a guard rail runs along the back and the sides 1 m over the top deck. Bays "
+                    "join side to side and back to front.",
+        tags=["walkable", "traversal", "scaffold", "tiles", "size:2x1x6"], material_slots=["wood", "metal"], collision="triangle_mesh"
+    )
+    agent = shape.add("agent", (2100, 2600))
+    shape.check((2400, 2300), "walkability", "less", "the decks' clear depth {a} m is narrower than the agent's {b} m",
+                sizes["clear"], (agent, 4))
+    shape.check((2400, 2800), "walkability", "less", "the headroom {a} m under a deck is lower than the agent's {b} m",
+                sizes["headroom"], (agent, 5))
+    shape.show_parts(decks, back_rail, *side_rails)
+    shape.base_and_top((2500, 500), sizes["top"])
+    for n, (name, side, at) in enumerate((("left", "-x", "left_at"), ("right", "+x", "right_at"), ("front", "+z", "front_at"), ("back", "-z", "back_at"))):
+        shape.connector((2500, 920 + 210 * n), name, SIDES[side], at=("position", sizes[at]))
+    for parameter, sides in ((width, ("+x", "-x")), (depth, ("+z", "-z"))):
+        for side in sides:
+            shape.handle(parameter, side, at=(0.5, (1.0, level_height), 0.5))
+    return shape
+
+
+AUTHORS = {"traversal.ladder": author_ladder, "traversal.trestle": author_trestle, "traversal.scaffold": author_scaffold}

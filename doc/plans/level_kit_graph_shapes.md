@@ -77,9 +77,9 @@ are under "Decisions".
 
 ### Next steps
 
-The user paused the port on 2026-12-23 and resumes it in a new session. 24 of
+The user paused the port on 2026-12-23 and resumes it in a new session. 32 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; unit 3 has two batches, and Shape Output
+to 2 are built and reviewed by Fable; unit 3 has three batches, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
 (untracked) have a `part_to_geometry` and a `group_output`; they must go on
 loading, and are never written.
@@ -111,14 +111,14 @@ disk.
    - A Group Input that can take a random value gets a `seed` pin, linked from the seed input.
    - Shape Output's property mappings and detail counts, and the parameters a handle's place or condition names, become links too.
    - Math shows the incoming value of a linked input, as Box does.
-1. **Small nodes**, built: `extrusion`, `check`, `light_frame`, `detail`, and `agent` (walkability checks) and `formula_profile`, which the pilots needed. Pilots: `basic.floor_slab` and `harbour.quay_wall`; the lighthouse needs `for_each_part`. No lit shape is converted yet, so `light_frame` has unit tests only.
+1. **Small nodes**, built: `extrusion`, `check`, `light_frame`, `detail`, and `agent` (walkability checks) and `formula_profile`, which the pilots needed. Pilots: `basic.floor_slab` and `harbour.quay_wall`; the lighthouse needs `for_each_part`. The lit shapes `light.lantern` and `light.lamp_post` are files.
 2. **`for_each_part`** and **`formulas`**, built. Pilots: `machine.gear`, `harbour.lighthouse`; the quay wall is made again with `formulas` (55 to 31 nodes). Not covered: state carried from one index to the next (rope bridge, barrel bands, cargo stack, arc length sums, arch voussoirs), which units 4 to 7 decide with their shapes. The gear and the lighthouse are over the 5 ms of D9 (18 to 21 ms), as their C++ originals are.
    The Fable review of units 1 and 2 is done and its findings are fixed. Open: the drag steps of gear, lighthouse and quay wall were last measured beside other builds; measure them again on an idle machine.
 3. **The solid shapes** (boxes, prisms, lathes, extrusions), by the survey of unit 1:
    - built: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`, `architecture.timber_bay`;
    - built: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`;
-   - portable now: `machine.pillow_block`, probably `bearing`;
-   - with `for_each_part`: `light.lantern`, `light.lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`; `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
+   - built: `machine.pillow_block`, `bearing`; `light.lantern`, `lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`;
+   - with `for_each_part`: `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
    - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
 4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.

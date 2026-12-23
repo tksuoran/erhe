@@ -1,6 +1,6 @@
 """Kit industrial."""
 
-from .common import SIDES, Shape_author
+from .common import AROUND, SIDES, Shape_author
 
 
 def author_tank(editor):
@@ -284,4 +284,243 @@ def author_container(editor):
     return shape
 
 
-AUTHORS = {"industrial.tank": author_tank, "industrial.container": author_container}
+def author_truss(editor):
+    shape = Shape_author(editor, "Truss")
+    shape.image_zoom = 0.35
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (1.0, 32.0), (3.0, 8.0, 1.0))
+    width = shape.length((0, 420), "width", "Size along Z", 0.5, (0.2, 4.0), (0.5, 1.0, 0.25))
+    height = shape.length((0, 840), "height", "Size along Y", 0.5, (0.2, 4.0), (0.5, 1.0, 0.25))
+    bays = shape.seeded_int((0, 1260), "bays", "Bays along the truss", 6, (2, 16), (4, 8))
+    pattern = shape.choice((0, 1520), "pattern", "Warren, Pratt or crossed diagonals", ["warren", "pratt", "cross"])
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"length": length, "width": width, "height": height, "bays_in": ("int", bays), "pattern": ("int", pattern)}, [
+        "int bays = clamp(bays_in, 2, 16)",
+        "int nodes = bays + 1",
+        "hl = 0.5 * length",
+        "hw = 0.5 * width",
+        "m = clamp(0.16 * min(2 * hw, height), 0.02, 0.12)",       # width of a chord
+        "bay = length / bays",
+        "face = hw - 0.5 * m",                                     # z of a face's middle
+        "rise = (height - m) / bay",
+        "int posts = select(eq(pattern, 1), 1, 0)",
+        "int crossed = select(eq(pattern, 2), 1, 0)",
+        "right_in = hw - m", "left_in = -(hw - m)",
+        "left = -hw", "back = -hl",
+        "top_low = height - m",
+        "vec3 start_at = -hl; 0; 0", "vec3 end_at = hl; 0; 0",
+    ], width=360)
+
+    chords = []
+    for n, (z0, z1) in enumerate((("left", "left_in"), ("right_in", "hw"))):
+        for k, (y0, y1) in enumerate(((0.0, sizes["m"]), (sizes["top_low"], height))):
+            node = shape.part if (n, k) == (0, 0) else None
+            chords.append(shape.box((1300, 1240 * n + 620 * k), (sizes["back"], y0, sizes[z0]), (sizes["hl"], y1, sizes[z1]), node=node,
+                                    map_mode="along", map_axis="x"))
+
+    with shape.for_each((1700, 2600), "Nodes", "box", sizes["nodes"], posts=("int", sizes["posts"]), bay=sizes["bay"], hl=sizes["hl"], m=sizes["m"],
+                        height=height, hw=sizes["hw"], face=sizes["face"]) as each:
+        v = each.formulas([
+            "x = clamp(-hl + bay * i, -hl + 0.3 * m, hl - 0.3 * m)",
+            "x0 = x - 0.3 * m", "x1 = x + 0.3 * m",
+            "z0 = -(hw - m)", "z1 = hw - m",
+            "low0 = 0.15 * m", "low1 = 0.85 * m", "high0 = height - 0.85 * m", "high1 = height - 0.15 * m",
+            "post_low = 0.5 * m", "post_high = height - 0.5 * m",
+            "back0 = -face - 0.3 * m", "back1 = -face + 0.3 * m", "front0 = face - 0.3 * m", "front1 = face + 0.3 * m",
+        ])
+        along_z = {"map_mode": "along", "map_axis": "z"}
+        each.boxes(
+            ((v["x0"], v["low0"], v["z0"]), (v["x1"], v["low1"], v["z1"]), along_z),
+            ((v["x0"], v["high0"], v["z0"]), (v["x1"], v["high1"], v["z1"]), along_z),
+        )
+        posts = [shape.box((900, 1400 + 520 * n), (v["x0"], v["post_low"], v[f"{side}0"]), (v["x1"], v["post_high"], v[f"{side}1"]),
+                           map_mode="along", map_axis="y") for n, side in enumerate(("back", "front"))]
+        chosen = shape.part_node("switch_part", (1300, 1400), {"index": each.inputs["posts"]})
+        shape.join_option(chosen, 1, *posts)
+        shape.link(chosen, each.output, "part")
+        shape.placed[each.output] = (1700, 340)
+    nodes = each.node
+
+    with shape.for_each((1700, 3200), "Bays", "box", sizes["bays"], pattern=("int", pattern), crossed=("int", sizes["crossed"]),
+                        total=("int", sizes["bays"]), bay=sizes["bay"], hl=sizes["hl"], m=sizes["m"], height=height, face=sizes["face"],
+                        rise=sizes["rise"]) as each:
+        v = each.formulas([
+            "x = -hl + bay * (i + 0.5)",
+            "toward = select(gt(total, 2 * i), -1, 1)",            # a Pratt truss's diagonals lean toward the middle
+            "turn = select(eq(i % 2, 0), 1, -1)",
+            "way = select(eq(pattern, 1), toward, turn)",
+            "up = way * rise", "down = -way * rise",
+            "vec3 back = x; 0.5 * height; -face", "vec3 front = x; 0.5 * height; face",
+            "vec3 back_in = x; 0.5 * height; -(face - 0.1 * m)", "vec3 front_in = x; 0.5 * height; face - 0.1 * m",
+            "x0 = -0.49 * bay", "x1 = 0.49 * bay",
+            "y0 = -0.35 * m", "y1 = 0.35 * m", "z0 = -0.25 * m", "z1 = 0.25 * m",
+            "cy0 = -0.3 * m", "cy1 = 0.3 * m", "cz0 = -0.2 * m", "cz1 = 0.2 * m",
+        ], width=360)
+        for n, side in enumerate(("back", "front")):
+            y = 340 + 1040 * n
+            frame = shape.part_node("frame", (900, y), {"origin": v[side], "rise": v["up"]}, form=4)
+            box = shape.box((1300, y), (v["x0"], v["y0"], v["z0"]), (v["x1"], v["y1"], v["z1"]), node=each.part if n == 0 else None, frame=frame,
+                            map_mode="along", map_axis="x")
+            cross_frame = shape.part_node("frame", (900, y + 520), {"origin": v[f"{side}_in"], "rise": v["down"]}, form=4)
+            cross = shape.box((1300, y + 520), (v["x0"], v["cy0"], v["cz0"]), (v["x1"], v["cy1"], v["cz1"]), frame=cross_frame,
+                              map_mode="along", map_axis="x")
+            chosen = shape.part_node("switch_part", (1700, y + 520), {"index": each.inputs["crossed"], "option 1": cross})
+            if n > 0:
+                shape.link(box, each.output, "part")
+            shape.link(chosen, each.output, "part")
+        shape.placed[each.output] = (2100, 340)
+    diagonals = each.node
+
+    shape.shape_output(
+        (2500, 0), (2100, 0), chords[0],
+        id="industrial.truss", kit="industrial", display_name="Truss",
+        description="Lattice beam along X: four chords tied by struts across at every node, with a lattice in its faces toward "
+                    "+Z and -Z. Warren: a diagonal to a bay, each the other way from the last. Pratt: posts at the nodes and "
+                    "diagonals toward the middle. Cross: two diagonals to a bay. Trusses chain end to start; turned upright "
+                    "one is a mast.",
+        tags=["obstacle", "industrial", "truss", "beam", "tiles", "size:4x0.5"], material_slots=["metal"], collision="triangle_mesh",
+        mirror_planes=["z"]
+    )
+    shape.show_parts(*chords[1:], nodes, diagonals)
+    for n, (name, side, at) in enumerate((("start", "-x", "start_at"), ("end", "+x", "end_at"))):
+        shape.connector((2100, 660 + 210 * n), name, SIDES[side], at=("position", sizes[at]))
+    shape.base_and_top((2100, 1080), height)
+    for side in ("+x", "-x"):
+        shape.handle(length, side, at=(0.5, 0.05, 0.05))
+    for side in ("+z", "-z"):
+        shape.handle(width, side, at=(0.5, 0.05, 0.5))
+    shape.handle(height, "+y", "from_base", at=(0.5, 0.5, 0.9))
+    return shape
+
+
+def author_vent(editor):
+    shape = Shape_author(editor, "Vent")
+    shape.image_zoom = 0.25
+    form = shape.choice((0, 0), "form", "Louvre box, fan, stack or duct elbow", ["louvre_box", "fan", "stack", "duct_elbow"])
+    width = shape.length((0, 260), "width", "Size along X", 1.0, (0.3, 4.0), (0.5, 1.5, 0.25), by_default=True)
+    height = shape.length((0, 680), "height", "Size along Y", 1.0, (0.3, 4.0), (0.5, 1.5, 0.25), by_default=True)
+    slats = shape.seeded_int((0, 1100), "slats", "Louvres, blades or struts", 5, (3, 8), (3, 8))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "width": width, "height": height, "slats_in": ("int", slats)}, [
+        "int slats = clamp(slats_in, 3, 8)",
+        "hw = 0.5 * width", "h = height",
+        "int collision = select(eq(form, 0), 3, 0)",                # a louvre box is a box
+    ], width=300)
+
+    def profile(position, rows):
+        return shape.formula_profile(position, {"hw": sizes["hw"], "h": height}, rows)
+
+    def turned_part(position, rows, **parameters):
+        return shape.part_node("lathe", (position[0], position[1]), {"profile": profile((position[0] - 380, position[1]), rows)}, segments=10, **parameters)
+
+    def point(position, factor):
+        return shape.formulas(position, {"h": height}, [f"tip = {factor} * h"], width=240)["tip"]
+
+    def box_rows(y, rows):
+        return shape.formulas((900, y), {"hw": sizes["hw"], "h": height}, rows, width=340)
+
+    # Slats across X on the face at z, from y0 up to y1, leaning out and down toward `out` (+1 or -1 along Z).
+    def add_slats(y_at, label, half_x, y0, y1, z, out, reach):
+        face = shape.formulas((900, y_at), {"hw": sizes["hw"], "h": height, "slats": ("int", sizes["slats"])}, [
+            f"half = {half_x} * hw", f"low = {y0} * h", f"high = {y1} * h", f"z = {z} * hw", f"out = {out}", f"reach = {reach} * hw",
+            "pitch = (high - low) / slats",
+        ], width=300)
+        with shape.for_each((1400, y_at), label, "box", sizes["slats"], **{name: face[name] for name in ("half", "low", "z", "out", "reach", "pitch")}) as each:
+            v = each.formulas([
+                "vec3 at = 0; low + pitch * (i + 0.7); z",
+                "slope = -out * 0.8",
+                "stands = min(reach, 0.6 * pitch)",                 # a slat stands out by what keeps it over the one below
+                "z0 = min(0, out * stands)", "z1 = max(0, out * stands)",
+                "left = -half", "down = -0.12 * pitch", "up = 0.12 * pitch",
+            ])
+            frame = shape.part_node("frame", (900, 340), {"origin": v["at"], "slope": v["slope"]}, form=3)
+            shape.box((1240, 340), (v["left"], v["down"], v["z0"]), (each.inputs["half"], v["up"], v["z1"]), node=each.part, frame=frame,
+                      map_mode="along", map_axis="x")
+        return each.node
+
+    # Louvre box: a box on a curb under a cap, with slats toward +Z and -Z.
+    louvre = box_rows(0, [
+        "neg = -hw", "curb_high = 0.08 * h", "curb_z = 0.8 * hw", "curb_back = -0.8 * hw",
+        "body = 0.92 * hw", "body_neg = -0.92 * hw", "body_low = 0.05 * h", "body_high = 0.9 * h", "body_z = 0.7 * hw", "body_back = -0.7 * hw",
+        "cap = 0.99 * hw", "cap_neg = -0.99 * hw", "cap_low = 0.88 * h", "cap_z = 0.78 * hw", "cap_back = -0.78 * hw",
+    ])
+    louvre_boxes = [
+        shape.box((1400, 0), (louvre["neg"], 0.0, louvre["curb_back"]), (sizes["hw"], louvre["curb_high"], louvre["curb_z"]), node=shape.part),
+        shape.box((1400, 520), (louvre["body_neg"], louvre["body_low"], louvre["body_back"]), (louvre["body"], louvre["body_high"], louvre["body_z"])),
+        shape.box((1400, 1040), (louvre["cap_neg"], louvre["cap_low"], louvre["cap_back"]), (louvre["cap"], height, louvre["cap_z"])),
+    ]
+    front = add_slats(1600, "Front slats", 0.82, 0.14, 0.84, 0.7, 1, 0.1)
+    rear = add_slats(2100, "Rear slats", 0.82, 0.14, 0.84, -0.7, -1, 0.1)
+
+    # Fan: a drum on a curb, blades across its mouth and a hub.
+    curb = box_rows(2700, ["neg = -hw", "high = 0.14 * h"])
+    fan_curb = shape.box((1400, 2700), (curb["neg"], 0.0, curb["neg"]), (sizes["hw"], curb["high"], sizes["hw"]))
+    drum = turned_part((1400, 3220), ["0.86 * hw; 0.1 * h", "0.86 * hw; 0.8 * h", "0.92 * hw; 0.8 * h", "0.92 * hw; 0.86 * h"])
+    with shape.for_each((1400, 3740), "Blades", "box", sizes["slats"], total=("int", sizes["slats"]), hw=sizes["hw"], h=height) as each:
+        v = each.formulas([
+            "angle = single(single(single(pi) * i) / total)",
+            "vec3 out = single(cos(angle)); 0; -single(sin(angle))",
+            "vec3 at = 0; 0.87 * h; 0",
+            "x1 = 0.9 * hw", "x0 = -0.9 * hw", "y1 = (0.03 + 0.004 * i) * h", "z0 = -0.03 * hw", "z1 = 0.03 * hw",
+        ])
+        frame = shape.part_node("frame", (900, 340), {"origin": v["at"], "direction": v["out"]}, form=1)
+        shape.box((1240, 340), (v["x0"], 0.0, v["z0"]), (v["x1"], v["y1"], v["z1"]), node=each.part, frame=frame, map_mode="along", map_axis="x")
+    blades = each.node
+    hub_tip = point((1020, 4260), 1)
+    hub_rows = profile((1020, 4400), ["0.22 * hw; 0.86 * h", "0.16 * hw; 0.97 * h"])
+    hub = shape.part_node("lathe", (1400, 4260), {"profile": hub_rows, "top y": hub_tip}, segments=10, top="point")
+
+    # Stack: a pipe on a flange under a rain cap on struts.
+    flange_rows = box_rows(4800, ["far = 0.7 * hw", "neg = -0.7 * hw", "high = 0.05 * h"])
+    flange = shape.box((1400, 4800), (flange_rows["neg"], 0.0, flange_rows["neg"]), (flange_rows["far"], flange_rows["high"], flange_rows["far"]))
+    pipe = turned_part((1400, 5320), ["0.45 * hw; 0.03 * h", "0.45 * hw; 0.8 * h"])
+    with shape.for_each((1400, 5840), "Struts", "box", sizes["slats"], total=("int", sizes["slats"]), hw=sizes["hw"], h=height) as each:
+        v = each.formulas(AROUND + [
+            "px = 0.45 * hw * cx", "pz = 0.45 * hw * cz",
+            "x0 = px - 0.03 * hw", "x1 = px + 0.03 * hw", "z0 = pz - 0.03 * hw", "z1 = pz + 0.03 * hw",
+            "low = 0.74 * h", "high = 0.9 * h",
+        ])
+        shape.box((900, 340), (v["x0"], v["low"], v["z0"]), (v["x1"], v["high"], v["z1"]), node=each.part, map_mode="along", map_axis="y")
+    struts = each.node
+    cap_tip = point((1020, 6360), 1)
+    cap_rows = profile((1020, 6500), ["hw; 0.87 * h", "0.97 * hw; 0.9 * h"])
+    cap = shape.part_node("lathe", (1400, 6360), {"profile": cap_rows, "top y": cap_tip}, segments=10, top="point")
+
+    # Duct elbow: a duct up from a curb, turning toward +Z to a mouth of slats; the duct is one solid of an L section.
+    duct_rows = box_rows(6900, ["neg = -hw", "high = 0.08 * h", "curb_z = 0.1 * hw", "x = 0.8 * hw", "neg_x = -0.8 * hw"])
+    duct_curb = shape.box((1400, 6900), (duct_rows["neg"], 0.0, duct_rows["neg"]), (sizes["hw"], duct_rows["high"], duct_rows["curb_z"]))
+    outline = profile((1020, 7420), [
+        "-0.05 * hw; 0.05 * h", "-0.9 * hw; 0.05 * h", "-0.9 * hw; 0.5 * h", "-0.9 * hw; h",
+        "-0.05 * hw; h", "0.84 * hw; h", "0.84 * hw; 0.5 * h", "-0.05 * hw; 0.5 * h",
+    ])
+    duct = shape.part_node("extrusion", (1400, 7420), {"outline": outline, "front": duct_rows["x"], "back": duct_rows["neg_x"]}, axis="x",
+                           map="along", pieces=[["0", "1", "2", "7"], ["7", "2", "3", "4"], ["6", "7", "4", "5"]])
+    mouth = add_slats(7950, "Mouth slats", 0.74, 0.54, 0.96, 0.84, 1, 0.16)
+
+    chosen = shape.part_node("switch_part", (2100, 0), {"index": form})
+    shape.join_option(chosen, 0, *louvre_boxes, front, rear)
+    shape.join_option(chosen, 1, fan_curb, drum, blades, hub)
+    shape.join_option(chosen, 2, flange, pipe, struts, cap)
+    shape.join_option(chosen, 3, duct_curb, duct, mouth)
+
+    output = shape.shape_output(
+        (2900, 0), (2500, 0), chosen,
+        id="industrial.vent", kit="industrial", display_name="Vent",
+        description="Rooftop unit at its origin, within its width and height. Louvre box: a box on a curb under a cap, with "
+                    "slats on its faces toward +Z and -Z. Fan: a drum on a curb with blades across its mouth around a hub. "
+                    "Stack: a pipe on a flange under a rain cap on struts. Duct elbow: a duct up from a curb, turning toward "
+                    "+Z to a mouth of slats. The slats are the louvres, the blades or the struts.",
+        tags=["obstacle", "decoration", "industrial", "vent", "roof", "size:1x1"], material_slots=["metal"], collision="convex_hull",
+        origin_rule="base_contains_origin"
+    )
+    shape.link(sizes["collision"], output, "collision")
+    shape.connector((2500, 660), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for labels, at in ((["louvre_box", "fan", "duct_elbow"], (0.5, 0.06, 0.3)), (["stack"], (0.5, 0.88, 0.5))):
+        for side in ("+x", "-x"):
+            shape.handle(width, side, at=at, only_if=(form, labels))
+    shape.handle(height, "+y", "from_base")
+    return shape
+
+
+AUTHORS = {"industrial.truss": author_truss, "industrial.vent": author_vent, "industrial.tank": author_tank, "industrial.container": author_container}

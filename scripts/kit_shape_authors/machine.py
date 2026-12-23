@@ -536,7 +536,166 @@ def author_cylinder(editor):
     return shape
 
 
-AUTHORS = {
+def author_pillow_block(editor):
+    shape = Shape_author(editor, "Pillow block")
+    shape.image_zoom = 0.45
+    bore = shape.length((0, 0), "bore", "Diameter of the shaft; at most the height", 0.1, (0.02, 2.0), (0.08, 0.12, 0.02), scale="meters")
+    height = shape.length((0, 420), "height", "Height of the axis", 0.15, (0.05, 2.0), (0.15, 0.2, 0.05), scale="meters")
+    width = shape.length((0, 840), "width", "Length of the base along X", 0.4, (0.1, 4.0), (0.4, 0.5, 0.1), scale="meters")
+    depth = shape.length((0, 1260), "depth", "Size along the shaft", 0.1, (0.03, 1.0), (0.08, 0.12, 0.02), scale="meters")
+    bolts = shape.choice((0, 1680), "bolts", "Two bolts, or four", ["two", "four"])
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"bore": bore, "height": height, "width": width, "depth": depth, "bolts": ("int", bolts)}, [
+        "half = min(0.5 * bore, 0.5 * height)",                         # the shaft's radius in the block
+        "outer = half + 0.3 * height",
+        "foot = 0.25 * height",
+        "right = 0.5 * width", "left = -0.5 * width",
+        "front = 0.5 * depth", "back = -0.5 * depth",
+        "pedestal = 0.8 * outer", "pedestal_left = -0.8 * outer",
+        "pedestal_low = 0.8 * foot", "pedestal_high = height - 1.1 * half",
+        "pedestal_front = 0.4 * depth", "pedestal_back = -0.4 * depth",
+        "ring_in = 1.1 * half", "ring_low = 0.05 * depth", "ring_high = 0.95 * depth",
+        "bush_in = half / cos(pi / 12)", "bush_out = 1.15 * half",  # flats at the bore
+        "head = min(0.05 * width, 0.2 * depth)",
+        "head_low = 0.9 * foot", "head_high = foot + 0.7 * head",
+        "int heads = 2 * select(eq(bolts, 1), 2, 1)",
+        "int pairs = select(eq(bolts, 1), 2, 1)",
+        "vec3 center = 0; height; -0.5 * depth",                        # of the housing's back face
+        "vec3 axis = 0; height; 0.5 * depth",
+        "vec3 along = -1; 0; 0",
+        "vec3 forward = 0; 0; 1"
+    ], width=340)
+
+    base = shape.box((1700, 0), (sizes["left"], 0.0, sizes["back"]), (sizes["right"], sizes["foot"], sizes["front"]), node=shape.part)
+    pedestal = shape.box((1700, 520), (sizes["pedestal_left"], sizes["pedestal_low"], sizes["pedestal_back"]),
+                         (sizes["pedestal"], sizes["pedestal_high"], sizes["pedestal_front"]))
+    # The rings are made with their axis along Y and stood onto Z. The frame they are made in places the texture seam, and the
+    # two frames they are moved by together give x = +X, y = +Z, z = -Y exactly.
+    turned_back = shape.part_node("frame", (900, 0), {"direction": sizes["along"]}, form=1)
+    housing_rows = shape.formula_profile((900, 260), {name: sizes[name] for name in ("ring_in", "outer", "ring_low", "ring_high")},
+                                         ring_rows("ring_in", "outer", "ring_low", "ring_high"))
+    housing = ring(shape, (1280, 260), housing_rows, 16, frame=turned_back)
+    bush_rows = shape.formula_profile((900, 700), {"bush_in": sizes["bush_in"], "bush_out": sizes["bush_out"], "depth": depth},
+                                      ring_rows("bush_in", "bush_out", "0", "depth"))
+    bush = ring(shape, (1280, 700), bush_rows, 12, slot=1, frame=turned_back)
+    quarter = shape.part_node("frame", (1280, 1200), {"direction": sizes["forward"]}, form=1)
+    stood_up = shape.part_node("frame", (1280, 1460), {"origin": sizes["center"], "direction": sizes["forward"]}, form=5)
+    turning = shape.part_node("transform_part", (1700, 1040), {"in": housing, "matrix": quarter})
+    shape.link(bush, turning, "in")
+    stood = shape.part_node("transform_part", (1700, 1520), {"in": turning, "matrix": stood_up})
+
+    with shape.for_each((2100, 1880), "Bolt heads", "lathe", sizes["heads"], pairs=("int", sizes["pairs"]), width=width, depth=depth,
+                        head=sizes["head"], low=sizes["head_low"], high=sizes["head_high"]) as each:
+        place = each.formulas([
+            "side = select(ge(i, pairs), 1, -1)",
+            "z = select(eq(pairs, 1), 0, select(eq(i % 2, 0), -0.25 * depth, 0.25 * depth))",
+            "vec3 at = side * 0.4 * width; 0; z"
+        ])
+        frame = shape.part_node("frame", (900, 340), {"origin": place["at"]})
+        rows = shape.formula_profile((900, 600), {name: each.inputs[name] for name in ("head", "low", "high")}, ["head; low", "head; high"])
+        shape.part_node("lathe", (1240, 340), {"frame": frame, "profile": rows}, node=each.part, segments=6, slot=1)
+
+    machine_shape_output(
+        shape, base, (3000, 0), (2600, 0),
+        id="machine.pillow_block", display_name="Pillow block",
+        description="Pillow block: a housing with a bush (slot steel) around a shaft along Z, on a pedestal and a base along "
+                    "X held by two or four bolts (slot steel). The height is the axis' over the ground.",
+        tags=["decoration", "obstacle", "machine", "bearing", "size:0.4x0.25"], material_slots=["metal", "steel"],
+        collision="triangle_mesh", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(pedestal, stood, each.node)
+    shape.connector((2250, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2250, 710), "axis", SIDES["+z"], at=("position", sizes["axis"]))
+    for side in ("+x", "-x"):
+        shape.handle(width, side, at=(0.5, (0.12, height), 0.5))
+    for side in ("+z", "-z"):
+        shape.handle(depth, side, at=((-0.3, width), (0.12, height), 0.5))
+    shape.handle(height, "+y", "proportional")
+    return shape
+
+
+def author_bearing(editor):
+    shape = Shape_author(editor, "Bearing", part="lathe")
+    shape.image_zoom = 0.45
+    form = shape.choice((0, 0), "form", "Balls, rollers or needles", ["ball", "roller", "needle"])
+    bore = shape.length((0, 260), "bore", "Diameter of the bore; at most 0.8 of the diameter", 0.1, (0.01, 2.0), (0.08, 0.12, 0.02), scale="meters")
+    diameter = shape.length((0, 680), "diameter", "Outside diameter", 0.3, (0.05, 4.0), (0.25, 0.4, 0.05), scale="meters")
+    width = shape.length((0, 1100), "width", "Thickness along Y", 0.08, (0.01, 1.0), (0.06, 0.1, 0.02), scale="meters")
+    elements = shape.seeded_int((0, 1520), "elements", "Rolling elements", 10, (6, 20), (8, 14))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "bore": bore, "diameter": diameter, "width": width, "elements": ("int", elements)}, [
+        "outer = 0.5 * diameter",
+        "inner = min(0.5 * bore, 0.8 * outer)",
+        "int count = clamp(elements, 6, 20)",
+        "space = outer - inner",
+        "middle = 0.5 * (outer + inner)",
+        "race_in = inner + 0.22 * space",
+        "race_out = outer - 0.22 * space",
+        "cage_in = middle - 0.07 * space", "cage_out = middle + 0.07 * space",
+        "cage_low = 0.3 * width", "cage_high = 0.7 * width",
+        "room = 0.92 * middle * sin(pi / count)",                       # no wider than the neighbours leave
+        "ball = min(min(0.3 * space, 0.46 * width), room)",
+        "roller = min(select(eq(form, 2), 0.14, 0.29) * space, room)",
+        "int shape = min(form, 1)",                                     # a ball, or a cylinder
+        "vec3 axis = 0; width; 0"
+    ], width=340)
+
+    races = []
+    for n, (inside, outside, low, high, slot) in enumerate((("inner", "race_in", "0", "width", 0), ("race_out", "outer", "0", "width", 0),
+                                                            ("cage_in", "cage_out", "cage_low", "cage_high", 1))):
+        names = [name for name in (inside, outside, low, high) if name != "0"]
+        rows = shape.formula_profile((900, 440 * n), {name: width if name == "width" else sizes[name] for name in names},
+                                     ring_rows(inside, outside, low, high))
+        races.append(ring(shape, (1280, 440 * n), rows, 16, node=shape.part if n == 0 else None, slot=slot))
+
+    # Balls or cylinders: two groups, of which one has no elements.
+    counts = shape.formulas((900, 1400), {"shape": ("int", sizes["shape"]), "total": ("int", sizes["count"])}, [
+        "int balls = select(eq(shape, 0), total, 0)",
+        "int rollers = select(eq(shape, 0), 0, total)"
+    ], width=340)
+    groups = []
+    for label, part_count, radius, y in (("Balls", counts["balls"], sizes["ball"], 1400), ("Rollers", counts["rollers"], sizes["roller"], 1900)):
+        with shape.for_each((1700, y), label, "lathe", part_count, total=("int", sizes["count"]), middle=sizes["middle"], width=width,
+                            radius=radius) as each:
+            place = each.formulas([
+                "angle = 2 * pi * i / total",
+                "vec3 at = middle * cos(angle); 0.5 * width; -middle * sin(angle)"
+            ])
+            frame = shape.part_node("frame", (900, 340), {"origin": place["at"]})
+            if label == "Balls":
+                profile = shape.formula_profile((900, 600), {"r": each.inputs["radius"]}, ["0.71 * r; -0.71 * r", "r; 0", "0.71 * r; 0.71 * r"])
+                ends = shape.formulas((340, 600), {"r": each.inputs["radius"]}, ["low = -r"], width=240)
+                shape.part_node("lathe", (1240, 340), {"frame": frame, "profile": profile, "bottom y": ends["low"], "top y": each.inputs["radius"]},
+                                node=each.part, segments=8, bottom="point", top="point")
+            else:
+                profile = shape.formula_profile((900, 600), {"r": each.inputs["radius"], "width": each.inputs["width"]},
+                                                ["r; -0.4 * width", "r; 0.4 * width"])
+                shape.part_node("lathe", (1240, 340), {"frame": frame, "profile": profile}, node=each.part, segments=8)
+        groups.append(each.node)
+
+    machine_shape_output(
+        shape, races[0], (2600, 0), (2200, 0),
+        id="machine.bearing", display_name="Bearing",
+        description="Rolling bearing lying flat, its axis along Y: an inner race around the bore and an outer race, with balls, "
+                    "rollers or needles between them in a cage (slot metal). The rolling elements take 0.6 of the space "
+                    "between the bore and the outside, and the races share the rest.",
+        tags=["decoration", "machine", "bearing", "size:0.3x0.08"], material_slots=["steel", "metal"],
+        collision="convex_hull", mirror_planes=["z"]
+    )
+    shape.show_parts(races[1], races[2], *groups)
+    shape.connector((1900, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((1900, 710), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("position", sizes["axis"]))
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side)
+    shape.handle(width, "+y", "from_base", at=(0.95, 0.5, 0.5))
+    for side in ("+x", "-x"):
+        shape.handle(bore, side, "inside", kind="line")
+    return shape
+
+
+AUTHORS = {"machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing, 
     "machine.gear": author_gear, "machine.rack": author_rack, "machine.piston": author_piston, "machine.connecting_rod": author_connecting_rod,
     "machine.follower": author_follower, "machine.pulley": author_pulley, "machine.cylinder": author_cylinder
 }

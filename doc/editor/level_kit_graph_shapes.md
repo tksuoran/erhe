@@ -266,10 +266,13 @@ drag step and placing times.
 `architecture.timber_bay`, `architecture.wall`, `architecture.pillar`,
 `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.lighthouse`,
 `harbour.quay_wall`, `industrial.container`, `industrial.tank`,
-`machine.connecting_rod`, `machine.cylinder`, `machine.follower`,
-`machine.gear`, `machine.piston`, `machine.pulley`, `machine.rack`,
-`prop.cart`, `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`,
-`prop.well` and `traversal.ladder` are files. Block, floor slab, wall and
+`industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
+`machine.bearing`, `machine.connecting_rod`, `machine.cylinder`,
+`machine.follower`, `machine.gear`, `machine.pillow_block`,
+`machine.piston`, `machine.pulley`, `machine.rack`, `prop.cart`,
+`prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`,
+`traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
+are files. Block, floor slab, wall and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
@@ -312,6 +315,20 @@ same way:
 | machine cylinder | 25.3 | 25.6 |
 
 The container has no handle.
+
+The light, traversal and machine bearing shapes and the truss and vent,
+measured the same way:
+
+| Shape | C++ | File |
+|---|---|---|
+| trestle | 2.71 | 2.77 |
+| vent | 3.08 | 4.08 |
+| lantern | 8.27 | 8.61 |
+| truss | 9.59 | 10.7 |
+| pillow block | 10.2 | 10.4 |
+| lamp post | 11.2 | 11.4 |
+| scaffold | 14.2 | 14.7 |
+| bearing | 16.5 | 16.6 |
 
 Gear and lighthouse differ from the others in their meshes, not in their graphs:
 the run of the gear's graph takes 0.35 ms and that of the lighthouse 0.21 ms,

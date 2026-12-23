@@ -3214,7 +3214,8 @@ top; a triangle mesh body; mirror plane x; tags `traversal`, `trestle` and
 `support`.
 Handles: a face of `height` (+y, the cap beam's top) and a line of `width` (z,
 centered, along the cap beam's top at its +x edge; the splayed legs widen the
-bounds, so no face).
+bounds, so no face). Built from
+`res/editor/kit_shapes/traversal.trestle.json`.
 
 - Two legs stand across Z on a sill, each leaning outward toward its foot by
   the splay, under a cap beam the width long whose top is the height.
@@ -3239,7 +3240,8 @@ default `cross`) and `seed`; slots `wood` and `metal`; connectors base, top
 triangle mesh body; tags `walkable`, `traversal`, `scaffold` and `tiles`.
 Handles: faces of `width` (x) and `depth` (z), on the first deck.
 `level_height` is the spacing of the decks and has none; the height follows
-from it and `levels`.
+from it and `levels`. Built from
+`res/editor/kit_shapes/traversal.scaffold.json`.
 
 - Four poles stand on base plates (slot `metal`) at the bay's corners and
   reach 1 m over the top deck, where a guard rail runs along the back and the
@@ -3628,7 +3630,8 @@ arm, 0.6 m, 0.3 - 2), `head` (`lantern`, `globe`, `hood`; default `lantern`),
 `light` and `lamp`.
 Handles: a face of `height` (+y: the head's top, or the finial's point, is the
 height, over the post). `arm_length` has none: `arms` is 0 by default and no
-arm stands then.
+arm stands then. Built from
+`res/editor/kit_shapes/light.lamp_post.json`.
 
 - The post is one part: a plinth, a pedestal, a tapering shaft and a collar.
   Its sizes follow a unit of 0.028 of the height (0.045 - 0.16 m), the shaft's
@@ -3670,6 +3673,7 @@ default 6) and `seed`; slots `metal` and `glow`; connectors base, top and
 back; a convex hull body; tags `light` and `lantern`.
 Handles: a nominal line of `size` (x, centered, at the roof's foot, a `size`
 over the base). `chain_length` has none: only a hanging lantern has a chain.
+Built from `res/editor/kit_shapes/light.lantern.json`.
 
 - The body is 1.7 sizes high: a plate, a glowing core (slot `glow`) inside a
   bar to each of the `sides` corners, eaves, a roof to a point and a loop.
@@ -3834,7 +3838,8 @@ domed tank of 24 points with four bands).
 ends, facing -X and +X), base and top; a triangle mesh body; mirror plane z;
 tags `industrial`, `truss`, `beam` and `tiles`.
 Handles: faces of `length` (x), `width` (z), on the lower chords, and `height`
-(+y, on an upper one).
+(+y, on an upper one). Built from
+`res/editor/kit_shapes/industrial.truss.json`.
 
 - Four chords run the length at the corners of the width by the height, tied
   at every node by a strut across over the bottom chords and one under the top
@@ -3893,7 +3898,8 @@ height. Parameters `form` (`louvre_box`, `fan`, `stack`, `duct_elbow`; default
 body for the louvre box, a convex hull body for the other forms; tags
 `industrial`, `vent` and `roof`.
 Handles: faces of `width` (x, on the curb, for `stack` on the cap) and
-`height` (+y). `slats` is a count.
+`height` (+y). `slats` is a count. Built from
+`res/editor/kit_shapes/industrial.vent.json`.
 
 - `louvre_box`: a box on a curb under a cap, with `slats` slats on its faces
   toward +Z and -Z, leaning out and down.
@@ -4300,6 +4306,7 @@ derived 8 - 14) and `seed`; slots `steel` (the races and the elements) and
 mirror plane z; tags `decoration`, `machine` and `bearing`.
 Handles: faces of `diameter` (x) and a face of `width` (+y, on the outer race),
 and lines of `bore` (x, inside, half way up: the inner race's inner surface).
+Built from `res/editor/kit_shapes/machine.bearing.json`.
 
 - The inner race fills 0.22 of the space between the bore and the outside
   from the bore, the outer race 0.22 from the outside, both of 16 points; the
@@ -4326,7 +4333,8 @@ mirror planes x and z; tags `decoration`, `obstacle`, `machine` and
 `bearing`.
 Handles: faces of `width` (x) and `depth` (z), on the foot, and a proportional
 one of `height` (+y, the housing's top: the axis stands 39 % of the size under
-it). `bore` is a circle about that axis, over the origin plane.
+it). `bore` is a circle about that axis, over the origin plane. Built from
+`res/editor/kit_shapes/machine.pillow_block.json`.
 
 - The base is a quarter of the height high; the pedestal stops under the
   bush; the housing is a ring of 16 points around Z, 0.3 heights thick; the

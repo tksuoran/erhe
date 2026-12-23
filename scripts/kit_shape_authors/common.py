@@ -6,6 +6,14 @@ WINDOW = "Geometry Graph"
 IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
 SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "description": "Random seed; equal seeds give equal meshes and equal derived values"}
 
+# The points of a lathe ring of `total` as get_kit_circle_point() has them on x and z: exact on the axes.
+AROUND = [
+    "back = min(i, total - i)",
+    "angle = single(single(single(2 * pi) * back) / total)",
+    "cx = select(eq(4 * back, total), 0, single(cos(angle)))",
+    "cz = select(eq(back, 0), 0, select(eq(2 * back, total), 0, select(gt(2 * i, total), single(sin(angle)), -single(sin(angle)))))",
+]
+
 
 class Rows(dict):
     """The rows of a formulas node: rows["name"] is the source of a link."""

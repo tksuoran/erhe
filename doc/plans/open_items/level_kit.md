@@ -83,10 +83,21 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Level kit shapes as geometry graphs, 80 of 104 remain: read
+- **52.** Level kit shapes as geometry graphs, 72 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
+- A scene with a spot light wider than 90 degrees cannot be saved as glTF
+  ("fastgltf writeGltfJson failed"), such as a `light.lamp_post` with the head
+  `hood`, C++ and file alike. `Light` holds the full angle of a cone and
+  `outerConeAngle` / `innerConeAngle` are half angles; `gltf_fastgltf.cpp`
+  copies them unchanged when it writes and reads. The fix (halve and double)
+  widens the cones of scenes saved before: the user decides. Until then
+  `scripts/kit_shape_files_verify.py` fails at its lamp post.
+- `scripts/kit_shape_files_verify.py --shapes` with `machine.pillow_block`,
+  `traversal.trestle` or `industrial.vent` alone: the export makes one mesh more
+  than the check "makes the meshes and BVHs of the near shapes alone" counts.
+  The C++ trestle has the extra mesh too; find which two meshes it is.
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
   no valid hull and was not attached", so the tank has no collision. Other
