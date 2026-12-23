@@ -14,7 +14,6 @@
 #include <fstream>
 #include <iterator>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -436,8 +435,8 @@ auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state
 auto Input_script::run_run(const nlohmann::json& arguments) -> Step_state
 {
     const std::string path = arguments.get<std::string>();
-    std::error_code   error;
-    if (!std::filesystem::exists(path, error)) {
+    // Windows refuses to open a file that is still being renamed to this path
+    if (!std::ifstream{path}.is_open()) {
         m_status = "waiting for the file";
         return Step_state::running;
     }
