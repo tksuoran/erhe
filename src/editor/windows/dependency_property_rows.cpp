@@ -59,6 +59,7 @@ namespace editor {
 using erhe::property::Dependency_property;
 using erhe::property::Property_metadata;
 using erhe::property::Property_type;
+using erhe::property::Property_object_ui;
 using erhe::property::Property_ui;
 using erhe::property::Property_value;
 using erhe::property::Value_source;
@@ -736,7 +737,7 @@ namespace {
 
 // Developer mode: every registration fact of the property and the metadata
 // its owner type resolves to, after the per-object lines of the tooltip.
-void append_metadata_tooltip(std::string& tooltip, const Dependency_property& property, const Property_metadata& metadata)
+void append_metadata_tooltip(std::string& tooltip, const Dependency_property& property, const Property_metadata& metadata, const Property_object_ui& object_ui)
 {
     using erhe::property::Property_flags;
     const auto flag = [&tooltip](const bool value, const char* name) {
@@ -787,20 +788,21 @@ void append_metadata_tooltip(std::string& tooltip, const Dependency_property& pr
     flag(metadata.is_computed_writable(),              "compute_set");
     flag(metadata.has_computed_default(),              "compute_default");
     flag(static_cast<bool>(metadata.ui.visible_when),  "visible_when");
+    flag(static_cast<bool>(metadata.ui.object_ui),     "object_ui");
     tooltip += "\nUI:";
     if (!metadata.ui.group.empty()) {
         tooltip += " group=\"";
         tooltip += metadata.ui.group;
         tooltip += "\"";
     }
-    if (metadata.ui.min.has_value()) {
-        tooltip += fmt::format(" min={}", metadata.ui.min.value());
+    if (object_ui.min.has_value()) {
+        tooltip += fmt::format(" min={}", object_ui.min.value());
     }
-    if (metadata.ui.max.has_value()) {
-        tooltip += fmt::format(" max={}", metadata.ui.max.value());
+    if (object_ui.max.has_value()) {
+        tooltip += fmt::format(" max={}", object_ui.max.value());
     }
-    if (metadata.ui.step.has_value()) {
-        tooltip += fmt::format(" step={}", metadata.ui.step.value());
+    if (object_ui.step.has_value()) {
+        tooltip += fmt::format(" step={}", object_ui.step.value());
     }
     switch (metadata.ui.presentation) {
         case Property_ui::Presentation::plain:         break;
@@ -839,9 +841,13 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
         ? std::string{"= "} + std::string{label_text}
         : differs_from_default ? std::string{"* "} + std::string{label_text} : std::string{label_text};
 
-    std::string tooltip{metadata.ui.tooltip};
-    if (!tooltip.empty()) {
-        tooltip += "\n";
+    const Property_object_ui object_ui = metadata.ui.get_object_ui(first);
+    std::string                              tooltip;
+    for (const std::string_view text : {object_ui.description, metadata.ui.tooltip}) {
+        if (!text.empty()) {
+            tooltip += text;
+            tooltip += "\n";
+        }
     }
     tooltip += "Property: ";
     tooltip += qualified;
@@ -882,7 +888,7 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     }
 
     if (m_context.developer_mode) {
-        append_metadata_tooltip(tooltip, property, metadata);
+        append_metadata_tooltip(tooltip, property, metadata, object_ui);
     }
 
     const bool sealed = first_item.is_write_sealed(property); // D24: a sealed item's rows are read-only (lock_edit stays writable)
@@ -931,7 +937,7 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             const bool read_only = property.is_read_only() || sealed || playing;
             ImGui::BeginDisabled(read_only);
             bool immediate = false;
-            const bool changed = draw_widget(property, metadata, value, mixed, immediate);
+            const bool changed = draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), value, mixed, immediate);
             ImGui::EndDisabled();
             if (read_only) {
                 if (playing && !sealed && !property.is_read_only()) { // the menu opens during a play: its edits are disabled with the play's text
@@ -1133,17 +1139,17 @@ void Dependency_property_rows::remove_property(const Dependency_property& proper
 
 auto Dependency_property_rows::draw_widget(
     const Dependency_property& property,
-    const Property_metadata&   metadata,
+    const Property_ui&         ui,
+    const Property_object_ui&  object_ui,
     Property_value&            value,
     const uint32_t             mixed,
     bool&                      immediate
 ) -> bool
 {
-    const Property_ui& ui = metadata.ui;
-    const float speed = ui.step.value_or(0.01f);
-    const float min   = ui.min.value_or(0.0f);
-    const float max   = ui.max.value_or(0.0f);
-    const bool  has_range = ui.min.has_value() && ui.max.has_value();
+    const float speed = object_ui.step.value_or(0.01f);
+    const float min   = object_ui.min.value_or(0.0f);
+    const float max   = object_ui.max.value_or(0.0f);
+    const bool  has_range = object_ui.min.has_value() && object_ui.max.has_value();
     const bool  slider    = has_range && (ui.presentation == Property_ui::Presentation::slider);
     const bool  degrees   = (ui.presentation == Property_ui::Presentation::angle_degrees);
     const bool  color     = (ui.presentation == Property_ui::Presentation::color);
@@ -1177,6 +1183,23 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::integer: {
             int v = std::get<int>(value);
+            if (!object_ui.value_labels.empty()) {
+                immediate = true;
+                const bool  is_named = !any_mixed && (v >= 0) && (static_cast<std::size_t>(v) < object_ui.value_labels.size());
+                const char* preview  = any_mixed ? c_mixed_format : (is_named ? object_ui.value_labels[static_cast<std::size_t>(v)].c_str() : "?");
+                bool        changed  = false;
+                if (ImGui::BeginCombo("##", preview)) {
+                    for (int i = 0, end = static_cast<int>(object_ui.value_labels.size()); i < end; ++i) {
+                        const bool is_selected = is_named && (i == v);
+                        if (ImGui::Selectable(object_ui.value_labels[static_cast<std::size_t>(i)].c_str(), is_selected) && !is_selected) {
+                            value   = i;
+                            changed = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                return changed;
+            }
             const char* const format = any_mixed ? c_mixed_format : "%d";
             const bool changed = slider
                 ? ImGui::SliderInt("##", &v, imin, imax, format)
@@ -1191,14 +1214,18 @@ auto Dependency_property_rows::draw_widget(
             bool changed = false;
             if (degrees) {
                 float d = glm::degrees(v);
-                changed = ImGui::DragFloat("##", &d, ui.step.value_or(0.5f), has_range ? glm::degrees(min) : 0.0f, has_range ? glm::degrees(max) : 0.0f, any_mixed ? c_mixed_format : "%.2f°");
+                changed = ImGui::DragFloat("##", &d, object_ui.step.value_or(0.5f), has_range ? glm::degrees(min) : 0.0f, has_range ? glm::degrees(max) : 0.0f, any_mixed ? c_mixed_format : "%.2f°");
                 v = glm::radians(d);
             } else if (slider && ui.logarithmic) {
                 changed = ImGui::SliderFloat("##", &v, min, max, any_mixed ? c_mixed_format : "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
             } else if (slider) {
                 changed = ImGui::SliderFloat("##", &v, min, max, any_mixed ? c_mixed_format : "%.3f");
             } else {
-                changed = ImGui::DragFloat("##", &v, speed, has_range ? min : 0.0f, has_range ? max : 0.0f, any_mixed ? c_mixed_format : "%.3f");
+                char format[32] = "%.3f";
+                if (!object_ui.unit.empty()) {
+                    fmt::format_to_n(format, sizeof(format) - 1, "%.3f {:.20}", object_ui.unit).out[0] = '\0';
+                }
+                changed = ImGui::DragFloat("##", &v, speed, has_range ? min : 0.0f, has_range ? max : 0.0f, any_mixed ? c_mixed_format : format);
             }
             if (changed) {
                 value = v;
@@ -1220,7 +1247,7 @@ auto Dependency_property_rows::draw_widget(
                 changed = ImGui::ColorEdit3("##", &v.x, ImGuiColorEditFlags_Float);
             } else if (degrees) {
                 glm::vec3 d = glm::degrees(v);
-                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
                 v = glm::radians(d);
             } else {
                 // A mixed color edits as three components (the picker has no
@@ -1252,7 +1279,7 @@ auto Dependency_property_rows::draw_widget(
                 m_edit_euler_degrees = glm::degrees(glm::eulerAngles(q));
             }
             glm::vec3 d = m_edit_euler_degrees;
-            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
             if (changed) {
                 m_edit_euler_degrees = d;
                 value = glm::normalize(glm::quat{glm::radians(d)});

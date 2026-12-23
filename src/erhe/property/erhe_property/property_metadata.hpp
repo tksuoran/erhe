@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace erhe::property {
@@ -93,6 +94,19 @@ public:
     static constexpr uint32_t animatable                   = (1u << 6);
 };
 
+// What a row shows of one object's value where objects of one type differ
+// (Property_ui::object_ui). The views are of what the object holds.
+class Property_object_ui
+{
+public:
+    std::optional<float>         min         {};
+    std::optional<float>         max         {};
+    std::optional<float>         step        {};
+    std::string_view             unit        {}; // after the number
+    std::span<const std::string> value_labels{}; // integer: the names of the values from 0
+    std::string_view             description {}; // before the tooltip of the property
+};
+
 // What the Properties window needs to draw the row. Data only.
 class Property_ui
 {
@@ -126,6 +140,17 @@ public:
     // mode); unset = always shown.
     using Visible_when = std::function<bool(const Dependency_object&)>;
 
+    // The range, step, unit and labels of the inspected object's own; unset =
+    // min, max and step below hold for every object. Called for each drawn
+    // row, so it allocates nothing.
+    using Object_ui = std::function<Property_object_ui(const Dependency_object&)>;
+
+    // What holds for the object: read this, not min, max and step.
+    [[nodiscard]] auto get_object_ui(const Dependency_object& object) const -> Property_object_ui
+    {
+        return object_ui ? object_ui(object) : Property_object_ui{.min = min, .max = max, .step = step};
+    }
+
     std::optional<float> min           {};
     std::optional<float> max           {};
     std::optional<float> step          {};
@@ -139,6 +164,7 @@ public:
     Array_size           array_size    {Array_size::fixed}; // array rows: may the user add and remove elements
     std::string_view     label         {}; // row label; empty = the property name
     Visible_when         visible_when  {};
+    Object_ui            object_ui     {};
     // Object properties (D28), and string properties that hold an item
     // name: the item type mask the row accepts as a
     // drop / picker candidate (erhe::Item_type bits, opaque here), and

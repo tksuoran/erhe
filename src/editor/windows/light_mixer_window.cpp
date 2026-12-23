@@ -263,10 +263,11 @@ void Light_mixer_window::float_slider(
     const bool                                 degrees
 )
 {
-    const erhe::property::Property_ui& ui = property.get_default_metadata().ui;
+    const erhe::property::Property_ui&       ui        = property.get_default_metadata().ui;
+    const erhe::property::Property_object_ui object_ui = ui.get_object_ui(*light);
     const float scale = degrees ? glm::degrees(1.0f) : 1.0f;
-    const float min   = ui.min.value_or(0.0f) * scale;
-    const float max   = ui.max.value_or(1.0f) * scale;
+    const float min   = object_ui.min.value_or(0.0f) * scale;
+    const float max   = object_ui.max.value_or(1.0f) * scale;
     float value = std::get<float>(light->get_value(property)) * scale;
 
     ImGui::PushID(&property);

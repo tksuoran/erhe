@@ -1,5 +1,7 @@
 #pragma once
 
+#include "geometry_graph/geometry_group_parameter.hpp"
+
 #include "erhe_property/dependency_object.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/property_value.hpp"
@@ -14,7 +16,6 @@ namespace editor {
 
 class App_context;
 class Geometry_graph_node;
-class Geometry_group_parameter;
 class Geometry_group_pin;
 class Geometry_payload;
 class Group_node;
@@ -34,8 +35,9 @@ public:
     [[nodiscard]] auto get_key   () const -> std::size_t;
     [[nodiscard]] auto is_present() const -> bool; // the group has an input of that name and type
     void set_absent();
-    // What the group's input states of its range and unit, for the row in Properties. Main thread.
+    // What the group's input states of its range, unit and labels, for the row in Properties.
     void set_parameter(const Geometry_group_parameter& parameter);
+    [[nodiscard]] auto get_object_ui() const -> erhe::property::Property_object_ui;
 
     // Takes what the node holds, without telling it; value null: the instance has none.
     void take(const nlohmann::json* value, const nlohmann::json& default_value);
@@ -52,7 +54,7 @@ private:
     Group_node&                    m_node; // owns this
     std::string                    m_name;
     std::size_t                    m_key;
-    erhe::property::Owner_type     m_owner_type; // one for each range and step, as the property's metadata has them
+    Geometry_group_parameter       m_parameter;
     erhe::property::Property_value m_default;
     bool                           m_is_present{false};
     bool                           m_is_taking {false};

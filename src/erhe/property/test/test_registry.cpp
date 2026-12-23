@@ -268,3 +268,51 @@ TEST(Property_registry, a_former_name_resolves_to_the_renamed_property)
     registry.for_each_attached_property([&](const Dependency_property& p) { if (&p == reg_renamed.get_ptr()) { ++listed; } });
     EXPECT_EQ(listed, std::size_t{1});
 }
+
+namespace {
+
+class Ranged_object final : public Test_object
+{
+public:
+    explicit Ranged_object(const float in_max) : Test_object{type_a()}, max{in_max} {}
+    float                    max;
+    std::vector<std::string> labels{"plain", "round"};
+};
+
+const Property<int> reg_plain_ui  = Property<int>::register_property("reg_plain_ui", type_a(), Property_metadata{.ui = Property_ui{.min = -1.0f, .step = 0.5f}});
+const Property<int> reg_object_ui = Property<int>::register_property(
+    "reg_object_ui", type_a(),
+    Property_metadata{
+        .ui = Property_ui{
+            .min       = -1.0f,
+            .object_ui = [](const Dependency_object& object) {
+                const Ranged_object& ranged = static_cast<const Ranged_object&>(object);
+                return Property_object_ui{.max = ranged.max, .unit = "m", .value_labels = ranged.labels};
+            }
+        }
+    }
+);
+
+} // anonymous namespace
+
+TEST(Property_ui, object_ui_gives_the_range_of_the_object)
+{
+    const Ranged_object first {2.0f};
+    const Ranged_object second{3.0f};
+    const Property_ui&  ui = reg_object_ui.get().get_metadata(type_a()).ui;
+    EXPECT_EQ(ui.get_object_ui(first).max,  2.0f);
+    EXPECT_EQ(ui.get_object_ui(second).max, 3.0f);
+    EXPECT_EQ(ui.get_object_ui(first).min,  std::nullopt); // the callback alone tells, not the metadata's own range
+    EXPECT_EQ(ui.get_object_ui(first).unit, "m");
+    EXPECT_EQ(ui.get_object_ui(second).value_labels.data(), second.labels.data());
+}
+
+TEST(Property_ui, without_object_ui_the_metadata_holds_for_every_object)
+{
+    const Ranged_object      object{2.0f};
+    const Property_object_ui ui = reg_plain_ui.get().get_metadata(type_a()).ui.get_object_ui(object);
+    EXPECT_EQ(ui.min,  -1.0f);
+    EXPECT_EQ(ui.max,  std::nullopt);
+    EXPECT_EQ(ui.step, 0.5f);
+    EXPECT_TRUE(ui.unit.empty() && ui.value_labels.empty() && ui.description.empty());
+}

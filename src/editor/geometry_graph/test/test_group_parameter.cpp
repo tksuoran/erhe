@@ -4,6 +4,9 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/group_value.hpp"
+
+#include "erhe_property/owner_type.hpp"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -108,4 +111,23 @@ TEST(Geometry_group_parameter, a_change_keeps_the_rest_and_the_whole_state_repla
     EXPECT_EQ(get_parameters(*node)["type"], "vec3");
     EXPECT_FALSE(get_parameters(*node).contains("min"));
     EXPECT_EQ(get_parameters(*node)["description"], "Size");
+}
+
+TEST(Geometry_group_parameter, the_ranges_of_instance_values_allocate_no_owner_type)
+{
+    editor::Group_node  node{editor::test::get_empty_context()};
+    editor::Group_value value{node, "width", editor::Geometry_pin_key::float_value};
+    const erhe::property::Owner_type owner_type = value.get_property_owner_type();
+    const erhe::property::Owner_type before     = erhe::property::allocate_owner_type(erhe::property::root_owner_type, "before");
+    const erhe::property::Dependency_property* const property = erhe::property::Property_registry::get().find_for_object(owner_type, "value");
+    ASSERT_NE(property, nullptr);
+    for (int i = 0; i < 1000; ++i) {
+        value.set_parameter(editor::Geometry_group_parameter{.unit = editor::Kit_unit::meters, .range = editor::Geometry_group_parameter::Range{0.0, static_cast<double>(i)}});
+        const erhe::property::Property_object_ui ui = property->get_metadata(value.get_property_owner_type()).ui.get_object_ui(value);
+        ASSERT_EQ(ui.min, 0.0f);
+        ASSERT_EQ(ui.max, static_cast<float>(i));
+        ASSERT_EQ(ui.unit, "m");
+    }
+    EXPECT_EQ(value.get_property_owner_type(), owner_type);
+    EXPECT_EQ(erhe::property::allocate_owner_type(erhe::property::root_owner_type, "after"), before + 1);
 }

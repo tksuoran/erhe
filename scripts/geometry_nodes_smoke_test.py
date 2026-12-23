@@ -657,7 +657,7 @@ def shape_group_fields(S):
     call("geometry_graph_select_nodes", {"node_ids": [instance]})
     wait_frames(30)
     screenshot("logs/smoke_shape_values.png")
-    for name, distance, expected in (("width", 200, 0.75), ("width", -300, 0.25), ("slot", 200, 1), ("plain", 300, 90.0)):
+    for name, distance, expected in (("width", 200, 0.75), ("width", -300, 0.25), ("plain", 300, 90.0)):
         rows = call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"]
         field = next((i for i in rows if (i.get("label") or "").removeprefix("* ") == name), None)
         if not check(S, f"the row of '{name}' is shown", field is not None, str([i.get("label") for i in rows])):
@@ -666,6 +666,16 @@ def shape_group_fields(S):
         call("mouse_drag", {"from": [field["center_x"], field["center_y"]], "to": [field["center_x"] + distance, field["center_y"]], "frames": 20})
         value = node_by_id(get_graph(), instance)["parameters"]["values"].get(name)
         check(S, f"a drag of '{name}' by {distance} ends at {expected}", value == expected and undo_depth() == depth + 1, str(value))
+    rows = call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"]
+    field = next(i for i in rows if (i.get("label") or "").removeprefix("* ") == "slot")
+    call("mouse_click", {"x": field["center_x"], "y": field["center_y"]})
+    wait_frames(5)
+    screenshot("logs/smoke_shape_labels.png")
+    depth = undo_depth()
+    call("imgui_click", {"label": "iron"})
+    wait_frames(5)
+    check(S, "the row of 'slot' offers its labels", node_by_id(get_graph(), instance)["parameters"]["values"].get("slot") == 1 and undo_depth() == depth + 1,
+          str(node_by_id(get_graph(), instance)["parameters"]["values"]))
     enter(instance)
     call("geometry_graph_select_nodes", {"node_ids": [next(n["id"] for n in get_graph()["nodes"] if n["parameters"].get("name") == "width")]})
     wait_frames(30)

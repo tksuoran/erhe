@@ -19,8 +19,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <map>
-#include <tuple>
 
 namespace editor {
 
@@ -82,7 +80,11 @@ template <typename T>
 {
     return Property_metadata{
         .flags           = erhe::property::Property_flags::none, // the graph JSON is the serializer
-        .ui              = Property_ui{.step = 0.01f, .tooltip = "The value of this instance; without one it follows the default of the group", .label = "Value"},
+        .ui              = Property_ui{
+            .tooltip   = "The value of this instance; without one it follows the default of the group",
+            .label     = "Value",
+            .object_ui = [](const Dependency_object& object) { return static_cast<const Group_value&>(object).get_object_ui(); }
+        },
         .compute_default = [](const Dependency_object& object) -> Property_value { return static_cast<const Group_value&>(object).get_default(); }
     };
 }
@@ -133,51 +135,41 @@ const Property<glm::vec3>   s_vec3_property     = Property<glm::vec3>  ::registe
 const Property<glm::vec4>   s_vec4_property     = Property<glm::vec4>  ::register_property("value", vec4_type(),     make_value_metadata(), accept_finite<glm::vec4>);
 const Property<std::string> s_material_property = Property<std::string>::register_property("value", material_type(), make_material_metadata());
 
-// The owner type whose metadata has the range and step; made once for each, so inputs that state the same share it.
-[[nodiscard]] auto stated_type_of(const std::size_t key, const Geometry_group_parameter& parameter) -> Owner_type
-{
-    ERHE_VERIFY((key == Geometry_pin_key::float_value) || (key == Geometry_pin_key::int_value));
-    Property_metadata metadata = make_value_metadata();
-    metadata.ui.step = get_drag_step(parameter);
-    if (!parameter.labels.empty()) {
-        metadata.ui.min = 0.0f;
-        metadata.ui.max = static_cast<float>(parameter.labels.size() - 1);
-    } else if (parameter.range.has_value()) {
-        metadata.ui.min = static_cast<float>(parameter.range->min_value);
-        metadata.ui.max = static_cast<float>(parameter.range->max_value);
-    }
-    static std::map<std::tuple<std::size_t, std::optional<float>, std::optional<float>, std::optional<float>>, Owner_type> s_types;
-    const auto [i, is_new] = s_types.try_emplace({key, metadata.ui.min, metadata.ui.max, metadata.ui.step}, erhe::property::root_owner_type);
-    if (is_new) {
-        const bool                                 is_float = (key == Geometry_pin_key::float_value);
-        const erhe::property::Dependency_property& property = is_float ? s_float_property.get() : s_int_property.get();
-        i->second = erhe::property::allocate_owner_type(value_type_of(key), is_float ? "Group_value_stated_float" : "Group_value_stated_int");
-        const_cast<erhe::property::Dependency_property&>(property).override_metadata(i->second, std::move(metadata));
-    }
-    return i->second;
-}
-
 } // anonymous namespace
 
 Group_value::Group_value(Group_node& node, const std::string& name, const std::size_t key)
-    : m_node      {node}
-    , m_name      {name}
-    , m_key       {key}
-    , m_owner_type{value_type_of(key)}
-    , m_default   {to_property_value(key, json{})}
+    : m_node   {node}
+    , m_name   {name}
+    , m_key    {key}
+    , m_default{to_property_value(key, json{})}
 {
 }
 
 auto Group_value::get_property_owner_type() const -> Owner_type
 {
-    return m_owner_type;
+    return value_type_of(m_key);
 }
 
 void Group_value::set_parameter(const Geometry_group_parameter& parameter)
 {
-    m_owner_type = (parameter.labels.empty() && !parameter.range.has_value() && (parameter.unit != Kit_unit::degrees))
-        ? value_type_of(m_key)
-        : stated_type_of(m_key, parameter);
+    if (!(parameter == m_parameter)) {
+        m_parameter = parameter;
+    }
+}
+
+auto Group_value::get_object_ui() const -> erhe::property::Property_object_ui
+{
+    erhe::property::Property_object_ui ui{
+        .step         = get_drag_step(m_parameter),
+        .unit         = (m_parameter.unit == Kit_unit::degrees) ? "deg" : ((m_parameter.unit == Kit_unit::meters) ? "m" : ""),
+        .value_labels = m_parameter.labels,
+        .description  = m_parameter.description
+    };
+    if (m_parameter.range.has_value()) {
+        ui.min = static_cast<float>(m_parameter.range->min_value);
+        ui.max = static_cast<float>(m_parameter.range->max_value);
+    }
+    return ui;
 }
 
 auto Group_value::get_property() const -> const erhe::property::Dependency_property&

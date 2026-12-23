@@ -16,7 +16,7 @@
 #include <vector>
 
 namespace erhe           { class Item_base; }
-namespace erhe::property { class Dependency_property; class Property_metadata; }
+namespace erhe::property { class Dependency_property; class Property_metadata; class Property_object_ui; class Property_ui; }
 
 namespace editor {
 
@@ -144,7 +144,8 @@ private:
     // instead of on deactivation.
     auto draw_widget(
         const erhe::property::Dependency_property& property,
-        const erhe::property::Property_metadata&   metadata,
+        const erhe::property::Property_ui&         ui,
+        const erhe::property::Property_object_ui&  object_ui,
         erhe::property::Property_value&            value,
         uint32_t                                   mixed,
         bool&                                      immediate
