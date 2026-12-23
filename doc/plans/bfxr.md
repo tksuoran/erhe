@@ -27,10 +27,8 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
-- Units, each one commit:
-  - U27 final pass.
-- The user is handed looks, feel and sound only, at C3 and U27 ("User
-  checks"). Everything else is checked by tests and a headless script.
+- State: all units are built, reviewed and passed the final pass. What is left is
+  in "User checks".
 
 ## Rulings
 
@@ -180,7 +178,7 @@ and a fingerprint (16 evenly spaced samples and 32 segment RMS values,
 hexadecimal floats). Committed under `src/erhe/bfxr/test/golden/`. With
 `ERHE_BFXR2_CLONE` set, the test also asks the tool for the full buffer of
 every case and compares all samples; without it that part reports as
-skipped. U27 requires zero skips.
+skipped. A final pass requires zero skips.
 
 B7. Files:
 
@@ -248,8 +246,7 @@ Randomize and Mutate are in the library too; the state of the editor
 
 ## Inventory
 
-Every line is built. C3 and U27 read the synths, `js/Tab.js`, the editors, the
-menus and the file code of the source against the program once more.
+Every line is built and was compared with the source in the last review.
 
 ## Lower priority
 
@@ -270,21 +267,6 @@ follow the recommendation of each line (R5).
   desktop smoke test: what erhe's UI scale gives; U19 screenshots at 100
   and 200 percent.
 
-## Units
-
-The `methods` list of each definition file names the behavior that is code
-and not data; the unit of the synth ports it.
-
-Every unit reads the JavaScript files it names in `<bfxr2 clone>` and
-ports them statement by statement under B3 and B4; a port keeps the
-structure and names of the source so that a reviewer can read both side by
-side. A unit's own check is listed; nothing else is run (U27 runs all).
-"Core build" is the target `erhe_bfxr_tests` in a tree with tests on. The
-filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
-quotes its line of sample differences.
-
-- U27 Final pass ("Harness").
-
 ## Third-party material
 
 The licences of what is ported or copied are in `src/erhe/bfxr/LICENSE`. Not ported and not bundled:
@@ -294,43 +276,18 @@ The licences of what is ported or copied are in `src/erhe/bfxr/LICENSE`. Not por
 
 ## User checks
 
-Handed over with a Debug build, after the orchestrator has passed the
-scripted checks:
+With a Debug build; everything else is checked by the tests and
+`scripts/bfxr_verify.py`:
 
-- At C3: sound through the real device for a few presets of each synth
-  group, and the feel of sliders, the transition graph and the sound list.
-- At U27: the look of every tab (R5), and a listen beside the web program
-  for Bfxr, Footsteppr, Transfxr, Jinglr and Mixr.
+- Sound through the real device, for a few presets of each group of synths, and
+  a listen beside the web program for Bfxr, Footsteppr, Transfxr, Jinglr and
+  Mixr.
+- The feel of the sliders, the transition graph and the sound list.
+- The file dialogs of the system (open, save, cancel), a file dropped on the
+  window, and the clipboard, also to and from the web program.
+- The look of every tab.
 
-## Harness
+## Not checked yet
 
-`doc/agents/orchestration_harness.md`. The session orchestrates on Opus at
-medium effort, in the worktree of this branch.
-
-- Briefs: the unit's text from "Units" copied, the labels it names (R, B,
-  I), the JavaScript files to read, the unit's check and nothing else
-  to run, and the standing rules (commit nothing, spawn nothing, report in
-  at most 40 lines). The orchestrator sends no file contents.
-- Parallel: two coders at most. Lane A and lane B are worktrees
-  (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small.
-- The orchestrator reads each diff, re-runs the unit's check when it is
-  a parity filter or a verify group, integrates lane work by cherry-pick
-  and runs the check again there, commits, removes the finished unit and
-  its inventory lines from this plan, and writes lasting facts into the
-  program's document.
-- Reviews by Fable at medium effort. The reviewer gets the commit range,
-  this plan's labels and the clone path, and none of the orchestrator's
-  conclusions. Findings are fixed by one `opus` coder in one commit; a
-  finding about behavior is confirmed by a failing test first.
-  - C3 after U24: R3 against `Tab.js` and the three editor files, input by
-    input, and whether B10 would catch each one missing; audio thread and
-    mutex use; that every derived value is updated at its edit; the erhe
-    API changes (input script, file drop) and their callers. Then "User checks".
-- Final pass, U27, in this order, stopping at the first failure: build
-  `bfxr`, `editor`, `hextiles`, `example`, `hello_swap` and `erhe_tests`
-  in the Vulkan tree and the OpenGL tree; check each binary is newer than
-  the head commit; `erhe_bfxr_tests` whole, with `ERHE_BFXR2_CLONE` set
-  and zero skipped; `scripts/bfxr_verify.py` whole; the
-  `hextiles_verify.py --only-invitation`; `scripts/check_doc_links.py`;
-  "Inventory" read against the source; then "User checks".
+- Windows and macOS: neither built nor run there.
+- The GLFW window: compiled, not linked or run.
