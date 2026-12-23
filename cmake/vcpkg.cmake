@@ -17,7 +17,7 @@ set(_vcpkg_root "${_vcpkg_cache}/${_vcpkg_name}")
 
 if (CMAKE_HOST_WIN32)
     set(_vcpkg_program   "${_vcpkg_root}/vcpkg.exe")
-    set(_vcpkg_bootstrap cmd /c bootstrap-vcpkg.bat -disableMetrics)
+    set(_vcpkg_bootstrap cmd /c ".\\bootstrap-vcpkg.bat" -disableMetrics)
 else ()
     set(_vcpkg_program   "${_vcpkg_root}/vcpkg")
     set(_vcpkg_bootstrap ./bootstrap-vcpkg.sh -disableMetrics)
