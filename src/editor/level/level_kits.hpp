@@ -1211,6 +1211,8 @@ public:
     // A step of a value drag as a parameter preview: takes the last step back and executes this one, without an undo entry
     // and with preview tangents. What ends a parameter preview ends the drag.
     void show_value_step(Kit_value_drag&& drag);
+    // The last step again, in the place of what it did: for what has come to show since. Nothing when the drag has ended.
+    void repeat_value_step(const erhe::Item_base& source);
     // The drag of the source ends without on_cancel: the pieces are as before it. Nothing when it has none.
     [[nodiscard]] auto take_back_value_drag(const erhe::Item_base& source) -> Schematic_accepted_values;
     // Asked once per frame: nothing reports that a window stopped drawing the dragged widget.
@@ -1825,6 +1827,7 @@ private:
     // Returns true when it made a new brush.
     auto refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erhe::scene::Mesh>& mesh) -> bool;
     void finish_scene_refresh(Scene_refresh& refresh);
+    void run_value_step(std::chrono::steady_clock::time_point start); // of the drag of the parameter preview
     void queue_shape_refresh(const std::shared_ptr<Scene_root>& scene_root, std::vector<std::weak_ptr<erhe::scene::Mesh>>&& pieces);
     // The mesh is that of a brush of the values, at the shape's current mesh revision.
     [[nodiscard]] auto has_current_brush(const erhe::scene::Mesh& mesh, const Kit_parameter_values& values) const -> bool;

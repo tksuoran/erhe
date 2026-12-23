@@ -125,6 +125,7 @@ void Kit_shape_drag::begin(const std::shared_ptr<Geometry_graph_node>& node)
     }
     m_is_live          = true;
     m_id               = id;
+    m_node             = node;
     m_start            = state.version;
     m_holder           = state.version->instances;
     m_start_instances  = m_holder->get_instances();
@@ -167,8 +168,15 @@ void Kit_shape_drag::collect_pieces()
             const float     edge = clip.w * 1.2f; // the origin of a piece in part in the view may be outside
             return (view.scene_root == &scene_root) && (clip.w > 0.0f) && (std::abs(clip.x) <= edge) && (std::abs(clip.y) <= edge);
         });
-        m_ranks[mesh->is_selected() ? 0 : (is_in_view ? 1 : 2)].pieces.push_back(Piece{.mesh = mesh, .before = {}});
+        const bool is_rest = is_surface_attached_to_parent(*mesh) || std::ranges::any_of(mesh->get_children(), [](const std::shared_ptr<erhe::Hierarchy>& child) {
+            const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(child.get());
+            return (node != nullptr) && is_surface_attached_to_parent(*node);
+        });
+        m_ranks[mesh->is_selected() ? 0 : (is_in_view ? 1 : 2)].pieces.push_back(Piece{.mesh = mesh, .before = {}, .is_rest = is_rest});
     });
+    for (Rank& rank : m_ranks) {
+        std::ranges::stable_partition(rank.pieces, &Piece::is_rest);
+    }
 }
 
 auto Kit_shape_drag::run_step(const std::shared_ptr<Geometry_graph_node>& node) -> std::shared_ptr<Operation>
@@ -180,6 +188,9 @@ auto Kit_shape_drag::run_step(const std::shared_ptr<Geometry_graph_node>& node) 
             return {};
         }
     }
+    if (m_is_follow_alone) {
+        return m_context.level_kits->follow_shape_step(m_id);
+    }
     std::string        problem;
     std::string        problem_node_key;
     const Content_step content = show_content(*node, problem, problem_node_key);
@@ -188,10 +199,12 @@ auto Kit_shape_drag::run_step(const std::shared_ptr<Geometry_graph_node>& node) 
     if (content == Content_step::changed) {
         m_holder->set_mesh_revision(m_edits.take_mesh_revision(m_id));
         m_context.level_kits->announce_shape_change(m_start->definition, *m_start->definition);
+        m_waiting_rest_count = 0;
         for (Rank& rank : m_ranks) {
-            rank.waiting = rank.pieces.size();
+            rank.waiting          = rank.pieces.size();
+            m_waiting_rest_count += static_cast<std::size_t>(std::ranges::count_if(rank.pieces, &Piece::is_rest));
         }
-        show_pieces();
+        static_cast<void>(show_pieces()); // the follow below is of what shows now
         m_has_stepped = true;
     }
     return m_context.level_kits->follow_shape_step(m_id);
@@ -270,15 +283,16 @@ auto Kit_shape_drag::swap_instances(const nlohmann::json& parameters, std::strin
     return Content_step::changed;
 }
 
-void Kit_shape_drag::show_pieces()
+auto Kit_shape_drag::show_pieces() -> Rest_step
 {
+    const std::size_t                           rest_count = m_waiting_rest_count;
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     bool                                        made  = false;
     std::size_t                                 count = 0;
     for (Rank& rank : m_ranks) {
         while (rank.waiting > 0) {
             if (made && ((std::chrono::steady_clock::now() - begin) > c_step_budget)) {
-                return;
+                return ((rest_count > 0) && (m_waiting_rest_count == 0)) ? Rest_step::complete : Rest_step::as_followed;
             }
             Piece& piece = rank.pieces[rank.next % rank.pieces.size()];
             std::vector<erhe::scene::Mesh_primitive> before = piece.before.has_value() ? std::vector<erhe::scene::Mesh_primitive>{} : piece.mesh->get_primitives();
@@ -289,12 +303,14 @@ void Kit_shape_drag::show_pieces()
             ++count;
             ++rank.next;
             --rank.waiting;
+            m_waiting_rest_count -= piece.is_rest ? 1 : 0;
         }
     }
     log_scene->trace(
         "Kit shape '{}': the last {} pieces show the step in {:.3f} ms", m_id, count,
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count()
     );
+    return (rest_count > 0) ? Rest_step::complete : Rest_step::as_followed;
 }
 
 void Kit_shape_drag::update()
@@ -302,7 +318,11 @@ void Kit_shape_drag::update()
     if (std::exchange(m_has_stepped, false) || (get_waiting_piece_count() == 0)) {
         return;
     }
-    show_pieces();
+    if (show_pieces() == Rest_step::complete) {
+        m_is_follow_alone = true;
+        m_context.level_kits->repeat_value_step(*m_node); // the step followed the meshes these had then
+        m_is_follow_alone = false;
+    }
 }
 
 auto Kit_shape_drag::get_waiting_piece_count() const -> std::size_t
@@ -364,7 +384,9 @@ void Kit_shape_drag::revert()
 
 void Kit_shape_drag::forget()
 {
-    m_is_live = false;
+    m_is_live            = false;
+    m_waiting_rest_count = 0;
+    m_node.reset();
     m_start.reset();
     m_start_instances.reset();
     m_holder.reset();

@@ -3524,6 +3524,18 @@ void Level_kits::show_value_step(Kit_value_drag&& drag)
         m_parameter_preview.value().stepped    = true;
         m_parameter_preview.value().value_drag = std::move(drag);
     }
+    run_value_step(start);
+}
+
+void Level_kits::repeat_value_step(const erhe::Item_base& source)
+{
+    if (m_parameter_preview.has_value() && m_parameter_preview.value().value_drag.has_value() && (m_parameter_preview.value().value_drag.value().source.get() == &source)) {
+        run_value_step(std::chrono::steady_clock::now());
+    }
+}
+
+void Level_kits::run_value_step(const std::chrono::steady_clock::time_point start)
+{
     Kit_parameter_preview& preview = m_parameter_preview.value();
     m_parameter_step_runs = true;
     undo_parameter_preview_run(preview);

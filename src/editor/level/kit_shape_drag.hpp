@@ -58,6 +58,7 @@ private:
     public:
         std::shared_ptr<erhe::scene::Mesh>                      mesh;
         std::optional<std::vector<erhe::scene::Mesh_primitive>> before; // set once a step is shown on it
+        bool                                                    is_rest{false}; // its mesh places a piece: it rests on another, or carries one
     };
     class Rank
     {
@@ -81,7 +82,11 @@ private:
     // Any other: instances of the whole graph.
     [[nodiscard]] auto swap_instances(const nlohmann::json& parameters, std::string& out_problem, std::string& out_problem_node_key) -> Content_step;
     void give_parameters(const nlohmann::json& parameters);
-    void show_pieces();
+    enum class Rest_step : unsigned int {
+        as_followed = 0,
+        complete // the last piece whose mesh places another came to show
+    };
+    auto show_pieces() -> Rest_step;
 
     App_context&     m_context;
     Kit_shape_edits& m_edits;
@@ -91,12 +96,15 @@ private:
     std::shared_ptr<const Kit_shape_version>    m_start;
     std::shared_ptr<Kit_shape_instances>        m_start_instances;
     std::shared_ptr<Kit_shape_instances_holder> m_holder;
+    std::shared_ptr<Geometry_graph_node>        m_node;
     std::optional<std::size_t>                  m_node_index;  // set when a change of the node is of values alone
     nlohmann::json                              m_start_parameters;
     nlohmann::json                              m_good_parameters;
     bool                                        m_is_refused{false}; // the last step
     std::array<Rank, c_rank_count>              m_ranks;
+    std::size_t                                 m_waiting_rest_count{0}; // of the waiting ones, those with is_rest
     bool                                        m_has_stepped{false}; // in this frame
+    bool                                        m_is_follow_alone{false}; // the step that runs shows no other content
 };
 
 } // namespace editor

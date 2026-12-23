@@ -609,8 +609,8 @@ def run_live(exe, work, screenshot):
     check("the shape is edited on", heights(editor, first, names) == dict.fromkeys(names, 1.75), json.dumps(heights(editor, first, names)))
     step(editor, "undo")
     editor.close(first)
-    for count, sizes in ((1, "one size"), (50, "one size"), (50, "all different"), (500, "one size"), (500, "all different")):
-        measure_drag(editor, session, factor, count, sizes)
+    for count, sizes, riders in ((1, "one size", False), (50, "one size", False), (50, "all different", False), (500, "one size", False), (500, "all different", False), (250, "all different", True)):
+        measure_drag(editor, session, factor, count, sizes, riders)
     editor.stop()
     check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
 
@@ -784,6 +784,87 @@ def run_interface(exe, work, _screenshot):
     check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
 
 
+LATE_COUNT = 300  # each of a size of its own: more brushes than the time of one step makes
+
+
+def add_height_factor(editor, session):
+    """A math node the height goes through, times 1. Returns its id and its index among the math nodes."""
+    height = session.input("height")["id"]
+    sinks = [(link["sink_node_id"], link["sink_slot"]) for link in session.graph()["links"] if link["source_node_id"] == height]
+    factor = editor.call("geometry_graph_add_node", {"type": "math"})["id"]
+    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, 300.0]})
+    session.set({"id": factor}, operation=2, b=1.0)
+    editor.call("geometry_graph_connect", {"source_node_id": height, "source_slot": 0, "sink_node_id": factor, "sink_slot": 0})
+    for node, slot in sinks:
+        editor.call("geometry_graph_disconnect", {"source_node_id": height, "source_slot": 0, "sink_node_id": node, "sink_slot": slot})
+        editor.call("geometry_graph_connect", {"source_node_id": factor, "source_slot": 0, "sink_node_id": node, "sink_slot": slot})
+    editor.wait_idle()
+    return factor, [node["id"] for node in session.nodes("math")].index(factor)
+
+
+def run_late(exe, work, _screenshot):
+    """A drag with more pieces than a step has time for, the last of them a pile: what rests on a piece follows the mesh it shows in the end."""
+    workdir, _ = make_workdir(work, "late")
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    x = 2000.0  # out of the view: these take their meshes last
+    pile = [("below", 0.0, 3.5), ("support", 1.0, 3.0), ("rider", 2.5, 2.0), ("upper", 3.5, 1.5)]  # a joined one, one on it, one on that
+    pieces = [{"shape": SHAPE, "name": f"b{i}", "position": [2.0 * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.002 * i}} for i in range(LATE_COUNT)]
+    pieces += [{"shape": SHAPE, "name": name, "position": [x, y, 0.0], "parameters": {"width": width, "depth": width}} for name, y, width in pile]
+    scene = make_scene(editor, pieces)
+    ids = {name: piece["id"] for name, piece in files.pieces_of(editor, scene).items()}
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": ids["support"], "connector": "base", "to_piece_id": ids["below"], "to_connector": "top"})
+    for name in ("rider", "upper"):
+        step(editor, "level_snap_to_surface", {"scene_name": scene, "node_ids": [ids[name]], "attach": True})
+    show_graph(editor, scene)
+    _, index = add_height_factor(editor, session)
+    names = [name for name, _, _ in pile]
+
+    def shown():
+        placed = files.pieces_of(editor, scene)
+        return [round(value, 3) for name in names for value in (placed[name]["world_aabb"]["min"][1], placed[name]["world_aabb"]["max"][1])]
+
+    def piled(height):
+        return [round(value * height, 3) for value in (0, 1, 1, 2, 2, 3, 3, 4)]
+
+    start = shown()
+    check("a pile of four stands", start == piled(1.0), str(start))
+    editor.call("clear_undo_history")
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
+    log_start = len(editor.read_log())
+    x, y = item_center(editor, "##b", index, GRAPH_WINDOW)
+    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    seen = []
+    for to in (None, 90.0, 35.0, 120.0):
+        if to is not None:
+            move_mouse(editor, x + to, y)
+        height = heights(editor, scene, ("support",))["support"]
+        seen.append((height, shown()))
+    log = editor.read_log()[log_start:]
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
+    counts = [int(line.split("the last ")[1].split(" pieces")[0]) for line in log.splitlines() if "pieces show the step" in line]
+    check("the steps have no time for every piece", bool(counts) and max(counts) < len(pieces), str(counts))
+    check("at rest after each step the pile stands on what shows", all(state == piled(height) for height, state in seen) and len({height for height, _ in seen}) == len(seen), json.dumps(seen))
+    release(editor)
+    check("the release leaves it so", shown() == seen[-1][1], json.dumps([shown(), seen[-1]]))
+    step(editor, "undo")
+    check("its undo gives the start back", shown() == start, str(shown()))
+    step(editor, "redo")
+    check("its redo the release", shown() == seen[-1][1], str(shown()))
+    step(editor, "undo")
+    drag(editor, "##b", 80.0, index, GRAPH_WINDOW)
+    moved = shown() != start
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_idle()
+    check("Escape gives the start back", moved and shown() == start, str(shown()))
+    release(editor)
+    session.set({"id": session.nodes("math")[index]["id"]}, b=1.5)
+    editor.wait_idle()
+    check("an edit without a drag moves the pile too", shown() == piled(1.5), str(shown()))
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
 def everything_after_undo(editor, everything):
     """The state one undo step back, found by making it."""
     step(editor, "undo")
@@ -816,9 +897,15 @@ def check_run(editor, everything, edits, states, label):
     check(f"{label}: undone as a whole it leaves the start", everything() == states[0], states[0].difference(everything()))
 
 
-def measure_drag(editor, session, factor, count, sizes):
+def measure_drag(editor, session, factor, count, sizes, riders=False):
     pieces = [{"shape": SHAPE, "name": f"b{i}", "position": [2.0 * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.002 * i} if sizes != "one size" else {}} for i in range(count)]
+    if riders:  # one more on each
+        pieces += [dict(piece, name=f"r{i}", position=[piece["position"][0], 1.5, piece["position"][2]]) for i, piece in enumerate(pieces)]
     scene = make_scene(editor, pieces)
+    if riders:
+        placed = files.pieces_of(editor, scene)
+        editor.call("level_snap_to_surface", {"scene_name": scene, "node_ids": [placed[f"r{i}"]["id"] for i in range(count)], "attach": True})
+        editor.wait_idle()
     show_graph(editor, scene)
     editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
     index = [node["id"] for node in session.nodes("math")].index(factor)
@@ -841,6 +928,7 @@ def measure_drag(editor, session, factor, count, sizes):
     editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     shown = set(heights(editor, scene, [piece["name"] for piece in pieces]).values())
     check(f"{count} blocks, {sizes}: the release reaches every piece", len(shown) == 1 and shown != {1.0}, str(sorted(shown))[:200])
+    sizes += ", a rider on each" if riders else ""
     print(f"MEASURE a drag with {count} blocks, {sizes}: a step {statistics.median(steps):.1f} ms, the slowest {max(steps):.1f} ms ({len(steps)} steps); the button at rest to every piece {rest:.0f} ms, the release to every piece {settled:.0f} ms", flush=True)
     step(editor, "undo")
     editor.close(scene)
@@ -894,7 +982,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()
