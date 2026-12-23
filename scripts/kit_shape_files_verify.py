@@ -58,7 +58,7 @@ def make_workdir(work, run="run"):
         os.makedirs(os.path.join(res, directory), exist_ok=True)
         for name in os.listdir(os.path.join(REPO_ROOT, "res", directory)):
             if name != excluded:
-                os.symlink(os.path.join(REPO_ROOT, "res", directory, name), os.path.join(res, directory, name))
+                editor_build.link(os.path.join(REPO_ROOT, "res", directory, name), os.path.join(res, directory, name))
     kit_shapes = os.path.join(res, "editor", "kit_shapes")
     os.makedirs(kit_shapes)
     return workdir, kit_shapes

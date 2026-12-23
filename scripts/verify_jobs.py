@@ -179,7 +179,7 @@ def make_job_directory(root, directory):
         json.dump(window, f, indent=4)
     for name in ("res", "spirv_cache", "pipeline_cache"):
         if os.path.exists(os.path.join(root, name)):
-            os.symlink(os.path.join(root, name), os.path.join(directory, name))
+            editor_build.link(os.path.join(root, name), os.path.join(directory, name))
 
 
 def get_job_arguments():

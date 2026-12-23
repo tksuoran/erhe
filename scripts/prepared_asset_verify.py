@@ -2316,7 +2316,7 @@ def make_workdir(work, name):
     for shared in ("spirv_cache", "pipeline_cache"):
         os.makedirs(os.path.join(REPO_ROOT, shared), exist_ok=True)
     for linked in ("res", "spirv_cache", "pipeline_cache"):
-        os.symlink(os.path.join(REPO_ROOT, linked), os.path.join(workdir, linked), target_is_directory=True)
+        editor_build.link(os.path.join(REPO_ROOT, linked), os.path.join(workdir, linked))
     return workdir
 
 

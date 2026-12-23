@@ -87,7 +87,7 @@ def make_working_directory(path):
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
     shutil.copytree(os.path.join(REPO_ROOT, "config", "bfxr"), os.path.join(path, "config", "bfxr"), dirs_exist_ok=True)
     if not os.path.exists(os.path.join(path, "res")):
-        os.symlink(os.path.join(REPO_ROOT, "res"), os.path.join(path, "res"), target_is_directory=True)
+        editor_build.link(os.path.join(REPO_ROOT, "res"), os.path.join(path, "res"))
 
 
 class Group:
