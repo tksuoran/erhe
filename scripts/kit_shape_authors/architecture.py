@@ -419,4 +419,179 @@ def author_timber_bay(editor):
     return shape
 
 
-AUTHORS = {"architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_buttress(editor):
+    shape = Shape_author(editor, "Buttress", part="extrusion")
+    shape.image_zoom = 0.28
+    height = shape.length((0, 0), "height", "Size along Y", 1.0, (1.0, 16.0), (0.8, 1.2, 0.05), scale="wall_heights")
+    depth = shape.length((0, 420), "depth", "Size along Z: how far the foot stands out of the wall", 1.0, (0.3, 6.0), (0.75, 1.5, 0.25))
+    width = shape.length((0, 840), "width", "Size along X", 0.5, (0.2, 3.0), (0.4, 0.7, 0.05))
+    steps = shape.seeded_int((0, 1260), "steps", "Stages", 3, (1, 4), (1, 4))
+    cap = shape.choice((0, 1680), "cap", "A slope back to the wall, a gablet or a pinnacle", ("weathered", "gabled", "pinnacle"), default=1)
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"height": height, "depth": depth, "width": width, "steps": ("int", steps), "cap": ("int", cap)}, [
+        "int count = clamp(steps, 1, 4)",
+        "int lower = count - 1",                 # the stages under the last
+        "int at = cap",
+        "back = -0.5 * depth",
+        "front = 0.5 * depth",
+        "chamfer = min(0.06, min(0.08 * depth, 0.1 * width))",
+        "plinth = min(0.12 * height, 0.35)",
+        "half_w = 0.5 * width - chamfer",       # the lowest stage's
+        "narrow = min(0.025, 0.04 * width)",    # each stage is this much narrower on both sides
+        "reach = depth - chamfer",
+        "drip = 0.5 * chamfer",
+        "last_front = back + reach * (1 - 0.55 * lower / count)",
+        "last_half = half_w - narrow * lower",
+        "last_reach = last_front - back",
+        "cap_height = select(eq(cap, 0), min(1.3 * last_reach, 0.22 * height), "
+        "select(eq(cap, 1), min(1.9 * last_half, 0.2 * height), min(5 * last_half, 0.3 * height)))",
+        "foot = 0.5 * plinth",
+        "eaves = height - cap_height",
+        "weights = 0.5 * count * (count + 3)",
+        "right = 0.5 * width",
+        "left = -right",
+        "chamfer_front = front - chamfer",
+        "chamfer_low = plinth - chamfer"
+    ], width=620)
+
+    plinth_outline = shape.formula_profile(
+        (900, 0), {name: sizes[name] for name in ("back", "front", "plinth", "chamfer_front", "chamfer_low")},
+        ["back; 0", "back; plinth", "chamfer_front; plinth", "front; chamfer_low", "front; 0"])
+    base = shape.part_node("extrusion", (1280, 0), {"outline": plinth_outline, "front": sizes["right"], "back": sizes["left"]}, node=shape.part,
+                           axis="x", map="along", map_space="piece")
+
+    # The front's z, the half width and the front edges of stage k; the lower a stage, the higher it is.
+    def edge(name, m):
+        return f"{name} = select(eq({m}, 0), foot, foot + (eaves - foot) * (({m}) * (count + 1) - ({m}) * (({m}) - 1) / 2) / weights)"
+
+    def stage_rows(k):
+        return [
+            f"x = half_w - narrow * {k}",
+            "mx = -x",
+            f"front = back + reach * (1 - 0.55 * {k} / count)",
+            edge("e0", k), edge("e1", f"{k} + 1"), edge("before", f"max({k} - 1, 0)"),
+            f"low = select(eq({k}, 0), foot, e0 - min(0.05, 0.1 * (e0 - before)))",
+            "high = e1",
+            "course = min(0.06, 0.2 * (high - low))",
+            "under = high - course",
+            "left = -(x + drip)",
+            "right = x + drip",
+            "lip = front + drip"
+        ]
+
+    stage_inputs = ("back", "reach", "half_w", "narrow", "foot", "eaves", "weights", "drip")
+
+    def drip_box(position, source, place, node=None):
+        return shape.box(position, (place["left"], place["under"], source), (place["right"], place["high"], place["lip"]), node=node,
+                         map_mode="along", map_axis="x", slot=1)
+
+    with shape.for_each((1280, 560), "Stages", "extrusion", sizes["lower"], total=("int", sizes["count"]),
+                        **{name: ("float", sizes[name]) for name in stage_inputs}) as each:
+        place = shape.formulas((340, 340), {"i": each.i, **{name: each.inputs[name] for name in stage_inputs}, "count": each.inputs["total"]}, stage_rows("i") + [
+            "next = back + reach * (1 - 0.55 * (i + 1) / count)",
+            edge("e2", "i + 2"),
+            "shoulder = high + min(1.3 * (front - next), 0.5 * (e2 - high))"
+        ], width=620)
+        outline = shape.formula_profile((1020, 340), {"back": each.inputs["back"], **{name: place[name] for name in ("low", "shoulder", "next", "high", "front")}},
+                                        ["back; low", "back; shoulder", "next; shoulder", "front; high", "front; low"])
+        shape.part_node("extrusion", (1380, 340), {"outline": outline, "front": place["x"], "back": place["mx"]}, node=each.part,
+                        axis="x", map="along", map_space="piece")
+        course = drip_box((1380, 900), each.inputs["back"], place)
+        shape.link(course, each.output, "part")
+        shape.placed[each.output] = (1720, 340)
+
+    last = shape.formulas((900, 640), {"height": height, "cap": ("int", sizes["at"]), "count": sizes["count"], "lower": sizes["lower"],
+                                       **{name: sizes[name] for name in stage_inputs}},
+                          stage_rows("lower") + ["top = select(eq(cap, 0), height, high)"], width=620)
+    last_outline = shape.formula_profile((1620, 640), {"back": sizes["back"], **{name: last[name] for name in ("low", "top", "high", "front")}},
+                                         ["back; low", "back; top", "front; high", "front; low"])
+    last_stage = shape.part_node("extrusion", (1980, 640), {"outline": last_outline, "front": last["x"], "back": last["mx"]},
+                                 axis="x", map="along", map_space="piece")
+    last_course = drip_box((1980, 1200), sizes["back"], last)
+
+    gable = shape.formulas((900, 1900), {"height": height, **{name: sizes[name] for name in ("back", "chamfer", "eaves", "cap_height", "last_front", "last_half")}}, [
+        "x = last_half + chamfer",
+        "mx = -x",
+        "base = min(0.05, 0.15 * cap_height)",
+        "inset = 0.3 * chamfer",
+        "front = last_front + chamfer - inset",
+        "top = eaves + base",
+        "far = last_front + chamfer",
+        "left = -(x - inset)",
+        "right = x - inset",
+        "y = eaves + 0.5 * base",
+        "apex = height"
+    ], width=340)
+    slab = shape.box((1980, 1760), (gable["mx"], sizes["eaves"], sizes["back"]), (gable["x"], gable["top"], gable["far"]), map_mode="along", map_axis="x", slot=1)
+    triangle = shape.formula_profile((1620, 2320), {name: gable[name] for name in ("left", "right", "y", "apex")}, ["left; y", "right; y", "0; apex"])
+    gablet = shape.part_node("extrusion", (1980, 2320), {"outline": triangle, "front": gable["front"], "back": sizes["back"]},
+                             axis="z", map="along", map_space="piece")
+
+    spire_sizes = shape.formulas((900, 3000), {"height": height, **{name: sizes[name] for name in ("eaves", "cap_height", "last_front", "last_half", "last_reach", "drip")}}, [
+        "side = min(last_half, 0.5 * last_reach)",
+        "center = last_front - side",
+        "base = min(0.06, 0.1 * cap_height)",
+        "shaft = 0.3 * cap_height",
+        "inside = 0.88 * side",
+        "spire = 0.8 * side",
+        "low = eaves + shaft + 0.5 * base",
+        "w = side + drip",
+        "mw = -w",
+        "back_z = center - side - drip",
+        "front_z = center + side + drip",
+        "base_top = eaves + base",
+        "band_low = eaves + shaft",
+        "band_top = eaves + shaft + base",
+        "mside = -side",
+        "band_back = center - side",
+        "band_front = center + side",
+        "shaft_low = eaves + 0.5 * base",
+        "shaft_top = eaves + shaft + 0.3 * base",
+        "mi = -inside",
+        "shaft_back = center - inside",
+        "shaft_front = center + inside",
+        "ms = -spire",
+        "foot_back = center - spire",
+        "foot_front = center + spire",
+        "apex = height"
+    ], width=340)
+    s = spire_sizes
+    foot_box = shape.box((1980, 2880), (s["mw"], sizes["eaves"], s["back_z"]), (s["w"], s["base_top"], s["front_z"]), slot=1)
+    band = shape.box((1980, 3400), (s["mside"], s["band_low"], s["band_back"]), (s["side"], s["band_top"], s["band_front"]), slot=1)
+    pillar = shape.box((1980, 3920), (s["mi"], s["shaft_low"], s["shaft_back"]), (s["inside"], s["shaft_top"], s["shaft_front"]))
+    foot_outline = shape.formula_profile((1620, 4440), {name: s[name] for name in ("ms", "spire", "foot_back", "foot_front")},
+                                         ["ms; foot_back", "spire; foot_back", "spire; foot_front", "ms; foot_front"])
+    spire = shape.part_node("extrusion", (1980, 4440), {"outline": foot_outline, "front": s["low"], "back": s["apex"], "point 2": s["center"]},
+                            axis="y", end="point", map_space="piece")
+
+    top = shape.add("switch_part", (2400, 1200))
+    shape.link(sizes["at"], top, "index")
+    shape.join_option(top, 0, last_course)
+    shape.join_option(top, 1, slab, gablet)
+    shape.join_option(top, 2, foot_box, band, pillar, spire)
+
+    shape.shape_output(
+        (3060, 0), (2720, 0), base,
+        id="architecture.buttress", kit="architecture", display_name="Buttress",
+        description="Medieval buttress against a wall face at its back: stages of stone on a chamfered plinth, each standing less "
+                    "far out and a little narrower than the one below, under a sloping offset over a drip course. The last stage "
+                    "ends under a slope back to the wall, a gablet, or a pinnacle with a spire.",
+        tags=["obstacle", "buttress", "medieval", "size:0.5x1"], material_slots=["stone", "trim"],
+        default_shading="faceted", collision="convex_hull", mirror_planes=["x"]
+    )
+    shape.show_parts(each.node, last_stage, top)
+    shape.connector((2400, 1900), "back", SIDES["-z"], at=("z", sizes["back"]))
+    shape.connector((2400, 2110), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for side in ("+x", "-x"):
+        shape.handle(width, side)
+    for side in ("+z", "-z"):
+        shape.handle(depth, side, at=(0.5, 0.06, 0.5))
+    shape.handle(height, "+y", "from_base", at=(0.5, 0.5, 0.1), only_if=(cap, ["weathered"]))
+    shape.handle(height, "+y", "from_base", only_if=(cap, ["gabled"]))
+    shape.from_base_handle(height, "+y", at=(0.5, 0.5, 0.6), only_if=(cap, ["pinnacle"]))
+    # Room beside the wide formulas, and under the group of the stages.
+    shape.placed = {node: (x + 400 if x >= 900 else x, y + 400 if (900 <= x < 2700) and (y >= 640) else y) for node, (x, y) in shape.placed.items()}
+    return shape
+
+AUTHORS = {"architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

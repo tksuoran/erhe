@@ -695,7 +695,115 @@ def author_bearing(editor):
     return shape
 
 
-AUTHORS = {"machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing, 
+def author_crankshaft(editor):
+    shape = Shape_author(editor, "Crankshaft")
+    shape.image_zoom = 0.4
+    throws = shape.seeded_int((0, 0), "throws", "Throws", 2, (1, 6), (1, 4))
+    stroke = shape.length((0, 420), "stroke", "Twice the crank pins' distance from the axis", 0.2, (0.05, 2.0), (0.15, 0.3, 0.05), scale="meters")
+    journal = shape.length((0, 840), "journal", "Diameter of the journals and the pins", 0.08, (0.02, 1.0), (0.08, 0.1, 0.01), scale="meters")
+    web = shape.length((0, 1260), "web", "Thickness of a web", 0.04, (0.01, 0.5), (0.03, 0.05, 0.01), scale="meters")
+    phase = shape.choice((0, 1680), "phase", "Throws half a turn apart, or a quarter turn", ("flat", "cross"))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"throws": ("int", throws), "stroke": stroke, "journal": journal, "web": web, "phase": ("int", phase)}, [
+        "int count = clamp(throws, 1, 6)",
+        "int journals = count + 1",
+        "r = 0.5 * stroke",
+        "rj = 0.5 * journal",
+        "main = 1.5 * journal",
+        "pin = journal",
+        "length = (count + 1) * main + count * (2 * web + pin)",
+        "half = 0.5 * length",
+        "start = -half",
+        "axis_y = sqrt((r + 0.8 * journal) ^ 2 + (0.8 * journal) ^ 2) + 0.25 * journal",
+        "quarter = select(eq(phase, 1), 90, 180)",   # degrees from a throw to the next
+        "first = -half + main",
+        "pace = main + 2 * web + pin",
+        "vec3 at_start = start; axis_y; 0",
+        "vec3 at_end = half; axis_y; 0",
+        "vec3 at_pin = first + web + 0.5 * pin; axis_y + r; 0",
+        "pin_length = pin + 0.2 * web",
+        "arm_low = -(0.5 * r + 0.8 * journal)",
+        "arm_high = r + 0.8 * journal",
+        "side = 0.8 * journal",
+        "mside = -side",
+        "stand_at = 0.5 * (length - main)",
+        "stand_half = 0.5 * (0.5 * main)",
+        "stand_top = axis_y - 0.3 * rj",
+        "stand_back = -1.6 * rj",
+        "stand_front = 1.6 * rj"
+    ], width=420)
+
+    # A bar along X: a lathe made along the beam frame of +Y and turned a quarter about Y has x = +Y, y = +X, z = -Z.
+    def bar_in_body(position, radius, long, place):
+        x, y = position
+        beam_frame = shape.part_node("frame", (x, y), {}, form=6, direction=[0.0, 1.0, 0.0])
+        profile = shape.formula_profile((x, y + 240), {"r": radius, "long": long}, ["r; 0", "r; long"])
+        lathe_ = shape.part_node("lathe", (x + 380, y), {"frame": beam_frame, "profile": profile}, segments=12, slot=1)
+        turned = shape.part_node("frame", (x + 380, y + 520), {"origin": place}, form=1, direction=[0.0, 0.0, 1.0])
+        return lathe_, turned
+
+    with shape.for_each((1280, 0), "Journals", "transform_part", sizes["journals"], total=("int", sizes["count"]),
+                        web=("float", web),
+                        **{name: ("float", sizes[name]) for name in ("half", "main", "first", "pace", "axis_y", "rj")}) as each:
+        place = shape.formulas((340, 340), {"i": each.i, **{name: each.inputs[name] for name in ("half", "main", "web", "first", "pace", "axis_y")}, "count": each.inputs["total"]}, [
+            "x = first + i * pace",
+            "x0 = select(eq(i, 0), -half, x - main - 0.1 * web)",
+            "x1 = select(eq(i, count), half, x + 0.1 * web)",
+            "long = x1 - x0",
+            "vec3 at = x0; axis_y; 0"
+        ], width=420)
+        lathe_, turned = bar_in_body((880, 340), each.inputs["rj"], place["long"], place["at"])
+        shape.part_node("transform_part", (1680, 340), {"in": lathe_, "matrix": turned}, node=each.part)
+        shape.placed[each.output] = (2040, 340)
+    journals = each.node
+
+    names = ("quarter", "first", "pace", "web", "pin", "r", "axis_y", "rj", "pin_length", "arm_low", "arm_high", "side", "mside")
+    with shape.for_each((1280, 560), "Throws", "transform_part", sizes["count"], **{name: ("float", sizes[name] if name != "web" else web) for name in names}) as each:
+        place = shape.formulas((340, 340), {"i": each.i, **{name: each.inputs[name] for name in ("quarter", "first", "pace", "web", "pin", "r", "axis_y")}}, [
+            "angle = quarter * i",
+            "out_y = cos(rad(angle))",
+            "out_z = sin(rad(angle))",
+            "x = first + i * pace",
+            "vec3 pin_at = x + 0.9 * web; axis_y + r * out_y; r * out_z",
+            "vec3 turn = angle; 0; 0",
+            "vec3 web_1 = x; axis_y; 0",
+            "vec3 web_2 = x + web + pin; axis_y; 0"
+        ], width=420)
+        lathe_, turned = bar_in_body((880, 340), each.inputs["rj"], each.inputs["pin_length"], place["pin_at"])
+        shape.part_node("transform_part", (1680, 340), {"in": lathe_, "matrix": turned}, node=each.part)
+        for n, name in enumerate(("web_1", "web_2")):
+            arm = shape.box((1300, 1500 + 560 * n), (0.0, each.inputs["arm_low"], each.inputs["mside"]),
+                            (each.inputs["web"], each.inputs["arm_high"], each.inputs["side"]), map_mode="along", map_axis="y")
+            moved = shape.part_node("transform_part", (1680, 1500 + 560 * n), {"in": arm, "translation": place[name], "rotation": place["turn"]})
+            shape.link(moved, each.output, "part")
+        shape.placed[each.output] = (2040, 340)
+    cranks = each.node
+
+    stands = []
+    for n, factor in enumerate((-1, 1)):
+        at = shape.formulas((900, 1200 + 420 * n), {"stand_at": sizes["stand_at"], "stand_half": sizes["stand_half"]}, [
+            f"x = {factor} * stand_at", "low = x - stand_half", "high = x + stand_half"], width=300)
+        stands.append(shape.box((1280, 1200 + 520 * n), (at["low"], 0.0, sizes["stand_back"]), (at["high"], sizes["stand_top"], sizes["stand_front"]),
+                                node=shape.part if n == 0 else None))
+
+    machine_shape_output(
+        shape, journals, (2200, 0), (1850, 0),
+        id="machine.crankshaft", display_name="Crankshaft",
+        description="Crankshaft along X on two stands: main journals, and for each throw two webs with counterweights and a "
+                    "crank pin half the stroke off the axis. The first throw's pin stands up; the next throws follow half a "
+                    "turn apart (flat) or a quarter turn apart (cross). A connecting rod's big end joins the pin connector.",
+        tags=["decoration", "obstacle", "machine", "piston", "crankshaft", "size:0.5x0.4"], material_slots=["metal", "steel"],
+        collision="triangle_mesh", origin_rule="base_contains_origin"
+    )
+    shape.show_parts(cranks, *stands)
+    shape.connector((1600, 500), "start", SIDES["-x"], at=("position", sizes["at_start"]))
+    shape.connector((1600, 710), "end", SIDES["+x"], at=("position", sizes["at_end"]))
+    shape.connector((1600, 920), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((1600, 1130), "pin", SIDES["+y"], up=(1.0, 0.0, 0.0), at=("position", sizes["at_pin"]))
+    return shape
+
+AUTHORS = {"machine.crankshaft": author_crankshaft, "machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing, 
     "machine.gear": author_gear, "machine.rack": author_rack, "machine.piston": author_piston, "machine.connecting_rod": author_connecting_rod,
     "machine.follower": author_follower, "machine.pulley": author_pulley, "machine.cylinder": author_cylinder
 }

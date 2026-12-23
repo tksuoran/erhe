@@ -1,6 +1,7 @@
 """Kit harbour."""
 
 from .common import CLEAR_WIDTH, SIDES, Shape_author
+from .light import beam
 
 
 def author_quay_wall(editor):
@@ -187,4 +188,197 @@ def author_lighthouse(editor):
     return shape
 
 
-AUTHORS = {"harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}
+def author_crane(editor):
+    shape = Shape_author(editor, "Crane")
+    shape.image_zoom = 0.28
+    form = shape.choice((0, 0), "form", "A derrick or a lattice tower", ("derrick", "tower"))
+    height = shape.length((0, 260), "height", "Height of the mast or the tower's head", 1.5, (2.0, 40.0), (1.5, 2.5, 0.25), scale="wall_heights")
+    jib = shape.length((0, 680), "jib_length", "Length of the jib", 4.0, (1.0, 20.0), (3.0, 6.0, 0.5), scale="meters")
+    heading = shape.input((0, 1100), name="jib_heading", type="float", default=0.0, description="Where the jib points, from +X toward -Z", unit="degrees",
+                          min=0.0, max=360.0, derive={"min": 0.0, "max": 345.0, "step": 15.0, "by_default": True})
+    rise = shape.input((0, 1520), name="jib_angle", type="float", default=30.0, description="How far the jib rises from level", unit="degrees",
+                       min=10.0, max=60.0, derive={"min": 10.0, "max": 60.0, "step": 5.0})
+    shape.seed((-300, 0))
+
+    # In the code's single precision: the check shows these numbers.
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "height": height, "jib": jib, "heading": heading, "angle": rise}, [
+        "int which = form",
+        "turn = single(heading * single(pi / 180))",
+        "lift = single(angle * single(pi / 180))",
+        "ahead_x = single(cos(turn))",
+        "ahead_z = -single(sin(turn))",
+        "level = single(cos(lift))",
+        "up = single(sin(lift))",
+        "post = clamp(single(single(0.035) * height), single(0.1), single(0.4))",
+        "chord = clamp(single(single(0.012) * height), single(0.05), single(0.15))",
+        "half = clamp(single(single(0.06) * height), single(0.35), single(1.2))",
+        "deck = single(single(0.8) * height)",
+        "out = select(eq(form, 1), half, single(single(0.7) * post))",
+        "pivot_x = single(out * ahead_x)",
+        "pivot_y = select(eq(form, 1), single(deck + single(3 * chord)), single(single(0.12) * height))",
+        "pivot_z = single(out * ahead_z)",
+        "tip_x = single(pivot_x + single(jib * single(level * ahead_x)))",
+        "tip_y = single(pivot_y + single(jib * up))",
+        "tip_z = single(pivot_z + single(jib * single(level * ahead_z)))",
+        "tip_reach = single(sqrt(single(single(tip_x * tip_x) + single(tip_z * tip_z))))",
+        "deck_reach = single(single(single(1.2) * half) * single(sqrt(2)))",
+        "least = single(single(deck_reach + single(single(0.6) * single(2 * chord))) + single(0.01))",
+        "reach_shown = select(eq(form, 1), tip_reach, 1)",
+        "least_shown = select(eq(form, 1), least, 0)",
+        "vec3 ahead = ahead_x; 0; ahead_z",
+        "vec3 pivot = pivot_x; pivot_y; pivot_z",
+        "vec3 tip = tip_x; tip_y; tip_z"
+    ], width=620)
+
+    def span(position, inputs, start, end, extra=()):
+        """A beam's start, direction and length from the rows of its ends, "x; y; z" each."""
+        rows = [f"vec3 a = {start}", f"vec3 b = {end}", "vec3 along = b.x - a.x; b.y - a.y; b.z - a.z",
+                "length = sqrt(along.x ^ 2 + along.y ^ 2 + along.z ^ 2)", *extra]
+        return shape.formulas(position, inputs, rows, width=380)
+
+    def thickness(position, value, factor):
+        return shape.formulas(position, {"v": value}, [f"high = {factor} * v / 2", "low = -high"], width=240)
+
+    def beam_of(position, run, size):
+        return beam(shape, position, run["a"], {"direction": run["along"], "length": run["length"]}, (size["low"], size["high"]), (size["low"], size["high"]))
+
+    ends = {name: sizes[name] for name in ("tip_x", "tip_y", "tip_z", "pivot_x", "pivot_y", "pivot_z")}
+
+    def hook(position, factor, part):
+        x, y = position
+        h = shape.formulas((x - 560, y), {"tip_x": sizes["tip_x"], "tip_y": sizes["tip_y"], "tip_z": sizes["tip_z"], "part": part}, [
+            f"t = {factor} * part",
+            "hook = 0.5 * tip_y",
+            "line_x0 = tip_x - 0.2 * t", "line_x1 = tip_x + 0.2 * t",
+            "line_z0 = tip_z - 0.2 * t", "line_z1 = tip_z + 0.2 * t",
+            "line_top = tip_y - 0.1 * t",
+            "x0 = tip_x - 0.6 * t", "x1 = tip_x + 0.6 * t",
+            "y0 = hook - 1.6 * t", "y1 = hook + 0.1 * t",
+            "z0 = tip_z - 0.35 * t", "z1 = tip_z + 0.35 * t"
+        ], width=340)
+        line = shape.box((x, y), (h["line_x0"], h["hook"], h["line_z0"]), (h["line_x1"], h["line_top"], h["line_z1"]), map_mode="along", map_axis="y")
+        block = shape.box((x, y + 520), (h["x0"], h["y0"], h["z0"]), (h["x1"], h["y1"], h["z1"]))
+        return line, block
+
+    # The derrick.
+    d = shape.formulas((1100, 0), {"height": height, "post": sizes["post"]}, [
+        "p = post",
+        "foot = clamp(0.2 * height, 0.6, 3)",
+        "mfoot = -foot",
+        "a = -0.5 * p", "b = 0.5 * p",
+        "ma = -0.45 * p", "mb = 0.45 * p",
+        "cross_top = 0.9 * p",
+        "mast_top = height - 0.3 * p",
+        "c0 = -0.6 * p", "c1 = 0.6 * p",
+        "cap_low = height - 0.6 * p",
+        "top = height"
+    ], width=340)
+    sill_x = shape.box((2250, 0), (d["mfoot"], 0.0, d["a"]), (d["foot"], d["p"], d["b"]), node=shape.part, map_mode="along", map_axis="x", slot=1)
+    sill_z = shape.box((2250, 520), (d["ma"], 0.0, d["mfoot"]), (d["mb"], d["cross_top"], d["foot"]), map_mode="along", map_axis="z", slot=1)
+    mast = shape.box((2250, 1040), (d["a"], d["b"], d["a"]), (d["b"], d["mast_top"], d["b"]), map_mode="along", map_axis="y", slot=1)
+    jib_run = span((1100, 1560), ends, "pivot_x; pivot_y; pivot_z", "tip_x; tip_y; tip_z")
+    jib_beam = beam_of((2250, 1560), jib_run, thickness((1560, 1560), sizes["post"], "0.7"))
+    shape.set(jib_beam, slot=1)
+    mast_cap = shape.box((2250, 2080), (d["c0"], d["cap_low"], d["c0"]), (d["c1"], d["top"], d["c1"]))
+    line_run = span((1100, 2600), {"mast_top": d["mast_top"], **{name: ends[name] for name in ("tip_x", "tip_y", "tip_z")}}, "0; mast_top; 0", "tip_x; tip_y; tip_z")
+    topping = beam_of((2250, 2600), line_run, thickness((1560, 2600), sizes["post"], "0.12"))
+    derrick_line, derrick_hook = hook((2250, 3120), "0.5", sizes["post"])
+
+    # The tower.
+    integer_4, integer_8 = shape.add("integer", (1900, 4200), value=4), shape.add("integer", (1900, 4720), value=8)
+    half, chord, deck = sizes["half"], sizes["chord"], sizes["deck"]
+    with shape.for_each((2250, 4200), "Posts", "box", integer_4, a=half, c=chord, deck=deck) as each:
+        place = each.formulas([
+            "x = (2 * floor(i / 2) - 1) * a", "z = (2 * (i % 2) - 1) * a",
+            "x0 = x - 0.5 * c", "x1 = x + 0.5 * c", "z0 = z - 0.5 * c", "z1 = z + 0.5 * c"
+        ])
+        each.boxes(((place["x0"], 0.0, place["z0"]), (place["x1"], each.inputs["deck"], place["z1"]), {"map_mode": "along", "map_axis": "y"}))
+    posts = each.node
+
+    with shape.for_each((2250, 4720), "Bays", "box", integer_8, a=half, c=chord, deck=deck) as each:
+        place = each.formulas([
+            "k = floor(i / 2)",
+            "side = 2 * (i % 2) - 1",
+            "bay = deck / 4",
+            "low = bay * k",
+            "top = low + bay",
+            "way = select(eq(k % 2, 0), 1, -1)",
+            "slope = way * 0.8 * bay / (2 * a)",
+            "ma = -a",
+            "x_y0 = top - 1.2 * c", "x_y1 = top - 0.4 * c",
+            "x_z0 = side * a - 0.3 * c", "x_z1 = side * a + 0.3 * c",
+            "z_y0 = top - 2.1 * c", "z_y1 = top - 1.3 * c",
+            "vec3 rising = 0; low + 0.45 * bay; side * a",
+            "vec3 sloping = side * a; low + 0.45 * bay; 0",
+            "n3 = -0.3 * c", "p3 = 0.3 * c",
+            "n2 = -0.2 * c", "p2 = 0.2 * c"
+        ], width=420, position=(340, 340))
+        rising = shape.part_node("frame", (340, 1500), {"origin": place["rising"], "rise": place["slope"]}, form=4)
+        sloping = shape.part_node("frame", (340, 1900), {"origin": place["sloping"], "slope": place["slope"]}, form=3)
+        a = each.inputs["a"]
+        each.boxes(
+            ((place["ma"], place["x_y0"], place["x_z0"]), (a, place["x_y1"], place["x_z1"]), {"map_mode": "along", "map_axis": "x"}),
+            ((place["x_z0"], place["z_y0"], place["ma"]), (place["x_z1"], place["z_y1"], a), {"map_mode": "along", "map_axis": "z"}),
+            ((place["ma"], place["n3"], place["n2"]), (a, place["p3"], place["p2"]), {"map_mode": "along", "map_axis": "x"}),
+            ((place["n2"], place["n3"], place["ma"]), (place["p2"], place["p3"], a), {"map_mode": "along", "map_axis": "z"})
+        )
+        boxes = [node["id"] for node in shape.nodes() if node["type"] == "box"]
+        shape.link(rising, boxes[2], "frame")
+        shape.link(sloping, boxes[3], "frame")
+    bays = each.node
+
+    t = shape.formulas((1100, 4200), {"height": height, "jib": jib, "a": half, "c": chord, "deck": deck}, [
+        "d0 = -1.2 * a", "d1 = 1.2 * a",
+        "deck_low = deck - 0.2 * c", "deck_high = deck + 2 * c",
+        "mc = -c", "cc = c",
+        "head_low = deck + c",
+        "top = height",
+        "wx0 = -0.1 * jib", "wx1 = 0.02 * jib",
+        "wy0 = -4 * c", "wy1 = -0.8 * c",
+        "wz0 = -0.7 * a", "wz1 = 0.7 * a",
+        "cx0 = 0.35 * jib - 0.2 * a", "cx1 = 0.35 * jib + a",
+        "cy0 = -1.2 * c", "cy1 = 0.1 * height",
+        "cz0 = 0.5 * a", "cz1 = 1.5 * a"
+    ], width=340)
+    slew = shape.box((2250, 5240), (t["d0"], t["deck_low"], t["d0"]), (t["d1"], t["deck_high"], t["d1"]))
+    head = shape.box((2250, 5760), (t["mc"], t["head_low"], t["mc"]), (t["cc"], t["top"], t["cc"]), map_mode="along", map_axis="y")
+    boom_run = span((1100, 5240), ends, "pivot_x; pivot_y; pivot_z", "tip_x; tip_y; tip_z")
+    boom = beam_of((2250, 6280), boom_run, thickness((1560, 5240), chord, "2.2"))
+    back = {"deck": deck, "c": chord, "jib": jib, "x": sizes["ahead_x"], "z": sizes["ahead_z"]}
+    behind = "-(0.35 * jib) * x; deck + 3 * c; -(0.35 * jib) * z"
+    counter_run = span((1100, 6000), back, "0.5 * c * x; deck + 3 * c; 0.5 * c * z", behind)
+    counter = beam_of((2250, 6800), counter_run, thickness((1560, 6000), chord, "2"))
+    turned = shape.part_node("frame", (1870, 7320), {"origin": counter_run["b"], "direction": sizes["ahead"]}, form=1)
+    weight = shape.box((2250, 7320), (t["wx0"], t["wy0"], t["wz0"]), (t["wx1"], t["wy1"], t["wz1"]), frame=turned)
+    front_run = span((1100, 6800), {"height": height, "c": chord, **{name: ends[name] for name in ("tip_x", "tip_y", "tip_z")}},
+                     "0; height - 0.5 * c; 0", "tip_x; tip_y; tip_z")
+    pendant = thickness((1560, 6800), chord, "0.3")
+    front_pendant = beam_of((2250, 7840), front_run, pendant)
+    rear_run = span((1100, 7600), {"height": height, **back}, "0; height - 0.8 * c; 0", "-(0.35 * jib) * x; deck + 3 * c + 0.5 * c; -(0.35 * jib) * z")
+    rear_pendant = beam_of((2250, 8360), rear_run, pendant)
+    cab = shape.box((2250, 8880), (t["cx0"], t["cy0"], t["cz0"]), (t["cx1"], t["cy1"], t["cz1"]), frame=turned, slot=1)
+    tower_line, tower_hook = hook((2250, 9400), "2", chord)
+
+    chosen = shape.add("switch_part", (2750, 1400))
+    shape.link(sizes["which"], chosen, "index")
+    shape.join_option(chosen, 0, sill_x, sill_z, mast, jib_beam, mast_cap, topping, derrick_line, derrick_hook)
+    shape.join_option(chosen, 1, posts, bays, slew, head, boom, counter, weight, front_pendant, rear_pendant, cab, tower_line, tower_hook)
+
+    shape.shape_output(
+        (3450, 0), (3100, 0), chosen,
+        id="harbour.crane", kit="harbour", display_name="Crane",
+        description="Quay crane at its origin. Derrick: a timber mast on two crossed sills with a timber jib from its foot, held "
+                    "by a line from the mast's head. Tower: a lattice tower of four bays under a slewing deck with a head, a "
+                    "jib, a counter jib with its weight and a timber cab. The jib points at the heading (from +X toward -Z) and "
+                    "rises by the angle; a hook hangs from its end on a line.",
+        tags=["obstacle", "decoration", "harbour", "crane", "size:4x4.5"], material_slots=["metal", "wood"],
+        default_shading="faceted", collision="triangle_mesh"
+    )
+    shape.check((3450, 700), "combination", "less",
+                "the jib's end reaches {a} m from the tower's axis, inside the slewing deck's {b} m; lengthen the jib or lower its angle",
+                sizes["reach_shown"], sizes["least_shown"])
+    shape.connector((3100, 700), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.from_base_handle(height, "+y", at=((0.0, None), 0.5, (0.0, None)))
+    return shape
+
+AUTHORS = {"harbour.crane": author_crane, "harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}

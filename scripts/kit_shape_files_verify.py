@@ -340,6 +340,21 @@ SWITCH_SHAPES = [
                  [{}, {"form": "fan", "slats": 8}, {"form": "stack", "height": 2.0}, {"form": "duct_elbow", "width": 2.0, "slats": 3},
                   {"seed": 17, "derive": ["form", "width", "height", "slats"]}, {"shading": "smooth"}],
                  {"form": "duct_elbow", "height": 1.5}, ("base", "base"), {"form": "fan"}, "width", near=True, drag_from=1.0, fixed={"derive": []}),
+    Switch_shape("architecture.buttress",
+                 [{}, {"cap": "weathered", "steps": 1}, {"cap": "pinnacle", "steps": 4, "height": 8.0, "depth": 3.0, "width": 2.0},
+                  {"cap": "gabled", "steps": 2, "height": 1.0, "depth": 0.3, "width": 0.2}, {"seed": 17, "derive": ["height", "depth", "width", "steps", "cap"]},
+                  {"shading": "smooth"}],
+                 {"cap": "pinnacle", "steps": 2}, ("back", "back"), {"width": 0.6}, "height", near=True, drag_from=1.0),
+    Switch_shape("machine.crankshaft",
+                 [{}, {"throws": 1}, {"throws": 6, "phase": "cross"}, {"throws": 4, "stroke": 2.0, "journal": 1.0, "web": 0.5},
+                  {"throws": 3, "phase": "cross", "stroke": 0.05, "journal": 0.02, "web": 0.01}, {"seed": 17, "derive": ["throws", "stroke", "journal", "web", "phase"]},
+                  {"shading": "faceted"}],
+                 {"throws": 3, "phase": "cross"}, ("start", "end"), {"stroke": 0.25}, "stroke", near=True, drag_from=0.15, has_handles=False),
+    Switch_shape("harbour.crane",
+                 [{}, {"form": "tower"}, {"form": "tower", "height": 20.0, "jib_length": 16.0, "jib_heading": 105.0, "jib_angle": 60.0},
+                  {"height": 2.0, "jib_length": 1.0, "jib_heading": 225.0, "jib_angle": 10.0},
+                  {"seed": 17, "derive": ["form", "height", "jib_length", "jib_heading", "jib_angle"]}, {"shading": "smooth"}],
+                 {"form": "tower", "jib_length": 6.0}, ("base", "base"), {"jib_length": 5.0}, "height", near=True, drag_from=3.0, fixed={"derive": []}),
 ]
 
 

@@ -77,15 +77,15 @@ are under "Decisions".
 
 ### Next steps
 
-The user paused the port on 2026-12-23 and resumes it in a new session. 32 of
+The user paused the port on 2026-12-23 and resumes it in a new session. 35 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; unit 3 has three batches, and Shape Output
+to 2 are built and reviewed by Fable; unit 3 is built, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
 (untracked) have a `part_to_geometry` and a `group_output`; they must go on
 loading, and are never written.
 
-1. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
-   then units 4 to 11. The brief of the first batch in short: port only with
+1. **Units 4 to 11**. A unit of solid shapes goes in batches of about seven per
+   `sonnet` coder. The brief of a batch in short: port only with
    nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
    on a shape that needs more and report what is missing, change no node and no
    tolerance, `Kit_shape_match.<shape>` and renders beside the original.
@@ -118,7 +118,7 @@ disk.
    - built: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`, `architecture.timber_bay`;
    - built: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`;
    - built: `machine.pillow_block`, `bearing`; `light.lantern`, `lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`;
-   - with `for_each_part`: `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
+   - built: `architecture.buttress`; `machine.crankshaft`; `harbour.crane`;
    - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
 4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.

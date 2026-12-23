@@ -83,7 +83,7 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Level kit shapes as geometry graphs, 72 of 104 remain: read
+- **52.** Level kit shapes as geometry graphs, 69 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
@@ -96,8 +96,10 @@ one support carrying 1,000 items.
   `scripts/kit_shape_files_verify.py` fails at its lamp post.
 - `scripts/kit_shape_files_verify.py --shapes` with `machine.pillow_block`,
   `traversal.trestle` or `industrial.vent` alone: the export makes one mesh more
-  than the check "makes the meshes and BVHs of the near shapes alone" counts.
-  The C++ trestle has the extra mesh too; find which two meshes it is.
+  than the check "makes the meshes and BVHs of the near shapes alone" counts,
+  and with `architecture.buttress` or `machine.crankshaft` two more. The C++
+  shapes of trestle, buttress and crankshaft write the same number of meshes as
+  their files; find which meshes differ in geometry alone.
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
   no valid hull and was not attached", so the tank has no collision. Other

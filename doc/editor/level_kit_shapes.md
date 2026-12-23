@@ -1656,7 +1656,8 @@ its back (z = -depth / 2). Parameters `height` (1 wall height, 1 - 16 m),
 (0.5 modules, 0.2 - 3 m), `steps` (stages, 1 - 4, default 3), `cap`
 (`weathered`, `gabled`, `pinnacle`; default `gabled`) and `seed`; slots `stone`
 and `trim`; connectors back (on the wall face at the base, facing -Z) and base;
-a convex hull body; mirror plane x; tags `buttress` and `medieval`.
+a convex hull body; mirror plane x; tags `buttress` and `medieval`. Built from
+`res/editor/kit_shapes/architecture.buttress.json`.
 Handles: faces of `width` (x), `depth` (z, on the plinth) and `height` (+y):
 at the wall for the `cap` `weathered`, in the middle for `gabled`; for
 `pinnacle` a line about where the spire stands, which `steps` moves.
@@ -3500,7 +3501,8 @@ heights, 2 - 40 m), `jib_length` (4 m, 1 - 20), `jib_heading` (where the jib
 points, from +X toward -Z, 0 - 360 degrees, default 0), `jib_angle` (how far
 the jib rises from level, 10 - 60 degrees, default 30) and `seed`; slots
 `metal` and `wood`; connector base; a triangle mesh body; tags `harbour` and
-`crane`.
+`crane`. Built from
+`res/editor/kit_shapes/harbour.crane.json`.
 Handles: a line of `height` (+y, up the mast at the origin). `jib_length` has
 none: it is a slant length at that heading.
 
@@ -4409,7 +4411,8 @@ webs and the stands) and `steel` (the journals and the pins); connectors
 start and end (the shaft's ends on the axis), base and pin (the first
 throw's pin, facing up, up along the shaft); a triangle mesh body; origin
 rule `base_contains_origin`; tags `decoration`, `obstacle`, `machine`,
-`piston` and `crankshaft`.
+`piston` and `crankshaft`. Built from
+`res/editor/kit_shapes/machine.crankshaft.json`.
 Handles: none. The axis stands over the origin plane by a height that follows
 the stroke and the journal, so no line from the plane ends on a throw or a
 journal, and the bounds' top follows `stroke` by 0.40 - 0.64 only; `web` is a
