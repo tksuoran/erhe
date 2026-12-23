@@ -54,7 +54,8 @@ public:
     void detach();
 
     // Applies what changed in the scene since the last call and evaluates what depends on it; every reader calls it first.
-    void update();
+    // True when something had changed.
+    auto update() -> bool;
 
     class Update_statistics
     {
@@ -69,6 +70,14 @@ public:
     [[nodiscard]] auto get_nodes() const -> const std::vector<std::shared_ptr<Geometry_graph_node>>&;
     auto add_node_of_type(const std::string& type_name, const ImVec2* position, std::string& out_refusal) -> Geometry_graph_node*;
     void remove_node(const std::shared_ptr<Geometry_graph_node>& node); // no piece node: Schematic.shown hides that
+    // One undo entry: the links and value nodes go, and Schematic.shown of the scene nodes of piece nodes becomes false.
+    void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links);
+    // Value nodes and the links among them, one undo entry; returns the ids of the new nodes.
+    auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>;
+    // Clears an authored Schematic.shown of false on the scene's kit pieces, one undo entry; returns how many had one.
+    auto show_all_kit_pieces() -> std::size_t;
+    // Null for a node the schematic does not show.
+    [[nodiscard]] auto find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>;
     auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
     auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
@@ -103,6 +112,8 @@ private:
     void add_to_index     (Schematic_piece_node& piece);
     void remove_from_index(Schematic_piece_node& piece);
     void drop_gone_pieces();
+    // Whether the node is a hidden piece's, whose links wait in m_parked_links.
+    [[nodiscard]] auto is_parked(const erhe::graph::Node& node) const -> bool;
     // A link whose end left the graph or lost its pin waits here for both to be back.
     void park_links(Geometry_graph_node& node);
     void restore_parked_links();

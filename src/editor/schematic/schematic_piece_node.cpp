@@ -11,6 +11,7 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <vector>
 
 namespace editor {
@@ -66,6 +67,9 @@ void Schematic_piece_node::imgui()
         m_rows->imgui(*this);
     }
     ImGui::EndDisabled();
+    if (has_input_link()) {
+        graph_wrapped_text(ImVec4{1.0f, 0.75f, 0.3f, 1.0f}, "Links do not set values yet");
+    }
 }
 
 void Schematic_piece_node::write_parameters(nlohmann::json& out) const
@@ -107,6 +111,26 @@ void Schematic_piece_node::note_layout_built()
     Geometry_graph_node::note_layout_built();
 }
 
+void Schematic_piece_node::note_layout_changed()
+{
+    ++m_canvas_version;
+    Geometry_graph_node::note_layout_changed();
+}
+
+auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_content>
+{
+    // imgui() has a line for a link into the piece, which no call here reports.
+    return Canvas_content{
+        .version    = (2 * m_canvas_version) + (has_input_link() ? 1 : 0),
+        .line_count = static_cast<int>(1 + m_input_pins.size()) + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
+    };
+}
+
+auto Schematic_piece_node::has_input_link() const -> bool
+{
+    return std::ranges::any_of(m_input_pins, [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); });
+}
+
 void Schematic_piece_node::set_scene_node(const std::shared_ptr<erhe::scene::Node>& node)
 {
     m_scene_node = node;
@@ -114,6 +138,12 @@ void Schematic_piece_node::set_scene_node(const std::shared_ptr<erhe::scene::Nod
     if (get_name() != node->get_name()) {
         set_name(node->get_name());
     }
+}
+
+auto Schematic_piece_node::get_shown_scene_node() const -> std::shared_ptr<erhe::scene::Node>
+{
+    const bool is_shown = (m_state == Schematic_piece_state::active) || (m_state == Schematic_piece_state::ambiguous);
+    return is_shown ? m_scene_node.lock() : std::shared_ptr<erhe::scene::Node>{};
 }
 
 auto Schematic_piece_node::is_scene_node_gone() const -> bool
@@ -128,7 +158,10 @@ auto Schematic_piece_node::get_uid() const -> const std::string&
 
 void Schematic_piece_node::set_state(const Schematic_piece_state state)
 {
-    m_state = state;
+    if (state != m_state) {
+        m_state = state;
+        ++m_canvas_version;
+    }
 }
 
 auto Schematic_piece_node::get_state() const -> Schematic_piece_state
@@ -159,6 +192,7 @@ auto Schematic_piece_node::has_pins_of(const Kit_shape_definition* const shape) 
 void Schematic_piece_node::make_pins(const Kit_shape_definition* const shape)
 {
     clear_pins();
+    ++m_canvas_version;
     if (shape == nullptr) {
         return;
     }
@@ -172,6 +206,9 @@ void Schematic_piece_node::make_pins(const Kit_shape_definition* const shape)
 
 void Schematic_piece_node::set_record(const std::string_view shape_id, const std::string_view shape_text, const std::string_view problem)
 {
+    if ((shape_text != m_shape_text) || (problem != m_problem)) {
+        ++m_canvas_version;
+    }
     m_shape_id   = shape_id;
     m_shape_text = shape_text;
     m_problem    = problem;

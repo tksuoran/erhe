@@ -164,6 +164,7 @@ class Sdf_raymarch_renderer;
 class Sky_renderer;
 class Texture_graph_baker;
 class Geometry_graph_residency;
+class Schematic_window;
 class Texture_graph_window;
 class Texture_file_loader;
 class Thumbnails;
@@ -486,6 +487,7 @@ public:
     IGeometry_graph_services*          geometry_graph_services{nullptr};
     Preview_texture_pool*              preview_texture_pool {nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
+    Schematic_window*                  schematic_window     {nullptr};
     Material_maker_import_window*      material_maker_import_window{nullptr};
     Texture_file_loader*               texture_file_loader  {nullptr};
     Thumbnails*                        thumbnails           {nullptr};

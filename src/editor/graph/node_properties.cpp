@@ -12,6 +12,7 @@
 #include "graph_editor/graph_editor_node.hpp"
 #include "items.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "tools/selection_tool.hpp"
@@ -248,6 +249,7 @@ void Node_properties_window::collect_graph_editor_selection()
 
     collect_from(m_context.geometry_graph_window);
     collect_from(m_context.texture_graph_window);
+    collect_from(m_context.schematic_window);
     // The rendergraph viewer's canvas selection holds its proxy nodes; the
     // generic rows (name / position / size / pin edges) act on the proxy,
     // links are real rendergraph links with canvas-side curve state.

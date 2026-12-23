@@ -31,6 +31,9 @@
 #include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_properties.hpp"
+#include "schematic/schematic_window.hpp"
+#include "scene/item_lookup.hpp"
 #include "texture_graph/bake_profile.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/node_bake.hpp"
@@ -1323,6 +1326,15 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
     };
     if (include_nodes) {
         result["nodes"] = std::move(nodes);
+    }
+    if ((m_context.schematic_window != nullptr) && (m_context.schematic_window->get_schematic().get() == schematic)) {
+        std::vector<std::shared_ptr<Graph_editor_node>> selected;
+        m_context.schematic_window->collect_selected_nodes(selected);
+        json& selected_ids = result["window"]["selected_node_ids"] = json::array();
+        for (const std::shared_ptr<Graph_editor_node>& node : selected) {
+            selected_ids.push_back(node->get_id());
+        }
+        result["window"]["layout_pending"] = m_context.schematic_window->is_layout_pending();
     }
     return make_json_content(result).dump();
 }
@@ -3717,6 +3729,111 @@ auto Mcp_server::action_geometry_graph_clipboard(const json& args) -> std::strin
     return apply_graph_clipboard(*window, args, "geometry_graph_clipboard", [window](const std::size_t id) -> Graph_editor_node* {
         return find_geometry_graph_node(window->get_nodes(), id);
     });
+}
+
+namespace {
+
+// The window, showing the schematic of the scene args name; else null with the error.
+[[nodiscard]] auto find_schematic_window(App_context& context, const json& args, std::string& out_error) -> Schematic_window*
+{
+    const Scene_schematic* const schematic = Schematic_tools::find_window(context, args, out_error);
+    if (schematic == nullptr) {
+        return nullptr;
+    }
+    if (context.schematic_window->get_schematic().get() != schematic) {
+        out_error = "The Schematic window does not show this scene (open_schematic_window, then let a frame pass)";
+        return nullptr;
+    }
+    return context.schematic_window;
+}
+
+} // anonymous namespace
+
+auto Mcp_server::action_open_schematic_window(const json& args) -> std::string
+{
+    const std::string scene_name = args.value("scene_name", "");
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (scene_root->get_name() != scene_name) {
+            continue;
+        }
+        if (!args.contains("scene_node_id")) {
+            m_context.schematic_window->open(scene_root);
+            return make_json_content({{"opened", true}}).dump();
+        }
+        const std::size_t                        id   = args.value("scene_node_id", std::size_t{0});
+        const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(find_item_in_scene_by_id(*scene_root, id));
+        if (!node) {
+            return make_error_content("Scene node not found: " + std::to_string(id));
+        }
+        const bool was_shown = node->get_value(Schematic::shown_property);
+        if (const std::optional<std::string> refusal = read_only_part_refusal(*node); !was_shown && refusal.has_value()) {
+            return make_error_content(refusal.value());
+        }
+        m_context.schematic_window->show_node(node);
+        if (!node->get_value(Schematic::shown_property)) {
+            return make_error_content(m_context.operation_stack->get_execute_now_refusal());
+        }
+        return make_json_content({{"opened", true}, {"made_shown", !was_shown}}).dump();
+    }
+    return make_error_content("Scene not found: " + scene_name);
+}
+
+auto Mcp_server::action_schematic_select_nodes(const json& args) -> std::string
+{
+    std::string error;
+    Schematic_window* const window = find_schematic_window(m_context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    std::vector<std::size_t> node_ids;
+    for (const json& value : args.value("node_ids", json::array())) {
+        if (!value.is_number_integer() || !window->find_graph_editor_node(value.get<std::size_t>())) {
+            return make_error_content("Node not found: " + value.dump());
+        }
+        node_ids.push_back(value.get<std::size_t>());
+    }
+    window->select_nodes(node_ids);
+    return make_json_content({{"selected_count", node_ids.size()}}).dump();
+}
+
+auto Mcp_server::action_schematic_set_view(const json& args) -> std::string
+{
+    std::string error;
+    Schematic_window* const window = find_schematic_window(m_context, args, error);
+    const float             zoom   = args.value("zoom", 1.0f);
+    if ((window == nullptr) || !(zoom > 0.0f)) {
+        return make_error_content((window == nullptr) ? error : std::string{"'zoom' must be > 0"});
+    }
+    window->set_node_editor_zoom(zoom);
+    return make_json_content({{"zoom", zoom}}).dump();
+}
+
+auto Mcp_server::action_schematic_delete_selected(const json& args) -> std::string
+{
+    std::string error;
+    Schematic_window* const window = find_schematic_window(m_context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    return make_json_content({{"deleted", window->delete_selected_items()}}).dump();
+}
+
+auto Mcp_server::action_schematic_clipboard(const json& args) -> std::string
+{
+    std::string error;
+    Schematic_window* const window = find_schematic_window(m_context, args, error);
+    if (window == nullptr) {
+        return make_error_content(error);
+    }
+    const std::string action = args.value("action", "");
+    if ((action == "cut") || (action == "duplicate") || (action == "copy_selected")) {
+        const bool done = (action == "cut") ? window->cut_selected_items() : (action == "duplicate") ? window->duplicate_selected_items() : window->copy_selected_items();
+        return make_json_content({{"done", done}}).dump();
+    }
+    if (action != "paste") {
+        return make_error_content("schematic_clipboard: 'action' must be copy_selected, cut, duplicate or paste");
+    }
+    return apply_graph_clipboard(*window, args, "schematic_clipboard", [window](const std::size_t id) -> Graph_editor_node* { return window->find_graph_editor_node(id).get(); });
 }
 
 auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::string

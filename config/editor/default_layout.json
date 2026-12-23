@@ -66,6 +66,16 @@
             "fraction": 0.1
         },
         {
+            "window": "Schematic",
+            "target": "$primary_viewport"
+        },
+        {
+            "window": "Schematic Palette",
+            "target": "Schematic",
+            "direction": "left",
+            "fraction": 0.1
+        },
+        {
             "window": "Paint Tool",
             "target": "Transform"
         },

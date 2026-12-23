@@ -11,6 +11,7 @@
 #include "erhe_graph/pin.hpp"
 #include "erhe_item/item.hpp"
 
+#include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
 #include <memory>
@@ -88,8 +89,26 @@ inline void write_graph_link_layout(const erhe::graph::Link& link, nlohmann::jso
 
 enum class Graph_json_scope : unsigned int {
     authored,
+    authored_with_pin_names, // for nodes whose pins change between a save and its load: a link names its pins too
     evaluation
 };
+
+// The slot of the pin a link end names, else the saved slot; the pin count, which no pin has, for a name no pin has.
+template <typename Pins>
+[[nodiscard]] auto read_graph_link_slot(const nlohmann::json& link_json, const char* const slot_key, const char* const name_key, const Pins& pins) -> std::size_t
+{
+    const auto name = link_json.find(name_key);
+    if ((name == link_json.end()) || !name->is_string()) {
+        return link_json.value(slot_key, std::size_t{0});
+    }
+    const std::string& pin_name = name->get_ref<const std::string&>();
+    for (const erhe::graph::Pin& pin : pins) {
+        if (pin.get_name() == pin_name) {
+            return pin.get_slot();
+        }
+    }
+    return pins.size();
+}
 
 // Serialize the node graph to JSON. NodeT is deduced from the node vector.
 // graph is non-const because erhe::graph::Graph::get_links() is non-const.
@@ -110,7 +129,7 @@ template <typename NodeT>
         nlohmann::json parameters = nlohmann::json::object();
         node->write_parameters(parameters);
         node_json["parameters"] = parameters;
-        if (scope == Graph_json_scope::authored) {
+        if (scope != Graph_json_scope::evaluation) {
             // Node layout (Node Properties "Size" extent and "Inputs" / "Outputs"
             // pin edges); optional, defaults automatic / left / right.
             if (node->get_ui_width() > 0.0f) {
@@ -164,8 +183,12 @@ template <typename NodeT>
             {"sink_node",   sink_node},
             {"sink_slot",   link->get_sink()->get_slot()}
         };
-        if (scope == Graph_json_scope::authored) {
+        if (scope != Graph_json_scope::evaluation) {
             write_graph_link_layout(*link, link_json);
+        }
+        if (scope == Graph_json_scope::authored_with_pin_names) {
+            link_json["source_pin"] = link->get_source()->get_name();
+            link_json["sink_pin"]   = link->get_sink  ()->get_name();
         }
         links_json.push_back(std::move(link_json));
     }
@@ -173,11 +196,18 @@ template <typename NodeT>
     return root;
 }
 
+// What a load does with a node of an unknown type and with a link that names no pin of its nodes any more.
+enum class Graph_unreadable_part : unsigned int {
+    refuses_graph = 0,
+    is_dropped // with a warning; the rest loads
+};
+
 // Rebuild asset's node graph from JSON produced by write_graph_asset_json (or
 // the editor's file format). Clears any existing content first. Validates
 // version, node types, pin slots and keys before mutating the live graph; a bad
 // link is refused by the acyclic graph rather than accepted. Returns false
-// (leaving the graph empty) on a structural error. Not undoable - scene load
+// (leaving the graph empty) on a structural error; unreadable_part says whether
+// an unknown node type or a link without its pins is one. Not undoable - scene load
 // only.
 //
 // AssetT provides graph()/nodes()/get_name()/shared_from_this(); GraphT is the
@@ -192,9 +222,11 @@ auto read_graph_asset_json(
     App_context&          context,
     const char*           log_label,
     const MakeNodeFn&     make_node,
-    const SetOwningFn&    set_owning
+    const SetOwningFn&    set_owning,
+    const Graph_unreadable_part unreadable_part = Graph_unreadable_part::refuses_graph
 ) -> bool
 {
+    const bool drops = (unreadable_part == Graph_unreadable_part::is_dropped);
     if (!root.is_object()) {
         log_graph_editor->warn("{} load: root is not a JSON object", log_label);
         return false;
@@ -213,8 +245,12 @@ auto read_graph_asset_json(
         const nlohmann::json parameters = (node_json.contains("parameters") && node_json["parameters"].is_object()) ? node_json["parameters"] : nlohmann::json::object();
         const std::shared_ptr<NodeT> node = make_node(context, type_name, parameters);
         if (!node) {
-            log_graph_editor->warn("{} load: unknown node type '{}'", log_label, type_name);
-            return false;
+            log_graph_editor->warn("{} load: unknown node type '{}'{}", log_label, type_name, drops ? ": the node and its links are dropped" : "");
+            if (!drops) {
+                return false;
+            }
+            new_nodes.push_back({}); // keeps the node indices of the links
+            continue;
         }
         if (node_json.contains("parameters") && node_json["parameters"].is_object()) {
             node->read_parameters(parameters);
@@ -224,24 +260,48 @@ auto read_graph_asset_json(
     }
 
     const int node_count = static_cast<int>(new_nodes.size());
-    const nlohmann::json links_json = root.value("links", nlohmann::json::array());
-    for (const nlohmann::json& link_json : links_json) {
-        const int         source_node = link_json.value("source_node", -1);
-        const std::size_t source_slot = link_json.value("source_slot", std::size_t{0});
-        const int         sink_node   = link_json.value("sink_node",   -1);
-        const std::size_t sink_slot   = link_json.value("sink_slot",   std::size_t{0});
+    nlohmann::json links_json = nlohmann::json::array(); // those to connect
+    // Names an end by its node and slot, for a node the load dropped by its index alone.
+    const auto describe_end = [&new_nodes, node_count](const nlohmann::json& link_json, const int index, const char* const slot_key, const char* const name_key) -> std::string {
+        const NodeT* const node = ((index >= 0) && (index < node_count)) ? new_nodes[static_cast<std::size_t>(index)].get() : nullptr;
+        const std::string  pin  = link_json.contains(name_key) ? link_json[name_key].dump() : fmt::format("slot {}", link_json.value(slot_key, std::size_t{0}));
+        return (node != nullptr)
+            ? fmt::format("{} of node {} ({} {})", pin, index, node->get_factory_type_name(), node->dump_parameters())
+            : fmt::format("{} of node {} (not loaded)", pin, index);
+    };
+    for (nlohmann::json link_json : root.value("links", nlohmann::json::array())) {
+        const int   source_node = link_json.value("source_node", -1);
+        const int   sink_node   = link_json.value("sink_node",   -1);
+        const char* problem     = nullptr;
         if ((source_node < 0) || (source_node >= node_count) || (sink_node < 0) || (sink_node >= node_count)) {
-            log_graph_editor->warn("{} load: link node index out of range", log_label);
-            return false;
+            problem = "node index out of range";
+        } else {
+            const NodeT* const source = new_nodes[static_cast<std::size_t>(source_node)].get();
+            const NodeT* const sink   = new_nodes[static_cast<std::size_t>(sink_node)].get();
+            if ((source == nullptr) || (sink == nullptr)) {
+                problem = "one of its nodes was dropped";
+            } else {
+                const std::size_t source_slot = read_graph_link_slot(link_json, "source_slot", "source_pin", source->get_output_pins());
+                const std::size_t sink_slot   = read_graph_link_slot(link_json, "sink_slot",   "sink_pin",   sink  ->get_input_pins ());
+                if ((source_slot >= source->get_output_pins().size()) || (sink_slot >= sink->get_input_pins().size())) {
+                    problem = "a node has no such pin";
+                } else if (!asset.graph().are_keys_compatible(source->get_output_pins().at(source_slot).get_key(), sink->get_input_pins().at(sink_slot).get_key())) {
+                    problem = "incompatible pin types";
+                }
+                link_json["source_slot"] = source_slot;
+                link_json["sink_slot"]   = sink_slot;
+            }
         }
-        NodeT* source = new_nodes[static_cast<std::size_t>(source_node)].get();
-        NodeT* sink   = new_nodes[static_cast<std::size_t>(sink_node)].get();
-        if ((source_slot >= source->get_output_pins().size()) || (sink_slot >= sink->get_input_pins().size())) {
-            log_graph_editor->warn("{} load: link pin slot out of range", log_label);
-            return false;
+        if (problem == nullptr) {
+            links_json.push_back(std::move(link_json));
+            continue;
         }
-        if (!asset.graph().are_keys_compatible(source->get_output_pins().at(source_slot).get_key(), sink->get_input_pins().at(sink_slot).get_key())) {
-            log_graph_editor->warn("{} load: link {} -> {} refused (incompatible pin types)", log_label, source_node, sink_node);
+        log_graph_editor->warn(
+            "{} load: link from {} to {} {}: {}", log_label, 
+            describe_end(link_json, source_node, "source_slot", "source_pin"), describe_end(link_json, sink_node, "sink_slot", "sink_pin"),
+            drops ? "dropped" : "refused", problem
+        );
+        if (!drops) {
             return false;
         }
     }
@@ -259,6 +319,9 @@ auto read_graph_asset_json(
     constexpr uint64_t flags = erhe::Item_flags::content | erhe::Item_flags::show_in_ui;
     const std::shared_ptr<AssetT> owning = std::dynamic_pointer_cast<AssetT>(asset.shared_from_this());
     for (const std::shared_ptr<NodeT>& node : new_nodes) {
+        if (!node) {
+            continue;
+        }
         node->enable_flag_bits(flags);
         set_owning(*node, owning);
         live_nodes.push_back(node);
@@ -290,7 +353,7 @@ auto read_graph_asset_json(
         ++link_index;
     }
     graph.mark_dirty();
-    log_graph_editor->info("{} '{}' loaded ({} nodes, {} links)", log_label, asset.get_name(), new_nodes.size(), links_json.size());
+    log_graph_editor->info("{} '{}' loaded ({} nodes, {} links)", log_label, asset.get_name(), live_nodes.size(), links_json.size());
     return true;
 }
 

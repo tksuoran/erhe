@@ -926,6 +926,8 @@ erhe_target_sources_grouped(
     schematic/schematic_piece_node.hpp
     schematic/schematic_piece_rows.cpp
     schematic/schematic_piece_rows.hpp
+    schematic/schematic_window.cpp
+    schematic/schematic_window.hpp
     schematic/schematic_properties.cpp
     schematic/schematic_properties.hpp
     schematic/schematic_shown_system.cpp

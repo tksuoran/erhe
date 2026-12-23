@@ -6,8 +6,11 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   nodes      which scene nodes show (pieces, foliage, layout children, an authored Schematic.shown, a cube), their pins and
              values, and what a parameter change, a replace, a removal, a reparent, a changed layout and their undo do
   edits      value nodes, links, parameters and layout through the schematic_* tools, their refusals, undo and redo
+  inline-edit  the Schematic window: a row drag read mid-drag, selection both ways, Delete, the clipboard, layout, hidden
+             pieces, a play, several scenes; writes logs/schematic_window.png and logs/schematic_mid_drag.png
   roundtrip  save and load of the graph, and what a save leaves out
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
+  canvas     not in the full run: the frame times of the Schematic window over --pieces pieces
 
 Usage: python3 scripts/schematic_verify.py [--editor PATH] [--only-<group>] [--jobs N] [--cwd DIR]
 Exit code 0 = pass.
@@ -362,14 +365,247 @@ def check_scale(editor, work, count):
         editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "roundtrip": check_roundtrip}
+def wait_until(editor, what, condition, frames=600):
+    """Lets frames pass until the condition holds; a failed check when it does not."""
+    for _ in range(frames):
+        if condition():
+            return True
+        editor.wait_frames()
+    return check(what, False, "not within " + str(frames) + " frames")
+
+
+def undo_depth(editor):
+    return len(editor.call("get_undo_redo_stack").get("undo", []))
+
+
+def item_center(editor, label, index=0, window="Schematic"):
+    rect = editor.call("get_imgui_item_rect", {"window": window, "label": label, "index": index})
+    return rect["center_x"], rect["center_y"]
+
+
+def open_window(editor, scene, **arguments):
+    editor.call("open_schematic_window", {"scene_name": scene, **arguments})
+    wait_until(editor, "the Schematic window shows the scene", lambda: "window" in editor.call("get_schematic", {"scene_name": scene, "include_nodes": False}))
+    editor.wait_frames(5)  # the framing of the content
+
+
+def selected_names(editor, scene):
+    """(names selected on the canvas, names selected in the scene)"""
+    editor.wait_frames(2)
+    schematic = Schematic(editor, scene)
+    ids = schematic.reply["window"]["selected_node_ids"]
+    return sorted(node["name"] for node in schematic.nodes if node["id"] in ids), sorted(item["name"] for item in editor.call("get_selection")["items"])
+
+
+def parameter(editor, scene, node_id, name):
+    return next(p for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["id"] == node_id)["parameters"][name]
+
+
+def check_inline_edit(editor, _work):
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    scene = create_scene(editor)
+    view = next(v for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene)
+    title = view["title"]
+    editor.call("set_window_layout", {"placements": [
+        {"window": title}, {"window": "Schematic", "target": title, "direction": "left", "fraction": 0.6},
+        {"window": "Properties", "target": title, "direction": "down", "fraction": 0.6}]})
+    wall, block = place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}), ("basic.block", "block", [3.0, 0.0, 0.0], {}))
+    starts = {node["name"]: node["position"] for node in Schematic(editor, scene).nodes}
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-300.0, 0.0])
+    connect(editor, scene, number, Schematic(editor, scene).node("block")["id"])
+    linked = Schematic(editor, scene).graph()
+    open_window(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [block]})
+    editor.wait_frames(3)
+    editor.call("imgui_click", {"window": "Properties", "label": "Kit Piece"})
+    editor.wait_frames(3)
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_window.png")})
+    check("opening the window moves no node", {n["name"]: n["position"] for n in Schematic(editor, scene).nodes if n["name"] in starts} == starts)
+
+    # The rows: a drag of the block's height, read while it is held. Rows are drawn in the order of the nodes: wall, block.
+    editor.call("clear_undo_history")
+    before = Schematic(editor, scene).values("block")["height"]
+    x, y = item_center(editor, "height", 1)
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 10, "hold": True})
+    editor.wait_idle()
+    held = Schematic(editor, scene).values("block")["height"]
+    bounds = next(p for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["id"] == block)["world_aabb"]
+    shown = bounds["max"][1] - bounds["min"][1]
+    check("mid-drag the piece, its mesh and its output have the dragged height, the record and the undo stack not",
+          held > before + 0.05 and abs(shown - held) < 1e-3 and parameter(editor, scene, block, "height") == before and undo_depth(editor) == 0,
+          f"start {before}, output {held}, mesh {shown}, record {parameter(editor, scene, block, 'height')}, undo {undo_depth(editor)}")
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_mid_drag.png")})
+    editor.call("mouse_release", {})
+    editor.wait_idle()
+    check("the release records one undo entry with the last step's height", undo_depth(editor) == 1 and abs(parameter(editor, scene, block, "height") - held) < 1e-6,
+          f"undo {undo_depth(editor)}, record {parameter(editor, scene, block, 'height')}, held {held}")
+    step(editor, "undo")
+    check("one undo gives the height back", parameter(editor, scene, block, "height") == before and Schematic(editor, scene).values("block")["height"] == before)
+    depth = undo_depth(editor)
+    x, y = item_center(editor, "height", 1)
+    editor.call("mouse_click", {"x": x, "y": y, "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("type_text", {"text": "5"})
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_idle()
+    check("Escape in a typed height changes nothing", undo_depth(editor) == depth and Schematic(editor, scene).values("block")["height"] == before)
+    x, y = item_center(editor, "height", 1, "Schematic")
+    properties = item_center(editor, "height", 0, "Properties")
+    editor.call("mouse_drag", {"from": list(properties), "to": [properties[0] + 40.0, properties[1]], "frames": 5, "hold": True})
+    editor.wait_idle()
+    check("a drag of the Properties row shows in the schematic", Schematic(editor, scene).values("block")["height"] != before)
+    editor.call("mouse_release", {})
+    editor.wait_idle()
+    step(editor, "undo")
+
+    # Selection, both ways.
+    editor.call("select_items", {"scene_name": scene, "ids": [wall]})
+    canvas, selected = selected_names(editor, scene)
+    check("a scene selection selects its piece node", canvas == ["wall"] and selected == ["wall"], f"canvas {canvas}, scene {selected}")
+    x, y = item_center(editor, "height", 1)
+    editor.call("mouse_click", {"x": x, "y": y - 80.0})  # above the first row: the shape line or the title
+    canvas, selected = selected_names(editor, scene)
+    check("a click on a piece node selects its scene node alone", canvas == ["block"] and selected == ["block"], f"canvas {canvas}, scene {selected}")
+    nodes = {node["name"]: node["id"] for node in Schematic(editor, scene).nodes}
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [number]})
+    canvas, selected = selected_names(editor, scene)
+    check("a value node is selected on the canvas alone", canvas == ["Float"] and selected == [], f"canvas {canvas}, scene {selected}")
+    changes = undo_depth(editor)
+
+    # Delete: the key, with the canvas in focus.
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [number, nodes["wall"], nodes["block"]]})
+    editor.wait_frames(2)
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    after = Schematic(editor, scene)
+    pieces = sorted(p["name"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"])
+    check("Delete removes the value node and hides the pieces, as one entry", not after.nodes and pieces == ["block", "wall"] and undo_depth(editor) == changes + 1,
+          f"nodes {len(after.nodes)}, pieces {pieces}, undo {undo_depth(editor) - changes}")
+    step(editor, "undo")
+    check("its undo brings nodes, places and links back", Schematic(editor, scene).graph() == linked)
+    step(editor, "redo")
+    check("the redo hides them again", not Schematic(editor, scene).nodes)
+    editor.call("imgui_click", {"window": "Schematic", "label": "Show All Kit Pieces"})
+    editor.wait_idle()
+    check_names(editor, scene, "Show All Kit Pieces shows both", ["block", "wall"])
+    step(editor, "undo", {"count": 2})
+    check("and is one undo entry", Schematic(editor, scene).graph() == linked)
+
+    # The clipboard takes value nodes and the links among them.
+    math_node = add_value(editor, scene, "math", {}, [-300.0, 200.0])
+    connect(editor, scene, number, math_node)
+    wait_until(editor, "the new node is on the canvas", lambda: Schematic(editor, scene).reply["window"] is not None)
+    editor.wait_frames(2)
+    base = Schematic(editor, scene).graph()
+    depth = undo_depth(editor)
+    everything = {"scene_name": scene, "node_ids": [number, math_node, nodes["wall"], nodes["block"]]}
+    editor.call("schematic_select_nodes", everything)
+    step(editor, "schematic_clipboard", {"scene_name": scene, "action": "duplicate"})
+    duplicated = Schematic(editor, scene)
+    check("duplicate takes the two value nodes and their link", len(duplicated.nodes) == 6 and len(duplicated.links) == 3 and undo_depth(editor) == depth + 1,
+          f"{len(duplicated.nodes)} nodes, {len(duplicated.links)} links")
+    step(editor, "undo")
+    editor.call("schematic_select_nodes", everything)
+    step(editor, "schematic_clipboard", {"scene_name": scene, "action": "cut"})
+    cut = Schematic(editor, scene)
+    check("cut takes the value nodes and leaves the pieces shown", cut.names() == ["block", "wall"] and len(cut.nodes) == 2)
+    canvas, selected = selected_names(editor, scene)
+    check("and selected", canvas == ["block", "wall"] and selected == ["block", "wall"], f"canvas {canvas}, scene {selected}")
+    step(editor, "schematic_clipboard", {"scene_name": scene, "action": "paste", "position": [0.0, 500.0]})
+    pasted = Schematic(editor, scene)
+    check("paste makes both and the link among them", len(pasted.nodes) == 4 and len(pasted.links) == 1)
+    step(editor, "undo", {"count": 2})
+    check("the undo of paste and cut", Schematic(editor, scene).graph() == base)
+
+    # The automatic layout is the user's command and one entry.
+    depth = undo_depth(editor)
+    editor.call("imgui_click", {"window": "Schematic", "label": "Automatic Layout"})
+    wait_until(editor, "the layout is applied", lambda: not Schematic(editor, scene).reply["window"]["layout_pending"])
+    editor.wait_idle()
+    check("Automatic Layout moves the nodes as one entry", Schematic(editor, scene).graph() != base and undo_depth(editor) == depth + 1, f"undo {undo_depth(editor) - depth}")
+    step(editor, "undo")
+    check("its undo gives the places back", Schematic(editor, scene).graph() == base)
+
+    # A dormant node draws; Show in Schematic shows and selects a cube.
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [wall]})
+    editor.wait_frames(3)
+    check_names(editor, scene, "a removed piece draws dormant", ["wall"], "absent")
+    step(editor, "undo")
+    step(editor, "create_shape", {"scene_name": scene, "shape": "box", "name": "cube", "position": [50.0, 5.0, 50.0]})
+    cube = next(n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["name"] == "cube")
+    depth = undo_depth(editor)
+    open_window(editor, scene, scene_node_id=cube)
+    canvas, selected = selected_names(editor, scene)
+    check("Show in Schematic shows the cube, selected, as one entry", canvas == ["cube"] and selected == ["cube"] and undo_depth(editor) == depth + 1, f"canvas {canvas}, scene {selected}")
+    labels = [item.get("display_label") for item in editor.call("get_imgui_items", {"window": "Schematic", "limit": 1000})["items"]]
+    check("the view went to it: the rows of the pieces are out of view", "height" not in labels, str(labels[:40]))
+    step(editor, "undo")
+    open_window(editor, scene, scene_node_id=block)
+
+    # A play.
+    step(editor, "physics_play", {"scene_name": scene})
+    editor.wait_frames(2)
+    playing = Schematic(editor, scene).graph()
+    x, y = item_center(editor, "height", 1)
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 5})
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_frames(5)
+    check("while a scene plays neither a row drag nor Delete changes anything", Schematic(editor, scene).graph() == playing)
+    text = refused(editor, "schematic_delete_selected", {"scene_name": scene})
+    check("and the tool is refused", "play" in text.lower(), text)
+    step(editor, "physics_stop", {"scene_name": scene, "result": "revert"})
+
+    # The window follows the active scene.
+    open_window(editor, first_scene)
+    check("the window shows the scene made active", "window" not in editor.call("get_schematic", {"scene_name": scene, "include_nodes": False}))
+    open_window(editor, scene)
+    editor.close(scene)
+    editor.wait_frames(3)
+    check("a closed scene leaves the window to another", "window" in editor.call("get_schematic", {"scene_name": editor.scene_names()[0], "include_nodes": False}))
+
+
+def check_canvas(editor, _work, count):
+    """Frame times of the window over count pieces: the main loop's ticks, headless and without vsync."""
+    scene = create_scene(editor)
+    side = int(count ** 0.5) + 1
+    pieces = [("basic.block", f"piece {i}", [3.0 * (i % side), 0.0, 3.0 * (i // side)], {}) for i in range(count)]
+    for first in range(0, count, 500):
+        place(editor, scene, *pieces[first:first + 500])
+
+    def frame_ms(label):
+        editor.wait_frames(10)
+        latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+        editor.wait_frames(120)
+        ticks = sorted(tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"])
+        print(f"MEASURE: {count} pieces, {label}: median frame {ticks[len(ticks) // 2]:.2f} ms", flush=True)
+
+    layout = [{"window": "$primary_viewport"}]
+    editor.call("set_window_layout", {"placements": layout})
+    frame_ms("no Schematic window")
+    editor.call("set_window_layout", {"placements": layout + [{"window": "Schematic", "target": "$primary_viewport", "direction": "left", "fraction": 0.7}]})
+    latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+    open_window(editor, scene)
+    ticks = [tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"]]
+    print(f"MEASURE: {count} pieces, the longest frame of the opening: {max(ticks):.0f} ms")
+    frame_ms("the whole graph in view")
+    first_piece = editor.call("level_get_pieces", {"scene_name": scene})["pieces"][0]["id"]
+    open_window(editor, scene, scene_node_id=first_piece)
+    editor.call("schematic_set_view", {"scene_name": scene, "zoom": 1.0})
+    frame_ms("at zoom 1, nearly all out of view")
+    items = [i for i in editor.call("get_imgui_items", {"window": "Schematic", "limit": 1000})["items"] if i.get("display_label") == "height"]
+    check("few nodes are in view", 0 < len(items) < 60, str(len(items)))
+    editor.close(scene)
+
+
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "roundtrip": check_roundtrip}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
-    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale group")
-    for name in (*GROUPS, "scale"):
+    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale and canvas groups")
+    for name in (*GROUPS, "scale", "canvas"):
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the {name} group alone")
     verify_jobs.add_arguments(parser)
     args = parser.parse_args()
@@ -378,10 +614,12 @@ def main():
     verify_jobs.enter_working_directory(args, pav)
 
     work = tempfile.mkdtemp(prefix="schematic_verify_")
-    chosen = [name for name in GROUPS if getattr(args, f"only_{name}")]
-    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if args.only_scale else GROUPS))]
+    chosen = [name for name in GROUPS if getattr(args, "only_" + name.replace("-", "_"))]
+    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas) else GROUPS))]
     if args.only_scale:
         groups.append(("scale", check_scale, work, args.pieces))
+    if args.only_canvas:
+        groups.append(("canvas", check_canvas, work, args.pieces))
     start = time.monotonic()
     try:
         editor = pav.Editor(args.editor)

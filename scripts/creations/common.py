@@ -423,7 +423,8 @@ class Creation:
         "Node Properties", "Operation Stack", "Operations", "Paint Tool",
         "Performance", "Physics", "Pipelines", "Post Processing",
         "Properties", "Ray Trace", "Render Graph", "Scene Control", "Scene Hierarchy [1]",
-        "Scene Hierarchy [2]", "Selection", "Settings", "Sheet", "Tail Log",
+        "Scene Hierarchy [2]", "Schematic", "Schematic Palette", "Selection",
+        "Settings", "Sheet", "Tail Log",
         "Texture Graph", "Texture Graph Palette", "Tool Properties",
         "Tools Library", "Transform",
     ]

@@ -1,6 +1,7 @@
 #include "windows/window_placement.hpp"
 
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "schematic/schematic_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "windows/item_tree_window.hpp"
 #include "windows/properties.hpp"
@@ -28,7 +29,8 @@ auto is_editor_window(const erhe::imgui::Imgui_window* window) -> bool
 {
     return (dynamic_cast<const Viewport_window*>      (window) != nullptr)
         || (dynamic_cast<const Geometry_graph_window*>(window) != nullptr)
-        || (dynamic_cast<const Texture_graph_window*> (window) != nullptr);
+        || (dynamic_cast<const Texture_graph_window*> (window) != nullptr)
+        || (dynamic_cast<const Schematic_window*>     (window) != nullptr);
 }
 
 // Title of the best editor window to dock the new window with: first a visible

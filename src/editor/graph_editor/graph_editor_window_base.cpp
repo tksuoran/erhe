@@ -7,6 +7,7 @@
 #include "app_context.hpp"
 #include "editor_item_bits.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "schematic/schematic_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "operations/operation_stack.hpp"
 #include "tools/selection_tool.hpp"
@@ -148,15 +149,23 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
     const ImVec2 size     = ImGui::GetContentRegionAvail();
     const ImVec2 rect_max{rect_min.x + size.x, rect_min.y + size.y};
 
+    const bool needs_sizes = m_pending_layouts.contains(graph->get_graph_id());
     m_node_editor->Begin(canvas_name, ImVec2{0.0f, 0.0f});
     for (erhe::graph::Node* const graph_node : graph->get_nodes()) {
         Graph_editor_node* const node = dynamic_cast<Graph_editor_node*>(graph_node);
-        if (node != nullptr) {
+        if (node == nullptr) {
+            continue;
+        }
+        if (node->has_canvas_position() && !m_synced_positions.contains(node->get_id()) && node->get_canvas_content().has_value()) {
+            // Whether it is in view is asked before sync_canvas_with_model() gives the canvas its position.
+            m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node->get_id()}, ImVec2{node->get_canvas_x(), node->get_canvas_y()});
+        }
+        if (needs_sizes || !node->keep_out_of_view(*m_node_editor)) {
             draw_node(context, *node);
         }
     }
     draw_links(*graph);
-    apply_pending_canvas_selection();
+    apply_canvas_selection();
     handle_link_create();
     handle_deletions();
     node_context_menu();
@@ -278,6 +287,21 @@ void Graph_editor_window_base::delete_link(const ax::NodeEditor::LinkId& link_id
             return; // the link is gone
         }
     }
+}
+
+auto Graph_editor_window_base::can_copy(const Graph_editor_node&) const -> bool
+{
+    return true;
+}
+
+auto Graph_editor_window_base::lays_out_stacked_nodes() const -> bool
+{
+    return true;
+}
+
+auto Graph_editor_window_base::get_lone_node_columns(std::size_t) const -> std::size_t
+{
+    return 1;
 }
 
 void Graph_editor_window_base::on_node_double_clicked(const std::shared_ptr<Graph_editor_node>&)
@@ -621,7 +645,8 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
     if (graph == nullptr) {
         return;
     }
-    std::unordered_map<std::size_t, std::pair<float, float>> next_synced;
+    ++m_sync_pass;
+    std::size_t node_count = 0;
     for (erhe::graph::Node* graph_node : graph->get_nodes()) {
         Graph_editor_node* node = dynamic_cast<Graph_editor_node*>(graph_node);
         if (node == nullptr) {
@@ -641,7 +666,7 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
                 node->set_canvas_position(context_position.x, context_position.y);
                 node->note_layout_built();
             }
-        } else if ((context_position.x != synced_it->second.first) || (context_position.y != synced_it->second.second)) {
+        } else if ((context_position.x != synced_it->second.x) || (context_position.y != synced_it->second.y)) {
             // Moved locally since the last agreement (drag, resize adopt,
             // paste, automatic layout): the model follows, live.
             note_layout_edit(*node);
@@ -652,10 +677,17 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
             context_position = ImVec2{node->get_canvas_x(), node->get_canvas_y()};
             m_node_editor->SetNodePosition(node_id, context_position);
         }
-        next_synced.emplace(id, std::pair<float, float>{context_position.x, context_position.y});
+        const Synced_position synced{.x = context_position.x, .y = context_position.y, .pass = m_sync_pass};
+        if (synced_it != m_synced_positions.end()) {
+            synced_it->second = synced;
+        } else {
+            m_synced_positions.emplace(id, synced);
+        }
+        ++node_count;
     }
-    // The swap also prunes entries of nodes no longer drawn.
-    m_synced_positions.swap(next_synced);
+    if (m_synced_positions.size() > node_count) { // of nodes no longer drawn
+        std::erase_if(m_synced_positions, [this](const auto& entry) -> bool { return entry.second.pass != m_sync_pass; });
+    }
 
     // Same three-way reconciliation for link wire routing (mid points +
     // curve params), stored on the erhe::graph::Link.
@@ -722,7 +754,7 @@ void Graph_editor_window_base::apply_automatic_layout()
     // DAG layout.
     if (graph_id != m_last_drawn_graph_id) {
         m_last_drawn_graph_id = graph_id;
-        if ((graph != nullptr) && (m_pending_layouts.find(graph_id) == m_pending_layouts.end())) {
+        if ((graph != nullptr) && lays_out_stacked_nodes() && (m_pending_layouts.find(graph_id) == m_pending_layouts.end())) {
             const std::vector<erhe::graph::Node*>& probe_nodes = graph->get_nodes();
             if (probe_nodes.size() > 1) {
                 bool   all_on_one_spot = true;
@@ -933,10 +965,24 @@ void Graph_editor_window_base::apply_automatic_layout()
     constexpr float column_gap    = 150.0f; // canvas units
     constexpr float row_gap       = 100.0f;
     constexpr float component_gap = 200.0f;
+    constexpr float lone_gap      = 60.0f;
 
     const auto node_size_of = [this, &nodes](const std::size_t index) -> ImVec2 {
         return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(*nodes[index])});
     };
+
+    // Nodes without links fill rows of a grid below the subgraphs; one column is what the loop below makes of them.
+    const std::vector<std::vector<std::size_t>>::iterator first_lone =
+        std::find_if(components.begin(), components.end(), [](const std::vector<std::size_t>& component) { return component.size() == 1; });
+    const std::size_t lone_count   = static_cast<std::size_t>(std::distance(first_lone, components.end()));
+    const std::size_t lone_columns = (lone_count > 0) ? get_lone_node_columns(lone_count) : 1;
+    std::vector<std::size_t> lone_nodes;
+    if (lone_columns > 1) {
+        for (std::vector<std::vector<std::size_t>>::const_iterator i = first_lone; i != components.end(); ++i) {
+            lone_nodes.push_back(i->front());
+        }
+        components.erase(first_lone, components.end());
+    }
 
     float component_top = 0.0f;
     for (const std::vector<std::size_t>& component : components) {
@@ -1002,6 +1048,18 @@ void Graph_editor_window_base::apply_automatic_layout()
         }
         component_top = component_bottom + component_gap;
     }
+    ImVec2 lone_position{0.0f, component_top};
+    float  row_height = 0.0f;
+    for (std::size_t i = 0, end = lone_nodes.size(); i < end; ++i) {
+        const ImVec2 size = node_size_of(lone_nodes[i]);
+        place_node(*nodes[lone_nodes[i]], lone_position, layout_origin);
+        lone_position.x += size.x + lone_gap;
+        row_height = std::max(row_height, size.y);
+        if (((i + 1) % lone_columns) == 0) {
+            lone_position = ImVec2{0.0f, lone_position.y + row_height + lone_gap};
+            row_height    = 0.0f;
+        }
+    }
 
     m_navigate_to_content_frames = 1;
 }
@@ -1022,7 +1080,8 @@ auto Graph_editor_window_base::find_window_by_kind(App_context& context, const c
     }
     Graph_editor_window_base* const windows[] = {
         static_cast<Graph_editor_window_base*>(context.geometry_graph_window),
-        static_cast<Graph_editor_window_base*>(context.texture_graph_window)
+        static_cast<Graph_editor_window_base*>(context.texture_graph_window),
+        static_cast<Graph_editor_window_base*>(context.schematic_window)
     };
     for (Graph_editor_window_base* window : windows) {
         if ((window != nullptr) && (std::strcmp(window->clipboard_kind(), kind) == 0)) {
@@ -1266,19 +1325,18 @@ void Graph_editor_window_base::node_context_menu()
         collect_selected_nodes(m_selected_nodes_scratch);
         complete_node_set(m_selected_nodes_scratch);
         const bool has_nodes = !m_selected_nodes_scratch.empty();
-        if (ImGui::MenuItem("Cut", "Ctrl+X", false, has_nodes)) {
-            copy_nodes(m_selected_nodes_scratch);
-            remove_items(m_selected_nodes_scratch, {});
-            m_node_editor->ClearSelection(); // the selection held only the cut nodes
+        const bool has_copy  = std::ranges::any_of(m_selected_nodes_scratch, [this](const std::shared_ptr<Graph_editor_node>& node) { return can_copy(*node); });
+        if (ImGui::MenuItem("Cut", "Ctrl+X", false, has_copy)) {
+            cut_selected_items();
         }
-        if (ImGui::MenuItem("Copy", "Ctrl+C", false, has_nodes)) {
-            copy_nodes(m_selected_nodes_scratch);
+        if (ImGui::MenuItem("Copy", "Ctrl+C", false, has_copy)) {
+            copy_selected_items();
         }
         if (ImGui::MenuItem("Paste", "Ctrl+V", false, can_paste())) {
             paste_clipboard(paste_position);
         }
-        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, has_nodes)) {
-            duplicate_nodes(m_selected_nodes_scratch);
+        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, has_copy)) {
+            duplicate_selected_items();
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Delete", "Del", false, has_nodes)) {
@@ -1321,6 +1379,7 @@ void Graph_editor_window_base::collect_action_nodes()
         }
     }
     complete_node_set(m_selected_nodes_scratch);
+    std::erase_if(m_selected_nodes_scratch, [this](const std::shared_ptr<Graph_editor_node>& node) -> bool { return !can_copy(*node); });
 }
 
 auto Graph_editor_window_base::cut_selected_items() -> bool
@@ -1386,7 +1445,7 @@ auto Graph_editor_window_base::group_selected_items() -> bool
     return false;
 }
 
-void Graph_editor_window_base::apply_pending_canvas_selection()
+void Graph_editor_window_base::apply_canvas_selection()
 {
     // Pasted nodes exist on the canvas only after their first draw; the paste
     // deferred this selection to the frame after it created them.

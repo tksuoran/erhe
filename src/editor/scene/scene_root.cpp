@@ -65,6 +65,8 @@
 #include "scene/scene_play.hpp"
 #include "level/foliage_system.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_window.hpp"
+#include "schematic/schematic_properties.hpp"
 #include "schematic/schematic_piece_rows.hpp"
 #include "schematic/schematic_shown_system.hpp"
 #include "scene/scene_commands.hpp"
@@ -1591,6 +1593,21 @@ auto Scene_root::make_browser_window(
                         [&context, item]() { context.editor_windows->open_editor_for_item(item); }
                     );
                     close = true;
+                }
+            }
+            const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
+            if (node && (context.schematic_window != nullptr)) {
+                // A node the schematic does not show gets Schematic.shown, an edit that a part of a layout or a play refuses.
+                std::string refusal;
+                if (!node->get_value(Schematic::shown_property)) {
+                    refusal = read_only_part_refusal(*node).value_or(context.operation_stack->get_execute_now_refusal());
+                }
+                if (ImGui::MenuItem("Show in Schematic", nullptr, false, refusal.empty())) {
+                    deferred_operations.push_back([&context, node]() { context.schematic_window->show_node(node); });
+                    close = true;
+                }
+                if (!refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("%s", refusal.c_str());
                 }
             }
             if (ImGui::MenuItem("Open Properties")) {

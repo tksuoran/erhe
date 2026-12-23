@@ -10,7 +10,9 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -71,6 +73,18 @@ public:
     // and the parameter-edit gesture -> undo commit). header_color fills the
     // title row (IM_COL32; 0 = no fill).
     void node_editor(App_context& context, ax::NodeEditor::EditorContext& node_editor, ImU32 header_color = 0);
+
+    // What a node says to be drawn only while it is in view: a version that changes with whatever changes its size or its
+    // pins, and about how many lines of content it has, for its size before it is drawn once.
+    class Canvas_content
+    {
+    public:
+        std::uint64_t version   {1}; // not 0
+        int           line_count{0};
+    };
+    [[nodiscard]] virtual auto get_canvas_content() const -> std::optional<Canvas_content> { return {}; } // none: always drawn
+    // Stands for node_editor() while the node is out of view; false: draw it.
+    [[nodiscard]] auto keep_out_of_view(ax::NodeEditor::EditorContext& node_editor) -> bool;
 
     [[nodiscard]] auto is_dirty() const -> bool;
     // Storage written outside a property write (a canvas widget, read_parameters): also re-evaluates
@@ -212,6 +226,7 @@ protected:
         Pin_heights output{};
         float       bottom{0.0f}; // of the pin rows
     };
+    [[nodiscard]] auto get_center_width(float fixed_width) const -> float; // of the content column beside what the node needs, canvas units
     // Reads the lines imgui() put pins beside, so it runs before graph_content_end().
     [[nodiscard]] auto layout_pins(const Node_layout& layout) const -> Pin_layout;
 
@@ -260,6 +275,8 @@ protected:
     // node_editor()). The geometry graph uses it to spin the hovered
     // node's mesh preview.
     bool        m_is_hovered{false};
+    std::uint64_t m_drawn_content_version{0}; // of get_canvas_content()
+    bool        m_is_drawn{false}; // in the last frame of its canvas, not kept out of view
 };
 
 } // namespace editor

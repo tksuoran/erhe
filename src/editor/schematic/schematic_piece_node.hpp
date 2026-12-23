@@ -3,7 +3,9 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "graph_editor/graph_layout_operation.hpp"
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -62,9 +64,12 @@ public:
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
     [[nodiscard]] auto get_referenced_scene_node() const -> std::shared_ptr<erhe::scene::Node> override;
     [[nodiscard]] auto get_title() const -> const std::string& override;
-    void note_layout_built() override;
+    void note_layout_built  () override;
+    void note_layout_changed() override;
+    [[nodiscard]] auto get_canvas_content() const -> std::optional<Canvas_content> override;
 
     void set_scene_node(const std::shared_ptr<erhe::scene::Node>& node);
+    [[nodiscard]] auto get_shown_scene_node() const -> std::shared_ptr<erhe::scene::Node>; // active or ambiguous; else null
     [[nodiscard]] auto is_scene_node_gone() const -> bool; // destroyed: no undo can bring it back
     [[nodiscard]] auto get_uid           () const -> const std::string&;
 
@@ -72,6 +77,7 @@ public:
     [[nodiscard]] auto get_state() const -> Schematic_piece_state;
     // Drives nothing and takes nothing, and a save leaves it out.
     [[nodiscard]] auto is_dormant() const -> bool;
+    [[nodiscard]] auto has_input_link() const -> bool;
 
     // The pins of the shape's parameters; null for none. make_pins() needs a node without links.
     [[nodiscard]] auto has_pins_of(const Kit_shape_definition* shape) const -> bool;
@@ -96,6 +102,7 @@ private:
     std::string                            m_shape_text;
     std::string                            m_problem;
     Schematic_piece_state                  m_state{Schematic_piece_state::absent};
+    std::uint64_t                          m_canvas_version{1};
     Graph_node_layout                      m_built_layout;
     std::unique_ptr<ISchematic_piece_rows> m_rows;
 };

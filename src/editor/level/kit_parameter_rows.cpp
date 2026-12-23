@@ -296,8 +296,7 @@ void Kit_piece_editor::update(const std::shared_ptr<erhe::scene::Mesh>& piece)
         m_connectors.clear();
     }
     m_connector_switches = read_piece_connector_switches(*piece);
-    // C6.3: the connections, both ends' records, each with its status (read when the piece is read; a cold path).
-    m_connection_rows.read(piece);
+    m_connection_rows.mark_dirty();
     const Kit_surface_attachment_status surface = m_context.level_kits->get_surface_attachment_status(*piece);
     if (surface.state == Kit_surface_attachment_state::none) {
         m_surface_attachment_text.clear();
@@ -470,6 +469,7 @@ auto Kit_piece_editor::get_surface_attachment_text() const -> const std::string&
 
 auto Kit_piece_editor::get_connection_rows() -> Kit_connection_rows&
 {
+    m_connection_rows.update(m_piece.lock()); // searches the scene, so only for who draws them
     return m_connection_rows;
 }
 

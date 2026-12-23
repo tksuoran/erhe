@@ -207,6 +207,15 @@ protected:
     // Hooks of the canvas loop (doc/editor/graph_editor.md "The canvas loop").
     virtual void draw_node (App_context& context, Graph_editor_node& node);
     virtual void draw_links(erhe::graph::Graph& graph);
+    // Right after the node draw loop, inside Begin / End: applies the canvas selection a paste or duplicate deferred, since
+    // the canvas has a new node only once it was drawn.
+    virtual void apply_canvas_selection();
+    // Whether cut, copy and duplicate take the node; the base takes every node.
+    [[nodiscard]] virtual auto can_copy(const Graph_editor_node& node) const -> bool;
+    // Whether a graph whose nodes all share one place is laid out when it is first shown.
+    [[nodiscard]] virtual auto lays_out_stacked_nodes() const -> bool;
+    // The columns the automatic layout gives nodes without links; the base has them in one.
+    [[nodiscard]] virtual auto get_lone_node_columns(std::size_t lone_node_count) const -> std::size_t;
     // Pins as the canvas knows them, in the order of the drag; the base takes them for pins of the graph.
     [[nodiscard]] virtual auto is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool;
     virtual void create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs);
@@ -217,7 +226,8 @@ protected:
     // Whole-canvas drag-drop target; the base accepts only palette payloads (accept_palette_drop()).
     virtual void canvas_drop_target(const ImVec2& rect_min, const ImVec2& rect_max);
 
-    // Takes the ImGui focus set_node_editor_zoom() asked for; call at the top of imgui().
+    void request_focus() { m_focus_requested = true; }
+    // Takes the requested ImGui focus; call at the top of imgui().
     void apply_focus_request();
 
     // Searchable, categorized node palette: a filter box and one collapsing
@@ -310,12 +320,6 @@ protected:
     // Runs a paste request_paste() deferred; the rect is the canvas in screen space. Call after the canvas End().
     void apply_pending_paste(const ImVec2& rect_min, const ImVec2& rect_max);
 
-    // Applies the canvas selection deferred by a paste / duplicate: the
-    // editor context creates canvas nodes on first draw, so freshly pasted
-    // nodes can only be selected after the node draw loop of the next frame.
-    // Call right after the node draw loop, inside Begin/End.
-    void apply_pending_canvas_selection();
-
     // Serializes the nodes to the editor-global clipboard (no-op when empty).
     void copy_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     // Whether the clipboard holds content this editor kind can paste.
@@ -396,7 +400,7 @@ private:
     [[nodiscard]] auto serialize_nodes_json(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) -> nlohmann::json;
 
     // Node ids to select once they have been drawn (paste / duplicate),
-    // applied by apply_pending_canvas_selection().
+    // applied by apply_canvas_selection().
     std::vector<std::size_t>                        m_pending_canvas_selection;
     // Automatic layout request state (apply_automatic_layout()): the layout
     // waits for every node's measured size to be stable across two frames
@@ -429,7 +433,15 @@ private:
     // Per-node canvas position this window last agreed on with the model
     // (sync_canvas_with_model); keyed by canvas node id. Entries for nodes
     // no longer drawn are pruned each sync pass.
-    std::unordered_map<std::size_t, std::pair<float, float>> m_synced_positions;
+    class Synced_position
+    {
+    public:
+        float         x{0.0f};
+        float         y{0.0f};
+        std::uint64_t pass{0}; // of the last sync that saw the node
+    };
+    std::unordered_map<std::size_t, Synced_position> m_synced_positions;
+    std::uint64_t                                    m_sync_pass{0};
     // Per-link wire routing this window last agreed on with the model.
     class Synced_link_routing
     {

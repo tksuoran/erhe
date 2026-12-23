@@ -1,0 +1,447 @@
+#include "schematic/schematic_window.hpp"
+#include "app_context.hpp"
+#include "app_message_bus.hpp"
+#include "editor_log.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
+#include "operations/property_set_operation.hpp"
+#include "scene/scene_root.hpp"
+#include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_piece_node.hpp"
+#include "schematic/schematic_properties.hpp"
+#include "tools/selection_tool.hpp"
+
+#include "erhe_graph/pin.hpp"
+#include "erhe_imgui/imgui_node_editor.h"
+#include "erhe_scene/node.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+
+namespace editor {
+
+Schematic_window::Schematic_window(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    App_context&                 app_context,
+    App_message_bus&             app_message_bus
+)
+    : Graph_editor_window_base{imgui_renderer, imgui_windows, "Schematic", "schematic"}
+    , m_app_context           {app_context}
+{
+    set_default_visibility(erhe::imgui::Window_visibility::hidden);
+    m_selection_subscription = app_message_bus.selection.subscribe(
+        [this](Selection_message&) { m_scene_selection_changed = true; }
+    );
+    m_close_scene_subscription = app_message_bus.close_scene.subscribe(
+        [this](Close_scene_message& message) {
+            if (m_scene_root.lock() == message.scene_root) {
+                show_scene({});
+            }
+            if (Scene_schematic* const schematic = message.scene_root->find_schematic(); schematic != nullptr) {
+                m_views.erase(schematic->graph().get_graph_id());
+            }
+        }
+    );
+}
+
+auto Schematic_window::get_schematic() const -> std::shared_ptr<Scene_schematic>
+{
+    return m_schematic.lock();
+}
+
+auto Schematic_window::get_current_graph() -> erhe::graph::Graph*
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    return schematic ? &schematic->graph() : nullptr;
+}
+
+void Schematic_window::show_scene(const std::shared_ptr<Scene_root>& scene_root)
+{
+    if (const erhe::graph::Graph* const graph = get_current_graph(); graph != nullptr) {
+        const ImVec2 scroll = m_node_editor->GetViewScroll();
+        m_views.insert_or_assign(graph->get_graph_id(), Canvas_view{.scroll_x = scroll.x, .scroll_y = scroll.y, .zoom = m_node_editor->GetCurrentZoom()});
+    }
+    m_scene_root = scene_root;
+    m_schematic.reset();
+    m_node_editor->ClearSelection();
+    m_scene_selection_changed = true;
+    if (!scene_root) {
+        return;
+    }
+    m_schematic = std::dynamic_pointer_cast<Scene_schematic>(scene_root->get_schematic(m_app_context).shared_from_this());
+    const auto view = m_views.find(get_current_graph()->get_graph_id());
+    on_shown_graph_changed((view == m_views.end()) ? View_after_change::content : View_after_change::keep);
+    if (view != m_views.end()) {
+        m_node_editor->SetView(ImVec2{view->second.scroll_x, view->second.scroll_y}, view->second.zoom);
+    }
+}
+
+void Schematic_window::imgui()
+{
+    update_edit_focus(m_app_context);
+    apply_focus_request();
+
+    const std::shared_ptr<Scene_root> scene_root = m_app_context.selection->get_active_scene_root();
+    if ((scene_root != m_scene_root.lock()) || (scene_root && m_schematic.expired())) {
+        show_scene(scene_root);
+    }
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    if (!schematic) {
+        ImGui::TextUnformatted("No active scene. Click a scene's viewport or hierarchy.");
+        return;
+    }
+    if (schematic->update()) {
+        m_scene_selection_changed = true; // a node that is new on the canvas may be selected
+    }
+    if (schematic->get_nodes().empty()) {
+        m_is_empty = true;
+    } else if (std::exchange(m_is_empty, false)) {
+        on_shown_graph_changed(View_after_change::content); // there was nothing to frame
+    }
+    m_play_hold = m_app_context.operation_stack->get_play_hold(); // asked once per frame
+    toolbar_imgui();
+    const bool selects_from_scene = m_scene_selection_changed;
+    draw_canvas(m_app_context, "Schematic");
+    if (!selects_from_scene && !m_scene_selection_changed && m_node_editor->HasSelectionChanged()) {
+        select_in_scene(ImGui::GetIO().KeyCtrl ? Unshown_items::keep_selected : Unshown_items::deselect);
+    }
+    reveal_node();
+}
+
+void Schematic_window::toolbar_imgui()
+{
+    ImGui::Text("Scene: %s", m_scene_root.lock()->get_name().c_str());
+    ImGui::SameLine();
+    const Operation_stack& operation_stack = *m_app_context.operation_stack;
+    if (gated_button("Show All Kit Pieces", operation_stack, m_play_hold, "Show All Kit Pieces")) {
+        show_all_kit_pieces();
+    }
+    ImGui::SameLine();
+    if (gated_button("Automatic Layout", operation_stack, m_play_hold, "Automatic Layout")) {
+        request_automatic_layout(Layout_origin::user_edit);
+    }
+    if (m_play_hold == Play_hold::playing) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("A scene plays: the schematic is read only");
+    }
+}
+
+void Schematic_window::controls_imgui()
+{
+    if (get_current_graph() == nullptr) {
+        ImGui::TextUnformatted("The Schematic window shows no scene.");
+        return;
+    }
+    const Play_gate_scope play_gate{*m_app_context.operation_stack, m_app_context.operation_stack->get_play_hold(), "Add node", Play_gate_extent::group};
+    node_palette();
+}
+
+void Schematic_window::draw_node(App_context& context, Graph_editor_node& node)
+{
+    const Schematic_piece_node* const piece      = dynamic_cast<const Schematic_piece_node*>(&node);
+    const bool                        is_dormant = (piece != nullptr) && piece->is_dormant();
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (is_dormant ? 0.45f : 1.0f));
+    ImGui::BeginDisabled(m_play_hold == Play_hold::playing);
+    Graph_editor_window_base::draw_node(context, node);
+    ImGui::EndDisabled();
+    ImGui::PopStyleVar();
+}
+
+auto Schematic_window::is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool
+{
+    return (m_play_hold != Play_hold::playing) && Graph_editor_window_base::is_link_allowed(lhs, rhs);
+}
+
+auto Schematic_window::connect(erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin) -> bool
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    return schematic && schematic->connect(source_pin, sink_pin);
+}
+
+void Schematic_window::disconnect(erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin)
+{
+    if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
+        schematic->disconnect(source_pin, sink_pin);
+    }
+}
+
+void Schematic_window::collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out)
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    if (!schematic) {
+        return;
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : schematic->get_nodes()) {
+        if (m_node_editor->IsNodeSelected(ax::NodeEditor::NodeId{node->get_id()})) {
+            out.push_back(node);
+        }
+    }
+}
+
+auto Schematic_window::find_graph_editor_node(const std::size_t node_id) -> std::shared_ptr<Graph_editor_node>
+{
+    if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
+        for (const std::shared_ptr<Geometry_graph_node>& node : schematic->get_nodes()) {
+            if (node->get_id() == node_id) {
+                return node;
+            }
+        }
+    }
+    return {};
+}
+
+auto Schematic_window::get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node>
+{
+    const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
+    return (piece != nullptr) ? piece->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
+}
+
+auto Schematic_window::can_copy(const Graph_editor_node& node) const -> bool
+{
+    return dynamic_cast<const Schematic_piece_node*>(&node) == nullptr;
+}
+
+auto Schematic_window::lays_out_stacked_nodes() const -> bool
+{
+    return false; // the places are the plan of the level
+}
+
+auto Schematic_window::get_lone_node_columns(const std::size_t lone_node_count) const -> std::size_t
+{
+    return static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(lone_node_count))));
+}
+
+auto Schematic_window::clipboard_kind() const -> const char*
+{
+    return "schematic";
+}
+
+auto Schematic_window::paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    return schematic ? schematic->paste_nodes(clipboard, position) : std::vector<std::size_t>{};
+}
+
+void Schematic_window::copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+{
+    copy_nodes(nodes);
+}
+
+auto Schematic_window::paste_clipboard_nodes(const ImVec2& position) -> std::vector<std::size_t>
+{
+    return paste_clipboard(position);
+}
+
+void Schematic_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+{
+    if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
+        schematic->remove_items(nodes, links);
+        m_scene_selection_changed = true; // the caller clears the canvas selection, that of pieces which stay too
+    }
+}
+
+void Schematic_window::show_all_kit_pieces()
+{
+    if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
+        log_graph_editor->info("Schematic: {} hidden kit pieces show again", schematic->show_all_kit_pieces());
+    }
+}
+
+void Schematic_window::background_context_menu_extra_items()
+{
+    ImGui::Separator();
+    if (ImGui::MenuItem("Show All Kit Pieces", nullptr, false, m_play_hold != Play_hold::playing)) {
+        show_all_kit_pieces();
+    }
+}
+
+void Schematic_window::build_palette()
+{
+    if (!m_palette_categories.empty()) {
+        return;
+    }
+    m_palette_categories = {
+        Palette_category{
+            .name    = "Values",
+            .entries = {
+                Palette_entry{.type_name = "float",   .label = "Float"},
+                Palette_entry{.type_name = "integer", .label = "Integer"},
+                Palette_entry{.type_name = "bool",    .label = "Bool"},
+                Palette_entry{.type_name = "vector",  .label = "Vector"},
+                Palette_entry{.type_name = "math",    .label = "Math"},
+                Palette_entry{.type_name = "compare", .label = "Compare"},
+                Palette_entry{.type_name = "random",  .label = "Random"},
+                Palette_entry{.type_name = "frame",   .label = "Frame"}
+            }
+        },
+        Palette_category{
+            .name    = "Switch",
+            .entries = {
+                Palette_entry{.type_name = "switch_float", .label = "Switch Float"},
+                Palette_entry{.type_name = "switch_int",   .label = "Switch Integer"},
+                Palette_entry{.type_name = "switch_vec3",  .label = "Switch Vector"}
+            }
+        }
+    };
+    for (const Palette_category& category : m_palette_categories) {
+        for (const Palette_entry& entry : category.entries) {
+            ERHE_VERIFY(get_schematic_kind().offers(entry.type_name));
+        }
+    }
+}
+
+void Schematic_window::add_node_from_palette(const std::string& type_name, const ImVec2* const spawn_position)
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    if (!schematic) {
+        return;
+    }
+    // The palette places a node in view, each a little further down than the last.
+    constexpr float step         = 40.0f; // canvas units
+    constexpr int   step_count   = 8;
+    ImVec2          view_min{};
+    ImVec2          view_max{};
+    m_node_editor->GetCanvasScreenRect(view_min, view_max);
+    const ImVec2 corner = m_node_editor->ScreenToCanvas(view_min);
+    const float  offset = step * static_cast<float>(1 + (m_spawn_count++ % step_count));
+    const ImVec2 position = (spawn_position != nullptr) ? *spawn_position : ImVec2{corner.x + offset, corner.y + offset};
+    std::string refusal;
+    if (schematic->add_node_of_type(type_name, &position, refusal) == nullptr) {
+        log_graph_editor->warn("Schematic: no '{}' node was added: {}", type_name, refusal);
+    }
+}
+
+auto Schematic_window::describe_graph_location() -> std::string
+{
+    const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
+    return scene_root ? fmt::format("schematic: scene '{}'", scene_root->get_name()) : std::string{"schematic (no scene)"};
+}
+
+void Schematic_window::apply_canvas_selection()
+{
+    Graph_editor_window_base::apply_canvas_selection();
+    if (m_scene_selection_changed) {
+        select_from_scene();
+    }
+}
+
+void Schematic_window::select_from_scene()
+{
+    m_scene_selection_changed = false;
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_schematic.lock()->get_nodes()) {
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(node.get());
+        if (piece == nullptr) {
+            continue;
+        }
+        const std::shared_ptr<erhe::scene::Node> scene_node  = piece->get_shown_scene_node();
+        const bool                               is_selected = scene_node && scene_node->is_selected();
+        const ax::NodeEditor::NodeId             node_id{node->get_id()};
+        if (is_selected == m_node_editor->IsNodeSelected(node_id)) {
+            continue;
+        }
+        if (is_selected) {
+            m_node_editor->SelectNode(node_id, true);
+        } else {
+            m_node_editor->DeselectNode(node_id);
+        }
+    }
+}
+
+void Schematic_window::select_nodes(const std::vector<std::size_t>& node_ids)
+{
+    select_canvas_nodes(node_ids);
+    select_in_scene(Unshown_items::deselect);
+}
+
+void Schematic_window::select_in_scene(const Unshown_items unshown_items)
+{
+    {
+        const Scoped_selection_change selection_change{*m_app_context.selection}; // one message
+        write_scene_selection(unshown_items);
+    }
+    m_scene_selection_changed = false; // the message told of what the canvas has
+}
+
+void Schematic_window::write_scene_selection(const Unshown_items unshown_items)
+{
+    Selection& selection     = *m_app_context.selection;
+    bool       selects_piece = false;
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_schematic.lock()->get_nodes()) {
+        const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(node.get());
+        const std::shared_ptr<erhe::scene::Node> scene_node = (piece != nullptr) ? piece->get_shown_scene_node() : std::shared_ptr<erhe::scene::Node>{};
+        if (!scene_node) {
+            continue;
+        }
+        const bool is_selected = m_node_editor->IsNodeSelected(ax::NodeEditor::NodeId{node->get_id()});
+        selects_piece = selects_piece || is_selected;
+        if (is_selected && !scene_node->is_selected()) {
+            selection.add_to_selection(scene_node);
+        } else if (!is_selected && scene_node->is_selected()) {
+            selection.remove_from_selection(scene_node);
+        }
+    }
+    if (!selects_piece || (unshown_items == Unshown_items::keep_selected)) {
+        return;
+    }
+    // A plain click on a piece replaces the scene's selection, as in a viewport: what the canvas does not show goes too.
+    const std::shared_ptr<Scene_root>                   scene_root = m_scene_root.lock();
+    const std::vector<std::shared_ptr<erhe::Item_base>> hosted     = selection.get_hosted_selection(scene_root.get()); // a copy: it changes
+    for (const std::shared_ptr<erhe::Item_base>& item : hosted) {
+        const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
+        if (!node || !m_schematic.lock()->find_piece_node(*node)) {
+            selection.remove_from_selection(item);
+        }
+    }
+}
+
+void Schematic_window::open(const std::shared_ptr<Scene_root>& scene_root)
+{
+    m_app_context.selection->set_active_scene_root(scene_root);
+    show_window();
+    request_focus();
+}
+
+void Schematic_window::show_node(const std::shared_ptr<erhe::scene::Node>& node)
+{
+    const std::shared_ptr<Scene_root> scene_root = static_cast<Scene_root*>(node->get_item_host())->shared_from_this(); // Scene items are hosted by their Scene_root.
+    if (!node->get_value(Schematic::shown_property)) {
+        const erhe::property::Dependency_property& property = Schematic::shown_property.get();
+        const Operation_outcome outcome = m_app_context.operation_stack->execute_now(
+            std::make_shared<Property_set_operation>(
+                node, property, node->read_local_state(property), erhe::property::Local_state{erhe::property::Property_value{true}}
+            )
+        );
+        if (outcome == Operation_outcome::refused) {
+            return; // logged by the stack
+        }
+    }
+    open(scene_root);
+    m_app_context.selection->clear_selection(scene_root.get());
+    m_app_context.selection->add_to_selection(node);
+    m_revealed_node = node;
+}
+
+void Schematic_window::reveal_node()
+{
+    const std::shared_ptr<erhe::scene::Node> node = m_revealed_node.lock();
+    if (!node) {
+        return;
+    }
+    const std::shared_ptr<Schematic_piece_node> piece = m_schematic.lock()->find_piece_node(*node);
+    if (!piece || m_scene_selection_changed) {
+        return; // not on the canvas yet
+    }
+    m_revealed_node.reset();
+    on_shown_graph_changed(View_after_change::keep); // no pending framing of the whole graph moves the view again
+    m_node_editor->NavigateToSelection(false, 0.0f);
+}
+
+} // namespace editor

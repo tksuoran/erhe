@@ -161,7 +161,7 @@ public:
     void set_piece_connectors(Kit_connector_state state);
     void set_connector       (const char* connector_name, Kit_connector_state state);
 
-    // C6.3: the piece's connection rows, read with the record.
+    // C6.3: the piece's connection rows, both ends' records, read at the first call after the record was.
     [[nodiscard]] auto get_connection_rows() -> Kit_connection_rows&;
     // S7.1: the support and status of the piece's surface attachment, read with the record; empty without a record.
     [[nodiscard]] auto get_surface_attachment_text() const -> const std::string&;

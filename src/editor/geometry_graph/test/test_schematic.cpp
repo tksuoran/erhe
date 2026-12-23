@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The schematic of a scene without the editor: two shapes, no window and no undo stack.
@@ -303,6 +304,90 @@ TEST_F(Scene_schematic_test, a_saved_graph_finds_its_scene_nodes_by_uid)
     EXPECT_EQ(loaded->graph().get_links().front()->get_sink()->get_name(), "steps");
     EXPECT_EQ(loaded->write_graph(), saved);
     loaded->detach();
+}
+
+TEST_F(Scene_schematic_test, a_load_drops_what_does_not_read_and_keeps_the_rest)
+{
+    const std::shared_ptr<Mesh>                piece = place("piece"); // a block: width, height, steps
+    const std::shared_ptr<Geometry_graph_node> count = add_value("integer", {{"value", 7}});
+    const std::shared_ptr<Geometry_graph_node> math  = add_value("math", nlohmann::json::object());
+    for (std::size_t slot = 0; slot < 3; ++slot) {
+        ASSERT_TRUE(link(*count, 0, *find(*piece), slot));
+    }
+    ASSERT_TRUE(link(*count, 0, *math, 0));
+    nlohmann::json saved = schematic->write_graph();
+    ASSERT_EQ(saved["links"].size(), 4u);
+    for (nlohmann::json& node : saved["nodes"]) {
+        if (node["type"] == "math") {
+            node["type"] = "of a later version";
+        } else if (node["type"] == "schematic_piece") {
+            node["parameters"]["shape"] = "cylinder"; // radius, height, steps of another type: as if the shape had changed
+        }
+    }
+    Schematic_test_host                    other_host;
+    const std::shared_ptr<Scene_schematic> loaded = make_schematic(other_host);
+    ASSERT_TRUE(loaded->read_graph(saved));
+    EXPECT_EQ(loaded->nodes().size(), 2u);
+    ASSERT_EQ(loaded->graph().get_links().size(), 2u); // width is gone; height is found by its name, steps too: an int feeds a float
+    for (const std::unique_ptr<erhe::graph::Link>& loaded_link : loaded->graph().get_links()) {
+        EXPECT_NE(loaded_link->get_sink()->get_name(), "radius");
+    }
+
+    // Without names the slot says which pin.
+    for (nlohmann::json& saved_link : saved["links"]) {
+        saved_link.erase("sink_pin");
+        saved_link["sink_slot"] = 9;
+    }
+    const std::shared_ptr<Scene_schematic> by_slot = make_schematic(other_host);
+    ASSERT_TRUE(by_slot->read_graph(saved));
+    EXPECT_EQ(by_slot->nodes().size(), 2u);
+    EXPECT_TRUE(by_slot->graph().get_links().empty());
+    loaded->detach();
+    by_slot->detach();
+}
+
+TEST_F(Scene_schematic_test, a_link_undone_while_its_piece_is_hidden_returns_with_the_piece)
+{
+    const std::shared_ptr<Mesh>                 piece = place("piece");
+    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 7.0f}});
+    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
+    ASSERT_TRUE(link(*value, 0, *node, 0));
+    Schematic_link_insert_remove_operation remove{
+        *schematic, schematic, &value->get_output_pins()[0], &node->get_input_pins()[0], Schematic_link_insert_remove_operation::Mode::remove
+    };
+    remove.execute(context);
+    piece->set_value(Schematic::shown_property, false);
+    schematic->update();
+    remove.undo(context);
+    EXPECT_TRUE(schematic->graph().get_links().empty());
+    remove.execute(context); // a redo takes the waiting link away
+    remove.undo(context);
+    piece->clear_value(Schematic::shown_property);
+    schematic->update();
+    EXPECT_EQ(schematic->graph().get_links().size(), 1u);
+}
+
+TEST_F(Scene_schematic_test, the_canvas_version_changes_with_size_and_pins)
+{
+    const std::shared_ptr<Mesh>                 piece = place("piece");
+    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
+    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 7.0f}});
+    std::uint64_t version = node->get_canvas_content()->version;
+    const auto has_new_version = [&node, &version]() -> bool {
+        const std::uint64_t before = std::exchange(version, node->get_canvas_content()->version);
+        return before != version;
+    };
+    piece->set_name("renamed");
+    schematic->update();
+    EXPECT_FALSE(has_new_version());
+    ASSERT_TRUE(link(*value, 0, *node, 0));
+    EXPECT_TRUE(has_new_version());
+    write_kit_piece(*piece, Kit_piece_data{.shape = "cylinder", .parameters = "{}"});
+    schematic->update();
+    EXPECT_TRUE(has_new_version());
+    piece->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    schematic->update();
+    EXPECT_TRUE(has_new_version());
 }
 
 TEST_F(Scene_schematic_test, no_kind_offers_the_piece_node)

@@ -157,8 +157,41 @@ auto paste_graph_nodes(
     return pasted_ids;
 }
 
-// Removes the given nodes and links as ONE undo step (each node operation records and restores its links and
-// canvas position, so a link that touches a removed node is left to it). Used by Cut, Delete and the Ctrl+X shortcut.
+// Appends the operations that remove the given nodes and links. Each node operation records and restores its links and
+// canvas position, so a link that touches a removed node is left to it.
+template <typename Traits>
+void collect_graph_node_removals(
+    typename Traits::Window&                               window,
+    const std::shared_ptr<typename Traits::Asset>&         asset,
+    const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+    const std::span<erhe::graph::Link* const>              links,
+    std::vector<std::shared_ptr<Operation>>&               out_operations
+)
+{
+    using Node    = typename Traits::Node;
+    using Node_op = Graph_node_insert_remove_operation<Traits>;
+    using Link_op = Graph_link_insert_remove_operation<Traits>;
+    const auto is_removed_node = [&nodes](const erhe::graph::Node* node) -> bool {
+        return std::any_of(nodes.begin(), nodes.end(), [node](const std::shared_ptr<Graph_editor_node>& entry) { return entry.get() == node; });
+    };
+    // Links before nodes: undo runs in reverse, so the nodes are back when the links reconnect.
+    for (erhe::graph::Link* link : links) {
+        erhe::graph::Pin* const source_pin = link->get_source();
+        erhe::graph::Pin* const sink_pin   = link->get_sink();
+        if (is_removed_node(source_pin->get_owner_node()) || is_removed_node(sink_pin->get_owner_node())) {
+            continue;
+        }
+        out_operations.push_back(std::make_shared<Link_op>(window, asset, source_pin, sink_pin, Link_op::Mode::remove));
+    }
+    for (const std::shared_ptr<Graph_editor_node>& base_node : nodes) {
+        const std::shared_ptr<Node> node = std::dynamic_pointer_cast<Node>(base_node);
+        if (node) {
+            out_operations.push_back(std::make_shared<Node_op>(window, asset, node, Node_op::Mode::remove));
+        }
+    }
+}
+
+// Removes the given nodes and links as ONE undo step. Used by Cut, Delete and the Ctrl+X shortcut.
 template <typename Traits>
 void remove_graph_nodes(
     typename Traits::Window&                               window,
@@ -168,28 +201,8 @@ void remove_graph_nodes(
     const std::span<erhe::graph::Link* const>              links
 )
 {
-    using Node    = typename Traits::Node;
-    using Node_op = Graph_node_insert_remove_operation<Traits>;
-    using Link_op = Graph_link_insert_remove_operation<Traits>;
-    const auto is_removed_node = [&nodes](const erhe::graph::Node* node) -> bool {
-        return std::any_of(nodes.begin(), nodes.end(), [node](const std::shared_ptr<Graph_editor_node>& entry) { return entry.get() == node; });
-    };
     Compound_operation::Parameters parameters;
-    // Links before nodes: undo runs in reverse, so the nodes are back when the links reconnect.
-    for (erhe::graph::Link* link : links) {
-        erhe::graph::Pin* const source_pin = link->get_source();
-        erhe::graph::Pin* const sink_pin   = link->get_sink();
-        if (is_removed_node(source_pin->get_owner_node()) || is_removed_node(sink_pin->get_owner_node())) {
-            continue;
-        }
-        parameters.operations.push_back(std::make_shared<Link_op>(window, asset, source_pin, sink_pin, Link_op::Mode::remove));
-    }
-    for (const std::shared_ptr<Graph_editor_node>& base_node : nodes) {
-        const std::shared_ptr<Node> node = std::dynamic_pointer_cast<Node>(base_node);
-        if (node) {
-            parameters.operations.push_back(std::make_shared<Node_op>(window, asset, node, Node_op::Mode::remove));
-        }
-    }
+    collect_graph_node_removals<Traits>(window, asset, nodes, links, parameters.operations);
     if (parameters.operations.empty()) {
         return;
     }

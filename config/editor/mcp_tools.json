@@ -13022,7 +13022,7 @@
     "name": "geometry_graph_set_node_layout"
   },
   {
-    "description": "The schematic of a scene (doc/editor/schematic_view.md): a graph of the scene's shown nodes (kit pieces by default, others with the property Schematic.shown) and of value nodes. 'nodes' as get_geometry_graph reports them: a value node, or a node of type schematic_piece, whose pins and output_payloads are the shape parameters with the values the piece shows, with 'state' (active; absent: its scene node is not in the scene; ambiguous: its uid names more than one shown node), 'scene_node_id' and 'scene_type' (null while not active), 'shape', 'problem' (why the kit record does not read) and 'layout_edited'. 'links' as in get_geometry_graph. 'last_update' has the change_count and the milliseconds of the last call that found changes of the scene.",
+    "description": "The schematic of a scene (doc/editor/schematic_view.md): a graph of the scene's shown nodes (kit pieces by default, others with the property Schematic.shown) and of value nodes. 'nodes' as get_geometry_graph reports them: a value node, or a node of type schematic_piece, whose pins and output_payloads are the shape parameters with the values the piece shows, with 'state' (active; absent: its scene node is not in the scene; ambiguous: its uid names more than one shown node), 'scene_node_id' and 'scene_type' (null while not active), 'shape', 'problem' (why the kit record does not read) and 'layout_edited'. 'links' as in get_geometry_graph. 'last_update' has the change_count and the milliseconds of the last call that found changes of the scene. 'window' is there when the Schematic window shows the scene: 'selected_node_ids' and 'layout_pending' of its canvas.",
     "inputSchema": {
       "properties": {
         "include_nodes": {
@@ -13224,6 +13224,114 @@
       "type": "object"
     },
     "name": "schematic_set_node_layout"
+  },
+  {
+    "description": "Set the zoom of the Schematic window's canvas at once, centered on the graph's content (1 = native). The Schematic window must show the scene (open_schematic_window).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "zoom": {
+          "description": "View scale (> 0)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene_name",
+        "zoom"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_set_view"
+  },
+  {
+    "description": "Show the Schematic window on a scene, which becomes the active scene. With scene_node_id it does what Show in Schematic of the hierarchy does: the node is selected and brought into view, and Schematic.shown is set on a node the schematic does not show (one undo entry; refused while a scene plays).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "scene_node_id": {
+          "description": "Id of a scene node to show",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "open_schematic_window"
+  },
+  {
+    "description": "Set the canvas selection of the Schematic window, as clicks do: the scene nodes of selected piece nodes become the scene selection. Omitted or empty node_ids clear it. The Schematic window must show the scene (open_schematic_window).",
+    "inputSchema": {
+      "properties": {
+        "node_ids": {
+          "description": "Ids of schematic nodes (see get_schematic)",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_select_nodes"
+  },
+  {
+    "description": "Delete what the canvas of the Schematic window has selected, as the Delete key does: value nodes and links are removed, a piece node is hidden (Schematic.shown false; its scene node stays). One undo entry. The Schematic window must show the scene (open_schematic_window).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_delete_selected"
+  },
+  {
+    "description": "The clipboard keys of the Schematic window: copy_selected, cut and duplicate take the selected value nodes and the links among them, no piece nodes; paste makes them anew at a canvas position (default [0, 0]). Cut, duplicate and paste are one undo entry each. The Schematic window must show the scene (open_schematic_window).",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "copy_selected, cut, duplicate or paste",
+          "type": "string"
+        },
+        "position": {
+          "description": "Canvas position [x, y] of a paste",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_clipboard"
   },
   {
     "description": "Set a texture graph node's canvas layout: position, requested width / height (canvas units; content is not scaled - the node gets more room; 0 = automatic, content taller/wider than the request wins), and which node edge the input / output pins are laid out on. All arguments except node_id are optional; omitted ones are left unchanged. Returns the resulting layout. Same knobs as the Node Properties window's Position / Size / Inputs / Outputs rows. A change is one undo entry.",

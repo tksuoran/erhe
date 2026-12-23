@@ -3,8 +3,15 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "graph_editor/graph_clipboard.hpp"
+#include "level/kit_piece.hpp"
+#include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/property_set_operation.hpp"
+#include "schematic/schematic_properties.hpp"
 
+#include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
+#include "erhe_scene/scene_host.hpp"
 #include "erhe_verify/verify.hpp"
 
 // The edits that go on the undo stack, apart from the graph itself, which the unit tests build without the stack.
@@ -38,6 +45,75 @@ void Scene_schematic::remove_node(const std::shared_ptr<Geometry_graph_node>& no
     m_context.operation_stack->execute_now(
         std::make_shared<Schematic_node_insert_remove_operation>(*this, self, node, Schematic_node_insert_remove_operation::Mode::remove)
     );
+}
+
+namespace {
+
+[[nodiscard]] auto make_shown_operation(const std::shared_ptr<erhe::scene::Node>& node, const std::optional<bool> after) -> std::shared_ptr<Operation>
+{
+    const erhe::property::Dependency_property& property = Schematic::shown_property.get();
+    return std::make_shared<Property_set_operation>(
+        node, property, node->read_local_state(property),
+        after.has_value() ? std::optional<erhe::property::Local_state>{erhe::property::Property_value{after.value()}} : std::nullopt
+    );
+}
+
+} // anonymous namespace
+
+void Scene_schematic::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+{
+    const std::shared_ptr<Scene_schematic> self = std::dynamic_pointer_cast<Scene_schematic>(shared_from_this());
+    std::vector<std::shared_ptr<Graph_editor_node>> value_nodes;
+    std::vector<std::shared_ptr<Operation>>         hides;
+    for (const std::shared_ptr<Graph_editor_node>& node : nodes) {
+        const std::shared_ptr<Schematic_piece_node> piece = std::dynamic_pointer_cast<Schematic_piece_node>(node);
+        if (!piece) {
+            value_nodes.push_back(node);
+        } else if (const std::shared_ptr<erhe::scene::Node> scene_node = piece->get_shown_scene_node(); scene_node) {
+            hides.push_back(make_shown_operation(scene_node, false));
+        }
+    }
+    Compound_operation::Parameters parameters;
+    collect_graph_node_removals<Schematic_op_traits>(*this, self, value_nodes, links, parameters.operations);
+    parameters.operations.insert(parameters.operations.end(), hides.begin(), hides.end()); // undone first: the links find their piece
+    if (!parameters.operations.empty()) {
+        m_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));
+    }
+}
+
+auto Scene_schematic::paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>
+{
+    const std::shared_ptr<Scene_schematic> self = std::dynamic_pointer_cast<Scene_schematic>(shared_from_this());
+    return paste_graph_nodes<Schematic_op_traits>(
+        *this, m_context, self, clipboard, position,
+        [](App_context& context, const std::string& type_name, const nlohmann::json&) {
+            std::string refusal; // the paste names the type
+            return make_geometry_graph_node(context, get_schematic_kind(), type_name, refusal);
+        }
+    );
+}
+
+auto Scene_schematic::show_all_kit_pieces() -> std::size_t
+{
+    erhe::scene::Scene_host* const host = dynamic_cast<erhe::scene::Scene_host*>(get_item_host());
+    if (host == nullptr) {
+        return 0;
+    }
+    Compound_operation::Parameters parameters;
+    host->get_hosted_scene()->for_each_node(
+        [&parameters](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+            if (carries_kit_piece(*node) && (node->read_local_value(Schematic::shown_property) == std::optional<bool>{false})) {
+                parameters.operations.push_back(make_shown_operation(node, {}));
+            }
+            return true;
+        }
+    );
+    const std::size_t count = parameters.operations.size();
+    if (count == 0) {
+        return 0;
+    }
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));
+    return (outcome == Operation_outcome::refused) ? 0 : count;
 }
 
 auto Scene_schematic::set_node_parameters(
