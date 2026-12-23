@@ -94,6 +94,10 @@ public:
     // Main thread. A graph shape: it takes the place in the table of the shape or failed shape that has its id, else a new
     // one at the end. Returns the refusal, else empty.
     [[nodiscard]] auto add_graph_shape      (Kit_graph_shape&& shape) -> std::string;
+    // The same in two steps: a definition that is kept, null with the refusal, and the place in the table, which one
+    // that had it before may take again.
+    [[nodiscard]] auto store_graph_shape    (Kit_graph_shape&& shape, std::string& out_refusal) -> const Kit_shape_definition*;
+    void               put_graph_shape      (const Kit_shape_definition& shape, const std::shared_ptr<Kit_shape_instances_holder>& instances);
     // What the callbacks of the graph shape in the table run on; null for another id.
     [[nodiscard]] auto find_instances       (std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>;
     // Main thread. No shape has the id then: a C++ shape does not stand in for its file.

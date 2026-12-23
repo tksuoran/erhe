@@ -139,6 +139,9 @@ public:
     // payloads, parameters and evaluation state; cold path. The base
     // reports the raymarched thumbnail status; overrides append to it.
     [[nodiscard]] virtual auto get_warnings() const -> std::vector<std::string>;
+    // Why what the graph is for cannot use it, when that is of this node; it shows below the content. Empty: nothing.
+    void set_use_problem(const std::string& problem);
+    [[nodiscard]] auto get_use_problem() const -> const std::string&;
 
     // Why the last evaluation gave no value although the node makes one: a kit shape is refused for it. Empty: none.
     [[nodiscard]] virtual auto get_evaluation_problem() const -> std::string { return {}; }
@@ -308,6 +311,7 @@ protected:
     Geometry_graph_node*          m_enclosing_group{nullptr}; // owns this node
     std::shared_ptr<Group_edit_scope> m_edit_scope;
     std::string                   m_content_key;
+    std::string                   m_use_problem;
     std::size_t                   m_log_source_id{0};
     std::uint64_t                 m_output_revision{0};
     std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()

@@ -746,6 +746,7 @@ TEST(Kit_shape_instances, an_applied_change_gives_whole_states_while_two_threads
                 find_node(block.marker)      ->read_parameters({{"position", {state, 0, 0}}});
                 EXPECT_EQ(find_node(block.block.output + 1), nullptr); // part_to_geometry: not of the shape
             });
+            EXPECT_NE(shape.instances->get_instances()->make_content_key(), ""); // reads the nodes while they run
         });
     }
 }
@@ -781,6 +782,81 @@ TEST(Kit_shape_instances, an_applied_change_runs_its_dependents_alone)
     for (const GEO::index_t vertex : new_mesh.vertices) {
         EXPECT_EQ(erhe::geometry::get_pointf(new_mesh.vertices, vertex).y, erhe::geometry::get_pointf(old_mesh.vertices, vertex).y);
     }
+}
+
+TEST(Kit_shape_instances, the_content_key_tells_what_the_shape_is_made_of)
+{
+    const Block_builder   block;
+    const Kit_graph_shape shape = make_graph_shape(block, 2);
+    const std::string     key   = shape.instances->get_instances()->make_content_key();
+    Block_builder         other;
+    other.builder.add_node("math", {{"b", 3.0f}}); // nothing depends on it
+    EXPECT_EQ(make_graph_shape(other, 1).instances->get_instances()->make_content_key(), key);
+    other.builder.add_link(other.height, other.output, 2);
+    EXPECT_NE(make_graph_shape(other, 1).instances->get_instances()->make_content_key(), key);
+
+    // An applied change is in the key and in the group, which makes the same instances again.
+    const std::shared_ptr<Kit_shape_instances> instances = shape.instances->get_instances();
+    const auto give_factor = [&](const float factor) {
+        instances->apply([&](const Kit_shape_instances::Find_node& find_node) {
+            json parameters = json::object();
+            find_node(block.half_width[1])->write_parameters(parameters);
+            parameters["b"] = factor;
+            find_node(block.half_width[1])->read_parameters(parameters);
+            find_node(block.half_width[1])->mark_dirty();
+        });
+    };
+    EXPECT_FALSE(instances->has_applied_changes());
+    EXPECT_EQ(instances->make_current_group(), instances->get_group());
+    give_factor(0.75f);
+    EXPECT_TRUE(instances->has_applied_changes());
+    const std::string changed_key = instances->make_content_key();
+    EXPECT_NE(changed_key, key);
+    std::string         refusal;
+    Kit_shape_instances again{get_empty_context(), instances->make_current_group(), std::vector<std::size_t>{instances->get_asset_node_indices()}, 1, refusal};
+    EXPECT_EQ(refusal, "");
+    EXPECT_EQ(again.make_content_key(), changed_key);
+    const Kit_parameter_values values = make_values(shape.definition, 2.0f, 3.0f, 4.0f);
+    const Kit_part_list&       made   = *again.evaluate(values)->mesh;
+    const Kit_part_list&       given  = *instances->evaluate(values)->mesh;
+    Kit_mesh_builder made_builder;
+    Kit_mesh_builder given_builder;
+    run_kit_part_list(made,  made_builder);
+    run_kit_part_list(given, given_builder);
+    GEO::Mesh made_mesh {3, true};
+    GEO::Mesh given_mesh{3, true};
+    made_builder .write(made_mesh);
+    given_builder.write(given_mesh);
+    EXPECT_EQ(kit_test::get_mesh_bits(made_mesh), kit_test::get_mesh_bits(given_mesh));
+    give_factor(0.5f);
+    EXPECT_EQ(instances->make_content_key(), key);
+}
+
+TEST(Kit_graph_shape, a_refusal_has_the_node_it_is_of)
+{
+    const auto find_node = [](const Block_builder& block) {
+        Kit_graph_shape            shape;
+        std::optional<std::size_t> index;
+        EXPECT_NE(make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), 1, shape, &index), "");
+        return index;
+    };
+    Block_builder bad_type;
+    const std::size_t sphere = bad_type.builder.add_node("sphere");
+    EXPECT_EQ(find_node(bad_type), sphere);
+    Block_builder flat;
+    const std::size_t inverse = flat.builder.add_node("expression", {{"formula", "1 / (a - 1)"}});
+    flat.builder.add_link(flat.height, inverse, 0);
+    flat.builder.add_link(inverse, flat.output, 2);
+    EXPECT_EQ(find_node(flat), inverse);
+    std::array<json, 3> inputs = block_inputs();
+    inputs[1].erase("min");
+    inputs[1].erase("max");
+    const Block_builder no_range{block_fields(), inputs};
+    EXPECT_EQ(find_node(no_range), no_range.height);
+    json fields = block_fields();
+    fields["material_slots"] = json::array();
+    const Block_builder no_slot{fields};
+    EXPECT_EQ(find_node(no_slot), no_slot.output);
 }
 
 TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)

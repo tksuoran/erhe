@@ -717,7 +717,7 @@ void Level_kits::for_each_placed_piece(
     }
 }
 
-auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape) -> std::size_t
+void Level_kits::announce_shape_change(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape)
 {
     m_record_connectors.clear();
     m_connector_indicators.forget_all();
@@ -726,6 +726,11 @@ auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, c
     const Kit_shape_changed_message message{.old_shape = old_shape, .new_shape = &new_shape};
     follow_shape_change(message, m_dragged_kit_item);
     m_context.app_message_bus->kit_shape_changed.send_message(message);
+}
+
+auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape) -> std::size_t
+{
+    announce_shape_change(old_shape, new_shape);
     std::map<const Scene_root*, std::vector<std::weak_ptr<erhe::scene::Mesh>>> pieces;
     std::size_t                                                                count = 0;
     for_each_placed_piece(new_shape.id, [&pieces, &count](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data&) {
@@ -738,6 +743,85 @@ auto Level_kits::on_shape_changed(const Kit_shape_definition* const old_shape, c
         }
     }
     return count;
+}
+
+auto Level_kits::make_entry_follow_up() -> std::shared_ptr<Operation>
+{
+    std::shared_ptr<Operation> shape_change = m_shape_edits->follow_graph_edits();
+    std::shared_ptr<Operation> drive        = drive_schematics(m_context); // after it: the pieces it changed may drive others
+    if (!shape_change || !drive) {
+        return shape_change ? shape_change : drive;
+    }
+    return std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {std::move(shape_change), std::move(drive)}});
+}
+
+auto Level_kits::make_shape_follow_operation(Scene_root& scene_root, const std::span<const std::shared_ptr<erhe::scene::Node>> pieces) -> std::shared_ptr<Operation>
+{
+    // A graph edit is no edit of the pieces: those whose connectors come to meet do not connect.
+    const std::optional<Kit_flow_overrides> outer     = m_flow_overrides;
+    Kit_flow_overrides                      overrides = outer.value_or(Kit_flow_overrides{});
+    overrides.auto_connect = false;
+    m_flow_overrides = overrides;
+    std::shared_ptr<Operation> operation = make_attachment_follow_operation(scene_root, {}, pieces);
+    m_flow_overrides = outer;
+    if (operation) {
+        operation->execute(m_context);
+        if (operation->is_refused()) {
+            log_scene->warn("Scene '{}': the pieces joined to a changed kit shape keep their places: {}", scene_root.get_name(), operation->get_error());
+            operation.reset();
+        }
+    }
+    return operation;
+}
+
+void Level_kits::follow_shape_pieces(const std::string_view shape_id, std::vector<std::shared_ptr<Operation>>& out_operations)
+{
+    std::map<const Scene_root*, std::vector<std::shared_ptr<erhe::scene::Node>>> pieces;
+    for_each_placed_piece(shape_id, [&pieces](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data&) {
+        pieces[&scene_root].push_back(mesh);
+    });
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        const auto i = pieces.find(scene_root.get());
+        if ((i == pieces.end()) || (!has_attachments(*scene_root) && !has_surface_attachments(*scene_root))) {
+            continue;
+        }
+        // The place on a surface is of the bounds: these pieces take their meshes now, not from the queue.
+        Scene_refresh refresh{.scene_root = scene_root, .reason = Refresh_reason::shape_change};
+        for (const std::shared_ptr<erhe::scene::Node>& node : i->second) {
+            const bool is_support = std::ranges::any_of(node->get_children(), [](const std::shared_ptr<erhe::Hierarchy>& child) {
+                const erhe::scene::Node* const child_node = dynamic_cast<const erhe::scene::Node*>(child.get());
+                return (child_node != nullptr) && is_surface_attached_to_parent(*child_node);
+            });
+            if (is_support || is_surface_attached_to_parent(*node)) {
+                static_cast<void>(refresh_piece(refresh, std::static_pointer_cast<erhe::scene::Mesh>(node)));
+            }
+        }
+        if (std::shared_ptr<Operation> operation = make_shape_follow_operation(*scene_root, i->second); operation) {
+            out_operations.push_back(std::move(operation));
+        }
+    }
+}
+
+auto Level_kits::follow_shape_step(const std::string_view shape_id) -> std::shared_ptr<Operation>
+{
+    Compound_operation::Parameters parameters;
+    std::map<const Scene_root*, std::vector<std::shared_ptr<erhe::scene::Node>>> pieces;
+    for_each_placed_piece(shape_id, [&pieces](const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data&) {
+        pieces[&scene_root].push_back(mesh);
+    });
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        const auto i = pieces.find(scene_root.get());
+        if ((i == pieces.end()) || (!has_attachments(*scene_root) && !has_surface_attachments(*scene_root))) {
+            continue;
+        }
+        if (std::shared_ptr<Operation> operation = make_shape_follow_operation(*scene_root, i->second); operation) {
+            parameters.operations.push_back(std::move(operation));
+            if (std::shared_ptr<Operation> drive = drive_schematic(m_context, *scene_root, nullptr); drive) {
+                parameters.operations.push_back(std::move(drive));
+            }
+        }
+    }
+    return parameters.operations.empty() ? std::shared_ptr<Operation>{} : std::make_shared<Compound_operation>(std::move(parameters));
 }
 
 void Level_kits::queue_shape_refresh(const std::shared_ptr<Scene_root>& scene_root, std::vector<std::weak_ptr<erhe::scene::Mesh>>&& pieces)
@@ -1750,6 +1834,7 @@ void Level_kits::finish_scene_refresh(Scene_refresh& refresh)
 
 void Level_kits::update_scene_refreshes()
 {
+    m_shape_edits->update();
     if (m_parameter_preview.has_value() || !m_layout_preview.empty()) {
         return; // the drag gives back at a cancel what the pieces have now
     }
@@ -1783,7 +1868,7 @@ void Level_kits::update_scene_refreshes()
 
 auto Level_kits::get_pending_refresh_count() const -> std::size_t
 {
-    std::size_t count = 0;
+    std::size_t count = m_shape_edits->get_waiting_count();
     for (const Scene_refresh& refresh : m_scene_refreshes) {
         count += (refresh.pieces.size() - refresh.next) + 1; // the finish (on_done) is pending too
     }
@@ -3328,6 +3413,27 @@ void apply_preview_primitives(App_context& context, const std::shared_ptr<erhe::
 
 } // anonymous namespace
 
+auto Level_kits::show_shape_step(const std::shared_ptr<erhe::scene::Mesh>& mesh) -> bool
+{
+    const std::optional<Kit_piece_data> record = read_kit_piece(*mesh);
+    Kit_parameter_values                values;
+    if (!record.has_value() || (mesh->get_item_host() == nullptr) || !read_piece_values(record.value(), values).empty()) {
+        return false;
+    }
+    const std::shared_ptr<Brush> brush  = get_brush(values, Kit_tangents::preview);
+    const Brush::Scaled* const   scaled = brush ? brush->get_scaled(1.0) : nullptr;
+    if ((scaled == nullptr) || (mesh->get_primitives().size() != scaled->part_primitives.size())) {
+        return false;
+    }
+    apply_preview_primitives(m_context, mesh, with_brush_primitives(mesh->get_primitives(), *scaled));
+    return true;
+}
+
+void Level_kits::restore_piece_primitives(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::vector<erhe::scene::Mesh_primitive>& primitives)
+{
+    apply_preview_primitives(m_context, mesh, primitives);
+}
+
 auto Level_kits::is_previewing(const erhe::scene::Node& node) const -> bool
 {
     return m_parameter_preview.has_value() && (m_parameter_preview.value().mesh.get() == &node);
@@ -3413,7 +3519,8 @@ void Level_kits::show_value_step(Kit_value_drag&& drag)
     const double take_back_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     hold_selection();
     const bool outer = std::exchange(m_flow_previewing, true);
-    std::shared_ptr<Operation> step = drive_schematic(m_context, *preview.value_drag.value().scene_root, &preview.accepted);
+    const Kit_value_drag&      value_drag = preview.value_drag.value();
+    std::shared_ptr<Operation> step       = value_drag.run_step ? value_drag.run_step() : drive_schematic(m_context, *value_drag.scene_root, &preview.accepted);
     m_flow_previewing = outer;
     restore_held_selection();
     if (step) {
@@ -3462,6 +3569,12 @@ void Level_kits::undo_parameter_preview_run(Kit_parameter_preview& preview)
     m_flow_previewing = outer;
     restore_held_selection();
     preview.run.clear();
+    if (preview.value_drag.has_value() && (preview.value_drag.value().scene_root == nullptr)) {
+        for (const std::shared_ptr<Scene_root>& each : m_context.app_scenes->get_scene_roots()) {
+            each->get_scene().update_node_transforms();
+        }
+        return;
+    }
     Scene_root* const scene_root = preview.value_drag.has_value() ? preview.value_drag.value().scene_root : dynamic_cast<Scene_root*>(preview.mesh->get_item_host());
     if (scene_root != nullptr) {
         scene_root->get_scene().update_node_transforms();
@@ -3555,7 +3668,9 @@ void Level_kits::on_close_scene(const erhe::Item_host* const closing_host)
         !m_parameter_preview.has_value()                   ? nullptr :
         m_parameter_preview.value().value_drag.has_value() ? static_cast<const erhe::Item_host*>(m_parameter_preview.value().value_drag.value().scene_root) :
                                                              m_parameter_preview.value().mesh->get_item_host();
-    if (m_parameter_preview.has_value() && (preview_host == closing_host)) {
+    if (m_parameter_preview.has_value() && m_parameter_preview.value().value_drag.has_value() && (m_parameter_preview.value().value_drag.value().scene_root == nullptr)) {
+        cancel_parameter_preview(); // it may show in the closing scene
+    } else if (m_parameter_preview.has_value() && (preview_host == closing_host)) {
         m_parameter_preview.value().run.clear(); // the moves and the flow go with the scene
         cancel_parameter_preview();
     }

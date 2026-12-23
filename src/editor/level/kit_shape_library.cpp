@@ -341,22 +341,36 @@ void Kit_shape_library::collect_foliage_shapes()
 
 auto Kit_shape_library::add_graph_shape(Kit_graph_shape&& graph_shape) -> std::string
 {
+    const std::shared_ptr<Kit_shape_instances_holder> instances = graph_shape.instances;
+    std::string                                       refusal;
+    if (const Kit_shape_definition* const shape = store_graph_shape(std::move(graph_shape), refusal); shape != nullptr) {
+        put_graph_shape(*shape, instances);
+    }
+    return refusal;
+}
+
+auto Kit_shape_library::store_graph_shape(Kit_graph_shape&& graph_shape, std::string& out_refusal) -> const Kit_shape_definition*
+{
     Kit_shape_definition& definition = graph_shape.definition;
     ERHE_VERIFY(!definition.file.empty());
     if (find_kit(definition.kit) == nullptr) {
-        return fmt::format("there is no kit '{}'", definition.kit);
+        out_refusal = fmt::format("there is no kit '{}'", definition.kit);
+        return nullptr;
     }
-    const Kit_shape_definition* const                         shape = m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(definition))).get();
-    const std::vector<const Kit_shape_definition*>::iterator place = std::ranges::find(m_shapes, shape->id, &Kit_shape_definition::id);
+    return m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(definition))).get();
+}
+
+void Kit_shape_library::put_graph_shape(const Kit_shape_definition& shape, const std::shared_ptr<Kit_shape_instances_holder>& instances)
+{
+    const std::vector<const Kit_shape_definition*>::iterator place = std::ranges::find(m_shapes, shape.id, &Kit_shape_definition::id);
     if (place != m_shapes.end()) {
-        *place = shape;
+        *place = &shape;
     } else {
-        m_shapes.push_back(shape);
+        m_shapes.push_back(&shape);
     }
-    std::erase_if(m_failed_shapes, [shape](const Kit_failed_shape& failed) { return failed.id == shape->id; });
-    m_instances.insert_or_assign(shape->id, std::move(graph_shape.instances));
+    std::erase_if(m_failed_shapes, [&shape](const Kit_failed_shape& failed) { return failed.id == shape.id; });
+    m_instances.insert_or_assign(shape.id, instances);
     collect_foliage_shapes();
-    return {};
 }
 
 auto Kit_shape_library::find_instances(const std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>

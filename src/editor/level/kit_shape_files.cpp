@@ -84,10 +84,33 @@ auto get_kit_shape_file_id(const std::string_view path) -> std::string
     return std::string{id};
 }
 
+auto make_kit_file_shape(
+    App_context&                                 context,
+    const std::string&                           path,
+    const std::shared_ptr<const Embedded_group>& group,
+    const std::size_t                            instance_count,
+    Kit_graph_shape&                             out_shape,
+    std::optional<std::size_t>* const            out_problem_node_index
+) -> std::string
+{
+    Kit_graph_shape shape;
+    if (std::string refusal = make_kit_shape_definition(context, group, instance_count, shape, out_problem_node_index); !refusal.empty()) {
+        return refusal;
+    }
+    if (shape.definition.id != get_kit_shape_file_id(path)) {
+        if (out_problem_node_index != nullptr) {
+            *out_problem_node_index = find_kit_shape_output_node(*group);
+        }
+        return fmt::format("it states the id '{}', which is not the name of the file", shape.definition.id);
+    }
+    shape.definition.file = path;
+    out_shape = std::move(shape);
+    return {};
+}
+
 // The file as a save of the Geometry Graph window writes it (doc/editor/geometry_nodes.md "Group files").
 auto read_kit_shape_file(App_context& context, const std::string& path, const std::size_t instance_count, Kit_graph_shape& out_shape) -> std::string
 {
-    const std::string id = get_kit_shape_file_id(path);
     const std::optional<std::string> text = erhe::file::read("Kit shape file", erhe::file::from_string(path));
     if (!text.has_value()) {
         return "the file cannot be read, or is empty";
@@ -105,16 +128,7 @@ auto read_kit_shape_file(App_context& context, const std::string& path, const st
     } catch (const nlohmann::json::exception& exception) {
         return fmt::format("the asset is malformed: {}", exception.what());
     }
-    Kit_graph_shape shape;
-    if (std::string refusal = make_kit_shape_definition(context, group, instance_count, shape); !refusal.empty()) {
-        return refusal;
-    }
-    if (shape.definition.id != id) {
-        return fmt::format("it states the id '{}', which is not the name of the file", shape.definition.id);
-    }
-    shape.definition.file = path;
-    out_shape = std::move(shape);
-    return {};
+    return make_kit_file_shape(context, path, group, instance_count, out_shape);
 }
 
 auto load_kit_shape_file(App_context& context, const std::string& path, const std::size_t instance_count, Kit_shape_library& library) -> std::string

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -9,6 +11,7 @@
 namespace editor {
 
 class App_context;
+class Embedded_group;
 class Kit_graph_shape;
 class Kit_shape_library;
 
@@ -23,6 +26,17 @@ void load_kit_shape_files(App_context& context, std::string_view directory, std:
 
 // Main thread. The shape of the file, <id>.json; returns why it gives none, which leaves out_shape as it was, else empty.
 [[nodiscard]] auto read_kit_shape_file(App_context& context, const std::string& path, std::size_t instance_count, Kit_graph_shape& out_shape) -> std::string;
+
+// Main thread. The same of a group that is, or is to be, the content of the file; out_problem_node_index as
+// make_kit_shape_definition() gives it.
+[[nodiscard]] auto make_kit_file_shape(
+    App_context&                                 context,
+    const std::string&                           path,
+    const std::shared_ptr<const Embedded_group>& group,
+    std::size_t                                  instance_count,
+    Kit_graph_shape&                             out_shape,
+    std::optional<std::size_t>*                  out_problem_node_index = nullptr
+) -> std::string;
 
 // The id a file of the path gives a shape: the name without .json.
 [[nodiscard]] auto get_kit_shape_file_id(std::string_view path) -> std::string;

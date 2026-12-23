@@ -2822,7 +2822,7 @@
     "name": "level_get_kit_thumbnails"
   },
   {
-    "description": "Edit a kit shape that is a file of res/editor/kit_shapes, as Edit Shape of the Level Kit window. action edit shows the Geometry Graph window with the shape's group entered; the geometry_graph_* tools then act on it, and geometry_graph_group save writes the file, takes the shape into use and gives every placed piece of the open scenes the new mesh over the next frames (get_async_status). A saved file whose shape cannot be taken into use is named by kit_shape_problem of geometry_graph_group and by file_problems of level_get_kits; the shape in use stays. action read_file reads the file again and takes its shape into use. Refused for a shape made by code.",
+    "description": "Edit a kit shape that is a file of res/editor/kit_shapes, as Edit Shape of the Level Kit window. action edit shows the Geometry Graph window with the shape's group entered; the geometry_graph_* tools then act on it. Each edit, its undo and its redo take the shape of the graph into use and give every placed piece of the open scenes the new mesh over the next frames (get_async_status); geometry_graph_group save writes the file alone. A graph whose shape cannot be taken into use is named by kit_shape_problem of geometry_graph_group, by file_problems of level_get_kits and by the warnings of the node it is of; the shape in use stays. action read_file reads the file again and takes its shape into use, as one undo entry. Refused for a shape made by code.",
     "inputSchema": {
       "properties": {
         "shape": {

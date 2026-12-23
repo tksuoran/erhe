@@ -635,10 +635,11 @@ public:
 class Kit_value_drag
 {
 public:
-    Scene_root*                            scene_root{nullptr};
+    Scene_root*                            scene_root{nullptr}; // null: the drag is of no scene, its steps may change each
     std::shared_ptr<const erhe::Item_base> source;    // of the values
     std::function<bool()>                  is_lost;   // asked once per frame
     std::function<void()>                  on_cancel; // the pieces are back; the source takes its values from before back
+    std::function<std::shared_ptr<Operation>()> run_step{}; // executes what a step takes back; null: the scene's schematic links
 };
 
 // The live parameter drag (D3.6): the piece, its state from before the drag and the step shown. With a value drag there is
@@ -692,6 +693,16 @@ public:
     // A shape of the library was made anew (Kit_shape_changed_message): sends the message and queues each placed piece of
     // it to take the new mesh, without an undo entry. old_shape is null for an id that had none. Returns their count.
     auto on_shape_changed(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape) -> std::size_t;
+    // The same without the pieces: for a step of a drag in the shape's graph.
+    void announce_shape_change(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape);
+    // Operation_stack::set_follow_up_hook(): the kit shapes the entry changed, then what the schematics' links make of it.
+    [[nodiscard]] auto make_entry_follow_up() -> std::shared_ptr<Operation>;
+    // What a parameter change does with what is joined to a piece and rests on it, for every piece of a changed shape.
+    void follow_shape_pieces(std::string_view shape_id, std::vector<std::shared_ptr<Operation>>& out_operations);
+    [[nodiscard]] auto follow_shape_step(std::string_view shape_id) -> std::shared_ptr<Operation>; // of a drag, taken back by the next step
+    // The piece shows its shape as it is, with preview tangents; its record, brush and body stay. False: it kept its mesh.
+    [[nodiscard]] auto show_shape_step(const std::shared_ptr<erhe::scene::Mesh>& mesh) -> bool;
+    void restore_piece_primitives(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::vector<erhe::scene::Mesh_primitive>& primitives);
     // The pieces of the shape in the open scenes, but for prepared runs, which keep the meshes they were built with.
     void for_each_placed_piece(
         std::string_view shape_id,
@@ -963,6 +974,8 @@ public:
     ) const -> std::string;
     // Whether any node of the scene carries an attachment value.
     [[nodiscard]] static auto has_attachments(const Scene_root& scene_root) -> bool;
+    // make_attachment_follow_operation() for pieces whose shape changed, executed; null: nothing follows, or it is refused.
+    [[nodiscard]] auto make_shape_follow_operation(Scene_root& scene_root, std::span<const std::shared_ptr<erhe::scene::Node>> pieces) -> std::shared_ptr<Operation>;
     // The operation, appended last to a change's entry, whose first execute records the followers' moves, the detaches
     // and the snapped release's attachment (build_attachment_follow_ups()); null when there is nothing to follow or attach.
     [[nodiscard]] auto make_attachment_follow_operation(

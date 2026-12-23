@@ -8,9 +8,11 @@
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 
 namespace editor {
@@ -18,8 +20,9 @@ namespace editor {
 class Kit_shape_instances::Instance
 {
 public:
-    explicit Instance(App_context& context)
-        : group{std::make_shared<Group_node>(context)}
+    Instance(App_context& context, const std::vector<std::size_t>& asset_node_indices_in)
+        : group             {std::make_shared<Group_node>(context)}
+        , asset_node_indices{asset_node_indices_in}
     {
     }
 
@@ -38,9 +41,7 @@ public:
         inputs = run_inputs;
         subgraph.graph.evaluate_if_dirty();
         Kit_shape_products run_products = make_products();
-        if (std::string problem = find_problem(); !problem.empty()) { // before an error of the nodes it reached
-            run_products.error = std::move(problem);
-        }
+        find_problem(run_products); // before an error of the nodes it reached
         return std::make_shared<const Kit_shape_products>(std::move(run_products));
     }
 
@@ -69,27 +70,50 @@ public:
         }
     }
 
-    [[nodiscard]] auto find_problem() const -> std::string
+    // Replaces the error with the first one of a node's evaluation.
+    void find_problem(Kit_shape_products& io_products) const
     {
-        std::string found;
-        visit_geometry_graph_nodes(group->get_subgraph_nodes(), [&found](const Geometry_graph_node& node) {
-            if (found.empty()) {
-                found = node.get_evaluation_problem();
-                if (!found.empty()) {
-                    found = fmt::format("the node '{}': {}", node.get_name(), found);
+        const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = group->get_subgraph_nodes();
+        for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+            std::string found;
+            const auto  look = [&found](const Geometry_graph_node& node) {
+                if (found.empty()) {
+                    found = node.get_evaluation_problem();
+                    if (!found.empty()) {
+                        found = fmt::format("the node '{}': {}", node.get_name(), found);
+                    }
                 }
+            };
+            look(*nodes[i]);
+            if (const Group_node* const nested = dynamic_cast<const Group_node*>(nodes[i].get()); nested != nullptr) {
+                visit_geometry_graph_nodes(nested->get_subgraph_nodes(), look);
             }
-        });
-        return found;
+            if (!found.empty()) {
+                io_products.error              = std::move(found);
+                io_products.problem_node_index = get_asset_node_index(nodes[i].get());
+                return;
+            }
+        }
+    }
+
+    [[nodiscard]] auto get_asset_node_index(const Geometry_graph_node* const node) const -> std::optional<std::size_t>
+    {
+        const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = group->get_subgraph_nodes();
+        const std::size_t i = static_cast<std::size_t>(std::ranges::find(nodes, node, &std::shared_ptr<Geometry_graph_node>::get) - nodes.begin());
+        return (i < asset_node_indices.size()) ? std::optional<std::size_t>{asset_node_indices[i]} : std::optional<std::size_t>{};
     }
 
     [[nodiscard]] auto make_products() const -> Kit_shape_products
     {
         Kit_shape_products products = output->get_products();
+        if (!products.error.empty()) {
+            products.problem_node_index = get_asset_node_index(output);
+        }
         products.connectors.resize(connectors.size());
         for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
             if (std::string refusal = connectors[i]->make_connector(connector_names[i], products.connectors[i]); !refusal.empty() && products.error.empty()) {
-                products.error = std::move(refusal);
+                products.error              = std::move(refusal);
+                products.problem_node_index = get_asset_node_index(connectors[i]);
             }
         }
         const std::vector<std::string>& slots = output->get_fields().material_slots;
@@ -106,13 +130,15 @@ public:
                 }
             );
             if (!std::isfinite(products.supply.back().length) && products.error.empty()) {
-                products.error = fmt::format("the length supplied over '{}' is not finite", fields.connector);
+                products.error              = fmt::format("the length supplied over '{}' is not finite", fields.connector);
+                products.problem_node_index = get_asset_node_index(supplies[i]);
             }
         }
         return products;
     }
 
     std::shared_ptr<Group_node>               group;
+    const std::vector<std::size_t>&           asset_node_indices; // of the pool
     const Shape_output_node*                  output{nullptr};
     std::vector<const Connector_node*>        connectors;
     std::vector<const char*>                  connector_names;
@@ -130,11 +156,12 @@ Kit_shape_instances::Kit_shape_instances(
     const std::size_t                            instance_count,
     std::string&                                 out_refusal
 )
-    : m_asset_node_indices{std::move(asset_node_indices)}
+    : m_group             {definition}
+    , m_asset_node_indices{std::move(asset_node_indices)}
 {
     ERHE_VERIFY(instance_count > 0);
     for (std::size_t i = 0; (i < instance_count) && out_refusal.empty(); ++i) {
-        std::unique_ptr<Instance>& instance = m_instances.emplace_back(std::make_unique<Instance>(context));
+        std::unique_ptr<Instance>& instance = m_instances.emplace_back(std::make_unique<Instance>(context, m_asset_node_indices));
         instance->group->set_embedded_group(definition);
         out_refusal = !instance->group->get_definition_error().empty() ? instance->group->get_definition_error() : instance->group->get_nested_error();
         instance->find_nodes();
@@ -233,9 +260,67 @@ void Kit_shape_instances::apply(const std::function<void(const Find_node& find_n
             instance->find_nodes(); // names and orders may be new
             instance->products.reset(); // the inputs stay, as the input nodes hold them: the next run is of what the change marked dirty
         }
-        m_is_applying = false;
+        m_is_applying         = false;
+        m_has_applied_changes = true;
     }
     m_state_changed.notify_all();
+}
+
+auto Kit_shape_instances::get_group() const -> const std::shared_ptr<const Embedded_group>&
+{
+    return m_group;
+}
+
+auto Kit_shape_instances::get_asset_node_indices() const -> const std::vector<std::size_t>&
+{
+    return m_asset_node_indices;
+}
+
+auto Kit_shape_instances::get_instance_count() const -> std::size_t
+{
+    return m_instances.size();
+}
+
+auto Kit_shape_instances::has_applied_changes() const -> bool
+{
+    return m_has_applied_changes;
+}
+
+auto Kit_shape_instances::make_current_group() const -> std::shared_ptr<const Embedded_group>
+{
+    if (!m_has_applied_changes) {
+        return m_group;
+    }
+    const std::shared_ptr<Embedded_group>                    group = std::make_shared<Embedded_group>(*m_group);
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = m_instances.front()->group->get_subgraph_nodes();
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        nlohmann::json parameters = nlohmann::json::object();
+        nodes[i]->write_parameters(parameters);
+        group->asset["nodes"][i]["parameters"] = std::move(parameters);
+    }
+    return group;
+}
+
+// The nodes write what they read, so a number or a default states itself one way; the places of the nodes are left out.
+auto Kit_shape_instances::make_content_key() const -> std::string
+{
+    std::string text;
+    visit_geometry_graph_nodes(m_instances.front()->group->get_subgraph_nodes(), [&text](const Geometry_graph_node& node) {
+        fmt::format_to(std::back_inserter(text), "{} {}\n", node.get_factory_type_name(), node.dump_parameters());
+        if (const Group_node* const group = dynamic_cast<const Group_node*>(&node); group != nullptr) {
+            const Geometry_group_definition definition = group->get_definition();
+            if (definition.file) {
+                fmt::format_to(std::back_inserter(text), "{}\n", definition.file->hash.to_hex());
+            }
+        }
+    });
+    const nlohmann::json links = m_group->asset.value("links", nlohmann::json::array());
+    for (const nlohmann::json& link : links) {
+        for (const char* const name : {"source_node", "source_slot", "sink_node", "sink_slot"}) {
+            fmt::format_to(std::back_inserter(text), "{} ", link.value(name, std::size_t{0}));
+        }
+    }
+    return text;
 }
 
 auto Kit_shape_instances::get_input_count() const -> std::size_t

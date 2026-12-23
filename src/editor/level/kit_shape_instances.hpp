@@ -48,6 +48,15 @@ public:
     // marked dirty and what depends on them. The change calls no evaluate().
     void apply(const std::function<void(const Find_node& find_node)>& change);
 
+    // What the instances were made of, apply() not counted; its nodes are those the shape needs.
+    [[nodiscard]] auto get_group             () const -> const std::shared_ptr<const Embedded_group>&;
+    [[nodiscard]] auto get_asset_node_indices() const -> const std::vector<std::size_t>&;
+    [[nodiscard]] auto get_instance_count    () const -> std::size_t;
+    [[nodiscard]] auto has_applied_changes   () const -> bool;
+    // The same with what apply() changed; the text is the same for groups that give the same shape. Main thread.
+    [[nodiscard]] auto make_current_group() const -> std::shared_ptr<const Embedded_group>;
+    [[nodiscard]] auto make_content_key  () const -> std::string;
+
     // The node of the first instance, for what every run has alike: its fields and links. Main thread.
     [[nodiscard]] auto get_shape_output() const -> const Shape_output_node&;
     [[nodiscard]] auto get_input_count () const -> std::size_t;
@@ -64,7 +73,9 @@ private:
     std::condition_variable                m_state_changed; // an instance is free, or apply() is done
     std::vector<std::unique_ptr<Instance>> m_instances;
     std::size_t                            m_input_count{0};
+    std::shared_ptr<const Embedded_group>  m_group;
     std::vector<std::size_t>               m_asset_node_indices;
+    bool                                   m_has_applied_changes{false};
     std::size_t                            m_run_count{0};
     bool                                   m_is_applying{false}; // evaluate() waits
 };

@@ -281,7 +281,10 @@ namespace {
     if (node.has_canvas_position()) {
         result["position"] = {node.get_canvas_x(), node.get_canvas_y()};
     }
-    const std::vector<std::string> warnings = node.get_warnings();
+    std::vector<std::string> warnings = node.get_warnings();
+    if (!node.get_use_problem().empty()) {
+        warnings.push_back(node.get_use_problem());
+    }
     if (!warnings.empty()) {
         result["warnings"] = warnings;
     }

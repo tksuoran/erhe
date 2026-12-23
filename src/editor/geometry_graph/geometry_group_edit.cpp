@@ -496,13 +496,21 @@ public:
 
     std::string refusal;
 
-    explicit Entry_maker(const Group_definition& target) : m_target{&target} {}
+    enum class Contents : unsigned int {
+        published = 0, // of the target, what it is to be published with
+        live           // of what is entered, its nodes as they are now
+    };
+    explicit Entry_maker(const Group_definition& target, const Contents contents = Contents::published) : m_target{&target}, m_contents{contents} {}
 
 private:
     [[nodiscard]] auto make_new(const Group_definition& definition) -> std::shared_ptr<const Embedded_group>
     {
         // One that is held stays so while another definition is published.
-        const std::shared_ptr<const Group_content>& held_content = (&definition == m_target) ? definition.content : definition.entry_content;
+        const std::shared_ptr<Group_node>          open         = (m_contents == Contents::live) ? get_open_instance(definition) : std::shared_ptr<Group_node>{};
+        const std::shared_ptr<const Group_content> held_content =
+            open                       ? capture_geometry_group(*open, open->get_edit_content()) :
+            (&definition == m_target) ? definition.content :
+                                        definition.entry_content;
         const Group_content&                        content      = *held_content;
         std::vector<std::shared_ptr<const Embedded_group>> nested_entries;
         for (const std::string& key : content.order) {
@@ -602,6 +610,7 @@ private:
     }
 
     const Group_definition*                                                  m_target; // the one that is published
+    Contents                                                                 m_contents;
     std::map<const Group_definition*, std::shared_ptr<const Embedded_group>> m_entries;
 };
 
@@ -986,6 +995,14 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
     group.on_inner_nodes_changed();
 }
 
+// The kit shape of an open group follows with the entry's follow-up.
+void note_graph_edited(App_context& context)
+{
+    if (context.level_kits != nullptr) {
+        context.level_kits->get_shape_edits().note_graph_edited();
+    }
+}
+
 // The undo entry of one edit in a group: the content of the definition before and after it. While the group is open
 // the entry acts on the live subgraph, else on the definition, whichever instance the edit was made in.
 class Group_edit_operation : public Operation
@@ -1062,6 +1079,7 @@ private:
 
     void apply(App_context& context, const Change& change, const std::shared_ptr<const Group_content>& from, const std::shared_ptr<const Group_content>& to)
     {
+        note_graph_edited(context);
         if (const std::shared_ptr<Group_node> open = get_open_instance(*change.definition); open) {
             const std::shared_ptr<const Group_content> content = open->get_edit_content();
             apply_to_subgraph(context, *open, *content, *apply_change(content, from, to));
@@ -1234,7 +1252,7 @@ auto open_geometry_group(App_context& context, Group_node& group) -> std::string
     return {};
 }
 
-auto record_geometry_group_edit(const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>
+auto record_geometry_group_edit(App_context& context, const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>
 {
     std::vector<Group_edit_operation::Change> changes;
     bool                                      is_empty = false;
@@ -1264,7 +1282,27 @@ auto record_geometry_group_edit(const std::shared_ptr<Operation>& operation) -> 
     if (changes.empty()) {
         return is_empty ? std::shared_ptr<Operation>{} : operation; // an edit of what no definition holds is no step
     }
+    note_graph_edited(context);
     return std::make_shared<Group_edit_operation>(std::string{operation->describe()}, is_empty ? std::shared_ptr<Operation>{} : operation, std::move(changes));
+}
+
+void for_each_open_geometry_group_file(const std::function<void(Group_node&)>& visit)
+{
+    const std::vector<std::weak_ptr<Group_node>> open_groups = get_open_groups();
+    for (const std::weak_ptr<Group_node>& weak_group : open_groups) {
+        const std::shared_ptr<Group_node> group = weak_group.lock();
+        if (group && group->is_open() && !group->is_entry_instance()) {
+            visit(*group);
+        }
+    }
+}
+
+auto make_live_geometry_group_entry(const Group_node& group, std::string& out_refusal) -> std::shared_ptr<const Embedded_group>
+{
+    Entry_maker                                 maker{*group.get_group_definition(), Entry_maker::Contents::live};
+    const std::shared_ptr<const Embedded_group> entry = maker.make(*group.get_group_definition());
+    out_refusal = maker.refusal;
+    return entry;
 }
 
 void note_geometry_group_arrival(const Geometry_graph_level& level, Geometry_graph_node& node)

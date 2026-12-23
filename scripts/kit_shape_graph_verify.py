@@ -6,8 +6,11 @@ Each headless editor runs in a working directory with its own copy of the files 
   edit  Edit Shape in the Level Kit window and Save in the Geometry Graph window: the placed pieces of every open scene, the
         thumbnail and the holders of values follow; undo; files that give no shape or do not fit the placed pieces; a
         directory that cannot be written; the edits a scene close and an exit leave; the prepared assets of a later session
+  live  the pieces, what is joined to them and rests on them, the connectors, the handles and the thumbnail at each recorded
+        edit and mid-drag, before a save; the release, Escape and what else ends a drag; a value that gives no shape; undo and
+        redo of a run of edits of the graph and the scenes; a play; a scene closed mid-drag; the times of a drag
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -26,7 +29,7 @@ import editor_build  # noqa: E402
 import kit_shape_files_verify as files  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import check  # noqa: E402
-from schematic_verify import Schematic, add_value, slot_of  # noqa: E402
+from schematic_verify import Schematic, add_value, difference, drag, item_center, release, shown_state, slot_of, step, undo_depth  # noqa: E402
 
 REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
@@ -190,20 +193,22 @@ def run_edit(exe, work, screenshot):
     # An edit and its save.
     session.set_width_factor(1.2)
     editor.wait_idle()
-    check("an edit leaves the placed pieces until the save", widths(editor, first, names) == {"plain": 1.0, "wide": 2.0, "same": 1.0} and session.level()[0]["unsaved_edits"], "")
     editor.wait_frames(3)
+    live = files.pieces_of(editor, first)
+    check("the edits are not saved", session.level()[0]["unsaved_edits"] and read_json(file_path) == shipped, "")
     steps = len(editor.call("get_undo_redo_stack")["undo"])
     click(editor, GRAPH_WINDOW, "Save")
     after = files.pieces_of(editor, first)
-    check("Save gives the pieces of the shape the new mesh in the open scenes",
-          widths(editor, first, names) == {"plain": 1.2, "wide": 2.4, "same": 1.2} and widths(editor, second, ["other"]) == {"other": 1.2} and not session.level()[0]["unsaved_edits"],
+    check("the pieces of the shape have the new mesh in the open scenes, before the save and after it",
+          widths(editor, first, names) == {"plain": 1.2, "wide": 2.4, "same": 1.2} and widths(editor, second, ["other"]) == {"other": 1.2} and not session.level()[0]["unsaved_edits"] and
+          {name: piece["mesh_key"] for name, piece in live.items()} == {name: piece["mesh_key"] for name, piece in after.items()},
           json.dumps([widths(editor, first, names), widths(editor, second, ["other"])]))
     check("they follow the kit at the same record, and equal ones share a brush",
           all(after[name]["follows_kit"] and after[name]["parameters_text"] == before[name]["parameters_text"] for name in names) and after["plain"]["mesh_key"] == after["same"]["mesh_key"],
           json.dumps([after[name]["problem"] for name in names]))
     check("a mesh key tells the new mesh of the same values", after["plain"]["mesh_key"] != before["plain"]["mesh_key"] and after["wall"]["mesh_key"] == before["wall"]["mesh_key"], after["plain"]["mesh_key"])
     count, new_image = thumbnail(editor)
-    check("the thumbnail of the shape alone is rendered again", count == render_count + 1 and new_image["mesh_key"] != image["mesh_key"], json.dumps([render_count, count, new_image]))
+    check("the thumbnail of the shape alone is rendered again", render_count < count <= render_count + 2 and new_image["mesh_key"] != image["mesh_key"], json.dumps([render_count, count, new_image]))
     check("a save is no undo entry", len(editor.call("get_undo_redo_stack")["undo"]) == steps, "")
     saved = read_json(file_path)
     places = [(node["type"], node["x"], node["y"]) for node in shipped["nodes"]]
@@ -249,16 +254,16 @@ def run_edit(exe, work, screenshot):
     for _ in range(2):
         editor.call("undo")
     editor.wait_idle()
-    check("undo takes the steps of the graph back first, without a save", widths(editor, first, ("plain", "wide")) == {"plain": 4.5, "wide": 3.0} and session.level()[0]["unsaved_edits"], "")
+    check("undo takes the steps of the graph back first, without a save", widths(editor, first, ("plain", "wide")) == {"plain": 3.6, "wide": 2.4} and session.level()[0]["unsaved_edits"], "")
     for _ in range(2):
         editor.call("undo")
     editor.wait_idle()
     pieces = files.pieces_of(editor, first)
-    check("then those of the scene: what comes back has the shape of now, not the mesh it had",
-          widths(editor, first, names) == {"plain": 1.5, "wide": 3.0, "same": 1.5} and all(pieces[name]["follows_kit"] for name in names),
+    check("then those of the scene",
+          widths(editor, first, names) == {"plain": 1.2, "wide": 2.4, "same": 1.2} and all(pieces[name]["follows_kit"] for name in names),
           json.dumps([widths(editor, first, names), [pieces[name]["problem"] for name in names]]))
     session.save()
-    check("the save after the undo gives them the shape before", widths(editor, first, names) == {"plain": 1.2, "wide": 2.4, "same": 1.2}, json.dumps(widths(editor, first, names)))
+    check("the save after the undo changes nothing", widths(editor, first, names) == {"plain": 1.2, "wide": 2.4, "same": 1.2}, json.dumps(widths(editor, first, names)))
 
     # A file that gives no shape is written, and the shape in use stays.
     output = session.output()
@@ -296,14 +301,11 @@ def run_edit(exe, work, screenshot):
     editor.wait_frames(3)
     labels = {item.get("display_label") for item in items(editor, KIT_WINDOW)}
     check("the Level Kit window shows the shape", "Block" in labels and "Edit Shape" in labels, "")
-    editor.call("undo")  # the piece
-    editor.wait_idle()
-    wide = files.pieces_of(editor, first)["wide"]
-    check("a piece that comes back out of range keeps its record and mesh, and says why", not wide["follows_kit"] and "seed" in wide["problem"] and round(width_of(wide), 4) == 2.4, json.dumps(wide["problem"]))
-    editor.call("undo")  # the range
+    for _ in range(3):
+        editor.call("undo")  # the shape taken into use, the piece, the range
     editor.wait_idle()
     session.save()
-    check("the range back in the file, it follows again", files.pieces_of(editor, first)["wide"]["follows_kit"], files.pieces_of(editor, first)["wide"]["problem"])
+    check("the range back, the piece that comes back follows", files.pieces_of(editor, first)["wide"]["follows_kit"], files.pieces_of(editor, first)["wide"]["problem"])
 
     # A new parameter: the placed pieces' records lack it.
     seed = session.input("seed")
@@ -399,6 +401,290 @@ def run_edit(exe, work, screenshot):
     editor.stop()
 
 
+class Everything:
+    """What an undo gives back: the pieces with what is read of them, the thumbnail's mesh key and the graph."""
+
+    def __init__(self, editor, session, scenes, with_graph=True):
+        self.scenes = {}
+        for scene in scenes:
+            state = shown_state(editor, scene)
+            state["graph"] = Schematic(editor, scene).present()  # an undone placement leaves a dormant node
+            state["connectors"] = editor.call("level_get_connectors", {"scene_name": scene, "node_ids": [piece["id"] for piece in files.pieces_of(editor, scene).values()]})
+            state["handles"] = [editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})["handles"] for piece in files.pieces_of(editor, scene).values() if piece["shape"] == SHAPE]
+            self.scenes[scene] = state
+        self.thumbnail = thumbnail(editor)[1]["mesh_key"]
+        graph = session.graph()
+        self.graph = ([(node["type"], node["parameters"], node.get("position")) for node in graph["nodes"]], len(graph["links"])) if with_graph else None
+
+    def without(self, *keys):
+        """Without what an edited piece has only after a release: its body."""
+        for state in self.scenes.values():
+            for piece in state["pieces"]:
+                for key in keys:
+                    piece.pop(key, None)
+        return self
+
+    def difference(self, other):
+        parts = [difference(state, other.scenes[scene]) for scene, state in self.scenes.items() if state != other.scenes[scene]]
+        if self.thumbnail != other.thumbnail:
+            parts.append(f"thumbnail {self.thumbnail} -> {other.thumbnail}")
+        if self.graph != other.graph:
+            parts.append(f"graph {str(self.graph)[:200]} -> {str(other.graph)[:200]}")
+        return "; ".join(parts)[:1500]
+
+    def __eq__(self, other):
+        return (self.scenes, self.thumbnail, self.graph) == (other.scenes, other.thumbnail, other.graph)
+
+
+def heights(editor, scene, names):
+    pieces = files.pieces_of(editor, scene)
+    return {name: round(pieces[name]["world_aabb"]["max"][1] - pieces[name]["world_aabb"]["min"][1], 4) for name in names}
+
+
+def base_of(editor, scene, name):
+    return round(files.pieces_of(editor, scene)[name]["world_aabb"]["min"][1], 4)
+
+
+def show_graph(editor, scene):
+    """The Geometry Graph window beside the scene's view, all of its nodes in it."""
+    title = next(view for view in editor.call("get_viewports")["viewports"] if view["scene"] == scene)["title"]
+    editor.call("set_window_layout", {"placements": [{"window": title}, {"window": GRAPH_WINDOW, "target": title, "direction": "left", "fraction": 0.7}]})
+    editor.call("level_edit_kit_shape", {"shape": SHAPE})
+    editor.wait_idle()
+    editor.wait_frames(5)
+    editor.call("geometry_graph_set_view", {"zoom": 0.6})
+    editor.wait_frames(5)
+
+
+def move_mouse(editor, x, y):
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y}]})
+    editor.wait_idle()
+
+
+def run_live(exe, work, screenshot):
+    workdir, kit_shapes = make_workdir(work, "live")
+    file_path = os.path.join(kit_shapes, f"{SHAPE}.json")
+    shipped = open(file_path, encoding="utf-8").read()
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    first = make_scene(editor, PIECES + [{"shape": SHAPE, "name": "top", "position": [0.0, 1.0, 0.0]}, {"shape": SHAPE, "name": "rider", "position": [4.0, 1.5, 0.3]}])
+    second = make_scene(editor, [{"shape": SHAPE, "name": "other", "position": [0.0, 0.0, 0.0]}])
+    ids = {name: piece["id"] for name, piece in files.pieces_of(editor, first).items()}
+    step(editor, "level_connect_pieces", {"scene_name": first, "node_id": ids["top"], "connector": "base", "to_piece_id": ids["plain"], "to_connector": "top"})
+    step(editor, "level_snap_to_surface", {"scene_name": first, "node_ids": [ids["rider"]], "attach": True})
+    scenes = (first, second)
+    show_graph(editor, first)
+    editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": first})
+    everything = lambda **arguments: Everything(editor, session, scenes, **arguments)
+    start = everything()
+    check("a piece is joined on top of one, and one rests on another", base_of(editor, first, "top") == 1.0 and base_of(editor, first, "rider") == 1.0, "")
+
+    # Structural edits: the height goes through a factor of 1 and changes nothing; then the factor.
+    height = session.input("height")["id"]
+    sinks = [(link["sink_node_id"], link["sink_slot"]) for link in session.graph()["links"] if link["source_node_id"] == height]
+    factor = editor.call("geometry_graph_add_node", {"type": "math"})["id"]
+    editor.call("geometry_graph_set_node_layout", {"node_id": factor, "position": [320.0, 300.0]})
+    session.set({"id": factor}, operation=2, b=1.0)
+    editor.call("geometry_graph_connect", {"source_node_id": height, "source_slot": 0, "sink_node_id": factor, "sink_slot": 0})
+    editor.wait_idle()
+    unconnected = everything(with_graph=False)
+    start_shape = Everything(editor, session, scenes, with_graph=False)
+    check("nodes the shape does not depend on change nothing", unconnected == start_shape and unconnected.thumbnail == start.thumbnail, unconnected.thumbnail)
+    for node, slot in sinks:
+        editor.call("geometry_graph_disconnect", {"source_node_id": height, "source_slot": 0, "sink_node_id": node, "sink_slot": slot})
+        editor.call("geometry_graph_connect", {"source_node_id": factor, "source_slot": 0, "sink_node_id": node, "sink_slot": slot})
+    editor.wait_idle()
+    names = ("plain", "wide", "same", "top", "rider")
+    check("a structural edit reaches the pieces without a save", heights(editor, first, names) == dict.fromkeys(names, 1.0) and everything().thumbnail != start.thumbnail, "")
+    steps = undo_depth(editor)
+    session.set({"id": factor}, b=1.5)
+    editor.wait_idle()
+    check("so does a value, in every open scene, in one undo entry",
+          heights(editor, first, names) == dict.fromkeys(names, 1.5) and heights(editor, second, ("other",)) == {"other": 1.5} and undo_depth(editor) == steps + 1, json.dumps(heights(editor, first, names)))
+    check("the piece joined to one follows its connector, and the one that rests on it its top", base_of(editor, first, "top") == 1.5 and base_of(editor, first, "rider") == 1.5, f"{base_of(editor, first, 'top')}, {base_of(editor, first, 'rider')}")
+    check("the file is not written", open(file_path, encoding="utf-8").read() == shipped and session.level()[0]["unsaved_edits"], "")
+    step(editor, "undo")
+    check("the undo takes them back", heights(editor, first, names) == dict.fromkeys(names, 1.0) and base_of(editor, first, "top") == 1.0 and base_of(editor, first, "rider") == 1.0, "")
+
+    # A drag of the factor on the canvas: 0.01 a pixel.
+    index = [node["id"] for node in session.nodes("math")].index(factor)
+    place = lambda: item_center(editor, "##b", index, GRAPH_WINDOW)
+    in_step = lambda: (lambda shown: len(set(shown.values())) == 1 and base_of(editor, first, "top") == base_of(editor, first, "rider") == heights(editor, second, ("other",))["other"] == shown["plain"])(heights(editor, first, names))
+    before = everything()
+    editor.call("clear_undo_history")
+    x, y = place()
+    seen = []
+    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    for to in (None, 90.0, 35.0):
+        if to is not None:
+            move_mouse(editor, x + to, y)
+        seen.append((heights(editor, first, ("plain",))["plain"], in_step()))
+    held = everything().without("physics")
+    depth = undo_depth(editor)
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    play, saved = files.call_error(editor, "physics_play", {"scene_name": first}), files.call_error(editor, "level_drag_piece_handle", {"scene_name": first, "node_id": ids["wide"], "index": 0, "offset": 0.5, "release": False})
+    check("a play and a handle drag are refused while the button is held", bool(play) and "drag of" in saved, f"{play}; {saved}")
+    release(editor)
+    released = everything()
+    check("a drag shows its effect at every step on every piece, with what is joined to them and rests on them", all(ok for _, ok in seen) and len({value for value, _ in seen}) == 3 and seen[0][0] != 1.0, str(seen))
+    check("the release changes nothing that shows, in one entry", held == everything().without("physics") and (depth, undo_depth(editor)) == (0, 1), f"{depth}, {undo_depth(editor)}: {held.difference(everything().without('physics'))}")
+    check("the pieces then follow the kit", all(piece["follows_kit"] for piece in files.pieces_of(editor, first).values()), "")
+    step(editor, "undo")
+    check("its undo gives the start back", everything() == before, before.difference(everything()))
+    step(editor, "redo")
+    check("its redo the release", everything() == released, released.difference(everything()))
+    step(editor, "undo")
+
+    def ended(label, end, expected=before, entries=0):
+        count = undo_depth(editor)
+        drag(editor, "##b", 80.0, index, GRAPH_WINDOW)
+        moved = heights(editor, first, ("plain",)) != {"plain": 1.0}
+        end()
+        editor.wait_idle()
+        shown = everything()
+        release(editor)
+        shown_after = everything()
+        check(f"{label} mid-drag gives the start back and records nothing of the drag",
+              moved and shown == expected and shown_after == expected and undo_depth(editor) == count + entries, f"moved {moved}, {undo_depth(editor) - count}: {expected.difference(shown)} / {expected.difference(shown_after)}")
+
+    ended("Escape", lambda: editor.call("key_press", {"key": "escape"}))
+    step(editor, "set_item_property", {"item_id": ids["wall"], "property": "Schematic.shown", "value": False})
+    ended("an undo", lambda: editor.call("undo"), everything_after_undo(editor, everything), -1)
+
+    # A value that gives no shape: a material slot the shape has not.
+    drag(editor, "##slot", 200.0, 0, GRAPH_WINDOW)
+    good = heights(editor, first, names)
+    message = session.editor.call("level_get_kits", {"scene_name": first, "shapes": []})["file_problems"]
+    marked = [node["type"] for node in session.graph()["nodes"] if any("a part has slot" in warning for warning in node.get("warnings", []))]
+    check("a step that gives no shape keeps the last one that did, and a node says why", heights(editor, first, names) == good and len(message) == 1 and len(marked) == 1, json.dumps([heights(editor, first, names), message, marked]))
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot).replace(".png", "_refused.png")})
+    release(editor)
+    check("so does the release, which is recorded", heights(editor, first, names) == good and undo_depth(editor) == 1 and bool(problems(editor, first)), f"{undo_depth(editor)}, {heights(editor, first, names)}")
+    step(editor, "undo")
+    check("the undo gives the start back, without the message", everything() == before and not problems(editor, first), before.difference(everything()))
+    step(editor, "redo")
+    check("the redo that shape again", heights(editor, first, names) == good and bool(problems(editor, first)), "")
+    step(editor, "undo")
+
+    # A connector's own numbers.
+    connector = next(i for i, node in enumerate(session.nodes("connector")) if node["parameters"]["name"] == "top")
+    drag(editor, "x", 40.0, connector + 1, GRAPH_WINDOW)  # the first is the button that clears the target
+    moved = files.pieces_of(editor, first)["top"]["position"][0]
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_idle()
+    check("a drag of a connector's place moves the piece joined there", round(moved, 4) == 0.4 and everything() == before, f"{moved}, {before.difference(everything())}")
+    release(editor)
+
+    # A run of edits of the graph and of the scenes, taken back and made again.
+    states = [everything()]
+    edits = [
+        lambda: session.set({"id": factor}, b=1.25),
+        lambda: editor.call("level_set_piece_parameters", {"scene_name": first, "node_id": ids["wide"], "parameters": {"height": 2.0}}),
+        lambda: editor.call("geometry_graph_disconnect", {"source_node_id": factor, "source_slot": 0, "sink_node_id": sinks[-1][0], "sink_slot": sinks[-1][1]}),
+        lambda: editor.call("delete_nodes", {"scene_name": first, "names": ["same"]}),
+        lambda: editor.call("geometry_graph_connect", {"source_node_id": height, "source_slot": 0, "sink_node_id": sinks[-1][0], "sink_slot": sinks[-1][1]}),
+        lambda: session.set({"id": factor}, b=0.75),
+        lambda: editor.call("level_place_pieces", {"scene_name": second, "pieces": [{"shape": SHAPE, "name": "late", "position": [3.0, 0.0, 0.0], "parameters": {"width": 3.0}}]}),
+        lambda: editor.call("geometry_graph_remove_node", {"node_id": factor}),
+    ]
+    check_run(editor, everything, edits, states, "a run of edits of the graph and the scenes")
+
+    factor = next(node["id"] for node in session.nodes("math") if any(link["source_node_id"] == session.input("height")["id"] and link["sink_node_id"] == node["id"] for link in session.graph()["links"]))
+    index = [node["id"] for node in session.nodes("math")].index(factor)
+
+    # A play: the graph's edits are refused, and the shape stays.
+    step(editor, "physics_play", {"scene_name": first})
+    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    playing = heights(editor, second, ("other",))
+    release(editor)
+    refused = files.call_error(editor, "geometry_graph_set_parameter", {"node_id": factor, "parameters": {"b": 3.0}})
+    step(editor, "physics_stop", {"scene_name": first, "result": "revert"})
+    check("while a scene plays a drag and an edit change no piece", playing == {"other": 1.0} and bool(refused) and everything() == states[0], f"{playing}, {refused}, {states[0].difference(everything())}")
+
+    # A scene closed in the middle.
+    drag(editor, "##b", 60.0, index, GRAPH_WINDOW)
+    moved = heights(editor, second, ("other",))
+    editor.close(second)
+    scenes = (first,)
+    states[0].scenes.pop(second)
+    check("a scene that is closed mid-drag ends it, and the other scene has the start back", moved != {"other": 1.0} and everything() == states[0], states[0].difference(everything()))
+    release(editor)
+    check("and the release does nothing", everything() == states[0], states[0].difference(everything()))
+    session.set({"id": factor}, b=1.75)
+    editor.wait_idle()
+    check("the shape is edited on", heights(editor, first, names) == dict.fromkeys(names, 1.75), json.dumps(heights(editor, first, names)))
+    step(editor, "undo")
+    editor.close(first)
+    for count, sizes in ((1, "one size"), (50, "one size"), (50, "all different"), (500, "one size"), (500, "all different")):
+        measure_drag(editor, session, factor, count, sizes)
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
+def everything_after_undo(editor, everything):
+    """The state one undo step back, found by making it."""
+    step(editor, "undo")
+    state = everything()
+    step(editor, "redo")
+    return state
+
+
+def check_run(editor, everything, edits, states, label):
+    """Every state of a run of edits comes back in the undo and in the redo."""
+    count = undo_depth(editor)
+    for edit in edits:
+        edit()
+        editor.wait_idle()
+        states.append(everything())
+    entries = undo_depth(editor) - count
+    wrong = []
+    for expected in reversed(states[:-1]):
+        step(editor, "undo")
+        if everything() != expected:
+            wrong.append(f"undo to {states.index(expected)}: {expected.difference(everything())}")
+    for expected in states[1:]:
+        step(editor, "redo")
+        if everything() != expected:
+            wrong.append(f"redo to {states.index(expected)}: {expected.difference(everything())}")
+    check(f"{label}: one entry each, and every state comes back in the undo and the redo", entries == len(edits) and not wrong, f"{entries}: {' | '.join(wrong)}"[:2500])
+    for _ in edits:
+        editor.call("undo")
+    editor.wait_idle()
+    check(f"{label}: undone as a whole it leaves the start", everything() == states[0], states[0].difference(everything()))
+
+
+def measure_drag(editor, session, factor, count, sizes):
+    pieces = [{"shape": SHAPE, "name": f"b{i}", "position": [2.0 * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.002 * i} if sizes != "one size" else {}} for i in range(count)]
+    scene = make_scene(editor, pieces)
+    show_graph(editor, scene)
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
+    index = [node["id"] for node in session.nodes("math")].index(factor)
+    x, y = item_center(editor, "##b", index, GRAPH_WINDOW)
+    drag(editor, "##b", 40.0, index, GRAPH_WINDOW)
+    start = len(editor.read_log())
+    # A path in one call: the steps come frame by frame, as from a hand.
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 40.0 + 2.0 * (i % 20), "y": y} for i in range(1)]})
+    for i in range(20):
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 42.0 + 2.0 * i, "y": y}]})
+        editor.wait_frames(2)
+    lines = editor.read_log()[start:].splitlines()
+    steps = [float(line.split("': ")[1].split(" ms")[0]) for line in lines if "Value drag step of" in line]
+    begin = time.monotonic()
+    editor.wait_idle()
+    rest = 1000.0 * (time.monotonic() - begin)
+    begin = time.monotonic()
+    release(editor)
+    settled = 1000.0 * (time.monotonic() - begin)
+    editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
+    shown = set(heights(editor, scene, [piece["name"] for piece in pieces]).values())
+    check(f"{count} blocks, {sizes}: the release reaches every piece", len(shown) == 1 and shown != {1.0}, str(sorted(shown))[:200])
+    print(f"MEASURE a drag with {count} blocks, {sizes}: a step {statistics.median(steps):.1f} ms, the slowest {max(steps):.1f} ms ({len(steps)} steps); the button at rest to every piece {rest:.0f} ms, the release to every piece {settled:.0f} ms", flush=True)
+    step(editor, "undo")
+    editor.close(scene)
+
+
 def make_holders(editor, scene):
     """Slots of the block, and a number that drives the width of the piece "other"."""
     for section in ("grid", "hotbar"):
@@ -432,13 +718,14 @@ def measure(editor, session, scene, label):
         editor.wait_idle()
         start = len(editor.read_log())
         begin = time.monotonic()
-        session.save()
+        session.set(session.width_factors()[1], b=0.51 + 0.025 * (run + 1))
+        editor.wait_idle()
         refreshes.append(1000.0 * (time.monotonic() - begin))
         line = next(line for line in editor.read_log()[start:].splitlines() if "is in use after" in line)
         registrations.append(float(line.split("is in use after ")[1].split(" ms")[0]))
     pieces = files.pieces_of(editor, scene)
     check(f"{BLOCK_COUNT} blocks {label} follow", len(pieces) == BLOCK_COUNT and all(piece["follows_kit"] for piece in pieces.values()), "")
-    print(f"MEASURE {BLOCK_COUNT} blocks {label}: registration {statistics.median(registrations):.1f} ms, save to the last piece {statistics.median(refreshes):.0f} ms (medians of {len(refreshes)})", flush=True)
+    print(f"MEASURE {BLOCK_COUNT} blocks {label}: registration {statistics.median(registrations):.1f} ms, an edit to the last piece {statistics.median(refreshes):.0f} ms (medians of {len(refreshes)})", flush=True)
 
 
 def main():
@@ -446,20 +733,25 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    parser.add_argument("--only-edit", action="store_true", help="run the group edit alone")
+    groups = {"edit": run_edit, "live": run_live}
+    for name in groups:
+        parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()
     exe = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     if args.cwd:
         os.makedirs(args.cwd, exist_ok=True)
     work = os.path.realpath(tempfile.mkdtemp(prefix="kit_shape_graph_verify_", dir=args.cwd))
     start = time.monotonic()
-    try:
-        run_edit(exe, work, args.screenshot)
-    except Exception as error:  # noqa: BLE001 - a failed step is a failed check
-        check("run completed without an error", False, f"{type(error).__name__}: {error}")
-    finally:
-        for launched in pav.LAUNCHED:
-            launched.stop()
+    chosen = [name for name in groups if getattr(args, f"only_{name}")] or list(groups)
+    for name in chosen:
+        screenshot = args.screenshot and args.screenshot.replace(".png", f"_{name}.png")
+        try:
+            groups[name](exe, work, screenshot)
+        except Exception as error:  # noqa: BLE001 - a failed step is a failed check
+            check(f"the group {name} completed without an error", False, f"{type(error).__name__}: {error}")
+        finally:
+            for launched in pav.LAUNCHED:
+                launched.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]
     if failed:
         print(f"the working directory is kept: {work}")

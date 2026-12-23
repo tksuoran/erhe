@@ -1,7 +1,14 @@
 #pragma once
 
+#include "level/kit_shape_change.hpp"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,11 +17,15 @@ namespace editor {
 
 class App_context;
 class Graph_mesh;
-class Kit_shape_definition;
+class Group_node;
+class Kit_graph_shape;
+class Kit_shape_drag;
+class Kit_shape_instances;
 class Kit_shape_library;
 class Level_kits;
+class Operation;
 
-// The file of a kit shape as it was last saved is not the shape in use.
+// The graph of a kit shape, or its file as it was last saved, is not the shape in use.
 class Kit_shape_file_problem
 {
 public:
@@ -38,10 +49,22 @@ public:
     // Shows the Geometry Graph window with the shape's group entered. Returns the refusal, else empty.
     [[nodiscard]] auto edit(const std::string& id) -> std::string;
 
+    // The nodes of an open group changed; the follow-up of the entry looks which shapes that changes.
+    void note_graph_edited();
+    // The change of the shapes in use the last entry makes, executed; null for none (Operation_stack::set_follow_up_hook()).
+    [[nodiscard]] auto follow_graph_edits() -> std::shared_ptr<Operation>;
+    // Makes the state the one in use, without an undo entry of its own: for Kit_shape_change_operation.
+    void put_in_use(const std::string& id, const Kit_shape_state& state);
+
     // A group file was written, by a save, a leave, Save As or an undo; one that is no kit shape changes nothing.
     void on_group_file_saved(const std::string& path);
-    // Makes the file's shape the one in use. Returns why the shape in use stays, which get_file_problems() keeps, else empty.
+    // Makes the file's shape the one in use, as an undo entry. Returns why the shape in use stays, which
+    // get_file_problems() keeps, else empty.
     auto register_file(const std::string& id) -> std::string;
+
+    // Once per frame: a written file whose graph is closed, the pieces a drag step left.
+    void update();
+    [[nodiscard]] auto get_waiting_count() const -> std::size_t; // what update() has to do
 
     [[nodiscard]] auto get_file_problems() const -> const std::vector<Kit_shape_file_problem>&;
     [[nodiscard]] auto find_file_problem(std::string_view file) const -> const Kit_shape_file_problem*;
@@ -51,18 +74,51 @@ public:
     // At the exit, while the scenes are whole: writes the edits that are not saved.
     void close();
 
+    // For Kit_shape_drag.
+    [[nodiscard]] auto find_edited_id    (const Graph_mesh* graph_mesh) const -> std::string; // empty: of no shape
+    [[nodiscard]] auto get_state         (const std::string& id) -> const Kit_shape_state&;
+    [[nodiscard]] auto take_mesh_revision(const std::string& id) -> std::uint64_t; // one no mesh key had
+    [[nodiscard]] auto find_open_group   (const std::string& id) const -> std::shared_ptr<Group_node>;
+    // The shape of the open group's nodes as they are now. Returns the refusal, else empty.
+    [[nodiscard]] auto read_graph        (const std::string& id, const Group_node& group, Kit_graph_shape& out_shape, std::string& out_problem_node_key) -> std::string;
+    // What the windows and the node show; the state in use stays.
+    void show_problem(const std::string& id, const std::string& problem, const std::string& problem_node_key);
+
 private:
-    // Without the file's shape in use the pieces keep their meshes and records.
+    // The state with the shape in use, for a shape that is not the one in use already.
+    [[nodiscard]] auto make_state(const std::string& id, Kit_graph_shape&& shape, std::string&& refusal, std::string&& problem_node_key) -> Kit_shape_state;
+    [[nodiscard]] auto make_change(const std::string& id, Kit_shape_state&& state) -> std::shared_ptr<Operation>;
+    // Gives the version's instances to its definition, when others or fewer are there.
+    void take_instances(const Kit_shape_version& version);
+    void show_node_problems();
+    void check_saved_files();
+    // Without the graph's shape in use the pieces keep their meshes and records.
     [[nodiscard]] auto refuse_placed_pieces(const Kit_shape_definition& new_shape) const -> std::string;
+
+    class Node_problem
+    {
+    public:
+        std::string node_key;
+        std::string message;
+    };
 
     App_context&       m_context;
     Level_kits&        m_level_kits;
     Kit_shape_library& m_library;
+    std::unique_ptr<Kit_shape_drag>                                 m_drag;
     // By shape id. In no scene and no content library: a scene neither saves, lists nor closes them.
     std::map<std::string, std::shared_ptr<Graph_mesh>, std::less<>> m_graphs;
+    std::map<std::string, Kit_shape_state, std::less<>>             m_states;         // of the shapes that were looked at
+    std::map<std::string, std::uint64_t, std::less<>>               m_mesh_revisions; // the last one taken
     std::vector<Kit_shape_file_problem>                             m_file_problems;
-    bool                                                            m_has_changed_shapes{false};
-    bool                                                            m_is_closing        {false};
+    std::map<std::string, Node_problem, std::less<>>                m_node_problems;
+    std::set<std::string>                                           m_saved_ids;
+    std::optional<std::chrono::steady_clock::time_point>            m_change_begin; // of the change that is being made
+    std::shared_ptr<Kit_shape_instances>                            m_made_instances; // of it, so that they are made once
+    bool                                                            m_is_graph_edited     {false};
+    bool                                                            m_are_node_problems_new{false};
+    bool                                                            m_has_changed_shapes  {false};
+    bool                                                            m_is_closing          {false};
 };
 
 } // namespace editor

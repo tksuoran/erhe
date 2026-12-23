@@ -97,7 +97,14 @@ void note_geometry_groups_changed(App_context& context);
 [[nodiscard]] auto capture_geometry_group(const Group_node& group, const std::shared_ptr<const Group_content>& previous) -> std::shared_ptr<const Group_content>;
 
 // Operation_stack::set_record_hook(): the undo entry of an edit in an open group is the change of its definition.
-[[nodiscard]] auto record_geometry_group_edit(const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>;
+[[nodiscard]] auto record_geometry_group_edit(App_context& context, const std::shared_ptr<Operation>& operation) -> std::shared_ptr<Operation>;
+
+// The open groups that are instances of a file, whichever graph they are in.
+void for_each_open_geometry_group_file(const std::function<void(Group_node&)>& visit);
+
+// The entry of an open group's nodes as they are now, with those of the groups entered through it, saved or not. Its nodes
+// are in the order of the group's. Null with the refusal when they make no valid group.
+[[nodiscard]] auto make_live_geometry_group_entry(const Group_node& group, std::string& out_refusal) -> std::shared_ptr<const Embedded_group>;
 
 // A group node enters the level: it takes the definition its group has by now.
 void note_geometry_group_arrival(const Geometry_graph_level& level, Geometry_graph_node& node);

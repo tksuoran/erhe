@@ -30,6 +30,7 @@ class Kit_shape_products
 {
 public:
     std::string                          error; // not empty: the values give no shape
+    std::optional<std::size_t>           problem_node_index; // of the asset node the error is of, when it is of one
     std::shared_ptr<const Kit_part_list> mesh;
     Kit_collision                        collision    {Kit_collision::convex_hull};
     float                                ceiling_scale{1.0f};

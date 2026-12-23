@@ -575,6 +575,10 @@ erhe_target_sources_grouped(
     level/kit_shape_fields.hpp
     level/kit_shape_instances.cpp
     level/kit_shape_instances.hpp
+    level/kit_shape_change.cpp
+    level/kit_shape_change.hpp
+    level/kit_shape_drag.cpp
+    level/kit_shape_drag.hpp
     level/kit_shape_edits.cpp
     level/kit_shape_edits.hpp
     level/kit_shape_files.cpp

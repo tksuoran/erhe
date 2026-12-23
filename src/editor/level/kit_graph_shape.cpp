@@ -58,13 +58,15 @@ constexpr std::string_view c_node_types[] = {
 }
 
 // The nodes of the asset and of the entries they name. A group file is looked at once it is loaded.
-[[nodiscard]] auto refuse_asset(const Embedded_group& group, const std::string_view group_name) -> std::string
+[[nodiscard]] auto refuse_asset(const Embedded_group& group, const std::string_view group_name, std::optional<std::size_t>& out_problem_node_index) -> std::string
 {
     const json::const_iterator nodes = group.asset.find("nodes");
     if ((nodes == group.asset.end()) || !nodes->is_array()) {
         return "the asset has no 'nodes' array";
     }
-    for (const json& node : *nodes) {
+    for (std::size_t i = 0, end = nodes->size(); i < end; ++i) {
+        const json& node = (*nodes)[i];
+        out_problem_node_index = i;
         const json* const type = (node.is_object() && node.contains("type")) ? &node["type"] : nullptr;
         if ((type == nullptr) || !type->is_string()) {
             return "a node of the asset has no type";
@@ -72,8 +74,9 @@ constexpr std::string_view c_node_types[] = {
         const std::string&                                                       type_name = type->get_ref<const std::string&>();
         const std::vector<std::shared_ptr<const Embedded_group>>::const_iterator nested    = std::ranges::find(group.groups, type_name, &Embedded_group::name);
         if (nested != group.groups.end()) {
-            const std::string label = get_embedded_group_label(**nested);
-            if (std::string refusal = refuse_asset(**nested, label.empty() ? type_name : label); !refusal.empty()) {
+            const std::string          label = get_embedded_group_label(**nested);
+            std::optional<std::size_t> inner_index;
+            if (std::string refusal = refuse_asset(**nested, label.empty() ? type_name : label, inner_index); !refusal.empty()) {
                 return refusal;
             }
         } else if (!is_kit_shape_node_type(type_name)) {
@@ -81,6 +84,7 @@ constexpr std::string_view c_node_types[] = {
             return refuse_type(type_name, ((name != node.end()) && name->is_string()) ? name->get_ref<const std::string&>() : type_name, group_name);
         }
     }
+    out_problem_node_index.reset();
     return {};
 }
 
@@ -254,6 +258,16 @@ constexpr std::string_view c_node_types[] = {
     return {};
 }
 
+[[nodiscard]] auto find_input_node(const json& nodes, const std::string_view name) -> std::optional<std::size_t>
+{
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        if ((nodes[i]["type"] == "group_input") && (nodes[i].value("parameters", json::object()).value("name", std::string{}) == name)) {
+            return i;
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] auto refuse_references(const Kit_shape_definition& shape, const Kit_shape_fields& fields) -> std::string
 {
     const auto is_of_type = [&shape](const std::string_view name, const Kit_parameter_type type) {
@@ -293,9 +307,10 @@ public:
     std::vector<Kit_supply_fields>    supplies;
 };
 
-[[nodiscard]] auto read_members(const json& nodes, Shape_members& out) -> std::string
+[[nodiscard]] auto read_members(const json& nodes, Shape_members& out, std::optional<std::size_t>& out_problem_node_index) -> std::string
 {
-    for (const json& node : nodes) {
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const json&        node       = nodes[i];
         const json         parameters = node.value("parameters", json::object());
         const std::string& type       = node["type"].get_ref<const std::string&>();
         std::string        refusal;
@@ -307,6 +322,7 @@ public:
             refusal = read_kit_supply_fields(parameters, out.supplies.emplace_back());
         }
         if (!refusal.empty()) {
+            out_problem_node_index = i;
             return fmt::format("{}: {}", type, refusal);
         }
     }
@@ -426,10 +442,11 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     const std::shared_ptr<const Embedded_group>& group,
     const std::size_t                            instance_count,
     Kit_graph_shape&                             out_shape,
-    std::string&                                 out_id
+    std::string&                                 out_id,
+    std::optional<std::size_t>&                  out_problem_node_index
 ) -> std::string
 {
-    if (std::string refusal = refuse_asset(*group, {}); !refusal.empty()) {
+    if (std::string refusal = refuse_asset(*group, {}, out_problem_node_index); !refusal.empty()) {
         return refusal;
     }
     const json&                nodes = group->asset["nodes"];
@@ -439,6 +456,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
             continue;
         }
         if (output_index.has_value()) {
+            out_problem_node_index = i;
             return fmt::format("it has more than one '{}' node", c_shape_output_type);
         }
         output_index = i;
@@ -446,6 +464,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     if (!output_index.has_value()) {
         return fmt::format("it has no '{}' node", c_shape_output_type);
     }
+    out_problem_node_index = output_index; // for each refusal that is of no other node
     Kit_shape_fields fields;
     if (std::string refusal = read_kit_shape_fields(nodes[output_index.value()].value("parameters", json::object()), fields); !refusal.empty()) {
         return refusal;
@@ -463,6 +482,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     }
     for (const Geometry_group_pin& pin : pins.inputs) {
         if (std::string refusal = make_parameter(pin, shape.parameters.emplace_back()); !refusal.empty()) {
+            out_problem_node_index = find_input_node(nodes, pin.name);
             return refusal;
         }
     }
@@ -482,7 +502,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
         return refusal;
     }
     Shape_members members;
-    if (std::string refusal = read_members(nodes, members); !refusal.empty()) {
+    if (std::string refusal = read_members(nodes, members, out_problem_node_index); !refusal.empty()) {
         return refusal;
     }
     if (std::string refusal = take_members(members, shape); !refusal.empty()) {
@@ -508,6 +528,9 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances,
     const Kit_parameter_values values = make_default_values(shape, lengths.module, lengths.wall_height);
     refusal = values.validate(); // asks check_combination too
     if (!refusal.empty()) {
+        if (const std::shared_ptr<const Kit_shape_products> products = evaluate_scaled(*instances, values); products->problem_node_index.has_value()) {
+            out_problem_node_index = products->problem_node_index;
+        }
         return fmt::format("its default values give no shape: {}", refusal);
     }
     GEO::Mesh mesh{3, true};
@@ -526,19 +549,35 @@ auto is_kit_shape_node_type(const std::string_view type_name) -> bool
         (std::ranges::find(c_node_types, type_name) != std::ranges::end(c_node_types));
 }
 
+auto find_kit_shape_output_node(const Embedded_group& group) -> std::optional<std::size_t>
+{
+    const json& nodes = group.asset["nodes"];
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        if (nodes[i]["type"] == c_shape_output_type) {
+            return i;
+        }
+    }
+    return {};
+}
+
 auto make_kit_shape_definition(
     App_context&                                 context,
     const std::shared_ptr<const Embedded_group>& group,
     const std::size_t                            instance_count,
-    Kit_graph_shape&                             out_shape
+    Kit_graph_shape&                             out_shape,
+    std::optional<std::size_t>* const            out_problem_node_index
 ) -> std::string
 {
-    std::string id;
-    std::string refusal;
+    std::string                id;
+    std::string                refusal;
+    std::optional<std::size_t> problem_node_index;
     try {
-        refusal = make_definition(context, group, instance_count, out_shape, id);
+        refusal = make_definition(context, group, instance_count, out_shape, id, problem_node_index);
     } catch (const json::exception& exception) {
         refusal = fmt::format("the asset is malformed: {}", exception.what());
+    }
+    if ((out_problem_node_index != nullptr) && !refusal.empty()) {
+        *out_problem_node_index = problem_node_index;
     }
     return refusal.empty() ? std::string{} : fmt::format("kit shape '{}': {}", id.empty() ? group->name : id, refusal);
 }

@@ -112,6 +112,10 @@ public:
         std::string&&                               before_parameters,
         std::string&&                               after_parameters
     ) -> std::shared_ptr<Operation> override;
+    [[nodiscard]] auto get_parameter_preview() -> IParameter_preview* override;
+
+    // What shows a parameter drag beyond the graph; it outlives the asset, or takes itself back with null.
+    void set_parameter_preview(IParameter_preview* parameter_preview);
 
     // Published by the asset-owned Geometry_output_node from
     // apply_evaluated_to_scene() (main thread); consumed by the bound
@@ -200,6 +204,7 @@ private:
     uint64_t                                          m_sdf_function_output_revision{0};
     Embedded_group_table                              m_embedded_groups;
     std::shared_ptr<Group_definitions>                m_group_definitions;
+    IParameter_preview*                               m_parameter_preview{nullptr};
 };
 
 } // namespace editor

@@ -93,6 +93,16 @@ auto Graph_mesh::get_baked_revision() const -> uint64_t
     return m_baked_revision;
 }
 
+auto Graph_mesh::get_parameter_preview() -> IParameter_preview*
+{
+    return m_parameter_preview;
+}
+
+void Graph_mesh::set_parameter_preview(IParameter_preview* const parameter_preview)
+{
+    m_parameter_preview = parameter_preview;
+}
+
 void Graph_mesh::release_intermediates()
 {
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes()) {

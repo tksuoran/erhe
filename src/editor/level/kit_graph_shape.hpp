@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,12 +28,17 @@ public:
 
 // Main thread. The definition of the shape a group with a shape_output node describes, its generator and the callbacks
 // of that node's inputs; they share a pool of instance_count instances (Kit_shape_instances) and the definition may be
-// copied and moved. Returns the refusal, which leaves out_shape as it was, else empty.
+// copied and moved. Returns the refusal, which leaves out_shape as it was, else empty; out_problem_node_index then has the
+// node of the group it is of, when it is of one.
 [[nodiscard]] auto make_kit_shape_definition(
     App_context&                                 context,
     const std::shared_ptr<const Embedded_group>& group,
     std::size_t                                  instance_count,
-    Kit_graph_shape&                             out_shape
+    Kit_graph_shape&                             out_shape,
+    std::optional<std::size_t>*                  out_problem_node_index = nullptr
 ) -> std::string;
+
+// The shape_output node of the group; none when it has none.
+[[nodiscard]] auto find_kit_shape_output_node(const Embedded_group& group) -> std::optional<std::size_t>;
 
 } // namespace editor

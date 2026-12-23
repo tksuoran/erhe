@@ -275,6 +275,16 @@ void Geometry_graph_node::evaluate(Geometry_graph&)
     // Overridden in derived classes
 }
 
+void Geometry_graph_node::set_use_problem(const std::string& problem)
+{
+    m_use_problem = problem;
+}
+
+auto Geometry_graph_node::get_use_problem() const -> const std::string&
+{
+    return m_use_problem;
+}
+
 auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
@@ -291,6 +301,10 @@ auto Geometry_graph_node::is_scene_output() const -> bool
 
 void Geometry_graph_node::after_node_content(App_context& context)
 {
+    const auto is_told = [this](const std::string& warning) { return m_use_problem.ends_with(warning); };
+    if (!m_use_problem.empty() && std::ranges::none_of(get_warnings(), is_told)) {
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_use_problem.c_str());
+    }
     // Houdini-style display ("D") / ghost ("G") designation badges. Hidden
     // for scene outputs (designating the output is a no-op), for nodes
     // without a geometry output (value / math nodes have nothing to show)

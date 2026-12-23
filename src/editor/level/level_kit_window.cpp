@@ -392,7 +392,7 @@ void Level_kit_window::shapes_imgui(const std::shared_ptr<Scene_root>& scene_roo
             failed_row(failed.id, failed.failure);
         }
         for (const Kit_shape_file_problem& problem : file_problems) {
-            failed_row(problem.id, fmt::format("the pieces keep the shape in use; the saved file fails at the next start or changes them then: {}", problem.message));
+            failed_row(problem.id, fmt::format("the pieces keep the last shape that was whole; a file saved like this fails at the next start: {}", problem.message));
         }
     }
     if (m_place_hint_dirty) {

@@ -2159,7 +2159,7 @@ void Geometry_graph_window::breadcrumb_imgui()
         (outermost && (m_app_context.level_kits != nullptr)) ? m_app_context.level_kits->get_shape_edits().find_file_problem(outermost->get_path()) : nullptr;
     if (problem != nullptr) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Saved, but the kit shape in use is the one before: %s", problem->message.c_str());
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "The kit shape in use is the last one that was whole: %s", problem->message.c_str());
         ImGui::PopTextWrapPos();
     }
     // Leaving and saving replace subgraphs: they run next frame, outside the canvas.
