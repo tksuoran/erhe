@@ -1,6 +1,6 @@
 """Kit architecture."""
 
-from .common import ALL_SIDES, FACE_HANDLES, SIDES, Shape_author, box_connectors, box_part, wall_properties, wall_supplies
+from .common import ALL_SIDES, CLEAR_WIDTH, FACE_HANDLES, SIDES, Shape_author, box_connectors, box_part, wall_properties, wall_supplies
 
 
 # The rings of the pillar's parts from the bottom up, as shares: of the radius, and of the height of the base or the capital.
@@ -594,4 +594,809 @@ def author_buttress(editor):
     shape.placed = {node: (x + 400 if x >= 900 else x, y + 400 if (900 <= x < 2700) and (y >= 640) else y) for node, (x, y) in shape.placed.items()}
     return shape
 
-AUTHORS = {"architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_torii(editor):
+    shape = Shape_author(editor, "Torii", part="prism")
+    shape.image_zoom = 0.4
+    width = shape.length((0, 0), "width", "Distance of the posts' feet", 3.0, (1.0, 12.0), (2.5, 5.0, 0.25), scale="meters")
+    height = shape.length((0, 420), "height", "Height of the top lintel's top at the center", 3.6, (2.0, 15.0), (3.2, 4.8, 0.1), scale="meters")
+    curve = shape.input((0, 840), name="curve", type="float", default=0.08, description="How far the top lintel's ends turn up, a share of the width",
+                        unit="ratio", min=0.0, max=0.2, derive={"min": 0.0, "max": 0.15, "step": 0.01, "by_default": True})
+    post = shape.length((0, 1260), "post_width", "Diameter of a post", 0.3, (0.1, 1.0), (0.2, 0.45, 0.01), scale="meters")
+    lean = shape.input((0, 1680), name="lean", type="float", default=2.0, description="Inward lean of the posts", unit="degrees",
+                       min=0.0, max=8.0, derive={"min": 0.0, "max": 4.0, "step": 0.5})
+    shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2100), "segments", "Stations along the lintels", 12, (2, 24))
+
+    sizes = shape.formulas((340, 0), {"width": width, "height": height, "curve": curve, "post": post, "lean": lean}, [
+        "slant = tan(rad(lean))",
+        "rise = curve * width",
+        "kasagi_height = 0.55 * post",
+        "kasagi_depth = 1.25 * post",
+        "kasagi_half = 0.75 * width + post",
+        "shimaki_height = 0.45 * post",
+        "shimaki_depth = 1.05 * post",
+        "shimaki_half = kasagi_half - 0.3 * post",
+        "nuki_y = single(0.74) * height",            # as the code has it: a check shows the number
+        "nuki_height = 0.5 * post",
+        "nuki_depth = 0.45 * post",
+        "nuki_half = 0.5 * width + 1.2 * post",
+        "eaves = height - kasagi_height",            # the top lintel's underside at the middle
+        # The posts end inside the lower lintel; their tops are closer than their feet.
+        "top_x = 0.5 * width - slant * height",
+        "post_top = eaves + rise * (top_x / kasagi_half) ^ 2 - 0.5 * shimaki_height",
+        "left = -0.5 * width",
+        "right = 0.5 * width",
+        "vec3 left_foot = left; 0; 0",
+        "vec3 right_foot = right; 0; 0",
+        "lean_left = slant",
+        "lean_right = -slant",
+        "radius = 0.5 * post",
+        "sleeve_radius = 0.62 * post",
+        "sleeve_height = min(0.12 * height, 1.2 * post)",
+        "half_depth = 0.5 * post",
+        "back_depth = -0.5 * post"
+    ], width=520)
+
+    members = shape.formulas((340, 1100), {name: sizes[name] for name in ("nuki_y", "nuki_height", "nuki_depth", "nuki_half", "eaves", "shimaki_height")} |
+                             {"post": post, "width": width, "slant": sizes["slant"], "post_top": sizes["post_top"]}, [
+        "vec3 nuki_at = -nuki_half; nuki_y; 0",
+        "nuki_length = 2 * nuki_half",
+        "nuki_high = 0.5 * nuki_height",
+        "nuki_low = -nuki_high",
+        "nuki_front = 0.5 * nuki_depth",
+        "nuki_back = -nuki_front",
+        "strut_bottom = nuki_y + 0.5 * nuki_height - 0.02 * post",
+        "strut_top = eaves - 0.5 * shimaki_height",
+        "int strut = gt(strut_top, strut_bottom + 0.2 * post)",
+        "strut_length = max(strut_top - strut_bottom, 0.01)",
+        "vec3 strut_at = 0; strut_bottom; 0",
+        "strut_high = 0.25 * post",
+        "strut_low = -strut_high",
+        "strut_front = 0.2 * post",
+        "strut_back = -strut_front",
+        # What check_combination and check_walkability measure.
+        "top_clear = width - post - 2 * post_top * slant",
+        "clear_height = nuki_y - 0.5 * nuki_height"
+    ], width=460)
+
+    posts = []
+    for n, side in enumerate(("left", "right")):
+        frame = shape.part_node("frame", (900, 620 * n), {"origin": sizes[f"{side}_foot"], "lean x": sizes[f"lean_{side}"]}, form=2)
+        posts.append(shape.part_node("prism", (1280, 620 * n), {"frame": frame, "radius": sizes["radius"], "high y": sizes["post_top"]},
+                                     node=shape.part if n == 0 else None, segments=12, low_y=0.0))
+        upright = shape.part_node("frame", (900, 620 * n + 300), {"origin": sizes[f"{side}_foot"]}, form=2)
+        posts.append(shape.part_node("prism", (1280, 620 * n + 300), {"frame": upright, "radius": sizes["sleeve_radius"], "high y": sizes["sleeve_height"]},
+                                     segments=12, low_y=0.0))
+
+    def timber(y, at, direction, length, low, high, back, front):
+        frame = shape.part_node("frame", (900, y), {"origin": at}, form=6, direction=direction)
+        return shape.box((1280, y), (0.0, low, back), (length, high, front), frame=frame, map_mode="along", map_axis="x")
+
+    nuki = timber(1300, members["nuki_at"], [1.0, 0.0, 0.0], members["nuki_length"], members["nuki_low"], members["nuki_high"],
+                  members["nuki_back"], members["nuki_front"])
+    strut = timber(1800, members["strut_at"], [0.0, 1.0, 0.0], members["strut_length"], members["strut_low"], members["strut_high"],
+                   members["strut_back"], members["strut_front"])
+    with_strut = shape.part_node("switch_part", (1640, 1800), {"index": members["strut"], "option 1": strut})
+
+    # A lintel: a rectangle at each station, whose underside follows the curve. s is the length along it as 64 straight
+    # stretches from the first end to the station measure it: the arc's length less the chords' shortfall.
+    def lintel(y, half, depth, high, drop):
+        inputs = {"half": sizes[half], "curve_rise": sizes["rise"], "eaves": sizes["eaves"], "kasagi_half": sizes["kasagi_half"],
+                  "depth": sizes[depth], "beam": high, "drop": drop, "segments": ("int", segments)}
+        station = [
+            "int stations = 2 * max(1, floor(segments / 2))",   # even, so the stations mirror
+            "x = (2 * i - stations) / stations * half"
+        ]
+        count = shape.formulas((900, y), {"segments": ("int", segments)}, ["int rings = 2 * max(1, floor(segments / 2)) + 1"], width=380)
+        points = shape.formula_points((1640, y), inputs, station + [
+            "low = eaves + curve_rise * (x / kasagi_half) ^ 2 - drop",
+            "x; low; -depth / 2",
+            "x; low + beam; -depth / 2",
+            "x; low + beam; depth / 2",
+            "x; low; depth / 2"
+        ], count=count["rings"], width=520)
+        along = shape.formula_profile((1640, y + 450), {name: inputs[name] for name in ("half", "curve_rise", "kasagi_half", "segments")}, station + [
+            "bend = 2 * curve_rise / kasagi_half ^ 2",        # y'' of the curve
+            "safe = select(eq(bend, 0), 1, bend)",
+            "t = bend * x",
+            "t0 = -bend * half",
+            "arc = (t * sqrt(1 + t ^ 2) + ln(t + sqrt(1 + t ^ 2)) - t0 * sqrt(1 + t0 ^ 2) - ln(t0 + sqrt(1 + t0 ^ 2))) / (2 * safe)",
+            "chords = ((x + half) / 64) ^ 2 / 24 * bend * (t / sqrt(1 + t ^ 2) - t0 / sqrt(1 + t0 ^ 2))",
+            "select(eq(bend, 0), x + half, arc - chords); 0"
+        ], count=count["rings"])
+        shape.widths[along] = 700
+        return shape.part_node("loft", (2400, y), {"points": points, "profile": along}, ring_points=4, map="along", along="profile")
+
+    shimaki_beam = shape.formulas((900, 2100), {"shimaki_height": sizes["shimaki_height"], "post": post}, ["high = shimaki_height + 0.01 * post"], width=320)
+    shimaki = lintel(2400, "shimaki_half", "shimaki_depth", shimaki_beam["high"], sizes["shimaki_height"])
+    kasagi = lintel(3400, "kasagi_half", "kasagi_depth", sizes["kasagi_height"], 0.0)
+
+    shape.shape_output(
+        (3300, 0), (2950, 0), posts[0],
+        id="architecture.torii", kit="architecture", display_name="Torii",
+        description="Japanese gate across X standing at its origin: two posts on stone sleeves leaning in, a straight tie beam "
+                    "through them with a strut, and a lower and a top lintel whose ends turn up by the curve; walk through it "
+                    "along Z.",
+        tags=["obstacle", "opening", "gate", "japanese", "size:3x1.2"], material_slots=["wood"],
+        normal_style="smooth_with_hard_edges", hard_edge_angle=40.0, default_shading="smooth", collision="triangle_mesh",
+        mirror_planes=["x", "z"]
+    )
+    shape.show_parts(*posts[1:], nuki, with_strut, shimaki, kasagi)
+    shape.connector((2950, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2950, 710), "opening_front", SIDES["+z"], at=("z", sizes["half_depth"]))
+    shape.connector((2950, 920), "opening_back", SIDES["-z"], at=("z", sizes["back_depth"]))
+    shape.detail_count(segments)
+    for side in ("+x", "-x"):
+        shape.handle(width, side, kind="line", at=(0.5, 0.0, 0.5))
+    shape.from_base_handle(height, "+y")
+    shape.check((2950, 1300), "combination", "less",
+                "posts leaning {c} degrees over a height of {d} m meet; lean less or widen the gate",
+                members["top_clear"], post, lean, height)
+    agent = shape.add("agent", (900, 4400))
+    # The clear width between the leaning posts at the agent's height and margin.
+    opening = shape.formulas((1280, 4400), {"width": width, "post": post, "slant": sizes["slant"], "reach": (agent, 5)}, [
+        "between = width - post",
+        "lost = 2 * reach * slant",                  # to the lean, from both sides
+        "clear = between - lost"
+    ], width=380)
+    shape.check((2950, 1800), "walkability", "less", "opening width {a} m is narrower than the agent's {b} m",
+                opening["clear"], (agent, 4))
+    shape.check((2950, 2300), "walkability", "less", "opening height {a} m is lower than the agent's {b} m",
+                members["clear_height"], (agent, 5))
+    return shape
+
+
+# (height share, radius share) of a baluster: a foot block, a belly, a neck and a head block; fewer rings when there are many.
+BALUSTERS = {
+    "fine": [(0.0, 0.66), (0.07, 0.66), (0.12, 0.94), (0.30, 1.0), (0.54, 0.52), (0.78, 0.42), (0.90, 0.64), (1.0, 0.64)],
+    "medium": [(0.0, 0.66), (0.10, 0.94), (0.30, 1.0), (0.60, 0.46), (0.88, 0.62), (1.0, 0.62)],
+    "coarse": [(0.0, 0.72), (0.28, 1.0), (0.72, 0.46), (1.0, 0.66)]
+}
+
+
+def author_railing(editor):
+    shape = Shape_author(editor, "Railing")
+    shape.image_zoom = 0.3
+    length = shape.length((0, 0), "length", "Size along X", 2.0, (0.5, 16.0), (1.5, 4.0, 0.5))
+    height = shape.length((0, 420), "height", "Height of the posts", 1.0, (0.4, 2.0), (0.9, 1.2, 0.05), scale="meters")
+    bay_length = shape.length((0, 840), "bay_length", "Nominal length of a bay between posts; the bay count is the one whose bays are nearest to it",
+                              1.0, (0.25, 8.0), (0.75, 2.0, 0.25))
+    post_width = shape.length((0, 1260), "post_width", "Width and depth of a whole post; at most 0.35 of a bay", 0.12, (0.04, 0.3), (0.1, 0.16, 0.02), scale="meters")
+    style = shape.choice((0, 1680), "style", "Rails, pickets, balusters or crossed slats", ("rail", "picket", "balustrade", "lattice"), default=2)
+    infill = shape.seeded_int((0, 2100), "infill", "Pickets, balusters or crosses in a bay; the rail style has a rail for every two", 5, (1, 8), (3, 6))
+    shape.seed((-300, 0))
+
+    counts = shape.formulas((340, 0), {"length": length, "bay_length": bay_length, "infill_in": ("int", infill), "style": ("int", style)}, [
+        "int infill = clamp(infill_in, 1, 8)",
+        # As many bays as make each bay nearest the bay length.
+        "ratio = min(length / bay_length, 32)",
+        "int lower = clamp(floor(ratio), 1, 32)",
+        "int upper = clamp(lower + 1, 1, 32)",
+        "by_lower = length / lower",
+        "by_upper = length / upper",
+        "lower_error = abs(by_lower - bay_length)",
+        "upper_error = abs(by_upper - bay_length)",
+        "int bays = select(lt(upper_error, lower_error), upper, lower)",
+        "ceiling = bays / 6",                                  # the triangle ceiling covers six bays
+        "int posts = bays + 1",
+        "int cells = bays * infill",
+        "int rails = select(eq(style, 0), floor((infill + 1) / 2), 0)",
+        "int pickets = select(eq(style, 1), cells, 0)",
+        "int balusters = select(eq(style, 2), cells, 0)",
+        "int crosses = select(eq(style, 3), cells, 0)",
+        "int sides = select(le(cells, 6), 8, select(le(cells, 12), 6, 4))",
+        "int rings = select(le(cells, 6), 0, select(le(cells, 24), 1, 2))"
+    ], width=460)
+    sizes = shape.formulas((340, 900), {"length": length, "height": height, "post_width": post_width, "style": ("int", style), "bays": ("int", counts["bays"])}, [
+        "half_l = length / 2",
+        "left = -half_l",
+        "bay = 2 * half_l / bays",
+        "post = min(post_width, 0.35 * bay)",
+        "int collared = ge(style, 2)",                        # balusters and slats: a slab under each pyramid
+        "point = min(select(eq(style, 1), 0.7, 0.3) * post, 0.1 * height)",   # height of a post's pyramid
+        "collar = select(collared, min(0.2 * post, 0.04 * height), 0)",
+        "half_post = post / 2",
+        "shaft_top = height - point",
+        "over = 0.14 * post",
+        "collar_low = shaft_top - 1.6 * collar",
+        "collar_high = shaft_top - 0.6 * collar",
+        "collar_z = half_post + over",
+        "collar_back = -collar_z",
+        "span_top = shaft_top - 2.2 * collar",                # what stands between the posts stays under this
+        "bar = min(0.09, 0.1 * height)"
+    ], width=460)
+
+    posts = {name: sizes[name] for name in ("half_l", "bay", "half_post", "shaft_top", "over", "collar_low", "collar_high", "collar_z", "collar_back")}
+    with shape.for_each((1400, 0), "Posts", "loft", counts["posts"], bays=("int", counts["bays"]), height=height, collared=("int", sizes["collared"]), **posts) as each:
+        v = each.inputs
+        at = each.formulas([
+            "x = -half_l + bay * i",
+            "x0 = select(eq(i, 0), x, x - half_post)",
+            "x1 = select(eq(i, bays), x, x + half_post)",
+            "vec3 apex = x; height; 0",
+            "c0 = select(eq(i, 0), x, x0 - over)",
+            "c1 = select(eq(i, bays), x, x1 + over)"
+        ])
+        # The corners counter-clockwise seen from above, at the ground and under the pyramid.
+        points = shape.formula_points((900, 340), {"x0": at["x0"], "x1": at["x1"], "half_post": v["half_post"], "shaft_top": v["shaft_top"]}, [
+            "x1; i * shaft_top; -half_post", "x0; i * shaft_top; -half_post", "x0; i * shaft_top; half_post", "x1; i * shaft_top; half_post"
+        ], count=2)
+        shape.part_node("loft", (1500, 340), {"points": points, "last point": at["apex"]}, node=each.part, ring_points=4, last_end="point", map="along")
+        collar = shape.box((1500, 900), (at["c0"], v["collar_low"], v["collar_back"]), (at["c1"], v["collar_high"], v["collar_z"]))
+        with_collar = shape.part_node("switch_part", (1860, 900), {"index": v["collared"], "option 1": collar})
+        shape.link(with_collar, each.output, "part")
+        shape.placed[each.output] = (2200, 340)
+    post_parts = each.node
+
+    along_x = {"map_mode": "along", "map_axis": "x"}
+
+    def run_box(position, low, high, back, front, **parameters):
+        return shape.box(position, (sizes["left"], low, back), (sizes["half_l"], high, front), **parameters)
+
+    # Level rails.
+    rail_bar = {name: sizes[name] for name in ("left", "half_l", "span_top", "bar", "post")}
+    with shape.for_each((1400, 700), "Rails", "box", counts["rails"], rails=("int", counts["rails"]), height=height, **rail_bar) as each:
+        v = each.inputs
+        at = each.formulas([
+            "high = 0.9 * span_top",
+            "low = 0.3 * height",
+            "y = select(eq(rails, 1), high, low + (high - low) * i / max(rails - 1, 1))",
+            "bottom = y - 0.5 * bar",
+            "top = y + 0.5 * bar",
+            "front = 0.3 * post",
+            "back = -front"
+        ])
+        each.boxes(((v["left"], at["bottom"], at["back"]), (v["half_l"], at["top"], at["front"]), along_x))
+    rails = each.node
+
+    fence = shape.formulas((900, 1800), {"height": height} | {name: sizes[name] for name in ("span_top", "bar", "post")}, [
+        "stringer = 0.8 * bar",
+        "low_bottom = 0.26 * height - 0.5 * stringer",
+        "low_top = 0.26 * height + 0.5 * stringer",
+        "high_bottom = 0.72 * height - 0.5 * stringer",
+        "high_top = 0.72 * height + 0.5 * stringer",
+        "string_z = 0.22 * post",
+        "string_back = -string_z",
+        "picket_z = 0.38 * post",
+        "picket_back = -picket_z",
+        "plinth = 0.1 * height",
+        "hand = span_top - bar",
+        "plinth_z = 0.42 * post",
+        "plinth_back = -plinth_z",
+        "hand_z = 0.47 * post",
+        "hand_back = -hand_z",
+        "foot_y = 0.8 * plinth",
+        "head_y = hand + 0.2 * bar",
+        "low_rail = 0.12 * height",
+        "low_rail_top = low_rail + bar",
+        "rail_z = 0.3 * post",
+        "rail_back = -rail_z",
+        "slat_z = 0.16 * post",
+        "slat_back = -slat_z",
+        "slat_low = low_rail + 0.5 * bar",
+        "slat_high = span_top - 0.5 * bar"
+    ], width=420)
+
+    cell_inputs = {"infill": ("int", counts["infill"]), **{name: sizes[name] for name in ("half_l", "bay", "post")}}
+
+    def cell_rows():
+        """The bay and the place in it of the cell i."""
+        return [
+            "int b = floor(i / infill)",
+            "int k = i - b * infill",
+            "start = -half_l + bay * b + 0.5 * post",
+            "end = -half_l + bay * (b + 1) - 0.5 * post",
+            "cell = (end - start) / infill"
+        ]
+
+    stringers = [run_box((1400, 1800), fence["low_bottom"], fence["low_top"], fence["string_back"], fence["string_z"], **along_x),
+                 run_box((1400, 2300), fence["high_bottom"], fence["high_top"], fence["string_back"], fence["string_z"], **along_x)]
+    with shape.for_each((1400, 2800), "Pickets", "extrusion", counts["pickets"], height=height, front=fence["picket_z"], back=fence["picket_back"],
+                        **cell_inputs) as each:
+        v = each.inputs
+        at = each.formulas(cell_rows() + [
+            "x = start + cell * (k + 0.5)",
+            "half = 0.5 * min(0.08, 0.62 * cell)",
+            "tip = 0.97 * height",
+            "neck = tip - min(1.6 * half, 0.2 * height)",
+            "foot = 0.08 * height",
+            "left = x - half",
+            "right = x + half"
+        ])
+        outline = shape.formula_profile((900, 340), {name: at[name] for name in ("left", "right", "x", "foot", "neck", "tip")},
+                                        ["left; foot", "right; foot", "right; neck", "x; tip", "left; neck"])
+        shape.part_node("extrusion", (1400, 340), {"outline": outline, "front": v["front"], "back": v["back"]}, node=each.part, axis="z")
+        shape.placed[each.output] = (1760, 340)
+    pickets = each.node
+
+    plinth = run_box((1400, 3400), 0.0, fence["plinth"], fence["plinth_back"], fence["plinth_z"], **along_x)
+    hand = run_box((1400, 3900), fence["hand"], sizes["span_top"], fence["hand_back"], fence["hand_z"], **along_x)
+    with shape.for_each((1400, 4400), "Balusters", "switch_part", counts["balusters"], sides=("int", counts["sides"]), rings=("int", counts["rings"]),
+                        foot_y=fence["foot_y"], head_y=fence["head_y"], **cell_inputs) as each:
+        v = each.inputs
+        at = each.formulas(cell_rows() + [
+            "x = start + cell * (k + 0.5)",
+            "radius = 0.5 * min(0.8 * post, 0.8 * cell)",
+            "vec3 at = x; 0; 0",
+            "int pointed = eq(sides, 6)"
+        ])
+        rows = [f"if eq(rings, {n}): radius * {r}; foot_y + (head_y - foot_y) * {y}" for n, name in enumerate(("fine", "medium", "coarse"))
+                for y, r in BALUSTERS[name]]
+        profile = shape.formula_profile((900, 340), {"radius": at["radius"], "foot_y": v["foot_y"], "head_y": v["head_y"], "rings": ("int", v["rings"])}, rows)
+        frame = shape.part_node("frame", (900, 1000), {"origin": at["at"]}, form=0)
+        flat = shape.part_node("lathe", (1400, 340), {"frame": frame, "profile": profile, "segments": v["sides"]}, phase="side")
+        pointed = shape.part_node("lathe", (1400, 900), {"frame": frame, "profile": profile, "segments": v["sides"]}, phase="point")
+        shape.part_node("switch_part", (1760, 340), {"index": at["pointed"], "option 0": flat, "option 1": pointed}, node=each.part)
+        shape.placed[each.output] = (2100, 340)
+    balusters = each.node
+
+    low_rail = run_box((1400, 5000), fence["low_rail"], fence["low_rail_top"], fence["rail_back"], fence["rail_z"], **along_x)
+    top_rail = run_box((1400, 5500), fence["hand"], sizes["span_top"], fence["rail_back"], fence["rail_z"], **along_x)
+    with shape.for_each((1400, 6000), "Crosses", "extrusion", counts["crosses"], low=fence["slat_low"], high=fence["slat_high"], front=fence["slat_z"],
+                        back=fence["slat_back"], **cell_inputs) as each:
+        v = each.inputs
+        at = each.formulas(cell_rows() + [
+            "slat = min(0.05, 0.3 * cell)",
+            "x0 = start + cell * (k + 0.04)",
+            "x1 = start + cell * (k + 0.96)",
+            "inner0 = x0 + slat",
+            "inner1 = x1 - slat"
+        ])
+        corners = {name: at[name] for name in ("x0", "x1", "inner0", "inner1")} | {"low": v["low"], "high": v["high"]}
+        rising = shape.formula_profile((900, 340), corners, ["x0; low", "inner0; low", "x1; high", "inner1; high"])
+        falling = shape.formula_profile((900, 800), corners, ["inner1; low", "x1; low", "inner0; high", "x0; high"])
+        shape.part_node("extrusion", (1400, 340), {"outline": rising, "front": v["front"], "back": v["back"]}, node=each.part, axis="z")
+        second = shape.part_node("extrusion", (1400, 800), {"outline": falling, "front": v["front"], "back": v["back"]}, axis="z")
+        shape.link(second, each.output, "part")
+        shape.placed[each.output] = (1760, 340)
+    crosses = each.node
+
+    chosen = shape.part_node("switch_part", (2400, 700), {"index": style, "option 0": rails})
+    shape.join_option(chosen, 1, *stringers, pickets)
+    shape.join_option(chosen, 2, plinth, hand, balusters)
+    shape.join_option(chosen, 3, low_rail, top_rail, crosses)
+
+    shape.shape_output(
+        (3100, 0), (2750, 0), post_parts,
+        id="architecture.railing", kit="architecture", display_name="Railing",
+        description="Railing or fence run along X in equal bays, as many as make each bay nearest the bay length (1 to 32): half "
+                    "posts at its ends (two runs joined make a whole post) and a post between two bays, each under a pyramid. "
+                    "Between the posts: level rails, pointed pickets on two stringers, turned balusters between a plinth and a "
+                    "handrail, or crossed slats between two rails. A rider: its base stands on a wall's top or a floor edge's "
+                    "rail connector and takes the host's length.",
+        tags=["obstacle", "railing", "fence", "tiles", "size:2x1"], material_slots=["trim"],
+        default_shading="smooth", collision="triangle_mesh", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(chosen)
+    shape.link(counts["ceiling"], shape.output, "ceiling scale")
+    ends = shape.formulas((2400, 1500), {"half_l": sizes["half_l"]}, ["vec3 start = -half_l; 0; 0", "vec3 end = half_l; 0; 0"], width=300)
+    shape.connector((2750, 500), "start", SIDES["-x"], at=("position", ends["start"]))
+    shape.connector((2750, 710), "end", SIDES["+x"], at=("position", ends["end"]))
+    shape.connector((2750, 920), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["generic", "rail"], rail_end="rider")
+    shape.map_property("child.length", length)
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    shape.handle(height, "+y", "from_base", at=(0.03, 0.5, 0.5))
+    return shape
+
+
+def author_bridge_deck(editor):
+    shape = Shape_author(editor, "Bridge deck")
+    shape.image_zoom = 0.25
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (1.0, 32.0), (3.0, 8.0, 1.0))
+    width = shape.input((0, 420), name="width", type="float", default=2.0, description="Size along Z; a parapet's walls and posts take about a third of it",
+                        unit="m", min=1.2, max=8.0, default_scale="meters")
+    thickness = shape.length((0, 840), "thickness", "Thickness of the slab; at most 0.4 of the height", 0.3, (0.1, 1.0), (0.2, 0.4, 0.05), scale="meters")
+    height = shape.length((0, 1260), "height", "Height of the walking surface on piers or arches; a deck without supports lies on its beams", 0.75,
+                          (0.5, 16.0), (0.5, 1.25, 0.05), scale="wall_heights")
+    supports = shape.choice((0, 1680), "supports", "Beams alone, piers under beams, or arches between piers", ("none", "piers", "arched"), default=2)
+    spans = shape.seeded_int((0, 2100), "spans", "Bays between supports", 1, (1, 4), (1, 2))
+    parapet = shape.choice((0, 2520), "parapet", "Kerbs alone, walls under copings, or railings", ("none", "solid", "open"), default=1)
+    parapet_height = shape.length((0, 2940), "parapet_height", "Height of the walls or railings over the walking surface", 0.7, (0.2, 1.5), (0.5, 1.0, 0.1),
+                                  scale="meters")
+    courses = shape.seeded_int((0, 3360), "courses", "Courses of paving stones along the deck", 8, (1, 16), (6, 10))
+    shape.seed((-300, 0))
+
+    # The deck's sizes; every member shrinks with a short, narrow or low deck.
+    deck = shape.formulas((340, 0), {"length": length, "width": width, "thickness": thickness, "height": height, "supports": ("int", supports),
+                                     "spans_in": ("int", spans), "courses_in": ("int", courses)}, [
+        "int spans = clamp(spans_in, 1, 4)",
+        "int courses = clamp(courses_in, 1, 16)",
+        "half_l = length / 2",
+        "left = -half_l",
+        "half_w = width / 2",
+        "back = -half_w",
+        "bay = length / spans",
+        "pier = min(clamp(0.16 * bay, 0.3, 0.9), 0.3 * bay)",
+        "lip = clamp(single(0.06) * half_w, 0.03, 0.08)",    # the step between members that stand out of one another
+        "wall = clamp(single(0.15) * half_w, 0.1, 0.3)",     # thickness of a kerb and a parapet
+        "bool beamed = eq(supports, 0)",
+        "slab = select(beamed, thickness, min(thickness, 0.4 * height))",
+        "under = select(beamed, clamp(0.8 * thickness, 0.1, 0.5), height - slab)",   # the slab's underside
+        "beam = select(beamed, clamp(0.8 * thickness, 0.1, 0.5), min(0.8 * slab, 0.2 * under))",
+        "top = under + slab",
+        "paving = min(0.05, 0.25 * slab)",
+        "lipped = half_w - lip",                             # in the code's steps: a check shows the width
+        "inner = lipped - wall",                             # z of a kerb's inner face
+        "slab_high = top - paving",
+        "course = length / courses",
+        "gap = min(0.015, 0.06 * course)",
+        "half_p = inner - gap",                              # of the paving
+        "stone_low = top - 1.5 * paving"
+    ], width=560)
+    out = shape.formulas((340, 900), {"parapet": ("int", parapet), "supports": ("int", supports), "spans": ("int", deck["spans"]),
+                                      "half_l": deck["half_l"], "half_w": deck["half_w"], "inner": deck["inner"], "lip": deck["lip"], "top": deck["top"]}, [
+        "vec3 start = -half_l; top; 0",
+        "vec3 end = half_l; top; 0",
+        "between = inner - lip",
+        "clear = select(eq(parapet, 0), 2 * half_w, 2 * between)",   # the kerbs' outer edges, or a parapet's posts
+        "int beams = select(lt(supports, 2), 2, 0)",
+        "int crosses = select(eq(supports, 0), spans + 1, 0)",
+        "int piers = select(eq(supports, 0), 0, spans + 1)",
+        "int arches = select(eq(supports, 2), spans, 0)"
+    ], width=420)
+
+    slab = shape.box((900, 0), (deck["left"], deck["under"], deck["back"]), (deck["half_l"], deck["slab_high"], deck["half_w"]), node=shape.part, slot=2)
+
+    # Courses of two and of three stones alternate from both ends, so the joints break and the deck mirrors.
+    stones = {name: deck[name] for name in ("left", "course", "gap", "half_p", "stone_low", "top")}
+    with shape.for_each((1400, 500), "Paving", "box", deck["courses"], courses=("int", deck["courses"]), **stones) as each:
+        v = each.inputs
+        at = each.formulas([
+            "x0 = left + course * i + 0.5 * gap",
+            "x1 = left + course * (i + 1) - 0.5 * gap",
+            "int three = eq(min(i, courses - 1 - i) % 2, 1)",
+            "third = half_p / 3",
+            "z0 = -half_p",
+            "z1 = select(three, -third - 0.5 * gap, -0.5 * gap)",
+            "z2 = select(three, -third + 0.5 * gap, 0.5 * gap)",
+            "z3 = select(three, third - 0.5 * gap, half_p)",
+            "z4 = third + 0.5 * gap"
+        ])
+        each.boxes(
+            ((at["x0"], v["stone_low"], at["z0"]), (at["x1"], v["top"], at["z1"]), {"slot": 1}),
+            ((at["x0"], v["stone_low"], at["z2"]), (at["x1"], v["top"], at["z3"]), {"slot": 1})
+        )
+        third = shape.box((900, 1500), (at["x0"], v["stone_low"], at["z4"]), (at["x1"], v["top"], v["half_p"]), slot=1)
+        with_third = shape.part_node("switch_part", (1240, 1500), {"index": at["three"], "option 1": third})
+        shape.link(with_third, each.output, "part")
+    paving = each.node
+
+    # The kerbs, walls or railings of both sides.
+    side_sizes = shape.formulas((900, 2000), {"parapet": ("int", parapet), "height": parapet_height, "spans": ("int", deck["spans"]),
+                                              **{name: deck[name] for name in ("pier", "lip", "wall", "top", "paving", "inner", "half_w")}}, [
+        "z_out = inner + wall",
+        "low = top - 1.5 * paving",
+        "coping = min(0.08, 0.2 * height)",
+        "curb = min(0.12, 0.15 * height)",
+        "post = 0.45 * pier",                                # half a post's size along X
+        "post_low = top - 1.2 * paving",
+        "post_top = top + height + 0.5 * coping",
+        "cap_top = post_top + min(0.06, 0.12 * height)",
+        "wall_top = select(eq(parapet, 0), top, select(eq(parapet, 1), top + height - coping, top + curb))",
+        "shaft_in = inner - lip",
+        "shaft_out = z_out + 0.6 * lip",
+        "cap_in = inner - 1.3 * lip",
+        "int posts = select(eq(parapet, 0), 0, spans + 1)",
+        "int bays = select(eq(parapet, 0), 0, spans)"
+    ], width=460)
+    per_side = ("z_out", "low", "coping", "curb", "post", "post_low", "post_top", "cap_top", "wall_top", "shaft_in", "shaft_out", "cap_in")
+    with shape.for_each((1400, 2000), "Sides", "box", shape.add("integer", (1100, 2900), value=2), height=parapet_height,
+                        parapet=("int", parapet), spans=("int", deck["spans"]), posts=("int", side_sizes["posts"]), bays=("int", side_sizes["bays"]),
+                        **{name: side_sizes[name] for name in per_side},
+                        **{name: deck[name] for name in ("left", "half_l", "half_w", "bay", "lip", "wall", "top", "paving", "inner")}) as each:
+        v = each.inputs
+        side = each.formulas([
+            "way = select(eq(i, 0), 1, -1)",
+            "wall0 = min(way * inner, way * z_out)",
+            "wall1 = max(way * inner, way * z_out)",
+            "shaft0 = min(way * shaft_in, way * shaft_out)",
+            "shaft1 = max(way * shaft_in, way * shaft_out)",
+            "cap0 = min(way * cap_in, way * half_w)",
+            "cap1 = max(way * cap_in, way * half_w)"
+        ])
+        shape.box((900, 340), (v["left"], v["low"], side["wall0"]), (v["half_l"], v["wall_top"], side["wall1"]), node=each.part)
+
+        with shape.for_each((1240, 900), "Parapet posts", "box", v["posts"], spans=("int", v["spans"]), shaft0=side["shaft0"], shaft1=side["shaft1"],
+                            cap0=side["cap0"], cap1=side["cap1"], **{name: v[name] for name in ("left", "bay", "post", "lip", "post_low", "post_top", "cap_top")}) as posts:
+            p = posts.inputs
+            at = posts.formulas([
+                "x = left + bay * i",
+                # Half a post at the deck's ends, so two decks joined make a whole one.
+                "shaft_x0 = select(eq(i, 0), x, x - post)",
+                "shaft_x1 = select(eq(i, spans), x, x + post)",
+                "cap_x0 = select(eq(i, 0), x, x - post - 0.3 * lip)",
+                "cap_x1 = select(eq(i, spans), x, x + post + 0.3 * lip)"
+            ])
+            posts.boxes(
+                ((at["shaft_x0"], p["post_low"], p["shaft0"]), (at["shaft_x1"], p["post_top"], p["shaft1"]), {"map_mode": "along", "map_axis": "y"}),
+                ((at["cap_x0"], p["post_top"], p["cap0"]), (at["cap_x1"], p["cap_top"], p["cap1"]), {"slot": 2})
+            )
+        shape.link(posts.node, each.output, "part")
+        post_parts = posts.node
+
+        # What runs between two posts reaches into both: a coping on a solid wall, or two rails over balusters.
+        names = ("left", "bay", "post", "height", "lip", "wall", "top", "coping", "curb", "inner", "z_out")
+        with shape.for_each((1240, 1500), "Parapet bays", "box", v["bays"], parapet=("int", v["parapet"]), spans=("int", v["spans"]), way=side["way"],
+                            **{name: v[name] for name in names}) as bays:
+            p = bays.inputs
+            at = bays.formulas([
+                "bool solid = eq(parapet, 1)",
+                "embed = 0.2 * post",
+                "right_of = left + bay * i + post",             # the faces of the two posts
+                "left_of = left + bay * (i + 1) - post",
+                "x0 = right_of - embed",
+                "x1 = left_of + embed",
+                "first_low = select(solid, top + height - coping, top + 0.82 * height)",
+                "first_high = select(solid, top + height, top + 0.94 * height)",
+                "first_in = select(solid, inner - 0.5 * lip, inner + 0.15 * wall)",
+                "first_out = select(solid, z_out + 0.5 * lip, z_out - 0.15 * wall)",
+                "first0 = min(way * first_in, way * first_out)",
+                "first1 = max(way * first_in, way * first_out)",
+                "second_low = top + 0.46 * height",
+                "second_high = top + 0.54 * height",
+                "second0 = min(way * (inner + 0.3 * wall), way * (z_out - 0.3 * wall))",
+                "second1 = max(way * (inner + 0.3 * wall), way * (z_out - 0.3 * wall))",
+                "int open = eq(parapet, 2)",
+                "int balusters = select(open, select(le(spans, 2), 3, 2), 0)",
+                "half = min(0.22 * wall, 0.1 * (x1 - x0))",
+                "middle = 0.5 * (inner + z_out)",
+                "baluster0 = min(way * (middle - half), way * (middle + half))",
+                "baluster1 = max(way * (middle - half), way * (middle + half))",
+                "foot = top + 0.5 * curb",
+                "head = top + 0.86 * height"
+            ])
+            along_x = {"map_mode": "along", "map_axis": "x", "slot": 2}
+            shape.box((900, 340), (at["x0"], at["first_low"], at["first0"]), (at["x1"], at["first_high"], at["first1"]), node=bays.part, **along_x)
+            second = shape.box((900, 900), (at["x0"], at["second_low"], at["second0"]), (at["x1"], at["second_high"], at["second1"]), **along_x)
+            with_second = shape.part_node("switch_part", (1240, 900), {"index": at["open"], "option 1": second})
+            shape.link(with_second, bays.output, "part")
+            with shape.for_each((1240, 1500), "Balusters", "box", at["balusters"], balusters=("int", at["balusters"]), x0=at["x0"], x1=at["x1"],
+                                embed=at["embed"], half=at["half"], foot=at["foot"], head=at["head"], z0=at["baluster0"], z1=at["baluster1"]) as each_one:
+                b = each_one.inputs
+                one = each_one.formulas([
+                    "x = x0 + embed + (x1 - x0 - 2 * embed) * (i + 1) / (balusters + 1)",
+                    "low = x - half",
+                    "high = x + half"
+                ])
+                each_one.boxes(((one["low"], b["foot"], b["z0"]), (one["high"], b["head"], b["z1"]), {"map_mode": "along", "map_axis": "y", "slot": 2}))
+            shape.link(each_one.node, bays.output, "part")
+        shape.link(bays.node, each.output, "part")
+    sides = each.node
+
+    # The supports: beams under the slab, with cross beams, piers or neither; piers on plinths; arches.
+    support = shape.formulas((900, 4000), {"supports": ("int", supports), "half_w": deck["half_w"], "spans": ("int", deck["spans"]),
+                                           **{name: deck[name] for name in ("pier", "lip", "under", "beam", "bay")}}, [
+        "beam_half = clamp(0.12 * half_w, 0.05, 0.15)",
+        "beam_low = under - beam",
+        "cross_low = 0.35 * beam",
+        "cross_front = half_w - 2 * lip",
+        "cross_back = -cross_front",
+        "plinth = min(0.25, 0.15 * under)",
+        "half_plinth = 0.5 * plinth",
+        "over = min(lip, 0.2 * pier)",
+        "plinth_front = half_w - 0.5 * lip",
+        "plinth_back = -plinth_front",
+        "shaft_front = half_w - 1.5 * lip",
+        "shaft_back = -shaft_front",
+        "band_front = half_w - lip",
+        "band_back = -band_front",
+        "cap = min(0.15, 0.1 * under)",
+        # One span's arch: the opening's half width, the rise, the springing line and the voussoirs' depth.
+        "half = 0.5 * (bay - pier)",
+        "crown = min(clamp(0.3 * half, 0.12, 0.5), 0.3 * under)",
+        "rise = min(half, 0.85 * under - crown)",
+        "spring = under - crown - rise",
+        "depth = min(0.75 * crown, 0.4 * pier)",
+        "band = min(0.12, 0.25 * spring)",
+        "int segments = select(eq(spans, 1), 15, select(eq(spans, 2), 11, select(eq(spans, 3), 9, 7)))",
+        "shaft_top = select(eq(supports, 1), under - beam - 0.5 * cap, under)",
+        "band_low = select(eq(supports, 1), under - beam - cap, spring - band)",
+        "band_high = select(eq(supports, 1), under - beam, spring)"
+    ], width=620)
+
+    with shape.for_each((1400, 4000), "Beams", "box", out["beams"], half_w=deck["half_w"], half=support["beam_half"], low=support["beam_low"],
+                        high=deck["under"], left=deck["left"], right=deck["half_l"]) as each:
+        v = each.inputs
+        at = each.formulas([
+            "z = select(eq(i, 0), -1, 1) * 0.5 * half_w",
+            "z0 = z - half",
+            "z1 = z + half"
+        ])
+        each.boxes(((v["left"], v["low"], at["z0"]), (v["right"], v["high"], at["z1"]), {"map_mode": "along", "map_axis": "x", "slot": 2}))
+    beams = each.node
+
+    support_range = lambda half: [
+        "x = left + bay * i",
+        f"x0 = select(eq(i, 0), x, x - {half})",
+        f"x1 = select(eq(i, spans), x, x + {half})"
+    ]
+    with shape.for_each((1400, 4500), "Cross beams", "box", out["crosses"], spans=("int", deck["spans"]), left=deck["left"], bay=deck["bay"],
+                        pier=deck["pier"], low=support["cross_low"], high=deck["under"], back=support["cross_back"], front=support["cross_front"]) as each:
+        v = each.inputs
+        at = each.formulas(support_range("0.25 * pier"))
+        each.boxes(((at["x0"], v["low"], v["back"]), (at["x1"], v["high"], v["front"]), {"map_mode": "along", "map_axis": "z", "slot": 2}))
+    crosses = each.node
+
+    pier_sizes = ("plinth", "half_plinth", "over", "plinth_back", "plinth_front", "shaft_back", "shaft_front", "shaft_top", "band_back", "band_front",
+                  "band_low", "band_high")
+    with shape.for_each((1400, 5000), "Piers", "box", out["piers"], spans=("int", deck["spans"]), left=deck["left"], bay=deck["bay"], pier=deck["pier"],
+                        **{name: support[name] for name in pier_sizes}) as each:
+        v = each.inputs
+        at = each.formulas(support_range("0.5 * pier") + [
+            "wide0 = select(eq(i, 0), x, x - 0.5 * pier - over)",
+            "wide1 = select(eq(i, spans), x, x + 0.5 * pier + over)"
+        ])
+        each.boxes(
+            ((at["wide0"], 0.0, v["plinth_back"]), (at["wide1"], v["plinth"], v["plinth_front"]), {"map_mode": "along", "map_axis": "z"}),
+            ((at["x0"], v["half_plinth"], v["shaft_back"]), (at["x1"], v["shaft_top"], v["shaft_front"]), {"map_mode": "along", "map_axis": "y"}),
+            ((at["wide0"], v["band_low"], v["band_back"]), (at["wide1"], v["band_high"], v["band_front"]), {"slot": 2})
+        )
+    piers = each.node
+
+    arch_sizes = ("half", "rise", "spring", "depth", "crown", "segments")
+    with shape.for_each((1400, 5500), "Arches", "loft", out["arches"], segments=("int", support["segments"]), left=deck["left"], bay=deck["bay"],
+                        half_w=deck["half_w"], lip=deck["lip"], under=deck["under"], **{name: support[name] for name in arch_sizes[:-1]}) as each:
+        v = each.inputs
+        at = each.formulas([
+            "foot = left + bay * i + 0.5 * bay",
+            "band_z = half_w - 2 * lip",
+            "int stations = segments + 1",
+            "int corners = 2 * stations",
+            "wall_z = half_w - 3 * lip",
+            "wall_back = -wall_z",
+            "chord = half * pi / segments",
+            "low = spring + rise - 0.15 * depth",
+            "high = spring + rise + depth + 0.2 * crown",
+            "narrow = 0.4 * chord",
+            "wide = narrow + 0.25 * depth",
+            "key_z = half_w - 1.7 * lip",
+            "key_back = -key_z",
+            "narrow0 = foot - narrow",
+            "narrow1 = foot + narrow",
+            "wide0 = foot - wide",
+            "wide1 = foot + wide",
+            "outer_half = half + depth",
+            "outer_rise = rise + depth",
+            "mid_half = half + 0.5 * depth",
+            "mid_rise = rise + 0.5 * depth"
+        ])
+
+        # Point k of a round arch of `segments` from the right foot to the left, mirrored to the bit.
+        def point(k):
+            return [f"int k = {k}", "int back = min(k, segments - k)", "way = select(gt(2 * k, segments), -1, 1)",
+                    "angle = pi * back / segments"]
+
+        def arch_x(half):
+            return f"foot + way * select(eq(back, 0), {half}, {half} * cos(angle))"
+
+        def arch_y(rise):
+            return f"spring + select(eq(back, 0), 0, {rise} * sin(angle))"
+
+        common = {"segments": ("int", v["segments"]), "foot": at["foot"], "spring": v["spring"]}
+        # The voussoirs stand out of the spandrel wall: a section of four corners at each station.
+        inner_outer = common | {"half": v["half"], "rise": v["rise"], "outer_half": at["outer_half"], "outer_rise": at["outer_rise"], "z": at["band_z"]}
+        points = shape.formula_points((900, 340), inner_outer, point("i") + [
+            f"{arch_x('half')}; {arch_y('rise')}; z",
+            f"{arch_x('outer_half')}; {arch_y('outer_rise')}; z",
+            f"{arch_x('outer_half')}; {arch_y('outer_rise')}; -z",
+            f"{arch_x('half')}; {arch_y('rise')}; -z"
+        ], count=at["stations"], width=560)
+        slots = shape.formula_profile((900, 800), {}, ["i; 0; select(eq(i % 2, 1), 2, 0)"], count=at["stations"])  # trim and stone in turn
+        shape.part_node("loft", (1500, 340), {"points": points, "profile": slots}, node=each.part, ring_points=4, map="along", seam_point=0)
+        # The wall from the voussoirs' middle up to the slab.
+        outline = shape.formula_profile((900, 1100), common | {"mid_half": at["mid_half"], "mid_rise": at["mid_rise"], "under": v["under"]},
+                                        ["bool over = le(i, segments)"] + point("select(over, i, 2 * segments + 1 - i)") + [
+                                            f"{arch_x('mid_half')}; select(over, under, {arch_y('mid_rise')})"
+                                        ], count=at["corners"])
+        shape.widths[outline] = 560
+        wall = shape.part_node("extrusion", (1500, 900), {"outline": outline, "front": at["wall_z"], "back": at["wall_back"], "piece count": v["segments"]},
+                               axis="z", map="along", pieces=[["n-2-i", "n-1-i", "i", "i+1"]])
+        keystone = shape.formula_profile((900, 1600), {name: at[name] for name in ("narrow0", "narrow1", "wide0", "wide1", "low", "high")},
+                                         ["narrow0; low", "narrow1; low", "wide1; high", "wide0; high"])
+        key = shape.part_node("extrusion", (1500, 1400), {"outline": keystone, "front": at["key_z"], "back": at["key_back"]}, axis="z", map="along", slot=2)
+        shape.link(wall, each.output, "part")
+        shape.link(key, each.output, "part")
+        shape.placed[each.output] = (1860, 340)
+    arches = each.node
+
+    chosen = shape.part_node("switch_part", (2400, 4000), {"index": supports})
+    shape.join_option(chosen, 0, beams, crosses)
+    shape.join_option(chosen, 1, beams, piers)
+    shape.join_option(chosen, 2, piers, arches)
+
+    shape.shape_output(
+        (3100, 0), (2750, 0), slab,
+        id="architecture.bridge_deck", kit="architecture", display_name="Bridge deck",
+        description="Walkable deck along X between its two ends: a slab under paving stones in broken courses between two kerbs, "
+                    "walls under copings or open railings, with posts over the supports. It lies on two beams and cross beams, "
+                    "stands on piers under beams, or on arches of voussoirs with a keystone between piers on plinths. Half piers "
+                    "and half posts stand at the ends, so two decks joined make whole ones.",
+        tags=["walkable", "bridge", "floor", "tiles", "size:4x2"], material_slots=["stone", "floor", "trim"],
+        default_shading="faceted", collision="triangle_mesh", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(paving, sides, chosen)
+    shape.connector((2750, 500), "start", SIDES["-x"], at=("position", out["start"]))
+    shape.connector((2750, 710), "end", SIDES["+x"], at=("position", out["end"]))
+    shape.connector((2750, 920), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    for side in ("+z", "-z"):
+        shape.handle(width, side, at=(0.25, 0.93, 0.5))
+    shape.from_base_handle(height, "+y", at=(0.5, 0.5, 1.0), only_if=(supports, ["piers", "arched"]))
+    shape.check((2750, 1300), "walkability", "less", "the deck's clear width {a} m is narrower than the agent's {b} m", out["clear"],
+                (shape.add("agent", (2400, 1300)), CLEAR_WIDTH))
+    return shape
+
+
+def author_stepped_platform(editor):
+    shape = Shape_author(editor, "Stepped platform", part="loft")
+    shape.image_zoom = 0.5
+    width = shape.length((0, 0), "width", "Size along X", 4.0, (0.5, 64.0), (3.0, 8.0, 0.5))
+    depth = shape.length((0, 420), "depth", "Size along Z", 4.0, (0.5, 64.0), (3.0, 8.0, 0.5))
+    tiers = shape.seeded_int((0, 840), "tiers", "Slabs", 3, (1, 9), (1, 5))
+    rise = shape.length((0, 1260), "tier_rise", "Height of each tier", 0.2, (0.05, 4.0), (0.15, 0.35, 0.05), scale="meters")
+    inset = shape.length((0, 1680), "tier_inset", "Each tier's step in from the one below; it shrinks where the tiers would leave less than 0.4 of the smaller side",
+                         0.3, (0.05, 8.0), (0.3, 0.5, 0.05), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"width": width, "depth": depth, "tiers_in": ("int", tiers), "rise": rise, "inset_in": inset}, [
+        "half_x = 0.5 * width",
+        "half_z = 0.5 * depth",
+        "minus_x = -half_x",
+        "minus_z = -half_z",
+        "int tiers = clamp(tiers_in, 1, 9)",
+        "least = min(half_x, half_z)",
+        "inset = min(inset_in, 0.6 * least / max(tiers - 1, 1))",
+        "chamfer = min(min(0.06, 0.12 * rise), min(0.25 * inset, 0.1 * least))",
+        "top = rise * tiers",
+        "int rings = 3 * tiers + 1",
+        "int collision = select(eq(tiers, 1), 3, 1)"           # one tier is a slab; more are steps to climb
+    ], width=460)
+
+    # One loft up the tiers: per tier the tread to its foot, the wall to the chamfer and the chamfer, then the rim around the
+    # deck; the bottom and the deck are its ends.
+    ring = [
+        "int k = min(floor(i / 3), tiers - 1)",
+        "int at = i - 3 * k",                                  # 0: a tread's foot, 1: a wall's top, 2: a chamfer's top, 3: the rim
+        "shrink = inset * k",
+        "wall_x = half_x - shrink",                              # in steps, as the code has them: a small chamfer's normal follows
+        "wall_z = half_z - shrink",
+        "cut = select(ge(at, 2), chamfer, 0)",
+        "x = wall_x - cut",
+        "z = wall_z - cut",
+        "rim = select(eq(at, 3), min(0.18, 0.25 * min(x, z)), 0)",
+        "a = x - rim",
+        "b = z - rim",
+        "foot = rise * k",
+        "head = rise * (k + 1)",
+        "y = select(eq(at, 0), foot, head - select(eq(at, 1), chamfer, 0))"
+    ]
+    points = shape.formula_points((900, 0), {"tiers": ("int", sizes["tiers"]), **{name: sizes[name] for name in ("half_x", "half_z", "inset", "chamfer")},
+                                             "rise": rise}, ring + ["a; y; -b", "-a; y; -b", "-a; y; b", "a; y; b"], count=sizes["rings"], width=620)
+    loft = shape.part_node("loft", (1600, 0), {"points": points}, node=shape.part, ring_points=4, first_slot=0, last_slot=1)
+
+    output = shape.shape_output(
+        (2300, 0), (1950, 0), loft,
+        id="architecture.stepped_platform", kit="architecture", display_name="Stepped platform",
+        description="Tiers of slabs, each inset from the one below, with chamfered edges and a deck inside a rim on top: a platform "
+                    "with one tier, a stylobate, a stepped pyramid. With a tier rise within the agent's climb every side is stairs.",
+        tags=["walkable", "obstacle", "platform", "classical", "tiles", "size:4x4"], material_slots=["stone", "floor"],
+        default_shading="faceted", collision="triangle_mesh", mirror_planes=["x", "z"], seam_sides=["-y"]
+    )
+    shape.link(sizes["collision"], output, "collision")
+    faces = shape.formulas((1600, 900), {"half_x": sizes["half_x"], "half_z": sizes["half_z"]}, [
+        "vec3 front = 0; 0; half_z", "vec3 back = 0; 0; -half_z", "vec3 left = -half_x; 0; 0", "vec3 right = half_x; 0; 0"
+    ], width=320)
+    shape.base_and_top((1950, 500), sizes["top"])
+    for n, (name, side) in enumerate((("front", "+z"), ("back", "-z"), ("left", "-x"), ("right", "+x"))):
+        shape.connector((1950, 920 + 210 * n), name, SIDES[side], at=("position", faces[name]))
+    for side in ("+x", "-x"):
+        shape.handle(width, side, at=(0.5, 0.05, 0.5))
+    for side in ("+z", "-z"):
+        shape.handle(depth, side, at=(0.5, 0.05, 0.5))
+    shape.from_base_handle(rise, "+y", at=(1.0, 0.5, 0.8))
+    return shape
+
+
+AUTHORS = {"architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

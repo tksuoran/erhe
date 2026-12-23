@@ -283,15 +283,16 @@ drag step and placing times. The hull of a body is compared by its reach along 2
 directions and its vertex count, not by the count of points it was made of, which
 depends on the last bit of points that nearly coincide.
 
-`architecture.buttress`, `architecture.timber_bay`, `architecture.wall`,
-`architecture.pillar`, `basic.block`, `basic.cylinder`, `basic.floor_slab`,
-`harbour.crane`, `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`,
-`industrial.pipe`, `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
-`machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`, `machine.connecting_rod`,
-`machine.crankshaft`, `machine.cylinder`, `machine.follower`, `machine.gear`, `machine.nut`,
-`machine.pillow_block`, `machine.piston`, `machine.pulley`, `machine.rack`, `machine.spring`, `machine.washer`,
-`machine.worm`,
-`prop.barrel`, `prop.cart`, `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`,
+`architecture.bridge_deck`, `architecture.buttress`, `architecture.pillar`, `architecture.railing`,
+`architecture.stepped_platform`, `architecture.timber_bay`, `architecture.torii`,
+`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.crane`,
+`harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
+`industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
+`machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`,
+`machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
+`machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
+`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
+`prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
 are files. Block, floor slab, wall and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
@@ -371,6 +372,17 @@ bevel gear and the worm have no handle):
 | cam | 11.5 | 10.8 |
 | barrel | 15.2 | 15.6 |
 | camshaft | 30.0 | 22.5 |
+
+The stepped platform, torii, railing, bridge deck and broken arch, measured the
+same way:
+
+| Shape | C++ | File |
+|---|---|---|
+| broken arch | 3.23 | 4.09 |
+| stepped platform | 5.51 | 5.85 |
+| torii | 7.11 | 7.47 |
+| railing | 9.30 | 10.4 |
+| bridge deck | 35.2 | 37.5 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

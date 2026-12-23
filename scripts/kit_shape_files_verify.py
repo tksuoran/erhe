@@ -399,6 +399,32 @@ SWITCH_SHAPES = [
                   {"height": 2.0, "radius": 1.0, "bulge": 0.2, "segments": 24}, {"detail": 0.5, "segments": 20},
                   {"seed": 17, "derive": ["height", "radius", "bulge", "hoops", "pose"]}, {"shading": "faceted"}],
                  {"hoops": 3, "radius": 0.35}, ("base", "top"), {"pose": "lying"}, "height", near=True, drag_from=0.5, fixed={"derive": []}),
+    Switch_shape("architecture.torii",
+                 [{}, {"segments": 2, "lean": 0.0}, {"width": 12.0, "height": 15.0, "curve": 0.2, "post_width": 1.0, "segments": 24},
+                  {"width": 6.0, "height": 2.0, "post_width": 1.0}, {"lean": 8.0, "width": 6.0},
+                  {"seed": 17, "derive": ["width", "height", "curve", "post_width", "lean"]}, {"shading": "faceted"}],
+                 {"width": 4.0, "curve": 0.15}, ("opening_front", "opening_back"), {"segments": 6}, "width", near=True, drag_from=2.0,
+                 fixed={"derive": []}),
+    Switch_shape("architecture.railing",
+                 [{}, {"style": "rail", "infill": 8}, {"style": "picket", "length": 16.0, "bay_length": 8.0}, {"style": "lattice", "infill": 1},
+                  {"length": 6.0, "infill": 3}, {"length": 0.5, "bay_length": 8.0, "height": 0.4},
+                  {"seed": 17, "derive": ["length", "height", "bay_length", "post_width", "style", "infill"]}, {"shading": "faceted"}],
+                 {"style": "picket", "length": 3.0}, ("start", "end"), {"style": "rail"}, "length", near=True, drag_from=1.0),
+    Switch_shape("architecture.bridge_deck",
+                 [{}, {"supports": "none", "parapet": "none"}, {"supports": "piers", "parapet": "open", "spans": 3},
+                  {"spans": 4, "length": 32.0, "courses": 16}, {"width": 1.2, "height": 16.0, "thickness": 1.0},
+                  {"seed": 17, "derive": ["length", "thickness", "height", "supports", "spans", "parapet", "parapet_height", "courses"]},
+                  {"shading": "smooth"}],
+                 {"parapet": "open", "spans": 2}, ("start", "end"), {"supports": "piers"}, "length", near=True, drag_from=2.0),
+    Switch_shape("architecture.stepped_platform",
+                 [{}, {"tiers": 1}, {"tiers": 9, "tier_inset": 8.0, "width": 64.0, "depth": 64.0, "tier_rise": 0.05},
+                  {"width": 0.5, "depth": 0.5, "tier_rise": 4.0}, {"seed": 17, "derive": ["width", "depth", "tiers", "tier_rise", "tier_inset"]},
+                  {"shading": "smooth"}],
+                 {"tiers": 5, "width": 6.0}, ("base", "top"), {"tiers": 1}, "width", near=True, drag_from=2.0),
+    Switch_shape("ruin.broken_arch",
+                 [{}, {"gap": 0.5, "gap_center": 0.75}, {"gap": 0.15, "gap_center": 0.25}, {"span": 8.0, "rise": 3.0, "thickness": 1.0, "segments": 48},
+                  {"segments": 2}, {"seed": 17, "derive": ["span", "rise", "depth", "thickness", "gap", "gap_center"]}, {"shading": "faceted"}],
+                 {"span": 3.0, "gap": 0.4}, ("start", "end"), {"gap": 0.2}, "span", near=True, drag_from=1.0, fixed={"derive": []}),
 ]
 
 
@@ -487,7 +513,12 @@ DISPLAY_NAMES = {"machine.rack": "Gear rack", "machine.follower": "Cam follower"
 
 def is_near_mesh(name, near):
     labels = tuple(DISPLAY_NAMES.get(shape, shape.split(".")[1].replace("_", " ").capitalize()) for shape in near)  # of the pieces of a layout
-    return name.startswith(near + labels)
+    flows = tuple(piece for piece, shape in FLOW_PIECES.items() if shape in near)
+    return name.startswith(near + labels + flows)
+
+
+# The pieces of make_flow(), whose names do not say their shape.
+FLOW_PIECES = {"flow wall": "architecture.wall", "flow next": "architecture.wall", "flow railing": "architecture.railing"}
 
 
 def make_switch_scene(editor, shapes):
@@ -524,9 +555,9 @@ def make_flow(editor, scene):
                                                 "pattern": {"kind": "floor", "floor": {"wall_thickness": 0.3, "room_height": 2.5, "wall_material": "Kit Stone"}}})
     editor.wait_idle()
     ids = {}
-    for name, shape, connector, target, target_connector in (("flow wall", "architecture.wall", "base", floor["id"], "edge_0"), ("flow next", "architecture.wall", "start", "flow wall", "end"),
-                                                             ("flow railing", "architecture.railing", "base", "flow wall", "top")):
-        reply = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": shape, "name": name, "connect": {
+    for name, connector, target, target_connector in (("flow wall", "base", floor["id"], "edge_0"), ("flow next", "start", "flow wall", "end"),
+                                                      ("flow railing", "base", "flow wall", "top")):
+        reply = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": FLOW_PIECES[name], "name": name, "connect": {
             "connector": connector, "to_piece_id": ids.get(target, target), "to_connector": target_connector}}]})
         ids[name] = reply["pieces"][0]["id"]
         editor.wait_idle()

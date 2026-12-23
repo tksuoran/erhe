@@ -1112,7 +1112,8 @@ threshold on each face); a triangle mesh body; mirror planes x and z; tags
 Handles: lines of `width` (x, centered, at the foot: the posts' foot centers)
 and `height` (+y, up the middle to the top lintel's top). Faces fail: the
 lintels overhang the posts and their ends turn up past the height.
-`post_width`, `curve` and `lean` have none.
+`post_width`, `curve` and `lean` have none. Built from
+`res/editor/kit_shapes/architecture.torii.json`.
 
 - Two round posts of horizontal caps (a leaning post's foot lies flat) on
   stone sleeves, a straight tie beam (`Kit_mesh_builder::add_beam()`) through
@@ -1395,7 +1396,8 @@ centers of the base's edges); a box body for one tier, a triangle mesh body
 for more; mirror planes x and z; seam side -y; tag `walkable`.
 Handles: faces of `width` (x) and `depth` (z) and a line of `tier_rise` (+y,
 up the outer edge to the first tier's top). `tier_inset` has none: it is
-measured inward from the edge, not from the origin plane.
+measured inward from the edge, not from the origin plane. Built from
+`res/editor/kit_shapes/architecture.stepped_platform.json`.
 
 - One closed mesh: per tier a riser, a chamfer round its top edge (0.12 of the
   rise, at most 0.06 m and a quarter of the inset) and the tread to the
@@ -1464,7 +1466,8 @@ Parameters `length` (2 modules, 0.5 - 16 m), `height` (the posts' height, 1 m,
 mirror planes x and z; tags `railing`, `fence` and `tiles`.
 Handles: faces of `length` (x) and `height` (+y, on an end post). `post_width`
 has none (its z face fails the bounds test) and `bay_length` is nominal (the
-bay count derives).
+bay count derives). Built from
+`res/editor/kit_shapes/architecture.railing.json`.
 
 - The bay count is the count (1 - 32) whose bays, `length` / count, are nearest
   to `bay_length`, the smaller count on a tie (`get_kit_repeat_count()`), so a
@@ -1601,7 +1604,8 @@ and base; a triangle mesh body; mirror planes x and z; tags `walkable`,
 Handles: faces of `length` (x) and `width` (z, on the parapet at a quarter of
 the length) and, for `supports` `piers` and `arched`, a line of `height` (+y,
 up the +z side to the walking surface; without supports the height is not in
-the mesh). `thickness` and `parapet_height` sit on it.
+the mesh). `thickness` and `parapet_height` sit on it. Built from
+`res/editor/kit_shapes/architecture.bridge_deck.json`.
 
 - The deck is a slab (slot `trim`, a string course along both faces) under
   paving stones (slot `floor`) whose tops are the walking surface. The courses
@@ -3108,7 +3112,8 @@ Handles: a line of `span` (x, centered, at the feet's inner edges on the front
 face), a face of `depth` (z, on the -x foot) and a proportional one of `rise`
 (+y: the crown can lie in the gap, and the bounds' top is then the higher
 stub's, where the face stands). `thickness` has none: no surface stands where
-its grip would.
+its grip would. Built from
+`res/editor/kit_shapes/ruin.broken_arch.json`.
 
 - Two arms stand on the arch's two feet, each from its foot up to a break cut
   across the ring; the ring between the breaks is gone. An arm is at least

@@ -1,0 +1,1511 @@
+{
+    "label": "Broken arch",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "span",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "rise",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "depth",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "thickness",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "segments",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "gap",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "center",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "reach",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "right_reach",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "bands",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "half_span",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "rise",
+            "sink_slot": 7,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "thickness",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "stations",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "reach",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "right_reach",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "bands",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "half_span",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "rise",
+            "sink_slot": 7,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "thickness",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "stations",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "reach",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "right_reach",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "bands",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "half_span",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "rise",
+            "sink_slot": 5,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "thickness",
+            "sink_slot": 6,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "span_angle",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "right_reach",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "centers",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "ups",
+            "sink_slot": 3,
+            "source_node": 11,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "profile",
+            "sink_slot": 7,
+            "source_node": 12,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "section",
+            "sink_slot": 4,
+            "source_node": 13,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "side scale",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "half_depth",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "reach",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "left_reach",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "bands",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "half_span",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "rise",
+            "sink_slot": 7,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "thickness",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "stations",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "reach",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "left_reach",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "bands",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "half_span",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "rise",
+            "sink_slot": 7,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "thickness",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "stations",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "reach",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "left_reach",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "bands",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "bands",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "half_span",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "half_span",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "rise",
+            "sink_slot": 5,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "thickness",
+            "sink_slot": 6,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "first",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "gap_end",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "span_angle",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "left_reach",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "centers",
+            "sink_slot": 1,
+            "source_node": 14,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "ups",
+            "sink_slot": 3,
+            "source_node": 15,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "profile",
+            "sink_slot": 7,
+            "source_node": 16,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "section",
+            "sink_slot": 4,
+            "source_node": 17,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "side scale",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "half_depth",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 18,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 20,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "start",
+            "source_slot": 11
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 21,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "end",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 22,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
+            "source_node": 23,
+            "source_pin": "detail count",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 24,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 25,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 26,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 27,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 28,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "along": "profile",
+                "cell": "quad",
+                "shading": "by_angle",
+                "side": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "side_scale": 0.05000000074505806,
+                "slot": 0,
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "up_scale": 1.0
+            },
+            "type": "sweep",
+            "x": 1800.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 2.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 4.0,
+                    "min": 2.0,
+                    "step": 0.25
+                },
+                "description": "Clear width between the feet",
+                "max": 32.0,
+                "min": 0.3,
+                "name": "span",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.8,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "max": 1.2,
+                    "min": 0.8,
+                    "step": 0.05
+                },
+                "description": "Height of the whole ring's opening",
+                "max": 32.0,
+                "min": 0.2,
+                "name": "rise",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 1.0,
+                    "min": 0.3,
+                    "step": 0.05
+                },
+                "description": "Size along Z",
+                "max": 16.0,
+                "min": 0.05,
+                "name": "depth",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "derive": {
+                    "max": 0.5,
+                    "min": 0.2,
+                    "step": 0.05
+                },
+                "description": "Thickness of the ring",
+                "max": 8.0,
+                "min": 0.05,
+                "name": "thickness",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 12,
+                "description": "Segments along the whole ring; each arm has one more than half of them",
+                "max": 48,
+                "min": 2,
+                "name": "segments",
+                "order": 4,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "derive": {
+                    "by_default": true,
+                    "max": 0.5,
+                    "min": 0.15,
+                    "step": 0.05
+                },
+                "description": "Share of the ring that is gone",
+                "max": 0.5,
+                "min": 0.15,
+                "name": "gap",
+                "order": 5,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "derive": {
+                    "by_default": true,
+                    "max": 0.75,
+                    "min": 0.25,
+                    "step": 0.05
+                },
+                "description": "Where the gap's middle lies along the ring, from the foot at +X",
+                "max": 0.75,
+                "min": 0.25,
+                "name": "gap_center",
+                "order": 6,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2520.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 7,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "segments",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "gap",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "center",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "half_span = 0.5 * span",
+                    "half_depth = 0.5 * depth",
+                    "int bands = floor(max(segments, 2) / 2) + 1",
+                    "int stations = bands + 1",
+                    "low = clamp(center - 0.5 * gap, 0.08, 0.84)",
+                    "high = clamp(center + 0.5 * gap, low + 0.08, 0.92)",
+                    "straight = single(pi)",
+                    "right_reach = straight * low",
+                    "gap_end = straight * high",
+                    "left_reach = straight - gap_end",
+                    "half = 0.5 * span + thickness",
+                    "vec3 start = -half; 0; 0",
+                    "vec3 end = half; 0; 0"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "half_turn = single(pi / 2)",
+                    "even_part = reach * i",
+                    "even = even_part / bands",
+                    "crown_part = half_turn * i",
+                    "crown = crown_part / (bands - 1)",
+                    "along = select(le(reach, half_turn), even, select(eq(i, bands), reach, crown))",
+                    "angle = along",
+                    "bool foot = eq(i, 0)",
+                    "way = 1",
+                    "cx = cos(angle)",
+                    "cy = sin(angle)",
+                    "out_x = half_span + thickness",
+                    "out_y = rise + thickness",
+                    "inner_x = select(foot, way * half_span, half_span * cx)",
+                    "inner_y = select(foot, 0, rise * cy)",
+                    "outer_x = select(foot, way * out_x, out_x * cx)",
+                    "outer_y = select(foot, 0, out_y * cy)",
+                    "inner_x; inner_y; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1000.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "half_turn = single(pi / 2)",
+                    "even_part = reach * i",
+                    "even = even_part / bands",
+                    "crown_part = half_turn * i",
+                    "crown = crown_part / (bands - 1)",
+                    "along = select(le(reach, half_turn), even, select(eq(i, bands), reach, crown))",
+                    "angle = along",
+                    "bool foot = eq(i, 0)",
+                    "way = 1",
+                    "cx = cos(angle)",
+                    "cy = sin(angle)",
+                    "out_x = half_span + thickness",
+                    "out_y = rise + thickness",
+                    "inner_x = select(foot, way * half_span, half_span * cx)",
+                    "inner_y = select(foot, 0, rise * cy)",
+                    "outer_x = select(foot, way * out_x, out_x * cx)",
+                    "outer_y = select(foot, 0, out_y * cy)",
+                    "outer_x - inner_x; outer_y - inner_y; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1000.0,
+            "y": 650.0
+        },
+        {
+            "parameters": {
+                "count": 65,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "first",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "span_angle",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "each = select(le(reach, single(pi / 2)), 1 / bands, pi / 2 / (bands - 1) / reach)",
+                    "angle = first + i / 64 * span_angle",
+                    "px = (half_span + thickness) * cos(angle)",
+                    "py = (rise + thickness) * sin(angle)",
+                    "at_cum = cum",
+                    "cum = cum + select(eq(i, 0), 0, sqrt((px - last_x) ^ 2 + (py - last_y) ^ 2))",
+                    "last_x = px",
+                    "last_y = py",
+                    "int before = select(ge((i - 1) / 64, 1), bands + 1, select(lt((i - 1) / 64, 0), 0, min(floor((i - 1) / 64 / each), bands - 1) + 1))",
+                    "int after = select(ge(i / 64, 1), bands + 1, select(lt(i / 64, 0), 0, min(floor(i / 64 / each), bands - 1) + 1))",
+                    "int j_0 = before",
+                    "int j_1 = before + 1",
+                    "u_0 = select(eq(j_0, bands), 1, j_0 * each)",
+                    "u_1 = select(eq(j_1, bands), 1, j_1 * each)",
+                    "if lt(j_0, after): (at_cum + (u_0 * 64 - (i - 1)) * (cum - at_cum)); 0",
+                    "if lt(j_1, after): (at_cum + (u_1 * 64 - (i - 1)) * (cum - at_cum)); 0"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 720.0,
+            "x": 1000.0,
+            "y": 1300.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [],
+                "rows": [
+                    "1; 0",
+                    "1; 1",
+                    "-1; 1",
+                    "-1; 0"
+                ]
+            },
+            "type": "formula_profile",
+            "x": 1000.0,
+            "y": 2000.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int g = bands - i",
+                    "half_turn = single(pi / 2)",
+                    "even_part = reach * g",
+                    "even = even_part / bands",
+                    "crown_part = half_turn * g",
+                    "crown = crown_part / (bands - 1)",
+                    "along = select(le(reach, half_turn), even, select(eq(g, bands), reach, crown))",
+                    "straight = single(pi)",
+                    "angle = straight - along",
+                    "bool foot = eq(i, bands)",
+                    "way = -1",
+                    "cx = cos(angle)",
+                    "cy = sin(angle)",
+                    "out_x = half_span + thickness",
+                    "out_y = rise + thickness",
+                    "inner_x = select(foot, way * half_span, half_span * cx)",
+                    "inner_y = select(foot, 0, rise * cy)",
+                    "outer_x = select(foot, way * out_x, out_x * cx)",
+                    "outer_y = select(foot, 0, out_y * cy)",
+                    "inner_x; inner_y; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1000.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int g = bands - i",
+                    "half_turn = single(pi / 2)",
+                    "even_part = reach * g",
+                    "even = even_part / bands",
+                    "crown_part = half_turn * g",
+                    "crown = crown_part / (bands - 1)",
+                    "along = select(le(reach, half_turn), even, select(eq(g, bands), reach, crown))",
+                    "straight = single(pi)",
+                    "angle = straight - along",
+                    "bool foot = eq(i, bands)",
+                    "way = -1",
+                    "cx = cos(angle)",
+                    "cy = sin(angle)",
+                    "out_x = half_span + thickness",
+                    "out_y = rise + thickness",
+                    "inner_x = select(foot, way * half_span, half_span * cx)",
+                    "inner_y = select(foot, 0, rise * cy)",
+                    "outer_x = select(foot, way * out_x, out_x * cx)",
+                    "outer_y = select(foot, 0, out_y * cy)",
+                    "outer_x - inner_x; outer_y - inner_y; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1000.0,
+            "y": 2950.0
+        },
+        {
+            "parameters": {
+                "count": 65,
+                "inputs": [
+                    {
+                        "name": "reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bands",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "half_span",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "first",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "span_angle",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "each = select(le(reach, single(pi / 2)), 1 / bands, pi / 2 / (bands - 1) / reach)",
+                    "angle = first + i / 64 * span_angle",
+                    "px = (half_span + thickness) * cos(angle)",
+                    "py = (rise + thickness) * sin(angle)",
+                    "at_cum = cum",
+                    "cum = cum + select(eq(i, 0), 0, sqrt((px - last_x) ^ 2 + (py - last_y) ^ 2))",
+                    "last_x = px",
+                    "last_y = py",
+                    "int before = select(ge((i - 1) / 64, 1), bands + 1, select(lt((i - 1) / 64, 0), 0, 1 + max(bands - max(ceil((1 - (i - 1) / 64) / each), 0), 0)))",
+                    "int after = select(ge(i / 64, 1), bands + 1, select(lt(i / 64, 0), 0, 1 + max(bands - max(ceil((1 - i / 64) / each), 0), 0)))",
+                    "int j_0 = before",
+                    "int j_1 = before + 1",
+                    "u_0 = select(eq(j_0, 0), 0, 1 - (bands - j_0) * each)",
+                    "u_1 = select(eq(j_1, 0), 0, 1 - (bands - j_1) * each)",
+                    "if lt(j_0, after): (at_cum + (u_0 * 64 - (i - 1)) * (cum - at_cum)); 0",
+                    "if lt(j_1, after): (at_cum + (u_1 * 64 - (i - 1)) * (cum - at_cum)); 0"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 720.0,
+            "x": 1000.0,
+            "y": 3600.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [],
+                "rows": [
+                    "1; 0",
+                    "1; 1",
+                    "-1; 1",
+                    "-1; 0"
+                ]
+            },
+            "type": "formula_profile",
+            "x": 1000.0,
+            "y": 4300.0
+        },
+        {
+            "parameters": {
+                "along": "profile",
+                "cell": "quad",
+                "shading": "by_angle",
+                "side": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "side_scale": 0.05000000074505806,
+                "slot": 0,
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "up_scale": 1.0
+            },
+            "type": "sweep",
+            "x": 1800.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Ruined arch across X with the parameters of the arch: its ring stands from each foot up to a break, and the gap's share of the ring about the gap's center is gone, cut across the ring at both breaks.",
+                "display_name": "Broken arch",
+                "foliage_radius": null,
+                "hard_edge_angle": 45.0,
+                "id": "ruin.broken_arch",
+                "kit": "ruin",
+                "material_slots": [
+                    "trim"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_contains_origin",
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "arch",
+                    "ruin",
+                    "size:2x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2900.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "start",
+                "order": 0,
+                "outward": [
+                    -1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2550.0,
+            "y": 500.0
+        },
+        {
+            "parameters": {
+                "name": "end",
+                "order": 1,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2550.0,
+            "y": 710.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 2,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2550.0,
+            "y": 920.0
+        },
+        {
+            "parameters": {
+                "dimensions": 1,
+                "least": 0,
+                "step": 1
+            },
+            "type": "detail_count",
+            "x": 2550.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2550.0,
+            "y": 160.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2550.0,
+            "y": 280.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.10000000149011612
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "side": "+z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2550.0,
+            "y": 400.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.10000000149011612
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 3,
+                "side": "-z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2550.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.3499999940395355
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 4,
+                "side": "+y",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2550.0,
+            "y": 640.0
+        }
+    ],
+    "version": 1
+}

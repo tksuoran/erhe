@@ -77,19 +77,23 @@ are under "Decisions".
 
 ### Next steps
 
-44 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 4 are built (0 to 2 reviewed by Fable), and the first batch of
-unit 5. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+49 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 5 are built (0 to 2 reviewed by Fable). The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
-1. **The rest of unit 5**: `architecture.torii`, `railing`, `bridge_deck`,
-   `stepped_platform`, `stone_lantern`, `tower`, and by the survey of unit 4
-   `light.garland`, `traversal.rope_bridge`, `ruin.broken_arch` and
-   `broken_pillar`. The tower's wall and merlons and the stone lantern's window
-   panel wait for `faces` (unit 6). Then the Fable review of unit 5, and units 6
-   to 11. The shapes that remain are those of `shape.id` in
-   `src/editor/level/*.cpp` without a file in `res/editor/kit_shapes/`.
+1. **The Fable review of unit 5**, then units 6 to 11. The shapes that remain
+   are those of `shape.id` in `src/editor/level/*.cpp` without a file in
+   `res/editor/kit_shapes/`. Four of unit 5's list wait:
+   - `architecture.tower` and `stone_lantern` for `faces` (unit 6): the tower's
+     wall and merlons, the stone lantern's window panel;
+   - `traversal.rope_bridge` and `ruin.broken_pillar` for unit 8: their
+     generators draw random numbers;
+   - `light.garland`: its original has two vertices that almost meet with bulbs
+     or paper lanterns on a 1 m span of 24 (`get_kit_near_miss_shapes()`), and
+     the checks refuse a near miss in a file's shape. The garland's mesh has to
+     change first, in its C++ shape ("Kit shapes with two vertices that almost
+     meet" in `doc/plans/open_items/level_kit.md`).
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
@@ -138,7 +142,7 @@ disk.
    - They wait for `faces` (unit 6): the tower's wall and merlons, the stone lantern's window panel, the window wall's surround, the arch, the bolt's helix, the boat and the battlement's merlons.
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
-   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`.
+   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`; `architecture.torii`, `railing`, `bridge_deck`, `stepped_platform`; `ruin.broken_arch`.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
