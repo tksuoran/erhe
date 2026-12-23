@@ -313,6 +313,9 @@ side by side" has the measurements):
   `logs/verify_log_out_of_gpu_memory_<n>.txt` keeps the ended editor's log
   with its memory state: a group that turns up there again and again points at
   memory the editor does not give back.
+- `editor_level_tests` loads the shipped kit shape files, so its cases check the
+  file of a converted shape; `kit_shape_files_verify.py --only-switch` compares
+  a file with the C++ shape in the editor.
 - `level_tools_verify.py --groups "<name>,<name>"` runs the named groups of the full run alone in
   the given order, in one editor: the way to find a group that fails only
   after another.

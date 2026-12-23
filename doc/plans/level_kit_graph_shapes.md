@@ -12,8 +12,8 @@ coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
 F1 - F16, the shared units S0 - S5, the data flow with its order and the
 harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). B1 and B2 are built; the current document it produces
-is `level_kit_graph_shapes.md` under `doc/editor/`, created by B5.
+(the overview). B1 - B6 are built; the current document is
+`doc/editor/level_kit_graph_shapes.md`.
 
 ## Requirements
 
@@ -445,10 +445,10 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 |---|---|---|---|---|
 | B1 | Built: the test executable, the shared state table and the times ("B1 results") | M | opus | - |
 | B2 | Built: the `part` pin, `Kit_part_list`, `box`, `transform_part`, `repeat_part`, `switch_part`, `part_to_geometry` (`doc/editor/level_kit_shapes.md` "Part lists"). For B10: `output` and the previews render with point normals, not the kit's corner normals | M | opus | B1, S4 |
-| B3 | The parameter fields of `group_input` (D3), `shape_output` with its nine inputs, `Kit_shape_instances` and `is_kit_shape_node_type()` (D1), the generator of `make_kit_shape_definition()`; tests: a block group's mesh from the definition, from two threads at once, and the refusals (a node outside the list, 17 inputs) | M | opus | B2 |
-| B4 | `connector`, `handle` (D7) and the other members of D3 that a block and a wall need, `finish_kit_shape_definition()`, `compare_kit_shapes()` (D8); test: the block group matches `basic.block` | M | opus | B3 |
-| B5 | Shape files in the library (D6): `add_graph_shape()`, the load of `res/editor/kit_shapes/`, the failed shape, `get_reference_shape()`, thumbnails of shapes added after construction, `level_get_kits` reports a shape's source and failure; the near miss check with its unit test (D4: bit-equal, a last bit apart, apart); tests with file fixtures, a broken one included | M | opus | B4 |
-| B6 | `basic.block` as a file; its D8 test; the `level_tools_verify.py` groups that place and drag a block | S | sonnet | B5 |
+| B3 | Built: the fields of `group_input`, `shape_output`, `Kit_shape_instances`, `make_kit_shape_definition()` | M | opus | B2 |
+| B4 | Built: `connector`, `handle`, `supply`, `finish_kit_shape_definition()`, `compare_kit_shapes()`. Left out: `light_frame` and `check` nodes | M | opus | B3 |
+| B5 | Built: the shape files, failed shapes, `get_reference_shape()`, the near miss check, which six C++ shapes do not pass (`get_kit_near_miss_shapes()`) | M | opus | B4 |
+| B6 | Built: `basic.block`, `scripts/kit_shape_author.py`, the comparison over the directory. For B7: a save registers the shape, clears `m_record_connectors` and calls `Kit_thumbnails::on_shapes_changed()`; opening a shape keeps the author's node places. For B8: `get_static_connector_name()` keeps each text, so a rename applies at the commit | S | opus | B5 |
 | B7 | Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
 | B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7 |
 | B9 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B6 |

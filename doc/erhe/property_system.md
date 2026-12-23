@@ -230,7 +230,10 @@ table, see D2a), and references to other objects (D28).
   `std::optional<float> min, max, step`, `enum class Presentation { plain,
   color, angle_degrees, slider }`, `std::string_view group, tooltip, label`,
   `bool developer_only`, `Visible_when visible_when` - a predicate on the
-  inspected object). The flags and the UI block are data only; the editor
+  inspected object; `Object_ui object_ui` - min, max, step, unit, value
+  labels and description of one object's value, where objects of one type
+  differ, read through `get_object_ui()`, as views of what the object holds).
+  The flags and the UI block are data only; the editor
   reads them (D11, D12) and the library never acts on them. Metadata
   resolution for (property, object) walks the object's owner type chain
   (D27) from its own id to the root and returns the first override

@@ -845,7 +845,8 @@ nothing from its seed and masks nothing by default.
 
 ### Block
 
-`basic.block` is a box with its origin at the center of its base that tiles
+`basic.block`, built from `res/editor/kit_shapes/basic.block.json`
+(`doc/editor/level_kit_graph_shapes.md`), is a box with its origin at the center of its base that tiles
 on the module grid. Parameters `width`, `height` and `depth` (1 module each,
 0.05 - 64 m); connectors base, top, and front, back, left and right at the
 centers of the base's edges; a box body; mirror planes x and z; every

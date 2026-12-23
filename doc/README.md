@@ -364,6 +364,7 @@ flowchart TD
 - [editor/operations.md](editor/operations.md) (stable): Implements the undo/redo operation system and all concrete editor operations
 - [editor/parsers.md](editor/parsers.md) (mostly stable): File format importers for loading 3D content into the editor, plus the erhe-authored glTF scene persistence entry points (doc/editor/gltf_scene_roundtrip.md)
 - [editor/joint_constraint_test_asset.md](editor/joint_constraint_test_asset.md) (stable): Joint constraint test scene: stations, what to look for, verification script
+- [editor/level_kit_graph_shapes.md](editor/level_kit_graph_shapes.md) (experimental): Level kit shapes as geometry graphs: the nodes of a shape, its instances and threads, shape files and failed shapes, converting a C++ shape
 - [editor/physics.md](editor/physics.md) (stable): Physics-related tools, UI, and collision shape generation for the editor
 - [editor/point_set_editing.md](editor/point_set_editing.md) (experimental): Point set editing: the IPoint_set interface, Point_set_tool (pick, click selection, cancel, handle drawing) and the Point_set_transform gizmo adapter shared by the lattice and curve tools
 - [editor/post_processing.md](editor/post_processing.md) (mostly stable): Bloom post-processing pipeline: textures, passes, synchronization

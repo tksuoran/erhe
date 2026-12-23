@@ -96,6 +96,19 @@ one support carrying 1,000 items.
   shapes log the hull message too (55 to 152 points; a full
   `level_tools_verify.py` run shows them). Start with
   `box3d_hull_builder.cpp` and the edge limit in `doc/erhe/box3d_physics.md`.
+- Kit shapes with two vertices that almost meet at some values
+  (`get_kit_near_miss_shapes()`): architecture.roof, light.garland,
+  nature.bamboo, nature.palm_shrub, prop.cart, ruin.cracked_floor. Make the
+  parts share the point or stand apart, then remove the shape from the list.
+- `Kit_texcoords.limits` fails: check K6 of nature.shell (scallop) passes or
+  fails by rounding within 1e-4 of the row's size. For seed 2 a zero length
+  MikkTSpace tangent at one corner causes it. Fix the shape, or give the row a
+  rule that takes both results.
+- Regenerating a kit layout of 500 children takes over 5 s (Debug) and blocks
+  the main loop; find the cause (`scripts/schematic_verify.py --only-scale`).
+- The editor crashes at exit after `level_tools_verify.py --only-connectors`:
+  the copied property values of `Clipboard` hold a brush after its buffer
+  allocator is gone. The script passes and does not notice.
 - Parameter handles, possible extensions (`doc/editor/level_tools.md` "Parameter
   handles"): an arc handle for angles, one drag for several selected pieces of
   one shape, handles on the Brush tool's placement preview, corner and edge
