@@ -359,6 +359,58 @@ and reads diffs, not sources.
   (canvas layout, handle picking, drag feel); what a log or an MCP query
   shows is verified before the hand-over.
 
+## User's test
+
+Looks and feel only, in a windowed editor. The Schematic window is in the
+Window menu; its palette is hidden by default.
+
+1. Schematic: place a few walls and pillars, open the window, zoom and pan.
+   Are nodes, joins (amber), "rests on" (teal) and parameter links readable,
+   and is a selected link or node plain (violet)?
+2. Link a float node to the height of two walls and drag the number. Do the
+   walls follow smoothly? Undo, Disconnect.
+3. Drag from one connector pin to another. Is it clear which piece moves?
+4. Distance, angle and point handles: anchor each to a wall and drag it in the
+   viewport. Is picking easy, and does the drag feel right near the edge of the
+   view and seen edge on?
+5. Level Kit window, Edit Shape on the pillar, drag a value with several
+   pillars placed. Do the pieces follow, and is the graph readable?
+6. New Shape from a box, change it, place it, save, restart. Delete it, undo.
+7. `architecture.opening_wall`: move the opening by its values.
+8. Two or three links cut in one stroke, then one undo.
+
+## For the user's review
+
+The decisions built without a ruling (U8): the "Open decisions" of both plans,
+and these choices of the units:
+
+- Hiding a piece in the schematic is a view state: with a link it stays in the
+  graph, is driven and is saved. Delete on the canvas removes its links and
+  hides it; it does not delete the piece.
+- A click without Ctrl on a piece in the schematic deselects scene items the
+  canvas does not show.
+- A new piece node starts at the place of its piece in plan, shifted by height.
+- On a connector drag the piece it starts from moves; a floor never does.
+- The selection color of the schematic canvas is violet.
+- An edit of a kit shape is live, and Save writes the file alone; the exit and a
+  scene save write unsaved edits too, those of shipped shapes included.
+- Values a changed shape refuses take its defaults, with a warning in the log.
+- A user's shape is `user.<name>`; its files are in `config/editor/kit_shapes`,
+  not in git; a deleted one moves to `deleted` there.
+- Making a shape is no undo entry.
+- `architecture.opening_wall` is a new shipped shape; its opening has no
+  handles. Its drag step (6.4 ms) and the pillar's (5.4 ms) are over the 5 ms of
+  plan B D9; the pillar's C++ original is too.
+- Mesh booleans in kit shapes run repeatably, 2 to 3 times slower; scenes keep
+  the fast form.
+- U6: may the C++ originals of the five converted shapes go (B15)? The
+  comparison of a file with its C++ shape goes with them, the one independent
+  check of the conversion. Fable's reviews say they can.
+
+Not run: XR, Android, Windows, macOS, GCC, a Release measurement of the
+schematic, and the new windows in the OpenGL editor (it builds, starts and draws
+the default scene).
+
 ## Assumptions
 
 Stated in the plans and not verified in the source; the unit named checks

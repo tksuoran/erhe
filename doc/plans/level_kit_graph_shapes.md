@@ -472,7 +472,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B13 | Built: `geometry_part`, `kit_map`, repeatable booleans, `architecture.opening_wall` | M | opus | B5 |
 | B14 | Built (`doc/editor/level_kit_graph_shapes.md` "New, copied and deleted shapes") | M | opus | B8 |
 | B15 | After the shape's D9 baseline is in the current document. By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
-| B16 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
+| B16 | Final pass done on Linux with Vulkan and Box3D: every suite passes, and the OpenGL editor builds and starts. Open: the user's windowed test (overview "User's test") | - | the user | all |
 
 B7 is the first usable step: a shape edited in the Geometry Graph window
 changes the placed pieces at each save, and B8 at each edit. B1 - B6 come

@@ -286,7 +286,7 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A11 | Built: `handle_distance` (`doc/editor/schematic_view.md` "Handle nodes"). A new kind is a `Schematic_handle_kind`, a subclass of `Schematic_handle_node` and its name in `is_schematic_handle_type()`; `step_drag()` takes a scalar along a direction | M | opus | A5, A10 |
 | A12 | Built: `handle_angle` (`doc/editor/schematic_view.md` "Handle nodes") | M | opus | A11 |
 | A13 | Built: `handle_point` and `components`. It is no point of a `Point_set_tool`: that shows one scene at a time, takes the gizmo from the selected node and has no readout or refusal | M | opus | A11 |
-| A14 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
+| A14 | Final pass done on Linux with Vulkan and Box3D: every suite passes, and the OpenGL editor builds and starts. Open: the user's windowed test (overview "User's test") | - | the user | all |
 
 A3 is the first usable step: the window shows the pieces and edits them
 inline. A4 and A5 give the driving links, A8 the connections, A11 the

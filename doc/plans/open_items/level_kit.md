@@ -85,8 +85,11 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1 - S5, B1 - B14 and A1 - A13 are built and reviewed; next the final passes, the user's test and review, then B15. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). No unit waits for
-  the user, who reviews the choices afterwards (ruling U8).
+  flow, waves, harness). S1 - S5, B1 - B14 and A1 - A13 are built and
+  reviewed, and the final pass is done. Next, all waiting for the user: the
+  windowed test and the decisions ("User's test", "For the user's review"
+  there), the merge into the user's branch, then B15 (removal of the C++
+  originals). A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
   no valid hull and was not attached", so the tank has no collision. Other

@@ -93,6 +93,9 @@ shared by every `Mcp_test.*` case, and `mcp_editor_auth` (port 3774) is a
 dedicated editor started with a configure-time test token
 (`ERHE_MCP_TOKEN_FILE`) for `Mcp_auth_test.*`.
 
+- Run one `ctest` at a time in a build tree. Two write the generated test list
+  at once, which can list cases twice without their fixture, each waiting about
+  30 s. Delete the generated `mcp_server_tests[*]_tests.cmake` to repair it.
 - Each fixture's start test runs `mcp_server_tests --start-editor`, which
   spawns `editor` detached from the repo root with its standard streams on the
   null device (a fixture setup test must exit before its dependents run, CMake
