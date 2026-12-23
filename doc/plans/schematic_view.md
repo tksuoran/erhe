@@ -140,66 +140,14 @@ sharing the code and the `Imgui_windows::queue()` path they use.
   The Replace's entry ends in the driven operation, and its report names
   the waiting links.
 
-### D4 Links are graph links, evaluated by `Schematic_driver`
+### D4, D5 Links drive parameters, in one undo entry
 
-By U4 a link is an `erhe::graph` link of the schematic, stored and undone
-by the geometry graph's operations (S3). A piece node's `evaluate()` puts
-the piece's values (the previewed ones during a preview) on its output
-pins and pulls its linked inputs. `Schematic_driver`
-(`src/editor/schematic/schematic_driver.*`) marks the changed sources
-dirty, calls `Geometry_graph::evaluate()` on the main thread, which runs
-the dirty nodes and their dependents only, and reads the pulled inputs. It
-keeps two maps, updated by the link operations: per piece node a 64-bit
-mask of driven parameters (the width of the derive mask), and per source
-parameter its sinks.
-
-- `is_driven(const erhe::scene::Node&, std::size_t parameter_index) const
-  -> bool` and `get_driver_text(node, parameter_index, std::string& out)`:
-  what the rows, the handles, the flow and the refusals read.
-- `evaluate(std::span<const Schematic_piece_values> pieces,
-  std::vector<Schematic_driven_value>& out_values)`: gives the piece
-  nodes these values, evaluates, and fills a caller-owned list with the
-  driven values that differ; it reads no scene, and
-  `editor_geometry_graph_tests` runs it.
-- `build_driven_operations(Scene_root&, std::span<const
-  std::shared_ptr<erhe::scene::Node>> changed_sources,
-  std::vector<std::shared_ptr<Operation>>& out_operations,
-  std::vector<std::shared_ptr<erhe::scene::Node>>& out_changed)`: one
-  `Kit_piece_parameters_operation` per piece whose values change
-  (`Level_kits::make_parameters_operation()`).
-
-A value the piece refuses (`Kit_parameter_values::validate()`, a
-combination check) leaves the piece at its last value; the link carries
-the message, the pin draws red with it as tooltip, and `get_schematic`
-reports it. A float into an int pin is refused at the link; an int feeds a
-float (F2).
-
-Cycles: `Graph::connect()` refuses them per node (F2), so a piece cannot
-drive itself and two pieces cannot drive each other, whichever parameters
-the links name (OA4).
-
-### D5 One undo entry, and the same result at every drag step
-
-- A recorded change of the graph (a link made or removed, a value node's
-  parameter, a node removed) is one `Compound_operation`: the graph
-  operation, the driven pieces' parameter operations (D4), then
-  `Kit_attachment_follow_operation` with the driven pieces as its edited
-  pieces, so connection flow, fits and followers are part of the entry
-  (`doc/editor/level_tools.md` "Property flow").
-- A change of a source parameter by any other writer (a Properties edit, a
-  piece handle drag, MCP, the flow, a seed change, a write of the raw
-  record) reaches the driven pieces through the same operation, which runs
-  after the follow operation of the change (built so in A6; the follow
-  operation's own rounds do not evaluate links).
-- Live drags (SV5). A row or handle drag of a source piece is a parameter
-  preview, whose every step executes that follow operation and keeps it
-  applied, so the driven pieces follow it with no further code. A drag of
-  a value node's widget or of a handle node has no edited piece: the
-  preview state of `Level_kits` gains a step made of the compound's kit
-  part (the driven operations and the follow), kept applied and taken back
-  before the next step, ended by everything that ends a parameter preview
-  (F9); the release records the compound of the first item. Steps ask for
-  `Kit_tangents::preview` brushes, the release for final ones.
+Built in A4 - A6; `doc/editor/schematic_view.md` "Links drive parameters"
+describes it. A cycle is refused per node (F2), whichever parameters the
+links name (OA4). The state a decision reads (`Level_kits::is_driven()`)
+is current before an entry executes, after an undo or redo and after a
+load, and follows from the link and its source, not from an evaluated
+value (review R1).
 
 ### D6 Writers of a parameter, by priority
 
@@ -331,11 +279,11 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A4 | Built (`doc/editor/schematic_view.md` "Links drive parameters"). For A5 and A6: `Schematic_driver::begin()` once per gesture, `evaluate(pieces, out_driven)` with the pieces a round changed, `keep_values()` and `release_values()` for refusals, `Kit_attachment_follow_operation::get_changed_pieces()`, `Level_kits::append_parameters_change()`. Handles of driven parameters are still drawn (A7) | M | opus | A3 |
 | A5 | Built (`doc/editor/schematic_view.md` "Links drive parameters", `doc/editor/graph_editor.md` "Parameter gestures"). A11 uses the gesture calls of `Graph_editor_node`; a row or handle drag of a source piece still previews the piece alone (A6) | M | opus | A4 |
 | A6 | Built (`doc/editor/schematic_view.md` "Links drive parameters"). The driver is one operation after the follow operation, for entries and drag steps, not a part of its rounds. For A7: `Level_kits::is_driven()`, `Kit_flow_skip::driven` | M | opus | A5 |
-| A7 | `Kit_piece_editor::on_edit()` keeps its owner alive itself. D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
+| A7 | First the findings of review R1 (the settled state of D4, D5; a held piece retries only on a change; one drive per layout step), each tested without a schematic read between the steps. `Kit_piece_editor::on_edit()` keeps its owner alive itself. D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
 | A8 | D7 drawn: connector rows and pins, links from records, stubs, the rebuild messages; group `connections` | M | opus | A3 |
-| A9 | D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |
+| A9 | Each canvas edit is one entry, made through `Imgui_windows::queue()`: the follow-up of an entry made while windows are drawn joins the newest entry. D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |
 | A10 | Built: `level/kit_handle_view.*` holds the view form, pick, drawing and readout of a handle in world space (`Kit_world_handle`); it knows nothing of pieces. `measure_pointer()` and the drag are still in `Kit_piece_handle_tool`; A11 decides whether the former moves | M | opus | - |
-| A11 | The USD form of a handle node's anchor (`parsers/usd.cpp`: `open_usd_schematic()`, `name_usd_schematic_nodes()`). `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
+| A11 | The tool cancels its gesture when it is switched off, its node or anchor is removed or the scene closes (`take_lost_widget()` is for widgets); steps come from the mouse command. The USD form of a handle node's anchor (`parsers/usd.cpp`: `open_usd_schematic()`, `name_usd_schematic_nodes()`). `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
 | A12 | `handle_angle` with the arc form; group `handle-angle` | M | opus | A11 |
 | A13 | `handle_point` on `Point_set_tool`; group `handle-point` | M | opus | A11 |
 | A14 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
