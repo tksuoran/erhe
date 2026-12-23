@@ -1,0 +1,722 @@
+{
+    "label": "Cam",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "radius",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "lift",
+            "sink_slot": 1,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "thickness",
+            "sink_slot": 2,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "across",
+            "sink_slot": 3,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "kind",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "radius",
+            "sink_slot": 3,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "lift",
+            "sink_slot": 4,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "outline",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "bore",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "bore",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high y",
+            "sink_slot": 4,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "collar_in",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "collar_in",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "collar_out",
+            "sink_slot": 3,
+            "source_node": 7,
+            "source_pin": "collar_out",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "collar_low",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "collar_low",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "top",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "top",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "profile",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 12,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 13,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "top",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 14,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "follower",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 15,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "starts at",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 16,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 17,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "bore": 0.25,
+                "high_y": 0.25,
+                "low_y": 0.0,
+                "slot": 0
+            },
+            "type": "bored_plate",
+            "x": 1400.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "derive": {},
+                "description": "Eccentric, pear, heart or snail",
+                "labels": [
+                    "eccentric",
+                    "pear",
+                    "heart",
+                    "snail"
+                ],
+                "name": "profile",
+                "order": 0,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.15,
+                "derive": {
+                    "max": 0.2,
+                    "min": 0.1,
+                    "step": 0.05
+                },
+                "description": "Radius of the base circle",
+                "max": 2.0,
+                "min": 0.03,
+                "name": "radius",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.1,
+                "derive": {
+                    "max": 0.12,
+                    "min": 0.06,
+                    "step": 0.02
+                },
+                "description": "How far the profile reaches beyond the base circle",
+                "max": 1.0,
+                "min": 0.01,
+                "name": "lift",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.06,
+                "derive": {
+                    "max": 0.08,
+                    "min": 0.04,
+                    "step": 0.02
+                },
+                "description": "Thickness of the plate",
+                "max": 1.0,
+                "min": 0.01,
+                "name": "thickness",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 0.06,
+                "derive": {
+                    "max": 0.08,
+                    "min": 0.04,
+                    "step": 0.02
+                },
+                "description": "Diameter of the bore; at most the radius",
+                "max": 1.0,
+                "min": 0.01,
+                "name": "bore",
+                "order": 4,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "thickness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "across",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "bore = min(0.5 * across, 0.5 * radius)",
+                    "collar_in = 0.82 * bore",
+                    "collar_out = 1.7 * bore",
+                    "collar_low = 0.9 * thickness",
+                    "top = 1.6 * thickness",
+                    "half = 0.5 * thickness",
+                    "vec3 follower = radius + lift; half; 0"
+                ]
+            },
+            "type": "formulas",
+            "width": 420.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "count": 32,
+                "inputs": [
+                    {
+                        "name": "kind",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "off_e = 0.5 * lift",
+                    "side = off_e * sin(2 * pi * i / n)",
+                    "eccentric = off_e * cos(2 * pi * i / n) + sqrt((radius + off_e) ^ 2 - side ^ 2)",
+                    "nose = 0.45 * radius",
+                    "off = radius + lift - nose",
+                    "theta = 2 * pi * min(i, n - i) / n",
+                    "touch = acos((radius - nose) / off)",
+                    "onto = atan2(nose * sin(touch), off + nose * cos(touch))",
+                    "swing = off * sin(theta)",
+                    "tip = off * cos(theta) + sqrt(max(nose ^ 2 - swing ^ 2, 0))",
+                    "pear = select(ge(theta, touch), radius, select(ge(theta, onto), radius / cos(touch - theta), tip))",
+                    "heart = radius + lift * (1 - 2 * min(i, n - i) / n)",
+                    "snail = radius + lift * (1 - i / (n - 1))",
+                    "reach = select(eq(kind, 0), eccentric, select(eq(kind, 1), pear, select(eq(kind, 2), heart, snail)))",
+                    "back = min(i, n - i)",
+                    "a = 2 * pi * back / n",
+                    "reach * cos(a); -reach * sin(a) * sign(n - 2 * i)"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 480.0,
+            "x": 900.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "collar_in",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "collar_out",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "collar_low",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "top",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "collar_out; collar_low",
+                    "collar_out; top",
+                    "collar_in; top",
+                    "collar_in; collar_low"
+                ]
+            },
+            "type": "formula_profile",
+            "x": 900.0,
+            "y": 800.0
+        },
+        {
+            "parameters": {
+                "bottom": "loop",
+                "bottom_y": 0.0,
+                "phase": "point",
+                "segments": 16,
+                "slot": 1,
+                "top": "loop",
+                "top_y": 1.0
+            },
+            "type": "lathe",
+            "x": 1400.0,
+            "y": 800.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Plate cam lying flat, its axis along Y through the origin: a profile of 32 points around a bore, under a collar (slot steel). Its reach is the radius of the base circle plus the lift toward +X. Eccentric: a circle off its middle. Pear: a nose circle joined to the base circle by straight flanks. Heart: an even fall and rise. Snail: an even fall around the turn and a step. A follower's contact joins the follower connector on +X.",
+                "display_name": "Cam",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "machine.cam",
+                "kit": "machine",
+                "material_slots": [
+                    "metal",
+                    "steel"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_contains_origin",
+                "seam_sides": [],
+                "tags": [
+                    "decoration",
+                    "machine",
+                    "cam",
+                    "size:0.4x0.1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2150.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 1800.0,
+            "y": 500.0
+        },
+        {
+            "parameters": {
+                "name": "axis",
+                "order": 1,
+                "outward": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 1800.0,
+            "y": 710.0
+        },
+        {
+            "parameters": {
+                "name": "follower",
+                "order": 2,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 1800.0,
+            "y": 920.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 0,
+                "side": "+x",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 1800.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.375
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.8999999761581421
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 1,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 1800.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "side": "-x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 1800.0,
+            "y": 240.0
+        }
+    ],
+    "version": 1
+}

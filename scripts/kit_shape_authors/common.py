@@ -275,7 +275,7 @@ class Shape_author:
             self.link(at[1], node, at[0])
         return node
 
-    def handle(self, parameter, side, span="centered", at=(0.5, 0.5, 0.5), only_if=None, **parameters):
+    def handle(self, parameter, side, span="centered", at=(0.5, 0.5, 0.5), only_if=None, starts_at=None, **parameters):
         """parameter is an input node. at has for each axis a share of the bounds, or (factor, input node) from the origin; (meters, None) too.
         only_if is (input node with labels, the labels)."""
         if only_if is not None:
@@ -289,6 +289,8 @@ class Shape_author:
         for axis, entry in zip("xyz", at):
             if isinstance(entry, tuple) and entry[1] is not None:
                 self.link(entry[1], node, f"{axis} of")
+        if starts_at is not None:
+            self.link(starts_at, node, "starts at")
 
     def supply(self, connector, property_name, length=None, **parameters):
         """The value of the property over a connector node: the length of a node, or a material slot."""
@@ -331,9 +333,11 @@ class Shape_author:
 
     def formula_profile(self, position, inputs, rows, count=None):
         """rows are "x; y" or "x; y; slot" over the inputs (add_formulas()), i and n, with "if condition:" before it for a point that
-        is not always there, or "name = formula" for the rows below; count is the source of n, 1 without it."""
+        is not always there, or "name = formula" for the rows below; count is the source of n, or its number; 1 without it."""
         node = self.add_formulas("formula_profile", position, inputs, rows=list(rows))
-        if count is not None:
+        if isinstance(count, int):
+            self.set(node, count=count)
+        elif count is not None:
             self.link(count, node, "count")
         return node
 
@@ -342,6 +346,9 @@ class Shape_author:
         at every i: a ring. over is a profile whose points are counted in place of count; the one at i is p.x and p.y."""
         node = self.add_formulas("formula_points", position, inputs, rows=list(rows))
         self.widths[node] = width
+        if isinstance(count, int) and not isinstance(count, bool):
+            self.set(node, count=count)
+            count = None
         for source, pin in ((over, "over"), (count, "count"), (around, "around")):
             if source is not None:
                 self.link(source, node, pin)

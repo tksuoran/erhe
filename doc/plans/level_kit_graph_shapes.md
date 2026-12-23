@@ -77,7 +77,7 @@ are under "Decisions".
 
 ### Next steps
 
-The user paused the port on 2026-12-23 and resumes it in a new session. 36 of
+42 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
 to 2 are built and reviewed by Fable; units 3 and 4 are built, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
@@ -127,6 +127,9 @@ disk.
    - They wait for `faces` (unit 6): the tower's wall and merlons, the stone lantern's window panel, the window wall's surround, the arch, the bolt's helix, the boat and the battlement's merlons.
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
+   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`; `prop.barrel`;
+   - `machine.spring` waits for a single-precision `cos` and `sin` in the formulas: the C++ takes `cosf` / `sinf` of its stations, which differ from the rounded double at a few angles. `Kit_shape_match` passes, but the collision hull counts other source points than the C++ shape's, which `kit_shape_files_verify.py` refuses;
+   - `machine.worm` waits for an "only if" input on the `connector` node: a worm has three connectors and a wheel six.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.

@@ -1159,4 +1159,116 @@ def author_well(editor):
     return shape
 
 
-AUTHORS = {"prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well}
+
+def author_barrel(editor):
+    shape = Shape_author(editor, "Barrel", part="lathe")
+    shape.image_zoom = 0.4
+    height = shape.length((0, 0), "height", "From head to head", 0.9, (0.4, 2.0), (0.7, 1.2, 0.05), scale="meters", by_default=True)
+    radius = shape.length((0, 420), "radius", "Radius of the staves at the middle", 0.3, (0.15, 1.0), (0.25, 0.4, 0.05), scale="meters", by_default=True)
+    bulge = shape.input((0, 840), name="bulge", type="float", default=0.12, description="How much narrower the ends are than the middle", unit="ratio",
+                        min=0.0, max=0.2, derive={"min": 0.06, "max": 0.18, "step": 0.02})
+    hoops = shape.seeded_int((0, 1260), "hoops", "Iron hoops", 4, (2, 4), (2, 4))
+    pose = shape.choice((0, 1680), "pose", "Standing, or lying along X between two chocks", ("upright", "lying"))
+    shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2100), "segments", "Staves around the barrel", 12, (8, 24))
+
+    sizes = shape.formulas((340, 0), {"height": height, "radius": radius, "bulge": bulge, "hoops_in": ("int", hoops), "segments_in": ("int", segments),
+                                      "pose": ("int", pose)}, [
+        "int hoops = clamp(hoops_in, 2, 4)",
+        "int sides = max(segments_in, 6)",
+        "int parts = hoops + 1",                              # runs of staves, with a hoop between two
+        "half = 0.5 * height",
+        "minus_half = -half",
+        "end_radius = radius * (1 - bulge)",
+        "stave = clamp(0.08 * radius, 0.008, 0.04)",          # thickness of the staves at the chime
+        "recess = min(0.04 * height, 0.05)",                  # how far a head lies inside the chime
+        "hoop = clamp(0.03 * radius, 0.003, 0.012)",          # how far a hoop stands out
+        "inner = end_radius - stave",
+        # The widest ring: the staves' middle, or a hoop on a barrel that hardly bulges.
+        "nearest = select(eq(hoops, 2), 0.78, select(eq(hoops, 3), 0, 0.48)) - 0.07",
+        "widest = max(radius, radius * (1 - bulge * nearest ^ 2) + hoop)",
+        "axis_h = widest * cos(pi / sides)",                  # a lying barrel rests on a side of its widest ring
+        "lowest = select(eq(sides % 2, 0), -cos(pi / sides), -1)",
+        "top = select(eq(pose, 1), axis_h - widest * lowest, height)",
+        "vec3 stands = 0; half; 0",
+        "vec3 lies = 0; axis_h; 0",
+        "half_x = 0.18 * height",                             # of a chock
+        "near_z = 0.3 * widest",
+        "far_z = 0.74 * widest",
+        "chock_high = 0.3 * widest"
+    ], width=520)
+
+    # From the lower head to the upper: stations a quarter apart, but where a hoop lies.
+    def take(*names):
+        return {name: sizes[name] for name in names}
+
+    start = shape.formula_profile((900, 0), take("inner", "end_radius", "half", "recess"),
+                                  ["inner; recess - half; 0", "inner; -half; 0", "end_radius; -half; 0"])
+    staves = []
+    for g in range(-3, 4):
+        t = 0.25 * g
+        staves.append(f"if and(gt({t}, single(low_end + 0.04)), lt({t}, single(limit - 0.04))): radius * (1 - bulge * {t * t}); half * {t}; 0")
+
+    def center(index):
+        two = f"select(eq({index}, 0), -0.78, 0.78)"
+        three = f"select(eq({index}, 0), -0.78, select(eq({index}, 1), 0, 0.78))"
+        four = f"select(eq({index}, 0), -0.84, select(eq({index}, 1), -0.48, select(eq({index}, 2), 0.48, 0.84)))"
+        return f"select(eq(hoops, 2), {two}, select(eq(hoops, 3), {three}, {four}))"
+
+    body = shape.formula_profile((900, 320), {"hoops": ("int", sizes["hoops"]), "radius": radius, **take("half", "hoop"), "bulge": bulge}, [
+        "int banded = lt(i, hoops)",                          # a hoop ends this run of staves
+        f"before_c = {center('i - 1')}",
+        f"here_c = {center('i')}",
+        "low_end = select(eq(i, 0), -1, single(before_c + 0.07))",
+        "limit = select(banded, single(here_c - 0.07), 1)",
+        "high = single(here_c + 0.07)",
+        *staves,
+        "radius * (1 - bulge * limit ^ 2); half * limit; 0",
+        "if banded: radius * (1 - bulge * limit ^ 2) + hoop; half * limit; 1",
+        "if banded: radius * (1 - bulge * high ^ 2) + hoop; half * high; 1",
+        "if banded: radius * (1 - bulge * high ^ 2); half * high; 1"
+    ], count=sizes["parts"])
+    shape.link(start, body, "before")
+    shape.widths[body] = 500
+    profile = shape.formula_profile((900, 1150), take("inner", "half", "recess"), ["inner; half; 0", "inner; half - recess; 0"])
+    shape.link(body, profile, "before")
+
+    standing = shape.part_node("frame", (900, 1450), {"origin": sizes["stands"]}, form=0)
+    lying = shape.part_node("frame", (900, 1800), {"origin": sizes["lies"]}, form=5, direction=[1.0, 0.0, 0.0])
+    upright = shape.part_node("lathe", (1500, 0), {"frame": standing, "profile": profile, "segments": sizes["sides"]}, node=shape.part, phase="side")
+    rolled = shape.part_node("lathe", (1500, 500), {"frame": lying, "profile": profile, "segments": sizes["sides"]}, phase="side")
+
+    # A chock on each side, its slope toward the barrel: a loft along +X.
+    chocks = []
+    for n, rows in enumerate((
+        ["x; 0; near_z", "x; chock_high; far_z", "x; 0; far_z"],
+        ["x; 0; -near_z", "x; 0; -far_z", "x; chock_high; -far_z"]
+    )):
+        points = shape.formula_points((900, 2200 + 420 * n), take("half_x", "near_z", "far_z", "chock_high"),
+                                      ["x = select(eq(i, 0), -half_x, half_x)", *rows], count=2)
+        chocks.append(shape.part_node("loft", (1500, 2200 + 700 * n), {"points": points}, ring_points=3, seam_point=0, map="along"))
+
+    chosen = shape.part_node("switch_part", (2000, 0), {"index": pose, "option 0": upright})
+    shape.join_option(chosen, 1, rolled, *chocks)
+
+    shape.shape_output(
+        (2700, 0), (2350, 0), chosen,
+        id="prop.barrel", kit="prop", display_name="Barrel",
+        description="Wooden barrel at its origin: staves bulging between two heads that lie inside the chime, bound by iron "
+                    "hoops (slot metal). It stands upright, or lies along X on a side of its widest ring between two chocks.",
+        tags=["obstacle", "decoration", "prop", "barrel", "size:0.6x0.9"], material_slots=["wood", "metal"],
+        default_shading="smooth", collision="convex_hull", mirror_planes=["z"]
+    )
+    shape.connector((2000, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2000, 710), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", sizes["top"]))
+    shape.detail_count(segments)
+    shape.handle(height, "+y", "from_base", only_if=(pose, ["upright"]))
+    for side in ("+x", "-x"):
+        shape.handle(height, side, only_if=(pose, ["lying"]))
+    for side in ("+x", "-x"):
+        shape.handle(radius, side, "proportional", only_if=(pose, ["upright"]))
+    for side in ("+z", "-z"):
+        shape.handle(radius, side, "proportional", only_if=(pose, ["lying"]))
+    return shape
+
+AUTHORS = {"prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel}

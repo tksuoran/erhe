@@ -2800,7 +2800,8 @@ default 0.12), `hoops` (2 - 4, default 4), `pose` (`upright`, `lying`; default
 mirror plane z; tags `prop` and `barrel`.
 Handles: `upright` a face of `height` (+y) and proportional ones of `radius`
 (x), `lying` faces of `height` (x, the two ends) and proportional ones of
-`radius` (z): the hoops stand out of the staves.
+`radius` (z): the hoops stand out of the staves. Built from
+`res/editor/kit_shapes/prop.barrel.json`.
 
 - One closed part: rings of `segments` points from head to head, a flat side
   to a stave. The staves bulge along a parabola between two heads that lie a
@@ -4083,7 +4084,8 @@ cone, up along it toward the apex) and mesh_2 - mesh_4 (the boundary
 connectors: mesh turned about Y); a triangle mesh body; tags `decoration`,
 `obstacle`, `machine`, `gear` and `bevel`.
 Handles: none. `face_width` runs along the cone, so the bounds' height follows
-it by as little as 0.35 of the drag; `bore` is clamped to half the small end.
+it by as little as 0.35 of the drag; `bore` is clamped to half the small end. Built from
+`res/editor/kit_shapes/machine.bevel_gear.json`.
 
 - The large end's pitch circle stands 0.6 modules, a tenth of the face width
   and 1.1 modules times the sine of the cone over the ground. The body is a
@@ -4216,7 +4218,8 @@ tags `decoration`, `machine`, `fastener` and `nut`.
 Handles: a nominal line of `diameter` (x, centered, half way up the body: the
 bore, a cap nut's blind hole) and a line of `height` (+y, up the +z flat of
 the body to its top, in every form: the wings and the dome stand over it, so
-no face).
+no face). Built from
+`res/editor/kit_shapes/machine.nut.json`.
 
 - `hex`: a bored prism of six sides, its corners 0.92 diameters from the
   axis. `square`: four sides, 1.05 diameters. `wing`: a round nut of twelve
@@ -4250,7 +4253,8 @@ Handles: `thickness` as a face (+y) for `flat` and `toothed` and a
 proportional one (+y, beside the split) for `lock`; proportional ones of
 `diameter` (x) for `flat` and `toothed`: it is the bolt's, with the outer size
 by form. The lock washer's `diameter` has none: its wire sets a varying part
-of the outer size, and the side follows by as little as 0.42.
+of the outer size, and the side follows by as little as 0.42. Built from
+`res/editor/kit_shapes/machine.washer.json`.
 
 - `flat`: a ring of 16 points from 0.55 to 1.1 diameters in radius.
   `toothed`: the ring with `teeth` boxes standing out of it to 1.4
@@ -4469,7 +4473,8 @@ Handles: a line of `lift` (+x, from `radius`'s reach to the nose: the reach in
 every profile), a proportional one of `radius` (-x: the base circle's side, 1.3
 times it for `snail`) and a line of `thickness` (+y, at the plate's +z edge,
 0.9 of the bounds' z). `bore` has none: the line crosses the axis at the
-bounds' middle z, which the snail's z extent moves off the axis.
+bounds' middle z, which the snail's z extent moves off the axis. Built from
+`res/editor/kit_shapes/machine.cam.json`.
 
 - The plate is 32 points around the bore; its reach is the base circle's
   radius plus the lift toward +X. `eccentric`: a circle whose middle stands
@@ -4527,7 +4532,8 @@ tags `decoration`, `machine`, `cam` and `camshaft`.
 Handles: faces of `length` (x, the shaft's ends; the stands lie inside them).
 `radius` and `lift` have none: the axis stands over the origin plane by a
 height that follows the radius, so no line from the plane ends on a lobe, and
-the bounds' top, a nose, follows either by about half only.
+the bounds' top, a nose, follows either by about half only. Built from
+`res/editor/kit_shapes/machine.camshaft.json`.
 
 - The shaft is 0.6 radii thick, its axis 1.3 radii and the lift over the
   ground. The lobes are pear cams of 16 points, each 0.4 of its share of the

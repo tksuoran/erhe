@@ -272,10 +272,10 @@ drag step and placing times.
 `architecture.pillar`, `basic.block`, `basic.cylinder`, `basic.floor_slab`,
 `harbour.crane`, `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`,
 `industrial.pipe`, `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
-`machine.bearing`, `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`,
-`machine.follower`, `machine.gear`, `machine.pillow_block`,
-`machine.piston`, `machine.pulley`, `machine.rack`, `prop.cart`,
-`prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`,
+`machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`, `machine.connecting_rod`,
+`machine.crankshaft`, `machine.cylinder`, `machine.follower`, `machine.gear`, `machine.nut`,
+`machine.pillow_block`, `machine.piston`, `machine.pulley`, `machine.rack`, `machine.washer`,
+`prop.barrel`, `prop.cart`, `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
 are files. Block, floor slab, wall and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
@@ -343,6 +343,17 @@ The buttress and the crane, measured the same way:
 | crane | 17.1 | 17.8 |
 
 The crankshaft has no handle.
+
+The washer, nut, cam, camshaft and barrel, measured the same way (the bevel
+gear has no handle):
+
+| Shape | C++ | File |
+|---|---|---|
+| nut | 4.76 | 4.47 |
+| washer | 5.11 | 6.05 |
+| cam | 11.5 | 10.8 |
+| barrel | 15.2 | 15.6 |
+| camshaft | 30.0 | 22.5 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.
