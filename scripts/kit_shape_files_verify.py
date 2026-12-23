@@ -196,7 +196,7 @@ def run_with_fixed_file(editor, scene_path, placed):
 class Switch_shape:
     """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
 
-    def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5, fixed=None):
+    def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5, fixed=None, has_handles=True):
         self.shape = shape
         fixed = fixed or {}   # in every piece's values: "derive": [] where lengths are from the seed by default
         self.fixed = fixed
@@ -206,6 +206,7 @@ class Switch_shape:
         self.layout = {**fixed, **layout}  # the parameters of the pieces of a line layout
         self.drag = drag      # the parameter the measured pieces differ in
         self.drag_from = drag_from  # its value in the first of them
+        self.has_handles = has_handles  # without one, no drag step is measured
         self.near = near      # the graph gives the lengths of the code within c. 1e-5 m, not their bits
 
 
@@ -274,6 +275,39 @@ SWITCH_SHAPES = [
                  [{}, {"infill": "open"}, {"infill": "plaster", "rails": 3, "panels": 4}, {"infill": "half", "panels": 1}, {"panels": 4, "rails": 0, "length": 16.0},
                   {"length": 0.5, "height": 8.0, "post_width": 0.4}, {"seed": 17, "derive": ["length", "height", "post_width", "infill", "rails", "panels"]}, {"shading": "smooth"}],
                  {"length": 3.0, "infill": "half"}, ("start", "end"), {"infill": "plaster"}, "length", near=True),
+    Switch_shape("industrial.tank",
+                 [{}, {"pose": "lying", "ends": "cone", "bands": 4}, {"ends": "flat", "bands": 0, "segments": 8}, {"radius": 8.0, "height": 32.0, "segments": 24},
+                  {"pose": "lying", "radius": 0.3, "segments": 20, "detail": 0.1}, {"seed": 17, "derive": ["radius", "height", "pose", "ends", "bands"]}, {"shading": "faceted"}],
+                 {"ends": "cone", "bands": 3}, ("base", "top"), {"pose": "lying"}, "radius", near=True),
+    Switch_shape("industrial.container",
+                 [{}, {"length": "short", "door": "open", "ribs": 2}, {"length": "long", "ribs": 6}, {"door": "ajar", "door_angle": 60.0}, {"door": "open", "door_angle": 5.0},
+                  {"seed": 17, "derive": ["length", "ribs", "door", "door_angle"]}, {"shading": "smooth"}],
+                 {"length": "short", "door": "ajar"}, ("base", "top"), {"ribs": 3}, "door_angle", near=True, drag_from=10.0, fixed={"derive": []},
+                 has_handles=False),
+    Switch_shape("machine.rack",
+                 [{}, {"teeth": 4, "module": 0.005}, {"teeth": 40, "module": 0.2, "face_width": 1.0, "height": 1.0}, {"teeth": 13},
+                  {"seed": 17, "derive": ["teeth", "module", "face_width", "height"]}, {"shading": "faceted"}],
+                 {"teeth": 9}, ("start", "end"), {"height": 0.12}, "face_width", near=True, drag_from=0.1),
+    Switch_shape("machine.piston",
+                 [{}, {"rings": 1, "diameter": 0.05}, {"rings": 4, "diameter": 2.0, "height": 2.0}, {"diameter": 0.35, "height": 0.1},
+                  {"seed": 17, "derive": ["diameter", "height", "rings"]}, {"shading": "faceted"}],
+                 {"diameter": 0.4, "rings": 2}, ("base", "crown"), {"height": 0.5}, "diameter", near=True, drag_from=0.3),
+    Switch_shape("machine.connecting_rod",
+                 [{}, {"length": 0.1, "small_bore": 1.0, "big_bore": 0.02}, {"length": 4.0, "small_bore": 0.01, "big_bore": 1.0}, {"small_bore": 0.2, "big_bore": 0.02, "length": 2.0},
+                  {"seed": 17, "derive": ["length", "small_bore", "big_bore", "thickness"]}, {"shading": "faceted"}],
+                 {"length": 0.8}, ("small_end", "big_end"), {"thickness": 0.1}, "length", near=True),
+    Switch_shape("machine.follower",
+                 [{}, {"form": "knife"}, {"form": "flat", "stem": 4.0}, {"diameter": 0.5, "stem": 0.05}, {"seed": 17, "derive": ["form", "stem", "diameter"]},
+                  {"shading": "faceted"}],
+                 {"form": "knife", "stem": 0.6}, ("base", "top"), {"form": "flat"}, "stem", near=True, drag_from=0.3),
+    Switch_shape("machine.pulley",
+                 [{}, {"form": "sprocket"}, {"grooves": 4, "width": 1.0, "diameter": 4.0, "bore": 1.0}, {"form": "sprocket", "teeth": 32, "diameter": 0.08},
+                  {"form": "sprocket", "teeth": 8, "bore": 1.0}, {"seed": 17, "derive": ["form", "diameter", "width", "grooves", "teeth", "bore"]}, {"shading": "faceted"}],
+                 {"grooves": 3, "width": 0.1}, ("base", "axis"), {"form": "sprocket"}, "diameter", near=True),
+    Switch_shape("machine.cylinder",
+                 [{}, {"fins": 0}, {"fins": 10, "bore": 2.0, "height": 4.0, "wall": 0.5}, {"bore": 0.05, "height": 0.1, "wall": 0.01},
+                  {"seed": 17, "derive": ["bore", "height", "fins", "wall"]}, {"shading": "faceted"}],
+                 {"fins": 4, "height": 0.7}, ("base", "top"), {"bore": 0.2}, "height", near=True),
 ]
 
 
@@ -354,13 +388,17 @@ def primitive_data(accessors):
     return primitives
 
 
+# The display names, which layout pieces have, that do not follow from the id.
+DISPLAY_NAMES = {"machine.rack": "Gear rack", "machine.follower": "Cam follower"}
+
+
 def is_near_mesh(name, near):
-    labels = tuple(shape.split(".")[1].replace("_", " ").capitalize() for shape in near)  # of the pieces of a layout
+    labels = tuple(DISPLAY_NAMES.get(shape, shape.split(".")[1].replace("_", " ").capitalize()) for shape in near)  # of the pieces of a layout
     return name.startswith(near + labels)
 
 
 def make_switch_scene(editor, shapes):
-    """Pieces of each shape at many values, placed, edited, replaced, joined, laid out and dragged by a handle; and a floor
+    """Pieces of each shape at many values, placed, edited, replaced, joined, laid out and, with a handle, dragged by it; and a floor
     with walls, which take its values and give theirs on."""
     editor.call("create_scene")
     editor.wait_idle()
@@ -378,8 +416,7 @@ def make_switch_scene(editor, shapes):
             ("level_replace_pieces",       {"node_ids": [ids["replaced"]], "shape": entry.shape}),
             ("level_connect_pieces",       {"node_id": ids["joined"], "connector": entry.join[0], "to_piece_id": ids["host"], "to_connector": entry.join[1]}),
             ("level_create_layout",        {"position": [left, 0.0, -30.0], "items": [{"shape": entry.shape, "parameters": entry.layout}], "pattern": {"kind": "line", "count": 5, "step": 1.5}}),
-            ("level_drag_piece_handle",    {"node_id": ids["dragged"], "index": 0, "offset": 0.4}),
-        )
+        ) + ((("level_drag_piece_handle", {"node_id": ids["dragged"], "index": 0, "offset": 0.4}),) if entry.has_handles else ())
         for tool, arguments in steps:
             editor.call(tool, {"scene_name": scene, **arguments})
             editor.wait_idle()
@@ -447,16 +484,18 @@ def describe_shape(editor, scene, shape_id):
 
 def measure(editor, scene, entry, node_id, label):
     """Prints the times of held handle drag steps and of placing 500 pieces of different sizes."""
-    editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
-    start = len(editor.read_log())
-    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "index": 0, "offset": 0.01, "release": False})
-    for i in range(200):
-        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "move", "offset": 0.01 + 0.005 * i})
-    editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "cancel"})
-    editor.wait_idle()
-    lines = [line for line in editor.read_log()[start:].splitlines() if "preview step" in line and line.endswith(" ms")]
-    steps = [float(line[:-3].rsplit(" ", 1)[1]) for line in lines]
-    editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
+    steps = []
+    if entry.has_handles:
+        editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
+        start = len(editor.read_log())
+        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "index": 0, "offset": 0.01, "release": False})
+        for i in range(200):
+            editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "move", "offset": 0.01 + 0.005 * i})
+        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": node_id, "action": "cancel"})
+        editor.wait_idle()
+        lines = [line for line in editor.read_log()[start:].splitlines() if "preview step" in line and line.endswith(" ms")]
+        steps = [float(line[:-3].rsplit(" ", 1)[1]) for line in lines]
+        editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     placing = []
     for run in range(5):
         pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {**entry.fixed, entry.drag: entry.drag_from + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
@@ -466,7 +505,8 @@ def measure(editor, scene, entry, node_id, label):
         placing.append(1000.0 * (time.monotonic() - begin))
         editor.call("undo")
         editor.wait_idle()
-    print(f"MEASURE {entry.shape} {label}: {len(steps)} drag steps, median {statistics.median(steps):.3f} ms, max {max(steps):.3f} ms; "
+    drag = f"median {statistics.median(steps):.3f} ms, max {max(steps):.3f} ms" if steps else "no handle"
+    print(f"MEASURE {entry.shape} {label}: {len(steps)} drag steps, {drag}; "
           f"500 pieces placed in {statistics.median(placing):.0f} ms (median of {len(placing)})", flush=True)
 
 

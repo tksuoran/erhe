@@ -265,11 +265,13 @@ drag step and placing times.
 
 `architecture.timber_bay`, `architecture.wall`, `architecture.pillar`,
 `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.lighthouse`,
-`harbour.quay_wall`, `machine.gear`, `prop.cart`, `prop.crate`,
-`prop.market_stall`, `prop.pot`, `prop.table`, `prop.well` and
-`traversal.ladder` are files. Block, floor slab, wall and cylinder equal their
-C++ shape to the bit; the others within 1e-5 m and 1e-4 of a tile, so prepared scenes make their
-meshes anew. A handle drag step in ms (Debug, one run of two alike):
+`harbour.quay_wall`, `industrial.container`, `industrial.tank`,
+`machine.connecting_rod`, `machine.cylinder`, `machine.follower`,
+`machine.gear`, `machine.piston`, `machine.pulley`, `machine.rack`,
+`prop.cart`, `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`,
+`prop.well` and `traversal.ladder` are files. Block, floor slab, wall and
+`basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
+a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
 | Shape | C++ | File |
 |---|---|---|
@@ -295,6 +297,21 @@ its edit in `scripts/kit_shape_files_verify.py` gives it:
 | market stall | 5.55 | 5.89 |
 | well | 14.2 | 14.3 |
 | cart | 17.5 | 18.2 |
+
+The industrial shapes and the machine elements after the gear, measured the
+same way:
+
+| Shape | C++ | File |
+|---|---|---|
+| gear rack | 4.83 | 5.44 |
+| follower | 5.46 | 5.72 |
+| connecting rod | 10.3 | 11.1 |
+| pulley | 10.5 | 11.4 |
+| tank | 12.1 | 12.6 |
+| piston | 14.5 | 15.3 |
+| machine cylinder | 25.3 | 25.6 |
+
+The container has no handle.
 
 Gear and lighthouse differ from the others in their meshes, not in their graphs:
 the run of the gear's graph takes 0.35 ms and that of the lighthouse 0.21 ms,

@@ -110,4 +110,433 @@ def author_gear(editor):
     return shape
 
 
-AUTHORS = {"machine.gear": author_gear}
+def machine_shape_output(shape, part, position, members, **fields):
+    """shape_output() with what every turned machine element states."""
+    return shape.shape_output(position, members, part, kit="machine", normal_style="smooth_with_hard_edges", hard_edge_angle=50.0,
+                              default_shading="smooth", **fields)
+
+
+def ring_rows(inside, outside, low, high):
+    """The rows of a ring as make_kit_ring_profile() has them, lathed with loop caps."""
+    return [f"{outside}; {low}", f"{outside}; {high}", f"{inside}; {high}", f"{inside}; {low}"]
+
+
+def turned(shape, position, links, node=None, slot=0, **parameters):
+    return shape.part_node("lathe", position, links, node=node, slot=slot, **parameters)
+
+
+def ring(shape, position, profile, segments, node=None, slot=0, **links):
+    return turned(shape, position, {"profile": profile, **links}, node=node, slot=slot, segments=segments, bottom="loop", top="loop")
+
+
+def author_rack(editor):
+    shape = Shape_author(editor, "Gear rack")
+    shape.image_zoom = 0.45
+    teeth = shape.seeded_int((0, 0), "teeth", "Teeth", 12, (4, 40), (8, 20))
+    module = shape.length((0, 420), "module", "Pitch over kit_pi: a meshing gear's module", 0.03, (0.005, 0.2), (0.02, 0.04, 0.01), scale="meters")
+    width = shape.length((0, 840), "face_width", "Thickness along Y", 0.08, (0.01, 1.0), (0.06, 0.12, 0.02), scale="meters")
+    height = shape.length((0, 1260), "height", "Size of the bar behind the teeth, along Z", 0.08, (0.01, 1.0), (0.06, 0.12, 0.02), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"teeth": ("int", teeth), "module": module, "width": width, "height": height}, [
+        "pitch = pi * module",
+        "half_l = 0.5 * pitch * teeth",
+        "left = -half_l",
+        "back = -height",
+        "pitch_z = 1.25 * module",                   # the root line lies on z = 0
+        # The mesh connector is a quarter pitch after the tooth nearest the middle.
+        "mesh_x = select(eq(teeth % 2, 0), -0.25 * pitch, 0.25 * pitch)",
+        "vec3 mesh = mesh_x; width / 2; pitch_z"
+    ], width=420)
+    bar = shape.box((900, 0), (sizes["left"], 0.0, sizes["back"]), (sizes["half_l"], width, 0.0), node=shape.part, map_mode="along", map_axis="x")
+
+    with shape.for_each((900, 460), "Teeth", "extrusion", teeth, module=("float", module), pitch=("float", sizes["pitch"]), half_l=("float", sizes["half_l"]),
+                        pitch_z=("float", sizes["pitch_z"]), width=("float", width)) as each:
+        place = shape.formulas((340, 680), {"i": each.i, "pitch": each.inputs["pitch"], "half_l": each.inputs["half_l"], "pitch_z": each.inputs["pitch_z"]}, [
+            "vec3 out = 0; 0; 1",
+            "vec3 at = -half_l + pitch * (i + 0.5); 0; pitch_z"
+        ])
+        frame = shape.part_node("frame", (900, 680), {"origin": place["at"], "direction": place["out"]}, form=1)
+        outline = shape.formula_profile((900, 100), {"module": each.inputs["module"]}, [
+            "-1.4 * module; 1.05 * module", "0; pi * module / 4", "module; 0.4 * module",
+            "module; -0.4 * module", "0; -pi * module / 4", "-1.4 * module; -1.05 * module"
+        ])
+        shape.part_node("extrusion", (1240, 340), {"frame": frame, "outline": outline, "front": each.inputs["width"]}, node=each.part, axis="y", back=0.0, map_space="piece")
+        shape.placed[each.output] = (1600, 340)
+
+    machine_shape_output(
+        shape, bar, (1600, 0), (1300, 0),
+        id="machine.rack", display_name="Gear rack",
+        description="Gear rack lying flat: a bar along X, its teeth times the pitch long (the pitch is kit_pi times the module), "
+                    "with teeth toward +Z from the root line on z = 0. Racks chain end to start with their teeth in step, and "
+                    "a gear of the same module engages at the mesh connector, a quarter pitch beside the middle.",
+        tags=["decoration", "obstacle", "machine", "gear", "rack", "size:1.1x0.1"], material_slots=["metal"],
+        collision="triangle_mesh", origin_rule="base_contains_origin", mirror_planes=["x"]
+    )
+    shape.show_parts(each.node)
+    shape.connector((900, 1000), "start", SIDES["-x"], at=("x", sizes["left"]))
+    shape.connector((900, 1210), "end", SIDES["+x"], at=("x", sizes["half_l"]))
+    shape.connector((900, 1420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((900, 1630), "mesh", SIDES["+z"], at=("position", sizes["mesh"]))
+    shape.handle(width, "+y", "from_base")
+    shape.from_base_handle(height, "-z", at=(0.25, 0.5, 0.5))
+    return shape
+
+
+def author_piston(editor):
+    shape = Shape_author(editor, "Piston", part="lathe")
+    shape.image_zoom = 0.45
+    diameter = shape.length((0, 0), "diameter", "Diameter of the piston", 0.3, (0.05, 2.0), (0.2, 0.4, 0.05), scale="meters")
+    height = shape.length((0, 420), "height", "Size along Y", 0.3, (0.05, 2.0), (0.25, 0.4, 0.05), scale="meters")
+    rings = shape.seeded_int((0, 840), "rings", "Piston rings", 3, (1, 4), (2, 4))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"diameter": diameter, "height": height}, [
+        "r = diameter / 2",
+        "zone = 0.27 * height",                      # the rings lie between 0.66 and 0.93 of the height
+        "band = 0.45 * zone / 4",
+        "pin = min(0.16 * r, 0.12 * height)",        # a rod's bore of a sixth of the diameter takes it
+        "pin_low = -0.992 * r",
+        "pin_high = 0.992 * r",
+        "vec3 pin_at = 0; 0.42 * height; 0",
+        "vec3 along = 0; 0; 1"
+    ], width=340)
+
+    # From the hollow's ceiling down its wall, around the skirt's foot, up the outside over the rings to the crown.
+    skirt = shape.formula_profile((900, 0), {"r": sizes["r"], "height": height}, ["0.8 * r; 0.62 * height", "0.8 * r; 0", "r; 0"])
+    grooves = shape.formula_profile((900, 260), {name: sizes[name] for name in ("r", "zone", "band")} | {"height": height}, [
+        "r; 0.66 * height + zone * (i + 0.5) / n - band; 0",
+        "1.008 * r; 0.66 * height + zone * (i + 0.5) / n - band; 1",    # inside the flats of a cylinder of the diameter
+        "1.008 * r; 0.66 * height + zone * (i + 0.5) / n + band; 1",
+        "r; 0.66 * height + zone * (i + 0.5) / n + band; 1"
+    ], count=rings)
+    shape.link(skirt, grooves, "before")
+    crown = shape.formula_profile((900, 620), {"r": sizes["r"], "height": height}, ["r; 0.96 * height; 0", "0.94 * r; height; 0"])
+    shape.link(grooves, crown, "before")
+    body = turned(shape, (1280, 0), {"profile": crown}, node=shape.part, segments=16, phase="side")
+    pins = shape.formula_profile((900, 900), {name: sizes[name] for name in ("pin", "pin_low", "pin_high")}, ["pin; pin_low", "pin; pin_high"])
+    place = shape.part_node("frame", (900, 1160), {"origin": sizes["pin_at"], "direction": sizes["along"]}, form=5)
+    wrist = turned(shape, (1280, 900), {"frame": place, "profile": pins}, slot=1, segments=8)
+
+    machine_shape_output(
+        shape, body, (2350, 0), (2000, 0),
+        id="machine.piston", display_name="Piston",
+        description="Piston standing on its skirt at the origin: a crown over piston rings (slot steel) in their grooves and a "
+                    "skirt, hollow from below, with a wrist pin (slot steel) along Z whose ends show on the skirt. The pin "
+                    "connector is at the pin's middle, facing down: a connecting rod's small end joins it.",
+        tags=["decoration", "obstacle", "machine", "piston", "size:0.3x0.3"], material_slots=["metal", "steel"],
+        collision="convex_hull", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(wrist)
+    shape.connector((1650, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((1650, 710), "crown", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+    shape.connector((1650, 920), "pin", SIDES["-y"], up=(0.0, 0.0, 1.0), at=("position", sizes["pin_at"]))
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, kind="line")
+    shape.handle(height, "+y", "from_base")
+    return shape
+
+
+def author_connecting_rod(editor):
+    shape = Shape_author(editor, "Connecting rod", part="lathe")
+    shape.image_zoom = 0.4
+    length = shape.length((0, 0), "length", "Between the two eyes' axes", 0.5, (0.1, 4.0), (0.4, 0.7, 0.1), scale="meters")
+    small_bore = shape.length((0, 420), "small_bore", "Diameter of the small end's bore: a piston's wrist pin", 0.05, (0.01, 1.0), (0.04, 0.06, 0.01), scale="meters")
+    big_bore = shape.length((0, 840), "big_bore", "Diameter of the big end's bore: a crank pin", 0.08, (0.02, 1.0), (0.08, 0.1, 0.01), scale="meters")
+    thickness = shape.length((0, 1260), "thickness", "Thickness along Y", 0.06, (0.01, 1.0), (0.04, 0.08, 0.02), scale="meters")
+    shape.seed((-300, 0))
+
+    # The eyes stay apart on a short rod. A pin of the bore's diameter fits between the hole's flats.
+    eyes = shape.formulas((340, 0), {"length": length, "small": small_bore, "big": big_bore, "t": thickness}, [
+        "half = length / 2",
+        "small_bore = min(small / 2, 0.1 * length)",
+        "big_bore = min(big / 2, 0.16 * length)",
+        "small_hole = small_bore / cos(pi / 12)",    # the holes' corners
+        "big_hole = big_bore / cos(pi / 16)",
+        "small_outer = 1.8 * small_bore",
+        "big_outer = 1.6 * big_bore",
+        "vec3 small_at = -half; 0; 0",
+        "vec3 big_at = half; 0; 0",
+        "vec3 small_end = -half; t / 2; 0",
+        "vec3 big_end = half; t / 2; 0"
+    ], width=340)
+    # Where the outlines of the eyes are at the flanges' outer sides, z = 0.75 of the small eye's radius: u of the big eye's
+    # radius. An eye too small to reach it has its flanges start where the web does.
+    shank = shape.formulas((340, 420), {"half": eyes["half"], "small_outer": eyes["small_outer"], "big_outer": eyes["big_outer"], "t": thickness}, [
+        "z = 0.75 * small_outer",
+        "x0 = -half + 0.9 * small_outer",
+        "x1 = half - 0.9 * big_outer",
+        # The 12 point ring at u = 0.75: the side from 30 to 60 degrees.
+        "small_reach = cos(pi / 6) + (cos(pi / 3) - cos(pi / 6)) * (0.75 - sin(pi / 6)) / (sin(pi / 3) - sin(pi / 6))",
+        "u = z / big_outer",
+        # The 16 point ring: the least x of the lines of its four sides from +X to +Z.
+        "side_1 = (cos(pi / 16) - sin(pi / 16) * u) / cos(pi / 16)",
+        "side_2 = (cos(pi / 16) - sin(3 * pi / 16) * u) / cos(3 * pi / 16)",
+        "side_3 = (cos(pi / 16) - sin(5 * pi / 16) * u) / cos(5 * pi / 16)",
+        "side_4 = (cos(pi / 16) - sin(7 * pi / 16) * u) / cos(7 * pi / 16)",
+        "reach = min(min(side_1, side_2), min(side_3, side_4))",
+        "f0 = -half + small_outer * small_reach",
+        "f1 = half - big_outer * select(gt(reach, 0), reach, 0.9)",
+        "web_low = 0.3 * t",
+        "web_high = 0.7 * t",
+        "web_front = 0.8 * z",
+        "web_back = -web_front",
+        "flange_low = 0.1 * t",
+        "flange_high = 0.9 * t",
+        "inner = 0.75 * z",
+        "front = -z",
+        "back = -inner"
+    ], width=520)
+    bolts = shape.formulas((340, 1700), {"half": eyes["half"], "big_outer": eyes["big_outer"], "t": thickness}, [
+        "x0 = half - 0.5 * big_outer",
+        "x1 = half + 0.5 * big_outer",
+        "y0 = 0.15 * t",
+        "y1 = 0.85 * t",
+        "at = 1.05 * big_outer",
+        "reach = 0.22 * big_outer",
+        "far_low = -at - reach",
+        "far_high = -at + reach",
+        "near_low = at - reach",
+        "near_high = at + reach"
+    ], width=340)
+
+    ends = []
+    for n, (name, segments, y) in enumerate((("small", 12, 0), ("big", 16, 520))):
+        profile = shape.formula_profile((900, y), {"inside": eyes[f"{name}_hole"], "outside": eyes[f"{name}_outer"], "t": thickness},
+                                        ring_rows("inside", "outside", "0", "t"))
+        place = shape.part_node("frame", (900, y + 250), {"origin": eyes[f"{name}_at"]})
+        ends.append(ring(shape, (1280, y), profile, segments, node=shape.part if n == 0 else None, frame=place))
+    web = shape.box((1280, 1040), (shank["x0"], shank["web_low"], shank["web_back"]), (shank["x1"], shank["web_high"], shank["web_front"]), map_mode="along", map_axis="x")
+    flange_back = shape.box((1280, 1560), (shank["f0"], shank["flange_low"], shank["front"]), (shank["f1"], shank["flange_high"], shank["back"]), map_mode="along", map_axis="x")
+    flange_front = shape.box((1280, 2080), (shank["f0"], shank["flange_low"], shank["inner"]), (shank["f1"], shank["flange_high"], shank["z"]), map_mode="along", map_axis="x")
+    far = shape.box((1280, 2600), (bolts["x0"], bolts["y0"], bolts["far_low"]), (bolts["x1"], bolts["y1"], bolts["far_high"]), slot=1)
+    near = shape.box((1280, 3120), (bolts["x0"], bolts["y0"], bolts["near_low"]), (bolts["x1"], bolts["y1"], bolts["near_high"]), slot=1)
+
+    machine_shape_output(
+        shape, ends[0], (2200, 0), (1850, 0),
+        id="machine.connecting_rod", display_name="Connecting rod",
+        description="Connecting rod lying flat, its eyes' axes along Y: the small end at -X, an I-section shank, and the big "
+                    "end with its cap's two bolts (slot steel) at +X. The small end joins a piston's pin connector, the big "
+                    "end a crankshaft's pin connector.",
+        tags=["decoration", "machine", "piston", "rod", "size:0.7x0.06"], material_slots=["metal", "steel"],
+        collision="triangle_mesh", origin_rule="base_contains_origin", mirror_planes=["z"]
+    )
+    shape.show_parts(ends[1], web, flange_back, flange_front, far, near)
+    shape.connector((1600, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((1600, 710), "small_end", SIDES["-x"], at=("position", eyes["small_end"]))
+    shape.connector((1600, 920), "big_end", SIDES["+x"], at=("position", eyes["big_end"]))
+    for side in ("+x", "-x"):
+        shape.handle(length, side, kind="line", at=(0.5, 0.5, 0.3))
+    shape.handle(thickness, "+y", "from_base", at=(0.03, 0.5, 0.5))  # on the ring of the small end
+    return shape
+
+
+def author_follower(editor):
+    shape = Shape_author(editor, "Cam follower", part="lathe")
+    shape.image_zoom = 0.4
+    form = shape.choice((0, 0), "form", "Knife edge, roller or flat face", ("knife", "roller", "flat"), default=1)
+    stem = shape.length((0, 420), "stem", "Length of the stem over the head", 0.4, (0.05, 4.0), (0.3, 0.5, 0.1), scale="meters")
+    diameter = shape.length((0, 840), "diameter", "Diameter of the stem; the roller is twice as wide", 0.04, (0.01, 0.5), (0.03, 0.05, 0.01), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "stem": stem, "d": diameter}, [
+        "head = select(eq(form, 1), 2.2 * d, select(eq(form, 2), 0.27 * d, 1.4 * d))",  # where the stem begins
+        "top = head + stem",
+        "vec3 axle_at = 0; d * cos(pi / 12); 0",     # a side of the roller's ring is on the ground
+        "vec3 along = 0; 0; 1"
+    ], width=520)
+
+    def turned_part(position, inputs, rows, node=None, slot=0, **parameters):
+        profile = shape.formula_profile((position[0] - 380, position[1]), inputs, rows)
+        return turned(shape, position, {"profile": profile, **parameters.pop("links", {})}, node=node, slot=slot, **parameters)
+
+    d = {"d": diameter}
+    place = shape.part_node("frame", (900, -340), {"origin": sizes["axle_at"], "direction": sizes["along"]}, form=5)
+    roller = turned_part((1700, 0), d, ["d; -0.4 * d", "d; 0.4 * d"], node=shape.part, segments=12, phase="side", links={"frame": place})
+    axle = turned_part((1700, 520), d, ["0.2 * d; -0.7 * d", "0.2 * d; 0.7 * d"], slot=1, segments=8, links={"frame": place})
+    fork = shape.formulas((900, 1040), d, [
+        "left = -0.35 * d",
+        "right = 0.35 * d",
+        "low = 0.7 * d",
+        "high = 2.3 * d",
+        "far_low = -0.7 * d",
+        "far_high = -0.45 * d",
+        "near_low = 0.45 * d",
+        "near_high = 0.7 * d"
+    ], width=300)
+    plates = [shape.box((1700, 1040 + 520 * n), (fork["left"], fork["low"], fork[f"{end}_low"]), (fork["right"], fork["high"], fork[f"{end}_high"]), slot=1)
+              for n, end in enumerate(("far", "near"))]
+    flange = turned_part((1700, 2080), {"d": diameter, "head": sizes["head"]}, ["0.85 * d; head", "0.85 * d; head + 0.3 * d"], segments=10, phase="side")
+    flat = turned_part((1700, 2600), d, ["1.5 * d; 0", "1.5 * d; 0.3 * d"], segments=12, phase="side")
+    # A wedge whose edge, a narrow land around the origin, lies along Z on the ground; the land's first point is underneath.
+    outline = shape.formula_profile((900, 3120), d, ["-0.05 * d; 0", "0.05 * d; 0", "0.6 * d; 1.5 * d", "-0.6 * d; 1.5 * d"])
+    ends = shape.formulas((900, 3380), d, ["front = 0.6 * d", "back = -front"], width=240)
+    knife = shape.part_node("extrusion", (1700, 3120), {"outline": outline, "front": ends["front"], "back": ends["back"]}, axis="z")
+
+    head = shape.part_node("switch_part", (2100, 0), {"index": form, "option 0": knife, "option 1": roller, "option 2": flat})
+    shape.join_option(head, 1, axle, *plates, flange)
+    rod = turned_part((1700, 3640), {"d": diameter, "head": sizes["head"], "top": sizes["top"]}, ["0.5 * d; head", "0.5 * d; top"], segments=10)
+    # The sleeve's bore lies a little inside the stem, so the sleeve holds it.
+    sleeve = turned_part((1700, 4160), {"d": diameter, "head": sizes["head"], "stem": stem},
+                         ring_rows("0.48 * d", "d", "head + 0.45 * stem", "head + 0.75 * stem"), slot=1, segments=10, bottom="loop", top="loop")
+
+    machine_shape_output(
+        shape, head, (2900, 0), (2550, 0),
+        id="machine.follower", display_name="Cam follower",
+        description="Cam follower standing on its contact at the origin: a knife edge along Z, a roller on an axle in a fork, its axis "
+                    "lies along Z, or a flat face, under a stem in a guide sleeve (slot metal). The contact connector joins "
+                    "a cam's follower connector: the stem then points away from the cam and the roller's axis lies along the "
+                    "cam's.",
+        tags=["decoration", "machine", "cam", "follower", "size:0.1x0.5"], material_slots=["steel", "metal"],
+        collision="convex_hull", origin_rule="base_contains_origin", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(rod, sleeve)
+    shape.connector((2250, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2250, 710), "contact", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2250, 920), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", sizes["top"]))
+    shape.handle(stem, "+y", "proportional")
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, "proportional", at=(0.5, 0.67, 0.5))
+    return shape
+
+
+def author_pulley(editor):
+    shape = Shape_author(editor, "Pulley", part="lathe")
+    shape.image_zoom = 0.4
+    form = shape.choice((0, 0), "form", "Belt pulley or chain sprocket", ("pulley", "sprocket"))
+    diameter = shape.length((0, 420), "diameter", "Outside diameter of a pulley, pitch diameter of a sprocket", 0.3, (0.08, 4.0), (0.2, 0.4, 0.05), scale="meters")
+    width = shape.length((0, 840), "width", "Size along Y", 0.06, (0.02, 1.0), (0.04, 0.1, 0.02), scale="meters")
+    grooves = shape.seeded_int((0, 1260), "grooves", "Grooves of a pulley", 1, (1, 4), (1, 3))
+    teeth = shape.seeded_int((0, 1680), "teeth", "Teeth of a sprocket", 16, (8, 32), (12, 24))
+    bore = shape.length((0, 2100), "bore", "Diameter of the bore", 0.05, (0.01, 1.0), (0.04, 0.08, 0.01), scale="meters")
+    shape.seed((-300, 0))
+
+    belt = shape.formulas((340, 0), {"diameter": diameter, "width": width, "grooves": ("int", grooves), "across": bore}, [
+        "radius = diameter / 2",
+        "bore = min(across / 2, 0.4 * radius)",
+        "cell = width / grooves",
+        "depth = min(0.35 * cell, 0.4 * (radius - bore))"
+    ], width=340)
+    sprocket = shape.formulas((340, 1300), {"diameter": diameter, "width": width, "teeth": ("int", teeth), "across": bore, "form": ("int", form)}, [
+        "radius = diameter / 2",                     # of the pitch circle
+        "module = diameter / teeth",
+        "root = radius - 1.25 * module",
+        "bore = min(across / 2, 0.3 * root)",
+        "hub = min(2 * bore, 0.6 * root)",
+        "plate = 0.3 * width",
+        "int segments = clamp(2 * teeth, 16, 48)",
+        "int count = teeth * eq(form, 1)"
+    ], width=340)
+
+    inner = shape.formula_profile((900, 0), {name: belt[name] for name in ("bore", "radius")}, ["bore; 0", "radius; 0"])
+    cut = shape.formula_profile((900, 250), {name: belt[name] for name in ("radius", "cell", "depth")}, [
+        "radius; cell * i + 0.15 * cell",
+        "radius - depth; cell * i + 0.5 * cell",
+        "radius; cell * i + 0.85 * cell"
+    ], count=grooves)
+    shape.link(inner, cut, "before")
+    outer = shape.formula_profile((900, 580), {"bore": belt["bore"], "radius": belt["radius"], "width": width}, ["radius; width", "bore; width"])
+    shape.link(cut, outer, "before")
+    pulley = ring(shape, (1280, 0), outer, 24, node=shape.part)
+    disc = shape.formula_profile((900, 1300), {**{name: sprocket[name] for name in ("bore", "root", "hub", "plate")}, "width": width},
+                                 ["bore; 0", "root; 0", "root; plate", "hub; plate", "hub; width", "bore; width"])
+    hub = turned(shape, (1280, 1300), {"profile": disc, "segments": sprocket["segments"]}, bottom="loop", top="loop")
+
+    # The teeth stand on the pitch line, a quarter pitch before +X.
+    with shape.for_each((1280, 1900), "Teeth", "extrusion", sprocket["count"], teeth=("int", teeth), module=("float", sprocket["module"]),
+                        radius=("float", sprocket["radius"]), plate=("float", sprocket["plate"])) as each:
+        place = shape.formulas((340, 680), {"i": each.i, "teeth": ("int", each.inputs["teeth"]), "radius": each.inputs["radius"]}, [
+            "turn = 2 * pi * (i - 0.25) / teeth",
+            "x = cos(turn)",
+            "z = -sin(turn)",
+            "vec3 out = x; 0; z",
+            "vec3 at = radius * x; 0; radius * z"
+        ])
+        frame = shape.part_node("frame", (900, 680), {"origin": place["at"], "direction": place["out"]}, form=1)
+        outline = shape.formula_profile((900, 100), {"module": each.inputs["module"]}, [
+            "-1.4 * module; 1.05 * module", "0; pi * module / 4", "module; 0.4 * module",
+            "module; -0.4 * module", "0; -pi * module / 4", "-1.4 * module; -1.05 * module"
+        ])
+        shape.part_node("extrusion", (1240, 340), {"frame": frame, "outline": outline, "front": each.inputs["plate"]}, node=each.part, axis="y", back=0.0, map_space="piece")
+        shape.placed[each.output] = (1600, 340)
+    chosen = shape.part_node("switch_part", (1650, 0), {"index": form, "option 0": pulley, "option 1": hub})
+    shape.link(each.node, chosen, "option 1")
+
+    machine_shape_output(
+        shape, chosen, (2450, 0), (2100, 0),
+        id="machine.pulley", display_name="Pulley",
+        description="Belt pulley lying flat, its axis along Y, with V grooves around it; or a chain sprocket: a thin toothed "
+                    "plate, its pitch circle the diameter, under a hub.",
+        tags=["decoration", "machine", "pulley", "sprocket", "size:0.3x0.06"], material_slots=["metal"], collision="triangle_mesh"
+    )
+    shape.connector((1800, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((1800, 710), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", width))
+    shape.handle(width, "+y", "from_base", at=((0.3, diameter), 0.5, 0.5), only_if=(form, ["pulley"]))  # between the bore and the rim
+    shape.from_base_handle(width, "+y", at=((0.0, None), 0.5, (0.0, None)), only_if=(form, ["sprocket"]))  # up the axis, in the hub
+    for side in ("+x", "-x"):
+        shape.handle(bore, side, "inside", kind="line")
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, at=(0.5, 0.1, 0.5), only_if=(form, ["pulley"]))  # on a flange, beside the groove
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, "proportional", at=(0.5, 0.15, 0.5), only_if=(form, ["sprocket"]))
+    return shape
+
+
+def author_cylinder(editor):
+    shape = Shape_author(editor, "Cylinder", part="lathe")
+    shape.image_zoom = 0.45
+    bore = shape.length((0, 0), "bore", "Diameter of the piston it takes", 0.3, (0.05, 2.0), (0.2, 0.4, 0.05), scale="meters")
+    height = shape.length((0, 420), "height", "Size along Y", 0.5, (0.1, 4.0), (0.4, 0.7, 0.1), scale="meters")
+    fins = shape.seeded_int((0, 840), "fins", "Cooling fins", 6, (0, 10), (4, 8))
+    wall = shape.length((0, 1260), "wall", "Thickness of the wall", 0.03, (0.01, 0.5), (0.02, 0.04, 0.01), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"across": bore, "height": height, "wall": wall, "fins": ("int", fins)}, [
+        "bore = 0.515 * across",                     # a piston of the bore's diameter slides in it
+        "liner = bore + 0.6 * wall",
+        "inner = bore + 0.4 * wall",
+        "outer = bore + wall",
+        "flange = outer + 1.5 * wall",
+        "fin = outer + 1.2 * wall",
+        "foot = 0.08 * height",
+        "low = 0.14 * height",                       # of the zone of the fins
+        "cell = 0.8 * height / max(fins, 1)",
+        "half = min(0.25 * cell, 0.02 * height)",    # of a fin
+        "top = 0.97 * height"
+    ], width=340)
+
+    liner = shape.formula_profile((900, 0), {"bore": sizes["bore"], "liner": sizes["liner"], "height": height}, ring_rows("bore", "liner", "0", "height"))
+    sleeve = ring(shape, (1280, 0), liner, 16, node=shape.part, slot=1)
+    foot = shape.formula_profile((900, 320), {name: sizes[name] for name in ("inner", "outer", "flange", "foot")},
+                                 ["inner; 0", "flange; 0", "flange; foot", "outer; foot"])
+    rows = shape.formula_profile((900, 620), {name: sizes[name] for name in ("outer", "fin", "low", "cell", "half")}, [
+        "outer; low + cell * (i + 0.5) - half",
+        "fin; low + cell * (i + 0.5) - half",
+        "fin; low + cell * (i + 0.5) + half",
+        "outer; low + cell * (i + 0.5) + half"
+    ], count=fins)
+    shape.link(foot, rows, "before")
+    rim = shape.formula_profile((900, 960), {name: sizes[name] for name in ("inner", "outer", "top")}, ["outer; top", "inner; top"])
+    shape.link(rows, rim, "before")
+    jacket = ring(shape, (1280, 500), rim, 16)
+
+    machine_shape_output(
+        shape, sleeve, (2350, 0), (2000, 0),
+        id="machine.cylinder", display_name="Cylinder",
+        description="Cylinder sleeve standing on its foot flange: a liner (slot steel) inside a jacket with cooling fins "
+                    "around it. A piston of the bore's diameter slides in it.",
+        tags=["decoration", "obstacle", "machine", "piston", "cylinder", "size:0.45x0.5"], material_slots=["metal", "steel"],
+        collision="triangle_mesh", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(jacket)
+    shape.base_and_top((1650, 500), height)
+    for side in ("+x", "-x"):
+        shape.handle(bore, side, kind="line")
+    shape.handle(height, "+y", "from_base", at=((0.53, bore), 0.5, 0.5))  # on the wall beside the bore
+    return shape
+
+
+AUTHORS = {
+    "machine.gear": author_gear, "machine.rack": author_rack, "machine.piston": author_piston, "machine.connecting_rod": author_connecting_rod,
+    "machine.follower": author_follower, "machine.pulley": author_pulley, "machine.cylinder": author_cylinder
+}

@@ -3807,7 +3807,8 @@ default 12); slots `metal` and `trim`; connectors base and top; a convex hull
 body; mirror plane z; tags `industrial` and `tank`.
 Handles: `upright` a face of `height` (+y) and proportional ones of `radius`
 (x), `lying` faces of `height` (x, the two ends) and proportional ones of
-`radius` (z).
+`radius` (z). Built from
+`res/editor/kit_shapes/industrial.tank.json`.
 
 - One closed drum with `bands` bands (slot `trim`) standing out of it, evenly
   along it. Its ends are flat, domed (0.35 radii deep) or pointed (0.55 radii
@@ -3864,7 +3865,8 @@ and back (the long sides, facing +Z and -Z); a box body with the doors
 closed, a triangle mesh body with a door ajar or open; tags
 `industrial`, `container` and `stack`.
 Handles: none: `length` is an enum (3, 6 or 12 m) and the 2.4 m and 2.6 m sizes
-are fixed.
+are fixed. Built from
+`res/editor/kit_shapes/industrial.container.json`.
 
 - A frame (slot `trim`) of four posts and eight rails holds two sides, a roof,
   a floor and a back; the container is hollow. Ribs stand out of both sides
@@ -4057,7 +4059,8 @@ mirror plane x; tags `decoration`, `obstacle`, `machine`, `gear` and `rack`.
 Racks chain end to start with their teeth in step. Budget 260 triangles.
 Handles: a face of `face_width` (+y) and a line of `height` (-z, from the root
 line z = 0 back through the bar to its back face: a `from_base` face stands on
-+y alone). `module` has none.
++y alone). `module` has none. Built from
+`res/editor/kit_shapes/machine.rack.json`.
 
 ### Bevel gear
 
@@ -4140,7 +4143,8 @@ sprocket, 16, 8 - 32; derived 12 - 24), `bore` (0.05 m, 0.01 - 1; derived
 Handles: `width` as a face (+y, between the bore and the rim) for `pulley` and
 a line (+y, up the axis in the hub) for `sprocket`, lines of `bore` (x,
 inside, half way up the hub), and `diameter` as faces (x, on the lower flange)
-for `pulley` and proportional ones (x, the teeth's tips) for `sprocket`.
+for `pulley` and proportional ones (x, the teeth's tips) for `sprocket`. Built from
+`res/editor/kit_shapes/machine.pulley.json`.
 
 - `pulley`: one lathe of 24 points, the width cut into `grooves` cells, each
   with a V groove 0.35 of the cell deep (at most 0.4 of the rim's depth).
@@ -4343,7 +4347,8 @@ rings and the wrist pin); connectors base, crown (the top, facing up) and pin
 and z; tags `decoration`, `obstacle`, `machine` and `piston`.
 Handles: a nominal line of `diameter` (x, centered, half way up the skirt: the
 polygon's x extent is up to 2 mm under the diameter, so no face) and a face of
-`height` (+y, the crown).
+`height` (+y, the crown). Built from
+`res/editor/kit_shapes/machine.piston.json`.
 
 - One lathe of 16 points (a side across +X): from the hollow's ceiling at
   0.62 of the height down its wall (0.8 of the radius), around the skirt's
@@ -4372,7 +4377,8 @@ mesh body; origin rule `base_contains_origin`; mirror plane z; tags
 Handles: a nominal line of `length` (x, centered, along the middle: the eyes'
 axes, the eyes' outer sides lie 0.04 - 0.06 m past them) and a face of
 `thickness` (+y, on the small eye). `small_bore` and `big_bore` have none: the
-eyes stand off the origin and a line starts on the origin plane.
+eyes stand off the origin and a line starts on the origin plane. Built from
+`res/editor/kit_shapes/machine.connecting_rod.json`.
 
 - The eyes are rings, the small one of 12 points 1.8 bores wide, the big
   one of 16 points 1.6 bores wide; a bore's flats are its diameter across,
@@ -4424,7 +4430,8 @@ body; mirror planes x and z; tags `decoration`, `obstacle`, `machine`,
 Handles: a line of `bore` (x, centered, half way up: the liner's inner
 surface) and a face of `height` (+y, on the wall beside the bore). `wall` has
 none: a line starts at another parameter's reach only for a `from_base`
-parameter, and the bore is centered.
+parameter, and the bore is centered. Built from
+`res/editor/kit_shapes/machine.cylinder.json`.
 
 - The liner (a ring of 16 points, 0.6 walls thick, the full height) has a
   bore 1.03 of the piston's diameter, so a piston of the bore slides in it.
@@ -4480,7 +4487,8 @@ and top (the stem's end); a convex hull body; origin rule
 `cam` and `follower`.
 Handles: proportional ones of `stem` (+y, the stem's top; the head under it is
 0.11 - 0.19 m high by form at the default diameter) and of `diameter` (x, at
-the sleeve, which is wider than it).
+the sleeve, which is wider than it). Built from
+`res/editor/kit_shapes/machine.follower.json`.
 
 - `knife`: a wedge 1.5 diameters high whose edge, a land 0.1 diameters wide,
   lies along Z on the ground. `roller`: a roller of twelve sides twice the

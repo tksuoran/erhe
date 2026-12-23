@@ -77,9 +77,9 @@ are under "Decisions".
 
 ### Next steps
 
-The user paused the port on 2026-12-23 and resumes it in a new session. 16 of
+The user paused the port on 2026-12-23 and resumes it in a new session. 24 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; unit 3 has its first batch, and Shape Output
+to 2 are built and reviewed by Fable; unit 3 has two batches, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
 (untracked) have a `part_to_geometry` and a `group_output`; they must go on
 loading, and are never written.
@@ -116,7 +116,8 @@ disk.
    The Fable review of units 1 and 2 is done and its findings are fixed. Open: the drag steps of gear, lighthouse and quay wall were last measured beside other builds; measure them again on an idle machine.
 3. **The solid shapes** (boxes, prisms, lathes, extrusions), by the survey of unit 1:
    - built: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`, `architecture.timber_bay`;
-   - portable now: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`, `pillow_block`, probably `bearing`;
+   - built: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`;
+   - portable now: `machine.pillow_block`, probably `bearing`;
    - with `for_each_part`: `light.lantern`, `light.lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`; `architecture.buttress`; `machine.crankshaft`; probably `harbour.crane`;
    - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
 4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
