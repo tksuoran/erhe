@@ -66,7 +66,9 @@ public:
             connector_names.push_back(get_static_connector_name(node->get_fields().name));
         }
         for (const Supply_node* const node : supplies) {
-            supply_connector_names.push_back(get_static_connector_name(node->get_fields().connector));
+            Kit_supply_fields fields;
+            static_cast<void>(node->make_fields(fields)); // the definition has refused what has no connector
+            supply_connector_names.push_back(get_static_connector_name(fields.connector));
         }
     }
 
@@ -130,7 +132,7 @@ public:
                 }
             );
             if (!std::isfinite(products.supply.back().length) && products.error.empty()) {
-                products.error              = fmt::format("the length supplied over '{}' is not finite", fields.connector);
+                products.error              = fmt::format("the length supplied over '{}' is not finite", supply_connector_names[i]);
                 products.problem_node_index = get_asset_node_index(supplies[i]);
             }
         }

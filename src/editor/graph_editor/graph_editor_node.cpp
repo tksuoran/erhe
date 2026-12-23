@@ -1,5 +1,6 @@
 #include "graph_editor/graph_editor_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/graph_pin_filter.hpp"
 
 #include "erhe_defer/defer.hpp"
 #include "erhe_graph/pin.hpp"
@@ -592,7 +593,8 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
             .frame_padding_y = frame_padding_y,
             .item_spacing    = item_spacing,
             .canvas_min      = canvas_min,
-            .canvas_max      = canvas_max
+            .canvas_max      = canvas_max,
+            .pin_filter      = m_pin_filter
         }
     );
     release_widget();
@@ -613,8 +615,8 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     height = std::ceil(std::max(height, m_ui_height));
     node_editor.NodeLayoutSize(ImVec2{layout.width, height});
     if (const std::optional<Canvas_content> content = get_canvas_content(); content.has_value()) {
-        node_editor.NodeContentVersion(content->version);
-        m_drawn_content_version = content->version;
+        m_drawn_content_version = get_shown_content_version(content.value());
+        node_editor.NodeContentVersion(m_drawn_content_version);
     }
 
     // Hidden labels of a whole edge show while one of its pins is hovered.
@@ -690,6 +692,29 @@ auto Graph_editor_node::get_center_width(const float fixed_width) const -> float
     return (m_ui_width > 0.0f) ? std::max(m_ui_width - fixed_width, 50.0f) : 180.0f;
 }
 
+void Graph_editor_node::set_pin_filter(const Graph_pin_filter* const pin_filter)
+{
+    m_pin_filter = pin_filter;
+}
+
+auto Graph_editor_node::uses_pin(const erhe::graph::Pin&) const -> bool
+{
+    return true;
+}
+
+auto Graph_editor_node::is_pin_shown(const erhe::graph::Pin& pin) const -> bool
+{
+    const bool is_filtered = (m_pin_filter != nullptr) && m_pin_filter->is_hidden(pin.get_key());
+    return !is_filtered && (!pin.get_links().empty() || uses_pin(pin));
+}
+
+// The pins of the canvas are part of what the node shows.
+auto Graph_editor_node::get_shown_content_version(const Canvas_content& content) const -> std::uint64_t
+{
+    const std::uint64_t filter_revision = (m_pin_filter != nullptr) ? m_pin_filter->get_revision() : 0;
+    return content.version + (filter_revision << 40u);
+}
+
 auto Graph_editor_node::keep_out_of_view(ax::NodeEditor::EditorContext& node_editor) -> bool
 {
     const std::optional<Canvas_content> content = get_canvas_content();
@@ -701,7 +726,8 @@ auto Graph_editor_node::keep_out_of_view(ax::NodeEditor::EditorContext& node_edi
         return std::any_of(pins.begin(), pins.end(), [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); });
     };
     ImVec2     estimated_size{0.0f, 0.0f}; // none: the canvas has the size, or a link needs the places of the pins
-    const bool is_measured = m_drawn_content_version == content->version;
+    const std::uint64_t version     = get_shown_content_version(content.value());
+    const bool          is_measured = m_drawn_content_version == version;
     if (!is_measured && !content->needs_pins && !has_link(get_input_pins()) && !has_link(get_output_pins())) {
         const ImGuiStyle& style       = ImGui::GetStyle();
         const ImVec4      padding     = node_editor.GetStyle().NodePadding;
@@ -710,7 +736,7 @@ auto Graph_editor_node::keep_out_of_view(ax::NodeEditor::EditorContext& node_edi
         estimated_size.x = fixed_width + get_center_width(fixed_width);
         estimated_size.y = std::max(padding.y + padding.w + (static_cast<float>(content->line_count + 1) * line_height), m_ui_height);
     }
-    if (!node_editor.KeepNode(ax::NodeEditor::NodeId{get_id()}, content->version, estimated_size)) {
+    if (!node_editor.KeepNode(ax::NodeEditor::NodeId{get_id()}, version, estimated_size)) {
         return false;
     }
     m_is_drawn   = false;
@@ -738,6 +764,9 @@ auto Graph_editor_node::layout_pins(const Node_layout& layout) const -> Pin_layo
         // Pins beside a content line; the edge has one place per line, so an output finds it taken by an input there.
         const auto place_beside_lines = [&](const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins, const bool shares_edge) {
             for (const erhe::graph::Pin& pin : pins) {
+                if (!is_pin_shown(pin)) {
+                    continue;
+                }
                 const std::optional<float> line = graph_find_line_pin(pin);
                 bool taken = false;
                 if (line.has_value() && shares_edge) {
@@ -860,6 +889,9 @@ void Graph_editor_node::show_pins(
     node_editor.GetCanvasScreenRect(canvas_min, canvas_max);
 
     for (const erhe::graph::Pin& pin : pins) {
+        if (!is_pin_shown(pin)) {
+            continue;
+        }
         const char* const name     = pin.get_name().data();
         const float       center_y = heights[pin.get_slot()];
         const float       center_x = right_edge ? (layout.width + pin_offset) : -pin_offset;

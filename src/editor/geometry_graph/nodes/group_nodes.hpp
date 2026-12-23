@@ -49,6 +49,7 @@ private:
     // The pin after a partial parameter change; returns the refusal, else empty.
     [[nodiscard]] auto apply_parameters(const nlohmann::json& in, Geometry_group_pin& out_pin) const -> std::string;
     void rebuild_pin();
+    void update_seed_pin();
 
     Geometry_group_direction m_direction;
     Geometry_group_pin       m_pin;

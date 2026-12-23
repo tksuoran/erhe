@@ -3,6 +3,7 @@
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "level/kit_piece.hpp"
 #include "level/level_kits.hpp"
@@ -239,7 +240,7 @@ auto Schematic_window::get_referenced_scene_node(const Graph_editor_node& node) 
     return (piece != nullptr) ? piece->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
 }
 
-auto Schematic_window::is_on_canvas(const erhe::graph::Node& node) const -> bool
+auto Schematic_window::takes_node(const erhe::graph::Node& node) const -> bool
 {
     const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
     return (piece == nullptr) || !piece->is_hidden();
@@ -256,6 +257,11 @@ namespace {
 
 } // anonymous namespace
 
+auto Schematic_window::is_connection_hidden(const Schematic_connection& connection) const -> bool
+{
+    return get_pin_filter().is_hidden((connection.kind == Schematic_connection_kind::surface) ? c_surface_pin_key : c_join_pin_key);
+}
+
 void Schematic_window::draw_links(erhe::graph::Graph& graph)
 {
     const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
@@ -266,6 +272,9 @@ void Schematic_window::draw_links(erhe::graph::Graph& graph)
             continue;
         }
         for (const Schematic_connection& connection : owner.records) {
+            if (is_connection_hidden(connection)) {
+                continue;
+            }
             if (const Schematic_piece_node* const target = schematic->find_canvas_piece(connection.target_id); target != nullptr) {
                 draw_connection(*piece, *target, connection);
             } // else the owner's row has a stub
@@ -482,7 +491,7 @@ void Schematic_window::collect_selected_canvas_links(std::vector<std::uintptr_t>
     if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
         for (const auto& [owner_id, owner] : schematic->get_connections().get_owners()) {
             for (const Schematic_connection& connection : owner.records) {
-                if (m_node_editor->IsLinkSelected(ax::NodeEditor::LinkId{connection.link_id})) {
+                if (!is_connection_hidden(connection) && m_node_editor->IsLinkSelected(ax::NodeEditor::LinkId{connection.link_id})) {
                     out.push_back(connection.link_id);
                 }
             }
@@ -586,6 +595,28 @@ auto Schematic_window::lays_out_stacked_nodes() const -> bool
 auto Schematic_window::get_lone_node_columns(const std::size_t lone_node_count) const -> std::size_t
 {
     return static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(lone_node_count))));
+}
+
+auto Schematic_window::get_pin_kind_name(const std::size_t key) const -> std::string
+{
+    return (key == c_join_pin_key) ? "joins" : ((key == c_surface_pin_key) ? "rests on" : geometry_pin_type_name(key));
+}
+
+auto Schematic_window::get_pin_kind_color(const std::size_t key) const -> ImU32
+{
+    return (key == c_join_pin_key) ? c_connector_color : ((key == c_surface_pin_key) ? c_surface_color : get_geometry_pin_color(key));
+}
+
+void Schematic_window::collect_canvas_pin_kinds(std::vector<Pin_kind>& out) const
+{
+    for (const std::size_t key : {c_join_pin_key, c_surface_pin_key}) {
+        out.push_back(Pin_kind{.key = key, .name = get_pin_kind_name(key), .color = get_pin_kind_color(key)});
+    }
+}
+
+auto Schematic_window::can_hide_with_pins(const erhe::graph::Node& node) const -> bool
+{
+    return dynamic_cast<const Schematic_piece_node*>(&node) == nullptr;
 }
 
 auto Schematic_window::clipboard_kind() const -> const char*

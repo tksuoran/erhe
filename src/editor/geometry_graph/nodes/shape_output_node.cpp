@@ -32,6 +32,11 @@ Shape_output_node::Shape_output_node()
     for (std::size_t i = 0; i < c_kit_side_count; ++i) {
         make_input_pin(Geometry_pin_key::bool_value, fmt::format("seam {}", c_str(static_cast<Kit_side>(i))));
     }
+    make_input_pin(Geometry_pin_key::kit_connector,    "connectors",    true);
+    make_input_pin(Geometry_pin_key::kit_handle,       "handles",       true);
+    make_input_pin(Geometry_pin_key::kit_supply,       "supplies",      true);
+    make_input_pin(Geometry_pin_key::kit_property,     "properties",    true);
+    make_input_pin(Geometry_pin_key::kit_detail_count, "detail counts", true);
 }
 
 void Shape_output_node::evaluate(Geometry_graph&)
@@ -86,6 +91,7 @@ void Shape_output_node::imgui()
     fmt::format_to_n(parts.data(), parts.size() - 1, "{} parts", part ? part->get_part_count() : std::size_t{0});
     graph_input_row(get_input_pins()[c_mesh_slot], parts.data());
     constants_imgui();
+    members_imgui();
     graph_show_warnings(*this);
 }
 
@@ -129,7 +135,17 @@ void Shape_output_node::properties_widgets()
     graph_show_warnings(*this);
 }
 
-// A row for each input but the mesh: its constant, or the value a link gives.
+void Shape_output_node::members_imgui()
+{
+    for (std::size_t slot = c_connectors_slot; slot <= c_detail_counts_slot; ++slot) {
+        const erhe::graph::Pin& pin = get_input_pins()[slot];
+        std::array<char, 16> count{};
+        fmt::format_to_n(count.data(), count.size() - 1, "{}", pin.get_links().size());
+        graph_input_row(pin, count.data());
+    }
+}
+
+// A row for each input of a value: its constant, or the value a link gives.
 void Shape_output_node::constants_imgui()
 {
     constexpr const char* c_collisions[] = {"Convex hull", "Triangle mesh", "None", "Box"};

@@ -115,6 +115,8 @@ constexpr Node_type c_node_types[] = {
     { "connector",              &make_node<Connector_node> },
     { "handle",                 &make_node<Handle_node> },
     { "supply",                 &make_node<Supply_node> },
+    { "map_property",           &make_node<Map_property_node> },
+    { "detail_count",           &make_node<Detail_count_node> },
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },

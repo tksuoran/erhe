@@ -1591,6 +1591,34 @@ auto Mcp_server::action_geometry_graph_set_link_curve(const json& args) -> std::
     return make_json_content(result).dump();
 }
 
+namespace {
+
+// The pin kinds part of the set_view tools; adds to the result what the canvas shows.
+[[nodiscard]] auto set_pin_kinds(Graph_editor_window_base& window, const json& args, json&& result) -> std::string
+{
+    if (args.contains("hidden_pin_kinds")) {
+        const json& names = args["hidden_pin_kinds"];
+        if (!names.is_array() || !std::ranges::all_of(names, [](const json& name) { return name.is_string(); })) {
+            return make_error_content("'hidden_pin_kinds' must be a list of strings");
+        }
+        if (const std::string refusal = window.set_hidden_pin_kinds(names.get<std::vector<std::string>>()); !refusal.empty()) {
+            return make_error_content(refusal);
+        }
+    }
+    std::vector<Graph_editor_window_base::Pin_kind> kinds;
+    std::vector<std::size_t>                        hidden_nodes;
+    window.collect_pin_kinds(kinds);
+    window.collect_hidden_nodes(hidden_nodes);
+    result["pin_kinds"] = json::array();
+    for (const Graph_editor_window_base::Pin_kind& kind : kinds) {
+        result["pin_kinds"].push_back({{"name", kind.name}, {"shown", !window.get_pin_filter().is_hidden(kind.key)}});
+    }
+    result["hidden_node_ids"] = hidden_nodes;
+    return make_json_content(result).dump();
+}
+
+} // anonymous namespace
+
 auto Mcp_server::action_geometry_graph_set_view(const json& args) -> std::string
 {
     Geometry_graph_window* window = m_context.geometry_graph_window;
@@ -1604,10 +1632,7 @@ auto Mcp_server::action_geometry_graph_set_view(const json& args) -> std::string
     // Shows the window and sets the node editor zoom immediately. The new zoom
     // takes effect on the next rendered frame; capture a screenshot afterwards.
     window->set_node_editor_zoom(zoom);
-
-    json result;
-    result["zoom"] = zoom;
-    return make_json_content(result).dump();
+    return set_pin_kinds(*window, args, json{{"zoom", zoom}});
 }
 
 auto Mcp_server::action_texture_graph_add_all(const json&) -> std::string
@@ -1644,10 +1669,7 @@ auto Mcp_server::action_texture_graph_set_view(const json& args) -> std::string
     // Shows the window and sets the node editor zoom immediately. The new zoom
     // takes effect on the next rendered frame; capture a screenshot afterwards.
     window->set_node_editor_zoom(zoom);
-
-    json result;
-    result["zoom"] = zoom;
-    return make_json_content(result).dump();
+    return set_pin_kinds(*window, args, json{{"zoom", zoom}});
 }
 
 auto Mcp_server::action_geometry_graph_select_nodes(const json& args) -> std::string
@@ -3918,7 +3940,7 @@ auto Mcp_server::action_schematic_set_view(const json& args) -> std::string
         return make_error_content((window == nullptr) ? error : std::string{"'zoom' must be > 0"});
     }
     window->set_node_editor_zoom(zoom);
-    return make_json_content({{"zoom", zoom}}).dump();
+    return set_pin_kinds(*window, args, json{{"zoom", zoom}});
 }
 
 auto Mcp_server::action_schematic_delete_selected(const json& args) -> std::string

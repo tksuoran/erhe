@@ -38,10 +38,11 @@ constexpr std::chrono::microseconds c_step_budget{3000};
 
 // Nodes that state the shape's declaration, or have pins their parameters make: a change is of more than their values.
 constexpr std::string_view c_structural_types[] = {
-    "group", "group_input", "group_output", "expression", c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type
+    "group", "group_input", "group_output", "expression", c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type,
+    c_map_property_node_type, c_detail_count_node_type
 };
 
-constexpr const char* c_name_keys[] = {"name", "connector"};
+constexpr const char* c_name_key = "name";
 
 // A step changes meshes and makes brushes, which waits for the next frame's prepare phase while windows are drawn.
 void run_outside_windows(App_context& context, std::function<void()>&& function)
@@ -260,9 +261,7 @@ auto Kit_shape_drag::swap_instances(const nlohmann::json& parameters, std::strin
 {
     const std::shared_ptr<Group_node> group = m_edits.find_open_group(m_id);
     // A name that is typed changes the declaration, which the release does; a connector's is kept for ever once instances have it.
-    const bool is_renamed = std::ranges::any_of(c_name_keys, [this, &parameters](const char* const key) {
-        return parameters.value(key, nlohmann::json{}) != m_start_parameters.value(key, nlohmann::json{});
-    });
+    const bool is_renamed = parameters.value(c_name_key, nlohmann::json{}) != m_start_parameters.value(c_name_key, nlohmann::json{});
     if (!group || is_renamed) {
         return Content_step::unchanged;
     }

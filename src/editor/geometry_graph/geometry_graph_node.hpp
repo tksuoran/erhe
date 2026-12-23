@@ -49,6 +49,9 @@ void process_for_graph(erhe::geometry::Geometry& geometry);
 // Draws Geometry_graph_node::get_warnings() at the end of a node's content.
 void graph_show_warnings(const Geometry_graph_node& node);
 
+// By Geometry_pin_key.
+[[nodiscard]] auto get_geometry_pin_color(std::size_t key) -> ImU32;
+
 // JSON helpers for node parameter (de)serialization.
 void write_vec3 (nlohmann::json& out, const char* key, const glm::vec3& value);
 void write_vec4 (nlohmann::json& out, const char* key, const glm::vec4& value);
@@ -286,6 +289,7 @@ public:
 protected:
     // Removes every pin and payload slot; the pins must have no links.
     void clear_pins();
+    void clear_input_pins(); // that have no links
     [[nodiscard]] auto has_links() const -> bool;
 
     static void append_bake_transform(erhe::asset_store::Key_builder& builder, const glm::mat4& transform);

@@ -15,15 +15,24 @@ with one `shape_output` node.
   `order`. A `group_input` may state a description, unit, range, default scale,
   derive rule, value labels and text presence; a parameter needs a range or
   labels. An int input `seed` is needed when a value derives from the seed or a
-  `random` node is used. `finish_kit_shape_definition()` adds `shading` and
+  `random` node is used. An input with a derive rule has a pin `seed`, which
+  takes a link from the input `seed`; without it the shape is refused. `finish_kit_shape_definition()` adds `shading` and
   `detail`, for C++ shapes too, so no input has these names. A shape has at
   most 16 inputs.
 - `shape_output` states the id, kit, texts, slots, normal style and the other
   constant fields. Its inputs are the mesh (a `part`), the collision kind, the
   ceiling scale and six seam sides; an unlinked input is the constant of its
   field.
-- `connector`, `handle` and `supply` nodes declare what a C++ shape declares
-  with `Kit_connector`, `Kit_parameter_handle` and `Kit_shape_supply`. The
+- The members of a shape are nodes linked to `shape_output`, each kind to a pin
+  of its own; a member without that link is not of the shape, and says so.
+  `connector`, `handle` and `supply` declare what a C++ shape declares with
+  `Kit_connector`, `Kit_parameter_handle` and `Kit_shape_supply`,
+  `map_property` a `Kit_property_mapping` and `detail_count` a
+  `Kit_detail_count`. No value flows over these links.
+- What a member refers to is a link too, never a name: a handle, a mapped
+  property and a detail count take their parameter from a `group_input` itself
+  (another node is refused, since a drag writes the parameter), a supply takes
+  its connector. So a renamed input or connector needs no other edit. The
   `order` field alone gives the place of a connector or handle in its list, and
   equal orders are refused. Records name connectors, so their names are part of
   the shape's interface.

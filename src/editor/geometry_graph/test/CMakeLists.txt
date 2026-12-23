@@ -9,6 +9,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_widgets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_layout_operation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_pin_filter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
     # The reference shapes of the graph shapes.
@@ -186,6 +187,7 @@ add_executable(${_target}
     test_kit_shape_instances.cpp
     test_nodes.cpp
     test_part_nodes.cpp
+    test_pin_filter.cpp
     test_schematic.cpp
     test_timing.cpp
 )

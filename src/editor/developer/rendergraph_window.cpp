@@ -267,6 +267,23 @@ auto Rendergraph_window::get_layout_node_id(const erhe::graph::Node& node) const
     return node.get_id();
 }
 
+auto Rendergraph_window::get_pin_kind_name(const std::size_t key) const -> std::string
+{
+    switch (static_cast<int>(key)) {
+        case erhe::rendergraph::Rendergraph_node_key::viewport_texture:     return "viewport texture";
+        case erhe::rendergraph::Rendergraph_node_key::shadow_maps:          return "shadow maps";
+        case erhe::rendergraph::Rendergraph_node_key::depth_visualization:  return "depth visualization";
+        case erhe::rendergraph::Rendergraph_node_key::texture_for_gui:      return "texture for GUI";
+        case erhe::rendergraph::Rendergraph_node_key::rendertarget_texture: return "rendertarget texture";
+        default:                                                            return "key " + std::to_string(key);
+    }
+}
+
+auto Rendergraph_window::get_pin_kind_color(const std::size_t key) const -> ImU32
+{
+    return rendergraph_pin_key_color(key);
+}
+
 auto Rendergraph_window::clipboard_kind() const -> const char*
 {
     return "rendergraph";
@@ -379,13 +396,17 @@ void Rendergraph_window::imgui()
 
     sync_proxy_nodes(rendergraph);
 
+    pin_filter_imgui();
+    update_hidden_nodes();
     m_node_editor->Begin("Rendergraph", ImVec2{0.0f, 0.0f});
 
     // Draw in the rendergraph's (sorted) node order for determinism.
     for (erhe::rendergraph::Rendergraph_node* node : rendergraph.get_nodes()) {
         const auto i = m_proxy_nodes.find(node);
-        if (i != m_proxy_nodes.end()) {
+        if ((i != m_proxy_nodes.end()) && is_on_canvas(*node)) {
+            i->second->set_pin_filter(&get_pin_filter());
             i->second->node_editor(m_context, *m_node_editor.get());
+            i->second->set_pin_filter(nullptr);
         }
     }
 
@@ -396,8 +417,8 @@ void Rendergraph_window::imgui()
     for (const std::unique_ptr<erhe::graph::Link>& link : rendergraph.get_graph().get_links()) {
         const auto source = m_pin_remap.find(link->get_source());
         const auto sink   = m_pin_remap.find(link->get_sink());
-        if ((source == m_pin_remap.end()) || (sink == m_pin_remap.end())) {
-            continue; // endpoint of a node registered after sync ran this frame
+        if ((source == m_pin_remap.end()) || (sink == m_pin_remap.end()) || !is_on_canvas(*link)) {
+            continue; // endpoint of a node registered after sync ran this frame, or hidden
         }
         m_node_editor->Link(
             ax::NodeEditor::LinkId{link.get()},

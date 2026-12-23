@@ -437,4 +437,8 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
 // Appends the sampler sources a composition of node samples, node itself when it is one.
 void collect_sampled_sources(Texture_graph_node* node, std::vector<Texture_graph_node*>& out);
 
+// By Texture_pin_key.
+[[nodiscard]] auto get_texture_pin_kind_name(std::size_t key) -> const char*;
+[[nodiscard]] auto get_texture_pin_color    (std::size_t key) -> ImU32;
+
 } // namespace editor

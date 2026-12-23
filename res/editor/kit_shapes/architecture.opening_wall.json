@@ -412,7 +412,7 @@
         {
             "sink_node": 37,
             "sink_pin": "length",
-            "sink_slot": 0,
+            "sink_slot": 1,
             "source_node": 5,
             "source_pin": "float",
             "source_slot": 0
@@ -420,7 +420,7 @@
         {
             "sink_node": 38,
             "sink_pin": "length",
-            "sink_slot": 0,
+            "sink_slot": 1,
             "source_node": 4,
             "source_pin": "float",
             "source_slot": 0
@@ -428,7 +428,7 @@
         {
             "sink_node": 40,
             "sink_pin": "length",
-            "sink_slot": 0,
+            "sink_slot": 1,
             "source_node": 5,
             "source_pin": "float",
             "source_slot": 0
@@ -436,7 +436,7 @@
         {
             "sink_node": 41,
             "sink_pin": "length",
-            "sink_slot": 0,
+            "sink_slot": 1,
             "source_node": 4,
             "source_pin": "float",
             "source_slot": 0
@@ -444,7 +444,7 @@
         {
             "sink_node": 43,
             "sink_pin": "length",
-            "sink_slot": 0,
+            "sink_slot": 1,
             "source_node": 5,
             "source_pin": "float",
             "source_slot": 0
@@ -452,9 +452,377 @@
         {
             "sink_node": 44,
             "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 50,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 51,
+            "sink_pin": "parameter",
             "sink_slot": 0,
             "source_node": 3,
             "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 53,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 31,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 32,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 33,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 34,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 35,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 36,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 37,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 31,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 37,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 38,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 31,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 38,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 39,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 31,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 39,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 40,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 32,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 40,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 41,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 32,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 41,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 42,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 32,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 42,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 43,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 34,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 43,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 44,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 34,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 44,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 45,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 45,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 46,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 46,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 47,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 47,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 48,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 48,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 49,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 49,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "properties",
+            "sink_slot": 12,
+            "source_node": 50,
+            "source_pin": "property",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "properties",
+            "sink_slot": 12,
+            "source_node": 51,
+            "source_pin": "property",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "properties",
+            "sink_slot": 12,
+            "source_node": 52,
+            "source_pin": "property",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "properties",
+            "sink_slot": 12,
+            "source_node": 53,
+            "source_pin": "property",
             "source_slot": 0
         }
     ],
@@ -501,7 +869,7 @@
                 "type": "geometry"
             },
             "type": "group_output",
-            "x": 3200.0,
+            "x": 3520.0,
             "y": 860.0
         },
         {
@@ -657,8 +1025,8 @@
                 "type": "int"
             },
             "type": "group_input",
-            "x": 0.0,
-            "y": 1820.0
+            "x": -300.0,
+            "y": 0.0
         },
         {
             "parameters": {
@@ -889,7 +1257,7 @@
                 "hard_edge_angle": 50.0
             },
             "type": "part_to_geometry",
-            "x": 2880.0,
+            "x": 3200.0,
             "y": 860.0
         },
         {
@@ -898,7 +1266,6 @@
                 "collision": "triangle_mesh",
                 "default_shading": "faceted",
                 "description": "Wall along X with an opening of any size at any place, a window or a doorway without a frame; ends and top meet plain walls.",
-                "detail_counts": [],
                 "display_name": "Wall with placed opening",
                 "foliage_radius": null,
                 "hard_edge_angle": 50.0,
@@ -913,24 +1280,6 @@
                 ],
                 "normal_style": "smooth_with_hard_edges",
                 "origin_rule": "base_contains_origin",
-                "property_mappings": [
-                    {
-                        "property": "room.height",
-                        "target": "height"
-                    },
-                    {
-                        "property": "child.length",
-                        "target": "length"
-                    },
-                    {
-                        "property": "wall.material",
-                        "target": "wall"
-                    },
-                    {
-                        "property": "wall.thickness",
-                        "target": "thickness"
-                    }
-                ],
                 "seam_sides": [
                     "-x",
                     "+x",
@@ -946,7 +1295,7 @@
                 "wind": null
             },
             "type": "shape_output",
-            "x": 2880.0,
+            "x": 3200.0,
             "y": 0.0
         },
         {
@@ -1132,259 +1481,257 @@
         },
         {
             "parameters": {
-                "connector": "start",
                 "length": 0.0,
                 "priority": 1,
                 "property": "wall.thickness",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1100.0
+            "x": 2880.0,
+            "y": 0.0
         },
         {
             "parameters": {
-                "connector": "start",
                 "length": 0.0,
                 "priority": 1,
                 "property": "room.height",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1180.0
+            "x": 2880.0,
+            "y": 130.0
         },
         {
             "parameters": {
-                "connector": "start",
                 "length": 0.0,
                 "priority": 1,
                 "property": "wall.material",
                 "slot": "wall"
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1260.0
+            "x": 2880.0,
+            "y": 260.0
         },
         {
             "parameters": {
-                "connector": "end",
                 "length": 0.0,
                 "priority": 1,
                 "property": "wall.thickness",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1340.0
+            "x": 2880.0,
+            "y": 390.0
         },
         {
             "parameters": {
-                "connector": "end",
                 "length": 0.0,
                 "priority": 1,
                 "property": "room.height",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1420.0
+            "x": 2880.0,
+            "y": 520.0
         },
         {
             "parameters": {
-                "connector": "end",
                 "length": 0.0,
                 "priority": 1,
                 "property": "wall.material",
                 "slot": "wall"
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1500.0
+            "x": 2880.0,
+            "y": 650.0
         },
         {
             "parameters": {
-                "connector": "top",
                 "length": 0.0,
                 "priority": 1,
                 "property": "wall.thickness",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1580.0
+            "x": 2880.0,
+            "y": 780.0
         },
         {
             "parameters": {
-                "connector": "top",
                 "length": 0.0,
                 "priority": 1,
                 "property": "child.length",
                 "slot": ""
             },
             "type": "supply",
-            "x": 2560.0,
-            "y": 1660.0
+            "x": 2880.0,
+            "y": 910.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 0,
-                "parameter": "length",
                 "side": "+x",
-                "span": "centered",
-                "start_parameter": ""
+                "span": "centered"
             },
             "type": "handle",
             "x": 2880.0,
-            "y": 1300.0
+            "y": 1480.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 1,
-                "parameter": "length",
                 "side": "-x",
-                "span": "centered",
-                "start_parameter": ""
+                "span": "centered"
             },
             "type": "handle",
             "x": 2880.0,
-            "y": 1370.0
+            "y": 1600.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 2,
-                "parameter": "height",
                 "side": "+y",
-                "span": "from_base",
-                "start_parameter": ""
+                "span": "from_base"
             },
             "type": "handle",
             "x": 2880.0,
-            "y": 1440.0
+            "y": 1720.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.949999988079071
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 3,
-                "parameter": "thickness",
                 "side": "+z",
-                "span": "centered",
-                "start_parameter": ""
+                "span": "centered"
             },
             "type": "handle",
             "x": 2880.0,
-            "y": 1510.0
+            "y": 1840.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.949999988079071
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 4,
-                "parameter": "thickness",
                 "side": "-z",
-                "span": "centered",
-                "start_parameter": ""
+                "span": "centered"
             },
             "type": "handle",
             "x": 2880.0,
-            "y": 1580.0
+            "y": 1960.0
+        },
+        {
+            "parameters": {
+                "property": "room.height",
+                "slot": ""
+            },
+            "type": "map_property",
+            "x": 2880.0,
+            "y": 1040.0
+        },
+        {
+            "parameters": {
+                "property": "child.length",
+                "slot": ""
+            },
+            "type": "map_property",
+            "x": 2880.0,
+            "y": 1150.0
+        },
+        {
+            "parameters": {
+                "property": "wall.material",
+                "slot": "wall"
+            },
+            "type": "map_property",
+            "x": 2880.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "property": "wall.thickness",
+                "slot": ""
+            },
+            "type": "map_property",
+            "x": 2880.0,
+            "y": 1370.0
         }
     ],
     "version": 1

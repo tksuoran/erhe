@@ -264,7 +264,20 @@ node's content version, given with `NodeContentVersion()` at its last draw, is
 unchanged. A node canvas without a settings file or save callback serializes
 no settings.
 
-### Node layout
+### Pin kinds
+
+Pins... above the canvas of every graph editor chooses the kinds of pins it
+shows (`Graph_pin_filter`, one per window, not saved). A pin of a hidden kind is
+not drawn, nor its links. A node goes with them when it has links and leads to
+nothing that is shown: each of its outputs is of a hidden kind or linked to
+hidden links and nodes alone, or it has no output and all its links are hidden
+(`find_hidden_nodes()`). A node without links stays, as do the kit pieces of the
+schematic, whose joins and "rests on" links are kinds of their own. Hidden nodes
+and links lose their canvas selection, so Delete and Copy do not reach them.
+While an automatic layout waits, every node is shown. MCP: `hidden_pin_kinds` of
+`geometry_graph_set_view`, `texture_graph_set_view` and `schematic_set_view`.
+
+## Node layout
 
 `Graph_editor_node::node_editor()` lays out the node frame itself, in canvas
 units relative to the node position (`Graph_editor_node::Node_layout`), and

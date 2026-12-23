@@ -42,6 +42,23 @@ namespace editor {
 // Pin fill colors are the type colors of Material Maker's io_types.mmt.
 auto Texture_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 {
+    return get_texture_pin_color(key);
+}
+
+auto get_texture_pin_kind_name(const std::size_t key) -> const char*
+{
+    switch (key) {
+        case Texture_pin_key::grayscale: return "grayscale";
+        case Texture_pin_key::rgb:       return "rgb";
+        case Texture_pin_key::rgba:      return "rgba";
+        case Texture_pin_key::sdf2d:     return "sdf2d";
+        case Texture_pin_key::fill:      return "fill";
+        default:                         return "other";
+    }
+}
+
+auto get_texture_pin_color(const std::size_t key) -> ImU32
+{
     switch (key) {
         case Texture_pin_key::grayscale: return IM_COL32(0x8D, 0x8D, 0x8D, 255);
         case Texture_pin_key::rgb:       return IM_COL32(0x33, 0xA3, 0xC7, 255);

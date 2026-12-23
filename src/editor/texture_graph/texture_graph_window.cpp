@@ -419,6 +419,16 @@ auto Texture_graph_window::paste_clipboard_nodes(const ImVec2& position) -> std:
     return paste_clipboard(position);
 }
 
+auto Texture_graph_window::get_pin_kind_name(const std::size_t key) const -> std::string
+{
+    return get_texture_pin_kind_name(key);
+}
+
+auto Texture_graph_window::get_pin_kind_color(const std::size_t key) const -> ImU32
+{
+    return get_texture_pin_color(key);
+}
+
 auto Texture_graph_window::clipboard_kind() const -> const char*
 {
     return "texture_graph";

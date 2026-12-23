@@ -3,7 +3,10 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
+#include "erhe_graph/pin.hpp"
+
 #include <imgui/imgui.h>
+#include <utility>
 #include <nlohmann/json.hpp>
 
 #include <cmath>
@@ -115,10 +118,11 @@ void Math_node::imgui()
         m_operation = static_cast<Math_operation>(operation);
         mark_dirty();
     }
-    graph_parameter_row("A");
-    if (ImGui::DragFloat("##a", &m_a, 0.01f)) { mark_dirty(); }
-    graph_parameter_row("B");
-    if (ImGui::DragFloat("##b", &m_b, 0.01f)) { mark_dirty(); }
+    for (const auto& [slot, constant] : {std::pair<std::size_t, float*>{0, &m_a}, std::pair<std::size_t, float*>{1, &m_b}}) {
+        const erhe::graph::Pin& pin   = get_input_pins()[slot];
+        const float             value = get_input(slot).get_float(*constant);
+        if (graph_input_row(pin, constant, pin.get_links().empty() ? nullptr : &value, 1)) { mark_dirty(); }
+    }
     graph_text_line();
     ImGui::Text("= %f", static_cast<double>(get_output(0).get_float()));
 }

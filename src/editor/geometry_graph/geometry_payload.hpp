@@ -38,6 +38,12 @@ public:
     static constexpr std::size_t sdf_function = 12;
     static constexpr std::size_t part         = 13;
     static constexpr std::size_t profile      = 14;
+    // The members of a kit shape: the link alone counts, no value flows.
+    static constexpr std::size_t kit_connector    = 15;
+    static constexpr std::size_t kit_handle       = 16;
+    static constexpr std::size_t kit_supply       = 17;
+    static constexpr std::size_t kit_property     = 18;
+    static constexpr std::size_t kit_detail_count = 19;
 };
 
 // Points scattered on a surface, flowing through "points" pins

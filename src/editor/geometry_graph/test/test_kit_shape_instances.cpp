@@ -9,6 +9,7 @@
 #include "level/kit_shape_fields.hpp"
 #include "level/kit_shape_instances.hpp"
 #include "level/kit_shape_library.hpp"
+#include "level/kit_shape_member.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 #include "level/test/kit_shape_compare.hpp"
 
@@ -116,22 +117,92 @@ public:
             slot += 3;
         }
         builder.add_link(height, box, 5);
-        output = builder.add_node("shape_output", fields);
+        json own_fields = fields;
+        own_fields.erase("property_mappings");
+        own_fields.erase("detail_counts");
+        output = builder.add_node("shape_output", own_fields);
+        for (const json& mapping : fields.value("property_mappings", json::array())) {
+            const std::string property    = mapping["property"];
+            const bool        is_material = property.ends_with(".material");
+            add_member("map_property", {{"property", property}, {is_material ? "slot" : "parameter", mapping["target"]}});
+        }
+        for (const json& count : fields.value("detail_counts", json::array())) {
+            add_member("detail_count", count);
+        }
         builder.add_link(box, output, 0);
         const std::size_t mesh = builder.add_node("part_to_geometry");
         builder.add_link(box, mesh, 0);
         builder.add_output("mesh", "geometry", mesh);
     }
 
-    // The connectors and handles of a box shape. The nodes are added in reverse, so that the orders alone sort them.
-    void add_members(const std::vector<json>& connectors, const std::array<const char*, 3>& lengths)
+    // A member node with its link to the shape_output. What the parameters name - an input, a connector - becomes a link too,
+    // by make(), so it may be added later; a name that nothing has gives no link.
+    auto add_member(const std::string_view type, const json& parameters) -> std::size_t
     {
-        for (std::size_t i = connectors.size(); i-- > 0; ) {
-            json              fields = connectors[i];
+        class Name
+        {
+        public:
+            const char* key;
+            std::size_t slot;
+        };
+        static const std::map<std::string, std::vector<Name>, std::less<>> s_names{
+            {"connector",    {}},
+            {"handle",       {{"parameter", 0}, {"start_parameter", 1}, {"condition", 5}}},
+            {"supply",       {{"connector", 0}}},
+            {"map_property", {{"parameter", 0}}},
+            {"detail_count", {{"parameter", 0}}}
+        };
+        static const std::map<std::string, std::size_t, std::less<>> s_output_slots{{"connector", 9}, {"handle", 10}, {"supply", 11}, {"map_property", 12}, {"detail_count", 13}};
+        json                                          fields = parameters;
+        std::vector<std::pair<std::string, std::size_t>> names;
+        for (const Name& name : s_names.find(type)->second) {
+            if (fields.contains(name.key)) {
+                names.emplace_back(fields[name.key].get<std::string>(), name.slot);
+                fields.erase(name.key);
+            }
+        }
+        for (std::size_t axis = 0; (type == "handle") && fields.contains("at") && (axis < fields["at"].size()); ++axis) {
+            if (fields["at"][axis].contains("parameter")) {
+                names.emplace_back(fields["at"][axis]["parameter"].get<std::string>(), 2 + axis);
+                fields["at"][axis].erase("parameter");
+            }
+        }
+        const std::size_t node = builder.add_node(type, fields);
+        if (type == "connector") {
+            connectors[fields["name"]] = node;
+        }
+        builder.add_link(node, output, s_output_slots.find(type)->second);
+        for (const auto& [name, slot] : names) {
+            name_links.push_back(Name_link{.is_connector = type == "supply", .name = name, .node = node, .slot = slot});
+        }
+        return node;
+    }
+
+    [[nodiscard]] auto make(const std::vector<std::shared_ptr<const Embedded_group>>& nested = {}) const -> std::shared_ptr<const Embedded_group>
+    {
+        Group_builder linked = builder;
+        for (const Name_link& link : name_links) {
+            if (!link.is_connector) {
+                linked.add_link_from_input(link.name, link.node, link.slot);
+            } else if (const auto i = connectors.find(link.name); i != connectors.end()) {
+                linked.add_link(i->second, link.node, link.slot);
+            }
+        }
+        if (links_seed) {
+            linked.add_seed_links();
+        }
+        return linked.make("test_block", nested);
+    }
+
+    // The connectors and handles of a box shape. The nodes are added in reverse, so that the orders alone sort them.
+    void add_members(const std::vector<json>& members, const std::array<const char*, 3>& lengths)
+    {
+        for (std::size_t i = members.size(); i-- > 0; ) {
+            json              fields = members[i];
             const std::string at     = fields["at"];
             fields.erase("at");
             fields["order"] = i;
-            const std::size_t node = builder.add_node("connector", fields);
+            const std::size_t node = add_member("connector", fields);
             const std::map<std::string, std::pair<std::size_t, std::size_t>> sources{
                 {"-x", {half_width[0], 1}}, {"+x", {half_width[1], 1}}, {"+y", {height, 2}}, {"-z", {half_depth[0], 3}}, {"+z", {half_depth[1], 3}}
             };
@@ -142,17 +213,29 @@ public:
         int order = 5;
         for (const char* const side : {"-z", "+z", "+y", "-x", "+x"}) {
             const std::size_t axis = static_cast<std::size_t>(side[1] - 'x');
-            builder.add_node("handle", {{"order", --order}, {"parameter", lengths[axis]}, {"kind", "face"}, {"side", side}, {"span", (axis == 1) ? "from_base" : "centered"}});
+            add_member("handle", {{"order", --order}, {"parameter", lengths[axis]}, {"kind", "face"}, {"side", side}, {"span", (axis == 1) ? "from_base" : "centered"}});
         }
     }
 
     [[nodiscard]] auto refuse(const std::vector<std::shared_ptr<const Embedded_group>>& nested = {}) const -> std::string
     {
         Kit_graph_shape shape;
-        return make_kit_shape_definition(get_empty_context(), builder.make("test_block", nested), 1, shape);
+        return make_kit_shape_definition(get_empty_context(), make(nested), 1, shape);
     }
 
+    class Name_link
+    {
+    public:
+        bool        is_connector{false};
+        std::string name;
+        std::size_t node{0};
+        std::size_t slot{0};
+    };
+
     Group_builder builder;
+    std::vector<Name_link>             name_links;
+    std::map<std::string, std::size_t> connectors;
+    bool                               links_seed{true};
     std::size_t   width {0};
     std::size_t   height{0};
     std::size_t   depth {0};
@@ -202,10 +285,10 @@ const json c_up  {{"outward", {0,  1, 0}}, {"up", {0, 0, 1}}};
     );
     for (const char* const over : {"start", "end", "top"}) {
         const bool is_top = std::string_view{over} == "top";
-        wall.builder.add_link(wall.depth, wall.builder.add_node("supply", {{"connector", over}, {"property", "wall.thickness"}}), 0);
-        wall.builder.add_link(is_top ? wall.width : wall.height, wall.builder.add_node("supply", {{"connector", over}, {"property", is_top ? "child.length" : "room.height"}}), 0);
+        wall.builder.add_link(wall.depth, wall.add_member("supply", {{"connector", over}, {"property", "wall.thickness"}}), 1);
+        wall.builder.add_link(is_top ? wall.width : wall.height, wall.add_member("supply", {{"connector", over}, {"property", is_top ? "child.length" : "room.height"}}), 1);
         if (!is_top) {
-            wall.builder.add_node("supply", {{"connector", over}, {"property", "wall.material"}, {"slot", "wall"}});
+            wall.add_member("supply", {{"connector", over}, {"property", "wall.material"}, {"slot", "wall"}});
         }
     }
     return wall;
@@ -214,7 +297,7 @@ const json c_up  {{"outward", {0,  1, 0}}, {"up", {0, 0, 1}}};
 [[nodiscard]] auto make_graph_shape(const Block_builder& block, const std::size_t instance_count) -> Kit_graph_shape
 {
     Kit_graph_shape shape;
-    EXPECT_EQ(make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), instance_count, shape), "");
+    EXPECT_EQ(make_kit_shape_definition(get_empty_context(), block.make(), instance_count, shape), "");
     return shape;
 }
 
@@ -291,7 +374,7 @@ TEST(Kit_graph_shape, a_connector_outlives_its_shape)
 TEST(Kit_graph_shape, a_connector_without_a_frame_gives_a_message)
 {
     Block_builder block = make_full_block();
-    block.builder.add_node("connector", {{"name", "odd"}, {"order", 6}, {"outward", {0, 1, 0}}, {"up", {0, 2, 0}}});
+    block.add_member("connector", {{"name", "odd"}, {"order", 6}, {"outward", {0, 1, 0}}, {"up", {0, 2, 0}}});
     EXPECT_NE(block.refuse().find("the up axis of the connector 'odd' is along its outward axis"), std::string::npos) << block.refuse();
 }
 
@@ -311,7 +394,7 @@ TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
         Member{"connector", {{"name", "odd"}, {"order", 1}},                                               "the connectors 'top' and 'odd' have the same order 1"},
         Member{"connector", {{"name", "odd"}, {"order", 9}, {"types", json::array()}},                     "accepts no type"},
         Member{"connector", {{"name", "odd"}, {"order", 9}, {"types", {"door"}}},                          "'types' must be a list of one of generic, wall"},
-        Member{"handle",    {{"parameter", "size"}, {"order", 9}},                                         "there is no input 'size'"},
+        Member{"handle",    {{"parameter", "size"}, {"order", 9}},                                         "handle: the pin 'parameter' has no link"},
         Member{"handle",    {{"parameter", "seed"}, {"order", 9}},                                         "the input 'seed' is no float in meters"},
         Member{"handle",    {{"parameter", "width"}, {"side", "+y"}, {"order", 2}},                        "have the same order 2"},
         Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"start_parameter", "height"}},         "a start parameter needs a line from the base"},
@@ -320,15 +403,52 @@ TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
         Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"condition_values", {"a"}}},           "its condition has values and no parameter"},
         Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"at", json::array()}},                 "'at' must be a list of three places"},
         Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"at", {{{"value", 2}}, json::object(), json::object()}}}, "a place in shares of the bounds is 0 to 1"},
-        Member{"supply",    {{"connector", "side"}},                                                       "over 'side': there is no such connector"},
+        Member{"supply",    {{"connector", "side"}},                                                       "supply: the pin 'connector' has no link"},
         Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}},                         "a material needs a slot"},
         Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}, {"slot", "wood"}},       "there is no slot 'wood'"},
         Member{"supply",    {{"connector", "top"}, {"property", "room.height"}, {"slot", "stone"}},        "a length has no slot"},
         Member{"group_input", {{"name", "detail"}, {"type", "float"}, {"order", 9}, {"min", 0}, {"max", 1}}, "the input 'detail' has the name of one that every shape gets"}
     }) {
         Block_builder block = make_full_block();
-        block.builder.add_node(member.type, member.parameters);
+        if (is_kit_shape_member_node_type(member.type)) {
+            block.add_member(member.type, member.parameters);
+        } else {
+            block.builder.add_node(member.type, member.parameters);
+        }
         EXPECT_NE(block.refuse().find(member.cause), std::string::npos) << block.refuse();
+    }
+}
+
+TEST(Kit_graph_shape, a_member_without_a_link_to_the_output_is_not_of_the_shape)
+{
+    Block_builder block = make_full_block();
+    block.builder.add_node("connector", {{"name", ""}}); // it would be refused
+    block.builder.add_node("handle");
+    block.builder.add_node("supply");
+    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(get_reference(), make_shape(block, 1)), "");
+}
+
+TEST(Kit_graph_shape, a_parameter_is_the_input_a_link_comes_from)
+{
+    {
+        Block_builder     block  = make_full_block();
+        const std::size_t handle = block.add_member("handle", {{"order", 9}});
+        block.builder.add_link(block.half_width[1], handle, 0);
+        EXPECT_NE(block.refuse().find("handle: the pin 'parameter' takes a parameter, so its link comes from a Group Input and not from 'Math'"), std::string::npos) << block.refuse();
+    }
+    {
+        Block_builder block = make_full_block();
+        block.links_seed = false;
+        EXPECT_NE(block.refuse().find("the input 'width' can take its value from the seed: the pin 'seed' has no link"), std::string::npos) << block.refuse();
+    }
+    {
+        Block_builder block = make_full_block();
+        block.links_seed = false;
+        const std::size_t other = block.builder.add_node("group_input", {{"name", "other"}, {"type", "int"}, {"order", 4}, {"min", 0}, {"max", 1}});
+        for (const std::size_t input : {block.width, block.height, block.depth}) {
+            block.builder.add_link(other, input, 0);
+        }
+        EXPECT_NE(block.refuse().find("its pin 'seed' is linked to the input 'other' and not to 'seed'"), std::string::npos) << block.refuse();
     }
 }
 
@@ -337,7 +457,7 @@ TEST(Kit_graph_shape, every_field_of_a_handle_reaches_the_definition)
 {
     Block_builder block;
     block.builder.add_node("group_input", {{"name", "form"}, {"type", "int"}, {"order", 4}, {"labels", {"low", "high"}}});
-    block.builder.add_node(
+    block.add_member(
         "handle",
         {
             {"order", 3}, {"parameter", "height"}, {"kind", "line"}, {"side", "+y"}, {"span", "from_base"}, {"start_parameter", "depth"},
@@ -414,8 +534,6 @@ TEST(Kit_graph_shape, every_field_reads_back)
     fields["ceiling_scale"]     = 2.0f;
     fields["foliage_radius"]    = 0.5f;
     fields["wind"]              = {{"flexibility", 0.5f}, {"c4_share", 0.25f}, {"level1_flexibility", 0.125f}, {"level1_c4_share", 0.75f}, {"leaf_amplitude", 1.5f}, {"data", "branches"}};
-    fields["detail_counts"]     = {{{"parameter", "segments"}, {"dimensions", 2}, {"step", 4}, {"least", 8}}};
-    fields["property_mappings"] = {{{"property", "wall.material"}, {"target", "stone"}}};
     Kit_shape_fields read;
     ASSERT_EQ(read_kit_shape_fields(fields, read), "");
     json written = json::object();
@@ -614,7 +732,7 @@ TEST(Kit_graph_shape, refusals_name_the_cause)
         Field{"material_slots",    json::array(),                                                           "no material slot"},
         Field{"normal_style",      "faceted",                                                               "the normal style"},
         Field{"collision",         "sphere",                                                                "'collision' must be one of convex_hull"},
-        Field{"detail_counts",     {{{"parameter", "width"}}},                                              "the detail count 'width' is no int input"},
+        Field{"detail_counts",     {{{"parameter", "width"}}},                                              "link rejected (pin key mismatch or cycle)"},
         Field{"property_mappings", {{{"property", "wall.material"}, {"target", "wood"}}},                   "maps onto 'wood'"},
     }) {
         json fields = block_fields();
@@ -627,7 +745,7 @@ TEST(Kit_shape_instances, a_run_serves_every_callback_and_a_change_runs_its_depe
 {
     Block_builder block;
     block.builder.add_link(block.builder.add_node("box", {{"hi", {0.1f, 0.1f, 0.1f}}}), block.output, 0);
-    const std::shared_ptr<const Embedded_group> group = block.builder.make("test_block");
+    const std::shared_ptr<const Embedded_group> group = block.make();
     std::string         refusal;
     Kit_shape_instances instances{get_empty_context(), group, {}, 2, refusal};
     ASSERT_EQ(refusal, "");
@@ -656,7 +774,7 @@ public:
         json fields = block_fields();
         fields["ceiling_scale"] = state;
         block  = Block_builder{fields};
-        marker = block.builder.add_node("connector", {{"name", "mark"}, {"position", {state, 0.0f, 0.0f}}});
+        marker = block.add_member("connector", {{"name", "mark"}, {"position", {state, 0.0f, 0.0f}}});
     }
 
     Block_builder block;
@@ -837,7 +955,7 @@ TEST(Kit_graph_shape, a_refusal_has_the_node_it_is_of)
     const auto find_node = [](const Block_builder& block) {
         Kit_graph_shape            shape;
         std::optional<std::size_t> index;
-        EXPECT_NE(make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), 1, shape, &index), "");
+        EXPECT_NE(make_kit_shape_definition(get_empty_context(), block.make(), 1, shape, &index), "");
         return index;
     };
     Block_builder bad_type;
@@ -955,7 +1073,7 @@ TEST(Kit_graph_shape, a_geometry_that_is_no_part_names_its_node)
     block.builder.add_link(part, block.output, 0);
     Kit_graph_shape            shape;
     std::optional<std::size_t> index;
-    const std::string          refusal = make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), 1, shape, &index);
+    const std::string          refusal = make_kit_shape_definition(get_empty_context(), block.make(), 1, shape, &index);
     EXPECT_NE(refusal.find("the node 'Geometry Part': the geometry is open at 32 edges, where a part is closed all around"), std::string::npos) << refusal;
     EXPECT_EQ(index, part);
 

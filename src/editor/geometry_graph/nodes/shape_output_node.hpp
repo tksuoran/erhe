@@ -18,6 +18,12 @@ public:
     static constexpr std::size_t c_collision_slot     = 1;
     static constexpr std::size_t c_ceiling_scale_slot = 2;
     static constexpr std::size_t c_first_side_slot    = 3; // by Kit_side
+    // The members, each input for any count of links from nodes of one type.
+    static constexpr std::size_t c_connectors_slot    = 9;
+    static constexpr std::size_t c_handles_slot       = 10;
+    static constexpr std::size_t c_supplies_slot      = 11;
+    static constexpr std::size_t c_properties_slot    = 12;
+    static constexpr std::size_t c_detail_counts_slot = 13;
 
     Shape_output_node();
 
@@ -36,6 +42,7 @@ public:
 
 private:
     void constants_imgui();
+    void members_imgui  ();
 
     Kit_shape_fields m_fields;
 };

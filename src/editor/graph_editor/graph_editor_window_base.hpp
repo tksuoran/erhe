@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graph_editor/graph_layout_operation.hpp"
+#include "graph_editor/graph_pin_filter.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
@@ -195,6 +196,22 @@ public:
     // The palette, built on first use (the get_geometry_graph_palette MCP tool).
     [[nodiscard]] auto get_palette_categories() -> const std::vector<Palette_category>&;
 
+    // The kinds of pins this window's canvas shows (doc/editor/graph_editor.md "Pin kinds").
+    class Pin_kind
+    {
+    public:
+        std::size_t key{0};
+        std::string name;
+        ImU32       color{0};
+    };
+    // Those of the shown graph and those that are hidden, by key.
+    void collect_pin_kinds(std::vector<Pin_kind>& out);
+    [[nodiscard]] auto get_pin_filter() const -> const Graph_pin_filter&;
+    // Hides the kinds of the names and shows all others. Returns the refusal, else empty.
+    [[nodiscard]] auto set_hidden_pin_kinds(const std::vector<std::string>& names) -> std::string;
+    // The nodes of the shown graph that are hidden with their pins.
+    void collect_hidden_nodes(std::vector<std::size_t>& out_node_ids);
+
     // Title row fill of a node: the color of its palette category (IM_COL32), 0 for a type outside the palette.
     [[nodiscard]] auto get_node_header_color(const Graph_editor_node& node) -> unsigned int;
     // The palette entry whose color a node has: its own type, unless the type is one of a changing set.
@@ -210,11 +227,23 @@ protected:
     // Right after the node draw loop, inside Begin / End: applies the canvas selection a paste or duplicate deferred, since
     // the canvas has a new node only once it was drawn.
     virtual void apply_canvas_selection();
-    // Whether cut, copy and duplicate take the node; the base takes every node.
-    // Whether the canvas shows the node; it shows a link when it shows both ends.
-    [[nodiscard]] virtual auto is_on_canvas(const erhe::graph::Node& node) const -> bool;
+    // Whether the canvas shows the node; it shows a link when it shows both ends and their pins.
+    [[nodiscard]] auto is_on_canvas(const erhe::graph::Node& node) const -> bool;
+    // Whether the editor puts the node on its canvas at all; the base does with every node.
+    [[nodiscard]] virtual auto takes_node(const erhe::graph::Node& node) const -> bool;
+    // Whether the node may go with its hidden pins; the base says so of every node.
+    [[nodiscard]] virtual auto can_hide_with_pins(const erhe::graph::Node& node) const -> bool;
+    // The name of a pin kind of this editor's graphs, and the kinds of pins that only its canvas has.
+    [[nodiscard]] virtual auto get_pin_kind_name (std::size_t key) const -> std::string = 0;
+    [[nodiscard]] virtual auto get_pin_kind_color(std::size_t key) const -> ImU32 = 0;
+    virtual void collect_canvas_pin_kinds(std::vector<Pin_kind>& out) const;
+    // The button of the choice, in a line of its own above the canvas.
+    void pin_filter_imgui();
+    // Before the canvas draws; the nodes that became hidden lose their canvas selection.
+    void update_hidden_nodes();
     [[nodiscard]] auto is_on_canvas(const erhe::graph::Link& link) const -> bool;
     [[nodiscard]] virtual auto get_link_color(const erhe::graph::Link& link) const -> ImVec4;
+    // Whether cut, copy and duplicate take the node; the base takes every node.
     [[nodiscard]] virtual auto can_copy(const Graph_editor_node& node) const -> bool;
     // Whether a graph whose nodes all share one place is laid out when it is first shown.
     [[nodiscard]] virtual auto lays_out_stacked_nodes() const -> bool;
@@ -505,6 +534,9 @@ private:
     bool                                            m_focus_requested{false};
 
     // Graph hover -> scene highlight: what the canvas hovers, and what update_graph_hover_flags() has flagged for it.
+    Graph_pin_filter                                m_pin_filter;
+    Graph_node_set                                  m_hidden_nodes; // of m_pin_filter, by update_hidden_nodes()
+    std::vector<Pin_kind>                           m_pin_kinds_scratch;
     std::weak_ptr<erhe::scene::Node>                m_canvas_hovered_scene_node;
     bool                                            m_canvas_hover_fresh{false};
     std::weak_ptr<erhe::scene::Node>                m_graph_hover_flagged_node;

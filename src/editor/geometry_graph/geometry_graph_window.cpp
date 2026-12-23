@@ -1199,6 +1199,16 @@ void Geometry_graph_window::update_palette_groups()
     }
 }
 
+auto Geometry_graph_window::get_pin_kind_name(const std::size_t key) const -> std::string
+{
+    return geometry_pin_type_name(key);
+}
+
+auto Geometry_graph_window::get_pin_kind_color(const std::size_t key) const -> ImU32
+{
+    return get_geometry_pin_color(key);
+}
+
 auto Geometry_graph_window::clipboard_kind() const -> const char*
 {
     return "geometry_graph";
@@ -1386,7 +1396,9 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "shape_output", .label = "Shape Output"},
                 Palette_entry{.type_name = "connector",    .label = "Connector"},
                 Palette_entry{.type_name = "handle",       .label = "Handle"},
-                Palette_entry{.type_name = "supply",       .label = "Supply"}
+                Palette_entry{.type_name = "supply",       .label = "Supply"},
+                Palette_entry{.type_name = "map_property", .label = "Map Property"},
+                Palette_entry{.type_name = "detail_count", .label = "Detail Count"}
             }
         },
         Palette_category{

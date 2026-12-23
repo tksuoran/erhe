@@ -1,4 +1,5 @@
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/graph_pin_filter.hpp"
 #include "graph_editor/preview_texture_size.hpp"
 
 #include "erhe_graph/node.hpp"
@@ -64,6 +65,7 @@ public:
     float  spacing_y    {0.0f};
     ImVec2 canvas_min   {0.0f, 0.0f};
     ImVec2 canvas_max   {0.0f, 0.0f};
+    const Graph_pin_filter* pin_filter{nullptr};
     bool   has_line     {false};
     float  line_center_y{0.0f};       // of the line placed last
 
@@ -111,7 +113,8 @@ void graph_content_begin(const Graph_content_frame& frame)
         .spacing_x    = frame.item_spacing.x,
         .spacing_y    = frame.item_spacing.y,
         .canvas_min   = frame.canvas_min,
-        .canvas_max   = frame.canvas_max
+        .canvas_max   = frame.canvas_max,
+        .pin_filter   = frame.pin_filter
     };
 }
 
@@ -160,7 +163,7 @@ auto graph_find_line_pin(const erhe::graph::Pin& pin) -> std::optional<float>
 void graph_line_canvas_pin(const Graph_canvas_pin& pin)
 {
     const Content_layout& layout = s_content_layout;
-    if (!layout.active) {
+    if (!layout.active || ((layout.pin_filter != nullptr) && layout.pin_filter->is_hidden(pin.key))) {
         return;
     }
     ERHE_VERIFY(layout.has_line);
@@ -331,6 +334,10 @@ auto graph_input_row(const erhe::graph::Pin& pin, float* const constants, const 
 
 void graph_input_row(const erhe::graph::Pin& pin, const char* const text)
 {
+    const Graph_pin_filter* const pin_filter = s_content_layout.pin_filter;
+    if ((pin_filter != nullptr) && pin_filter->is_hidden(pin.get_key())) {
+        return;
+    }
     graph_parameter_row(std::string{pin.get_name()}.c_str());
     graph_line_pin(pin);
     ImGui::AlignTextToFramePadding();

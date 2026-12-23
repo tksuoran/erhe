@@ -145,6 +145,8 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
     if (graph == nullptr) {
         return;
     }
+    pin_filter_imgui();
+    update_hidden_nodes();
     const ImVec2 rect_min = ImGui::GetCursorScreenPos();
     const ImVec2 size     = ImGui::GetContentRegionAvail();
     const ImVec2 rect_max{rect_min.x + size.x, rect_min.y + size.y};
@@ -160,9 +162,11 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
             // Whether it is in view is asked before sync_canvas_with_model() gives the canvas its position.
             m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node->get_id()}, ImVec2{node->get_canvas_x(), node->get_canvas_y()});
         }
+        node->set_pin_filter(&m_pin_filter);
         if (needs_sizes || !node->keep_out_of_view(*m_node_editor)) {
             draw_node(context, *node);
         }
+        node->set_pin_filter(nullptr);
     }
     draw_links(*graph);
     apply_canvas_selection();
@@ -210,14 +214,163 @@ void Graph_editor_window_base::draw_links(erhe::graph::Graph& graph)
     }
 }
 
-auto Graph_editor_window_base::is_on_canvas(const erhe::graph::Node&) const -> bool
+auto Graph_editor_window_base::is_on_canvas(const erhe::graph::Node& node) const -> bool
+{
+    return takes_node(node) && !m_hidden_nodes.contains(&node);
+}
+
+auto Graph_editor_window_base::takes_node(const erhe::graph::Node&) const -> bool
 {
     return true;
 }
 
+auto Graph_editor_window_base::can_hide_with_pins(const erhe::graph::Node&) const -> bool
+{
+    return true;
+}
+
+void Graph_editor_window_base::collect_canvas_pin_kinds(std::vector<Pin_kind>&) const
+{
+}
+
+void Graph_editor_window_base::collect_pin_kinds(std::vector<Pin_kind>& out)
+{
+    out.clear();
+    erhe::graph::Graph* const graph = get_current_graph();
+    if (graph == nullptr) {
+        return;
+    }
+    collect_canvas_pin_kinds(out);
+    const auto add = [this, &out](const std::size_t key) {
+        if (std::ranges::find(out, key, &Pin_kind::key) == out.end()) {
+            out.push_back(Pin_kind{.key = key, .name = get_pin_kind_name(key), .color = get_pin_kind_color(key)});
+        }
+    };
+    for (const erhe::graph::Node* const node : graph->get_nodes()) {
+        for (const erhe::graph::Pin& pin : node->get_input_pins()) {
+            add(pin.get_key());
+        }
+        for (const erhe::graph::Pin& pin : node->get_output_pins()) {
+            add(pin.get_key());
+        }
+    }
+    for (const std::size_t key : m_pin_filter.get_hidden_keys()) {
+        add(key);
+    }
+    std::ranges::sort(out, {}, &Pin_kind::key);
+}
+
+auto Graph_editor_window_base::get_pin_filter() const -> const Graph_pin_filter&
+{
+    return m_pin_filter;
+}
+
+auto Graph_editor_window_base::set_hidden_pin_kinds(const std::vector<std::string>& names) -> std::string
+{
+    collect_pin_kinds(m_pin_kinds_scratch);
+    for (const std::string& name : names) {
+        if (std::ranges::find(m_pin_kinds_scratch, name, &Pin_kind::name) == m_pin_kinds_scratch.end()) {
+            return fmt::format("the graph has no pins of the kind '{}'", name);
+        }
+    }
+    for (const Pin_kind& kind : m_pin_kinds_scratch) {
+        if (std::ranges::find(names, kind.name) != names.end()) {
+            m_pin_filter.hide(kind.key);
+        } else {
+            m_pin_filter.show(kind.key);
+        }
+    }
+    update_hidden_nodes();
+    return {};
+}
+
+void Graph_editor_window_base::collect_hidden_nodes(std::vector<std::size_t>& out_node_ids)
+{
+    out_node_ids.clear();
+    update_hidden_nodes();
+    for (const erhe::graph::Node* const node : m_hidden_nodes) {
+        out_node_ids.push_back(node->get_id());
+    }
+    std::ranges::sort(out_node_ids);
+}
+
+// A graph tells nobody of a changed link, so this runs at each draw, and costs nothing while no kind is hidden.
+void Graph_editor_window_base::update_hidden_nodes()
+{
+    erhe::graph::Graph* const graph = get_current_graph();
+    // A layout places every node, so all are on the canvas until it is done.
+    if ((graph == nullptr) || m_pin_filter.is_empty() || m_pending_layouts.contains(graph->get_graph_id())) {
+        m_hidden_nodes.clear();
+        return;
+    }
+    find_hidden_nodes(*graph, m_pin_filter, [this](const erhe::graph::Node& node) { return can_hide_with_pins(node); }, m_hidden_nodes);
+    // What is not seen is not deleted or copied.
+    for (const erhe::graph::Node* const node : m_hidden_nodes) {
+        const ax::NodeEditor::NodeId node_id{get_layout_node_id(*node)};
+        if (m_node_editor->IsNodeSelected(node_id)) {
+            m_node_editor->DeselectNode(node_id);
+        }
+    }
+    for (const std::unique_ptr<erhe::graph::Link>& link : graph->get_links()) {
+        const ax::NodeEditor::LinkId link_id{link.get()};
+        if (!is_on_canvas(*link) && m_node_editor->IsLinkSelected(link_id)) {
+            m_node_editor->DeselectLink(link_id);
+        }
+    }
+}
+
+void Graph_editor_window_base::pin_filter_imgui()
+{
+    if (ImGui::Button("Pins...")) {
+        ImGui::OpenPopup("graph_editor_pin_kinds");
+    }
+    ImGui::SetItemTooltip("%s", "Which kinds of pins the graph shows; what is connected through hidden pins alone is hidden too");
+    if (!m_pin_filter.is_empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Show All Pins")) {
+            m_pin_filter.show_all();
+        }
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Hidden: %zu kinds of pins, %zu nodes", m_pin_filter.get_hidden_keys().size(), m_hidden_nodes.size());
+    }
+    if (!ImGui::BeginPopup("graph_editor_pin_kinds")) {
+        return;
+    }
+    collect_pin_kinds(m_pin_kinds_scratch);
+    for (const Pin_kind& kind : m_pin_kinds_scratch) {
+        ImGui::PushID(static_cast<int>(kind.key));
+        bool is_shown = !m_pin_filter.is_hidden(kind.key);
+        const float  height = ImGui::GetFrameHeight();
+        const ImVec2 corner = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2{corner.x + (0.5f * height), corner.y + (0.5f * height)}, 0.3f * height, kind.color);
+        ImGui::Dummy(ImVec2{height, height});
+        ImGui::SameLine();
+        if (ImGui::Checkbox(kind.name.c_str(), &is_shown)) {
+            if (is_shown) {
+                m_pin_filter.show(kind.key);
+            } else {
+                m_pin_filter.hide(kind.key);
+            }
+        }
+        ImGui::PopID();
+    }
+    ImGui::Separator();
+    if (ImGui::Button("All")) {
+        m_pin_filter.show_all();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("None")) {
+        for (const Pin_kind& kind : m_pin_kinds_scratch) {
+            m_pin_filter.hide(kind.key);
+        }
+    }
+    ImGui::EndPopup();
+}
+
 auto Graph_editor_window_base::is_on_canvas(const erhe::graph::Link& link) const -> bool
 {
-    return is_on_canvas(*link.get_source()->get_owner_node()) && is_on_canvas(*link.get_sink()->get_owner_node());
+    return !is_link_hidden(link, m_pin_filter) && is_on_canvas(*link.get_source()->get_owner_node()) && is_on_canvas(*link.get_sink()->get_owner_node());
 }
 
 auto Graph_editor_window_base::get_link_color(const erhe::graph::Link&) const -> ImVec4

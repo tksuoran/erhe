@@ -30,10 +30,8 @@ public:
     Kit_mesh_kind                     mesh_kind              {Kit_mesh_kind::solid};
     Kit_origin_rule                   origin_rule            {Kit_origin_rule::base_center};
     std::vector<Kit_mirror_plane>     mirror_planes;
-    std::vector<Kit_property_mapping> property_mappings;
     std::optional<float>              foliage_radius;
     std::optional<Kit_wind>           wind;
-    std::vector<Kit_detail_count>     detail_counts;
     // The values of the node's unlinked inputs.
     Kit_collision                      collision    {Kit_collision::convex_hull};
     float                              ceiling_scale{1.0f};

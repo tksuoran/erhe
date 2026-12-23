@@ -28,6 +28,25 @@ auto get_empty_context() -> App_context&
     return s_context;
 }
 
+void Group_builder::add_link_from_input(const std::string_view name, const std::size_t sink_node, const std::size_t sink_slot)
+{
+    for (std::size_t i = 0, end = m_nodes.size(); i < end; ++i) {
+        if ((m_nodes[i]["type"] == "group_input") && (m_nodes[i]["parameters"].value("name", std::string{}) == name)) {
+            add_link(i, sink_node, sink_slot);
+            return;
+        }
+    }
+}
+
+void Group_builder::add_seed_links()
+{
+    for (std::size_t i = 0, end = m_nodes.size(); i < end; ++i) {
+        if ((m_nodes[i]["type"] == "group_input") && m_nodes[i]["parameters"].contains("derive")) {
+            add_link_from_input("seed", i, 0);
+        }
+    }
+}
+
 auto Group_builder::add_node(const std::string_view type, const nlohmann::json& parameters) -> std::size_t
 {
     m_nodes.push_back(nlohmann::json{{"type", type}, {"parameters", parameters}});

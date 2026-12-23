@@ -56,6 +56,86 @@
             "source_node": 4,
             "source_pin": "float",
             "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 8,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 10,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 11,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
+            "source_node": 12,
+            "source_pin": "detail count",
+            "source_slot": 0
         }
     ],
     "nodes": [
@@ -77,8 +157,8 @@
                 "hard_edge_angle": 45.0
             },
             "type": "part_to_geometry",
-            "x": 640.0,
-            "y": 320.0
+            "x": 960.0,
+            "y": 530.0
         },
         {
             "parameters": {
@@ -87,7 +167,7 @@
                 "type": "geometry"
             },
             "type": "group_output",
-            "x": 920.0,
+            "x": 1240.0,
             "y": 320.0
         },
         {
@@ -158,8 +238,8 @@
                 "type": "int"
             },
             "type": "group_input",
-            "x": 0.0,
-            "y": 600.0
+            "x": -300.0,
+            "y": 0.0
         },
         {
             "parameters": {
@@ -167,14 +247,6 @@
                 "collision": "convex_hull",
                 "default_shading": "smooth",
                 "description": "Upright cylinder around Y with its origin at the center of its base.",
-                "detail_counts": [
-                    {
-                        "dimensions": 1,
-                        "least": 6,
-                        "parameter": "segments",
-                        "step": 1
-                    }
-                ],
                 "display_name": "Cylinder",
                 "foliage_radius": null,
                 "hard_edge_angle": 45.0,
@@ -189,7 +261,6 @@
                 ],
                 "normal_style": "smooth_with_hard_edges",
                 "origin_rule": "base_center",
-                "property_mappings": [],
                 "seam_sides": [],
                 "tags": [
                     "obstacle",
@@ -199,7 +270,7 @@
                 "wind": null
             },
             "type": "shape_output",
-            "x": 640.0,
+            "x": 960.0,
             "y": 0.0
         },
         {
@@ -262,65 +333,63 @@
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 1.0
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "line",
                 "order": 0,
-                "parameter": "radius",
                 "side": "+x",
-                "span": "from_base",
-                "start_parameter": ""
+                "span": "from_base"
             },
             "type": "handle",
             "x": 640.0,
-            "y": 600.0
+            "y": 160.0
         },
         {
             "parameters": {
                 "at": [
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     },
                     {
-                        "parameter": "",
                         "unit": "bounds_share",
                         "value": 0.5
                     }
                 ],
-                "condition": "",
                 "condition_values": [],
                 "kind": "face",
                 "order": 1,
-                "parameter": "height",
                 "side": "+y",
-                "span": "from_base",
-                "start_parameter": ""
+                "span": "from_base"
             },
             "type": "handle",
             "x": 640.0,
-            "y": 670.0
+            "y": 280.0
+        },
+        {
+            "parameters": {
+                "dimensions": 1,
+                "least": 6,
+                "step": 1
+            },
+            "type": "detail_count",
+            "x": 640.0,
+            "y": 0.0
         }
     ],
     "version": 1

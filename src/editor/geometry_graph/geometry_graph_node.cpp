@@ -44,6 +44,11 @@ namespace editor {
 // Pin fill color per Geometry_pin_key payload type; are_geometry_pin_keys_compatible() tells which types link.
 auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 {
+    return get_geometry_pin_color(key);
+}
+
+auto get_geometry_pin_color(const std::size_t key) -> ImU32
+{
     switch (key) {
         case Geometry_pin_key::geometry:    return IM_COL32( 54, 192, 154, 255); // teal
         case Geometry_pin_key::float_value: return IM_COL32(160, 160, 160, 255); // grey
@@ -59,6 +64,11 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
         case Geometry_pin_key::sdf_function: return IM_COL32(222,  82, 120, 255); // raspberry
         case Geometry_pin_key::part:        return IM_COL32(196, 148,  84, 255); // timber
         case Geometry_pin_key::profile:     return IM_COL32(150, 176, 118, 255); // sage
+        case Geometry_pin_key::kit_connector:    return IM_COL32(240, 176,  48, 255); // amber
+        case Geometry_pin_key::kit_handle:       return IM_COL32( 64, 170, 255, 255); // sky blue
+        case Geometry_pin_key::kit_supply:       return IM_COL32(172, 124,  92, 255); // clay
+        case Geometry_pin_key::kit_property:     return IM_COL32(228, 128, 190, 255); // rose
+        case Geometry_pin_key::kit_detail_count: return IM_COL32(120, 210, 170, 255); // mint
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }
@@ -251,6 +261,13 @@ void Geometry_graph_node::make_output_pin(const std::size_t key, const std::stri
 {
     m_output_payloads.emplace_back();
     base_make_output_pin(key, name);
+}
+
+void Geometry_graph_node::clear_input_pins()
+{
+    ERHE_VERIFY(std::ranges::all_of(m_input_pins, [](const erhe::graph::Pin& pin) { return pin.get_links().empty(); }));
+    m_input_pins.clear();
+    m_input_payloads.clear();
 }
 
 void Geometry_graph_node::clear_pins()

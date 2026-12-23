@@ -20,6 +20,8 @@ namespace erhe::graph { class Pin; }
 
 namespace editor {
 
+class Graph_pin_filter;
+
 // Dropdown / color widgets shared by every graph editor, drawn both inside
 // ax::NodeEditor nodes (real ImGui popups work there, doc/editor/graph_editor.md)
 // and in the properties panel. `scale` multiplies their fixed pixel sizes:
@@ -56,6 +58,7 @@ public:
     ImVec2 item_spacing   {0.0f, 0.0f};
     ImVec2 canvas_min     {0.0f, 0.0f}; // screen rect of the node editor canvas
     ImVec2 canvas_max     {0.0f, 0.0f};
+    const Graph_pin_filter* pin_filter{nullptr}; // the pins the canvas does not show; null: none
 };
 void graph_content_begin(const Graph_content_frame& frame);
 // Returns the content height in canvas units.
@@ -83,6 +86,7 @@ public:
     int                   edge    {0};    // Node_edge
     ImU32                 color   {0};
     Graph_canvas_pin_form form    {Graph_canvas_pin_form::filled};
+    std::size_t           key     {0};    // for the pin filter, as that of a graph pin
     float                 center_y{0.0f}; // set by graph_line_canvas_pin(): canvas units from the content top
 };
 // States that the pin sits beside the line placed last; nothing outside the canvas.
@@ -114,7 +118,7 @@ void graph_parameter_rows_end();
 // The row of an input pin, beside it, with the pin's name: the count constants it has without a link, to edit (true on
 // a change), or, when shown is not null, the values that reach it instead.
 [[nodiscard]] auto graph_input_row(const erhe::graph::Pin& pin, float* constants, const float* shown, int count) -> bool;
-// The same for an input without a constant: what is said of it.
+// The same for an input without a constant: what is said of it. No row for a pin the canvas hides.
 void graph_input_row(const erhe::graph::Pin& pin, const char* text);
 // Draws the label and leaves the cursor at the value column with the next
 // item width set to fill the row.

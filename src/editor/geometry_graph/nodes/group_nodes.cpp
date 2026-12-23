@@ -201,6 +201,20 @@ void Group_interface_node::rebuild_pin()
     }
 }
 
+// An input that can take its value from the seed has a pin for the link from the input 'seed'.
+void Group_interface_node::update_seed_pin()
+{
+    if (m_direction != Geometry_group_direction::input) {
+        return;
+    }
+    const bool has_pin = !get_input_pins().empty();
+    if (m_pin.parameter.derive.has_value() && !has_pin) {
+        make_input_pin(Geometry_pin_key::int_value, "seed");
+    } else if (!m_pin.parameter.derive.has_value() && has_pin) {
+        clear_input_pins();
+    }
+}
+
 auto Group_interface_node::get_group_pin() const -> const Geometry_group_pin&
 {
     return m_pin;
@@ -272,6 +286,10 @@ auto Group_interface_node::apply_parameters(const nlohmann::json& in, Geometry_g
     if ((out_pin.key != m_pin.key) && has_links()) {
         return "the type of a linked interface node cannot change; disconnect it first";
     }
+    const bool has_seed_link = (m_direction == Geometry_group_direction::input) && !get_input_pins().empty() && !get_input_pins()[0].get_links().empty();
+    if (has_seed_link && !out_pin.parameter.derive.has_value()) {
+        return "the seed is linked; disconnect it first";
+    }
     return {};
 }
 
@@ -294,6 +312,7 @@ void Group_interface_node::read_parameters(const nlohmann::json& in)
     if (is_retyped) {
         rebuild_pin();
     }
+    update_seed_pin();
     mark_dirty();
 }
 
@@ -314,6 +333,9 @@ void Group_input_node::imgui()
 {
     Group_interface_node::imgui();
     default_imgui();
+    if (!get_input_pins().empty()) {
+        graph_input_row(get_input_pins()[0], get_input_pins()[0].get_links().empty() ? "not linked" : "gives a random value");
+    }
 }
 
 void Group_input_node::properties_widgets()

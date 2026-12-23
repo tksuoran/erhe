@@ -12874,9 +12874,16 @@
     "name": "geometry_graph_set_link_curve"
   },
   {
-    "description": "Show the Geometry Graph window and set its node-editor zoom (view scale) immediately, centered on the graph content. zoom > 1 zooms in (content drawn larger), zoom < 1 zooms out. Deterministic (no animation / no mouse input) - intended for headless zoom-quality verification (capture_screenshot on the next frame). Requires the window to have a target Graph Mesh (create_graph_mesh / set_geometry_graph_target) for it to render nodes.",
+    "description": "Show the Geometry Graph window and set its node-editor zoom (view scale) immediately, centered on the graph content. zoom > 1 zooms in (content drawn larger), zoom < 1 zooms out. Deterministic (no animation / no mouse input) - intended for headless zoom-quality verification (capture_screenshot on the next frame). Requires the window to have a target Graph Mesh (create_graph_mesh / set_geometry_graph_target) for it to render nodes. hidden_pin_kinds hides the pins of the named kinds with their links and the nodes that are connected through them alone, and shows all other kinds; omitted keeps the choice. Returns pin_kinds (name, shown) and hidden_node_ids.",
     "inputSchema": {
       "properties": {
+        "hidden_pin_kinds": {
+          "description": "Names of the pin kinds to hide, as the result lists them; [] shows all",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "zoom": {
           "description": "View scale (> 0). 1.0 = native, 2.0 = 2x zoom in, 0.5 = 2x zoom out.",
           "type": "number"
@@ -12898,9 +12905,16 @@
     "name": "texture_graph_add_all"
   },
   {
-    "description": "Show the Texture Graph window and set its node-editor zoom (view scale) immediately, centered on the graph content. zoom > 1 zooms in (content drawn larger), zoom < 1 zooms out. Deterministic (no animation / no mouse input) - intended for headless zoom-quality verification (capture_screenshot on the next frame), e.g. checking that in-node widgets (gradient bar, curve box) scale with the zoom. Requires the window to have a target Graph Texture (create_graph_texture) for it to render nodes.",
+    "description": "Show the Texture Graph window and set its node-editor zoom (view scale) immediately, centered on the graph content. zoom > 1 zooms in (content drawn larger), zoom < 1 zooms out. Deterministic (no animation / no mouse input) - intended for headless zoom-quality verification (capture_screenshot on the next frame), e.g. checking that in-node widgets (gradient bar, curve box) scale with the zoom. Requires the window to have a target Graph Texture (create_graph_texture) for it to render nodes. hidden_pin_kinds hides the pins of the named kinds with their links and the nodes that are connected through them alone, and shows all other kinds; omitted keeps the choice. Returns pin_kinds (name, shown) and hidden_node_ids.",
     "inputSchema": {
       "properties": {
+        "hidden_pin_kinds": {
+          "description": "Names of the pin kinds to hide, as the result lists them; [] shows all",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "zoom": {
           "description": "View scale (> 0). 1.0 = native, 2.0 = 2x zoom in, 0.5 = 2x zoom out.",
           "type": "number"
@@ -13264,12 +13278,19 @@
     "name": "schematic_set_node_layout"
   },
   {
-    "description": "Set the zoom of the Schematic window's canvas at once, centered on the graph's content (1 = native). The Schematic window must show the scene (open_schematic_window).",
+    "description": "Set the zoom of the Schematic window's canvas at once, centered on the graph's content (1 = native). The Schematic window must show the scene (open_schematic_window). hidden_pin_kinds hides the pins of the named kinds with their links and the nodes that are connected through them alone, and shows all other kinds; omitted keeps the choice. Returns pin_kinds (name, shown) and hidden_node_ids.",
     "inputSchema": {
       "properties": {
         "scene_name": {
           "description": "Name of the scene",
           "type": "string"
+        },
+        "hidden_pin_kinds": {
+          "description": "Names of the pin kinds to hide, as the result lists them; [] shows all",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "zoom": {
           "description": "View scale (> 0)",

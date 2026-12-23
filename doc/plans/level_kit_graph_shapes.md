@@ -48,6 +48,79 @@ harness are in
 - GS11 A shape file that does not load never falls back to another
   definition of its id (D6).
 
+## Porting the remaining shapes
+
+Started by the user on 2026-12-23 ("Proceed"). This replaces the non-goal
+"Converting every shape" below.
+
+### State of unit 0
+
+Built: the links in place of names, `map_property` and `detail_count` (Shape
+Output has 16 pins at most, so these are nodes), the pin kinds of all graph
+editors (`doc/editor/graph_editor.md` "Pin kinds"), the seven shape files.
+`editor_geometry_graph_tests` and `editor_level_tests` pass. Left to do, in order:
+
+1. `scripts/kit_shape_author.py`: its helpers still state names (`handle`,
+   `supply`, `property_mappings`, `detail_counts`) and add no links to the
+   `shape_output` or from the seed. Compare one shape it makes with its file.
+2. `scripts/kit_shape_graph_verify.py` (rename steps near lines 661 - 721, 1326
+   and 1385: a renamed input now carries its handles, so "a rename that a handle
+   does not know" no longer exists) and `scripts/geometry_nodes_smoke_test.py`
+   (lines 645 - 800: pin counts, `handle` and `supply` parameters). Add a check of
+   `hidden_pin_kinds` to it and to `scripts/schematic_verify.py`.
+3. Run these scripts and `scripts/kit_shape_files_verify.py`; measure the drag
+   step against the table in `doc/editor/level_kit_graph_shapes.md`.
+4. Not looked at yet: the Pins... popup by mouse, and the filter in the texture
+   graph, schematic and render graph windows.
+5. The Fable review of unit 0, then the user's look at the canvas.
+
+`basic.block.json` has the user's own node layout: keep it. The four decisions
+below were not answered; "Proceed" came after them, so ask before the originals
+are removed (unit 11) or `hextiles` is merged.
+
+**Scope.** 99 of the 104 C++ shapes remain. The groups below come from a scan of the generators' calls; each unit re-reads its shapes first. Defects you find in the current test are fixed before unit 1.
+
+**What is missing today.** `repeat_part` only repeats one part under one fixed step. Most generators loop with values that change per step, build point rings, name single faces, or draw random numbers. So nodes come first, each proven on a pilot shape.
+
+### Units
+
+0. **Links in place of names**, in the six existing shape files before any new one:
+   - Connector, Handle and Supply get an output, linked to new `connectors`, `handles` and `supplies` pins of Shape Output. A node without that link is not part of the shape.
+   - Handle takes its parameter by a link from the Group Input; Supply takes its connector by a link.
+   - A Group Input that can take a random value gets a `seed` pin, linked from the seed input.
+   - Shape Output's property mappings and detail counts, and the parameters a handle's place or condition names, become links too.
+   - Math shows the incoming value of a linked input, as Box does.
+1. **Small nodes:** `extrusion`, `check` (combination and walkability messages), `light_frame`, reading `detail` inside a graph. Pilots: `basic.floor_slab`, `harbour.lighthouse`.
+2. **`for_each_part`:** runs a nested group once per index and joins the parts. Pilot: `machine.gear`.
+3. **32 solid shapes** (boxes, prisms, lathes, extrusions), pilots included: most machine, prop and industrial shapes, crane, trestle, scaffold, lanterns.
+4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
+5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
+6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
+7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
+8. **Random by index:** the C++ generators switch to it first, so old and new can still be compared exactly. Then 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others.
+9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
+10. **24 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
+11. **Remove the C++ originals**, group by group after each review, then the final pass.
+
+### Checks
+
+- Per shape: the existing file comparison (mesh, texture coordinates, connectors, handles, collision), a render beside the original for you, and the graph's readability.
+- Per group: drag step at most twice the C++ time and 5 ms in Debug, as now. A pilot over the limit stops its group until the node is faster.
+- `ctest` and the full verify scripts run once, in unit 11.
+
+### Harness
+
+- Opus orchestrates. Opus codes units 0, 1, 2, 4, 6, 8, 9 and 10; Sonnet codes 3, 5, 7 and 11 from the pilots, and hands a stuck shape to Opus.
+- At most two coders at once, in separate worktrees; the node factory file has one writer at a time.
+- Fable reviews after units 0, 2, 5, 7, 8 and 10.
+
+### Your decisions
+
+- **Complex nature shapes:** I recommend shared C++ nodes for algorithms such as the rock form and leaf shell, with the graph composing them. Pure graphs would be very large and slow.
+- **Seeded shapes** will look different at the same seed after unit 8. I recommend accepting that, as you ruled old scenes need no support.
+- **Removing C++ originals:** may the five already converted go now, and later groups after their review? I recommend yes.
+- **Where to work:** I recommend staying on `worktree-plan` and merging into `hextiles` after your test, before unit 1.
+
 ## Source facts
 
 Read on 2026-12-22, beside F1 - F16 of the overview.
@@ -531,7 +604,6 @@ thumbnails".
 
 ## Non-goals
 
-- Converting every shape.
 - Reading scenes and content made before a conversion as before (U2).
 - Wind data, foliage shapes and the nature kit.
 - Changing a shape's look: a conversion is exact by D8.

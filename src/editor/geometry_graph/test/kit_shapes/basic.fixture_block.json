@@ -18,11 +18,11 @@
   {"type": "connector", "parameters": {"name": "back", "order": 3, "outward": [0, 0, -1], "up": [0, 1, 0]}},
   {"type": "connector", "parameters": {"name": "left", "order": 4, "outward": [-1, 0, 0], "up": [0, 1, 0]}},
   {"type": "connector", "parameters": {"name": "right", "order": 5, "outward": [1, 0, 0], "up": [0, 1, 0]}},
-  {"type": "handle", "parameters": {"order": 0, "parameter": "width", "kind": "face", "side": "+x", "span": "centered"}},
-  {"type": "handle", "parameters": {"order": 1, "parameter": "width", "kind": "face", "side": "-x", "span": "centered"}},
-  {"type": "handle", "parameters": {"order": 2, "parameter": "height", "kind": "face", "side": "+y", "span": "from_base"}},
-  {"type": "handle", "parameters": {"order": 3, "parameter": "depth", "kind": "face", "side": "+z", "span": "centered"}},
-  {"type": "handle", "parameters": {"order": 4, "parameter": "depth", "kind": "face", "side": "-z", "span": "centered"}}
+  {"type": "handle", "parameters": {"order": 0, "kind": "face", "side": "+x", "span": "centered"}},
+  {"type": "handle", "parameters": {"order": 1, "kind": "face", "side": "-x", "span": "centered"}},
+  {"type": "handle", "parameters": {"order": 2, "kind": "face", "side": "+y", "span": "from_base"}},
+  {"type": "handle", "parameters": {"order": 3, "kind": "face", "side": "+z", "span": "centered"}},
+  {"type": "handle", "parameters": {"order": 4, "kind": "face", "side": "-z", "span": "centered"}}
  ],
  "links": [
   {"source_node": 0, "source_slot": 0, "sink_node": 5, "sink_slot": 0},
@@ -39,6 +39,25 @@
   {"source_node": 8, "source_slot": 0, "sink_node": 12, "sink_slot": 3},
   {"source_node": 6, "source_slot": 0, "sink_node": 13, "sink_slot": 3},
   {"source_node": 5, "source_slot": 0, "sink_node": 14, "sink_slot": 1},
-  {"source_node": 7, "source_slot": 0, "sink_node": 15, "sink_slot": 1}
+  {"source_node": 7, "source_slot": 0, "sink_node": 15, "sink_slot": 1},
+  {"source_node": 3, "source_slot": 0, "sink_node": 0, "sink_slot": 0},
+  {"source_node": 3, "source_slot": 0, "sink_node": 1, "sink_slot": 0},
+  {"source_node": 3, "source_slot": 0, "sink_node": 2, "sink_slot": 0},
+  {"source_node": 10, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 11, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 12, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 13, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 14, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 15, "source_slot": 0, "sink_node": 9, "sink_slot": 9},
+  {"source_node": 16, "source_slot": 0, "sink_node": 9, "sink_slot": 10},
+  {"source_node": 0, "source_slot": 0, "sink_node": 16, "sink_slot": 0},
+  {"source_node": 17, "source_slot": 0, "sink_node": 9, "sink_slot": 10},
+  {"source_node": 0, "source_slot": 0, "sink_node": 17, "sink_slot": 0},
+  {"source_node": 18, "source_slot": 0, "sink_node": 9, "sink_slot": 10},
+  {"source_node": 1, "source_slot": 0, "sink_node": 18, "sink_slot": 0},
+  {"source_node": 19, "source_slot": 0, "sink_node": 9, "sink_slot": 10},
+  {"source_node": 2, "source_slot": 0, "sink_node": 19, "sink_slot": 0},
+  {"source_node": 20, "source_slot": 0, "sink_node": 9, "sink_slot": 10},
+  {"source_node": 2, "source_slot": 0, "sink_node": 20, "sink_slot": 0}
  ]
 }

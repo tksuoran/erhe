@@ -129,7 +129,8 @@ void Schematic_connector_rows::add_pins(
                 .id    = make_connector_pin_id(scene_node_id, name, side),
                 .edge  = (side == Schematic_side::left) ? Node_edge::left : Node_edge::right,
                 .color = color,
-                .form  = (side == Schematic_side::left) ? left : right
+                .form  = (side == Schematic_side::left) ? left : right,
+                .key   = (color == c_surface_color) ? c_surface_pin_key : c_join_pin_key
             }
         );
     }

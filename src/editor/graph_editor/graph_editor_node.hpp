@@ -52,6 +52,8 @@ public:
     virtual ~Graph_pin_state() noexcept = default;
 };
 
+class Graph_pin_filter;
+
 class Graph_editor_node : public erhe::graph::Node
 {
 public:
@@ -87,6 +89,9 @@ public:
     [[nodiscard]] virtual auto get_canvas_content() const -> std::optional<Canvas_content> { return {}; } // none: always drawn
     // Stands for node_editor() while the node is out of view; false: draw it.
     [[nodiscard]] auto keep_out_of_view(ax::NodeEditor::EditorContext& node_editor) -> bool;
+
+    // The pins the canvas that draws the node next does not show; null: none. The canvas takes it back after the draw.
+    void set_pin_filter(const Graph_pin_filter* pin_filter);
 
     [[nodiscard]] auto is_dirty() const -> bool;
     // Storage written outside a property write (a canvas widget, read_parameters): also re-evaluates
@@ -259,6 +264,12 @@ protected:
 
     static void show_canvas_pins(ax::NodeEditor::EditorContext& node_editor, ImDrawList& draw_list, const Node_layout& layout);
 
+    [[nodiscard]] auto get_shown_content_version(const Canvas_content& content) const -> std::uint64_t;
+    // Whether the node shows the pin: not one of a kind its canvas hides, nor one that says nothing now.
+    [[nodiscard]] auto is_pin_shown(const erhe::graph::Pin& pin) const -> bool;
+    // False for a pin without a link that the node's parameters give no meaning; the base has none.
+    [[nodiscard]] virtual auto uses_pin(const erhe::graph::Pin& pin) const -> bool;
+
     // Per-editor hooks.
     [[nodiscard]] virtual auto pin_key_color(std::size_t key) const -> ImU32 = 0;
     [[nodiscard]] virtual auto get_pin_color(const erhe::graph::Pin& pin) const -> ImU32; // pin_key_color() of its key
@@ -306,6 +317,7 @@ protected:
     // node's mesh preview.
     bool        m_is_hovered{false};
     std::uint64_t m_drawn_content_version{0}; // of get_canvas_content()
+    const Graph_pin_filter* m_pin_filter{nullptr}; // during a draw
     bool        m_is_drawn{false}; // in the last frame of its canvas, not kept out of view
 };
 

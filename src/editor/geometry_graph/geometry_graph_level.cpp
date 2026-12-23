@@ -214,8 +214,7 @@ auto Geometry_graph_level::refuse_node_type(const std::string_view type_name) co
         return get_geometry_group_lookup().refuse_node_type(type_name);
     }
     // What else a graph may hold is checked by the table and at the load.
-    const bool is_of_shape =
-        (type_name == c_shape_output_type) || (type_name == c_connector_node_type) || (type_name == c_handle_node_type) || (type_name == c_supply_node_type);
+    const bool is_of_shape = (type_name == c_shape_output_type) || is_kit_shape_member_node_type(type_name);
     return is_of_shape ? fmt::format("a '{}' node belongs in a group that is a kit shape", type_name) : std::string{};
 }
 

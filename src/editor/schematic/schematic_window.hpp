@@ -71,7 +71,8 @@ private:
     void draw_links(erhe::graph::Graph& graph) override; // and the connections, which are no links of the graph
     void apply_canvas_selection() override;
     void extra_context_menus() override;
-    [[nodiscard]] auto is_on_canvas(const erhe::graph::Node& node) const -> bool override;
+    [[nodiscard]] auto is_connection_hidden(const Schematic_connection& connection) const -> bool;
+    [[nodiscard]] auto takes_node(const erhe::graph::Node& node) const -> bool override;
     [[nodiscard]] auto get_link_color(const erhe::graph::Link& link) const -> ImVec4 override; // red for a refused value
     [[nodiscard]] auto can_copy(const Graph_editor_node& node) const -> bool override;
     [[nodiscard]] auto lays_out_stacked_nodes() const -> bool override;
@@ -79,6 +80,10 @@ private:
     [[nodiscard]] auto is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool override;
     [[nodiscard]] auto get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node> override;
     [[nodiscard]] auto clipboard_kind() const -> const char* override;
+    [[nodiscard]] auto get_pin_kind_name (std::size_t key) const -> std::string override;
+    [[nodiscard]] auto get_pin_kind_color(std::size_t key) const -> ImU32 override;
+    [[nodiscard]] auto can_hide_with_pins(const erhe::graph::Node& node) const -> bool override; // a kit piece is what the canvas is of
+    void collect_canvas_pin_kinds(std::vector<Pin_kind>& out) const override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
     void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
     void build_palette() override;

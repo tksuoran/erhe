@@ -40,6 +40,10 @@ public:
     auto add_output(std::string_view name, std::string_view type, std::size_t source_node) -> std::size_t;
     auto add_math  (int operation, std::size_t a_node, std::size_t b_node) -> std::size_t;
     void add_link  (std::size_t source_node, std::size_t sink_node, std::size_t sink_slot);
+    // From the group_input of the name; nothing without one.
+    void add_link_from_input(std::string_view name, std::size_t sink_node, std::size_t sink_slot);
+    // From the input 'seed' to each input with a seed range.
+    void add_seed_links();
     [[nodiscard]] auto make(std::string_view name, const std::vector<std::shared_ptr<const Embedded_group>>& nested = {}) const -> std::shared_ptr<const Embedded_group>;
 
 private:

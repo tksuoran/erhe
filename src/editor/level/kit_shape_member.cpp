@@ -24,7 +24,6 @@ using json = nlohmann::json;
     Kit_field_reader reader{entry};
     reader.read_name ("unit",      Kit_handle_unit::from_origin, out.unit);
     reader.read_float("value",     out.value);
-    reader.read_text ("parameter", out.parameter);
     return reader.finish().empty();
 }
 
@@ -98,6 +97,54 @@ using json = nlohmann::json;
 
 } // anonymous namespace
 
+auto is_kit_shape_member_node_type(const std::string_view type_name) -> bool
+{
+    return
+        (type_name == c_connector_node_type)    || (type_name == c_handle_node_type) || (type_name == c_supply_node_type) ||
+        (type_name == c_map_property_node_type) || (type_name == c_detail_count_node_type);
+}
+
+auto read_kit_map_property_fields(const json& in, Kit_map_property_fields& out_fields) -> std::string
+{
+    Kit_map_property_fields fields = out_fields;
+    Kit_field_reader        reader{in};
+    reader.read_name("property", Kit_standard_property::wall_material, fields.property);
+    reader.read_text("slot",     fields.slot);
+    if (reader.finish().empty()) {
+        out_fields = std::move(fields);
+    }
+    return reader.finish();
+}
+
+void write_kit_map_property_fields(const Kit_map_property_fields& fields, json& out)
+{
+    out["property"] = c_str(fields.property);
+    out["slot"]     = fields.slot;
+}
+
+auto read_kit_detail_count_fields(const json& in, Kit_detail_count& out_fields) -> std::string
+{
+    Kit_detail_count fields = out_fields;
+    Kit_field_reader reader{in};
+    reader.read_int("dimensions", fields.dimensions);
+    reader.read_int("step",       fields.step);
+    reader.read_int("least",      fields.least);
+    if (reader.finish().empty() && ((fields.dimensions < 1) || (fields.step < 1))) {
+        reader.refuse((fields.dimensions < 1) ? "dimensions" : "step", "a whole number from 1");
+    }
+    if (reader.finish().empty()) {
+        out_fields = std::move(fields);
+    }
+    return reader.finish();
+}
+
+void write_kit_detail_count_fields(const Kit_detail_count& fields, json& out)
+{
+    out["dimensions"] = fields.dimensions;
+    out["step"]       = fields.step;
+    out["least"]      = fields.least;
+}
+
 auto read_kit_connector_fields(const json& in, Kit_connector_fields& out_fields) -> std::string
 {
     Kit_connector_fields            fields = out_fields;
@@ -146,14 +193,11 @@ auto read_kit_handle_fields(const json& in, Kit_handle_fields& out_fields) -> st
     std::vector<Kit_handle_coordinate> at;
     Kit_field_reader                   reader{in};
     reader.read_int  ("order",            fields.order);
-    reader.read_text ("parameter",        handle.parameter);
     reader.read_name ("kind",             Kit_handle_kind::line, handle.kind);
     reader.read_name ("side",             Kit_side::z_pos, handle.side);
     reader.read_name ("span",             Kit_handle_span::proportional, handle.span);
-    reader.read_text ("start_parameter",  handle.start_parameter);
-    reader.read_text ("condition",        handle.condition.parameter);
     reader.read_texts("condition_values", handle.condition.values);
-    reader.read_list ("at", "a list of unit, value and parameter", at, read_coordinate);
+    reader.read_list ("at", "a list of unit and value", at, read_coordinate);
     if (reader.find("at") != nullptr) {
         if (at.size() == handle.at.size()) {
             std::ranges::copy(at, handle.at.begin());
@@ -171,17 +215,14 @@ void write_kit_handle_fields(const Kit_handle_fields& fields, json& out)
 {
     const Kit_parameter_handle& handle = fields.handle;
     out["order"]            = fields.order;
-    out["parameter"]        = handle.parameter;
     out["kind"]             = c_str(handle.kind);
     out["side"]             = c_str(handle.side);
     out["span"]             = c_str(handle.span);
-    out["start_parameter"]  = handle.start_parameter;
-    out["condition"]        = handle.condition.parameter;
     out["condition_values"] = handle.condition.values;
     json& at = out["at"];
     at       = json::array();
     for (const Kit_handle_coordinate& coordinate : handle.at) {
-        at.push_back(json{{"unit", c_str(coordinate.unit)}, {"value", coordinate.value}, {"parameter", coordinate.parameter}});
+        at.push_back(json{{"unit", c_str(coordinate.unit)}, {"value", coordinate.value}});
     }
 }
 
@@ -189,7 +230,6 @@ auto read_kit_supply_fields(const json& in, Kit_supply_fields& out_fields) -> st
 {
     Kit_supply_fields fields = out_fields;
     Kit_field_reader  reader{in};
-    reader.read_text ("connector", fields.connector);
     reader.read_name ("property",  Kit_standard_property::wall_material, fields.property);
     reader.read_int  ("priority",  fields.priority);
     reader.read_float("length",    fields.length);
@@ -202,7 +242,6 @@ auto read_kit_supply_fields(const json& in, Kit_supply_fields& out_fields) -> st
 
 void write_kit_supply_fields(const Kit_supply_fields& fields, json& out)
 {
-    out["connector"] = fields.connector;
     out["property"]  = c_str(fields.property);
     out["priority"]  = fields.priority;
     out["length"]    = fields.length;

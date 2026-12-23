@@ -15,31 +15,6 @@ namespace {
 
 using json = nlohmann::json;
 
-[[nodiscard]] auto read_mapping(const json& entry, Kit_property_mapping& out) -> bool
-{
-    if (!entry.is_object() || !entry.contains("property") || !entry["property"].is_string() || !entry.contains("target") || !entry["target"].is_string()) {
-        return false;
-    }
-    const std::optional<Kit_standard_property> property = parse_standard_property(entry["property"].get_ref<const std::string&>());
-    if (property.has_value()) {
-        out = Kit_property_mapping{.property = property.value(), .target = entry["target"].get<std::string>()};
-    }
-    return property.has_value();
-}
-
-[[nodiscard]] auto read_detail_count(const json& entry, Kit_detail_count& out) -> bool
-{
-    if (!entry.is_object() || !entry.contains("parameter")) {
-        return false;
-    }
-    Kit_field_reader reader{entry};
-    reader.read_text("parameter",  out.parameter);
-    reader.read_int ("dimensions", out.dimensions);
-    reader.read_int ("step",       out.step);
-    reader.read_int ("least",      out.least);
-    return reader.finish().empty() && (out.dimensions >= 1) && (out.step >= 1);
-}
-
 [[nodiscard]] auto read_wind(const json& entry, Kit_wind& out) -> bool
 {
     if (!entry.is_object()) {
@@ -93,8 +68,6 @@ auto read_kit_shape_fields(const json& in, Kit_shape_fields& out_fields) -> std:
     reader.read_name ("mesh_kind",       Kit_mesh_kind::surface, fields.mesh_kind);
     reader.read_name ("origin_rule",     Kit_origin_rule::bounds_contain_origin, fields.origin_rule);
     reader.read_names("mirror_planes",   Kit_mirror_plane::z, fields.mirror_planes);
-    reader.read_list ("property_mappings", "a list of property and target", fields.property_mappings, read_mapping);
-    reader.read_list ("detail_counts",     "a list of parameter, dimensions, step and least", fields.detail_counts, read_detail_count);
     reader.read_name ("collision",       Kit_collision::box, fields.collision);
     reader.read_float("ceiling_scale",   fields.ceiling_scale);
     if (reader.find("seam_sides") != nullptr) {
@@ -146,16 +119,6 @@ void write_kit_shape_fields(const Kit_shape_fields& fields, json& out)
         if (fields.seam_sides[i]) {
             seam_sides.push_back(c_str(static_cast<Kit_side>(i)));
         }
-    }
-    json& mappings = out["property_mappings"];
-    mappings       = json::array();
-    for (const Kit_property_mapping& mapping : fields.property_mappings) {
-        mappings.push_back(json{{"property", c_str(mapping.property)}, {"target", mapping.target}});
-    }
-    json& counts = out["detail_counts"];
-    counts       = json::array();
-    for (const Kit_detail_count& count : fields.detail_counts) {
-        counts.push_back(json{{"parameter", count.parameter}, {"dimensions", count.dimensions}, {"step", count.step}, {"least", count.least}});
     }
     out["foliage_radius"] = fields.foliage_radius.has_value() ? json(fields.foliage_radius.value()) : json{};
     out["wind"]           = json{};

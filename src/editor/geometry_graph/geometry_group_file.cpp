@@ -84,9 +84,10 @@ public:
         }
         return names;
     }
-    if ((type_name == "group_input") || (type_name == "group_output")) { // the one pin is named as its type
+    if ((type_name == "group_input") || (type_name == "group_output")) { // the pin of the value is named as its type
         const std::vector<std::string> pin{parameters.value("type", geometry_pin_type_name(Geometry_group_pin{}.key))};
-        return (type_name == "group_input") ? Pin_names{.inputs = {}, .outputs = pin} : Pin_names{.inputs = pin, .outputs = {}};
+        const bool has_seed = parameters.contains("derive") && !parameters["derive"].is_null();
+        return (type_name == "group_input") ? Pin_names{.inputs = has_seed ? std::vector<std::string>{"seed"} : std::vector<std::string>{}, .outputs = pin} : Pin_names{.inputs = pin, .outputs = {}};
     }
     return is_geometry_graph_node_type(type_name) ? get_type_pin_names(context, type_name) : names;
 }

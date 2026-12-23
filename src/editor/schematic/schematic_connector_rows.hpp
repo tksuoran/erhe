@@ -16,6 +16,9 @@ namespace editor {
 class Schematic_piece_node;
 enum class Graph_canvas_pin_form : unsigned int;
 
+// The keys of the canvas pins of both for the pin filter, over every Geometry_pin_key.
+inline constexpr std::size_t c_join_pin_key    = 1000;
+inline constexpr std::size_t c_surface_pin_key = 1001;
 inline constexpr ImU32 c_connector_color = IM_COL32(245, 170,  50, 255); // links and pins of connector joins
 inline constexpr ImU32 c_surface_color   = IM_COL32( 80, 205, 185, 255); // of a piece and what it rests on
 

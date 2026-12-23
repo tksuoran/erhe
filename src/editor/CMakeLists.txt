@@ -475,6 +475,8 @@ erhe_target_sources_grouped(
     graph_editor/graph_layout_operation.cpp
     graph_editor/graph_layout_operation.hpp
     graph_editor/graph_operations.hpp
+    graph_editor/graph_pin_filter.cpp
+    graph_editor/graph_pin_filter.hpp
     graph_editor/graph_serialization.hpp
     graph_editor/group_boundary.cpp
     graph_editor/group_boundary.hpp
