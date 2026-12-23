@@ -8,7 +8,7 @@ Editor-level graphics utilities: icon management, thumbnail generation, and grad
 
 ## Key Types
 
-- **`Icon_set`** -- Manages icon atlases for the editor UI. Loads icon fonts and rasterizes icons at multiple sizes (small, large, hotbar). Provides `draw_icon()` and `add_icons()` for rendering type-specific icons in ImGui. Icons are used throughout the UI for items, tools, and content library entries.
+- **`Icon_set`** -- Manages icon atlases for the editor UI. Loads icon fonts and rasterizes icons at multiple sizes (small, large, hotbar). Provides `draw_icon()` and `add_icons()` for rendering type-specific icons in ImGui. Icons are used throughout the UI for items, tools, and content library entries. The custom icon font `res/fonts/icons.ttf` is built from `res/editor/icons/*.svg` by `scripts/build_icon_font.py`; an icon holds filled outlines only, and `res/editor/icons/outlines/<name>.svg` is the glyph source of an icon whose drawing uses strokes.
 
 - **`Thumbnails`** -- Generates small preview images for materials and brushes. Renders a sphere with each material into a small framebuffer. Updates incrementally (one thumbnail per frame). Used by content library UI and properties panel.
 
