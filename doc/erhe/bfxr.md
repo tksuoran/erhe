@@ -73,7 +73,7 @@ saved state, the selection, the two flags and the locks, and the active tab. `fi
 
 `src/erhe/bfxr/data/` holds the definitions of the synths, the `.bcol` templates and the PureData patches, all written by
 `scripts/bfxr_reference.py definitions` from a bfxr2 clone and not edited by hand. They are the only source of parameters,
-presets and templates. The build compiles them into the library (`generate_embedded_data.py`, `embedded_data.hpp`).
+presets and templates. The build compiles them and `LICENSE` into the library (`generate_embedded_data.py`, `embedded_data.hpp`).
 The order of the keys matters: generation draws random numbers in that order.
 
 ## Numbers

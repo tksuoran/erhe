@@ -32,12 +32,12 @@ void begin_fitting_panel(const char* const name, const float width, const float 
 
 }
 
-Main_window::Main_window(Collection_model& model, File_commands& file_commands)
+Main_window::Main_window(Collection_model& model, File_commands& file_commands, Commands& commands)
     : m_model        {model}
     , m_file_commands{file_commands}
-    , m_menu_bar     {model, file_commands}
+    , m_menu_bar     {commands}
     , m_tab_bar      {model}
-    , m_command_panel{model, file_commands}
+    , m_command_panel{commands}
 {
 }
 
@@ -65,7 +65,6 @@ void Main_window::draw()
     ImGui::EndChild();
 
     Sound_tab& tab = m_model.get_active_tab();
-    press_keys(tab);
     ImGui::PushID(tab.get_synth().get_name().c_str()); // each tab keeps its scroll positions
 
     // The widths of the page, 150, 350 and 120 pixels with a font of 16; a wide window gives most to the parameters
@@ -83,23 +82,6 @@ void Main_window::draw()
 
     ImGui::PopID();
     ImGui::End();
-}
-
-// ImGui gives no plain letter while a text field has the focus
-void Main_window::press_keys(Sound_tab& tab)
-{
-    if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
-        return;
-    }
-    if (ImGui::Shortcut(ImGuiKey_L, ImGuiInputFlags_RouteGlobal)) {
-        tab.toggle_all_locks();
-    }
-    if (ImGui::Shortcut(ImGuiKey_R, ImGuiInputFlags_RouteGlobal)) {
-        tab.click_template("randomize_params");
-    }
-    if (ImGui::Shortcut(ImGuiKey_M, ImGuiInputFlags_RouteGlobal) && (tab.get_selected_sound() != nullptr)) {
-        tab.click_template("mutate_params");
-    }
 }
 
 void Main_window::draw_left_column(Sound_tab& tab, const float width)

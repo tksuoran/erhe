@@ -15,6 +15,7 @@
 namespace bfxr {
 
 class Collection_model;
+class Commands;
 class File_commands;
 class Sound_tab;
 
@@ -22,13 +23,12 @@ class Sound_tab;
 class Main_window
 {
 public:
-    Main_window(Collection_model& model, File_commands& file_commands);
+    Main_window(Collection_model& model, File_commands& file_commands, Commands& commands);
 
     void draw(); // once per frame, in the ImGui context of the window
     void draw_status_line();
 
 private:
-    void press_keys        (Sound_tab& tab); // L, R and M
     void draw_left_column  (Sound_tab& tab, float width);
     void draw_middle_column(Sound_tab& tab, float width);
     void draw_right_column (Sound_tab& tab, float width);

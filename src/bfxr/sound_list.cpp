@@ -240,7 +240,11 @@ void Sound_list::draw_clear_all_confirmation(Sound_tab& tab)
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(c_clear_all_text);
     ImGui::PopTextWrapPos();
-    if (ImGui::Button("OK")) {
+    // Without the keyboard cursor, which a mouse click hides, ImGui gives Enter to no item
+    const bool is_confirmed = !ImGui::GetIO().NavVisible && (
+        ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)
+    );
+    if (ImGui::Button("OK") || is_confirmed) {
         tab.clear();
         ImGui::CloseCurrentPopup();
     }

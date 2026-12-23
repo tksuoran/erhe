@@ -2,20 +2,18 @@
 
 namespace bfxr {
 
-class Collection_model;
-class File_commands;
+class Commands;
 
 // The buttons that play, save, open, copy and mix (I19 - I23)
 class Command_panel
 {
 public:
-    Command_panel(Collection_model& model, File_commands& file_commands);
+    explicit Command_panel(Commands& commands);
 
     void draw();
 
 private:
-    Collection_model& m_model;
-    File_commands&    m_file_commands;
+    Commands& m_commands;
 };
 
 } // namespace bfxr

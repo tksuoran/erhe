@@ -1,3 +1,6 @@
+// Ported to C++ and modified from js/audio/Bfxr_DSP.js of bfxr2, which has modified code of SfxrSynth,
+// Copyright 2010 Thomas Vian, licensed under the Apache License, Version 2.0 (src/erhe/bfxr/LICENSE).
+
 #include "erhe_bfxr/synths/bfxr.hpp"
 
 #include "erhe_bfxr/akwf.hpp"

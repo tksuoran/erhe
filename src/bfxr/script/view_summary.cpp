@@ -3,6 +3,7 @@
 #include "audio_output.hpp"
 #include "collection.hpp"
 #include "file_commands.hpp"
+#include "file_dialog.hpp"
 
 #include "erhe_bfxr/decoder.hpp"
 #include "erhe_imgui/imgui_host.hpp"
@@ -14,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -132,6 +134,28 @@ using Json = nlohmann::ordered_json;
     return panels;
 }
 
+[[nodiscard]] auto make_dialog_summary(const File_dialog& file_dialog) -> Json
+{
+    const std::optional<File_dialog_request>& request = file_dialog.get_request();
+    return request.has_value() ? Json{{"type", c_str(request->type)}, {"file_name", request->file_name}} : Json{};
+}
+
+// The item that Space and Enter press
+[[nodiscard]] auto make_focused_item_summary(erhe::imgui::Imgui_host& imgui_host) -> Json
+{
+    const ImGuiContext& context = *imgui_host.get_imgui_context();
+    if (!context.IO.NavVisible) {
+        return Json{};
+    }
+    const erhe::imgui::Imgui_item_recorder& recorder = imgui_host.get_item_recorder();
+    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        if (record.id == context.NavId) {
+            return Json(get_shown_text(recorder.get_label(record)));
+        }
+    }
+    return Json("");
+}
+
 }
 
 auto find_item_record(erhe::imgui::Imgui_host& imgui_host, const std::string_view label, const std::string_view panel) -> const erhe::imgui::Item_record*
@@ -150,6 +174,7 @@ auto find_item_record(erhe::imgui::Imgui_host& imgui_host, const std::string_vie
 auto make_view_summary(
     const Collection_model&  model,
     const File_commands&     file_commands,
+    const File_dialog&       file_dialog,
     const Audio_output&      audio_output,
     erhe::imgui::Imgui_host& imgui_host
 ) -> nlohmann::ordered_json
@@ -163,6 +188,8 @@ auto make_view_summary(
     return Json{
         {"window_size",  {io.DisplaySize.x, io.DisplaySize.y}},
         {"status",       file_commands.get_status()},
+        {"dialog",       make_dialog_summary(file_dialog)},
+        {"focused_item", make_focused_item_summary(imgui_host)},
         {"device",       c_str(audio_output.get_device_state())},
         {"is_playing",   audio_output.get_playback_state().is_playing},
         {"play_count",   audio_output.get_play_count()},

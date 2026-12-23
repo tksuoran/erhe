@@ -9,6 +9,7 @@
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -29,6 +30,33 @@ constexpr int    screenshot_settle_frames = 3;
 {
     const std::size_t end = label.find("##");
     return (end == std::string_view::npos) ? label : label.substr(0, end);
+}
+
+// Takes "ctrl+", "shift+" and "alt+" from the front of the name of a key
+[[nodiscard]] auto take_modifiers(std::string_view& name) -> erhe::window::Key_modifier_mask
+{
+    class Modifier
+    {
+    public:
+        std::string_view                prefix;
+        erhe::window::Key_modifier_mask mask;
+    };
+    constexpr std::array<Modifier, 3> modifiers{
+        Modifier{"ctrl+",  imgui_shortcut_modifier},
+        Modifier{"shift+", erhe::window::Key_modifier_bit_shift},
+        Modifier{"alt+",   erhe::window::Key_modifier_bit_menu}
+    };
+    erhe::window::Key_modifier_mask mask = 0;
+    for (std::size_t i = 0; i < modifiers.size();) {
+        if (name.starts_with(modifiers[i].prefix)) {
+            mask |= modifiers[i].mask;
+            name.remove_prefix(modifiers[i].prefix.size());
+            i = 0; // in any order
+        } else {
+            ++i;
+        }
+    }
+    return mask;
 }
 
 [[nodiscard]] auto find_window(const ImGuiContext& context, const ImGuiID id) -> const ImGuiWindow*
@@ -369,12 +397,15 @@ auto Input_script::run_hold_shift(const nlohmann::json& arguments) -> Step_state
 
 auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
 {
-    const erhe::window::Keycode key = erhe::window::keycode_from_string(arguments.get<std::string>());
+    const std::string                     name          = arguments.get<std::string>();
+    std::string_view                      key_name      = name;
+    const erhe::window::Key_modifier_mask modifier_mask = take_modifiers(key_name);
+    const erhe::window::Keycode           key           = erhe::window::keycode_from_string(key_name);
     if (key == erhe::window::Key_unknown) {
         m_status = "there is no such key";
         return Step_state::failed;
     }
-    m_input.press_key(key);
+    m_input.press_key(key, modifier_mask);
     return Step_state::done;
 }
 

@@ -28,7 +28,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U22 commands, menus, shortcuts, dialogs. U24 transition and
+  - U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
   - U26 notices and documents. U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
@@ -37,7 +37,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
 ## Rulings
 
 R1. Complete port (user, 2026-12-23: "We want complete port"). The units
-are ordered so that a usable program exists after U22; the plan is done
+are ordered so that a usable program exists early; the plan is done
 when "Inventory" has no open line.
 
 R2. Share links, browser storage and the Electron shell are out of scope
@@ -275,19 +275,6 @@ Inputs that exist only in UI code (`js/Tab.js`, the editors):
   Ctrl+Enter plays: U25.
 - I31 Mix editor of Mixr: generator choice for A and B with "empty",
   Regen per slot, Regen Both, disabled states: U25.
-- I20 Mix this sound (copies the selected sound into a free Mixr slot or
-  a new mix): U22.
-
-Main window:
-
-- I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
-  U22.
-- I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22.
-- I23 Copy and Paste of a sound (Ctrl+C, Ctrl+V): U22.
-- I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22.
-- I25 Menu bar File, Edit, Sound, Help with the commands of
-  `desktop/renderer.js`; keys ignored while a text field has focus: U22.
-- I26 About with the Shortcuts list, credits and notices: U22 (texts U26).
 
 Files:
 
@@ -326,15 +313,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U22 Commands (I19 - I26). Open and Save use `SDL_ShowOpenFileDialog` and
-  `SDL_ShowSaveFileDialog` as the editor does (`Operations::load_scene()`),
-  with filters and a proposed name; the callback may come later and on
-  another thread, so it hands the path over under a mutex, and a headless
-  run opens no dialog. The script steps `open_path` and `save_path` (U19)
-  enter the code that runs after the dialog. The files of one drop come as
-  one event (`doc/erhe/window.md` "File drop"). Check: `--only-commands` (save and open round trip of `.bfxr` and `.bcol`;
-  copy and paste through the script clipboard; each key; drop; Mix this sound). The script step `key` of
-  `erhe::imgui::Input_script` gains modifiers here, for the Ctrl keys.
 - U24 Transition and morph editors (I28, I29; `TransitionEditor.js`,
   `MorphEditor` in `Transfxr.js`). Check: `--only-transition`, and the
   `inputs` group for Transfxr.
@@ -357,8 +335,11 @@ quotes its line of sample differences.
   (as3sfxr), the pink noise note, obiwannabe (footsteps).
 - AKWF waveforms (`js/audio/AKWF.js`): CC0 1.0, Adventure Kid, converted
   by Brad Roy; credited.
+- SfxrSynth, from which `js/audio/Bfxr_DSP.js` has modified code: Apache 2.0,
+  Copyright 2010 Thomas Vian; notice in `synths/bfxr.cpp`, text in `LICENSE`.
 - PureData objects in `puredata.js` follow Pure Data's C code (BSD
-  3-clause); credited. The terrain patches: R5.
+  3-clause), whose notice bfxr2 does not carry; U26 compares the port with
+  that code and adds the licence text to `LICENSE` where code was copied. The terrain patches: R5.
 - `js/audio/riffwave.js` (GPL v2): not ported, not bundled (R6).
 - System95 fonts of `desktop/assets/` (CC BY-SA 3.0), bootstrap-slider,
   input-knobs, jszip: not used, not bundled.
@@ -383,16 +364,16 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U22, U24.
+- Models. `opus`: U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U25, U26.
 - Order and dependencies: U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U22 runs in a lane.
+  a lane's first build is small.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U22 - U25 the other files of `src/bfxr/`
+  U24, U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick

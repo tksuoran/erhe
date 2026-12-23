@@ -4,7 +4,7 @@ Starts bfxr with --script (doc/bfxr.md "Script"), gives it steps and compares th
 views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
     python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-inputs] [--only-files]
-                                    [--only-waveform]
+                                    [--only-waveform] [--only-commands]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
@@ -16,6 +16,9 @@ Groups; without an --only-* option all of them run:
                  with any text; screenshots at 100 and 200 percent
   --only-waveform  the drawn waveform of a short and a long sound against the silhouette, from screenshots (needs
                  Pillow)
+  --only-commands  play, stop, copy, paste, mix, save and open by button, menu item and key, with the answers of the file
+                 dialog; what a key does in a text field, a dialog, a menu and on a focused item; drops; About; Exit;
+                 screenshots at 100 and 200 percent
 
 The working directory is a new temporary one unless --cwd names it. It gets a copy of config/bfxr/ and a link to res/, so
 no file of the user is read or written. ERHE_BFXR names another executable; without it the newest one of the build trees runs.
@@ -837,8 +840,11 @@ def check_delete_and_clear(group, program):
         check(sound_names(view) == names and not any(item["label"] == "OK" for item in view["items"]), f"{text} keeps the sounds")
     program.play(sounds_click("Clear All"))
     program.screenshot("clear_all")
-    view = program.play(click("OK", "Clear All"), IDLE)
-    check(sound_names(view) == [] and get_tab(view)["selected_index"] == -1, "OK deletes the sounds of the tab")
+    for text, answer in (("OK", click("OK", "Clear All")), ("Enter", {"key": "enter"})):
+        view = program.play(answer, IDLE)
+        check(sound_names(view) == [] and get_tab(view)["selected_index"] == -1, f"{text} deletes the sounds of the tab")
+        if text == "OK":
+            program.play(sounds_click("Duplicate Sfx"), sounds_click("Clear All"))
     check(all(len(tab["sounds"]) == 1 for tab in view["tabs"][1:]), "the other tabs keep theirs")
 
 
@@ -953,11 +959,375 @@ def check_waveform(group):
         check(program.quit() == 0, "the exit code is 0 after quit")
 
 
+COMMAND_BUTTONS = ["Play", "Stop", "Save .bfxr", "Save .bcol", "Open Data", "Copy", "Paste", "Mix this sound"]
+
+
+def command_click(label):
+    return click(label, "Bfxr/Commands")
+
+
+def menu_click(menu, label):
+    return [click(menu), click(label, menu)]
+
+
+def press(name):
+    return {"key": name}
+
+
+def get_buttons(view):
+    """The buttons of the panel and whether each is enabled."""
+    return {item["label"]: not item["is_disabled"] for item in get_items(view, "Commands")}
+
+
+def read_clipboard(group, program):
+    path = group.path("saved_clipboard.txt")
+    program.play({"save_clipboard": path})
+    return read_json(path)
+
+
+def write_clipboard(group, program, text):
+    path = group.path("clipboard.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    program.play({"load_clipboard": path})
+
+
+def write_sound(group, program, file_name, sound_name):
+    """A .bfxr of the selected sound with another name in it."""
+    path = group.path(file_name)
+    program.play({"save_path": path})
+    return write_json(path, dict(read_json(path), file_name=sound_name))
+
+
+def check_play_and_stop(group, program):
+    view = program.play(IDLE)
+    check(get_buttons(view) == {label: label != "Stop" for label in COMMAND_BUTTONS}, f"the buttons: {', '.join(get_buttons(view))}; Stop is disabled in silence")
+    for text, steps in (("the button Play", [command_click("Play")]), ("the menu item Play", menu_click("Sound", "Play")),
+                        ("space", [press("space")]), ("enter", [press("enter")]), ("keypad enter", [press("keypad enter")])):
+        count = view["play_count"]
+        view = program.play(*steps, IDLE, {"wait": {"min_play_count": count + 1}})
+        check(view["play_count"] == count + 1, f"{text} plays once")
+    for name in ("ctrl+space", "shift+space", "alt+enter"):
+        count = view["play_count"]
+        view = program.play(press(name), IDLE)
+        check(view["play_count"] == count, f"{name} does not play")
+    # No synth has a loop now, which would have the button Play loop
+    path = write_sound(group, program, "long.bfxr", "long")
+    sound = read_json(path)
+    write_json(path, dict(sound, params=dict(sound["params"], attackTime=0.5, sustainTime=1.0, decayTime=1.0)))
+    view = program.play({"open_path": path}, IDLE, {"wait": {"playing": True}})
+    check(get_buttons(view)["Stop"], "Stop is enabled while a sound plays")
+    view = program.play(command_click("Stop"), {"wait": {"playing": False}})
+    check(not get_buttons(view)["Stop"], "it ends the sound and is disabled then")
+    collection = group.path("only_bird.bcol")
+    program.play({"save_path": collection})
+    saved = read_json(collection)
+    write_json(collection, {"Birdr": saved["Birdr"], "active_tab_name": "Birdr"})
+    view = program.play(press("space"), IDLE, {"wait": {"playing": True}}, {"open_path": collection}, {"wait": {"tab": "Birdr"}}, IDLE)
+    check(view["is_playing"] and get_buttons(view)["Stop"], "the sound goes on on another tab")
+    program.play(command_click("Stop"), {"wait": {"playing": False}})
+    program.play(click_tab("Bfxr"), {"wait": {"tab": "Bfxr"}}, IDLE, sounds_click("Delete", 1), IDLE)
+
+
+def check_copy_and_paste(group, program):
+    view = program.play(IDLE)
+    params = get_tab(view)["params"]
+    for text, copy, paste in (("keys", [press("ctrl+c")], [press("ctrl+v")]), ("buttons", [command_click("Copy")], [command_click("Paste")]),
+                              ("menu items", menu_click("Edit", "Copy sound"), menu_click("Edit", "Paste sound"))):
+        write_clipboard(group, program, "something else")
+        view = program.play(*copy)
+        sound = read_clipboard(group, program)
+        check((sound["synth_type"], sound["file_name"], sound["params"]) == ("Bfxr", selected_name(view), params), f"{text}: Copy gives the selected sound")
+        names = sound_names(view)
+        view = program.play(*paste, IDLE)
+        check(len(sound_names(view)) == len(names) + 1 and get_tab(view)["params"] == params and view["status"] == f"Pasted {selected_name(view)}",
+              f"{text}: Paste adds it once: {view['status']}")
+    for text in ("", "no sound", '{"synth_type": "Nope", "version": "1", "file_name": "x", "params": {}}'):
+        write_clipboard(group, program, text)
+        before = without_items(program.play())
+        view = program.play(press("ctrl+v"), IDLE)
+        check("clipboard" in view["status"] and {**without_items(view), "status": ""} == {**before, "status": ""}, f"Paste is refused: {view['status']}")
+
+
+def ask(program, steps, dialog):
+    view = program.play(*steps, {"wait": {"dialog": dialog}})
+    return view["dialog"]["file_name"]
+
+
+def answer(program, path):
+    return program.play({"answer_dialog": path}, {"wait": {"dialog": None}}, IDLE)
+
+
+def check_save_and_open(group, program):
+    ways = (("the key", [press("ctrl+s")], [press("ctrl+o")]), ("the button", [command_click("Save .bfxr")], [command_click("Open Data")]),
+            ("the menu item", menu_click("File", "Save sound..."), menu_click("File", "Open...")))
+    for index, (text, save, load) in enumerate(ways):
+        name = selected_name(program.play(IDLE))
+        check(ask(program, save, "save_sound") == f"{name}.bfxr", f"{text} asks where to save and proposes {name}.bfxr")
+        path = group.path(f"chosen_{index}")
+        view = answer(program, path)
+        sound = read_json(path + ".bfxr") if os.path.isfile(path + ".bfxr") else {}
+        check(sound.get("params") == get_tab(view)["params"] and sound.get("file_name") == name and view["status"] == f"Saved chosen_{index}.bfxr",
+              f"a path without the extension gets it: {view['status']}")
+        count = len(sound_names(view))
+        check(ask(program, load, "open") == "", f"{text} asks what to open")
+        view = answer(program, path + ".bfxr")
+        check(len(sound_names(view)) == count + 1 and get_tab(view)["params"] == sound.get("params"), "the opened sound is the saved one")
+
+    path = group.path("chosen_0.bfxr")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write("precious")
+    ask(program, [press("ctrl+s")], "save_sound")
+    view = answer(program, path.removesuffix(".bfxr"))
+    with open(path, encoding="utf-8") as file:
+        check(file.read() == "precious" and "chosen_0.bfxr" in view["status"], f"no file is replaced that the dialog did not ask about: {view['status']}")
+    ask(program, [press("ctrl+s")], "save_sound")
+    answer(program, path)
+    check(read_json(path)["synth_type"] == "Bfxr", "its full name replaces it")
+
+    before = without_items(program.play())
+    ask(program, [press("ctrl+s")], "save_sound")
+    view = program.play(press("ctrl+o"), press("ctrl+s"))
+    check(view["dialog"]["type"] == "save_sound" and "already" in view["status"], f"one dialog at a time: {view['status']}")
+    view = answer(program, None)
+    check({**without_items(view), "status": ""} == {**before, "status": ""}, "a cancelled dialog changes nothing")
+    ask(program, [press("ctrl+o")], "open")
+    view = answer(program, {"error": "no portal"})
+    check("no portal" in view["status"], f"a dialog that fails is told: {view['status']}")
+    ask(program, [press("ctrl+s")], "save_sound")
+    view = answer(program, group.path(os.path.join("no_such_folder", "sound.bfxr")))
+    check("can not be written" in view["status"], f"a save that fails is told: {view['status']}")
+    for name, content in (("empty.bfxr", ""), ("text.bfxr", "hello"), ("list.bcol", "[]"), ("picture.png", "hello")):
+        with open(group.path(name), "w", encoding="utf-8") as file:
+            file.write(content)
+        ask(program, [press("ctrl+o")], "open")
+        before = without_items(program.play())
+        view = answer(program, group.path(name))
+        check(view["tabs"] == before["tabs"] and name in view["status"], f"an open that fails is told: {view['status']}")
+
+    # Only a collection can have such names
+    names = [("../../a/b", "_.._a_b"), ('q?"<>|*:', "q_______"), ("", "sound"), ("....", "sound"), ("x" * 300, "x" * 100), ("\u00e4" * 80, "\u00e4" * 50)]
+    for name, proposed in names:
+        program.play({"open_path": make_collection(group, program, "named.bcol", [(name, False)], 0)}, IDLE)
+        file_name = ask(program, [press("ctrl+s")], "save_sound")
+        answer(program, None)
+        check(file_name == f"{proposed}.bfxr", f"a sound named {name[:20]!r} is proposed as {file_name[:30]!r}")
+
+
+def check_collection(group, program):
+    program.play(sounds_click("Clear All"), click("OK", "Clear All"), click_tab("Bird"), {"wait": {"tab": "Birdr"}}, IDLE, sounds_click("Duplicate Sfx"))
+    saved = program.play(IDLE)
+    check(ask(program, [command_click("Save .bcol")], "save_collection") == "collection.bcol", "Save .bcol proposes collection.bcol")
+    # What is saved is what there was when the user asked
+    program.play(sounds_click("Duplicate Sfx"), IDLE)
+    path = group.path("all")
+    view = answer(program, path)
+    check(os.path.isfile(path + ".bcol") and view["status"] == "Saved all.bcol", "it is saved with the extension")
+    program.play(sounds_click("Clear All"), click("OK", "Clear All"), click_tab("Sonar"), {"wait": {"tab": "Signlr"}}, IDLE)
+    ask(program, [press("ctrl+o")], "open")
+    view = answer(program, path + ".bcol")
+    state = [(tab["name"], tab["sounds"], tab["selected_index"], tab["locked"]) for tab in view["tabs"]]
+    check(state == [(tab["name"], tab["sounds"], tab["selected_index"], tab["locked"]) for tab in saved["tabs"]] and view["active_tab"] == "Birdr"
+          and get_tab(view)["params"] == get_tab(saved)["params"], "opening it gives back the sounds of all tabs, the selections and the active tab")
+    check(ask(program, menu_click("File", "Save collection..."), "save_collection") == "collection.bcol", "so does the menu item")
+    answer(program, None)
+
+    view = program.play(click_tab("Bfxr"), {"wait": {"tab": "Bfxr", "sound_count": 0}})
+    buttons = get_buttons(view)
+    check([label for label in COMMAND_BUTTONS if not buttons[label] and label != "Stop"] == ["Save .bfxr", "Copy"], "without a sound Save .bfxr and Copy are disabled")
+    write_clipboard(group, program, '"kept"')
+    view = program.play(press("ctrl+c"), press("ctrl+s"))
+    check(read_clipboard(group, program) == "kept" and view["dialog"] is None, "their keys do nothing")
+    view = program.play(click("Edit"))
+    disabled = {item["label"] for item in view["items"] if item["is_disabled"] and item["window"] == "Edit"}
+    check(disabled == {"Copy sound", "Revert changes"}, f"so are menu items: {', '.join(sorted(disabled))}")
+    program.play(press("escape"), press("escape"))
+    program.play(sounds_click("Duplicate Sfx"), IDLE)
+
+
+def check_keys_elsewhere(group, program):
+    """Where a key belongs to something else it is no command."""
+    write_clipboard(group, program, json.dumps(read_json(write_sound(group, program, "pasted.bfxr", "pasted"))))
+    program.play(sounds_click("Clear All"), click("OK", "Clear All"), sounds_click("Duplicate Sfx"), IDLE)
+    keys = [press(name) for name in ("space", "ctrl+v", "ctrl+s", "ctrl+o", "ctrl+c", "f1")]
+
+    def is_untouched(view, before):
+        return (view["play_count"], sound_names(view), view["dialog"]) == (before["play_count"], sound_names(before), None) \
+            and not any(item["label"] == "Licence" for item in view["items"])
+
+    before = program.play(sounds_click("Sfx"))
+    view = program.play(*keys, IDLE)
+    check(sounds_item(view, "Name") is not None and is_untouched(view, before), "in a text field no key is a command")
+    program.play({"key": "escape"})
+    program.play(sounds_click("Sfx"))
+    view = program.play(press("enter"), IDLE)
+    check(sounds_item(view, "Name") is None and view["play_count"] == before["play_count"], "the Enter that ends a text does not play")
+    before = program.play(sounds_click("Clear All"))
+    view = program.play(*keys[1:], IDLE)
+    check(any(item["label"] == "OK" for item in view["items"]) and is_untouched(view, before), "in a dialog no key is a command")
+    view = program.play(press("escape"), IDLE)
+    before = program.play(click("Help"))
+    view = program.play(*keys[1:], IDLE)
+    check(is_untouched(view, before), "in an open menu no key is a command")
+    program.play(press("escape"), press("escape"))
+
+    # A click takes the keyboard cursor away and an arrow key shows it
+    view = program.play(command_click("Copy"), IDLE)
+    check(view["focused_item"] is None, "a click leaves no item for Space")
+    count, names = view["play_count"], sound_names(view)
+    view = program.play(press("right"))
+    check(view["focused_item"] == "Copy", "the first arrow key shows where it is")
+    view = program.play(press("down"))
+    check(view["focused_item"] == "Mix this sound", f"the next goes on: {view['focused_item']}")
+    view = program.play(press("left"))
+    check(view["focused_item"] == "Paste", f"an arrow key goes to an item: {view['focused_item']}")
+    # The clipboard has the sound of Copy, so Paste adds one and plays it, and a Play beside it would count too
+    for name in ("space", "enter"):
+        view = program.play(press(name), IDLE, {"wait": {"min_play_count": count + 1}})
+        check(len(sound_names(view)) == len(names) + 1 and view["play_count"] == count + 1, f"{name} on Paste pastes, and does nothing else")
+        count, names = view["play_count"], sound_names(view)
+    view = program.play(press("up"), press("right"))
+    check(view["focused_item"] == "Copy", "back on Copy")
+    view = program.play(press("space"), IDLE)
+    check(view["play_count"] == count and view["status"].startswith("Copied"), "Space on Copy copies and does not play")
+    view = program.play(command_click("Copy"), press("space"), IDLE, {"wait": {"min_play_count": count + 1}})
+    check(view["play_count"] == count + 1, "after a click Space plays again")
+
+
+def check_drops(group, program):
+    program.play(sounds_click("Clear All"), click("OK", "Clear All"), sounds_click("Duplicate Sfx"), IDLE)
+    paths = [write_sound(group, program, f"{name}.bfxr", name) for name in ("one", "two", "three")]
+    collection = make_collection(group, program, "dropped.bcol", [("a", False), ("b", False)], 1)
+    text = group.path("notes.txt")
+    with open(text, "w", encoding="utf-8") as file:
+        file.write("notes")
+    view = program.play({"drop_files": paths[:1]}, {"wait": {"sound_count": 2, "status": "Opened one.bfxr"}}, IDLE)
+    check(sound_names(view)[1:] == ["one"], "a drop of one .bfxr adds it")
+    view = program.play({"drop_files": paths[1:]}, {"wait": {"sound_count": 4, "status": "Opened 2 files"}}, IDLE)
+    check(sound_names(view)[1:] == ["one", "two", "three"] and selected_name(view) == "three", "a drop of two adds both in order")
+    view = program.play({"drop_files": [text, paths[0], collection]}, {"wait": {"sound_count": 5}}, IDLE)
+    check(view["status"].startswith("Opened 1 of 3 files") and "notes.txt" in view["status"], f"what is refused is told: {view['status']}")
+    view = program.play({"drop_files": [collection]}, {"wait": {"sound_count": 2, "selected_sound": "b"}}, IDLE)
+    check(view["status"] == "Opened dropped.bcol", "a drop of one .bcol replaces the sounds")
+    for paths in ([text], [group.directory], [collection, collection]):
+        before = view
+        view = program.play({"drop_files": paths}, IDLE)
+        check(view["tabs"] == before["tabs"] and view["status"] != before["status"], f"a drop is refused: {view['status']}")
+
+
+def check_mix(program):
+    program.play(click_tab("Bird"), {"wait": {"tab": "Birdr"}}, IDLE)
+    mixed = program.play()
+    counts = []
+    view = None
+    for name, label in (("Birdr", "Bird"), ("Clonkr", "Tangs"), ("Boomr", "Boomer")):
+        count = program.play(click_tab(label), {"wait": {"tab": name}}, IDLE)["play_count"]
+        view = program.play(command_click("Mix this sound"), {"wait": {"tab": "Mixr"}}, IDLE, {"wait": {"min_play_count": count + 1}})
+        counts.append(len(sound_names(view)))
+        check(view["play_count"] == count + 1, f"Mix this sound goes to Mixfxr with a sound of {label} and plays it once")
+    check(get_tab(view)["params"] != get_tab(mixed, "Mixr")["params"], "the mix has changed")
+    check(counts[-1] > len(get_tab(mixed, "Mixr")["sounds"]), f"a mix that is full makes a new one: {counts}")
+    check("Mix this sound" not in get_buttons(view), "Mixfxr has no such button")
+    return view
+
+
+def check_other_menu_items(program):
+    program.play(click_tab("Bfxr"), {"wait": {"tab": "Bfxr"}}, IDLE)
+    view = program.play()
+    for item, is_added in (("Randomize", True), ("Mutate", True)):
+        before = view
+        view = program.play(*menu_click("Sound", item), IDLE)
+        check((len(sound_names(view)) > len(sound_names(before))) == is_added and get_tab(view)["params"] != get_tab(before)["params"], f"the menu item {item}")
+    before = view
+    view = program.play(*menu_click("Sound", "Lock / unlock parameters"))
+    check(len(get_tab(view)["locked"]) > len(get_tab(before)["locked"]), "the menu item Lock / unlock parameters")
+    view = program.play(*menu_click("Sound", "Lock / unlock parameters"))
+    names = sound_names(view)
+    view = program.play(*menu_click("Edit", "Duplicate sound"))
+    check(len(sound_names(view)) == len(names) + 1, "the menu item Duplicate sound")
+
+
+def check_revert_menu_item(group, program):
+    path = make_collection(group, program, "revert.bcol", [("changed", True)], 0)
+    program.play({"open_path": path}, IDLE, {"wait": {"modified": True}})
+    view = program.play(*menu_click("Edit", "Revert changes"), IDLE)
+    check(not get_tab(view)["sounds"][0]["is_modified"], "the menu item Revert changes")
+
+
+def check_about(program, text):
+    view = program.play(*menu_click("Help", "About Bfxr / Shortcuts"))
+    check(any("sfxr" in item["label"] for item in view["items"]), f"{text}: the menu item opens About")
+    program.screenshot(f"about_{text}")
+    texts = {}
+    for page, needed in (("Shortcuts", ["Play currently selected sound", "Mutate current sound", "Ctrl+S" if sys.platform != "darwin" else "Cmd+S"]),
+                         ("Credits", ["DrPetter", "Tom Vian", "pink", "obiwannabe", "Adventure Kid", "Brad Roy", "BSD 3-clause"]),
+                         ("Licence", ["MIT License", "Copyright (c) 2021 Stephen Lavelle", "OTHER DEALINGS IN THE\nSOFTWARE.", "Copyright 2010 Thomas Vian", "Apache License"])):
+        view = program.play(click(page))
+        texts[page] = "\n".join(item["label"] for item in view["items"])
+        check(all(part in texts[page] for part in needed), f"{text}: the page {page}")
+        program.screenshot(f"{page.lower()}_{text}")
+    window = [0, 0, *view["window_size"]]
+    close = next(item for item in view["items"] if item["label"] == "Close")
+    check(close["is_visible"] and is_inside(close["rect"], window), f"{text}: Close is in the window")
+    view = program.play(click("Close"))
+    check(not any(item["label"] == "Close" for item in view["items"]), f"{text}: Close closes it")
+    count = view["play_count"]
+    program.play(press("f1"), {"wait": {"item": "Close"}})
+    for name in ("escape", "enter", "space"):
+        view = program.play(press(name), IDLE)
+        check(not any(item["label"] == "Close" for item in view["items"]) and view["play_count"] == count, f"{text}: {name} closes it and does not play")
+        view = program.play(scroll_to("Copy", "Bfxr/Commands"), command_click("Copy"), press("f1"), {"wait": {"item": "Close"}})
+    program.play(press("escape"))
+
+
+def show_commands(program, text):
+    view = program.play(IDLE)
+    panel = get_panels(view)["Commands"]
+    check(all(panel[0] <= item["rect"][0] and item["rect"][2] <= panel[2] for item in get_items(view, "Commands")), f"{text}: the buttons are as wide as the panel")
+    program.screenshot(f"commands_{text}")
+    for menu in ("File", "Edit", "Sound"):
+        program.play(click(menu))
+        program.screenshot(f"menu_{menu.lower()}_{text}")
+        program.play(press("escape"), press("escape"))
+
+
+def check_exit(group, program):
+    """The program ends before the script does, so its exit code is that of a script which was cut short."""
+    program.group.write_script(f"{program.name}_steps_{program.request_count + 1}.json", [*menu_click("File", "Exit"), {"wait": {"tab": "none"}}])
+    program.process.wait(timeout=60)
+    with open(group.path(f"{program.name}_log.txt"), encoding="utf-8", errors="replace") as file:
+        text = file.read()
+    check("Exit" in text and "failed:" not in text, "the menu item Exit ends the program")
+
+
+def check_commands(group):
+    program = group.start("commands")
+    show_commands(program, "100")
+    check_play_and_stop(group, program)
+    check_copy_and_paste(group, program)
+    check_save_and_open(group, program)
+    check_collection(group, program)
+    check_keys_elsewhere(group, program)
+    check_drops(group, program)
+    check_mix(program)
+    check_other_menu_items(program)
+    check_revert_menu_item(group, program)
+    check_about(program, "100")
+    check_exit(group, program)
+    large = group.start("commands_large", "--scale", "2")
+    show_commands(large, "200")
+    check_about(large, "200")
+    # A dialog that is still open
+    ask(large, [press("ctrl+o")], "open")
+    check(large.quit() == 0, "the exit code is 0 after quit with an open file dialog")
+
+
 GROUPS = {
     "shell": check_shell,
     "inputs": check_inputs,
     "files": check_files,
     "waveform": check_waveform,
+    "commands": check_commands,
 }
 
 

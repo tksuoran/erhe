@@ -92,6 +92,7 @@ erhe_target_sources_grouped(
 # The data files are compiled into the library, so a program that plays bfxr sounds ships none of them
 set(_data_dir "${CMAKE_CURRENT_SOURCE_DIR}/data")
 set(_data_files
+    ../LICENSE
     definitions/Bfxr.json
     definitions/Birdr.json
     definitions/Boomr.json

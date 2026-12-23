@@ -1,21 +1,28 @@
 #pragma once
 
+#include "about_dialog.hpp"
+
 namespace bfxr {
 
-class Collection_model;
-class File_commands;
+class Commands;
 
 // The main menu bar, the keys of its commands and About (I25, I26)
 class Menu_bar
 {
 public:
-    Menu_bar(Collection_model& model, File_commands& file_commands);
+    explicit Menu_bar(Commands& commands);
 
     void draw(); // once per frame outside any window; ImGui::BeginMainMenuBar() makes room for itself
 
 private:
-    Collection_model& m_model;
-    File_commands&    m_file_commands;
+    void take_keys       ();
+    void draw_file_menu  ();
+    void draw_edit_menu  ();
+    void draw_sound_menu ();
+    void draw_help_menu  ();
+
+    Commands&    m_commands;
+    About_dialog m_about_dialog;
 };
 
 } // namespace bfxr

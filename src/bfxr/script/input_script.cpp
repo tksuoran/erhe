@@ -3,6 +3,7 @@
 #include "audio_output.hpp"
 #include "collection.hpp"
 #include "file_commands.hpp"
+#include "file_dialog.hpp"
 #include "script/view_summary.hpp"
 
 #include "erhe_file/file.hpp"
@@ -33,6 +34,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("save_path")) { return run_file_command(step.at("save_path"), &File_commands::save_path); }
     if (step.contains("hover"    )) { return run_hover       (step.at("hover"    )); }
     if (step.contains("scroll_to")) { return run_scroll_to   (step.at("scroll_to")); }
+    if (step.contains("answer_dialog")) { return run_answer_dialog(step.at("answer_dialog")); }
     if (step.contains("view"     )) { return run_view        (step.at("view"     )); }
     return erhe::imgui::Input_script::run_step(step);
 }
@@ -63,6 +65,10 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "modified") {
         return ((selected != nullptr) && selected->is_modified) == value.get<bool>();
     }
+    if (name == "dialog") {
+        const std::optional<File_dialog_request>& request = m_context.file_dialog.get_request();
+        return value.is_null() ? !request.has_value() : (request.has_value() && (value.get<std::string>() == c_str(request->type)));
+    }
     if (name == "status") {
         return m_context.file_commands.get_status().find(value.get<std::string>()) != std::string::npos;
     }
@@ -77,6 +83,14 @@ auto Input_script::run_file_command(const nlohmann::json& arguments, bool (File_
     const bool        is_ok      = (m_context.file_commands.*command)(path);
     m_status = is_ok ? "it was not refused" : m_context.file_commands.get_status();
     return (is_ok != is_refused) ? Step_state::done : Step_state::failed;
+}
+
+auto Input_script::run_answer_dialog(const nlohmann::json& arguments) -> Step_state
+{
+    const std::string path  = arguments.is_string() ? arguments.get<std::string>() : std::string{};
+    const std::string error = arguments.is_object() ? arguments.at("error").get<std::string>() : std::string{};
+    m_status = "no file dialog waits for a script";
+    return m_context.file_dialog.answer_for_script(path, error) ? Step_state::done : Step_state::failed;
 }
 
 auto Input_script::run_hover(const nlohmann::json& arguments) -> Step_state
@@ -120,7 +134,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
         m_item_phase = Item_phase::look;
         return Step_state::running;
     }
-    const nlohmann::ordered_json summary = make_view_summary(m_context.model, m_context.file_commands, m_context.audio_output, m_context.imgui_host);
+    const nlohmann::ordered_json summary = make_view_summary(m_context.model, m_context.file_commands, m_context.file_dialog, m_context.audio_output, m_context.imgui_host);
     const std::string            text    = summary.dump(1, ' ', false, nlohmann::ordered_json::error_handler_t::replace) + "\n";
     m_status = "the file could not be written";
     return erhe::file::write_file_via_temp(erhe::file::from_string(arguments.get<std::string>()), text) ? Step_state::done : Step_state::failed;

@@ -36,7 +36,10 @@ the screenshot. The log (`logs/log.txt`, or `ERHE_LOG_FILE`) has the reason. Wit
 | `audio_output`, `sample_player` | `bfxr_audio`: the sound device |
 | `main`, `bfxr` | The options, the devices and the main loop |
 | `main_window`, `tab_bar`, `menu_bar`, and a pair for each panel and editor | The window ("The window") |
-| `file_commands` | What happens after a file dialog has given a path, and the text of the status line |
+| `commands` | A function for each command, which its button, its menu item and its key call, and whether it can be done now |
+| `file_dialog` | The file dialog of the system |
+| `file_commands` | Reading and writing the file at a path, drops, and the text of the status line |
+| `about_dialog`, `shortcuts` | About, and the name of the Ctrl key |
 | `script/` | `--script` |
 
 The main loop calls `Collection_model::take_finished_renders()` once per frame, before it draws. The panels hold no state
@@ -108,6 +111,44 @@ the sounds of the tab.
 samples, joined by one line that fills the panel. As on the page, the sound starts at the bottom. The panel is empty before
 the first render of a tab, and shows `Rendering...` while one is under way.
 
+## Commands
+
+`Commands` has the buttons, `Menu_bar` the menus File, Edit, Sound and Help. `Stop` ends any sound and is enabled while one
+plays or the active tab renders. Without a selected sound, `Save .bfxr`, `Copy` and `Mutate` are disabled. `Play` plays
+the parameters of the tab without one, as on the page.
+
+### Keys
+
+Space and Enter play; Ctrl with C, V, S and O copies, pastes, saves the sound and opens; F1 shows About. ImGui takes Cmd
+for Ctrl on macOS. `Menu_bar::take_keys()` runs before anything else of the frame is drawn, so it sees the state in which
+the key was pressed. A key is no command:
+
+- while a text field has the focus (`io.WantTextInput`), also the Enter that ends the text;
+- while a dialog, a menu or a list is open (any ImGui popup);
+- when it repeats, since it is held;
+- for Space and Enter: while the keyboard cursor of ImGui is visible on an item (`io.NavVisible`), which they press
+  instead. Arrow keys show the cursor and a mouse click hides it, so Space plays again after a click on a button.
+
+### File dialogs
+
+`File_dialog` shows the dialog of the system with the window as parent, one at a time; a command that needs another tells
+so in the status line. SDL answers later, from any thread, and under Linux only while events are polled. The answer goes
+into a mailbox under a mutex, and the main loop looks into it once per frame, also while nothing is drawn
+(`Commands::take_dialog_answer()`). The open dialog shares the ownership of the mailbox, so it can answer after the program
+has let go of it.
+
+- A save writes the sounds as they were when the command was given.
+- The proposed name is that of the sound without what a file name can not have, or `collection.bcol`. The first dialog
+  starts in the documents folder and the next ones in that of the last file.
+- A chosen path without the extension gets it. When there is such a file, nothing is written, since the dialog has not
+  asked about replacing that one.
+- A headless run shows no dialog; the step `answer_dialog` of a script answers in its place.
+
+### Drops
+
+A drop on the window opens one `.bcol`, or each `.bfxr` of several files. The status line tells how many were opened and
+the first reason for a refusal; the log has all.
+
 ## Frame rate and power saving
 
 The window is drawn at the rate of the display, with vsync, and 30 times a second while it has no focus; any input ends
@@ -122,7 +163,8 @@ are taken 30 times a second, so a sound still starts. Runs with `--headless`, `-
 | Step | Does |
 | --- | --- |
 | `{"open_path": "<path>"}`, `{"save_path": "<path>"}` | What the program does after a file dialog (`File_commands`); the extension, `.bfxr` or `.bcol`, tells what is read or written. The step fails when the file is refused; as `{"path": "<path>", "refused": true}` it fails when the file is not refused |
-| `{"wait": {...}}` | Waits for all of: `rendering` (any tab), `playing`, `min_play_count` (sounds started since the start, also without a device), and of the active tab: `tab` (the name of the synth, such as `Birdr`), `sound_count`, `selected_sound` (its name, or null for none), `modified` (the selected sound); `status` (text in the status line); `item` (as in `click`) |
+| `{"answer_dialog": "<path>"}` | Answers the open file dialog; `null` cancels it, and `{"error": "<text>"}` tells that there was none. The step fails without an open dialog |
+| `{"wait": {...}}` | Waits for all of: `rendering` (any tab), `playing`, `min_play_count` (sounds started since the start, also without a device), and of the active tab: `tab` (the name of the synth, such as `Birdr`), `sound_count`, `selected_sound` (its name, or null for none), `modified` (the selected sound); `status` (text in the status line); `dialog` (`open`, `save_sound`, `save_collection`, or null for no file dialog); `item` (as in `click`) |
 | `{"scroll_to": {"item", "window"}}` | Scrolls the panel until the item is in its middle; also finds a disabled item, but no text |
 | `{"hover": {"item", "window"}}` | Moves the pointer to an item; `item` of `wait` with the text of the tooltip then waits for that |
 | `{"view": "<path>"}` | Writes the state as JSON |
@@ -136,6 +178,8 @@ A view has:
   `create_new_sound`, `play_on_change`, `is_rendering`, `is_sound_current`, `sample_count` and `silhouette_size` of the
   last finished render, `params` as in a `.bfxr` file, and the names of the `locked`, `disabled` and `hidden` parameters;
 - `silhouette`: that of the last finished render of the active tab, the maximum and minimum of each bar;
+- `dialog`: the `type` and the proposed `file_name` of the open file dialog, or null;
+- `focused_item`: the label of the item that Space and Enter press, or null while they play;
 - `active_tab`, `status`, `is_rendering`, `is_playing`, `play_count`, `device` (`closed` until the first sound, `open`,
   `failed`) and `window_size`;
 - `panels`: the `name` and the `rect` (left, top, right, bottom) of each panel that is shown;
@@ -150,4 +194,5 @@ its own label, `Attack Time`.
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
 options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `inputs`
 the presence and effect of every input of every synth against the definition files, with its tooltip; `files` the sound
-list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow).
+list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow);
+`commands` the buttons, menus, keys, file dialogs, drops and About.

@@ -1,6 +1,7 @@
 #include "bfxr.hpp"
 #include "bfxr_log.hpp"
 #include "collection.hpp"
+#include "commands.hpp"
 #include "file_commands.hpp"
 #include "main_window.hpp"
 #include "script/input_script.hpp"
@@ -136,7 +137,8 @@ public:
         , m_audio_output       {options.sound_device}
         , m_model              {make_random_seed(options), m_audio_output}
         , m_file_commands      {m_model}
-        , m_main_window        {m_model, m_file_commands}
+        , m_commands           {m_model, m_audio_output, m_file_commands, m_window}
+        , m_main_window        {m_model, m_file_commands, m_commands}
     {
         erhe::imgui::Window_imgui_host& imgui_host = get_imgui_host();
         imgui_host.set_imgui_ini_path(""); // the layout is fixed, so there is nothing to keep
@@ -173,6 +175,7 @@ public:
                     .imgui_host       = get_imgui_host(),
                     .model            = m_model,
                     .file_commands    = m_file_commands,
+                    .file_dialog      = m_commands.get_file_dialog(),
                     .audio_output     = m_audio_output,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
@@ -230,6 +233,12 @@ private:
     auto on_window_close_event(const erhe::window::Input_event&) -> bool override
     {
         m_close_requested = true;
+        return true;
+    }
+
+    auto on_file_drop_event(const erhe::window::Input_event& input_event) -> bool override
+    {
+        m_file_commands.open_dropped(input_event.file_drop_event->paths);
         return true;
     }
 
@@ -312,6 +321,7 @@ private:
     void tick(const float dt_s, const int64_t time_ns)
     {
         m_is_in_tick = true;
+        m_commands.take_dialog_answer();
         m_model.take_finished_renders(); // also when nothing is drawn: a finished sound plays
         if (m_frame_activity == Frame_activity::hidden) {
             m_imgui_windows.process_events(dt_s, time_ns); // the loss of the focus, for example
@@ -385,6 +395,7 @@ private:
     Audio_output                    m_audio_output;
     Collection_model                m_model;
     File_commands                   m_file_commands;
+    Commands                        m_commands;
     Main_window                     m_main_window;
     std::unique_ptr<Input_script>   m_script; // only with --script
 };

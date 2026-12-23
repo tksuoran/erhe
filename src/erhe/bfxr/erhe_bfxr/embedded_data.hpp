@@ -8,7 +8,7 @@ namespace erhe::bfxr {
 class Embedded_file
 {
 public:
-    std::string_view name; // relative to src/erhe/bfxr/data, as in "definitions/Bfxr.json"
+    std::string_view name; // relative to src/erhe/bfxr/data, as in "definitions/Bfxr.json" and "../LICENSE"
     std::string_view data;
 };
 

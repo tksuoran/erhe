@@ -62,12 +62,18 @@ erhe_target_sources_grouped(
 )
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    about_dialog.cpp
+    about_dialog.hpp
     bfxr.cpp
     bfxr.hpp
     command_panel.cpp
     command_panel.hpp
+    commands.cpp
+    commands.hpp
     file_commands.cpp
     file_commands.hpp
+    file_dialog.cpp
+    file_dialog.hpp
     main.cpp
     main_window.cpp
     main_window.hpp
@@ -85,6 +91,7 @@ erhe_target_sources_grouped(
     parameter_slider.hpp
     phrase_editor.cpp
     phrase_editor.hpp
+    shortcuts.hpp
     sound_list.cpp
     sound_list.hpp
     tab_bar.cpp

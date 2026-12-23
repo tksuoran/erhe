@@ -189,7 +189,7 @@ level `error` when one fails.
 | `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard |
 | `{"save_clipboard": "<path>"}`, `{"load_clipboard": "<path>"}` | Writes the clipboard to a file, or the text of a file to the clipboard; a headless window has a clipboard of the process |
 | `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
-| `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
+| `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8`, with any of `ctrl+`, `shift+` and `alt+` before it, for example `ctrl+s`; `ctrl` is what ImGui takes for it, Cmd on macOS |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"drop_files": ["<path>"]}` | Drops these files on the window, all in one drop; a relative path is made absolute |
 | `{"screenshot": "<path>"}` | The window as a PNG file, by `Context::write_screenshot` of the program; `Device::capture_last_frame()` needs a headless window |
