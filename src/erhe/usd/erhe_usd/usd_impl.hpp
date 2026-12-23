@@ -276,6 +276,12 @@ enum class Variant_branch_state : unsigned int {
 // usd_import_physics.cpp and used by both import translation units.
 [[nodiscard]] auto usd_literal_to_property_text(const std::string& literal) -> std::string;
 
+// The text a `string`, `token` or `asset` value holds, as it is; empty for a value of another type.
+[[nodiscard]] auto read_attribute_text(const lightusd::Attribute& attribute) -> std::optional<std::string>;
+
+// The value of an attribute in erhe's property text form (D16): text as it is, any other value without its punctuation.
+[[nodiscard]] auto attribute_to_property_text(const lightusd::Attribute& attribute) -> std::string;
+
 // Everything read_usd_physics needs from the scene conversion that ran
 // before it: the stage, and the prims of the erhe tree the physics records
 // name, by stage path.

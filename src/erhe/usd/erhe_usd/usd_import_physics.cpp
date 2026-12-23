@@ -88,6 +88,30 @@ auto usd_literal_to_property_text(const std::string& literal) -> std::string
     return text;
 }
 
+auto read_attribute_text(const lightusd::Attribute& attribute) -> std::optional<std::string>
+{
+    if (const nonstd::optional<std::string> text = attribute.get_value<std::string>(); text.has_value()) {
+        return text.value();
+    }
+    // The ASCII parser hands a string back with its place and quote form.
+    if (const nonstd::optional<lightusd::value::StringData> data = attribute.get_value<lightusd::value::StringData>(); data.has_value()) {
+        return data.value().value;
+    }
+    if (const nonstd::optional<lightusd::value::token> token = attribute.get_value<lightusd::value::token>(); token.has_value()) {
+        return token.value().str();
+    }
+    if (const nonstd::optional<lightusd::value::AssetPath> asset = attribute.get_value<lightusd::value::AssetPath>(); asset.has_value()) {
+        return asset.value().GetAssetPath();
+    }
+    return {};
+}
+
+auto attribute_to_property_text(const lightusd::Attribute& attribute) -> std::string
+{
+    std::optional<std::string> text = read_attribute_text(attribute);
+    return text.has_value() ? std::move(text.value()) : usd_literal_to_property_text(lightusd::value::pprint_value(attribute.get_var().value_raw()));
+}
+
 namespace {
 
 using Property_map = std::map<std::string, lightusd::Property>;
@@ -614,7 +638,7 @@ private:
                 Usd_physics_property{
                     .name     = qualified_name,
                     .usd_type = attribute->type_name(),
-                    .value    = usd_literal_to_property_text(lightusd::value::pprint_value(attribute->get_var().value_raw()))
+                    .value    = attribute_to_property_text(*attribute)
                 }
             );
         }

@@ -784,6 +784,73 @@ public:
     return !native_usd_property_name(owner, name, form).empty();
 }
 
+// LightUSD writes and reads two forms of a multi-line string wrongly: a quote that ends the text
+// joins the closing quotes, and an escape right before three quotes hides them. There the character becomes a hex escape.
+[[nodiscard]] auto make_quotes_readable(std::string&& usda) -> std::string
+{
+    std::string       out;
+    std::size_t       copied = 0;
+    const std::size_t end    = usda.size();
+    const auto replace = [&usda, &out, &copied](const std::size_t from, const std::size_t count, const char character) {
+        out.append(usda, copied, from - copied);
+        out.append((character == '\\') ? "\\x5c" : (character == '"') ? "\\x22" : "\\x27");
+        copied = from + count;
+    };
+    const auto is_run = [&usda, end](const std::size_t at, const std::size_t count) -> bool {
+        const char quote = (at < end) ? usda[at] : '\0';
+        return ((quote == '"') || (quote == '\'')) && ((at + count) <= end) && (usda.find_first_not_of(quote, at) >= (at + count));
+    };
+    std::size_t i = 0;
+    while ((i = usda.find_first_of("\"'#@", i)) != std::string::npos) {
+        const char character = usda[i];
+        if (character == '#') {
+            i = std::min(usda.find('\n', i), end);
+            continue;
+        }
+        if (character == '@') {
+            const std::string_view delimiter = (usda.compare(i, 3, "@@@") == 0) ? "@@@" : "@";
+            const std::size_t      close     = usda.find(delimiter, i + delimiter.size());
+            i = (close == std::string::npos) ? end : (close + delimiter.size());
+            continue;
+        }
+        const bool is_triple = is_run(i, 3);
+        i += is_triple ? 3 : 1;
+        while (i < end) {
+            if (usda[i] == '\\') {
+                const char escaped = ((i + 1) < end) ? usda[i + 1] : '\0';
+                if (is_triple && (((escaped == '\\') && is_run(i + 2, 3)) || is_run(i + 1, 3))) {
+                    replace(i, 2, escaped);
+                }
+                i += 2;
+                continue;
+            }
+            if (usda[i] != character) {
+                ++i;
+                continue;
+            }
+            if (!is_triple) {
+                ++i;
+                break;
+            }
+            if (is_run(i, 4)) {
+                replace(i, 1, character);
+                ++i;
+                continue;
+            }
+            if (is_run(i, 3)) {
+                i += 3;
+                break;
+            }
+            ++i;
+        }
+    }
+    if (copied == 0) {
+        return std::move(usda);
+    }
+    out.append(usda, copied);
+    return out;
+}
+
 // One `erhe:` custom attribute value. The USD type follows the erhe property
 // type and the value is the one the importer parses back with the D16
 // `from_string` after stripping brackets, commas and quotes. A quaternion
@@ -1182,7 +1249,7 @@ public:
 
         const std::string filename = m_arguments.path.generic_string();
         // Through a temporary file: a failed save leaves the old layer as it was.
-        if (!erhe::file::write_file_via_temp(m_arguments.path, stage.ExportToString())) {
+        if (!erhe::file::write_file_via_temp(m_arguments.path, make_quotes_readable(stage.ExportToString()))) {
             m_result.error = "USDA write failed";
             log_usd->error("Writing USD stage '{}' failed: {}", filename, m_result.error);
             return;

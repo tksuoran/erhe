@@ -757,23 +757,6 @@ public:
     }
 }
 
-// The path an asset literal carries, or nothing when the literal is not an
-// asset literal. USDA delimits an asset path with `@ ... @`, and with
-// `@@@ ... @@@` when the path itself contains an `@`; the path between the
-// delimiters is the property text form (M6) verbatim, so it keeps the
-// spaces and brackets a path may contain.
-[[nodiscard]] auto usd_asset_literal_path(const std::string& literal) -> std::optional<std::string>
-{
-    static constexpr std::string_view triple{"@@@"};
-    if ((literal.size() >= 6) && (literal.compare(0, triple.size(), triple) == 0) && (literal.compare(literal.size() - triple.size(), triple.size(), triple) == 0)) {
-        return literal.substr(triple.size(), literal.size() - (2 * triple.size()));
-    }
-    if ((literal.size() >= 2) && (literal.front() == '@') && (literal.back() == '@')) {
-        return literal.substr(1, literal.size() - 2);
-    }
-    return std::nullopt;
-}
-
 // The USD `purpose` vocabulary, which erhe's Purpose enumeration mirrors
 // token for token (doc/erhe/usd_compatibility.md, property system).
 [[nodiscard]] auto to_erhe_purpose(const lightusd::Purpose purpose) -> erhe::Purpose
@@ -2255,11 +2238,11 @@ private:
         return names;
     }
 
-    [[nodiscard]] auto read_draw_mode_literal(
+    [[nodiscard]] auto read_draw_mode_text(
         const lightusd::Prim& prim,
         const std::string&    path,
         const std::string&    name,
-        std::string&          out_literal
+        std::string&          out_text
     ) -> bool
     {
         if (!is_authored(path, name)) {
@@ -2271,7 +2254,7 @@ private:
             log_usd->warn("USD prim '{}': '{}' has no value: {}", path, name, error);
             return false;
         }
-        out_literal = lightusd::value::pprint_value(attribute.get_var().value_raw());
+        out_text = attribute_to_property_text(attribute);
         return true;
     }
 
@@ -2282,12 +2265,7 @@ private:
         std::string&           out_token
     ) -> bool
     {
-        std::string literal;
-        if (!read_draw_mode_literal(prim, path, std::string{name}, literal)) {
-            return false;
-        }
-        out_token = usd_literal_to_property_text(literal);
-        return true;
+        return read_draw_mode_text(prim, path, std::string{name}, out_token);
     }
 
     [[nodiscard]] auto read_draw_mode_asset(
@@ -2297,13 +2275,7 @@ private:
         std::string&          out_asset_path
     ) -> bool
     {
-        std::string literal;
-        if (!read_draw_mode_literal(prim, path, name, literal)) {
-            return false;
-        }
-        const std::optional<std::string> asset_path = usd_asset_literal_path(literal);
-        out_asset_path = asset_path.has_value() ? asset_path.value() : usd_literal_to_property_text(literal);
-        return !out_asset_path.empty();
+        return read_draw_mode_text(prim, path, name, out_asset_path) && !out_asset_path.empty();
     }
 
     // The numbers of a `float3` or a `float3[]` literal, in the order they are
@@ -2316,11 +2288,10 @@ private:
     ) -> bool
     {
         out_numbers.clear();
-        std::string literal;
-        if (!read_draw_mode_literal(prim, path, std::string{name}, literal)) {
+        std::string text;
+        if (!read_draw_mode_text(prim, path, std::string{name}, text)) {
             return false;
         }
-        const std::string  text = usd_literal_to_property_text(literal);
         std::istringstream stream{text};
         float              number = 0.0f;
         while (stream >> number) {
@@ -3226,9 +3197,7 @@ private:
                 target->set_value(*property, array_value);
                 continue;
             }
-            const std::string                literal    = lightusd::value::pprint_value(attribute.get_var().value_raw());
-            const std::optional<std::string> asset_path = usd_asset_literal_path(literal);
-            const std::string                text       = asset_path.has_value() ? asset_path.value() : usd_literal_to_property_text(literal);
+            const std::string text = attribute_to_property_text(attribute);
             const std::optional<erhe::property::Property_value> value = erhe::property::parse_value(*property, text);
             if (!value.has_value()) {
                 log_usd->warn("USD prim '{}': custom attribute '{}' value '{}' is not a valid {}", absolute_path, name, text, erhe::property::c_str(property->get_type()));
@@ -6705,7 +6674,7 @@ private:
                 out_values.push_back(
                     erhe::scene::Instance_override_value{
                         .name = std::move(qualified_name),
-                        .text = attribute_text(property.second.get_attribute())
+                        .text = attribute_to_property_text(property.second.get_attribute())
                     }
                 );
                 continue;
@@ -6727,7 +6696,7 @@ private:
                 continue;
             }
             if (name == "visibility") {
-                const std::string text = attribute_text(property.second.get_attribute());
+                const std::string text = attribute_to_property_text(property.second.get_attribute());
                 out_values.push_back(
                     erhe::scene::Instance_override_value{.name = "visible", .text = (text == "invisible") ? "false" : "true"}
                 );
@@ -6737,7 +6706,7 @@ private:
                 out_values.push_back(
                     erhe::scene::Instance_override_value{
                         .name = "purpose",
-                        .text = to_erhe_purpose_text(attribute_text(property.second.get_attribute()))
+                        .text = to_erhe_purpose_text(attribute_to_property_text(property.second.get_attribute()))
                     }
                 );
                 continue;
@@ -6825,7 +6794,7 @@ private:
         if (value_name.empty()) {
             return false;
         }
-        const std::string text = attribute_text(attribute);
+        const std::string text = attribute_to_property_text(attribute);
         if (name == c_usd_extents_hint_attribute) {
             std::istringstream stream{text};
             std::vector<float> numbers;
@@ -6859,13 +6828,6 @@ private:
             }
         );
         return true;
-    }
-
-    [[nodiscard]] static auto attribute_text(const lightusd::Attribute& attribute) -> std::string
-    {
-        const std::string                literal    = lightusd::value::pprint_value(attribute.get_var().value_raw());
-        const std::optional<std::string> asset_path = usd_asset_literal_path(literal);
-        return asset_path.has_value() ? asset_path.value() : usd_literal_to_property_text(literal);
     }
 
     // The USD `purpose` token as the label erhe's Purpose enumeration parses
@@ -7035,21 +6997,8 @@ private:
     // format asks for stays inside erhe::usd.
     [[nodiscard]] static auto attribute_literal(const lightusd::Attribute& attribute) -> std::string
     {
-        std::string string_value;
-        if (attribute.get_value<std::string>(&string_value)) {
-            return string_value;
-        }
-        // A `string` read from a USDA file arrives as the parser's record of
-        // the literal, which carries the text and how it was quoted.
-        lightusd::value::StringData string_data;
-        if (attribute.get_value<lightusd::value::StringData>(&string_data)) {
-            return string_data.value;
-        }
-        lightusd::value::token token_value;
-        if (attribute.get_value<lightusd::value::token>(&token_value)) {
-            return token_value.str();
-        }
-        return lightusd::value::pprint_value(attribute.get_var().value_raw());
+        const std::optional<std::string> text = read_attribute_text(attribute);
+        return text.has_value() ? text.value() : lightusd::value::pprint_value(attribute.get_var().value_raw());
     }
 
     // The node name and output pin one connection names, given the path of

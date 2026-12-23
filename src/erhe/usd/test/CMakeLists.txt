@@ -33,6 +33,7 @@ add_executable(${_target}
     test_usd_references_variants.cpp
     test_usd_sequences.cpp
     test_usd_skinning.cpp
+    test_usd_strings.cpp
     test_usd_styles.cpp
     test_usd_sublayers.cpp
     test_usd_primvar_reader_inputs.cpp
