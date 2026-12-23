@@ -15,9 +15,6 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
-- `Kit_texcoords.limits` (`editor_level_tests`) fails with clang 23 in Debug: `nature.shell form=scallop ribs=12 seed=4
-  shading=smooth` passes K6, which the list of known failures says it does not. Find out whether K6 is at its limit there and differs
-  between compilers, before the entry or its bound changes.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per
@@ -88,7 +85,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1 - S5, B1 - B12, B14 and A1 - A13 are built; the reviews R0 - R6 are done; next B13, then the final passes. Open from R3 and R6: a deleted user shape is lost when a scene closes (the undo history goes, and the file's bytes with it); a scene save can write records of a shape declaration that is only in the open graph; two entries in one window draw should be one entry. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). The readout of a point handle covers its X arm. No unit waits for
+  flow, waves, harness). S1 - S5, B1 - B12, B14 and A1 - A13 are built; the reviews R0 - R6 are done; next B13, then the final passes. Open from R3 and R6: a deleted user shape is lost when a scene closes (the undo history goes, and the file's bytes with it); a scene save can write records of a shape declaration that is only in the open graph. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). No unit waits for
   the user, who reviews the choices afterwards (ruling U8).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
@@ -100,10 +97,9 @@ one support carrying 1,000 items.
   (`get_kit_near_miss_shapes()`): architecture.roof, light.garland,
   nature.bamboo, nature.palm_shrub, prop.cart, ruin.cracked_floor. Make the
   parts share the point or stand apart, then remove the shape from the list.
-- `Kit_texcoords.limits` fails: check K6 of nature.shell (scallop) passes or
-  fails by rounding within 1e-4 of the row's size. For seed 2 a zero length
-  MikkTSpace tangent at one corner causes it. Fix the shape, or give the row a
-  rule that takes both results.
+- 10 of 128 smooth scallops of nature.shell (ribs 7 - 12, seeds 8, 9 and 12)
+  fail check K6 at 1 - 3 corners near the umbo; no test pins them. The ears
+  had the same fault and end in a hard edge now.
 - Auto-connect grows with the square of the pieces that change together: the
   pair loop of `Level_kits::build_auto_connections()` takes 24 ms for 100 walls
   and 89 ms for 200 (Debug) at each step of a drag that changes them all. Find
@@ -129,10 +125,9 @@ one support carrying 1,000 items.
 
 ## Needs another platform or hardware
 
-- `editor_level_tests` `Kit_texcoords.limits` fails in Debug on macOS arm64
-  and on Linux with Box3D. The scallop shell (`nature.shell form=scallop
-  ribs=12 seed=4 shading=smooth`) passes K6, which the test pins as a known
-  failure. Linux with Jolt reproduces the pinned K6 failure and passes the test.
+- `editor_level_tests` `Kit_texcoords.*` on macOS arm64 and on Linux with Jolt:
+  the scallop shell no longer sits on the K6 limit; run on Linux with Box3D
+  only.
 - Parameter handles in XR: the drag with a controller trigger is neither
   compiled nor run (`doc/editor/level_tools.md` "Handle drags"); the readout is
   drawn in viewports only.

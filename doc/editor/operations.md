@@ -358,10 +358,10 @@ it runs after the entry's first execute, and what it executed becomes the last
 part of that entry, open group or live edit. For an entry made while ImGui
 windows are drawn it runs before the next entry, undo or redo, at the latest
 in `update()`. The schematic's links are the one user
-(`doc/editor/schematic_view.md` "Links drive parameters"). Two entries in one
-draw of the windows are logged as an error: their one follow-up joins the
-newest entry, or is an entry of its own when neither is on the stack
-(`merge_follow_ups()`). A canvas edit goes through `Imgui_windows::queue()`.
+(`doc/editor/schematic_view.md` "Links drive parameters"). A second
+entry in the same draw joins the first (`Operation_record`), and what both
+caused is the last part, so one undo takes both back; the log names such a
+pair as an error. A canvas edit goes through `Imgui_windows::queue()`.
 
 `set_settle_hook()` sets what brings lazily followed state up to date before
 each entry and after an undo, redo or cancelled live edit. It changes no scene.

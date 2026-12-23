@@ -87,7 +87,7 @@ of the graph: they may form cycles, and Automatic Layout ignores them.
 - A connected connector takes another link only after its connection is
   removed: by the pin's menu, Alt+click on the link, or Delete. Ctrl+click
   selects connections, nodes and parameter links together, and Delete takes
-  them as one undo entry.
+  them as one undo entry. The selection color of this canvas is violet.
 - A surface attachment is made by snapping in the viewport and can be removed
   here.
 
