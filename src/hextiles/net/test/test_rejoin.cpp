@@ -101,7 +101,8 @@ protected:
             for (Session* const session : {static_cast<Session*>(&host), static_cast<Session*>(clients[0].get())}) {
                 const Player_view& view    = *session->get_view();
                 const bool         goes_on = (sent_bytes + (end_count * update_size)) < all_bytes;
-                while (goes_on && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
+                // One at a time: only the first of a turn can succeed
+                if (goes_on && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
                     ++sent_count;
                 }
                 session->poll(0);
