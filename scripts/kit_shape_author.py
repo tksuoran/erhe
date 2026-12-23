@@ -102,43 +102,54 @@ class Shape_author:
             self.editor.call("geometry_graph_set_node_layout", {"node_id": node_id, "position": list(position)})
         self.editor.wait_frames(3)
         if image:
-            self.editor.call("geometry_graph_set_view", {"zoom": 0.9})
+            self.editor.call("geometry_graph_set_view", {"zoom": 0.7})
             self.editor.wait_frames(5)
             self.editor.call("capture_screenshot", {"path": os.path.abspath(image)})
         self.editor.call("geometry_graph_group", {"action": "save_as", "path": os.path.abspath(path)})
 
 
+def box_part(shape, across, up, deep, seed_y=1020):
+    """The box of a shape that is one: centered on its base in x and z. Returns its reaches by side."""
+    left, right = shape.times((320, -260), across, -0.5), shape.times((320, -130), across, 0.5)
+    back, front = shape.times((320, 760), deep, -0.5), shape.times((320, 890), deep, 0.5)
+    for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (up, "high y"), (front, "high z")):
+        shape.link(source, shape.box, pin)
+    shape.input((0, seed_y), **SEED)
+    shape.placed.update({shape.box: (640, -130), shape.mesh: (960, 290), shape.mesh_output: (1240, 290)})
+    shape.set(shape.mesh_output, name="mesh")
+    return {"-x": ("x", left), "+x": ("x", right), "+y": ("y", up), "-z": ("z", back), "+z": ("z", front)}
+
+
+SIDES = {"-x": (-1.0, 0.0, 0.0), "+x": (1.0, 0.0, 0.0), "-y": (0.0, -1.0, 0.0), "+y": (0.0, 1.0, 0.0), "-z": (0.0, 0.0, -1.0), "+z": (0.0, 0.0, 1.0)}
+ALL_SIDES = ["-x", "+x", "-y", "+y", "-z", "+z"]
+FACE_HANDLES = (("+x", "centered"), ("-x", "centered"), ("+y", "from_base"), ("+z", "centered"), ("-z", "centered"))
+
+
+def box_members(shape, connectors, lengths):
+    """connectors is (name, side, more fields); lengths the inputs along x, y and z, each with its handles."""
+    reaches = shape.reaches
+    for i, (name, side, fields) in enumerate(connectors):
+        up = (0.0, 0.0, 1.0) if side in ("-y", "+y") else (0.0, 1.0, 0.0)
+        shape.connector((640, 420 + 210 * i), name, SIDES[side], up=up, at=reaches.get(side), **fields)
+    for i, (side, span) in enumerate(FACE_HANDLES):
+        shape.handle((960, 620 + 70 * i), lengths["xyz".index(side[1])], side, span)
+
+
 def author_block(editor):
     shape = Shape_author(editor, "Block")
-    width, height, depth = (shape.length((0, y), name, f"Size along {axis}", 1.0, (0.05, 64.0), (0.5, 3.0, 0.25))
-                            for name, axis, y in (("width", "X", 0), ("height", "Y", 260), ("depth", "Z", 640)))
-    shape.input((0, 900), **SEED)
-    left, right = shape.times((320, -130), width, -0.5), shape.times((320, 0), width, 0.5)
-    back, front = shape.times((320, 640), depth, -0.5), shape.times((320, 770), depth, 0.5)
-
-    shape.placed.update({shape.box: (640, 0), shape.mesh: (960, 220), shape.mesh_output: (1240, 220)})
-    for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (height, "high y"), (front, "high z")):
-        shape.link(source, shape.box, pin)
-    shape.set(shape.mesh_output, name="mesh")
+    lengths = [shape.length((0, y), name, f"Size along {axis}", 1.0, (0.05, 64.0), (0.5, 3.0, 0.25))
+               for name, axis, y in (("width", "X", -130), ("height", "Y", 260), ("depth", "Z", 760))]
+    shape.reaches = box_part(shape, *lengths)
     output = shape.add(
-        "shape_output", (960, 0),
+        "shape_output", (960, -130),
         id="basic.block", kit="basic", display_name="Block",
         description="Box with its origin at the center of its base; tiles on the module grid.",
         tags=["obstacle", "walkable", "tiles", "size:1x1x1"], material_slots=["stone"], collision="box",
-        mirror_planes=["x", "z"], seam_sides=["-x", "+x", "-y", "+y", "-z", "+z"]
+        mirror_planes=["x", "z"], seam_sides=ALL_SIDES
     )
     shape.link(shape.box, output, "mesh")
-
-    shape.connector((640, 420), "base",  (0.0, -1.0, 0.0), up=(0.0, 0.0, 1.0))
-    shape.connector((640, 560), "top",   (0.0, 1.0, 0.0),  up=(0.0, 0.0, 1.0), at=("y", height))
-    shape.connector((640, 700), "front", (0.0, 0.0, 1.0),  at=("z", front))
-    shape.connector((640, 840), "back",  (0.0, 0.0, -1.0), at=("z", back))
-    shape.connector((640, 980), "left",  (-1.0, 0.0, 0.0), at=("x", left))
-    shape.connector((640, 1120), "right", (1.0, 0.0, 0.0), at=("x", right))
-
-    for y, (parameter, side, span) in zip(range(560, 1000, 70), (
-            ("width", "+x", "centered"), ("width", "-x", "centered"), ("height", "+y", "from_base"), ("depth", "+z", "centered"), ("depth", "-z", "centered"))):
-        shape.handle((960, y), parameter, side, span)
+    box_members(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})],
+                ("width", "height", "depth"))
     return shape
 
 

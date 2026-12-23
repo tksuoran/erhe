@@ -89,6 +89,11 @@ void graph_wrapped_text(const ImVec4& color, const char* text);
 // label only. Labels wider than half the row are cut with an ellipsis.
 void graph_parameter_rows_begin();
 void graph_parameter_rows_end();
+// The row of an input pin, beside it, with the pin's name: the count constants it has without a link, to edit (true on
+// a change), or, when shown is not null, the values that reach it instead.
+[[nodiscard]] auto graph_input_row(const erhe::graph::Pin& pin, float* constants, const float* shown, int count) -> bool;
+// The same for an input without a constant: what is said of it.
+void graph_input_row(const erhe::graph::Pin& pin, const char* text);
 // Draws the label and leaves the cursor at the value column with the next
 // item width set to fill the row.
 void graph_parameter_row(const char* label);

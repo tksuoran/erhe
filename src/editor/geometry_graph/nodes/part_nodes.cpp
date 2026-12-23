@@ -200,10 +200,17 @@ void Box_part_node::evaluate(Geometry_graph&)
 
 void Box_part_node::imgui()
 {
-    graph_parameter_row("Low corner");
-    if (ImGui::DragFloat3("##lo", &m_lo.x, 0.01f)) { mark_dirty(); }
-    graph_parameter_row("High corner");
-    if (ImGui::DragFloat3("##hi", &m_hi.x, 0.01f)) { mark_dirty(); }
+    const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
+    graph_input_row(get_input_pins()[c_box_frame_slot], is_linked(c_box_frame_slot) ? "linked" : "identity");
+    for (const std::size_t first_slot : {c_box_lo_slot, c_box_hi_slot}) {
+        glm::vec3&      corner = (first_slot == c_box_lo_slot) ? m_lo : m_hi;
+        const glm::vec3 values = get_corner(first_slot, corner);
+        for (std::size_t i = 0; i < 3; ++i) {
+            const glm::length_t axis = static_cast<glm::length_t>(i);
+            if (graph_input_row(get_input_pins()[first_slot + i], &corner[axis], is_linked(first_slot + i) ? &values[axis] : nullptr, 1)) { mark_dirty(); }
+        }
+    }
+    graph_input_row(get_input_pins()[c_box_texture_frame_slot], is_linked(c_box_texture_frame_slot) ? "linked" : "not set");
     const char* mode_names[] = { "Upright", "Along", "Longest", "Fitted" };
     int mode = static_cast<int>(m_map_mode);
     graph_parameter_row("Texture map");

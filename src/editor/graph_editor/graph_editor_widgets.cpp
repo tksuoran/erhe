@@ -2,6 +2,7 @@
 #include "graph_editor/preview_texture_size.hpp"
 
 #include "erhe_graph/node.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <imgui/imgui.h>
@@ -282,6 +283,40 @@ auto reference_preview(const std::span<char> buffer, const char* const item_name
     }
     snprintf(buffer.data(), buffer.size(), "(unresolved: %s)", key_name.c_str());
     return buffer.data();
+}
+
+auto graph_input_row(const erhe::graph::Pin& pin, float* const constants, const float* const shown, const int count) -> bool
+{
+    constexpr int                   c_max_count = 4;
+    std::array<float, c_max_count>  values{};
+    ERHE_VERIFY(count <= c_max_count);
+    std::copy_n((shown != nullptr) ? shown : constants, count, values.begin());
+    const std::string name{pin.get_name()};
+    graph_parameter_row(name.c_str());
+    graph_line_pin(pin);
+    ImGui::PushID(&pin);
+    ImGui::BeginDisabled(shown != nullptr);
+    bool is_changed = false;
+    if (count == 1) {
+        is_changed = ImGui::DragFloat("##value", values.data(), 0.01f);
+        erhe::imgui::set_item_debug_label(name);
+    } else {
+        is_changed = ImGui::DragScalarN("##value", ImGuiDataType_Float, values.data(), count, 0.01f, nullptr, nullptr, "%.3f");
+    }
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    if (is_changed) {
+        std::copy_n(values.begin(), count, constants);
+    }
+    return is_changed;
+}
+
+void graph_input_row(const erhe::graph::Pin& pin, const char* const text)
+{
+    graph_parameter_row(std::string{pin.get_name()}.c_str());
+    graph_line_pin(pin);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text);
 }
 
 auto graph_next_item_width(const float scale) -> float

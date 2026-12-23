@@ -71,6 +71,24 @@ void Connector_node::imgui()
 {
     graph_text_line();
     ImGui::Text("%d: %s", m_fields.order, m_fields.name.empty() ? "(no name)" : m_fields.name.c_str());
+    const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
+    // The rows of x, y and z hold the constant of the position.
+    const bool      has_position = is_linked(c_position_slot);
+    const glm::vec3 position     = get_input(c_position_slot).get_vec3(m_fields.position);
+    bool            is_changed   = false;
+    graph_input_row(get_input_pins()[c_position_slot], has_position ? "linked" : "");
+    for (std::size_t i = 0; i < 3; ++i) {
+        const std::size_t slot  = c_first_component_slot + i;
+        const float       value = get_input(slot).get_float(position[static_cast<glm::length_t>(i)]);
+        is_changed = graph_input_row(get_input_pins()[slot], &m_fields.position[static_cast<glm::length_t>(i)], (has_position || is_linked(slot)) ? &value : nullptr, 1) || is_changed;
+    }
+    const glm::vec3 outward = get_input(c_outward_slot).get_vec3(m_fields.outward);
+    const glm::vec3 up      = get_input(c_up_slot     ).get_vec3(m_fields.up);
+    is_changed = graph_input_row(get_input_pins()[c_outward_slot], &m_fields.outward.x, is_linked(c_outward_slot) ? &outward.x : nullptr, 3) || is_changed;
+    is_changed = graph_input_row(get_input_pins()[c_up_slot],      &m_fields.up.x,      is_linked(c_up_slot)      ? &up.x      : nullptr, 3) || is_changed;
+    if (is_changed) {
+        mark_dirty();
+    }
     graph_show_warnings(*this);
 }
 
@@ -228,6 +246,15 @@ void Supply_node::imgui()
 {
     graph_text_line();
     ImGui::Text("%s: %s", m_fields.connector.empty() ? "(no connector)" : m_fields.connector.c_str(), c_str(m_fields.property));
+    const erhe::graph::Pin& pin = get_input_pins()[0];
+    if (get_kind(m_fields.property) == Kit_property_kind::material) {
+        graph_input_row(pin, "not used");
+        return;
+    }
+    const float length = get_length();
+    if (graph_input_row(pin, &m_fields.length, pin.get_links().empty() ? nullptr : &length, 1)) {
+        mark_dirty();
+    }
 }
 
 void Supply_node::properties_widgets()

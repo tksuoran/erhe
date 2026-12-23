@@ -709,6 +709,7 @@ def shape_group_output(S):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": shape, "parameters": {name: value}})
         check(S, f"{name} {value} is refused", error is not None and f"'{name}' must be" in error, str(error))
     shape_group_members(S)
+    shape_group_canvas_rows(S, shape)
     before = node["parameters"]
     set_param(shape, {"material_slots": [], "wind": {"flexibility": 0.5}})
     changed = node_by_id(get_graph(), shape)
@@ -725,6 +726,24 @@ def shape_group_output(S):
     depth = undo_depth()
     error = call_expect_error("geometry_graph_ungroup", {"node_id": instance})
     check(S, "Ungroup that would put it at top level is refused", error is not None and "belongs in a group" in error and undo_depth() == depth, str(error))
+
+
+def shape_group_canvas_rows(S, shape):
+    """The rows of the inputs on the canvas, named as their pins; a constant is dragged there."""
+    call("geometry_graph_set_view", {"zoom": 0.4})
+    wait_frames(5)
+    screenshot("logs/smoke_shape_canvas.png")
+    rows = {(i.get("label") or "").removeprefix("* "): i for i in call("get_imgui_items", {"window": GRAPH_WINDOW, "limit": 4000})["items"]}
+    names = {"ceiling scale", "low x", "high z", "length"}  # shape_output, box, supply
+    if not check(S, "the inputs of one number have an editor on the canvas named as their pin", names <= rows.keys(), str(sorted(rows))):
+        return
+    x, y = rows["ceiling scale"]["center_x"], rows["ceiling scale"]["center_y"]
+    depth = undo_depth()
+    call("mouse_drag", {"from": [x, y], "to": [x + 60, y], "frames": 10})
+    value = node_by_id(get_graph(), shape)["parameters"]["ceiling_scale"]
+    check(S, "a drag of its row on the canvas changes the ceiling scale in one undo step", value > 1.0 and undo_depth() == depth + 1, f"{value}, {undo_depth() - depth} steps")
+    undo()
+    check(S, "undo gives the ceiling scale back", node_by_id(get_graph(), shape)["parameters"]["ceiling_scale"] == 1.0)
 
 
 def shape_group_members(S):

@@ -14,6 +14,12 @@
             "source_slot": 0
         },
         {
+            "sink_node": 6,
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_slot": 0
+        },
+        {
             "sink_node": 7,
             "sink_slot": 0,
             "source_node": 3,
@@ -22,7 +28,7 @@
         {
             "sink_node": 8,
             "sink_slot": 0,
-            "source_node": 3,
+            "source_node": 5,
             "source_slot": 0
         },
         {
@@ -32,27 +38,21 @@
             "source_slot": 0
         },
         {
-            "sink_node": 10,
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_slot": 0
-        },
-        {
             "sink_node": 0,
             "sink_slot": 1,
-            "source_node": 7,
+            "source_node": 6,
             "source_slot": 0
         },
         {
             "sink_node": 0,
             "sink_slot": 3,
-            "source_node": 9,
+            "source_node": 8,
             "source_slot": 0
         },
         {
             "sink_node": 0,
             "sink_slot": 4,
-            "source_node": 8,
+            "source_node": 7,
             "source_slot": 0
         },
         {
@@ -64,7 +64,7 @@
         {
             "sink_node": 0,
             "sink_slot": 6,
-            "source_node": 10,
+            "source_node": 9,
             "source_slot": 0
         },
         {
@@ -82,25 +82,25 @@
         {
             "sink_node": 14,
             "sink_slot": 3,
-            "source_node": 10,
+            "source_node": 9,
             "source_slot": 0
         },
         {
             "sink_node": 15,
             "sink_slot": 3,
-            "source_node": 9,
+            "source_node": 8,
             "source_slot": 0
         },
         {
             "sink_node": 16,
             "sink_slot": 1,
-            "source_node": 7,
+            "source_node": 6,
             "source_slot": 0
         },
         {
             "sink_node": 17,
             "sink_slot": 1,
-            "source_node": 8,
+            "source_node": 7,
             "source_slot": 0
         }
     ],
@@ -129,7 +129,7 @@
             },
             "type": "box",
             "x": 640.0,
-            "y": 0.0
+            "y": -130.0
         },
         {
             "parameters": {
@@ -137,7 +137,7 @@
             },
             "type": "part_to_geometry",
             "x": 960.0,
-            "y": 220.0
+            "y": 290.0
         },
         {
             "parameters": {
@@ -147,7 +147,7 @@
             },
             "type": "group_output",
             "x": 1240.0,
-            "y": 220.0
+            "y": 290.0
         },
         {
             "parameters": {
@@ -168,7 +168,7 @@
             },
             "type": "group_input",
             "x": 0.0,
-            "y": 0.0
+            "y": -130.0
         },
         {
             "parameters": {
@@ -210,7 +210,47 @@
             },
             "type": "group_input",
             "x": 0.0,
-            "y": 640.0
+            "y": 760.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": -0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": -260.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": -130.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": -0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": 760.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": 890.0
         },
         {
             "parameters": {
@@ -224,47 +264,7 @@
             },
             "type": "group_input",
             "x": 0.0,
-            "y": 900.0
-        },
-        {
-            "parameters": {
-                "a": 0.0,
-                "b": -0.5,
-                "operation": 2
-            },
-            "type": "math",
-            "x": 320.0,
-            "y": -130.0
-        },
-        {
-            "parameters": {
-                "a": 0.0,
-                "b": 0.5,
-                "operation": 2
-            },
-            "type": "math",
-            "x": 320.0,
-            "y": 0.0
-        },
-        {
-            "parameters": {
-                "a": 0.0,
-                "b": -0.5,
-                "operation": 2
-            },
-            "type": "math",
-            "x": 320.0,
-            "y": 640.0
-        },
-        {
-            "parameters": {
-                "a": 0.0,
-                "b": 0.5,
-                "operation": 2
-            },
-            "type": "math",
-            "x": 320.0,
-            "y": 770.0
+            "y": 1020.0
         },
         {
             "parameters": {
@@ -307,7 +307,7 @@
             },
             "type": "shape_output",
             "x": 960.0,
-            "y": 0.0
+            "y": -130.0
         },
         {
             "parameters": {
@@ -363,7 +363,7 @@
             },
             "type": "connector",
             "x": 640.0,
-            "y": 560.0
+            "y": 630.0
         },
         {
             "parameters": {
@@ -391,7 +391,7 @@
             },
             "type": "connector",
             "x": 640.0,
-            "y": 700.0
+            "y": 840.0
         },
         {
             "parameters": {
@@ -419,7 +419,7 @@
             },
             "type": "connector",
             "x": 640.0,
-            "y": 840.0
+            "y": 1050.0
         },
         {
             "parameters": {
@@ -447,7 +447,7 @@
             },
             "type": "connector",
             "x": 640.0,
-            "y": 980.0
+            "y": 1260.0
         },
         {
             "parameters": {
@@ -475,7 +475,7 @@
             },
             "type": "connector",
             "x": 640.0,
-            "y": 1120.0
+            "y": 1470.0
         },
         {
             "parameters": {
@@ -507,7 +507,7 @@
             },
             "type": "handle",
             "x": 960.0,
-            "y": 560.0
+            "y": 620.0
         },
         {
             "parameters": {
@@ -539,7 +539,7 @@
             },
             "type": "handle",
             "x": 960.0,
-            "y": 630.0
+            "y": 690.0
         },
         {
             "parameters": {
@@ -571,7 +571,7 @@
             },
             "type": "handle",
             "x": 960.0,
-            "y": 700.0
+            "y": 760.0
         },
         {
             "parameters": {
@@ -603,7 +603,7 @@
             },
             "type": "handle",
             "x": 960.0,
-            "y": 770.0
+            "y": 830.0
         },
         {
             "parameters": {
@@ -635,7 +635,7 @@
             },
             "type": "handle",
             "x": 960.0,
-            "y": 840.0
+            "y": 900.0
         }
     ],
     "version": 1

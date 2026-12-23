@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <string>
@@ -81,8 +82,10 @@ void Shape_output_node::imgui()
     graph_text_line();
     ImGui::Text("Shape: %s", m_fields.id.empty() ? "(no id)" : m_fields.id.c_str());
     const std::shared_ptr<const Kit_part_list> part = get_input(c_mesh_slot).get_part();
-    graph_text_line();
-    ImGui::Text("Parts: %zu", part ? part->get_part_count() : std::size_t{0});
+    std::array<char, 32> parts{};
+    fmt::format_to_n(parts.data(), parts.size() - 1, "{} parts", part ? part->get_part_count() : std::size_t{0});
+    graph_input_row(get_input_pins()[c_mesh_slot], parts.data());
+    constants_imgui();
     graph_show_warnings(*this);
 }
 
@@ -126,25 +129,33 @@ void Shape_output_node::properties_widgets()
     graph_show_warnings(*this);
 }
 
-// What the inputs have when nothing is linked.
+// A row for each input but the mesh: its constant, or the value a link gives.
 void Shape_output_node::constants_imgui()
 {
     constexpr const char* c_collisions[] = {"Convex hull", "Triangle mesh", "None", "Box"};
     static_assert(std::size(c_collisions) == c_collision_count);
     const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
     bool       is_changed = false;
-    ImGui::BeginDisabled(is_linked(c_collision_slot));
-    is_changed = graph_enum_row("Collision", m_fields.collision, c_collisions, content_scale()) || is_changed;
-    ImGui::EndDisabled();
-    ImGui::BeginDisabled(is_linked(c_ceiling_scale_slot));
-    graph_parameter_row("Ceiling scale");
-    is_changed = ImGui::DragFloat("##ceiling_scale", &m_fields.ceiling_scale, 0.01f, 1.0f, 100.0f) || is_changed;
-    ImGui::EndDisabled();
+    if (is_linked(c_collision_slot)) {
+        const int collision = get_input(c_collision_slot).get_int(-1);
+        graph_input_row(get_input_pins()[c_collision_slot], ((collision >= 0) && (collision < c_collision_count)) ? c_collisions[collision] : "no collision kind");
+    } else {
+        is_changed = graph_enum_row("collision", m_fields.collision, c_collisions, content_scale());
+        graph_line_pin(get_input_pins()[c_collision_slot]);
+    }
+    const float ceiling_scale = get_input(c_ceiling_scale_slot).get_float(m_fields.ceiling_scale);
+    is_changed = graph_input_row(get_input_pins()[c_ceiling_scale_slot], &m_fields.ceiling_scale, is_linked(c_ceiling_scale_slot) ? &ceiling_scale : nullptr, 1) || is_changed;
     for (std::size_t i = 0; i < c_kit_side_count; ++i) {
+        const erhe::graph::Pin& pin     = get_input_pins()[c_first_side_slot + i];
+        bool                    is_seam = get_input(c_first_side_slot + i).get_bool(m_fields.seam_sides[i]);
         ImGui::BeginDisabled(is_linked(c_first_side_slot + i));
         ImGui::PushID(static_cast<int>(i));
-        graph_parameter_row(std::string{get_input_pins()[c_first_side_slot + i].get_name()}.c_str());
-        is_changed = ImGui::Checkbox("##seam", &m_fields.seam_sides[i]) || is_changed;
+        graph_parameter_row(std::string{pin.get_name()}.c_str());
+        graph_line_pin(pin);
+        if (ImGui::Checkbox("##seam", &is_seam)) {
+            m_fields.seam_sides[i] = is_seam;
+            is_changed = true;
+        }
         ImGui::PopID();
         ImGui::EndDisabled();
     }
