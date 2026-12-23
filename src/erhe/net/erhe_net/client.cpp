@@ -23,7 +23,7 @@ public:
 
     auto poll(const int timeout_ms) -> bool
     {
-        m_socket.check_connect_timeout();
+        m_socket.check_timeout();
         report_events();
         if (m_socket.get_state() == Connection_state::closed) {
             return true; // NOP

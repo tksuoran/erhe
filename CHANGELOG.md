@@ -894,6 +894,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::net`: after `disconnect()` a `Client` or `Server` connection stays `closing` until the peer has closed too or the connect timeout has passed, so the peer gets the last messages also when it still sends (`doc/erhe/net.md` "Connection rules").
 - `erhe::graph`: `max_pin_count`, the most input pins and output pins of a node, is 32 instead of 16 (`doc/erhe/graph.md`).
 - `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` take a `Boolean_mode`: `fast` is the way they ran before, `repeatable` gives equal meshes for equal inputs, to the bit, on the calling thread.
 - `erhe::geometry`: `transform_attribute()` transforms the elements of an `Element_range` in place; the form with a source and a destination is gone.
