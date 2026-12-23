@@ -121,7 +121,7 @@ void Random_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const int   seed    = get_input(0).get_int(m_seed);
-    const int   index   = std::max(0, get_input(1).get_int(m_index));
+    const int   index   = get_draw_index();
     const float minimum = get_input(2).get_float(m_minimum);
     const float maximum = get_input(3).get_float(m_maximum);
 
@@ -132,18 +132,29 @@ void Random_node::evaluate(Geometry_graph&)
     set_output(1, Geometry_payload{.value = draw_int(int_random.next_u32(), minimum, maximum)});
 }
 
+auto Random_node::get_draw_index() const -> int
+{
+    return std::max(0, get_input(1).get_int(m_index));
+}
+
+auto Random_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {seed_property, 0, get_input(0).get_int(m_seed)},
+        {index_property, 1, get_draw_index()},
+        {minimum_property, 2, get_input(2).get_float(m_minimum)},
+        {maximum_property, 3, get_input(3).get_float(m_maximum)}
+    });
+}
+
 void Random_node::imgui()
 {
-    graph_parameter_row("Seed");
-    if (ImGui::DragInt("##seed", &m_seed, 0.1f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Seed", m_seed, get_input(0).get_int(m_seed), Graph_drag{.speed = 0.1f})) { mark_dirty(); }
     graph_parameter_row("Stream");
     if (ImGui::InputText("##stream", &m_stream)) { mark_dirty(); }
-    graph_parameter_row("Index");
-    if (ImGui::DragInt("##index", &m_index, 0.1f, 0, 1000000)) { mark_dirty(); }
-    graph_parameter_row("Minimum");
-    if (ImGui::DragFloat("##minimum", &m_minimum, 0.01f)) { mark_dirty(); }
-    graph_parameter_row("Maximum");
-    if (ImGui::DragFloat("##maximum", &m_maximum, 0.01f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Index", m_index, get_draw_index(), Graph_drag{.speed = 0.1f, .min_value = 0.0f, .max_value = 1000000.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Minimum", m_minimum, get_input(2).get_float(m_minimum))) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[3], "Maximum", m_maximum, get_input(3).get_float(m_maximum))) { mark_dirty(); }
     graph_text_line();
     ImGui::Text("= %f", static_cast<double>(get_output(0).get_float()));
     graph_line_pin(get_output_pins()[0]);

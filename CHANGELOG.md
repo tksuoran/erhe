@@ -26,6 +26,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Input_script` plays a JSON list of steps through the windows, and a program derives from it to add steps and wait conditions; `Script_input` injects the window events of one gesture (`doc/erhe/imgui.md` "Input script"). New public dependency nlohmann_json.
 - `erhe::imgui`: the step `key` of `Input_script` takes modifiers, as in `ctrl+s` (`doc/erhe/imgui.md` "Input script").
 - `erhe::imgui`: `EditorContext::Link()` of the node editor takes `LinkFlags`: a dashed link, and one whose route a double-click does not edit; `GetPinCenter()` gives the place of a pin, `GetDraggedPin()` the pin a new link is dragged from, and `EnableMixedSelection()` lets nodes and links be selected together (`doc/editor/graph_editor.md`).
+- `erhe::imgui`: `set_recorded_item_value()` and `Imgui_item_recorder::get_value()` keep the value a widget shows with its recorded items (`doc/erhe/imgui.md` "Item recorder").
 - `erhe::imgui`: `recorded_text()` takes a `Recorded_text_name`; `widget_and_text` keeps the line's text in the item's recorded name inside a widget that names its items (`doc/erhe/imgui.md` "Item recorder").
 - `erhe::net`: `get_ipv4_scope()` (`local_address.hpp`) tells whether an IPv4 address is private or one of the Internet (`doc/erhe/net.md` "Addresses").
 - `erhe::net`: `Port_mapping` (`port_mapping.hpp`) opens a port in the router by NAT-PMP or UPnP, renews it and closes it; not on Android (`doc/erhe/net.md` "Port mapping"). New dependencies miniupnpc and libnatpmp, from vcpkg.

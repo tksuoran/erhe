@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -1371,6 +1372,245 @@ def section_extra_rows():
     check(S, "a drag of an offset is one entry", any(read()) and undo_depth() == depth + 2, f"{read()}, {undo_depth() - depth}")
     undo()
     check(S, "and its undo takes it back", not any(read()), str(read()))
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
+
+
+# Input pins of a value type without a row that has a constant, by node type ("*" at the end: any that begins so) and pin.
+LINKED_INPUT_EXEMPT = {
+    ("switch_*", "option *"): "an option without a link gives nothing: it has no constant",
+    ("connector", "position"): "the rows of x, y and z show it",
+    ("light_frame", "position"): "the rows of x, y and z show it",
+    ("light_frame", "only if"): "no constant: the row says always, true or false",
+    ("check", "only if"): "no constant: the row says always, true or false",
+    ("handle", "*"): "reads which Group Input the link comes from, not its value; the row names it",
+    ("map_property", "parameter"): "reads which Group Input the link comes from, not its value; the row names it",
+    ("detail_count", "parameter"): "reads which Group Input the link comes from, not its value; the row names it",
+    ("group_output", "*"): "gives on what the link gives: it has no constant",
+}
+
+# The parameters under which a type shows a row for each input; more than one where they exclude each other.
+LINKED_INPUT_PARAMETERS = {
+    "expression": [{"formula": "a + b + c + d + e + f + g + h"}],
+    "frame": [{"form": 1}, {"form": 2}, {"form": 3}, {"form": 4}],
+    "extrusion": [{"end": "point", "pieces": [["0", "i+1", "i+2"]]}],
+    "formula_profile": [{"rows": ["wide; i", "0; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
+    "formulas": [{"rows": ["sum = wide + sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
+    "supply": [{"property": "child.length"}],
+    "group_output": [{"type": "float"}],
+    "check": [{"message": "{a} {b} {c} {d}"}],
+}
+
+PIN_KINDS = {2: "float", 3: "int", 4: "bool", 5: "vec3"}  # by Geometry_pin_key
+LINKED_INPUT_SOURCES = {"float": "float", "int": "integer", "bool": "bool", "vec3": "formulas"}  # not vector, whose rows are named as those of a position
+
+# (type, pin, linked value, shown value): what the evaluation makes of a value past a limit.
+LINKED_INPUT_LIMITS = [
+    ("switch_part", "index", 5, 0), ("random", "index", -4, 0), ("repeat", "count", 200000, 100000), ("repeat_part", "count", -3, 0),
+    ("distribute", "count", 200000, 100000), ("mesh_sphere", "slices", 1, 3), ("mesh_torus", "minor steps", 1, 3), ("subdivide", "iterations", 9, 6),
+    ("sdf_grid_sphere", "radius", -1.0, 0.001), ("sdf_grid_to_mesh", "adaptivity", 2.0, 1.0), ("sdf_grid_smooth", "iterations", 50, 20), ("integer", "value", 2.6, 3),
+]
+
+
+def numbers_of(item):
+    """The numbers an item shows; a bool is 0 or 1."""
+    text = (item.get("value") or "").replace("true", "1").replace("false", "0")
+    return [float(number) for number in re.findall(r"-?[0-9.]+(?:e[-+]?[0-9]+)?", text)]
+
+
+def section_linked_inputs():
+    """A row whose value an input pin can give, for each node type of the palette: with a link it shows what the link gives, read only,
+    on the canvas and in Node Properties, and without it the constant again."""
+    S = "linked-inputs"
+    scene = scene_name_of_test()
+    for title in (GRAPH_WINDOW, "Node Properties"):
+        mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+
+    def exemption(type_name, pin):
+        matches = lambda pattern, text: text.startswith(pattern[:-1]) if pattern.endswith("*") else text == pattern
+        return next((key for key in LINKED_INPUT_EXEMPT if matches(key[0], type_name) and matches(key[1], pin)), None)
+
+    def canvas_rows(names):
+        """The items of the row of each pin; the node looked at is right of its sources."""
+        rows = {}
+        for item in call("get_imgui_items", {"window": GRAPH_WINDOW, "limit": 4000, "visible_only": False})["items"]:
+            name = re.sub(r"\.[xyz]$", "", item.get("label") or "")
+            if name in names and "value" in item:
+                rows.setdefault(name, []).append(item)
+        for name, found in rows.items():
+            right = max(found, key=lambda item: item["x"])
+            rows[name] = [item for item in found if right["x"] - item["x"] < 10 * right["height"]]  # a node is less wide
+        return rows
+
+    def properties():
+        return call("get_imgui_items", {"window": "Node Properties", "limit": 4000, "visible_only": False})["items"]
+
+    def enabled_ids():
+        return {item["id"] for item in properties() if not item["status"]["disabled"]}
+
+    def close(shown, expected):
+        return len(shown) == len(expected) and all(abs(a - b) <= 0.0006 + 1e-5 * abs(b) for a, b in zip(shown, expected))
+
+    def is_read_only(row, expected):
+        return bool(row) and all(item["status"]["disabled"] and close(numbers_of(item), expected) for item in row)
+
+    def make_source(kind, value):
+        node = add_node(LINKED_INPUT_SOURCES[kind])["id"]
+        set_param(node, {"rows": ["vec3 p = {}; {}; {}".format(*value)], "inputs": []} if kind == "vec3" else {"value": value})
+        return node
+
+    def settle():
+        wait_layout()
+        get_graph()
+        wait_frames(3)
+
+    def select(node_id):
+        call("geometry_graph_select_nodes", {"node_ids": [node_id]})
+        wait_frames(3)
+        header = next((item for item in properties() if item.get("label") == "Parameters" and item["status"]["openable"]), None)
+        if header is not None and not header["status"]["opened"]:
+            call("imgui_click", {"window": "Node Properties", "label": "Parameters"})
+            wait_frames(3)
+
+    shape = group_asset("Linked Shape", [("box", {}), ("part_to_geometry", {}), ("shape_output", SHAPE_FIELDS), ("group_output", {"name": "mesh", "type": "geometry"})],
+                        [(0, 0, 1, 0), (0, 0, 2, 0), (1, 0, 3, 0)])
+    covered, exempted, checked_types = {}, set(), 0
+    mutate("create_node", {"name": "Linked Input Mesh", "scene_name": scene})
+    fresh_graph()
+    ball, made = add_node("mesh_sphere")["id"], add_node("output")["id"]
+    connect(ball, 0, made, 0)
+    bind_node(scene, "Linked Input Mesh")
+
+    types = [entry["type"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]]
+    for type_name in [*types, "smoke_values"]:
+        for parameters in LINKED_INPUT_PARAMETERS.get(type_name, [{}]):
+            fresh_graph()
+            if type_name == "smoke_values":  # an instance of a group
+                node_id = add_group(SMOKE_VALUES, "smoke_values")["id"]
+            elif type_name == "for_each_part":  # its count has a row in Node Properties once it has a group
+                node_id = add_group(group_asset("Linked Row", [("box", {}), ("group_output", {"name": "parts", "type": "part"}), ("group_input", {"name": "count", "type": "int", "default": 2})], [(0, 0, 1, 0)]), "smoke_linked_row")["id"]
+                set_param(node_id, {"for_each": True})
+            elif type_name in ("shape_output", "agent", "detail", *SHAPE_MEMBERS):  # these belong in a shape
+                enter(add_group(shape, "smoke_linked_shape")["id"])
+                node_id = node_of_type("shape_output") if type_name == "shape_output" else add_node(type_name)["id"]
+            else:
+                node_id = add_node(type_name)["id"]
+            if type_name == "scene_mesh":
+                parameters = {"mesh": "Linked Input Mesh Mesh"}
+            if parameters:
+                set_param(node_id, parameters)
+            pins = [(pin["slot"], pin["name"], PIN_KINDS[pin["key"]]) for pin in node_by_id(get_graph(), node_id)["inputs"] if pin["key"] in PIN_KINDS]
+            for _, name, _ in pins:
+                covered.setdefault((type_name, name), False)
+            if not pins:
+                continue
+            if type_name in ("switch_geometry", "switch_part", "switch_profile"):  # the index reaches a linked option
+                option = add_node({"switch_geometry": "mesh_box", "switch_part": "box", "switch_profile": "profile"}[type_name])["id"]
+                connect(option, 0, node_id, 6)
+            checked_types += 1
+            settle()
+            select(node_id)
+            names = {name for _, name, _ in pins}
+            before = canvas_rows(names)
+            stored = node_by_id(get_graph(), node_id)["parameters"]
+            enabled_before = enabled_ids()
+            linked, component_count = {}, 0
+            for slot, name, kind in pins:
+                key = exemption(type_name, name)
+                if key is not None:
+                    exempted.add(key)
+                    covered[(type_name, name)] = True
+                    check(S, f"{type_name}: the exempt pin '{name}' has no constant to edit", not any(item["status"]["inputable"] or item["status"]["checkable"] for item in before.get(name, [])), str(before.get(name)))
+                    if not type_name.startswith("switch_"):
+                        continue
+                    constant = [0.0] * (3 if kind == "vec3" else 1)
+                elif name not in before:
+                    continue  # not shown at these parameters
+                else:
+                    covered[(type_name, name)] = True
+                    if not check(S, f"{type_name}: the row of '{name}' is edited without a link", all(not item["status"]["disabled"] for item in before[name]), str(before[name])):
+                        continue
+                    constant = numbers_of(before[name][0])
+                    if not constant:
+                        constant = [0.0]
+                if kind == "float":
+                    value = 7.0 if type_name == "integer" else constant[0] + 0.25
+                    expected = [value]
+                elif kind == "int":
+                    value = 1 if name == "collision" else int(constant[0]) + 1
+                    expected = [0.0 if type_name == "scene_mesh" else float(value)]  # the mesh has one primitive
+                elif kind == "bool":
+                    value = not constant[0]
+                    expected = [float(value)]
+                else:
+                    expected = value = [constant[0] + 0.25, constant[1] + 0.5, constant[2] + 0.75]
+                source = make_source(kind, value)
+                connect(source, 0, node_id, slot)
+                linked[name] = (source, slot, expected)
+                if key is None:
+                    component_count += len(expected)
+            rows_checked = {name: expected for name, (_, _, expected) in linked.items() if exemption(type_name, name) is None}
+            if not linked:
+                continue
+            settle()
+            select(node_id)
+            after = canvas_rows(names)
+            for name, expected in rows_checked.items():
+                row = after.get(name, [])
+                check(S, f"{type_name}: the row of '{name}' shows the linked value, read only", is_read_only(row, expected),
+                      f"expected {expected}, {[(item.get('label'), item.get('value'), item['status']['disabled']) for item in row]}")
+            shown = [item for item in properties() if item["status"]["disabled"]]
+            wrong = [name for name, expected in rows_checked.items() if not any(set(map(lambda v: round(v, 3), expected)) <= {round(v, 3) for v in numbers_of(item)} for item in shown)]
+            check(S, f"{type_name}: Node Properties shows the linked values, read only", not wrong, f"{wrong}: {[(item.get('label'), item.get('value')) for item in shown]}")
+            if type_name not in ("smoke_values", "for_each_part"):  # there a text takes the place of the widget
+                turned = enabled_before & {item["id"] for item in shown}
+                check(S, f"{type_name}: Node Properties leaves none of them to edit", len(turned) >= component_count, f"{len(turned)} of {component_count}")
+            check(S, f"{type_name}: the constants stay as they are", node_by_id(get_graph(), node_id)["parameters"] == stored)
+            for source, slot, _ in linked.values():
+                disconnect(source, 0, node_id, slot)
+            get_graph()
+            wait_frames(3)
+            again = canvas_rows(names)
+            state = lambda rows: {name: [(item.get("label"), item.get("value"), item["status"]["disabled"]) for item in rows.get(name, [])] for name in rows_checked}
+            check(S, f"{type_name}: without the links the constants are back, to edit", state(again) == state(before) and enabled_before <= enabled_ids(), f"{state(again)}, before {state(before)}")
+    missed = sorted(key for key, is_covered in covered.items() if not is_covered)
+    check(S, "each input of a value type has a row or an exemption", not missed, str(missed))
+    check(S, "each exemption is of a pin there is", exempted == set(LINKED_INPUT_EXEMPT), str(set(LINKED_INPUT_EXEMPT) - exempted))
+    check(S, "the palette has types with such inputs", checked_types >= 40, str(checked_types))
+
+    for type_name, name, value, expected in LINKED_INPUT_LIMITS:
+        if type_name not in types:
+            continue  # a build without OpenVDB
+        fresh_graph()
+        node_id = add_node(type_name)["id"]
+        slot, kind = next((pin["slot"], PIN_KINDS[pin["key"]]) for pin in node_by_id(get_graph(), node_id)["inputs"] if pin["name"] == name)
+        source = make_source(kind, value)
+        connect(source, 0, node_id, slot)
+        settle()
+        row = canvas_rows({name}).get(name, [])
+        check(S, f"{type_name}: '{name}' linked to {value} shows {expected}, which the node uses", is_read_only(row, [expected]), str([(item.get("value"), item["status"]["disabled"]) for item in row]))
+
+    # A linked position shows in the rows of x, y and z, and each can have a link of its own.
+    fresh_graph()
+    enter(add_group(shape, "smoke_linked_shape")["id"])
+    connector = add_node("connector")["id"]
+    connect(make_source("vec3", [1.5, 2.5, 3.5]), 0, connector, 0)
+    connect(make_source("float", 9.0), 0, connector, 2)
+    settle()
+    rows = canvas_rows({"x", "y", "z"})
+    check(S, "connector: a linked position is in the rows of its components", all(is_read_only(rows.get(name, []), [value]) for name, value in (("x", 1.5), ("y", 9.0), ("z", 3.5))), str(rows))
+
+    # One component of a vector linked: the others are edited in Node Properties.
+    fresh_graph()
+    box = add_node("mesh_box")["id"]
+    connect(make_source("float", 2.5), 0, box, 1)
+    settle()
+    select(box)
+    size = [item for item in properties() if re.fullmatch(r"Size\.[xyz]", item.get("label") or "")]
+    if check(S, "mesh_box: Node Properties has the linked component of the size read only", [item["status"]["disabled"] for item in size] == [False, True, False] and numbers_of(size[1]) == [1.0, 2.5, 1.0], str(size)):
+        depth = undo_depth()
+        call("mouse_drag", {"from": [size[2]["center_x"], size[2]["center_y"]], "to": [size[2]["center_x"] + 60, size[2]["center_y"]], "frames": 10})
+        stored = node_by_id(get_graph(), box)["parameters"]["size"]
+        check(S, "mesh_box: a drag of another component leaves the constant of the linked one", stored[:2] == [1.0, 1.0] and stored[2] > 1.0 and undo_depth() == depth + 1, str(stored))
     mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
 
 
@@ -4499,14 +4739,14 @@ def group_edit_drag(S):
     wait_frames(10)
     facets = controlled_mesh_facets(scene, carrier)
     depth = undo_depth()
-    # The components of a drag field have no label: the rows of three are Size and Subdivisions.
+    # The components of a drag field without a pin have no label: the row of three is Subdivisions.
     rows = {}
     for item in items():
         if item["status"]["inputable"] and not item.get("label"):
             rows.setdefault(item["y"], []).append(item)
     rows = [row for _, row in sorted(rows.items()) if len(row) == 3]
-    if check(S, "the drag field is on the canvas", len(rows) == 2, str(rows)):
-        x, y = rows[1][0]["center_x"], rows[1][0]["center_y"]
+    if check(S, "the drag field is on the canvas", len(rows) == 1, str(rows)):
+        x, y = rows[0][0]["center_x"], rows[0][0]["center_y"]
         call("mouse_drag", {"from": [x, y], "to": [x + 60, y], "frames": 20, "hold": True})
         get_graph()
         held = controlled_mesh_facets(scene, carrier)
@@ -4928,7 +5168,8 @@ def convert_value_drag(S):
         facets, depth = controlled_mesh_facets(scene, carrier), undo_depth()
         shown = items()
         field = next((i for i in shown if i.get("label") == "slices"), None)
-        check(S, f"{where}: a linked input has no field", not any(i.get("label") == "radius" for i in shown))
+        linked = [(i.get("value"), i["status"]["disabled"], i["status"]["inputable"]) for i in shown if i.get("label") == "radius"]
+        check(S, f"{where}: a linked input has no field, but the value as a text", linked == [("0.750", True, False)], str(linked))
         if not check(S, f"{where}: the row of 'slices' is shown", field is not None, str([i.get("label") for i in shown])):
             continue
         x, y = field["center_x"], field["center_y"]
@@ -6297,6 +6538,7 @@ def main():
         section_bake_input_key_in_flight,
         section_bake_lookup_close,
         section_stress,
+        section_linked_inputs,
         section_extra_rows, # last: it leaves the graph window drawn, which lays nodes out
     ]
     parser = argparse.ArgumentParser(description="Geometry nodes smoke test")

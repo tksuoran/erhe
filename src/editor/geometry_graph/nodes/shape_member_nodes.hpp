@@ -40,6 +40,7 @@ public:
     [[nodiscard]] auto make_connector(const char* name, Kit_connector& out_connector) const -> std::string;
 
 private:
+    [[nodiscard]] auto inputs_imgui() -> bool; // the rows of the input pins; true on a change
     void make_shown(Shown& out) const override;
 
     Kit_connector_fields m_fields;
@@ -205,6 +206,7 @@ public:
     [[nodiscard]] auto add_frame(const char* name, std::vector<Kit_light_frame>& io_frames) const -> std::string;
 
 private:
+    [[nodiscard]] auto inputs_imgui() -> bool; // the rows of the input pins; true on a change
     [[nodiscard]] auto get_position() const -> glm::vec3;
     void make_shown(Shown& out) const override;
 

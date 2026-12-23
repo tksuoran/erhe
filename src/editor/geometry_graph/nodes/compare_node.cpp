@@ -93,6 +93,14 @@ void Compare_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = result});
 }
 
+auto Compare_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {a_property, 0, get_input(0).get_float(m_a)},
+        {b_property, 1, get_input(1).get_float(m_b)}
+    });
+}
+
 void Compare_node::imgui()
 {
     const char* operation_names[] = { "Less", "Less or Equal", "Greater", "Greater or Equal", "Equal", "Not Equal" };

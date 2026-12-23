@@ -188,10 +188,18 @@ auto Transform_node::get_warnings() const -> std::vector<std::string>
     return warnings;
 }
 
+auto Transform_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {translation_property, 1, get_input(1).get_vec3(m_translation)},
+        {rotation_degrees_property, 2, get_input(2).get_vec3(m_rotation_degrees)},
+        {scale_property, 3, get_input(3).get_vec3(m_scale)}
+    });
+}
+
 void Transform_node::imgui()
 {
-    graph_parameter_row("Translation");
-    if (ImGui::DragFloat3("##translation", &m_translation.x, 0.01f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Translation", m_translation, get_input(1).get_vec3(m_translation))) { mark_dirty(); }
     const char* rotation_mode_names[] = { "Euler (deg)", "Quaternion" };
     int rotation_mode = static_cast<int>(m_rotation_mode);
     graph_parameter_row("Rotation mode");
@@ -203,11 +211,9 @@ void Transform_node::imgui()
         graph_parameter_row("Rotation (quat xyzw)");
         if (ImGui::DragFloat4("##rotation_quaternion", &m_rotation_quaternion.x, 0.01f)) { mark_dirty(); }
     } else {
-        graph_parameter_row("Rotation (deg)");
-        if (ImGui::DragFloat3("##rotation", &m_rotation_degrees.x, 0.1f)) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[2], "Rotation (deg)", m_rotation_degrees, get_input(2).get_vec3(m_rotation_degrees), Graph_drag{.speed = 0.1f})) { mark_dirty(); }
     }
-    graph_parameter_row("Scale");
-    if (ImGui::DragFloat3("##scale", &m_scale.x, 0.01f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[3], "Scale", m_scale, get_input(3).get_vec3(m_scale))) { mark_dirty(); }
     graph_show_warnings(*this);
 }
 

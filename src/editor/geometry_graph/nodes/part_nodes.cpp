@@ -218,6 +218,14 @@ void Box_part_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map, m_map_space), frame, static_cast<uint32_t>(m_slot))});
 }
 
+auto Box_part_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {lo_property, c_box_lo_slot, get_corner(c_box_lo_slot, m_lo), Property_pins::per_component},
+        {hi_property, c_box_hi_slot, get_corner(c_box_hi_slot, m_hi), Property_pins::per_component}
+    });
+}
+
 void Box_part_node::imgui()
 {
     const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
@@ -435,19 +443,21 @@ void Prism_part_node::evaluate(Geometry_graph&)
     );
 }
 
+auto Prism_part_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {segments_property, c_prism_segments_slot, get_input(c_prism_segments_slot).get_int(m_segments)},
+        {radius_property, c_prism_radius_slot, get_input(c_prism_radius_slot).get_float(m_radius)},
+        {low_y_property, c_prism_low_y_slot, get_input(c_prism_low_y_slot).get_float(m_low_y)},
+        {high_y_property, c_prism_high_y_slot, get_input(c_prism_high_y_slot).get_float(m_high_y)}
+    });
+}
+
 void Prism_part_node::imgui()
 {
     const auto  is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
     graph_input_row(get_input_pins()[c_prism_frame_slot], is_linked(c_prism_frame_slot) ? "linked" : "identity");
-    graph_parameter_row("segments");
-    graph_line_pin(get_input_pins()[c_prism_segments_slot]);
-    int segments = is_linked(c_prism_segments_slot) ? get_input(c_prism_segments_slot).get_int(m_segments) : m_segments;
-    ImGui::BeginDisabled(is_linked(c_prism_segments_slot));
-    if (ImGui::DragInt("##segments", &segments, 0.1f, c_min_kit_part_segments, c_max_kit_part_segments, "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        m_segments = segments;
-        mark_dirty();
-    }
-    ImGui::EndDisabled();
+    if (graph_input_row(get_input_pins()[c_prism_segments_slot], "segments", m_segments, get_input(c_prism_segments_slot).get_int(m_segments), Graph_drag{.speed = 0.1f, .min_value = static_cast<float>(c_min_kit_part_segments), .max_value = static_cast<float>(c_max_kit_part_segments), .flags = ImGuiSliderFlags_AlwaysClamp})) { mark_dirty(); }
     const std::pair<std::size_t, float*> rows[] = {{c_prism_radius_slot, &m_radius}, {c_prism_low_y_slot, &m_low_y}, {c_prism_high_y_slot, &m_high_y}};
     for (const auto& [slot, constant] : rows) {
         const float value = get_input(slot).get_float(*constant);

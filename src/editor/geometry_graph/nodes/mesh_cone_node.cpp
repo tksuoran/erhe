@@ -100,12 +100,18 @@ void Mesh_cone_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Mesh_cone_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {height_property, 0, get_input(0).get_float(m_height)},
+        {radius_property, 1, get_input(1).get_float(m_bottom_radius)}
+    });
+}
+
 void Mesh_cone_node::imgui()
 {
-    graph_parameter_row("Height");
-    if (ImGui::DragFloat("##height", &m_height, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    graph_parameter_row("Radius");
-    if (ImGui::DragFloat("##radius", &m_bottom_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Height", m_height, get_input(0).get_float(m_height), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Radius", m_bottom_radius, get_input(1).get_float(m_bottom_radius), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
     graph_parameter_row("Bottom");
     if (ImGui::Checkbox("##bottom", &m_use_bottom)) { mark_dirty(); }
     graph_parameter_row("Slices");

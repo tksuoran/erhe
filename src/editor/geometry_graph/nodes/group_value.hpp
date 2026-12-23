@@ -64,7 +64,7 @@ private:
 // the input states. Returns the new value on a change.
 [[nodiscard]] auto group_value_imgui(const App_context& context, const Geometry_graph_node& node, const Geometry_group_pin& pin, const nlohmann::json& value) -> std::optional<nlohmann::json>;
 
-// One line of text that tells what the payload of a pin of that type holds.
-void group_payload_imgui(const char* prefix, std::size_t key, const Geometry_payload& payload);
+// One line of text that tells what the payload that reaches the input holds.
+void group_payload_imgui(const char* prefix, const Geometry_group_pin& pin, const Geometry_payload& payload);
 
 } // namespace editor

@@ -96,13 +96,8 @@ void Detail_node::imgui()
         ImGui::PopID();
         return is_changed;
     };
-    const erhe::graph::Pin& own_pin   = get_input_pins()[c_own_slot];
-    const bool              is_linked = !own_pin.get_links().empty();
-    int                     own       = get_input(c_own_slot).get_int(m_own);
-    ImGui::BeginDisabled(is_linked);
-    bool is_changed = drag("own", is_linked ? own : m_own, 0, c_most_count);
-    graph_line_pin(own_pin);
-    ImGui::EndDisabled();
+    const erhe::graph::Pin& own_pin = get_input_pins()[c_own_slot];
+    bool is_changed = graph_input_row(own_pin, "own", m_own, get_input(c_own_slot).get_int(m_own), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = static_cast<float>(c_most_count), .flags = ImGuiSliderFlags_AlwaysClamp});
     ImGui::SetItemTooltip("%s", "The count at the default detail");
     is_changed = drag("Least",      m_least,      0, c_most_count) || is_changed;
     is_changed = drag("Most",       m_most,       0, c_most_count) || is_changed;

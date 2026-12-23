@@ -153,28 +153,21 @@ void Shape_output_node::constants_imgui()
     static_assert(std::size(c_collisions) == c_collision_count);
     const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
     bool       is_changed = false;
-    if (is_linked(c_collision_slot)) {
-        const int collision = get_input(c_collision_slot).get_int(-1);
-        graph_input_row(get_input_pins()[c_collision_slot], ((collision >= 0) && (collision < c_collision_count)) ? c_collisions[collision] : "no collision kind");
-    } else {
-        is_changed = graph_enum_row("collision", m_fields.collision, c_collisions, content_scale());
-        graph_line_pin(get_input_pins()[c_collision_slot]);
+    int collision = static_cast<int>(m_fields.collision);
+    if (graph_input_combo_row(get_input_pins()[c_collision_slot], "collision", collision, get_input(c_collision_slot).get_int(collision), c_collisions, content_scale())) {
+        m_fields.collision = static_cast<Kit_collision>(collision);
+        is_changed         = true;
     }
     const float ceiling_scale = get_input(c_ceiling_scale_slot).get_float(m_fields.ceiling_scale);
     is_changed = graph_input_row(get_input_pins()[c_ceiling_scale_slot], &m_fields.ceiling_scale, is_linked(c_ceiling_scale_slot) ? &ceiling_scale : nullptr, 1) || is_changed;
     for (std::size_t i = 0; i < c_kit_side_count; ++i) {
-        const erhe::graph::Pin& pin     = get_input_pins()[c_first_side_slot + i];
-        bool                    is_seam = get_input(c_first_side_slot + i).get_bool(m_fields.seam_sides[i]);
-        ImGui::BeginDisabled(is_linked(c_first_side_slot + i));
-        ImGui::PushID(static_cast<int>(i));
-        graph_parameter_row(std::string{pin.get_name()}.c_str());
-        graph_line_pin(pin);
-        if (ImGui::Checkbox("##seam", &is_seam)) {
+        const std::size_t       slot    = c_first_side_slot + i;
+        const erhe::graph::Pin& pin     = get_input_pins()[slot];
+        bool                    is_seam = m_fields.seam_sides[i];
+        if (graph_input_row(pin, pin.get_name().data(), is_seam, get_input(slot).get_bool(is_seam))) {
             m_fields.seam_sides[i] = is_seam;
-            is_changed = true;
+            is_changed             = true;
         }
-        ImGui::PopID();
-        ImGui::EndDisabled();
     }
     if (is_changed) {
         mark_dirty();

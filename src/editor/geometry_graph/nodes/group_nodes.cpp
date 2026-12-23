@@ -543,7 +543,7 @@ void Group_input_node::default_imgui()
         }
     }
     graph_text_line();
-    group_payload_imgui("Value: ", pin.key, get_output(0)); // in an entered group what its instance hands in
+    group_payload_imgui("Value: ", pin, get_output(0)); // in an entered group what its instance hands in
 }
 
 void Group_input_node::set_group_value(const Geometry_payload& value)
@@ -1789,13 +1789,24 @@ void Group_node::values_imgui()
         }
         ImGui::PushID(static_cast<int>(slot));
         graph_parameter_row(pin.name.c_str());
-        if (!get_input_pins().at(slot).get_links().empty()) {
-            ImGui::BeginDisabled();
-            ImGui::AlignTextToFramePadding();
-            group_payload_imgui("", pin.key, accumulate_input_from_links(slot));
-            ImGui::EndDisabled();
-        } else if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin, get_input_value(pin)); value.has_value()) {
-            m_values[pin.name]           = value.value();
+        const erhe::graph::Pin&       input_pin = get_input_pins().at(slot);
+        std::optional<nlohmann::json> new_value;
+        graph_line_pin(input_pin);
+        {
+            const Graph_input_scope scope{input_pin};
+            if (is_linked(input_pin)) {
+                ImGui::AlignTextToFramePadding();
+                group_payload_imgui("", pin, accumulate_input_from_links(slot));
+            } else {
+                const nlohmann::json& constant = get_input_value(pin);
+                new_value = group_value_imgui(m_context, *this, pin, constant);
+                if (erhe::imgui::is_item_recording()) {
+                    scope.record(constant.dump());
+                }
+            }
+        }
+        if (new_value.has_value()) {
+            m_values[pin.name]           = new_value.value();
             m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
             update_value_objects();
             mark_dirty();

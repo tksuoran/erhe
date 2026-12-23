@@ -465,8 +465,19 @@ has none of them as its type, and Group Selected refuses to cut such a link.
 
 A pin that has no meaning at the node's parameters is not shown, unless it has
 a link: a node says so by `Graph_editor_node::uses_pin()`, as a Handle does for
-the pin `only if` while it has no labels. A Math or Compare input with a link
-shows the value the link gives, read only, as the inputs of the part nodes do.
+the pin `only if` while it has no labels.
+
+The row of a value an input can give holds the constant of the node, with the
+pin beside it. With a link the row shows, read only and greyed, the value the
+evaluation makes of the input (the index of a Switch clamped to its last linked
+option, a count within its limits); the constant stays as it is and is back
+when the link goes. The row is `graph_input_row()`, for a named int
+`graph_input_combo_row()` (`graph_editor_widgets.hpp`). In Node Properties the
+row of a registered property does the same: the node tells what its links give
+by `get_linked_property_value()`, for a vector per component (the size of a Mesh
+Box has a pin for each). The section `linked_inputs` of
+`scripts/geometry_nodes_smoke_test.py` links each such input of each node type
+and names the pins that have no constant.
 
 ## Node types
 

@@ -238,6 +238,28 @@ void Geometry_graph_node::pull_inputs()
     m_input_released = false;
 }
 
+auto Geometry_graph_node::find_linked_property_value(
+    const erhe::property::Dependency_property&  property,
+    const std::initializer_list<Property_input> inputs
+) const -> std::optional<Linked_property_value>
+{
+    const Property_input* const input = std::ranges::find_if(inputs, [&property](const Property_input& i) { return &i.property == &property; });
+    if (input == inputs.end()) {
+        return {};
+    }
+    std::size_t pin_count = 1;
+    if (input->pins == Property_pins::per_component) {
+        pin_count = std::holds_alternative<glm::vec2>(input->used) ? 2 : 3;
+    }
+    uint32_t components = 0;
+    for (std::size_t i = 0; i < pin_count; ++i) {
+        if (!get_input_pins().at(input->slot + i).get_links().empty()) {
+            components |= (input->pins == Property_pins::per_component) ? (1u << i) : ~0u;
+        }
+    }
+    return (components != 0) ? std::optional<Linked_property_value>{Linked_property_value{.value = input->used, .components = components}} : std::nullopt;
+}
+
 auto Geometry_graph_node::get_input(const std::size_t i) const -> const Geometry_payload&
 {
     return m_input_payloads.at(i);

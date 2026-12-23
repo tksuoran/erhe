@@ -72,10 +72,16 @@ void Switch_node::evaluate(Geometry_graph&)
     }
 }
 
+auto Switch_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {index_property, 0, get_selected_option()}
+    });
+}
+
 void Switch_node::imgui()
 {
-    graph_parameter_row("Index");
-    if (ImGui::DragInt("##index", &m_index, 0.05f, 0, c_option_count - 1)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Index", m_index, get_selected_option(), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = static_cast<float>(c_option_count - 1)})) { mark_dirty(); }
     graph_text_line();
     ImGui::Text("Option: %d", get_selected_option());
 }

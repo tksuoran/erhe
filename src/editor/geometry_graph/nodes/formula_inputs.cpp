@@ -338,7 +338,6 @@ auto formula_inputs_imgui(Geometry_graph_node& node, std::vector<Formula_input>&
         Formula_input&          input     = inputs[i];
         const std::size_t       slot      = first + i;
         const erhe::graph::Pin& pin       = node.get_input_pins()[slot];
-        const bool              is_linked = !pin.get_links().empty();
         ImGui::PushID(static_cast<int>(slot));
         graph_line();
         graph_line_pin(pin);
@@ -353,27 +352,26 @@ auto formula_inputs_imgui(Geometry_graph_node& node, std::vector<Formula_input>&
         }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        const double value      = is_linked ? input.get_value(node.get_input(slot)) : input.value;
-        double       new_value  = value;
+        const double used       = input.get_value(node.get_input(slot));
+        double       new_value  = input.value;
         bool         is_changed = false;
-        ImGui::BeginDisabled(is_linked);
         switch (input.key) {
             case Geometry_pin_key::int_value: {
-                int number = static_cast<int>(value);
-                is_changed = ImGui::DragInt("##value", &number, 0.05f);
-                new_value  = static_cast<double>(number);
+                int constant = static_cast<int>(input.value);
+                is_changed = graph_input_value(pin, constant, static_cast<int>(used), Graph_drag{.speed = 0.05f});
+                new_value  = static_cast<double>(constant);
                 break;
             }
             case Geometry_pin_key::bool_value: {
-                bool is_true = (value != 0.0);
-                is_changed = ImGui::Checkbox("##value", &is_true);
-                new_value  = is_true ? 1.0 : 0.0;
+                bool constant = (input.value != 0.0);
+                is_changed = graph_input_value(pin, constant, used != 0.0);
+                new_value  = constant ? 1.0 : 0.0;
                 break;
             }
             default: {
-                float number = static_cast<float>(value);
-                is_changed = ImGui::DragFloat("##value", &number, 0.01f);
-                new_value  = static_cast<double>(number);
+                float constant = static_cast<float>(input.value);
+                is_changed = graph_input_value(pin, constant, static_cast<float>(used));
+                new_value  = static_cast<double>(constant);
                 break;
             }
         }
@@ -381,8 +379,6 @@ auto formula_inputs_imgui(Geometry_graph_node& node, std::vector<Formula_input>&
             input.value = new_value;
             node.mark_dirty();
         }
-        erhe::imgui::set_item_debug_label(input.name);
-        ImGui::EndDisabled();
         if (!input.refusal.empty()) {
             graph_wrapped_text(ImGui::GetStyleColorVec4(ImGuiCol_Text), input.refusal.c_str());
         }

@@ -157,6 +157,18 @@ void Frame_node::evaluate(Geometry_graph&)
     );
 }
 
+auto Frame_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {origin_property, 0, get_input(0).get_vec3(m_origin)},
+        {direction_property, 1, get_input(1).get_vec3(m_direction)},
+        {lean_x_property, 2, get_input(2).get_float(m_lean_x)},
+        {lean_z_property, 3, get_input(3).get_float(m_lean_z)},
+        {slope_property, 4, get_input(4).get_float(m_slope)},
+        {rise_property, 5, get_input(5).get_float(m_rise)}
+    });
+}
+
 void Frame_node::imgui()
 {
     const char* form_names[] = { "Identity", "Turned", "Leaning", "Sloping", "Rising", "Along", "Beam" };
@@ -166,25 +178,19 @@ void Frame_node::imgui()
         m_form = static_cast<Frame_form>(form);
         mark_dirty();
     }
-    graph_parameter_row("Origin");
-    if (ImGui::DragFloat3("##origin", &m_origin.x, 0.01f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Origin", m_origin, get_input(0).get_vec3(m_origin))) { mark_dirty(); }
     if (has_direction(m_form)) {
-        graph_parameter_row("Direction");
-        if (ImGui::DragFloat3("##direction", &m_direction.x, 0.01f)) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[1], "Direction", m_direction, get_input(1).get_vec3(m_direction))) { mark_dirty(); }
     }
     if (m_form == Frame_form::leaning) {
-        graph_parameter_row("Lean X");
-        if (ImGui::DragFloat("##lean_x", &m_lean_x, 0.01f)) { mark_dirty(); }
-        graph_parameter_row("Lean Z");
-        if (ImGui::DragFloat("##lean_z", &m_lean_z, 0.01f)) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[2], "Lean X", m_lean_x, get_input(2).get_float(m_lean_x))) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[3], "Lean Z", m_lean_z, get_input(3).get_float(m_lean_z))) { mark_dirty(); }
     }
     if (m_form == Frame_form::sloping) {
-        graph_parameter_row("Slope");
-        if (ImGui::DragFloat("##slope", &m_slope, 0.01f)) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[4], "Slope", m_slope, get_input(4).get_float(m_slope))) { mark_dirty(); }
     }
     if (m_form == Frame_form::rising) {
-        graph_parameter_row("Rise");
-        if (ImGui::DragFloat("##rise", &m_rise, 0.01f)) { mark_dirty(); }
+        if (graph_input_row(get_input_pins()[5], "Rise", m_rise, get_input(5).get_float(m_rise))) { mark_dirty(); }
     }
 }
 

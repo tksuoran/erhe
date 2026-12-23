@@ -68,7 +68,7 @@ void Distribute_points_node::evaluate(Geometry_graph&)
         return;
     }
 
-    const int count = std::clamp(get_input(1).get_int(m_count), 0, 100000);
+    const int count = get_point_count();
     const int seed  = get_input(2).get_int(m_seed);
 
     // Fan triangulate every facet and build a cumulative area table so
@@ -133,12 +133,23 @@ void Distribute_points_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = points});
 }
 
+auto Distribute_points_node::get_point_count() const -> int
+{
+    return std::clamp(get_input(1).get_int(m_count), 0, c_max_point_count);
+}
+
+auto Distribute_points_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {count_property, 1, get_point_count()},
+        {seed_property, 2, get_input(2).get_int(m_seed)}
+    });
+}
+
 void Distribute_points_node::imgui()
 {
-    graph_parameter_row("Count");
-    if (ImGui::DragInt("##count", &m_count, 1.0f, 0, 100000)) { mark_dirty(); }
-    graph_parameter_row("Seed");
-    if (ImGui::DragInt("##seed", &m_seed, 0.1f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Count", m_count, get_point_count(), Graph_drag{.speed = 1.0f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_point_count)})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Seed", m_seed, get_input(2).get_int(m_seed), Graph_drag{.speed = 0.1f})) { mark_dirty(); }
 
     const std::shared_ptr<Point_cloud> points = get_output(0).get_points();
     if (points) {
@@ -247,10 +258,16 @@ void Instance_on_points_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = instances});
 }
 
+auto Instance_on_points_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {scale_property, 2, get_input(2).get_float(m_scale)}
+    });
+}
+
 void Instance_on_points_node::imgui()
 {
-    graph_parameter_row("Scale");
-    if (ImGui::DragFloat("##scale", &m_scale, 0.01f, 0.0f, 100.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Scale", m_scale, get_input(2).get_float(m_scale), Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 100.0f})) { mark_dirty(); }
     graph_parameter_row("Align to normal");
     if (ImGui::Checkbox("##align_to_normal", &m_align_to_normal)) { mark_dirty(); }
 
@@ -365,7 +382,7 @@ Repeat_node::Repeat_node(const std::size_t pin_key)
 void Repeat_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const int count = std::min(get_input(1).get_int(m_count), c_max_count);
+    const int count = get_count();
     if ((!get_input(0).get_geometry() && !get_input(0).get_part()) || (count < 1)) {
         set_output(0, Geometry_payload{});
         return;
@@ -399,10 +416,21 @@ void Repeat_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = instances});
 }
 
+auto Repeat_node::get_count() const -> int
+{
+    return std::clamp(get_input(1).get_int(m_count), 0, c_max_count);
+}
+
+auto Repeat_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {count_property, 1, get_count()}
+    });
+}
+
 void Repeat_node::imgui()
 {
-    graph_parameter_row("Count");
-    if (ImGui::DragInt("##count", &m_count, 0.1f, 0, c_max_count)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Count", m_count, get_count(), Graph_drag{.speed = 0.1f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_count)})) { mark_dirty(); }
 
     const std::shared_ptr<Geometry_instances>  instances = get_output(0).get_instances();
     const std::shared_ptr<const Kit_part_list> part      = get_output(0).get_part();

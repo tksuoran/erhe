@@ -281,7 +281,9 @@ what Dear ImGui submitted in one frame, which is what the editor's
   `clear`, so the value button alone takes the row's name). It names only the items of the window current when it
   is called (the row's window), so a popup the widget opened - a combo's
   list - keeps its entries' own labels. `is_item_recording()` guards building the text. Item
-  tree rows and property rows use these.
+  tree rows and property rows use these. `set_recorded_item_value(first_index,
+  value)` gives such a run the value its widget shows, which Dear ImGui does
+  not report (`Imgui_item_recorder::get_value()`).
 - **Threading.** Every ImGui context erhe creates is driven from the main
   thread in the editor's M2 phase (`doc/editor/editor.md` "Frame phases and
   the render thread") - `Imgui_windows::begin_frame` / `draw_imgui_windows` /

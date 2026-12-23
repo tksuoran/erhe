@@ -328,6 +328,10 @@ float cursor in canvas units that every line of node content advances. Node
   and frame. Pins are placed after the content in the same frame, so they
   follow rows that appear, disappear or move; a pin whose line is not drawn
   takes a row below.
+- `graph_input_row(pin, label, constant, used)` - the row of an input pin,
+  beside it: the constant to edit, or, while the pin is linked, the used value,
+  read only. `graph_input_combo_row()` is that of a named int; a widget of
+  another form is drawn within a `Graph_input_scope`.
 - `graph_line_canvas_pin()` - a pin beside the line that the graph does not
   have.
 

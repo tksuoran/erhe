@@ -44,6 +44,10 @@ migrated" table lists the hand-written rows that are authored state; section
    and a kit layout node's "Kit Layout" group, whose value rows stand for the
    developer-only raw `Kit_layout` rows (`doc/editor/level_tools.md` "Kit
    layout rows"). The editing ones are the R5 exception.
+   A linked value source (`Dependency_property_rows::set_linked_value_source()`,
+   set by Node Properties) gives the value a row shows read only in place of
+   the item's own, whole or per component of a vector: what the links of a
+   graph node give (`doc/editor/geometry_nodes.md` "Pin rows").
 4. Edit hooks (`Property_edit_hook`, registered in the `Properties`
    constructor through `Dependency_property_rows::add_edit_hook()`) follow
    the live writes of a generic row's drag or typed input: `begin` at the

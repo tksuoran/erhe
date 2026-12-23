@@ -49,6 +49,7 @@ public:
     int      item_flags     {0};
     uint32_t label_offset   {c_no_label}; // into the label arena
     uint32_t role_offset    {c_no_label}; // into the label arena; see set_item_debug_role()
+    uint32_t value_offset   {c_no_label}; // into the label arena; see set_recorded_item_value()
     bool     has_item_data  {false};      // ItemAdd carried an ImGuiLastItemData
     bool     has_status     {false};      // ItemInfo filled status_flags
     bool     has_clip_test  {false};      // status_flags carries a clip test result without ImGuiLastItemData (recorded_text)
@@ -79,6 +80,7 @@ public:
 
     [[nodiscard]] auto get_records        () const -> const std::vector<Item_record>&;
     [[nodiscard]] auto get_label          (const Item_record& record) const -> std::string_view;
+    [[nodiscard]] auto get_value          (const Item_record& record) const -> std::string_view;
     [[nodiscard]] auto has_records        () const -> bool;
     // Number of hook calls this recorder has received since it was created.
     // A frame without a recording request must not move it.
@@ -110,6 +112,9 @@ public:
     // named: a popup the widget opened (a combo's list, a tooltip) records
     // its items in its own window, and they keep their own labels.
     void set_labels_from(std::size_t first_index, ImGuiID window_id, std::string_view label);
+
+    // Gives the items set_labels_from() would name the value their widget shows; see set_recorded_item_value() below.
+    void set_value_from(std::size_t first_index, ImGuiID window_id, std::string_view value);
 
     [[nodiscard]] auto find_label(ImGuiID id) const -> const char*;
 
@@ -168,6 +173,9 @@ void set_item_debug_role(std::string_view role);
 [[nodiscard]] auto get_recorded_item_count() -> std::size_t;
 
 void set_recorded_item_labels(std::size_t first_index, std::string_view label);
+
+// Gives the items recorded since first_index the value their widget shows, which Dear ImGui does not report.
+void set_recorded_item_value(std::size_t first_index, std::string_view value);
 
 // The name of a recorded text line inside a widget that names its items with
 // set_recorded_item_labels().

@@ -438,12 +438,7 @@ void Scene_mesh_geometry_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
-    const int primitive_index = std::clamp(
-        get_input(0).get_int(m_primitive_index),
-        0,
-        static_cast<int>(m_source_geometries.size()) - 1
-    );
-    const std::shared_ptr<erhe::geometry::Geometry>& source = m_source_geometries.at(static_cast<std::size_t>(primitive_index));
+    const std::shared_ptr<erhe::geometry::Geometry>& source = m_source_geometries.at(static_cast<std::size_t>(get_primitive_index()));
     if (!source || (source->get_mesh().facets.nb() == 0)) {
         set_output(0, Geometry_payload{});
         return;
@@ -512,6 +507,16 @@ void Scene_mesh_geometry_node::unregistered_parameters_imgui(App_context&)
     }
 }
 
+auto Scene_mesh_geometry_node::get_primitive_index() const -> int
+{
+    return std::clamp(get_input(0).get_int(m_primitive_index), 0, std::max(static_cast<int>(m_source_geometries.size()) - 1, 0));
+}
+
+auto Scene_mesh_geometry_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {{primitive_property, 0, get_primitive_index()}});
+}
+
 void Scene_mesh_geometry_node::imgui()
 {
     // Per-frame retry of a deferred / broken reference while the node is
@@ -550,24 +555,31 @@ void Scene_mesh_geometry_node::imgui()
     if (!m_source_geometries.empty()) {
         const int primitive_count = static_cast<int>(m_source_geometries.size());
         m_primitive_index = std::clamp(m_primitive_index, 0, primitive_count - 1);
+        const erhe::graph::Pin& pin             = get_input_pins()[0];
+        const int               primitive_index = is_linked(pin) ? get_primitive_index() : m_primitive_index;
         char preview[32];
-        snprintf(preview, sizeof(preview), "%d / %d", m_primitive_index + 1, primitive_count);
+        snprintf(preview, sizeof(preview), "%d / %d", primitive_index + 1, primitive_count);
         graph_parameter_row("Primitive");
-        ImGui::SetNextItemWidth(graph_next_item_width(content_scale()));
-        if (ImGui::BeginCombo("##primitive", preview)) {
-            for (int i = 0; i < primitive_count; ++i) {
-                char label[32];
-                snprintf(label, sizeof(label), "%d", i + 1);
-                ImGui::PushID(i);
-                if (ImGui::Selectable(label, i == m_primitive_index) && (i != m_primitive_index)) {
-                    m_primitive_index = i;
-                    mark_dirty();
+        graph_line_pin(pin);
+        {
+            const Graph_input_scope scope{pin};
+            ImGui::SetNextItemWidth(graph_next_item_width(content_scale()));
+            if (ImGui::BeginCombo("##primitive", preview)) {
+                for (int i = 0; i < primitive_count; ++i) {
+                    char label[32];
+                    snprintf(label, sizeof(label), "%d", i + 1);
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(label, i == m_primitive_index) && (i != m_primitive_index)) {
+                        m_primitive_index = i;
+                        mark_dirty();
+                    }
+                    ImGui::PopID();
                 }
-                ImGui::PopID();
+                ImGui::EndCombo();
             }
-            ImGui::EndCombo();
+            scope.record(primitive_index);
         }
-        selected_geometry = m_source_geometries.at(static_cast<std::size_t>(m_primitive_index));
+        selected_geometry = m_source_geometries.at(static_cast<std::size_t>(primitive_index));
     }
 
     // The captured geometry is a snapshot; re-capture on demand (e.g. after

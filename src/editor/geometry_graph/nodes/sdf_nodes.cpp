@@ -117,7 +117,7 @@ Sdf_sphere_node::Sdf_sphere_node()
 void Sdf_sphere_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const float     radius = std::max(0.001f, get_input(0).get_float(m_radius));
+    const float     radius = get_radius();
     const glm::vec3 center = get_input(1).get_vec3(m_center);
 
     std::shared_ptr<erhe::voxel::Grid> sdf = std::make_shared<erhe::voxel::Grid>(
@@ -126,13 +126,24 @@ void Sdf_sphere_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = sdf});
 }
 
+auto Sdf_sphere_node::get_radius() const -> float
+{
+    return std::max(0.001f, get_input(0).get_float(m_radius));
+}
+
+auto Sdf_sphere_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {radius_property, 0, get_radius()},
+        {center_property, 1, get_input(1).get_vec3(m_center)}
+    });
+}
+
 void Sdf_sphere_node::imgui()
 {
     if (m_create_parameters.imgui()) { mark_dirty(); }
-    graph_parameter_row("Radius");
-    if (ImGui::DragFloat("##radius", &m_radius, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
-    graph_parameter_row("Center");
-    if (ImGui::DragFloat3("##center", &m_center.x, 0.01f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Radius", m_radius, get_radius(), Graph_drag{.speed = 0.01f, .min_value = 0.001f, .max_value = 1000.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Center", m_center, get_input(1).get_vec3(m_center))) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
 
@@ -229,8 +240,8 @@ void Sdf_capsule_node::evaluate(Geometry_graph&)
     pull_inputs();
     const glm::vec3 p0      = get_input(0).get_vec3(m_p0);
     const glm::vec3 p1      = get_input(1).get_vec3(m_p1);
-    const float     radius0 = std::max(0.001f, get_input(2).get_float(m_radius0));
-    const float     radius1 = std::max(0.001f, get_input(3).get_float(m_radius1));
+    const float     radius0 = get_radius0();
+    const float     radius1 = get_radius1();
 
     std::shared_ptr<erhe::voxel::Grid> sdf = std::make_shared<erhe::voxel::Grid>(
         erhe::voxel::Grid::make_capsule(m_create_parameters.get_create_info(), p0, p1, radius0, radius1)
@@ -238,17 +249,33 @@ void Sdf_capsule_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = sdf});
 }
 
+auto Sdf_capsule_node::get_radius0() const -> float
+{
+    return std::max(0.001f, get_input(2).get_float(m_radius0));
+}
+
+auto Sdf_capsule_node::get_radius1() const -> float
+{
+    return std::max(0.001f, get_input(3).get_float(m_radius1));
+}
+
+auto Sdf_capsule_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {p0_property, 0, get_input(0).get_vec3(m_p0)},
+        {p1_property, 1, get_input(1).get_vec3(m_p1)},
+        {radius0_property, 2, get_radius0()},
+        {radius1_property, 3, get_radius1()}
+    });
+}
+
 void Sdf_capsule_node::imgui()
 {
     if (m_create_parameters.imgui()) { mark_dirty(); }
-    graph_parameter_row("P0");
-    if (ImGui::DragFloat3("##p0", &m_p0.x, 0.01f)) { mark_dirty(); }
-    graph_parameter_row("P1");
-    if (ImGui::DragFloat3("##p1", &m_p1.x, 0.01f)) { mark_dirty(); }
-    graph_parameter_row("Radius 0");
-    if (ImGui::DragFloat("##radius0", &m_radius0, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
-    graph_parameter_row("Radius 1");
-    if (ImGui::DragFloat("##radius1", &m_radius1, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "P0", m_p0, get_input(0).get_vec3(m_p0))) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "P1", m_p1, get_input(1).get_vec3(m_p1))) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Radius 0", m_radius0, get_radius0(), Graph_drag{.speed = 0.01f, .min_value = 0.001f, .max_value = 1000.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[3], "Radius 1", m_radius1, get_radius1(), Graph_drag{.speed = 0.01f, .min_value = 0.001f, .max_value = 1000.0f})) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
 
@@ -370,7 +397,7 @@ void Sdf_to_geometry_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
-    const float adaptivity = std::clamp(get_input(1).get_float(m_adaptivity), 0.0f, 1.0f);
+    const float adaptivity = get_adaptivity();
 
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("sdf mesh");
     sdf->to_geometry(*geometry.get(), adaptivity);
@@ -378,10 +405,21 @@ void Sdf_to_geometry_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Sdf_to_geometry_node::get_adaptivity() const -> float
+{
+    return std::clamp(get_input(1).get_float(m_adaptivity), 0.0f, 1.0f);
+}
+
+auto Sdf_to_geometry_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {adaptivity_property, 1, get_adaptivity()}
+    });
+}
+
 void Sdf_to_geometry_node::imgui()
 {
-    graph_parameter_row("Adaptivity");
-    if (ImGui::DragFloat("##adaptivity", &m_adaptivity, 0.01f, 0.0f, 1.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Adaptivity", m_adaptivity, get_adaptivity(), Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 1.0f})) { mark_dirty(); }
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
@@ -545,24 +583,38 @@ void Sdf_offset_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
+    std::shared_ptr<erhe::voxel::Grid> result = std::make_shared<erhe::voxel::Grid>(*source.get());
+    result->offset(get_distance());
+    set_output(0, Geometry_payload{.value = result});
+}
+
+auto Sdf_offset_node::get_distance() const -> float
+{
+    const float                              distance = get_input(1).get_float(m_distance);
+    const std::shared_ptr<erhe::voxel::Grid> source   = get_input(0).get_sdf();
+    if (!source) {
+        return distance;
+    }
     // LevelSetFilter::offset advances in ~half-voxel CFL steps and the
     // narrow band only represents +/- background of signed distance, so
     // large offsets are both slow (thousands of renormalization passes)
     // and unrepresentable. Clamp to a small multiple of the narrow band.
-    const float limit    = 2.0f * source->get_background();
-    const float distance = std::clamp(get_input(1).get_float(m_distance), -limit, limit);
+    const float limit = 2.0f * source->get_background();
+    return std::clamp(distance, -limit, limit);
+}
 
-    std::shared_ptr<erhe::voxel::Grid> result = std::make_shared<erhe::voxel::Grid>(*source.get());
-    result->offset(distance);
-    set_output(0, Geometry_payload{.value = result});
+auto Sdf_offset_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {distance_property, 1, get_distance()}
+    });
 }
 
 void Sdf_offset_node::imgui()
 {
-    graph_parameter_row("Distance");
     // evaluate() clamps to 2x the grid background (unknown here), so keep
     // the widget range conservative for the default 0.05 voxel size.
-    if (ImGui::DragFloat("##distance", &m_distance, 0.005f, -1.0f, 1.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Distance", m_distance, get_distance(), Graph_drag{.speed = 0.005f, .min_value = -1.0f, .max_value = 1.0f})) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
 
@@ -616,17 +668,28 @@ void Sdf_smooth_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
-    const int iterations = std::clamp(get_input(1).get_int(m_iterations), 0, 20);
+    const int iterations = get_iterations();
 
     std::shared_ptr<erhe::voxel::Grid> result = std::make_shared<erhe::voxel::Grid>(*source.get());
     result->smooth(iterations);
     set_output(0, Geometry_payload{.value = result});
 }
 
+auto Sdf_smooth_node::get_iterations() const -> int
+{
+    return std::clamp(get_input(1).get_int(m_iterations), 0, c_max_iterations);
+}
+
+auto Sdf_smooth_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {iterations_property, 1, get_iterations()}
+    });
+}
+
 void Sdf_smooth_node::imgui()
 {
-    graph_parameter_row("Iterations");
-    if (ImGui::DragInt("##iterations", &m_iterations, 0.1f, 0, 20)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Iterations", m_iterations, get_iterations(), Graph_drag{.speed = 0.1f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_iterations)})) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
 

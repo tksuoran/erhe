@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graph_editor/linked_property_value.hpp"
 #include "graph_editor/node_edge.hpp"
 
 #include "erhe_graph/node.hpp"
@@ -124,6 +125,9 @@ public:
     // through imgui(); the base is empty and reports none.
     [[nodiscard]] virtual auto has_unregistered_parameters() const -> bool;
     virtual void unregistered_parameters_imgui(App_context& context);
+
+    // The value links give in place of the property, as the evaluation uses it, for its row in Node Properties; none: no link does.
+    [[nodiscard]] virtual auto get_linked_property_value(const erhe::property::Dependency_property&) const -> std::optional<Linked_property_value> { return {}; }
 
     // Draws the node's parameter widgets (imgui()) outside the canvas - the
     // Node Properties window - with the same edit-gesture -> undoable

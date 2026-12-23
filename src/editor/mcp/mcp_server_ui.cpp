@@ -1972,6 +1972,9 @@ auto Mcp_server::query_imgui_items(const nlohmann::json& args) -> std::string
         ++total;
         if (static_cast<int>(items.size()) < limit) {
             items.push_back(item_record_to_json(context, record, label, index));
+            if (const std::string_view value = recorder.get_value(record); !value.empty()) {
+                items.back()["value"] = std::string{value};
+            }
         }
     }
 

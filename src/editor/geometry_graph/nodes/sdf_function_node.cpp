@@ -390,6 +390,28 @@ void Sdf_function_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = std::move(output)});
 }
 
+auto Sdf_function_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    using erhe::sdf::Sdf_parameter_descriptor;
+    const std::vector<Sdf_parameter_descriptor>&                parameters = m_descriptor.parameters;
+    const std::vector<Sdf_parameter_descriptor>::const_iterator i          = std::ranges::find_if(
+        parameters, [&property](const Sdf_parameter_descriptor& parameter) { return parameter.name == property.get_name(); }
+    );
+    if (i == parameters.end()) {
+        return {};
+    }
+    const std::size_t                index = static_cast<std::size_t>(i - parameters.begin());
+    const std::optional<std::size_t> slot  = get_value_pin_slot(index);
+    if (!slot.has_value()) {
+        return {};
+    }
+    const erhe::sdf::Sdf_parameter_value& constant = get_parameter_value(index);
+    const Geometry_payload&               input    = get_input(slot.value());
+    return (i->type == erhe::sdf::Sdf_parameter_type::float_type)
+        ? find_linked_property_value(property, {{property, slot.value(), input.get_float(constant.float_value)}})
+        : find_linked_property_value(property, {{property, slot.value(), input.get_vec3(constant.vec3_value)}});
+}
+
 void Sdf_function_node::imgui()
 {
     using erhe::sdf::Sdf_parameter_type;
@@ -401,18 +423,18 @@ void Sdf_function_node::imgui()
         const char* label = parameter_label(parameter).c_str();
         switch (parameter.type) {
             case Sdf_parameter_type::float_type: {
-                float edited = current.float_value;
-                graph_parameter_row(label);
-                if (ImGui::DragFloat("##float", &edited, parameter.step, parameter.min_value, parameter.max_value)) {
+                float             edited = current.float_value;
+                const std::size_t slot   = get_value_pin_slot(i).value();
+                if (graph_input_row(get_input_pins()[slot], label, edited, get_input(slot).get_float(edited), Graph_drag{.speed = parameter.step, .min_value = parameter.min_value, .max_value = parameter.max_value})) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.float_value = edited});
                     mark_dirty();
                 }
                 break;
             }
             case Sdf_parameter_type::vec3_type: {
-                glm::vec3 edited = current.vec3_value;
-                graph_parameter_row(label);
-                if (ImGui::DragFloat3("##vec3", &edited.x, parameter.step, parameter.min_value, parameter.max_value)) {
+                glm::vec3         edited = current.vec3_value;
+                const std::size_t slot   = get_value_pin_slot(i).value();
+                if (graph_input_row(get_input_pins()[slot], label, edited, get_input(slot).get_vec3(edited), Graph_drag{.speed = parameter.step, .min_value = parameter.min_value, .max_value = parameter.max_value})) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.vec3_value = edited});
                     mark_dirty();
                 }

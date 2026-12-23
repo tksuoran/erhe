@@ -6,6 +6,7 @@
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/ranges.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
@@ -306,26 +307,134 @@ auto reference_preview(const std::span<char> buffer, const char* const item_name
     return buffer.data();
 }
 
-auto graph_input_row(const erhe::graph::Pin& pin, float* const constants, const float* const shown, const int count) -> bool
+auto is_linked(const erhe::graph::Pin& pin) -> bool
 {
-    constexpr int                   c_max_count = 4;
-    std::array<float, c_max_count>  values{};
-    ERHE_VERIFY(count <= c_max_count);
-    std::copy_n((shown != nullptr) ? shown : constants, count, values.begin());
-    const std::string name{pin.get_name()};
-    graph_parameter_row(name.c_str());
-    graph_line_pin(pin);
+    return !pin.get_links().empty();
+}
+
+Graph_input_scope::Graph_input_scope(const erhe::graph::Pin& pin)
+    : Graph_input_scope{pin, is_linked(pin) ? Graph_value_source::link : Graph_value_source::constant}
+{
+}
+
+Graph_input_scope::Graph_input_scope(const erhe::graph::Pin& pin, const Graph_value_source source)
+    : m_pin       {pin}
+    , m_first_item{erhe::imgui::get_recorded_item_count()}
+{
     ImGui::PushID(&pin);
-    ImGui::BeginDisabled(shown != nullptr);
-    bool is_changed = false;
-    if (count == 1) {
-        is_changed = ImGui::DragFloat("##value", values.data(), 0.01f);
-        erhe::imgui::set_item_debug_label(name);
-    } else {
-        is_changed = ImGui::DragScalarN("##value", ImGuiDataType_Float, values.data(), count, 0.01f, nullptr, nullptr, "%.3f");
-    }
+    ImGui::BeginDisabled(source == Graph_value_source::link);
+}
+
+Graph_input_scope::~Graph_input_scope() noexcept
+{
     ImGui::EndDisabled();
     ImGui::PopID();
+    erhe::imgui::set_recorded_item_labels(m_first_item, m_pin.get_name());
+}
+
+namespace {
+
+constexpr int c_max_component_count = 4;
+
+// Edits values, a copy of what the row shows.
+[[nodiscard]] auto drag_input_components(const Graph_input_scope& scope, const std::span<float> values, const Graph_drag& drag) -> bool
+{
+    const bool        has_range  = drag.min_value < drag.max_value;
+    const char* const format     = (drag.format != nullptr) ? drag.format : "%.3f";
+    const bool        is_changed = ImGui::DragScalarN(
+        "##value", ImGuiDataType_Float, values.data(), static_cast<int>(values.size()), drag.speed,
+        has_range ? &drag.min_value : nullptr, has_range ? &drag.max_value : nullptr, format, drag.flags
+    );
+    if (erhe::imgui::is_item_recording()) {
+        scope.record(fmt::format("{}", fmt::join(values, " ")));
+    }
+    return is_changed;
+}
+
+} // anonymous namespace
+
+auto graph_input_value(const erhe::graph::Pin& pin, float& constant, const float used, const Graph_drag& drag) -> bool
+{
+    const Graph_input_scope scope{pin};
+    float      value      = is_linked(pin) ? used : constant;
+    const bool is_changed = ImGui::DragFloat("##value", &value, drag.speed, drag.min_value, drag.max_value, (drag.format != nullptr) ? drag.format : "%.3f", drag.flags);
+    scope.record(value);
+    if (is_changed) {
+        constant = value;
+    }
+    return is_changed;
+}
+
+auto graph_input_value(const erhe::graph::Pin& pin, int& constant, const int used, const Graph_drag& drag) -> bool
+{
+    const Graph_input_scope scope{pin};
+    int        value      = is_linked(pin) ? used : constant;
+    const bool is_changed = ImGui::DragInt(
+        "##value", &value, drag.speed, static_cast<int>(drag.min_value), static_cast<int>(drag.max_value), (drag.format != nullptr) ? drag.format : "%d", drag.flags
+    );
+    scope.record(value);
+    if (is_changed) {
+        constant = value;
+    }
+    return is_changed;
+}
+
+auto graph_input_value(const erhe::graph::Pin& pin, glm::vec3& constant, const glm::vec3& used, const Graph_drag& drag) -> bool
+{
+    const Graph_input_scope scope{pin};
+    glm::vec3  value      = is_linked(pin) ? used : constant;
+    const bool is_changed = drag_input_components(scope, std::span<float>{&value.x, 3}, drag);
+    if (is_changed) {
+        constant = value;
+    }
+    return is_changed;
+}
+
+auto graph_input_value(const erhe::graph::Pin& pin, bool& constant, const bool used) -> bool
+{
+    const Graph_input_scope scope{pin};
+    bool       value      = is_linked(pin) ? used : constant;
+    const bool is_changed = ImGui::Checkbox("##value", &value);
+    scope.record(value);
+    if (is_changed) {
+        constant = value;
+    }
+    return is_changed;
+}
+
+auto graph_input_combo_row(
+    const erhe::graph::Pin& pin, const char* const label, int& constant, const int used, const std::span<const char* const> names, const float scale
+) -> bool
+{
+    graph_parameter_row(label);
+    graph_line_pin(pin);
+    const Graph_input_scope scope{pin};
+    int        value      = is_linked(pin) ? used : constant;
+    const int  count      = static_cast<int>(names.size());
+    bool       is_changed = false;
+    if (is_linked(pin) && ((value < 0) || (value >= count))) {
+        std::array<char, 32> number{};
+        fmt::format_to_n(number.data(), number.size() - 1, "{} (no name)", value);
+        erhe::imgui::recorded_text(number.data());
+    } else {
+        is_changed = imgui_enum_combo("value", value, names.data(), count, scale);
+    }
+    scope.record(value);
+    if (is_changed) {
+        constant = value;
+    }
+    return is_changed;
+}
+
+auto graph_input_row(const erhe::graph::Pin& pin, float* const constants, const float* const shown, const int count) -> bool
+{
+    std::array<float, c_max_component_count> values{};
+    ERHE_VERIFY(count <= c_max_component_count);
+    std::copy_n((shown != nullptr) ? shown : constants, count, values.begin());
+    graph_parameter_row(pin.get_name().data());
+    graph_line_pin(pin);
+    const Graph_input_scope scope{pin, (shown != nullptr) ? Graph_value_source::link : Graph_value_source::constant};
+    const bool is_changed = drag_input_components(scope, std::span<float>{values.data(), static_cast<std::size_t>(count)}, Graph_drag{});
     if (is_changed) {
         std::copy_n(values.begin(), count, constants);
     }
@@ -338,7 +447,7 @@ void graph_input_row(const erhe::graph::Pin& pin, const char* const text)
     if ((pin_filter != nullptr) && pin_filter->is_hidden(pin.get_key())) {
         return;
     }
-    graph_parameter_row(std::string{pin.get_name()}.c_str());
+    graph_parameter_row(pin.get_name().data());
     graph_line_pin(pin);
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);

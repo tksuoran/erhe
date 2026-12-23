@@ -92,8 +92,8 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const float radius         = get_input(0).get_float(m_radius);
-    const int   slice_count    = std::max(erhe::geometry::shapes::sphere_min_slice_count, get_input(1).get_int(m_slice_count));
-    const int   stack_division = std::max(erhe::geometry::shapes::sphere_min_stack_count, get_input(2).get_int(m_stack_division));
+    const int   slice_count    = get_slice_count();
+    const int   stack_division = get_stack_division();
     const float uv_scale_u     = get_input(3).get_float(m_uv_scale_u);
     const float uv_scale_v     = get_input(4).get_float(m_uv_scale_v);
 
@@ -112,18 +112,34 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Mesh_sphere_node::get_slice_count() const -> int
+{
+    return std::max(erhe::geometry::shapes::sphere_min_slice_count, get_input(1).get_int(m_slice_count));
+}
+
+auto Mesh_sphere_node::get_stack_division() const -> int
+{
+    return std::max(erhe::geometry::shapes::sphere_min_stack_count, get_input(2).get_int(m_stack_division));
+}
+
+auto Mesh_sphere_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {radius_property, 0, get_input(0).get_float(m_radius)},
+        {slices_property, 1, get_slice_count()},
+        {stacks_property, 2, get_stack_division()},
+        {uv_scale_u_property, 3, get_input(3).get_float(m_uv_scale_u)},
+        {uv_scale_v_property, 4, get_input(4).get_float(m_uv_scale_v)}
+    });
+}
+
 void Mesh_sphere_node::imgui()
 {
-    graph_parameter_row("Radius");
-    if (ImGui::DragFloat("##radius", &m_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    graph_parameter_row("Slices");
-    if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, erhe::geometry::shapes::sphere_min_slice_count, 128)) { mark_dirty(); }
-    graph_parameter_row("Stacks");
-    if (ImGui::DragInt("##stacks", &m_stack_division, 0.1f, erhe::geometry::shapes::sphere_min_stack_count, 128)) { mark_dirty(); }
-    graph_parameter_row("UV Scale U");
-    if (ImGui::DragFloat("##uv_scale_u", &m_uv_scale_u, 0.05f, 0.0f, 64.0f)) { mark_dirty(); }
-    graph_parameter_row("UV Scale V");
-    if (ImGui::DragFloat("##uv_scale_v", &m_uv_scale_v, 0.05f, 0.0f, 64.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Radius", m_radius, get_input(0).get_float(m_radius), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Slices", m_slice_count, get_slice_count(), Graph_drag{.speed = 0.1f, .min_value = static_cast<float>(erhe::geometry::shapes::sphere_min_slice_count), .max_value = 128.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Stacks", m_stack_division, get_stack_division(), Graph_drag{.speed = 0.1f, .min_value = static_cast<float>(erhe::geometry::shapes::sphere_min_stack_count), .max_value = 128.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[3], "UV Scale U", m_uv_scale_u, get_input(3).get_float(m_uv_scale_u), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = 64.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[4], "UV Scale V", m_uv_scale_v, get_input(4).get_float(m_uv_scale_v), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = 64.0f})) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {

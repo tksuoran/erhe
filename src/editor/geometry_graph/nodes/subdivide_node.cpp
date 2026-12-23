@@ -72,8 +72,7 @@ void Subdivide_node::evaluate(Geometry_graph&)
         return;
     }
 
-    // Facet count multiplies per iteration; keep the range small.
-    const int iterations = std::clamp(get_input(1).get_int(m_iterations), 0, 6);
+    const int iterations = get_iterations();
 
     std::shared_ptr<erhe::geometry::Geometry> current = source;
     for (int i = 0; i < iterations; ++i) {
@@ -106,6 +105,18 @@ void Subdivide_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = current});
 }
 
+auto Subdivide_node::get_iterations() const -> int
+{
+    return std::clamp(get_input(1).get_int(m_iterations), 0, c_max_iterations);
+}
+
+auto Subdivide_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {iterations_property, 1, get_iterations()}
+    });
+}
+
 void Subdivide_node::imgui()
 {
     const char* mode_names[] = { "Catmull-Clark", "Sqrt3" };
@@ -115,8 +126,7 @@ void Subdivide_node::imgui()
         m_mode = static_cast<Mode>(mode);
         mark_dirty();
     }
-    graph_parameter_row("Iterations");
-    if (ImGui::DragInt("##iterations", &m_iterations, 0.1f, 0, 6)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Iterations", m_iterations, get_iterations(), Graph_drag{.speed = 0.1f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_iterations)})) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {

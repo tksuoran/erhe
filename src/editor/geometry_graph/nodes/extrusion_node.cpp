@@ -215,16 +215,8 @@ void Extrusion_part_node::imgui()
         }
     }
     if (const erhe::graph::Pin& pin = get_input_pins()[c_repeat_slot]; is_pin_shown(pin)) {
-        int count = get_input(c_repeat_slot).get_int(m_piece_count);
-        ImGui::BeginDisabled(!pin.get_links().empty());
-        graph_parameter_row("Piece count");
-        graph_line_pin(pin);
-        if (ImGui::DragInt("##piece_count", &count, 0.05f, 0, static_cast<int>(c_max_kit_profile_points), "%d", ImGuiSliderFlags_AlwaysClamp)) {
-            m_piece_count = count;
-            is_changed    = true;
-        }
+        is_changed = graph_input_row(pin, "Piece count", m_piece_count, get_input(c_repeat_slot).get_int(m_piece_count), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_kit_profile_points), .flags = ImGuiSliderFlags_AlwaysClamp}) || is_changed;
         ImGui::SetItemTooltip("%s", "How often the pieces repeat; i counts from 0");
-        ImGui::EndDisabled();
     }
     graph_parameter_row("Slot");
     is_changed = ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;

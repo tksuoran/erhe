@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graph_editor/linked_property_value.hpp"
 #include "operations/live_edit.hpp"
 #include "erhe_property/expression.hpp"
 #include "erhe_property/owner_type.hpp"
@@ -104,6 +105,9 @@ public:
     void add_row_action(Property_row_action action);
     void add_group_rows(Property_group_rows rows);
     void add_edit_hook (Property_edit_hook hook);
+    // A row shows, read only, what the source has for the property of a single item in place of its own value.
+    using Linked_value_source = std::function<std::optional<Linked_property_value>(const erhe::Item_base&, const erhe::property::Dependency_property&)>;
+    void set_linked_value_source(Linked_value_source source);
 
     // An edit the window gives up (doc/editor/properties_window.md "Where rows come from").
     void abandon_edit      ();
@@ -140,6 +144,7 @@ private:
     // `mixed` is the per-component mask of values the selected items
     // disagree on (bit c = component c; one bit for a one-component
     // type): those components show "mixed" instead of a value.
+    // `linked` is the mask of the components of a float vector to draw read only.
     // `immediate` is set for widgets that commit on selection (combo)
     // instead of on deactivation.
     auto draw_widget(
@@ -148,6 +153,7 @@ private:
         const erhe::property::Property_object_ui&  object_ui,
         erhe::property::Property_value&            value,
         uint32_t                                   mixed,
+        uint32_t                                   linked,
         bool&                                      immediate
     ) -> bool;
 
@@ -227,6 +233,7 @@ private:
     std::size_t                                m_draw_depth{0};
     std::vector<Property_group_rows> m_group_rows;
     std::vector<Property_edit_hook>  m_edit_hooks;
+    Linked_value_source              m_linked_value_source;
 
     // Items the currently executing code operates on, bound only while
     // add_rows() / add_sub_object_rows() build the rows and while a row

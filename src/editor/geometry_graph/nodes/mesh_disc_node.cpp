@@ -89,12 +89,18 @@ void Mesh_disc_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Mesh_disc_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {outer_radius_property, 0, get_input(0).get_float(m_outer_radius)},
+        {inner_radius_property, 1, get_input(1).get_float(m_inner_radius)}
+    });
+}
+
 void Mesh_disc_node::imgui()
 {
-    graph_parameter_row("Outer radius");
-    if (ImGui::DragFloat("##outer_radius", &m_outer_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    graph_parameter_row("Inner radius");
-    if (ImGui::DragFloat("##inner_radius", &m_inner_radius, 0.01f, 0.0f, 100.0f)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Outer radius", m_outer_radius, get_input(0).get_float(m_outer_radius), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Inner radius", m_inner_radius, get_input(1).get_float(m_inner_radius), Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 100.0f})) { mark_dirty(); }
     graph_parameter_row("Slices");
     if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, 3, 128)) { mark_dirty(); }
     graph_parameter_row("Stacks");

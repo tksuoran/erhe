@@ -15,6 +15,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -27,6 +28,8 @@ public:
     static const erhe::property::Property<float>      power_property;
 
 private:
+    [[nodiscard]] auto get_size() const -> glm::vec3;
+
     glm::vec3  m_size        {1.0f, 1.0f, 1.0f};
     // Interior subdivision planes per axis; 0 = vertices only at the
     // min/max corners of that axis.

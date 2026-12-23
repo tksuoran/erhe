@@ -13,6 +13,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -28,6 +29,9 @@ public:
     static const erhe::property::Property<int>   minor_steps_property;
 
 private:
+    [[nodiscard]] auto get_major_steps() const -> int;
+    [[nodiscard]] auto get_minor_steps() const -> int;
+
     float m_major_radius{1.0f};
     float m_minor_radius{0.25f};
     int   m_major_steps {32};

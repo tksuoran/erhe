@@ -73,14 +73,12 @@ Mesh_box_node::Mesh_box_node()
 void Mesh_box_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const float x_size = get_input(0).get_float(m_size.x);
-    const float y_size = get_input(1).get_float(m_size.y);
-    const float z_size = get_input(2).get_float(m_size.z);
+    const glm::vec3 size = get_size();
 
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("box");
     erhe::geometry::shapes::make_box(
         geometry->get_mesh(),
-        GEO::vec3f{x_size, y_size, z_size},
+        GEO::vec3f{size.x, size.y, size.z},
         erhe::geometry::to_geo_vec3i(m_subdivisions),
         m_power
     );
@@ -88,10 +86,26 @@ void Mesh_box_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Mesh_box_node::get_size() const -> glm::vec3
+{
+    return glm::vec3{get_input(0).get_float(m_size.x), get_input(1).get_float(m_size.y), get_input(2).get_float(m_size.z)};
+}
+
+auto Mesh_box_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {size_property, 0, get_size(), Property_pins::per_component}
+    });
+}
+
 void Mesh_box_node::imgui()
 {
-    graph_parameter_row("Size");
-    if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
+    constexpr const char* c_labels[] = {"X size", "Y size", "Z size"};
+    const glm::vec3       size       = get_size();
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        const erhe::graph::Pin& pin = get_input_pins()[static_cast<std::size_t>(axis)];
+        if (graph_input_row(pin, c_labels[axis], m_size[axis], size[axis], Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    }
     graph_parameter_row("Subdivisions");
     if (ImGui::DragInt3("##subdivisions", &m_subdivisions.x, 0.1f, 0, 16)) { mark_dirty(); }
     graph_parameter_row("Power");

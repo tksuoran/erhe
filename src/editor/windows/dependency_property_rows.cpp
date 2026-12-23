@@ -265,7 +265,8 @@ constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
     const float         speed,
     const void* const   min,
     const void* const   max,
-    const char* const   format
+    const char* const   format,
+    const uint32_t      linked = 0u // these are read only
 ) -> bool
 {
     const std::size_t stride  = (data_type == ImGuiDataType_Float) ? sizeof(float) : sizeof(int);
@@ -285,7 +286,9 @@ constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
         ImGui::PushID(c);
         ImGui::SetNextItemWidth(width);
         void* const value = static_cast<char*>(values) + (static_cast<std::size_t>(c) * stride);
+        ImGui::BeginDisabled((linked & (1u << c)) != 0u);
         changed = ImGui::DragScalar("##", data_type, value, speed, min, max, component_mixed ? c_mixed_format : format) || changed;
+        ImGui::EndDisabled();
         if (component_mixed && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Mixed values across the selection; editing sets this component on every item");
         }
@@ -906,6 +909,24 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             if (target(0) == nullptr) {
                 return; // the sub-object is gone (primitive list rebuilt)
             }
+            const std::optional<Linked_property_value> linked = (m_linked_value_source && (m_items->size() == 1) && !m_sub_object.has_value())
+                ? m_linked_value_source(*m_items->front(), property)
+                : std::nullopt;
+            const std::size_t first_recorded_item = erhe::imgui::get_recorded_item_count();
+            if (linked.has_value()) {
+                const uint32_t all_components = (1u << component_count(property.get_type())) - 1u;
+                if ((linked->components & all_components) == all_components) {
+                    Property_value shown     = linked->value;
+                    bool           immediate = false;
+                    ImGui::BeginDisabled();
+                    static_cast<void>(draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), shown, 0u, 0u, immediate));
+                    ImGui::EndDisabled();
+                    if (erhe::imgui::is_item_recording()) {
+                        erhe::imgui::set_recorded_item_value(first_recorded_item, erhe::property::to_string(property, shown));
+                    }
+                    return;
+                }
+            }
             const bool playing       = (m_play_hold == Play_hold::playing);
             const bool inline_remove = !sealed && !playing && inline_remove_offered(property, metadata);
             if (inline_remove) { // leave room for the "x" after the widget
@@ -923,7 +944,7 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             // components the items disagree on (shown as "mixed", no
             // preview value). A write applies only the components the
             // widget changed, over each item's own value.
-            const Property_value original = is_session_row(property) ? get_edited_value(0, property) : target(0)->get_value(property);
+            const Property_value original = linked.has_value() ? linked->value : (is_session_row(property) ? get_edited_value(0, property) : target(0)->get_value(property));
             Property_value       value    = original;
             uint32_t             mixed    = 0u;
             for (std::size_t i = 1; i < m_items->size(); ++i) {
@@ -937,8 +958,11 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             const bool read_only = property.is_read_only() || sealed || playing;
             ImGui::BeginDisabled(read_only);
             bool immediate = false;
-            const bool changed = draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), value, mixed, immediate);
+            const bool changed = draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), value, mixed, linked.has_value() ? linked->components : 0u, immediate);
             ImGui::EndDisabled();
+            if (linked.has_value() && erhe::imgui::is_item_recording()) {
+                erhe::imgui::set_recorded_item_value(first_recorded_item, erhe::property::to_string(property, original));
+            }
             if (read_only) {
                 if (playing && !sealed && !property.is_read_only()) { // the menu opens during a play: its edits are disabled with the play's text
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_AllowWhenBlockedByPopup) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
@@ -1067,6 +1091,11 @@ void Dependency_property_rows::add_edit_hook(Property_edit_hook hook)
     m_edit_hooks.push_back(std::move(hook));
 }
 
+void Dependency_property_rows::set_linked_value_source(Linked_value_source source)
+{
+    m_linked_value_source = std::move(source);
+}
+
 void Dependency_property_rows::step_edit_hooks(const Dependency_property& property)
 {
     if (!m_edit_hooks_begun) {
@@ -1143,6 +1172,7 @@ auto Dependency_property_rows::draw_widget(
     const Property_object_ui&  object_ui,
     Property_value&            value,
     const uint32_t             mixed,
+    const uint32_t             linked,
     bool&                      immediate
 ) -> bool
 {
@@ -1234,7 +1264,7 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::vec2: {
             glm::vec2 v = std::get<glm::vec2>(value);
-            const bool changed = drag_components(ImGuiDataType_Float, &v.x, 2, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f");
+            const bool changed = drag_components(ImGuiDataType_Float, &v.x, 2, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked);
             if (changed) {
                 value = v;
             }
@@ -1252,7 +1282,7 @@ auto Dependency_property_rows::draw_widget(
             } else {
                 // A mixed color edits as three components (the picker has no
                 // per-channel mixed state).
-                changed = drag_components(ImGuiDataType_Float, &v.x, 3, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f");
+                changed = drag_components(ImGuiDataType_Float, &v.x, 3, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked);
             }
             if (changed) {
                 value = v;

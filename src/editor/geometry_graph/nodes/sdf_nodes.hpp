@@ -63,6 +63,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -76,6 +77,8 @@ public:
     static const erhe::property::Property<glm::vec3> center_property;
 
 private:
+    [[nodiscard]] auto get_radius() const -> float;
+
     Sdf_create_parameters m_create_parameters{};
     float                 m_radius{1.0f};
     glm::vec3             m_center{0.0f};
@@ -88,6 +91,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -100,6 +104,9 @@ public:
     static const erhe::property::Property<float>     radius1_property;
 
 private:
+    [[nodiscard]] auto get_radius0() const -> float;
+    [[nodiscard]] auto get_radius1() const -> float;
+
     Sdf_create_parameters m_create_parameters{};
     glm::vec3             m_p0     {0.0f, -1.0f, 0.0f};
     glm::vec3             m_p1     {0.0f,  1.0f, 0.0f};
@@ -134,6 +141,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -142,6 +150,8 @@ public:
     static const erhe::property::Property<float> adaptivity_property;
 
 private:
+    [[nodiscard]] auto get_adaptivity() const -> float;
+
     float m_adaptivity{0.0f};
 };
 
@@ -176,6 +186,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -184,6 +195,8 @@ public:
     static const erhe::property::Property<float> distance_property;
 
 private:
+    [[nodiscard]] auto get_distance() const -> float; // as far as the grid of the last evaluation takes it
+
     float m_distance{0.1f};
 };
 
@@ -194,6 +207,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -202,6 +216,10 @@ public:
     static const erhe::property::Property<int> iterations_property;
 
 private:
+    static constexpr int c_max_iterations = 20;
+
+    [[nodiscard]] auto get_iterations() const -> int;
+
     int m_iterations{1};
 };
 

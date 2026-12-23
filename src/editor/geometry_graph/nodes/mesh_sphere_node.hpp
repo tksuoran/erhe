@@ -13,6 +13,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -27,6 +28,9 @@ public:
     static const erhe::property::Property<float> uv_scale_v_property;
 
 private:
+    [[nodiscard]] auto get_slice_count() const -> int;
+    [[nodiscard]] auto get_stack_division() const -> int;
+
     float m_radius        {1.0f};
     int   m_slice_count   {32};
     int   m_stack_division{16};

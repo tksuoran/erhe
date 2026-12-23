@@ -157,6 +157,14 @@ auto Profile_node::get_warnings() const -> std::vector<std::string>
     return warnings;
 }
 
+auto Profile_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {scale_property, c_profile_scale_slot, get_pair(c_profile_scale_slot, m_scale), Property_pins::per_component},
+        {offset_property, c_profile_offset_slot, get_pair(c_profile_offset_slot, m_offset), Property_pins::per_component}
+    });
+}
+
 void Profile_node::imgui()
 {
     const std::shared_ptr<const Kit_profile> before = get_input(c_profile_before_slot).get_profile();
@@ -385,6 +393,15 @@ void Lathe_part_node::evaluate(Geometry_graph&)
     );
 }
 
+auto Lathe_part_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {segments_property, c_lathe_segments_slot, get_input(c_lathe_segments_slot).get_int(m_segments)},
+        {bottom_y_property, c_lathe_bottom_y_slot, get_input(c_lathe_bottom_y_slot).get_float(m_bottom_y)},
+        {top_y_property, c_lathe_top_y_slot, get_input(c_lathe_top_y_slot).get_float(m_top_y)}
+    });
+}
+
 void Lathe_part_node::imgui()
 {
     const auto is_linked       = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
@@ -395,14 +412,8 @@ void Lathe_part_node::imgui()
     graph_input_row(get_input_pins()[c_lathe_frame_slot],   is_linked(c_lathe_frame_slot) ? "linked" : "identity");
     graph_input_row(get_input_pins()[c_lathe_profile_slot], get_point_count(c_lathe_profile_slot, "none").c_str());
     graph_input_row(get_input_pins()[c_lathe_plan_slot],    get_point_count(c_lathe_plan_slot, "circle").c_str());
-    graph_parameter_row("segments");
-    graph_line_pin(get_input_pins()[c_lathe_segments_slot]);
-    int segments = get_lathe().segments;
-    ImGui::BeginDisabled(is_linked(c_lathe_segments_slot) || is_linked(c_lathe_plan_slot));
-    if (ImGui::DragInt("##segments", &segments, 0.1f, c_min_kit_part_segments, c_max_kit_part_segments, "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        m_segments = segments;
-        mark_dirty();
-    }
+    ImGui::BeginDisabled(is_linked(c_lathe_plan_slot)); // the plan has the points around
+    if (graph_input_row(get_input_pins()[c_lathe_segments_slot], "segments", m_segments, get_lathe().segments, Graph_drag{.speed = 0.1f, .min_value = static_cast<float>(c_min_kit_part_segments), .max_value = static_cast<float>(c_max_kit_part_segments), .flags = ImGuiSliderFlags_AlwaysClamp})) { mark_dirty(); }
     ImGui::EndDisabled();
     const std::pair<std::size_t, float*> rows[] = {{c_lathe_bottom_y_slot, &m_bottom_y}, {c_lathe_top_y_slot, &m_top_y}};
     for (const auto& [slot, constant] : rows) {

@@ -166,19 +166,17 @@ auto Integer_value_node::is_input_integer() const -> bool
     return get_input(0).has_value() && (value >= -c_end) && (value < c_end); // not so for a NaN
 }
 
+auto Integer_value_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {value_property, 0, get_output(0).get_int(m_value)}
+    });
+}
+
 void Integer_value_node::imgui()
 {
-    const bool is_linked = !get_input_pins()[0].get_links().empty();
-    int        value     = is_linked ? get_output(0).get_int() : m_value;
-    graph_parameter_row("Value");
-    graph_line_pin(get_input_pins()[0]);
+    if (graph_input_row(get_input_pins()[0], "Value", m_value, get_output(0).get_int(m_value), Graph_drag{.speed = 0.1f})) { mark_dirty(); }
     graph_line_pin(get_output_pins()[0]);
-    ImGui::BeginDisabled(is_linked);
-    if (ImGui::DragInt("##value", &value, 0.1f)) {
-        m_value = value;
-        mark_dirty();
-    }
-    ImGui::EndDisabled();
     graph_show_warnings(*this);
 }
 
@@ -224,6 +222,13 @@ void Vector_value_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = glm::vec3{get_input(0).get_float(m_value.x), get_input(1).get_float(m_value.y), get_input(2).get_float(m_value.z)}});
 }
 
+auto Vector_value_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {value_property, 0, glm::vec3{get_input(0).get_float(m_value.x), get_input(1).get_float(m_value.y), get_input(2).get_float(m_value.z)}, Property_pins::per_component}
+    });
+}
+
 void Vector_value_node::imgui()
 {
     const glm::vec3 values = get_output(0).get_vec3(m_value);
@@ -263,6 +268,13 @@ void Components_node::evaluate(Geometry_graph&)
     for (glm::length_t axis = 0; axis < 3; ++axis) {
         set_output(static_cast<std::size_t>(axis), Geometry_payload{.value = value[axis]});
     }
+}
+
+auto Components_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {value_property, 0, get_input(0).get_vec3(m_value)}
+    });
 }
 
 void Components_node::imgui()

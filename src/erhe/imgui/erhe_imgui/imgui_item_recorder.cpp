@@ -87,6 +87,11 @@ auto Imgui_item_recorder::get_label(const Item_record& record) const -> std::str
     return std::string_view{m_labels.data() + record.label_offset};
 }
 
+auto Imgui_item_recorder::get_value(const Item_record& record) const -> std::string_view
+{
+    return (record.value_offset != Item_record::c_no_label) ? std::string_view{m_labels.data() + record.value_offset} : std::string_view{};
+}
+
 auto Imgui_item_recorder::has_records() const -> bool
 {
     return m_has_records;
@@ -132,6 +137,7 @@ void Imgui_item_recorder::on_text_add(const ImGuiID id, const ImGuiID window_id,
     record.x1            = bb.Max.x;
     record.y1            = bb.Max.y;
     record.status_flags  = clip_status_flags;
+    record.item_flags    = static_cast<int>(m_context->CurrentItemFlags);
     record.has_clip_test = true;
     m_records.push_back(record);
 }
@@ -249,6 +255,19 @@ void Imgui_item_recorder::set_labels_from(const std::size_t first_index, const I
     }
 }
 
+void Imgui_item_recorder::set_value_from(const std::size_t first_index, const ImGuiID window_id, const std::string_view value)
+{
+    const uint32_t offset = static_cast<uint32_t>(m_labels.size());
+    m_labels.insert(m_labels.end(), value.begin(), value.end());
+    m_labels.push_back('\0');
+    for (std::size_t i = first_index; i < m_records.size(); ++i) {
+        Item_record& record = m_records[i];
+        if ((record.id != 0) && (record.window_id == window_id)) {
+            record.value_offset = offset;
+        }
+    }
+}
+
 namespace {
 
 // The recorder of the context currently being recorded, or nullptr when the
@@ -304,6 +323,16 @@ void set_recorded_item_labels(const std::size_t first_index, const std::string_v
     // widget itself was submitted to.
     const ImGuiWindow* const window = ImGui::GetCurrentWindow();
     recorder->set_labels_from(first_index, (window != nullptr) ? window->ID : 0, label);
+}
+
+void set_recorded_item_value(const std::size_t first_index, const std::string_view value)
+{
+    Imgui_item_recorder* const recorder = get_recording_recorder();
+    if (recorder == nullptr) {
+        return;
+    }
+    const ImGuiWindow* const window = ImGui::GetCurrentWindow();
+    recorder->set_value_from(first_index, (window != nullptr) ? window->ID : 0, value);
 }
 
 void Imgui_item_recorder::request_scroll_to_item(const ImGuiID id, const int scroll_flags)

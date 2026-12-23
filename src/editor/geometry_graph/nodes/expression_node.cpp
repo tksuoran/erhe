@@ -172,6 +172,16 @@ auto Expression_node::get_warnings() const -> std::vector<std::string>
     return warnings;
 }
 
+auto Expression_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    const std::array<Property<float>, c_input_count>::const_iterator i = std::ranges::find(input_properties, &property, &Property<float>::get_ptr);
+    if (i == input_properties.end()) {
+        return {};
+    }
+    const std::size_t slot = static_cast<std::size_t>(i - input_properties.begin());
+    return find_linked_property_value(property, {{property, slot, get_input(slot).get_float(m_inputs[slot])}});
+}
+
 void Expression_node::imgui()
 {
     graph_line();

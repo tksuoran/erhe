@@ -8,10 +8,12 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
@@ -19,6 +21,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <string_view>
+#include <utility>
 
 namespace editor {
 
@@ -311,25 +316,51 @@ auto group_value_imgui(const App_context& context, const Geometry_graph_node& no
     }
 }
 
-void group_payload_imgui(const char* const prefix, const std::size_t key, const Geometry_payload& payload)
+namespace {
+
+template <typename... Args>
+void show_payload_text(const char* const prefix, fmt::format_string<Args...> format, Args&&... args)
 {
-    switch (key) {
-        case Geometry_pin_key::float_value: ImGui::Text("%s%.3f", prefix, payload.get_float()); break;
-        case Geometry_pin_key::int_value:   ImGui::Text("%s%d", prefix, payload.get_int()); break;
-        case Geometry_pin_key::bool_value:  ImGui::Text("%s%s", prefix, payload.get_bool() ? "true" : "false"); break;
+    fmt::memory_buffer text;
+    fmt::format_to(std::back_inserter(text), "{}", prefix);
+    const std::size_t prefix_size = text.size();
+    fmt::format_to(std::back_inserter(text), format, std::forward<Args>(args)...);
+    const std::string_view shown{text.data(), text.size()};
+    const std::size_t      first_item = erhe::imgui::get_recorded_item_count();
+    erhe::imgui::recorded_text(shown);
+    erhe::imgui::set_recorded_item_value(first_item, shown.substr(prefix_size));
+}
+
+} // anonymous namespace
+
+void group_payload_imgui(const char* const prefix, const Geometry_group_pin& pin, const Geometry_payload& payload)
+{
+    switch (pin.key) {
+        case Geometry_pin_key::float_value: show_payload_text(prefix, "{:.3f}", payload.get_float()); break;
+        case Geometry_pin_key::int_value: {
+            const int                       value  = payload.get_int();
+            const std::vector<std::string>& labels = pin.parameter.labels;
+            if ((value >= 0) && (static_cast<std::size_t>(value) < labels.size())) {
+                show_payload_text(prefix, "{}", labels[static_cast<std::size_t>(value)]);
+            } else {
+                show_payload_text(prefix, "{}", value);
+            }
+            break;
+        }
+        case Geometry_pin_key::bool_value: show_payload_text(prefix, "{}", payload.get_bool()); break;
         case Geometry_pin_key::vec3_value: {
             const glm::vec3 value = payload.get_vec3();
-            ImGui::Text("%s%.3f %.3f %.3f", prefix, value.x, value.y, value.z);
+            show_payload_text(prefix, "{:.3f} {:.3f} {:.3f}", value.x, value.y, value.z);
             break;
         }
         case Geometry_pin_key::vec4_value: {
             const glm::vec4 value = payload.get_vec4();
-            ImGui::Text("%s%.3f %.3f %.3f %.3f", prefix, value.x, value.y, value.z, value.w);
+            show_payload_text(prefix, "{:.3f} {:.3f} {:.3f} {:.3f}", value.x, value.y, value.z, value.w);
             break;
         }
         case Geometry_pin_key::material: {
             const std::shared_ptr<erhe::primitive::Material> material = payload.get_material();
-            ImGui::Text("%s%s", prefix, material ? material->get_name().c_str() : "(none)");
+            show_payload_text(prefix, "{}", material ? material->get_name().c_str() : "(none)");
             break;
         }
         case Geometry_pin_key::geometry: {

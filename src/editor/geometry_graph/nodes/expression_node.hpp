@@ -21,6 +21,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     [[nodiscard]] auto get_warnings          () const -> std::vector<std::string> override;
     [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
     void write_parameters(nlohmann::json& out) const override;

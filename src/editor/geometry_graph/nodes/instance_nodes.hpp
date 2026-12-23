@@ -18,6 +18,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -29,6 +30,10 @@ public:
     static const erhe::property::Property<int> seed_property;
 
 private:
+    static constexpr int c_max_point_count = 100000;
+
+    [[nodiscard]] auto get_point_count() const -> int;
+
     int m_count{100};
     int m_seed {0};
 };
@@ -43,6 +48,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -77,6 +83,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
@@ -86,6 +93,8 @@ public:
     static const erhe::property::Property<int> count_property;
 
 private:
+    [[nodiscard]] auto get_count() const -> int;
+
     std::size_t m_pin_key;
     int         m_count{1};
 };

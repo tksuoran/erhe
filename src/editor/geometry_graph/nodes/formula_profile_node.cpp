@@ -294,17 +294,8 @@ void Formula_profile_node::rows_imgui()
 void Formula_profile_node::imgui()
 {
     show_input_text(c_before_slot);
-    const bool is_count_linked = !get_input_pins()[c_count_slot].get_links().empty();
-    int        count           = get_input(c_count_slot).get_int(m_state.count);
-    ImGui::BeginDisabled(is_count_linked);
-    graph_parameter_row("count");
-    graph_line_pin(get_input_pins()[c_count_slot]);
-    if (ImGui::DragInt("##count", &count, 0.05f, 0, static_cast<int>(c_max_kit_profile_points), "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        m_state.count = count;
-        mark_dirty();
-    }
+    if (graph_input_row(get_input_pins()[c_count_slot], "count", m_state.count, get_input(c_count_slot).get_int(m_state.count), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = static_cast<float>(c_max_kit_profile_points), .flags = ImGuiSliderFlags_AlwaysClamp})) { mark_dirty(); }
     ImGui::SetItemTooltip("%s", "How often the rows run; i counts from 0 and n is the count");
-    ImGui::EndDisabled();
     change_input(formula_inputs_imgui(*this, m_state.inputs, c_first_input_slot));
     rows_imgui();
     graph_line();

@@ -29,11 +29,6 @@ static_assert(std::size(c_property_names) == c_standard_property_count);
 
 constexpr const char* c_side_names[] = {"-X", "+X", "-Y", "+Y", "-Z", "+Z"};
 
-[[nodiscard]] auto is_linked(const erhe::graph::Pin& pin) -> bool
-{
-    return !pin.get_links().empty();
-}
-
 // What a member says when the shape does not have it.
 void add_member_warning(const Geometry_graph_node& node, const std::string& refusal, std::vector<std::string>& io_warnings)
 {
@@ -116,10 +111,8 @@ void Connector_node::make_shown(Shown& out) const
     }
 }
 
-void Connector_node::imgui()
+auto Connector_node::inputs_imgui() -> bool
 {
-    graph_text_line();
-    ImGui::TextUnformatted(get_shown().title.c_str());
     const auto is_slot_linked = [this](const std::size_t slot) { return is_linked(get_input_pins()[slot]); };
     // The rows of x, y and z hold the constant of the position.
     const bool      has_position = is_slot_linked(c_position_slot);
@@ -131,11 +124,18 @@ void Connector_node::imgui()
         const float       value = get_input(slot).get_float(position[static_cast<glm::length_t>(i)]);
         is_changed = graph_input_row(get_input_pins()[slot], &m_fields.position[static_cast<glm::length_t>(i)], (has_position || is_slot_linked(slot)) ? &value : nullptr, 1) || is_changed;
     }
-    const glm::vec3 outward = get_input(c_outward_slot).get_vec3(m_fields.outward);
-    const glm::vec3 up      = get_input(c_up_slot     ).get_vec3(m_fields.up);
-    is_changed = graph_input_row(get_input_pins()[c_outward_slot], &m_fields.outward.x, is_slot_linked(c_outward_slot) ? &outward.x : nullptr, 3) || is_changed;
-    is_changed = graph_input_row(get_input_pins()[c_up_slot],      &m_fields.up.x,      is_slot_linked(c_up_slot)     ? &up.x      : nullptr, 3) || is_changed;
-    if (is_changed) {
+    const erhe::graph::Pin& outward_pin = get_input_pins()[c_outward_slot];
+    const erhe::graph::Pin& up_pin      = get_input_pins()[c_up_slot];
+    is_changed = graph_input_row(outward_pin, "outward", m_fields.outward, get_input(c_outward_slot).get_vec3(m_fields.outward)) || is_changed;
+    is_changed = graph_input_row(up_pin,      "up",      m_fields.up,      get_input(c_up_slot     ).get_vec3(m_fields.up))      || is_changed;
+    return is_changed;
+}
+
+void Connector_node::imgui()
+{
+    graph_text_line();
+    ImGui::TextUnformatted(get_shown().title.c_str());
+    if (inputs_imgui()) {
         mark_dirty();
     }
     graph_show_warnings(get_shown().warnings);
@@ -163,12 +163,7 @@ void Connector_node::properties_widgets()
     if (m_fields.types.contains(Kit_connector_type::rail)) {
         is_changed = graph_enum_row("Rail end", m_fields.types.rail_end, c_rail_ends, content_scale()) || is_changed;
     }
-    graph_parameter_row("Position");
-    is_changed = ImGui::DragFloat3("##position", &m_fields.position.x, 0.01f) || is_changed;
-    graph_parameter_row("Outward");
-    is_changed = ImGui::DragFloat3("##outward", &m_fields.outward.x, 0.01f) || is_changed;
-    graph_parameter_row("Up");
-    is_changed = ImGui::DragFloat3("##up", &m_fields.up.x, 0.01f) || is_changed;
+    is_changed = inputs_imgui() || is_changed;
     if (is_changed) {
         mark_dirty();
     }
@@ -415,10 +410,7 @@ void Supply_node::properties_widgets()
     if (get_kind(m_fields.property) == Kit_property_kind::material) {
         is_changed = graph_text_row("Slot", "##slot", m_fields.slot) || is_changed;
     } else {
-        ImGui::BeginDisabled(is_linked(get_input_pins()[c_length_slot]));
-        graph_parameter_row("Length");
-        is_changed = ImGui::DragFloat("##length", &m_fields.length, 0.01f) || is_changed;
-        ImGui::EndDisabled();
+        is_changed = graph_input_row(get_input_pins()[c_length_slot], "Length", m_fields.length, get_length()) || is_changed;
     }
     if (is_changed) {
         mark_dirty();
@@ -687,13 +679,9 @@ void Check_node::properties_widgets()
     is_changed = graph_enum_row("Kind",       m_fields.kind,    c_kinds,    content_scale()) || is_changed;
     ImGui::SetItemTooltip("%s", "Combination: the values give no shape. Walkability: an agent cannot walk on the piece");
     is_changed = graph_enum_row("Fails when", m_fields.failure, c_failures, content_scale()) || is_changed;
+    const std::array<float, c_value_count> values = get_values();
     for (std::size_t i = 0; i < c_value_count; ++i) {
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::BeginDisabled(is_linked(get_input_pins()[i]));
-        graph_parameter_row(c_labels[i]);
-        is_changed = ImGui::DragFloat("##value", &m_fields.values[i], 0.01f) || is_changed;
-        ImGui::EndDisabled();
-        ImGui::PopID();
+        is_changed = graph_input_row(get_input_pins()[i], c_labels[i], m_fields.values[i], values[i]) || is_changed;
     }
     graph_parameter_row("Message");
     ImGui::InputText("##message", &m_edit);
@@ -791,10 +779,8 @@ void Light_frame_node::make_shown(Shown& out) const
     add_member_warning(*this, add_frame(m_fields.name.c_str(), frames), out.warnings);
 }
 
-void Light_frame_node::imgui()
+auto Light_frame_node::inputs_imgui() -> bool
 {
-    graph_text_line();
-    ImGui::TextUnformatted(get_shown().title.c_str());
     // The rows of x, y and z hold the constant of the position.
     const bool      has_position = is_linked(get_input_pins()[c_position_slot]);
     const glm::vec3 position     = get_position();
@@ -810,7 +796,14 @@ void Light_frame_node::imgui()
     is_changed = graph_input_row(direction_pin, &m_fields.direction.x, is_linked(direction_pin) ? &direction.x : nullptr, 3) || is_changed;
     const erhe::graph::Pin& only_if = get_input_pins()[c_only_if_slot];
     graph_input_row(only_if, !is_linked(only_if) ? "always" : (get_input(c_only_if_slot).get_bool(true) ? "true" : "false"));
-    if (is_changed) {
+    return is_changed;
+}
+
+void Light_frame_node::imgui()
+{
+    graph_text_line();
+    ImGui::TextUnformatted(get_shown().title.c_str());
+    if (inputs_imgui()) {
         mark_dirty();
     }
     graph_show_warnings(get_shown().warnings);
@@ -824,10 +817,7 @@ void Light_frame_node::properties_widgets()
     graph_parameter_row("Order");
     is_changed = ImGui::DragInt("##order", &m_fields.order, 0.05f) || is_changed;
     is_changed = graph_enum_row("Type", start.type, c_types, content_scale()) || is_changed;
-    graph_parameter_row("Position");
-    is_changed = ImGui::DragFloat3("##position", &m_fields.position.x, 0.01f) || is_changed;
-    graph_parameter_row("Direction");
-    is_changed = ImGui::DragFloat3("##direction", &m_fields.direction.x, 0.01f) || is_changed;
+    is_changed = inputs_imgui() || is_changed;
     graph_parameter_row("Color");
     is_changed = ImGui::ColorEdit3("##color", &start.color.x, ImGuiColorEditFlags_Float) || is_changed;
     graph_parameter_row("Intensity (cd)");

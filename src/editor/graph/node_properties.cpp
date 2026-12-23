@@ -77,6 +77,10 @@ Node_properties_window::Node_properties_window(
             }
         }
     );
+    m_dependency_rows.set_linked_value_source([](const erhe::Item_base& item, const erhe::property::Dependency_property& property) {
+        const Graph_editor_node* const node = dynamic_cast<const Graph_editor_node*>(&item);
+        return (node != nullptr) ? node->get_linked_property_value(property) : std::optional<Linked_property_value>{};
+    });
     // An edit of a graph node of a closing scene or a removed item lets the node go (Dependency_property_rows::release_edit_items()).
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) {
@@ -353,9 +357,11 @@ void Node_properties_window::group_value_rows(const std::shared_ptr<Group_node>&
         }
         m_property_editor.add_entry(
             {Property_row_id::graph_group_input, slot}, std::string{inputs[slot].name},
-            [group, slot, key = inputs[slot].key]() {
-                if (slot < group->get_input_pins().size()) {
-                    group_payload_imgui("linked: ", key, group->accumulate_input_from_links(slot));
+            [group, slot]() {
+                if (slot < group->get_group_pins().inputs.size()) {
+                    ImGui::BeginDisabled();
+                    group_payload_imgui("linked: ", group->get_group_pins().inputs[slot], group->accumulate_input_from_links(slot));
+                    ImGui::EndDisabled();
                 }
             },
             "The link gives the value; without it the input has the value of this instance again"

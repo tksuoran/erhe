@@ -82,8 +82,8 @@ void Mesh_torus_node::evaluate(Geometry_graph&)
     pull_inputs();
     const float major_radius = get_input(0).get_float(m_major_radius);
     const float minor_radius = get_input(1).get_float(m_minor_radius);
-    const int   major_steps  = std::max(3, get_input(2).get_int(m_major_steps));
-    const int   minor_steps  = std::max(3, get_input(3).get_int(m_minor_steps));
+    const int   major_steps  = get_major_steps();
+    const int   minor_steps  = get_minor_steps();
 
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("torus");
     erhe::geometry::shapes::make_torus(geometry->get_mesh(), major_radius, minor_radius, major_steps, minor_steps);
@@ -91,16 +91,32 @@ void Mesh_torus_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = geometry});
 }
 
+auto Mesh_torus_node::get_major_steps() const -> int
+{
+    return std::max(3, get_input(2).get_int(m_major_steps));
+}
+
+auto Mesh_torus_node::get_minor_steps() const -> int
+{
+    return std::max(3, get_input(3).get_int(m_minor_steps));
+}
+
+auto Mesh_torus_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
+{
+    return find_linked_property_value(property, {
+        {major_radius_property, 0, get_input(0).get_float(m_major_radius)},
+        {minor_radius_property, 1, get_input(1).get_float(m_minor_radius)},
+        {major_steps_property, 2, get_major_steps()},
+        {minor_steps_property, 3, get_minor_steps()}
+    });
+}
+
 void Mesh_torus_node::imgui()
 {
-    graph_parameter_row("Major radius");
-    if (ImGui::DragFloat("##major_radius", &m_major_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    graph_parameter_row("Minor radius");
-    if (ImGui::DragFloat("##minor_radius", &m_minor_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    graph_parameter_row("Major steps");
-    if (ImGui::DragInt("##major_steps", &m_major_steps, 0.1f, 3, 128)) { mark_dirty(); }
-    graph_parameter_row("Minor steps");
-    if (ImGui::DragInt("##minor_steps", &m_minor_steps, 0.1f, 3, 128)) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[0], "Major radius", m_major_radius, get_input(0).get_float(m_major_radius), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[1], "Minor radius", m_minor_radius, get_input(1).get_float(m_minor_radius), Graph_drag{.speed = 0.01f, .min_value = 0.01f, .max_value = 100.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[2], "Major steps", m_major_steps, get_major_steps(), Graph_drag{.speed = 0.1f, .min_value = 3.0f, .max_value = 128.0f})) { mark_dirty(); }
+    if (graph_input_row(get_input_pins()[3], "Minor steps", m_minor_steps, get_minor_steps(), Graph_drag{.speed = 0.1f, .min_value = 3.0f, .max_value = 128.0f})) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {

@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -294,6 +295,25 @@ public:
     void set_preview_wait_frame_count(int frame_count);
 
 protected:
+    // Whether one pin gives the value of a property, or one each of its components.
+    enum class Property_pins : unsigned int {
+        one = 0,
+        per_component
+    };
+    class Property_input
+    {
+    public:
+        const erhe::property::Dependency_property& property;
+        std::size_t                                slot; // of the pin, or of that of the first component
+        erhe::property::Property_value             used; // by the evaluation
+        Property_pins                              pins{Property_pins::one};
+    };
+    // For get_linked_property_value(): what the pins of the property give.
+    [[nodiscard]] auto find_linked_property_value(
+        const erhe::property::Dependency_property& property,
+        std::initializer_list<Property_input>      inputs
+    ) const -> std::optional<Linked_property_value>;
+
     // Removes every pin and payload slot; the pins must have no links.
     void clear_pins();
     void clear_input_pins(); // that have no links
