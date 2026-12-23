@@ -9,8 +9,9 @@ class Birdr final : public Preset_synth
 public:
     Birdr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
-    [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
+    void               set_param       (std::string_view name, const Parameter_value& value, Locks locks) override;
+    void               randomize_params(Random& math_random) override;
+    [[nodiscard]] auto render          (Random& math_random) const -> std::vector<float> override;
 };
 
 } // namespace erhe::bfxr

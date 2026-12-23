@@ -27,7 +27,6 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U3 Birdr, the pattern synth. Review C1.
   - U4 Bfxr. U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
     preset synths in four groups. U12 Mixr. U13 file formats. U14
     collection model. Review C2.
@@ -61,7 +60,9 @@ U20). Inputs that exist only in UI code are in "Inventory" by hand.
 
 R4. Math parity (user, 2026-12-23: "We accept small deviations - proceed
 as recommended"; was D2). The C library is behind `js_math`, and samples
-are held to the 1e-5 bound (B5). U3 measures the differences; a synth that
+are held to the 1e-5 bound (B5). glibc and node differ by
+1 ulp in up to a tenth of the calls, and no golden case of any synth comes
+above 6e-7 when every call is off by 1 ulp; a synth that
 cannot hold the bound gets the functions it needs from a vendored FreeBSD
 msun (BSD licence) behind the same header.
 
@@ -247,7 +248,7 @@ Synths (DSP, parameters, presets, overrides):
 
 - I1 Bfxr: U4. I2 Footsteppr with the PureData runtime: U5. I3 Transfxr
   with PresetFamily, BfxrWaveforms and AKWF use: U6. I4 Jinglr: U7.
-- I5 Pluckr, Choirr, Crittr, Swarmr: U8 (Birdr: U3).
+- I5 Pluckr, Choirr, Crittr, Swarmr: U8.
 - I6 Clonkr, Bouncr, Fractr, Boomr: U9.
 - I7 Rustlr, Squishr, Machinr, Breathr: U10.
 - I8 Whooshr, Signlr, Riftr, Zappr, Glitchr: U11.
@@ -339,10 +340,6 @@ structure and names of the source so that a reviewer can read both side by
 side. A unit's own check is listed; nothing else is run (U27 runs all).
 "Core build" is the target `erhe_bfxr_tests` in a tree with tests on.
 
-- U3 Birdr (`js/synths/Birdr.js`, `js/audio/Birdr_DSP.js`). Sets the
-  porting pattern and reports the measured sample differences per math
-  function (R4). Check: `--gtest_filter=*Birdr*` with
-  `ERHE_BFXR2_CLONE` set.
 - U4 Bfxr (`Bfxr.js`, `Bfxr_DSP.js`, `AKWF.js`): DSP starting from
   `tools/bfxr_native/src/` (same licence, already held to 1e-5 against
   node), restyled to this repository's rules; the template generators,
@@ -359,7 +356,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U7 Jinglr (`Jinglr.js`, `Jinglr_DSP.js`): phrase composition, seeds,
   instrument generation, the setter and `apply_params` overrides.
 - U8 - U11 the groups I5 - I8, each synth from its two files.
-- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U3 - U11. The swap of
+- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U4 - U11. The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
 - U13 File formats (B7; `SaveLoad.js` without the link functions,
   `RealizedSound.js`, `Tab.serialize_params`). Check: its
@@ -448,12 +445,12 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U3, U5, U12, U18, U19, U20, U22, U24.
+- Models. `opus`: U5, U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U23,
   U25, U26.
-- Order and dependencies: U3, then C1. After C1, U4 - U11, U13,
-  U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U3 - U11.
+- Order and dependencies: U4 - U11, U13,
+  U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U4 - U11.
   U18 on U2. U19 on U18;
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
   U25 on U20; U26 on all.
@@ -466,7 +463,7 @@ medium effort, in the worktree of this branch.
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U3 - U12 their `synths/<name>.cpp` and `.hpp` (U5 also
+  U4 - U12 their `synths/<name>.cpp` and `.hpp` (U5 also
   `puredata*`, U6 `preset_family*` and `bfxr_waveforms*`,
   U4 `akwf*`). U13 `file_formats*`.
   U14 `src/bfxr/collection*`.

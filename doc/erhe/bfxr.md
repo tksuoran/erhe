@@ -64,7 +64,8 @@ The sounds match those of the JavaScript, so the synths compute as it does:
 ## Porting a synth
 
 A synth is one pair of files in `erhe_bfxr/synths/`. The `methods` list of its definition file names what to write; all
-else comes from the definition. A port keeps the structure and the names of the JavaScript.
+else comes from the definition. A port keeps the structure and the names of the JavaScript. `synths/birdr.cpp` is the
+example to follow.
 
 - Delete `is_ported()` from the pair. The parity test then runs the synth.
 - `static DSP.render(p)` becomes `render()` with `const Params& p = get_params();`. `Sound_dsp` (`sound_dsp.hpp`) has
@@ -72,6 +73,8 @@ else comes from the definition. A port keeps the structure and the names of the 
 - `Math.random()` is `math_random()`, passed in; `SoundDSP.rng(seed)` is a `Random` of the synth's own.
 - C++ does not order the operands of an operator or the arguments of a call. An expression that draws two random numbers,
   or calls two functions that draw, becomes one statement per draw, in the order of the JavaScript.
+- Added parentheses keep the grouping of JavaScript, left to right: `tau * f / rate` is `(tau * f) / rate`. Another
+  grouping gives other bits.
 - `set_param(a, b, true)` is `Locks::respect`; `set_param(a, b)` is `Locks::ignore`. `this.params.x = v` is
   `write_param()`, `this.locked_params[x]` is `is_lock_set()`, `this.params.x` and `get_param(x)` are `get_number()`.
 - Randomize and Mutate, `generate_recipe()`, `after_recipe()`, `create_random_template()`, `param_is_disabled()`,

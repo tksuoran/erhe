@@ -99,9 +99,12 @@ template <std::convertible_to<double>... Rest>
 [[nodiscard]] inline auto sqrt (const double x) -> double { return std::sqrt(x); }
 [[nodiscard]] inline auto hypot(const double x, const double y) -> double { return std::hypot(x, y); }
 
-// Math.pow and the ** operator; C gives 1 in the first case
+// Math.pow and the ** operator; C gives 1 in the first case, and V8 squares exactly as x * x
 [[nodiscard]] inline auto pow(const double x, const double y) -> double
 {
+    if (y == 2.0) {
+        return x * x;
+    }
     if (std::isnan(y) || (std::isinf(y) && (std::fabs(x) == 1.0))) {
         return nan;
     }
