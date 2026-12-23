@@ -332,7 +332,7 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
         });
     } else if (node->has_unregistered_parameters()) {
         m_property_editor.add_entry(Property_row_id::graph_extra, "Extra", [this, node]() {
-            node->unregistered_parameters_imgui(m_context);
+            node->extra_properties_imgui(m_context);
         });
     }
 

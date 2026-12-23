@@ -228,6 +228,22 @@ void Graph_editor_node::on_property_changed(const erhe::property::Property_chang
 
 void Graph_editor_node::properties_imgui(App_context& app_context)
 {
+    edit_in_properties(app_context, [this]() {
+        graph_parameter_rows_begin();
+        properties_widgets();
+        graph_parameter_rows_end();
+    });
+}
+
+void Graph_editor_node::extra_properties_imgui(App_context& app_context)
+{
+    edit_in_properties(app_context, [this, &app_context]() {
+        unregistered_parameters_imgui(app_context);
+    });
+}
+
+void Graph_editor_node::edit_in_properties(App_context& app_context, const std::function<void()>& widgets)
+{
     // Content-scale-neutral: imgui() widgets size themselves with
     // content_scale(), which on the canvas carries the view zoom. Render
     // at 1 here and restore, so a properties-panel edit does not disturb
@@ -239,9 +255,7 @@ void Graph_editor_node::properties_imgui(App_context& app_context)
     }
     release_widget();
     const bool was_dirty_before_widgets = is_dirty();
-    graph_parameter_rows_begin();
-    properties_widgets();
-    graph_parameter_rows_end();
+    widgets();
     if (!was_dirty_before_widgets && is_dirty()) {
         note_widget_change();
     }

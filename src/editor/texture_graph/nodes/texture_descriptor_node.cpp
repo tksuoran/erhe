@@ -623,12 +623,8 @@ auto Texture_descriptor_node::has_unregistered_parameters() const -> bool
     return false;
 }
 
-void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context)
+void Texture_descriptor_node::unregistered_parameters_imgui(App_context&)
 {
-    // The edit gesture of properties_imgui(): one undoable operation when the widget deactivates.
-    if (m_committed_parameters.empty()) {
-        m_committed_parameters = dump_parameters();
-    }
     // Properties are registered at startup only, so an embedded descriptor's parameters are all drawn here.
     for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
         if (!m_embedded && texture_parameter_has_property(m_descriptor->parameters[i].kind)) {
@@ -648,7 +644,6 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
             m_parameter_edit_in_progress = true;
         }
     }
-    commit_parameter_edit(context);
 }
 
 auto Texture_descriptor_node::descriptor() const -> const erhe::texgen::Node_descriptor*

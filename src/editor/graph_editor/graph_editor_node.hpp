@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -121,6 +122,8 @@ public:
     // Content-scale-neutral: widgets render at scale 1 regardless of the
     // canvas zoom / node size.
     void properties_imgui(App_context& context);
+    // The same for the rows of unregistered_parameters_imgui().
+    void extra_properties_imgui(App_context& context);
 
     // Node size: requested node extent in canvas units; <= 0 = automatic
     // (content-derived). Content is NOT scaled - a wider node stretches the
@@ -267,6 +270,7 @@ protected:
     // committed baseline. Called by node_editor() and properties_imgui().
     void commit_parameter_edit(App_context& context);
     void note_widget_change();
+    void edit_in_properties(App_context& context, const std::function<void()>& widgets); // one gesture on the node
     void release_widget(); // before the widgets are drawn
     virtual void on_parameter_step       (App_context& context); // of a gesture; the node has the new values
     virtual void on_parameter_gesture_end(App_context& context); // without an entry of the node's own

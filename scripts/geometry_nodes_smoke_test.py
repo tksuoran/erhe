@@ -1070,6 +1070,37 @@ def section_parameter_sweeps():
           verify=lambda: geometry_counts(group) == (98, 96), label="group path")
 
 
+def section_extra_rows():
+    """The parameters without a property ("Extra" in Node Properties): an edit there is one undo entry, as on the canvas."""
+    S = "extra-rows"
+    fresh_graph()
+    lattice = add_node("lattice")["id"]
+    offsets = [0.25] + [0.0] * 23
+    set_param(lattice, {"divisions": [1, 1, 1], "offsets": offsets})
+    read = lambda: node_by_id(get_graph(), lattice)["parameters"]["offsets"]
+    mutate("set_window_visibility", {"title": "Geometry Graph", "visible": True, "focus": True})
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
+    call("geometry_graph_select_nodes", {"node_ids": [lattice]})
+    wait_frames(30)
+    depth = undo_depth()
+    # Items of the row are named by their place in it: the offset is 4 to 6, Reset all offsets the last.
+    call("imgui_click", {"window": "Node Properties", "label": "Extra.7"})
+    wait_frames(5)
+    check(S, "Reset all offsets is one entry", not any(read()) and undo_depth() == depth + 1, f"{read()}, {undo_depth() - depth}")
+    undo()
+    check(S, "its undo gives the offsets back", read() == offsets, str(read()))
+    redo()
+    check(S, "its redo resets them again", not any(read()), str(read()))
+    field = next(i for i in call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"] if i.get("label") == "Extra.4")
+    x, y = field["center_x"], field["center_y"]
+    call("mouse_drag", {"from": [x, y], "to": [x + 60, y], "frames": 10})
+    wait_frames(5)
+    check(S, "a drag of an offset is one entry", any(read()) and undo_depth() == depth + 2, f"{read()}, {undo_depth() - depth}")
+    undo()
+    check(S, "and its undo takes it back", not any(read()), str(read()))
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
+
+
 def section_incremental():
     S = "incremental"
     # The per-node evaluation line is a trace of editor.graph_editor, which
@@ -5988,6 +6019,7 @@ def main():
         section_bake_input_key_in_flight,
         section_bake_lookup_close,
         section_stress,
+        section_extra_rows, # last: it leaves the graph window drawn, which lays nodes out
     ]
     parser = argparse.ArgumentParser(description="Geometry nodes smoke test")
     parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")

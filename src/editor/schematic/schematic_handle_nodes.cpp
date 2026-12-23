@@ -196,16 +196,9 @@ auto Schematic_handle_node::anchor_row() -> bool
     return true;
 }
 
-void Schematic_handle_node::unregistered_parameters_imgui(App_context& context)
+void Schematic_handle_node::unregistered_parameters_imgui(App_context&)
 {
-    // The edit gesture of properties_imgui()
-    if (m_committed_parameters.empty()) {
-        m_committed_parameters = dump_parameters();
-    }
-    if (anchor_row()) {
-        note_widget_change();
-    }
-    commit_parameter_edit(context);
+    static_cast<void>(anchor_row()); // set_anchor() marks the node dirty
 }
 
 void Schematic_handle_node::imgui()
