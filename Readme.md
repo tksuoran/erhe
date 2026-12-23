@@ -321,6 +321,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [Shadertoy shading functions](https://www.shadertoy.com/view/3tyXRt) | no licence stated | BRDF and tone mapping |
 | [Shadertoy shard FBM and triangle Voronoi](https://www.shadertoy.com/view/dlKyWw) | no licence stated | texture graph nodes |
 | [simdjson](https://github.com/simdjson/simdjson) | Apache-2.0 OR MIT | JSON parsing |
+| [simdutf](https://github.com/simdutf/simdutf) | Apache-2.0 OR MIT | Unicode and base64 conversion of fastgltf |
 | [spdlog](https://github.com/gabime/spdlog) | MIT | logging |
 | [SPIRV-Cross](https://github.com/tksuoran/SPIRV-Cross) | Apache-2.0 | SPIR-V to Metal shading language |
 | [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) | MIT | SPIR-V definitions |

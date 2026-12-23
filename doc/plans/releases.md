@@ -83,8 +83,8 @@ physics.
 P12. Linux, measured on the binaries of an Ubuntu 24.04 clang tree with `readelf -d` and `objdump -T`:
 - Built with the tree and needed beside the executable: `libgeogram.so.1.10.2`, `libtbb.so.12`, and with
   OpenXR `libopenxr_loader.so.1`. All three programs need them, bfxr too (through `erhe::renderer`).
-- From the system: `libz`, `libbz2`, `libpng16`, `libbrotlidec` (FreeType takes whatever development packages
-  the build machine has, `CMakeLists.txt:1418`), `libX11`, `libatomic`, `libstdc++`, `libgcc_s`, `libm`, `libc`.
+- From the system: `libz`, `libX11`, `libatomic`, `libstdc++`, `libgcc_s`, `libm`, `libc`. FreeType, HarfBuzz and
+  fastgltf link no library that the build machine has installed (`doc/cmake_conventions.md` "Dependencies").
   Opened by name at run time: `libvulkan.so.1` (volk), the Wayland and X libraries (SDL, static), the sound
   system (miniaudio).
 - OpenSSL, miniupnpc, libnatpmp and SDL are static (`cmake/triplets/`, `CMakeLists.txt:854`).
@@ -98,6 +98,9 @@ is the one of the GPU driver. The programs are console programs (`main()`, no `W
 click opens a console window too. macOS: no bundle, Xcode signing is switched off (`CMakeLists.txt:125`), no
 deployment target or architecture is set, and the Vulkan build looks for an installed Vulkan SDK
 (`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
+Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.2.dylib` and
+`libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
+machine's SDK (27.3), since `CMAKE_OSX_DEPLOYMENT_TARGET` is not set (D16).
 P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or by hand; Linux
 (`ubuntu-latest`, Release, OpenGL and Vulkan), macOS (`macos-latest`, Debug, Metal and Vulkan), Windows
 (`windows-2025-vs2026`, Debug, OpenGL, Vulkan, headless), the lavapipe GPU tests and the Quest APK. It builds
@@ -105,10 +108,10 @@ P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or 
 builds the Release configuration on Windows or macOS. The runners have no GPU; lavapipe gives Linux a Vulkan
 device. Reusable as they are: the CPM cache step, the Linux package list, the lavapipe setup,
 `scripts/ci_run_tests.py`.
-P15. Not built or run on Windows and macOS so far: `bfxr` (`doc/plans/open_items/bfxr.md`), the sound, the
-recording file code and the agent of hextiles on Windows (`doc/plans/open_items/hextiles.md`), `erhe::net` and
-the vcpkg install (`doc/plans/open_items/network.md`). Hextiles is developed on Vulkan and Metal 4; its map
-has not run on OpenGL.
+P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release and run; the hextiles groups `game` and
+`animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened). Windows: the three
+programs and `erhe_tests` build in Debug with fixes that are on the Windows clone only; Release is not built and
+no program was run there. The map of hextiles has not run on OpenGL.
 P16. Version: `project(erhe VERSION 1.0)` and `erhe::version` (`doc/erhe/version.md`), which the editor logs;
 hextiles and bfxr do not link it, and no program shows a version or has `--version`. No `v*` tag exists.
 `CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs.
@@ -199,6 +202,10 @@ Reason: two of three platforms cannot be run on a hosted runner (P14).
 D15. HLBFGS (P18). Recommended: `GEOGRAM_WITH_HLBFGS` `OFF` for every build, after a test of the geometry
 operations that remesh. Reason: its non-commercial term is no part of an open source licence.
 
+D16. The least macOS version. Recommended: `CMAKE_OSX_DEPLOYMENT_TARGET` 14.0, for the vcpkg triplet too, unless the
+Metal backend needs a newer one (step 9 finds out). Reason: without a target only a Mac as new as the build machine's
+SDK starts the program (P13).
+
 ## Design
 
 ### Directories
@@ -233,8 +240,7 @@ macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res
 build made, and on Windows from `InstallRequiredSystemLibraries` for the C runtime.
 R9. Resource files come from a `git archive` of the built commit, never from the working tree (P9).
 R10. A release build is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
-Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8, FreeType with its optional system
-libraries off (P12). Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
+Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8. Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
 R11. A package's `THIRD_PARTY_NOTICES.txt` is the `THIRD_PARTY_NOTICES_<program>.txt` that configure writes
 (P17). `res/NOTICES.md` names every group of files below `res/`, which the package test checks.
 R12. `scripts/package.py` runs the release configure, the build of the three targets, the install per
@@ -399,7 +405,7 @@ package and its test, before the workflow), and in step 12 before the first tag.
 ## Unverified
 
 - That nothing reads `src/` (P3): step 8's trace of the hextiles and editor checks shows it.
-- That hextiles runs on Metal 3 and that USD builds on macOS (P15, D8): step 1 and step 9.
+- That USD builds on macOS (D8): step 9.
 - The names of the C runtime DLLs of the VS 2026 toolset, and whether `InstallRequiredSystemLibraries` finds
   them (R8): step 9.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current

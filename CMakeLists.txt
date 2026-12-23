@@ -1294,6 +1294,19 @@ else ()
 endif ()
 
 if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
+    # The version fastgltf downloads; without this target it links an installed simdutf.
+    CPMAddPackage(
+        NAME              simdutf
+        VERSION           9.3.3
+        GIT_TAG           v9.3.3
+        GIT_SHALLOW       TRUE
+        GITHUB_REPOSITORY simdutf/simdutf
+        SYSTEM            TRUE
+        OPTIONS
+            "SIMDUTF_TESTS OFF"
+            "SIMDUTF_TOOLS OFF"
+            "SIMDUTF_ICONV OFF"
+    )
     CPMAddPackage(
         NAME              fastgltf
         # erhe fork of upstream fastgltf 1.0 carrying (a) KHR_physics_rigid_bodies
@@ -1422,6 +1435,14 @@ if (${ERHE_FONT_RASTERIZATION_LIBRARY} STREQUAL "freetype")
         GIT_TAG           VER-2-14-3
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY freetype/freetype
+        OPTIONS
+            # FreeType links (or, for HarfBuzz, loads at run time) those of these that the
+            # machine has installed. The fonts of erhe need none; gzip has a built-in copy.
+            "FT_DISABLE_ZLIB ON"
+            "FT_DISABLE_BZIP2 ON"
+            "FT_DISABLE_PNG ON"
+            "FT_DISABLE_HARFBUZZ ON"
+            "FT_DISABLE_BROTLI ON"
     )
     message(STATUS "Erhe configured to use freetype for font rasterization.")
     add_definitions(-DERHE_FONT_RASTERIZATION_LIBRARY_FREETYPE)
@@ -1436,6 +1457,9 @@ if (${ERHE_TEXT_LAYOUT_LIBRARY} STREQUAL "harfbuzz")
         GIT_TAG           14.2.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY harfbuzz/harfbuzz
+        OPTIONS
+            # Not used by erhe, and it links an installed libpng.
+            "HB_BUILD_RASTER OFF"
     )
     message(STATUS "Erhe configured to use harfbuzz for text layout.")
     add_definitions(-DERHE_TEXT_LAYOUT_LIBRARY_HARFBUZZ)

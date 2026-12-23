@@ -21,4 +21,5 @@ and `doc/cmake_conventions.md`.
   (D12 in `doc/plans/releases.md`).
 - Rule on D15 (HLBFGS, free for non-commercial purposes only) and on the other terms of P18 in `doc/plans/releases.md`:
   UnRAR inside mango, libdwarf (LGPL) in a package, the CC BY-SA shader function, the snippets without a licence.
+- Rule on D16 in `doc/plans/releases.md`: the least macOS version a package runs on (recommended 14.0).
 - Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).

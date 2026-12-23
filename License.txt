@@ -861,6 +861,14 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright 2018-2025 The simdjson authors
         File:      LICENSE of the package, LICENSE-MIT of the package
 
+ * simdutf
+        Origin:    <https://github.com/simdutf/simdutf>
+        Comes in:  fetched by CMake (CPM); with ERHE_GLTF_LIBRARY=fastgltf
+        Used for:  Unicode and base64 conversion of fastgltf
+        License:   Apache-2.0 OR MIT
+        Copyright: Copyright 2021 The simdutf authors
+        File:      LICENSE-MIT of the package, LICENSE-APACHE of the package
+
  * spdlog
         Origin:    <https://github.com/gabime/spdlog>
         Comes in:  fetched by CMake (CPM)

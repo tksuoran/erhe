@@ -72,6 +72,11 @@ the same data (`erhe_licenses/licenses.hpp`, generated into the editor).
 
 - External dependencies are fetched at configure time via CPM
   (`cmake/CPM.cmake`); OpenSSL, miniupnpc and libnatpmp come from vcpkg ("vcpkg" below).
+- **A build links no library that happens to be installed** (Homebrew, a
+  distribution's development package). Where a dependency looks for an optional
+  library, turn the lookup off in its `OPTIONS`, or add the library as a CPM
+  package before it when erhe needs it (precedents: `freetype`, `simdutf`).
+  Check with `otool -L` or `readelf -d` on the executable.
 - **Dependency version pins are not sacred.** A `GIT_TAG` / `VERSION` pin
   exists only to prevent uncontrolled upstream changes from breaking the build
   while nothing in erhe changes - it is not a statement that the pinned
