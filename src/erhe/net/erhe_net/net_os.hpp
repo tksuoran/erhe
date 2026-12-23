@@ -36,6 +36,7 @@ static constexpr int    ERHE_NET_ERROR_CODE_CONNECTED = EISCONN;
 static constexpr SOCKET INVALID_SOCKET = -1;
 static constexpr int    SOCKET_ERROR   = -1;
 static constexpr int    SD_BOTH        = SHUT_RDWR;
+static constexpr int    SD_SEND        = SHUT_WR;
 #   if defined(ERHE_OS_MACOS)
 static constexpr int    ERHE_NET_SEND_FLAGS = 0; // prepare_socket() sets SO_NOSIGPIPE
 #   else

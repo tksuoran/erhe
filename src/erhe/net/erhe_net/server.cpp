@@ -64,11 +64,11 @@ public:
     auto poll(const int timeout_ms) -> bool
     {
         for (Connection& connection : m_connections) {
-            connection.socket.check_connect_timeout();
+            connection.socket.check_timeout();
         }
         report_and_remove_closed();
 
-        // After disconnect() the remaining clients are sending their queued messages
+        // After disconnect() the remaining clients are in the closing state
         const bool is_listening = (m_listen_socket.get_state() != Connection_state::closed);
         if (!is_listening && m_connections.empty()) {
             return true; // NOP

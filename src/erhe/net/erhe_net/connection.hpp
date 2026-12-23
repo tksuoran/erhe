@@ -15,7 +15,7 @@ enum class Connection_state : unsigned int {
     listening  = 1,
     connecting = 2,
     connected  = 3,
-    closing    = 4 // disconnect() was called, queued messages are still being sent
+    closing    = 4 // disconnect() was called: queued messages are being sent, or the peer has not closed yet
 };
 
 // Identifies a client of a Server; a Server never uses a value twice

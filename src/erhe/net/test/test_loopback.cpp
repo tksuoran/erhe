@@ -403,6 +403,49 @@ TEST_P(Loopback, disconnect_sends_what_is_queued)
     ASSERT_TRUE(poll_until([&]() { return (m_client_received.size() == sent) && (m_server.get_state() == Connection_state::closed); }));
 }
 
+// Catches: a close that resets the connection, after which Windows drops what the peer has not read
+TEST_P(Loopback, the_last_message_reaches_a_peer_that_still_sends)
+{
+    std::vector<Disconnect_reason> reasons;
+    m_client.set_disconnected_handler([&reasons](const Disconnect_reason reason) { reasons.push_back(reason); });
+    ASSERT_TRUE(wait_connected());
+    ASSERT_EQ(m_client.send("unread"), Send_result::queued);
+    ASSERT_EQ(m_server.broadcast("the reason"), 1u);
+    m_server.disconnect();
+    for (int i = 0; i < 10; ++i) {
+        m_server.poll(1);
+        EXPECT_EQ(m_client.send("late"), Send_result::queued) << i;
+    }
+    ASSERT_TRUE(poll_until([&]() { return (reasons.size() == 1) && (m_server.get_state() == Connection_state::closed); }));
+    EXPECT_EQ(m_client_received, std::vector<std::string>{"the reason"});
+    EXPECT_EQ(reasons.front(), Disconnect_reason::peer_closed);
+}
+
+// Catches: a peer that holds a closing connection open for good
+TEST_P(Loopback, a_peer_that_does_not_close_is_dropped_after_the_timeout)
+{
+    if (GetParam() != Transport::ipv4) {
+        GTEST_SKIP() << "Raw_peer speaks plain IPv4";
+    }
+    ASSERT_TRUE(wait_connected());
+    m_client.disconnect();
+    m_client.disconnect();
+    m_server.set_connect_timeout(200);
+    std::vector<Disconnect_reason> reasons;
+    m_server.set_disconnected_handler([&reasons](Connection_id, const Disconnect_reason reason) { reasons.push_back(reason); });
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 0; }));
+    Raw_peer peer{m_port};
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 1; }));
+    reasons.clear();
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    m_server.disconnect();
+    EXPECT_EQ(m_server.get_state(), Connection_state::closing);
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_state() == Connection_state::closed; }));
+    EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds{200});
+    m_server.poll(0);
+    EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
+}
+
 TEST_P(Loopback, a_second_disconnect_closes_at_once)
 {
     ASSERT_TRUE(wait_connected());
@@ -581,6 +624,7 @@ TEST_P(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
 {
     ASSERT_TRUE(wait_connected());
     m_client.disconnect();
+    m_client.disconnect(); // at once
 
     // The first sends may still succeed, until the reset of the peer arrives
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};

@@ -110,8 +110,9 @@ Socket::Socket(Socket&& other) noexcept
     , m_tls_context    {std::move(other.m_tls_context)}
     , m_tls            {std::move(other.m_tls)}
     , m_is_handshaking    {other.m_is_handshaking}
+    , m_is_sending_over   {other.m_is_sending_over}
     , m_connect_timeout_ms{other.m_connect_timeout_ms}
-    , m_connect_deadline  {other.m_connect_deadline}
+    , m_deadline          {other.m_deadline}
     , m_disconnect_reason {other.m_disconnect_reason}
 {
     log_socket->trace("Socket move constructor");
@@ -138,8 +139,9 @@ auto Socket::operator=(Socket&& other) noexcept -> Socket&
     m_tls_context     = std::move(other.m_tls_context);
     m_tls             = std::move(other.m_tls);
     m_is_handshaking     = other.m_is_handshaking;
+    m_is_sending_over    = other.m_is_sending_over;
     m_connect_timeout_ms = other.m_connect_timeout_ms;
-    m_connect_deadline   = other.m_connect_deadline;
+    m_deadline           = other.m_deadline;
     m_disconnect_reason  = other.m_disconnect_reason;
     other.m_socket    = INVALID_SOCKET;
     other.m_state     = Connection_state::closed;
@@ -164,8 +166,9 @@ void Socket::close(const Disconnect_reason reason)
         freeaddrinfo(m_addr_info);
         m_addr_info = nullptr;
     }
-    m_next_address   = nullptr;
-    m_is_handshaking = false;
+    m_next_address    = nullptr;
+    m_is_handshaking  = false;
+    m_is_sending_over = false;
     m_tls.reset();
     m_send_buffer.reset();
     m_receive_buffer.reset();
@@ -191,16 +194,25 @@ void Socket::disconnect()
         if (!send_pending()) {
             return;
         }
-        // Closing with unread input resets the connection, which drops data the peer has not read
         if (!discard_received()) {
             return;
         }
-        if (has_pending_writes()) {
-            set_state(Connection_state::closing);
-            return;
+        set_state(Connection_state::closing);
+        if (!has_pending_writes()) {
+            finish_sending();
         }
+        return;
     }
     close(Disconnect_reason::local_request);
+}
+
+// Closing while the peer still sends resets the connection, and Windows then drops what the peer has not read:
+// the socket stays open for reading until the peer has closed too.
+void Socket::finish_sending()
+{
+    m_is_sending_over = true;
+    shutdown(m_socket, SD_SEND);
+    restart_timeout();
 }
 
 // Starts connecting. Returns false when the address is not found.
@@ -256,12 +268,17 @@ auto Socket::connect_next_address() -> bool
 
 void Socket::restart_timeout()
 {
-    m_connect_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{m_connect_timeout_ms};
+    m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{m_connect_timeout_ms};
 }
 
-void Socket::check_connect_timeout()
+void Socket::check_timeout()
 {
-    if ((m_state != Connection_state::connecting) || (std::chrono::steady_clock::now() < m_connect_deadline)) {
+    if (((m_state != Connection_state::connecting) && !m_is_sending_over) || (std::chrono::steady_clock::now() < m_deadline)) {
+        return;
+    }
+    if (m_is_sending_over) {
+        log_socket->info("{} did not close in time", m_address);
+        close(Disconnect_reason::local_request);
         return;
     }
     if (m_is_handshaking) {
@@ -632,12 +649,12 @@ auto Socket::discard_received() -> bool
     while (total_byte_count < max_receive_per_poll) {
         const Socket_io_result recv_result = ::recv(m_socket, buffer.data(), static_cast<int>(buffer.size()), 0);
         if (recv_result == 0) {
-            close(Disconnect_reason::peer_closed);
+            close(m_is_sending_over ? Disconnect_reason::local_request : Disconnect_reason::peer_closed);
             return false;
         }
         if (recv_result < 0) {
             if (is_error_fatal(get_net_last_error())) {
-                close(Disconnect_reason::connection_lost);
+                close(m_is_sending_over ? Disconnect_reason::local_request : Disconnect_reason::connection_lost);
                 return false;
             }
             break;
@@ -688,8 +705,8 @@ auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
         }
     }
     if (m_state == Connection_state::closing) {
-        if ((!events.readable || discard_received()) && !has_pending_writes()) {
-            close(Disconnect_reason::local_request);
+        if ((!events.readable || discard_received()) && !m_is_sending_over && !has_pending_writes()) {
+            finish_sending();
         }
         return true;
     }

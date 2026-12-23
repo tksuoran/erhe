@@ -40,11 +40,11 @@ public:
     auto send_pending        () -> bool;
     auto recv                () -> bool;
 
-    // For each address of the server, and for the TLS handshake
+    // For each address of the server, for the TLS handshake, and for the peer to close after disconnect()
     void set_connect_timeout (int timeout_ms)  { m_connect_timeout_ms = timeout_ms; }
-    void check_connect_timeout();
+    void check_timeout       ();
 
-    // Closes once the queued data is sent, which takes further polls; a second call closes at once
+    // Closes once the queued data is sent and the peer has closed, which takes further polls; a second call closes at once
     void disconnect          ();
 
     // Closes at once and drops queued data
@@ -77,6 +77,7 @@ private:
     void on_state_changed     (Connection_state old_state, Connection_state new_state);
     auto process_received     () -> bool;
     auto discard_received     () -> bool;
+    void finish_sending       ();
 
     SOCKET                       m_socket    {INVALID_SOCKET};
     addrinfo*                    m_addr_info {nullptr};
@@ -89,8 +90,9 @@ private:
     std::shared_ptr<Tls_context>    m_tls_context;
     std::unique_ptr<Tls_connection> m_tls;
     bool                            m_is_handshaking    {false};
+    bool                            m_is_sending_over   {false}; // in the closing state: the peer has been told
     int                             m_connect_timeout_ms{10'000};
-    std::chrono::steady_clock::time_point m_connect_deadline;
+    std::chrono::steady_clock::time_point m_deadline;
 
     // Set when a connection or a connection attempt ends
     std::optional<Disconnect_reason> m_disconnect_reason;

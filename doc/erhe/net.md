@@ -44,9 +44,14 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
 - A message passed to a receive handler is valid until the handler returns.
 - `send()` returns `queued` when the message is in the send queue. After
   `queue_full` the connection is intact: try again after a poll.
-- `disconnect()` sends the queued messages first: the state is `closing`
-  while further polls send them. A second `disconnect()`, a new `connect()`
-  or `listen()`, or destroying the object closes at once and drops them.
+- `disconnect()` sends the queued messages first, then ends the sending
+  direction (after the closing message of TLS) and drops what still arrives,
+  until the peer has closed too or the connect timeout has passed. The state is
+  `closing` meanwhile, and the disconnected event (`local_request`) comes at the
+  end, so keep polling. A socket that closes while its peer still sends resets
+  the connection, and on Windows the peer then loses the messages it has not
+  read. A second `disconnect()`, a new `connect()` or `listen()`, or destroying
+  the object closes at once and drops what is queued.
 - A packet with a wrong magic or a length over the limit closes the
   connection it came from (`protocol_error`).
 
@@ -196,5 +201,5 @@ platform.
 buffer, the local addresses, the port mapping against a router that
 `fake_router.cpp` plays at 127.0.0.1, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
 plain, encrypted and with a shared key: stalled readers, peers that leave or send bad input,
-handlers that disconnect, the events, the certificates, keys and peers TLS
+handlers that disconnect, a last message to a peer that still sends, the events, the certificates, keys and peers TLS
 refuses, and the limit of unfinished handshakes.
