@@ -13,7 +13,7 @@ holds what is built; this plan holds what is left.
 
 - Goal: a `bfxr` executable in which every audio creation feature and
   every input of bfxr2 can be used (R1, R3), whose sounds match the
-  JavaScript ones (B5) and whose `.bfxr`, `.bcol` and WAV files are
+  JavaScript ones (B5) and whose `.bfxr` and `.bcol` files are
   interchangeable with bfxr2 (B7).
 - Scope: all 23 synths and the editor UI. Excluded by ruling R2: share
   links, browser storage, the Electron shell. "Outside the port" lists
@@ -82,6 +82,10 @@ R5. The remaining recommendations of the plan are accepted (user,
   notice says so.
 - "Lower priority" follows its recommendations.
 
+R6. No WAV writer (user, 2026-12-23: "We dont need wav writer, it can be
+dropped"). Export WAV and Export All, which zips WAV files, are out of
+scope with it; sounds leave the program as `.bfxr` and `.bcol` files.
+
 ## Outside the port
 
 These are not the editor UI and are not ported. The editor UI uses none of
@@ -95,14 +99,14 @@ them at run time; a part that it turns out to use is in scope.
   (the web build and deployment; its template step has a native
   equivalent, I40).
 - `js/third_party/` (bootstrap-slider, input-knobs, jszip) and
-  `css/third_party/`: ImGui widgets and miniz take their place.
+  `css/third_party/`: ImGui widgets take their place.
 
 ## Design
 
 B1. Layout. `src/bfxr/CMakeLists.txt` is added from `src/CMakeLists.txt`
 under the condition of hextiles (desktop, `ERHE_GUI_LIBRARY` imgui), which
 also provides `miniaudio`. `bfxr_core` links `erhe::log`, `erhe::file`,
-`erhe::verify`, `nlohmann_json` and `miniz`. `bfxr` links `bfxr_core` and
+`erhe::verify` and `nlohmann_json`. `bfxr` links `bfxr_core` and
 what `hextiles` links for window, graphics and ImGui. Tests need
 `-DERHE_BUILD_TESTS=ON`; `bfxr_core_tests` registers with `erhe_tests`.
 Config is `config/bfxr/`, resources are `res/bfxr/`. No new CMake option.
@@ -151,8 +155,7 @@ B5. Parity has three levels:
   Mutate; within 1e-12 relative): parameters produced by presets,
   Randomize, Mutate, templates and
   Mixr generators from a seed (only `+ - * /`, floor and comparisons are
-  involved elsewhere); buffer lengths; the random stream; WAV bytes for given
-  samples.
+  involved elsewhere); buffer lengths; the random stream.
 - Within a tolerance: samples. `max |c++ - js| <= 1e-5` on the float32
   buffers (the bound `tools/tests/test_native_parity.py` holds for the
   existing C++ Bfxr; R4).
@@ -184,10 +187,6 @@ B7. Files:
   with `legacy_tabs` and the tab aliases. Records of retired synths are
   kept and written back. Parameters of older files pass through each
   synth's `apply_params` migration.
-- WAV: 44100 Hz, mono, 16 bit, as `RealizedSound.getDataUri()` with
-  `js/audio/riffwave.js`. That file is GPL v2: U13 writes the format from
-  its public definition and the golden bytes, and nobody ports or copies
-  `riffwave.js`. A sample of exactly +1.0 becomes -32768.
 
 B8. Playback and threads. Sounds are rendered on the main thread, at the
 edit (slider release, button, preset), as the JavaScript does (R5).
@@ -203,7 +202,7 @@ already runs headless and writes screenshots this way), plus `--seed <n>`
 and `--open <file>`. `scripts/bfxr_verify.py` launches it headless with
 `--sound silent`, `ERHE_DETERMINISTIC_CLOCK=1` and `ERHE_DEFAULT_LAYOUT=1`,
 plays one script per group (`--only-<group>`) and checks the files the
-script made (a WAV, a `.bfxr`, a `.bcol`, a screenshot) against what
+script made (a `.bfxr`, a `.bcol`, a screenshot) against what
 `bfxr_core` gives for the same seed. Waits are script `wait` steps on
 reported state.
 
@@ -273,8 +272,6 @@ Main window:
 - I18 Waveform display: U23.
 - I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
   U22 (audio U18).
-- I21 Export WAV (Ctrl+E); Export All with the progress dialog (a zip
-  with one folder per synth, through miniz): U22 (logic U13).
 - I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22 (logic U13).
 - I23 Copy and Paste of a sound (Ctrl+C, Ctrl+V): U22.
 - I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22.
@@ -285,8 +282,7 @@ Main window:
 Files:
 
 - I33 `.bfxr` read and write. I34 `.bcol` read and write, partial and old
-  collections, retired synths kept. I36 WAV bytes. I37 zip of all sounds:
-  U13.
+  collections, retired synths kept: U13.
 - I38 Tab state (files, selection, locks, flags), unique file names, new
   sound from parameters, delete, rename: U14.
 - I40 Templates from `.bcol` files: read from `res/bfxr/templates/` at
@@ -355,7 +351,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U3 - U11. The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
 - U13 File formats (B7; `SaveLoad.js` without the link functions,
-  `RealizedSound.js`, `Tab.serialize_params`; not `riffwave.js`, B7). Check: its
+  `RealizedSound.js`, `Tab.serialize_params`). Check: its
   filter against `golden/files/`; with the clone set, files written by
   C++ are read back by the JavaScript through the tool and compare equal.
 - U14 Collection model (I38 and the non-DOM logic of `Tab.js`:
@@ -385,10 +381,8 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   another thread, so it hands the path over under a mutex, and a headless
   run opens no dialog. The script steps `open_path` and `save_path` (U19)
   enter the code that runs after the dialog. The files of one drop come as
-  one event (`doc/erhe/window.md` "File drop"). Check: `--only-commands` (exported WAV bytes
-  equal the core's; save and open round trip of `.bfxr` and `.bcol`;
-  copy and paste through the script clipboard; each key; drop; Export All
-  zip contents; Mix this sound). The script step `key` of
+  one event (`doc/erhe/window.md` "File drop"). Check: `--only-commands` (save and open round trip of `.bfxr` and `.bcol`;
+  copy and paste through the script clipboard; each key; drop; Mix this sound). The script step `key` of
   `erhe::imgui::Input_script` gains modifiers here, for the Ctrl keys.
 - U23 Waveform display (I18): `generateSilhouette` and `drawWaveform` on
   an `ImDrawList`. Check: silhouette values against `golden/files/`;
@@ -416,10 +410,10 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   by Brad Roy; credited.
 - PureData objects in `puredata.js` follow Pure Data's C code (BSD
   3-clause); credited. The terrain patches: R5.
-- `js/audio/riffwave.js` (GPL v2): not ported, not bundled (B7).
+- `js/audio/riffwave.js` (GPL v2): not ported, not bundled (R6).
 - System95 fonts of `desktop/assets/` (CC BY-SA 3.0), bootstrap-slider,
   input-knobs, jszip: not used, not bundled.
-- miniaudio, miniz, nlohmann_json: already dependencies.
+- miniaudio, nlohmann_json: already dependencies.
 
 ## User checks
 
@@ -459,7 +453,7 @@ medium effort, in the worktree of this branch.
   `src/bfxr/core/` except `synths/`, one line in `src/CMakeLists.txt`.
   U3 - U12 their `core/synths/<name>.cpp` and `.hpp` (U5 also
   `core/puredata*`, U6 `core/preset_family*` and `core/bfxr_waveforms*`,
-  U4 `core/akwf*`). U13 `core/file_formats*`, `core/wav*`, `core/zip*`.
+  U4 `core/akwf*`). U13 `core/file_formats*`.
   U14 `core/collection*`.
   U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
