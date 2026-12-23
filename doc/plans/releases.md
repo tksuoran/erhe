@@ -133,13 +133,9 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
   Ambroz; the designer states the GPL for them, and a Blender developer cites a Blender post for CC BY-SA 4.0
   (https://devtalk.blender.org/t/license-for-blender-icons/5522). No program source names the SVG files; the
   editor loads the font.
-- `res/editor/polyhedra/`: the editor loads `johnson.json` only (`src/editor/scene/scene_builder.cpp:787`). It is
-  George W. Hart's Virtual Polyhedra, converted by Lee Stemkoski: the vertices of 90 of its 92 solids are those of
-  Stemkoski's `polyhedra.js`, which names Hart. Hart permits noncommercial use only
-  (https://www.georgehart.com/virtual-polyhedra/copyright.html), and the `.wrl` files with Hart's notice say the
-  same. The numbered files are the Netlib polyhedron database (https://netlib.org/polyhedra/; 8 of 9 compared are
-  identical), which holds the 92 Johnson solids as files 45 - 136 and states no terms of its own; Netlib says of
-  its contents that most have no restrictions and that the authors are to be asked.
+- `res/editor/polyhedra/johnson.json`: made by `scripts/build_johnson_solids.py` from the Netlib polyhedron database
+  (https://netlib.org/polyhedra/), which states no terms of its own; Netlib says of its contents that most have no
+  restrictions and that the authors are to be asked (https://netlib.org/misc/faq.html).
 - `res/editor/assets/textures/grid.png`: by the user.
 - `res/fonts/materialdesignicons-webfont.ttf`: Pictogrammers; its licence text is not in the tree.
 - The footstep patches of bfxr (`src/erhe/bfxr/data/puredata/`): by Andy Farnell (obiwannabe). Bfxr2 took them from
@@ -152,7 +148,8 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
 Ruled by the user on 2026-12-23 ("Proceed as recommended"): D1 - D11, D13 and D14 are decided as recommended
 below. D12, the user on the same day: PowerBattle, its icons and `grid.png` are the user's own work and are shipped;
 "Do not include any test scenes for now", so of `res/editor/assets/` a package holds none, nor `res/editor/models/`.
-Open in D12: the Johnson solids, the icons from Blender, the footstep patches.
+The user, later that day: "Rebuild from netlib" (done), "Use Fable 5.2 to create replacement icons, we drop use
+of blender icons". Open in D12: the footstep patches.
 
 D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
 itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
@@ -188,13 +185,9 @@ launcher scripts stay in the repository. Reason: they need Python, a signed-in `
 without invitation (P7), and the agent is not built on Windows yet (P15).
 D11. TetGen and Triangle (P18). Both are off in every build. Reason: nothing calls them, and with
 them every binary is distributed under the Affero GPL and Triangle's terms.
-D12. The assets of P20 that are not the user's. Recommended:
-- Johnson solids: make `johnson.json` anew from the Netlib files 45 - 136, credit Netlib, and delete the unused
-  files of `res/editor/polyhedra/`. Reason: Hart's terms exclude commercial use, which a licence of erhe cannot promise.
-- Icons from Blender: replace them, by the user's own or by Material Design icons, which the editor already loads.
-  Reason: the GPL and CC BY-SA 4.0 both put terms on the icon font. The other choice is to ship them under CC BY-SA
-  4.0 with credit, after the Blender post is read.
-- Footstep patches: the user asks Andy Farnell for permission; until there is an answer a package is built without
+D12. The assets of P20 that are not the user's:
+- Icons from Blender: replaced by new ones (step 2).
+- Footstep patches, recommended: the user asks Andy Farnell for permission; until there is an answer a package is built without
   Footsteppr. Reason: without a licence there is no permission to redistribute.
 D13. The manual. Recommended: Markdown source as a new document `hextiles_manual` in `doc/`, shipped as one HTML file with its
 pictures inside, opened from a "Manual" item of the hextiles menu in the system's browser. Reason: one source
@@ -332,8 +325,8 @@ that the user starts.
 1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Check: `--target editor` on one tree, the
-   Johnson solids and the icons seen in the editor.
+2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Left: the icons,
+   the notices, Footsteppr. Check: `--target editor` on one tree, the icons seen in the editor.
 3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
    `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script
    from a clone; each program started by hand from a copied directory with another working directory.
@@ -368,7 +361,7 @@ needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
   checks reach, so R14's list of directories has to be kept with P4.
 - An Ubuntu 24.04 build excludes older distributions (D6).
 - The first start of a package compiles every shader (P6): seconds for hextiles, longer for the editor.
-- An open part of D12 holds up the editor package (Johnson solids, icons) and bfxr's Footsteppr; hextiles is free of them.
+- An open part of D12 (the footstep patches) holds up bfxr's Footsteppr only.
 - Notarization later changes the bundle (hardened runtime, entitlements for the sound device and the network).
 
 ## Harness
