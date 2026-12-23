@@ -1,18 +1,17 @@
 #include "geometry_graph/nodes/shape_output_node.hpp"
 
 #include "editor_log.hpp"
+#include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_part_list.hpp"
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
-#include <imgui/misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <span>
 #include <string>
 
 namespace editor {
@@ -20,46 +19,6 @@ namespace editor {
 namespace {
 
 constexpr int c_collision_count = static_cast<int>(Kit_collision::box) + 1;
-
-template <typename T>
-[[nodiscard]] auto enum_row(const char* const label, T& value, const std::span<const char* const> names, const float scale) -> bool
-{
-    int index = static_cast<int>(value);
-    graph_parameter_row(label);
-    if (!imgui_enum_combo(label, index, names.data(), static_cast<int>(names.size()), scale)) {
-        return false;
-    }
-    value = static_cast<T>(index);
-    return true;
-}
-
-[[nodiscard]] auto text_row(const char* const label, const char* const id, std::string& value) -> bool
-{
-    graph_parameter_row(label);
-    return ImGui::InputText(id, &value);
-}
-
-// The names as one text with commas.
-[[nodiscard]] auto names_row(const char* const label, const char* const id, std::vector<std::string>& names) -> bool
-{
-    std::string text;
-    for (const std::string& name : names) {
-        text += (text.empty() ? "" : ", ") + name;
-    }
-    if (!text_row(label, id, text)) {
-        return false;
-    }
-    names.clear();
-    for (std::size_t begin = 0; begin <= text.size(); ) {
-        const std::size_t end   = std::min(text.find(',', begin), text.size());
-        const std::size_t first = text.find_first_not_of(' ', begin);
-        if (first < end) {
-            names.push_back(text.substr(first, text.find_last_not_of(' ', end - 1) + 1 - first));
-        }
-        begin = end + 1;
-    }
-    return true;
-}
 
 } // anonymous namespace
 
@@ -135,18 +94,18 @@ void Shape_output_node::properties_widgets()
     constexpr const char* c_origin_rules [] = {"Base center", "Base contains origin", "Bounds contain origin"};
     const float scale      = content_scale();
     bool        is_changed = false;
-    is_changed = text_row ("Id",             "##id",           m_fields.id)             || is_changed;
-    is_changed = text_row ("Kit",            "##kit",          m_fields.kit)            || is_changed;
-    is_changed = text_row ("Name",           "##display_name", m_fields.display_name)   || is_changed;
-    is_changed = text_row ("Description",    "##description",  m_fields.description)    || is_changed;
-    is_changed = names_row("Tags",           "##tags",         m_fields.tags)           || is_changed;
-    is_changed = names_row("Material slots", "##slots",        m_fields.material_slots) || is_changed;
-    is_changed = enum_row("Normals",         m_fields.normal_style,    c_normal_styles, scale) || is_changed;
-    is_changed = enum_row("Default shading", m_fields.default_shading, c_shadings,      scale) || is_changed;
+    is_changed = graph_text_row ("Id",             "##id",           m_fields.id)             || is_changed;
+    is_changed = graph_text_row ("Kit",            "##kit",          m_fields.kit)            || is_changed;
+    is_changed = graph_text_row ("Name",           "##display_name", m_fields.display_name)   || is_changed;
+    is_changed = graph_text_row ("Description",    "##description",  m_fields.description)    || is_changed;
+    is_changed = graph_names_row("Tags",           "##tags",         m_fields.tags)           || is_changed;
+    is_changed = graph_names_row("Material slots", "##slots",        m_fields.material_slots) || is_changed;
+    is_changed = graph_enum_row("Normals",         m_fields.normal_style,    c_normal_styles, scale) || is_changed;
+    is_changed = graph_enum_row("Default shading", m_fields.default_shading, c_shadings,      scale) || is_changed;
     graph_parameter_row("Hard edge (deg)");
     is_changed = ImGui::DragFloat("##hard_edge_angle", &m_fields.hard_edge_angle_degrees, 0.5f, 0.0f, 180.0f) || is_changed;
-    is_changed = enum_row("Mesh",            m_fields.mesh_kind,       c_mesh_kinds,    scale) || is_changed;
-    is_changed = enum_row("Origin",          m_fields.origin_rule,     c_origin_rules,  scale) || is_changed;
+    is_changed = graph_enum_row("Mesh",            m_fields.mesh_kind,       c_mesh_kinds,    scale) || is_changed;
+    is_changed = graph_enum_row("Origin",          m_fields.origin_rule,     c_origin_rules,  scale) || is_changed;
     for (const Kit_mirror_plane plane : {Kit_mirror_plane::x, Kit_mirror_plane::z}) {
         const std::vector<Kit_mirror_plane>::iterator i = std::ranges::find(m_fields.mirror_planes, plane);
         bool is_mirrored = (i != m_fields.mirror_planes.end());
@@ -175,7 +134,7 @@ void Shape_output_node::constants_imgui()
     const auto is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
     bool       is_changed = false;
     ImGui::BeginDisabled(is_linked(c_collision_slot));
-    is_changed = enum_row("Collision", m_fields.collision, c_collisions, content_scale()) || is_changed;
+    is_changed = graph_enum_row("Collision", m_fields.collision, c_collisions, content_scale()) || is_changed;
     ImGui::EndDisabled();
     ImGui::BeginDisabled(is_linked(c_ceiling_scale_slot));
     graph_parameter_row("Ceiling scale");

@@ -1,0 +1,516 @@
+#include "level/test/kit_shape_compare.hpp"
+
+#include "level/kit_connector.hpp"
+#include "level/kit_light.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/test/kit_shape_test_support.hpp"
+
+#include "erhe_geometry/geometry.hpp"
+
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <geogram/mesh/mesh.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+#include <type_traits>
+
+namespace editor::kit_test {
+
+namespace {
+
+constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
+constexpr float c_texcoord_tolerance = 1.0e-5f; // tiles
+constexpr float c_normal_tolerance   = 1.0e-4f;
+
+[[nodiscard]] auto to_text(const std::string& v) -> std::string { return fmt::format("'{}'", v); }
+[[nodiscard]] auto to_text(const char* const v) -> std::string { return fmt::format("'{}'", v); }
+[[nodiscard]] auto to_text(const std::vector<std::string>& v) -> std::string { return fmt::format("[{}]", fmt::join(v, ", ")); }
+[[nodiscard]] auto to_text(const bool v) -> std::string { return v ? "yes" : "no"; }
+template <typename T> requires std::is_arithmetic_v<T>
+[[nodiscard]] auto to_text(const T v) -> std::string { return fmt::format("{}", v); }
+template <typename T> requires std::is_enum_v<T>
+[[nodiscard]] auto to_text(const T v) -> std::string
+{
+    if constexpr (requires { c_str(v); }) {
+        return c_str(v);
+    } else {
+        return fmt::format("{}", static_cast<unsigned int>(v));
+    }
+}
+[[nodiscard]] auto to_text(const glm::vec3& v) -> std::string { return fmt::format("({}, {}, {})", v.x, v.y, v.z); }
+[[nodiscard]] auto to_text(const glm::vec2& v) -> std::string { return fmt::format("({}, {})", v.x, v.y); }
+[[nodiscard]] auto to_text(const Kit_connector_types& v) -> std::string { return connector_types_text(v); }
+
+template <typename T>
+[[nodiscard]] auto to_texts(const std::vector<T>& values) -> std::vector<std::string>
+{
+    std::vector<std::string> texts;
+    for (const T& value : values) {
+        texts.push_back(to_text(value));
+    }
+    return texts;
+}
+
+[[nodiscard]] auto is_near(const float a, const float b, const float tolerance) -> bool
+{
+    return (a == b) || (std::abs(a - b) <= tolerance);
+}
+[[nodiscard]] auto is_near(const glm::vec2& a, const glm::vec2& b, const float tolerance) -> bool
+{
+    return is_near(a.x, b.x, tolerance) && is_near(a.y, b.y, tolerance);
+}
+[[nodiscard]] auto is_near(const glm::vec3& a, const glm::vec3& b, const float tolerance) -> bool
+{
+    return is_near(a.x, b.x, tolerance) && is_near(a.y, b.y, tolerance) && is_near(a.z, b.z, tolerance);
+}
+
+// Keeps the first difference; the checks after it do nothing.
+class Comparison
+{
+public:
+    [[nodiscard]] auto is_equal() const -> bool { return m_difference.empty(); }
+    [[nodiscard]] auto get_difference() const -> const std::string& { return m_difference; }
+
+    // The checks until end_scope() are of the named thing.
+    void begin_scope(std::string&& name) { m_scope = std::move(name); }
+    void end_scope() { m_scope.clear(); }
+
+    template <typename T>
+    void equal(const std::string_view what, const T& reference, const T& converted)
+    {
+        if (is_equal() && !(reference == converted)) {
+            differ(what, to_text(reference), to_text(converted));
+        }
+    }
+
+    template <typename T>
+    void near_to(const std::string_view what, const T& reference, const T& converted, const float tolerance)
+    {
+        if (is_equal() && !is_near(reference, converted, tolerance)) {
+            differ(what, to_text(reference), to_text(converted));
+        }
+    }
+
+    void differ(const std::string_view what, const std::string_view reference, const std::string_view converted)
+    {
+        m_difference = fmt::format("{}{}{}: {}, not {}", m_scope, m_scope.empty() ? "" : ": ", what, converted, reference);
+    }
+
+private:
+    std::string m_scope;
+    std::string m_difference;
+};
+
+void compare_parameters(Comparison& comparison, const std::vector<Kit_parameter>& reference, const std::vector<Kit_parameter>& converted)
+{
+    const auto get_names = [](const std::vector<Kit_parameter>& parameters) {
+        std::vector<std::string> names;
+        for (const Kit_parameter& parameter : parameters) {
+            names.push_back(parameter.name);
+        }
+        return names;
+    };
+    comparison.equal("parameters", get_names(reference), get_names(converted));
+    for (std::size_t i = 0; comparison.is_equal() && (i < reference.size()); ++i) {
+        const Kit_parameter& a = reference[i];
+        const Kit_parameter& b = converted[i];
+        comparison.begin_scope(fmt::format("parameter '{}'", a.name));
+        comparison.equal("description",     a.description,       b.description);
+        comparison.equal("type",            a.type,              b.type);
+        comparison.equal("unit",            a.unit,              b.unit);
+        comparison.equal("default scale",   a.default_scale,     b.default_scale);
+        comparison.equal("default",         a.float_default,     b.float_default);
+        comparison.equal("minimum",         a.float_min,         b.float_min);
+        comparison.equal("maximum",         a.float_max,         b.float_max);
+        comparison.equal("default",         a.int_default,       b.int_default);
+        comparison.equal("minimum",         a.int_min,           b.int_min);
+        comparison.equal("maximum",         a.int_max,           b.int_max);
+        comparison.equal("labels",          a.enum_values,       b.enum_values);
+        comparison.equal("derive",          a.derive,            b.derive);
+        comparison.equal("derive minimum",  a.derive_float_min,  b.derive_float_min);
+        comparison.equal("derive maximum",  a.derive_float_max,  b.derive_float_max);
+        comparison.equal("derive step",     a.derive_float_step, b.derive_float_step);
+        comparison.equal("derive minimum",  a.derive_int_min,    b.derive_int_min);
+        comparison.equal("derive maximum",  a.derive_int_max,    b.derive_int_max);
+        comparison.equal("default source",  a.default_source,    b.default_source);
+        comparison.equal("text presence",   a.text_presence,     b.text_presence);
+        comparison.end_scope();
+    }
+}
+
+void compare_handles(Comparison& comparison, const std::vector<Kit_parameter_handle>& reference, const std::vector<Kit_parameter_handle>& converted)
+{
+    comparison.equal("handle count", reference.size(), converted.size());
+    for (std::size_t i = 0; comparison.is_equal() && (i < reference.size()); ++i) {
+        const Kit_parameter_handle& a = reference[i];
+        const Kit_parameter_handle& b = converted[i];
+        comparison.begin_scope(fmt::format("handle {} of '{}'", i, a.parameter));
+        comparison.equal("parameter",           a.parameter,           b.parameter);
+        comparison.equal("kind",                a.kind,                b.kind);
+        comparison.equal("side",                a.side,                b.side);
+        comparison.equal("span",                a.span,                b.span);
+        comparison.equal("start parameter",     a.start_parameter,     b.start_parameter);
+        comparison.equal("condition parameter", a.condition.parameter, b.condition.parameter);
+        comparison.equal("condition values",    a.condition.values,    b.condition.values);
+        for (int axis = 0; axis < 3; ++axis) {
+            if (axis == get_kit_side_axis(a.side)) {
+                continue; // not read
+            }
+            const std::size_t k = static_cast<std::size_t>(axis);
+            comparison.equal  (fmt::format("place {} unit",      axis), a.at[k].unit,      b.at[k].unit);
+            comparison.near_to(fmt::format("place {} value",     axis), a.at[k].value,     b.at[k].value, c_position_tolerance);
+            comparison.equal  (fmt::format("place {} parameter", axis), a.at[k].parameter, b.at[k].parameter);
+        }
+        comparison.end_scope();
+    }
+}
+
+[[nodiscard]] auto get_mapping_texts(const Kit_shape_definition& shape) -> std::vector<std::string>
+{
+    std::vector<std::string> texts;
+    for (const Kit_property_mapping& mapping : shape.property_mappings) {
+        texts.push_back(fmt::format("{} onto {}", c_str(mapping.property), mapping.target));
+    }
+    std::ranges::sort(texts); // one target per property: their order tells nothing
+    return texts;
+}
+
+[[nodiscard]] auto get_detail_count_texts(const Kit_shape_definition& shape) -> std::vector<std::string>
+{
+    std::vector<std::string> texts;
+    for (const Kit_detail_count& count : shape.detail_counts) {
+        texts.push_back(fmt::format("{} by {} step {} least {}", count.parameter, count.dimensions, count.step, count.least));
+    }
+    return texts;
+}
+
+void compare_wind(Comparison& comparison, const std::optional<Kit_wind>& reference, const std::optional<Kit_wind>& converted)
+{
+    comparison.equal("wind", reference.has_value(), converted.has_value());
+    if (!comparison.is_equal() || !reference.has_value()) {
+        return;
+    }
+    comparison.equal("wind flexibility",         reference->flexibility,        converted->flexibility);
+    comparison.equal("wind c4 share",            reference->c4_share,           converted->c4_share);
+    comparison.equal("wind level 1 flexibility", reference->level1_flexibility, converted->level1_flexibility);
+    comparison.equal("wind level 1 c4 share",    reference->level1_c4_share,    converted->level1_c4_share);
+    comparison.equal("wind leaf amplitude",      reference->leaf_amplitude,     converted->leaf_amplitude);
+    comparison.equal("wind data",                reference->data,               converted->data);
+}
+
+void compare_connectors(Comparison& comparison, const std::vector<Kit_connector>& reference, const std::vector<Kit_connector>& converted)
+{
+    comparison.equal("connectors", connector_names_text(reference), connector_names_text(converted));
+    for (std::size_t i = 0; comparison.is_equal() && (i < reference.size()); ++i) {
+        const Kit_connector& a = reference[i];
+        const Kit_connector& b = converted[i];
+        comparison.begin_scope(fmt::format("connector '{}'", a.name));
+        comparison.equal  ("types",    Kit_connector_types{.bits = a.types.bits}, Kit_connector_types{.bits = b.types.bits});
+        comparison.equal  ("rail end", a.types.rail_end, b.types.rail_end);
+        comparison.near_to("position", a.position,       b.position, c_position_tolerance);
+        comparison.near_to("outward",  a.outward,        b.outward,  c_position_tolerance);
+        comparison.near_to("up",       a.up,             b.up,       c_position_tolerance);
+        comparison.end_scope();
+    }
+}
+
+void compare_supply(
+    Comparison&                       comparison,
+    const Kit_shape_definition&       reference,
+    const Kit_shape_definition&       converted,
+    const Kit_parameter_values&       reference_values,
+    const Kit_parameter_values&       converted_values,
+    const std::vector<Kit_connector>& connectors
+)
+{
+    comparison.equal("supply", static_cast<bool>(reference.get_supply), static_cast<bool>(converted.get_supply));
+    if (!comparison.is_equal() || !reference.get_supply) {
+        return;
+    }
+    // Each slot has its own name as its material, so a wrong slot shows.
+    const std::vector<std::string_view> materials{reference.material_slots.begin(), reference.material_slots.end()};
+    for (const Kit_connector& connector : connectors) {
+        Kit_supply_list a;
+        Kit_supply_list b;
+        reference.get_supply(Kit_piece_view{.values = &reference_values, .slot_materials = materials}, connector.name, a);
+        converted.get_supply(Kit_piece_view{.values = &converted_values, .slot_materials = materials}, connector.name, b);
+        for (std::size_t i = 0; comparison.is_equal() && (i < c_standard_property_count); ++i) {
+            const Kit_standard_property     property = static_cast<Kit_standard_property>(i);
+            const Kit_supplied_value* const x        = a.find(property);
+            const Kit_supplied_value* const y        = b.find(property);
+            comparison.begin_scope(fmt::format("supply over '{}' of {}", connector.name, c_str(property)));
+            comparison.equal("present", x != nullptr, y != nullptr);
+            if (comparison.is_equal() && (x != nullptr)) {
+                comparison.equal  ("priority", x->priority, y->priority);
+                comparison.near_to("length",   x->length,   y->length, c_position_tolerance);
+                comparison.equal  ("material", std::string{x->material}, std::string{y->material});
+            }
+            comparison.end_scope();
+        }
+    }
+}
+
+void compare_light_frames(Comparison& comparison, const Kit_parameter_values& reference, const Kit_parameter_values& converted)
+{
+    std::vector<Kit_light_frame> a_frames;
+    std::vector<Kit_light_frame> b_frames;
+    get_shape_light_frames(reference, a_frames);
+    get_shape_light_frames(converted, b_frames);
+    comparison.equal("light frame count", a_frames.size(), b_frames.size());
+    for (std::size_t i = 0; comparison.is_equal() && (i < a_frames.size()); ++i) {
+        const Kit_light_frame& a = a_frames[i];
+        const Kit_light_frame& b = b_frames[i];
+        comparison.begin_scope(fmt::format("light frame '{}'", a.name));
+        comparison.equal  ("name",             std::string{a.name},      std::string{b.name});
+        comparison.near_to("position",         a.position,               b.position,  c_position_tolerance);
+        comparison.near_to("direction",        a.direction,              b.direction, c_position_tolerance);
+        comparison.equal  ("type",             a.start.type,             b.start.type);
+        comparison.equal  ("color",            a.start.color,            b.start.color);
+        comparison.equal  ("intensity",        a.start.intensity,        b.start.intensity);
+        comparison.equal  ("range",            a.start.range,            b.start.range);
+        comparison.equal  ("inner spot angle", a.start.inner_spot_angle, b.start.inner_spot_angle);
+        comparison.equal  ("outer spot angle", a.start.outer_spot_angle, b.start.outer_spot_angle);
+        comparison.end_scope();
+    }
+}
+
+[[nodiscard]] auto get_attribute_names(GEO::AttributesManager& manager) -> std::vector<std::string>
+{
+    GEO::vector<std::string> names;
+    manager.list_attribute_names(names);
+    std::vector<std::string> sorted{names.begin(), names.end()};
+    std::ranges::sort(sorted);
+    return sorted;
+}
+
+template <typename Geo_vector, typename Glm_vector>
+void compare_corner(
+    Comparison&                                                comparison,
+    const std::string_view                                     what,
+    const erhe::geometry::Attribute_present<Geo_vector>&       reference,
+    const erhe::geometry::Attribute_present<Geo_vector>&       converted,
+    const GEO::index_t                                         corner,
+    const float                                                tolerance
+)
+{
+    const std::optional<Geo_vector> a = reference.try_get(corner);
+    const std::optional<Geo_vector> b = converted.try_get(corner);
+    if (a.has_value() != b.has_value()) {
+        comparison.equal(fmt::format("{} present", what), a.has_value(), b.has_value());
+        return;
+    }
+    if (!a.has_value()) {
+        return;
+    }
+    Glm_vector x{};
+    Glm_vector y{};
+    for (glm::length_t i = 0; i < Glm_vector::length(); ++i) {
+        x[i] = a.value()[static_cast<GEO::index_t>(i)];
+        y[i] = b.value()[static_cast<GEO::index_t>(i)];
+    }
+    comparison.near_to(what, x, y, tolerance);
+}
+
+void compare_meshes(Comparison& comparison, const Kit_shape_definition& shape, GEO::Mesh& reference, GEO::Mesh& converted)
+{
+    // Read before the attributes below are bound, which makes the ones a mesh lacks.
+    std::array<std::vector<std::string>, 3> attribute_names[2];
+    for (const int i : {0, 1}) {
+        GEO::Mesh& mesh = (i == 0) ? reference : converted;
+        attribute_names[i] = {
+            get_attribute_names(mesh.vertices.attributes()), get_attribute_names(mesh.facets.attributes()), get_attribute_names(mesh.facet_corners.attributes())
+        };
+    }
+    comparison.equal("vertex count", reference.vertices.nb(), converted.vertices.nb());
+    comparison.equal("facet count",  reference.facets.nb(),   converted.facets.nb());
+    if (!comparison.is_equal()) {
+        return;
+    }
+    for (GEO::index_t vertex = 0; comparison.is_equal() && (vertex < reference.vertices.nb()); ++vertex) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(reference.vertices, vertex);
+        const GEO::vec3f q = erhe::geometry::get_pointf(converted.vertices, vertex);
+        const glm::vec3  a{p.x, p.y, p.z};
+        const glm::vec3  b{q.x, q.y, q.z};
+        if (!is_near(a, b, c_position_tolerance)) {
+            comparison.near_to(fmt::format("vertex {} position", vertex), a, b, c_position_tolerance);
+        }
+    }
+    std::vector<uint32_t>                  slots  [2];
+    std::vector<Kit_texture_kind>          kinds  [2];
+    std::vector<glm::vec2>                 periods[2];
+    for (const int i : {0, 1}) {
+        const GEO::Mesh& mesh = (i == 0) ? reference : converted;
+        read_kit_facet_slots          (mesh, slots[i]);
+        read_kit_facet_texture_kinds  (mesh, kinds[i]);
+        read_kit_facet_texture_periods(mesh, periods[i]);
+    }
+    const auto slot_name = [&shape](const uint32_t slot) {
+        return (slot < shape.material_slots.size()) ? shape.material_slots[slot] : fmt::format("{}", slot);
+    };
+    using erhe::geometry::Attribute_descriptors;
+    const erhe::geometry::Attribute_present<GEO::vec2f> reference_texcoords{reference.facet_corners.attributes(), Attribute_descriptors::s_texcoord_0};
+    const erhe::geometry::Attribute_present<GEO::vec2f> converted_texcoords{converted.facet_corners.attributes(), Attribute_descriptors::s_texcoord_0};
+    const erhe::geometry::Attribute_present<GEO::vec3f> reference_normals  {reference.facet_corners.attributes(), Attribute_descriptors::s_normal};
+    const erhe::geometry::Attribute_present<GEO::vec3f> converted_normals  {converted.facet_corners.attributes(), Attribute_descriptors::s_normal};
+    for (GEO::index_t facet = 0; comparison.is_equal() && (facet < reference.facets.nb()); ++facet) {
+        comparison.begin_scope(fmt::format("facet {}", facet));
+        comparison.equal  ("corner count",   reference.facets.nb_corners(facet), converted.facets.nb_corners(facet));
+        comparison.equal  ("slot",           slot_name(slots[0][facet]), slot_name(slots[1][facet]));
+        comparison.equal  ("texture kind",   kinds[0][facet],   kinds[1][facet]);
+        comparison.near_to("texture period", periods[0][facet], periods[1][facet], c_texcoord_tolerance);
+        if (comparison.is_equal()) {
+            for (GEO::index_t i = 0, end = reference.facets.nb_corners(facet); comparison.is_equal() && (i < end); ++i) {
+                const GEO::index_t corner = reference.facets.corner(facet, i);
+                comparison.begin_scope(fmt::format("facet {} corner {}", facet, i));
+                comparison.equal("vertex", reference.facet_corners.vertex(corner), converted.facet_corners.vertex(converted.facets.corner(facet, i)));
+                if (comparison.is_equal()) {
+                    compare_corner<GEO::vec2f, glm::vec2>(comparison, "texture coordinate", reference_texcoords, converted_texcoords, corner, c_texcoord_tolerance);
+                }
+                if (comparison.is_equal()) {
+                    compare_corner<GEO::vec3f, glm::vec3>(comparison, "normal", reference_normals, converted_normals, corner, c_normal_tolerance);
+                }
+            }
+        }
+        comparison.end_scope();
+    }
+    // What else a mesh has, the wind data above all, is at least there; D3 leaves its values for later.
+    comparison.equal("vertex attributes", attribute_names[0][0], attribute_names[1][0]);
+    comparison.equal("facet attributes",  attribute_names[0][1], attribute_names[1][1]);
+    comparison.equal("corner attributes", attribute_names[0][2], attribute_names[1][2]);
+}
+
+[[nodiscard]] auto get_sorted_sides(const Kit_shape_definition& shape, const Kit_parameter_values& values) -> std::vector<std::string>
+{
+    std::vector<Kit_side> sides = shape.get_seam_sides ? shape.get_seam_sides(values) : std::vector<Kit_side>{};
+    std::ranges::sort(sides);
+    return to_texts(sides);
+}
+
+void compare_at_values(
+    Comparison&                 comparison,
+    const Kit_shape_definition& reference,
+    const Kit_shape_definition& converted,
+    const Kit_parameter_values& reference_values,
+    const Kit_parameter_values& converted_values
+)
+{
+    const std::string reference_refusal = reference_values.validate();
+    comparison.equal("check message", reference_refusal, converted_values.validate());
+    if (!comparison.is_equal() || !reference_refusal.empty()) {
+        return; // neither gives a mesh
+    }
+    const auto get_walkability = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
+        return shape.check_walkability ? shape.check_walkability(values, Kit_agent{}) : std::string{"none stated"};
+    };
+    const auto get_collision_kind = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
+        return shape.get_collision ? shape.get_collision(values) : shape.collision;
+    };
+    const auto get_ceiling = [](const Kit_shape_definition& shape, const Kit_parameter_values& values) {
+        return shape.get_ceiling_scale ? shape.get_ceiling_scale(values) : 1.0f;
+    };
+    comparison.equal  ("walkability",   get_walkability(reference, reference_values),    get_walkability(converted, converted_values));
+    comparison.equal  ("collision",     get_collision_kind(reference, reference_values), get_collision_kind(converted, converted_values));
+    comparison.near_to("ceiling scale", get_ceiling(reference, reference_values),        get_ceiling(converted, converted_values), c_position_tolerance);
+    comparison.equal  ("seam sides",    get_sorted_sides(reference, reference_values),   get_sorted_sides(converted, converted_values));
+
+    std::vector<Kit_connector> reference_connectors;
+    std::vector<Kit_connector> converted_connectors;
+    get_shape_connectors(reference_values, reference_connectors);
+    get_shape_connectors(converted_values, converted_connectors);
+    if (comparison.is_equal()) {
+        compare_connectors(comparison, reference_connectors, converted_connectors);
+    }
+    if (comparison.is_equal()) {
+        compare_supply(comparison, reference, converted, reference_values, converted_values, reference_connectors);
+    }
+    if (comparison.is_equal()) {
+        compare_light_frames(comparison, reference_values, converted_values);
+    }
+    if (comparison.is_equal()) {
+        GEO::Mesh reference_mesh{3, true};
+        GEO::Mesh converted_mesh{3, true};
+        reference.generator(reference_values, reference_mesh);
+        converted.generator(converted_values, converted_mesh);
+        compare_meshes(comparison, reference, reference_mesh, converted_mesh);
+    }
+}
+
+} // anonymous namespace
+
+auto compare_kit_shape_declarations(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
+{
+    Comparison comparison;
+    comparison.equal("id",               reference.id,             converted.id);
+    comparison.equal("kit",              reference.kit,            converted.kit);
+    comparison.equal("display name",     reference.display_name,   converted.display_name);
+    comparison.equal("description",      reference.description,    converted.description);
+    comparison.equal("tags",             reference.tags,           converted.tags);
+    compare_parameters(comparison, reference.parameters, converted.parameters);
+    comparison.equal("material slots",   reference.material_slots,          converted.material_slots);
+    comparison.equal("normal style",     reference.normal_style,            converted.normal_style);
+    comparison.equal("hard edge angle",  reference.hard_edge_angle_degrees, converted.hard_edge_angle_degrees);
+    comparison.equal("default shading",  reference.default_shading,         converted.default_shading);
+    comparison.equal("mesh kind",        reference.mesh_kind,               converted.mesh_kind);
+    comparison.equal("origin rule",      reference.origin_rule,             converted.origin_rule);
+    comparison.equal("mirror planes",    to_texts(reference.mirror_planes), to_texts(converted.mirror_planes));
+    comparison.equal("random numbers",   reference.randomness == Kit_randomness::seeded, converted.randomness == Kit_randomness::seeded);
+    comparison.equal("property mappings", get_mapping_texts(reference),     get_mapping_texts(converted));
+    comparison.equal("detail counts",    get_detail_count_texts(reference), get_detail_count_texts(converted));
+    comparison.equal("follows detail",   reference.detail_response == Kit_detail_response::scaled, converted.detail_response == Kit_detail_response::scaled);
+    comparison.equal("foliage radius",   reference.foliage_radius.value_or(0.0f), converted.foliage_radius.value_or(0.0f));
+    compare_wind(comparison, reference.wind, converted.wind);
+    // A C++ shape states a budget, a graph shape has what it takes.
+    if (comparison.is_equal() && (converted.triangle_budget > reference.triangle_budget)) {
+        comparison.differ("triangle budget", fmt::format("at most {}", reference.triangle_budget), fmt::format("{}", converted.triangle_budget));
+    }
+    compare_handles(comparison, reference.handles, converted.handles);
+    return comparison.get_difference();
+}
+
+auto compare_kit_shapes(const Kit_shape_definition& reference, const Kit_shape_definition& converted, const Kit_parameter_values& values) -> std::string
+{
+    if (std::string difference = compare_kit_shape_declarations(reference, converted); !difference.empty()) {
+        return difference;
+    }
+    Kit_parameter_values converted_values{converted};
+    for (std::size_t i = 0, end = reference.parameters.size(); i < end; ++i) {
+        converted_values.set_value       (i, values.get_values()[i]);
+        converted_values.set_value_source(i, values.get_value_source(i));
+    }
+    Comparison comparison;
+    compare_at_values(comparison, reference, converted, values, converted_values);
+    return comparison.is_equal() ? std::string{} : fmt::format("{} (at {})", comparison.get_difference(), values.to_canonical_text());
+}
+
+auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
+{
+    const Kit_parameter_values default_values = make_default_values(reference, default_module, default_wall_height);
+    std::string                difference     = compare_kit_shapes(reference, converted, default_values);
+    std::vector<std::string>   ranged;
+    for (const Kit_parameter& parameter : reference.parameters) {
+        if (parameter.type == Kit_parameter_type::enum_value) {
+            for (const std::string& label : parameter.enum_values) {
+                Kit_parameter_values values = default_values;
+                values.set_enum(parameter.name, label);
+                difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+            }
+        } else if (parameter.name != "seed") {
+            ranged.push_back(parameter.name);
+        }
+    }
+    for (const int seed : {1, 3, 17}) {
+        Kit_parameter_values values = default_values;
+        values.set_int("seed", seed);
+        values.resolve_derived(default_module, default_wall_height);
+        difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+    }
+    for_each_corner(default_values, ranged, [&](const Kit_parameter_values& corner) {
+        difference = difference.empty() ? compare_kit_shapes(reference, converted, corner) : difference;
+    });
+    return difference;
+}
+
+} // namespace editor::kit_test

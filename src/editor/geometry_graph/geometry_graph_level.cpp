@@ -8,6 +8,7 @@
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
+#include "level/kit_shape_member.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -213,7 +214,9 @@ auto Geometry_graph_level::refuse_node_type(const std::string_view type_name) co
         return get_geometry_group_lookup().refuse_node_type(type_name);
     }
     // What else a graph may hold is checked by the table and at the load.
-    return (type_name == c_shape_output_type) ? fmt::format("a '{}' node belongs in a group, which it makes a kit shape", type_name) : std::string{};
+    const bool is_of_shape =
+        (type_name == c_shape_output_type) || (type_name == c_connector_node_type) || (type_name == c_handle_node_type) || (type_name == c_supply_node_type);
+    return is_of_shape ? fmt::format("a '{}' node belongs in a group that is a kit shape", type_name) : std::string{};
 }
 
 auto Geometry_graph_level::refuse_nodes(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) const -> std::string

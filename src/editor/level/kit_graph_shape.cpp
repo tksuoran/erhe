@@ -11,6 +11,8 @@
 #include "level/kit_part_list.hpp"
 #include "level/kit_shape_checks.hpp"
 #include "level/kit_shape_instances.hpp"
+#include "level/kit_shape_member.hpp"
+#include "level/kit_shapes.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -39,7 +41,7 @@ constexpr std::string_view c_node_types[] = {
     "join", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
     "box", "transform_part", "repeat_part", "part_to_geometry",
-    c_shape_output_type
+    c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type
 };
 
 [[nodiscard]] auto refuse_type(const std::string_view type_name, const std::string_view node_name, const std::string_view group_name) -> std::string
@@ -108,12 +110,18 @@ constexpr std::string_view c_node_types[] = {
     return refusal;
 }
 
-// The nodes shape_output depends on and every input: an output of the group for other graphs costs a shape nothing.
-[[nodiscard]] auto make_shape_asset(const json& asset, const std::size_t output_index) -> json
+// The nodes that state the shape, what they depend on and every input: an output of the group for other graphs costs a shape nothing.
+[[nodiscard]] auto make_shape_asset(const json& asset, std::vector<std::size_t>& out_node_indices) -> json
 {
     const json&           nodes = asset["nodes"];
     const json            links = asset.value("links", json::array());
-    std::set<std::size_t> kept{output_index};
+    std::set<std::size_t> kept;
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const std::string& type = nodes[i]["type"].get_ref<const std::string&>();
+        if ((type == c_shape_output_type) || (type == c_connector_node_type) || (type == c_supply_node_type)) {
+            kept.insert(i);
+        }
+    }
     for (std::size_t count = 0; count != kept.size(); ) {
         count = kept.size();
         for (const json& link : links) {
@@ -127,6 +135,7 @@ constexpr std::string_view c_node_types[] = {
             kept.insert(i);
         }
     }
+    out_node_indices.assign(kept.begin(), kept.end());
     std::map<std::size_t, std::size_t> new_indices;
     json result = asset;
     result["nodes"] = json::array();
@@ -194,9 +203,13 @@ constexpr std::string_view c_node_types[] = {
         const std::optional<std::size_t> index = shape.find_parameter(name);
         return index.has_value() && (shape.parameters[index.value()].type == type);
     };
-    const bool is_derivable = std::ranges::any_of(shape.parameters, [](const Kit_parameter& parameter) { return parameter.derive == Kit_derive::derivable; });
-    if ((is_derivable || (shape.randomness == Kit_randomness::seeded)) && !is_of_type("seed", Kit_parameter_type::int_value)) {
-        return "it takes values from a seed and has no int input 'seed'";
+    if (!is_of_type("seed", Kit_parameter_type::int_value)) {
+        return "it has no int input 'seed', which every shape has";
+    }
+    for (const char* const name : {c_kit_shading_parameter, c_kit_detail_parameter}) {
+        if (shape.find_parameter(name).has_value()) {
+            return fmt::format("the input '{}' has the name of one that every shape gets", name);
+        }
     }
     for (const Kit_detail_count& count : fields.detail_counts) {
         if (!is_of_type(count.parameter, Kit_parameter_type::int_value)) {
@@ -210,6 +223,54 @@ constexpr std::string_view c_node_types[] = {
         if (!is_known) {
             return fmt::format("the property '{}' maps onto '{}', which the shape has not", c_str(mapping.property), mapping.target);
         }
+    }
+    return {};
+}
+
+// What the member nodes of the shape's own group state; those of a nested group do nothing.
+class Shape_members
+{
+public:
+    std::vector<Kit_connector_fields> connectors;
+    std::vector<Kit_handle_fields>    handles;
+    std::vector<Kit_supply_fields>    supplies;
+};
+
+[[nodiscard]] auto read_members(const json& nodes, Shape_members& out) -> std::string
+{
+    for (const json& node : nodes) {
+        const json         parameters = node.value("parameters", json::object());
+        const std::string& type       = node["type"].get_ref<const std::string&>();
+        std::string        refusal;
+        if (type == c_connector_node_type) {
+            refusal = read_kit_connector_fields(parameters, out.connectors.emplace_back());
+        } else if (type == c_handle_node_type) {
+            refusal = read_kit_handle_fields(parameters, out.handles.emplace_back());
+        } else if (type == c_supply_node_type) {
+            refusal = read_kit_supply_fields(parameters, out.supplies.emplace_back());
+        }
+        if (!refusal.empty()) {
+            return fmt::format("{}: {}", type, refusal);
+        }
+    }
+    std::ranges::stable_sort(out.connectors, {}, &Kit_connector_fields::order);
+    std::ranges::stable_sort(out.handles,    {}, &Kit_handle_fields::order);
+    return {};
+}
+
+[[nodiscard]] auto take_members(const Shape_members& members, Kit_shape_definition& io_shape) -> std::string
+{
+    for (const std::string& refusal : {
+        check_kit_connector_fields(members.connectors),
+        check_kit_handle_fields   (io_shape, members.handles),
+        check_kit_supply_fields   (io_shape, members.connectors, members.supplies)
+    }) {
+        if (!refusal.empty()) {
+            return refusal;
+        }
+    }
+    for (const Kit_handle_fields& fields : members.handles) {
+        io_shape.handles.push_back(fields.handle);
     }
     return {};
 }
@@ -235,13 +296,19 @@ void take_fields(const Kit_shape_fields& fields, Kit_shape_definition& out)
     out.detail_counts           = fields.detail_counts;
 }
 
-// Each evaluates the values, or takes what another callback had them evaluated for.
-void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_shape_definition& out)
+[[nodiscard]] auto evaluate_scaled(Kit_shape_instances_holder& instances, const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>
 {
-    const Shape_output_node& output    = instances->get_shape_output();
+    return values.get_shape()->detail_counts.empty() ? instances.evaluate(values) : instances.evaluate(get_kit_detail_values(values));
+}
+
+// Each evaluates the values, or takes what another callback had them evaluated for.
+void set_callbacks(const std::shared_ptr<Kit_shape_instances_holder>& instances, const Shape_members& members, Kit_shape_definition& out)
+{
+    const Shape_output_node& output    = instances->get_instances()->get_shape_output();
     const auto               is_linked = [&output](const std::size_t slot) { return !output.get_input_pins()[slot].get_links().empty(); };
+    // At the values the detail scales, as finish_kit_shape_definition() has the callbacks of the mesh: one run for all.
     out.check_combination = [instances](const Kit_parameter_values& values) -> std::string {
-        const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
+        const std::shared_ptr<const Kit_shape_products> products = evaluate_scaled(*instances, values);
         return products->error.empty() ? std::string{} : fmt::format("{}: {}", values.get_shape()->id, products->error);
     };
     // The list is immutable and shared: it runs here, on a builder of the call, after the instance is free again.
@@ -261,6 +328,32 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_sh
     if (is_linked(Shape_output_node::c_ceiling_scale_slot) || (output.get_fields().ceiling_scale != 1.0f)) {
         out.get_ceiling_scale = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->ceiling_scale; };
     }
+    if (!members.connectors.empty()) {
+        out.get_connectors = [instances](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
+            const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
+            if (products->error.empty()) {
+                out_connectors.assign(products->connectors.begin(), products->connectors.end());
+            } else {
+                out_connectors.clear();
+            }
+        };
+    }
+    if (!members.supplies.empty()) {
+        out.get_supply = [instances](const Kit_piece_view& piece, const std::string_view connector_name, Kit_supply_list& out_supply) {
+            out_supply.clear();
+            const std::shared_ptr<const Kit_shape_products> products = evaluate_scaled(*instances, *piece.values);
+            for (const Kit_shape_supply& supply : products->supply) {
+                if (!products->error.empty() || (connector_name != supply.connector)) {
+                    continue;
+                }
+                if (!supply.slot.has_value()) {
+                    out_supply.add(Kit_supplied_value{.property = supply.property, .priority = supply.priority, .length = supply.length});
+                } else if (supply.slot.value() < piece.slot_materials.size()) {
+                    out_supply.add(Kit_supplied_value{.property = supply.property, .priority = supply.priority, .material = piece.slot_materials[supply.slot.value()]});
+                }
+            }
+        };
+    }
     bool has_seam_sides = std::ranges::find(output.get_fields().seam_sides, true) != output.get_fields().seam_sides.end();
     for (std::size_t i = 0; i < c_kit_side_count; ++i) {
         has_seam_sides = has_seam_sides || is_linked(Shape_output_node::c_first_side_slot + i);
@@ -274,7 +367,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_sh
     App_context&                                 context,
     const std::shared_ptr<const Embedded_group>& group,
     const std::size_t                            instance_count,
-    Kit_shape_definition&                        out_shape,
+    Kit_graph_shape&                             out_shape,
     std::string&                                 out_id
 ) -> std::string
 {
@@ -332,15 +425,25 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_sh
     if (std::string refusal = refuse_references(shape, fields); !refusal.empty()) {
         return refusal;
     }
+    Shape_members members;
+    if (std::string refusal = read_members(nodes, members); !refusal.empty()) {
+        return refusal;
+    }
+    if (std::string refusal = take_members(members, shape); !refusal.empty()) {
+        return refusal;
+    }
 
     const std::shared_ptr<Embedded_group> shape_group = std::make_shared<Embedded_group>(*group);
-    shape_group->asset = make_shape_asset(group->asset, output_index.value());
+    std::vector<std::size_t> node_indices;
+    shape_group->asset = make_shape_asset(group->asset, node_indices);
     std::string                                refusal;
-    const std::shared_ptr<Kit_shape_instances> instances = std::make_shared<Kit_shape_instances>(context, shape_group, instance_count, refusal);
+    const std::shared_ptr<Kit_shape_instances> pool = std::make_shared<Kit_shape_instances>(context, shape_group, std::move(node_indices), instance_count, refusal);
     if (!refusal.empty()) {
         return refusal;
     }
-    set_callbacks(instances, shape);
+    const std::shared_ptr<Kit_shape_instances_holder> instances = std::make_shared<Kit_shape_instances_holder>(pool);
+    set_callbacks(instances, members, shape);
+    finish_kit_shape_definition(shape);
 
     const Kit_lengths          lengths;
     const Kit_parameter_values values = make_default_values(shape, lengths.module, lengths.wall_height);
@@ -351,7 +454,7 @@ void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_sh
     GEO::Mesh mesh{3, true};
     shape.generator(values, mesh);
     shape.triangle_budget = count_kit_triangles(mesh);
-    out_shape = std::move(shape);
+    out_shape = Kit_graph_shape{.definition = std::move(shape), .instances = instances};
     return {};
 }
 
@@ -368,7 +471,7 @@ auto make_kit_shape_definition(
     App_context&                                 context,
     const std::shared_ptr<const Embedded_group>& group,
     const std::size_t                            instance_count,
-    Kit_shape_definition&                        out_shape
+    Kit_graph_shape&                             out_shape
 ) -> std::string
 {
     std::string id;

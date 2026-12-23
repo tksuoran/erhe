@@ -12,6 +12,7 @@ add_executable(${_target}
     kit_shape_rows_extra_33_36.cpp
     kit_shape_rows_machine_01_08.cpp
     kit_shape_rows_machine_09_18.cpp
+    kit_shape_compare.cpp
     kit_shape_test_support.cpp
     # The editor sources under test are compiled directly into the test
     # executable: the editor itself is an executable, so there is no editor
@@ -91,6 +92,7 @@ add_executable(${_target}
     # Surface_options carries the codegen enums Surface_snap_rest and Surface_support (configure-time output of the editor's config codegen).
     ${_config_out}/surface_snap_rest.cpp
     ${_config_out}/surface_support.cpp
+    test_kit_shape_compare.cpp
     test_kit_attachment.cpp
     test_kit_blocks.cpp
     test_kit_collision.cpp

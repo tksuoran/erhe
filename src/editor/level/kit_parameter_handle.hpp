@@ -53,6 +53,8 @@ enum class Kit_handle_unit : unsigned int {
     from_origin       // meters from the origin plane, or a factor of a parameter's value
 };
 
+[[nodiscard]] auto c_str(Kit_handle_unit unit) -> const char*;
+
 // Where a handle crosses one axis (doc/editor/level_kit_shapes.md "Parameter handles").
 class Kit_handle_coordinate
 {

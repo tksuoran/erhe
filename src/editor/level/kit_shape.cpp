@@ -124,6 +124,11 @@ auto c_str(const Kit_origin_rule rule) -> const char*
     }
 }
 
+auto is_valid_kit_wind(const Kit_wind& wind) -> bool
+{
+    return (wind.flexibility >= 0.0f) && (wind.c4_share >= 0.0f) && (wind.c4_share <= 1.0f);
+}
+
 auto c_str(const Kit_wind_data data) -> const char*
 {
     switch (data) {

@@ -17,6 +17,8 @@
 
 namespace erhe::geometry { class Geometry; }
 
+namespace spdlog { class logger; }
+
 namespace editor {
 
 class App_context;
@@ -116,6 +118,8 @@ private:
 [[nodiscard]] auto make_part_definition() -> std::shared_ptr<const Embedded_group>;
 // The boolean operations and repair, which run geogram algorithms; inputs size, offset.
 [[nodiscard]] auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>;
+
+[[nodiscard]] auto get_log() -> spdlog::logger&; // measured times
 
 } // namespace test
 

@@ -504,6 +504,15 @@ auto c_str(const Kit_connector_type type) -> const char*
     }
 }
 
+auto c_str(const Kit_rail_end end) -> const char*
+{
+    switch (end) {
+        case Kit_rail_end::rider: return "rider";
+        case Kit_rail_end::host:  return "host";
+        default:                  return "?";
+    }
+}
+
 auto parse_connector_type(const std::string_view name) -> std::optional<Kit_connector_type>
 {
     for (unsigned int i = 0; i < c_connector_type_count; ++i) {

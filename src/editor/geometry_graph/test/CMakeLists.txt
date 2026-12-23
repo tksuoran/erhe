@@ -52,6 +52,8 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_fields.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_instances.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_library.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_member.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/test/kit_shape_compare.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_architecture.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_basic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_build_13_16.cpp
@@ -111,6 +113,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_member_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_output_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/subdivide_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/switch_node.cpp

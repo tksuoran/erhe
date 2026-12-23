@@ -2,6 +2,7 @@
 
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/embedded_group.hpp"
+#include "level/kit_connector.hpp"
 #include "level/kit_graph_shape.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_shape_checks.hpp"
@@ -9,8 +10,7 @@
 #include "level/kit_shape_instances.hpp"
 #include "level/kit_shape_library.hpp"
 #include "level/test/kit_mesh_bits.hpp"
-
-#include "erhe_log/log.hpp"
+#include "level/test/kit_shape_compare.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
@@ -20,11 +20,15 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <functional>
+#include <map>
+#include <mutex>
 #include <thread>
 
 namespace {
 
 using namespace editor;
+using editor::test::get_log;
 using editor::test::Group_builder;
 using editor::test::get_empty_context;
 using json = nlohmann::json;
@@ -32,18 +36,33 @@ using Bits = std::vector<uint32_t>;
 
 constexpr int c_multiply = 2;
 
-[[nodiscard]] auto get_reference() -> const Kit_shape_definition&
+[[nodiscard]] auto get_reference(const char* const id = "basic.block") -> const Kit_shape_definition&
 {
     static const Kit_shape_library s_library;
-    return *s_library.find("basic.block");
+    return *s_library.find(id);
 }
 
-[[nodiscard]] auto length_input(const char* const name, const char* const description, const int order) -> json
+// The lengths along x, y and z.
+[[nodiscard]] auto block_inputs() -> std::array<json, 3>
 {
-    return json{
-        {"name", name}, {"type", "float"}, {"order", order}, {"default", 1.0}, {"description", description}, {"unit", "m"}, {"min", 0.05}, {"max", 64.0},
-        {"default_scale", "modules"}, {"derive", {{"min", 0.5}, {"max", 3.0}, {"step", 0.25}}}
-    };
+    std::array<json, 3> inputs;
+    for (std::size_t i = 0; i < 3; ++i) {
+        inputs[i] = json{
+            {"name", std::array{"width", "height", "depth"}[i]}, {"type", "float"}, {"order", i}, {"default", 1.0},
+            {"description", std::array{"Size along X", "Size along Y", "Size along Z"}[i]}, {"unit", "m"}, {"min", 0.05}, {"max", 64.0},
+            {"default_scale", "modules"}, {"derive", {{"min", 0.5}, {"max", 3.0}, {"step", 0.25}}}
+        };
+    }
+    return inputs;
+}
+
+[[nodiscard]] auto wall_inputs() -> std::array<json, 3>
+{
+    std::array<json, 3> inputs = block_inputs();
+    inputs[0].update({{"name", "length"}, {"default", 4.0}, {"min", 0.1}, {"derive", {{"min", 1.0}, {"max", 6.0}, {"step", 0.5}}}});
+    inputs[1].update({{"min", 0.1}, {"max", 32.0}, {"default_scale", "wall_heights"}, {"derive", {{"min", 0.75}, {"max", 1.25}, {"step", 0.05}}}});
+    inputs[2].update({{"name", "thickness"}, {"default", 0.25}, {"min", 0.02}, {"max", 4.0}, {"default_scale", "meters"}, {"derive", {{"min", 0.15}, {"max", 0.4}, {"step", 0.05}}}});
+    return inputs;
 }
 
 [[nodiscard]] auto block_fields() -> json
@@ -56,15 +75,30 @@ constexpr int c_multiply = 2;
     };
 }
 
-// basic.block as a group, which other graphs can use too: it gives its mesh as a geometry.
+[[nodiscard]] auto wall_fields() -> json
+{
+    json fields = block_fields();
+    fields.update({
+        {"id", "architecture.wall"}, {"kit", "architecture"}, {"display_name", "Wall"},
+        {"description", "Straight wall along X with its faces toward +Z and -Z; origin at the center of its base."},
+        {"tags", {"obstacle", "wall", "tiles", "size:4x1"}}, {"material_slots", {"wall"}},
+        {"property_mappings", {
+            {{"property", "room.height"}, {"target", "height"}}, {{"property", "child.length"}, {"target", "length"}},
+            {{"property", "wall.material"}, {"target", "wall"}}, {{"property", "wall.thickness"}, {"target", "thickness"}}
+        }}
+    });
+    return fields;
+}
+
+// A box shape such as basic.block as a group, which other graphs can use too: it gives its mesh as a geometry.
 class Block_builder
 {
 public:
-    explicit Block_builder(const json& fields = block_fields())
+    explicit Block_builder(const json& fields = block_fields(), const std::array<json, 3>& inputs = block_inputs())
     {
-        width  = builder.add_node("group_input", length_input("width",  "Size along X", 0));
-        height = builder.add_node("group_input", length_input("height", "Size along Y", 1));
-        depth  = builder.add_node("group_input", length_input("depth",  "Size along Z", 2));
+        width  = builder.add_node("group_input", inputs[0]);
+        height = builder.add_node("group_input", inputs[1]);
+        depth  = builder.add_node("group_input", inputs[2]);
         seed   = builder.add_node(
             "group_input",
             {{"name", "seed"}, {"type", "int"}, {"order", 3}, {"default", 1}, {"min", 0}, {"max", kit_seed_max},
@@ -77,6 +111,7 @@ public:
                 const std::size_t scaled = builder.add_node("math", {{"operation", c_multiply}, {"b", factor}});
                 builder.add_link((axis == 0) ? width : depth, scaled, 0);
                 builder.add_link(scaled, box, slot + axis);
+                ((axis == 0) ? half_width : half_depth)[(factor < 0.0f) ? 0 : 1] = scaled;
             }
             slot += 3;
         }
@@ -88,9 +123,32 @@ public:
         builder.add_output("mesh", "geometry", mesh);
     }
 
+    // The connectors and handles of a box shape. The nodes are added in reverse, so that the orders alone sort them.
+    void add_members(const std::vector<json>& connectors, const std::array<const char*, 3>& lengths)
+    {
+        for (std::size_t i = connectors.size(); i-- > 0; ) {
+            json              fields = connectors[i];
+            const std::string at     = fields["at"];
+            fields.erase("at");
+            fields["order"] = i;
+            const std::size_t node = builder.add_node("connector", fields);
+            const std::map<std::string, std::pair<std::size_t, std::size_t>> sources{
+                {"-x", {half_width[0], 1}}, {"+x", {half_width[1], 1}}, {"+y", {height, 2}}, {"-z", {half_depth[0], 3}}, {"+z", {half_depth[1], 3}}
+            };
+            if (at != "origin") {
+                builder.add_link(sources.at(at).first, node, sources.at(at).second);
+            }
+        }
+        int order = 5;
+        for (const char* const side : {"-z", "+z", "+y", "-x", "+x"}) {
+            const std::size_t axis = static_cast<std::size_t>(side[1] - 'x');
+            builder.add_node("handle", {{"order", --order}, {"parameter", lengths[axis]}, {"kind", "face"}, {"side", side}, {"span", (axis == 1) ? "from_base" : "centered"}});
+        }
+    }
+
     [[nodiscard]] auto refuse(const std::vector<std::shared_ptr<const Embedded_group>>& nested = {}) const -> std::string
     {
-        Kit_shape_definition shape;
+        Kit_graph_shape shape;
         return make_kit_shape_definition(get_empty_context(), builder.make("test_block", nested), 1, shape);
     }
 
@@ -99,15 +157,70 @@ public:
     std::size_t   height{0};
     std::size_t   depth {0};
     std::size_t   seed  {0};
+    std::array<std::size_t, 2> half_width{}; // the nodes of -0.5 and 0.5 of the length
+    std::array<std::size_t, 2> half_depth{};
     std::size_t   box   {0};
     std::size_t   output{0};
 };
 
-[[nodiscard]] auto make_shape(const Block_builder& block, const std::size_t instance_count) -> Kit_shape_definition
+const json c_down{{"outward", {0, -1, 0}}, {"up", {0, 0, 1}}};
+const json c_up  {{"outward", {0,  1, 0}}, {"up", {0, 0, 1}}};
+
+[[nodiscard]] auto connector(const char* const name, const char* const at, const json& frame, const json& more = json::object()) -> json
 {
-    Kit_shape_definition shape;
+    json fields{{"name", name}, {"at", at}};
+    fields.update(frame);
+    fields.update(more);
+    return fields;
+}
+
+[[nodiscard]] auto make_full_block() -> Block_builder
+{
+    Block_builder block;
+    block.add_members(
+        {
+            connector("base",  "origin", c_down), connector("top", "+y", c_up),
+            connector("front", "+z", {{"outward", {0, 0, 1}}}), connector("back",  "-z", {{"outward", {0, 0, -1}}}),
+            connector("left",  "-x", {{"outward", {-1, 0, 0}}}), connector("right", "+x", {{"outward", {1, 0, 0}}})
+        },
+        {"width", "height", "depth"}
+    );
+    return block;
+}
+
+[[nodiscard]] auto make_full_wall() -> Block_builder
+{
+    Block_builder wall{wall_fields(), wall_inputs()};
+    const json    run{{"types", {"generic", "wall"}}};
+    wall.add_members(
+        {
+            connector("start", "-x", {{"outward", {-1, 0, 0}}}, run), connector("end", "+x", {{"outward", {1, 0, 0}}}, run),
+            connector("base",  "origin", c_down, {{"types", {"wall-floor"}}}), connector("top", "+y", c_up, {{"types", {"generic", "rail"}}, {"rail_end", "host"}}),
+            connector("front", "+z", {{"outward", {0, 0, 1}}}), connector("back", "-z", {{"outward", {0, 0, -1}}})
+        },
+        {"length", "height", "thickness"}
+    );
+    for (const char* const over : {"start", "end", "top"}) {
+        const bool is_top = std::string_view{over} == "top";
+        wall.builder.add_link(wall.depth, wall.builder.add_node("supply", {{"connector", over}, {"property", "wall.thickness"}}), 0);
+        wall.builder.add_link(is_top ? wall.width : wall.height, wall.builder.add_node("supply", {{"connector", over}, {"property", is_top ? "child.length" : "room.height"}}), 0);
+        if (!is_top) {
+            wall.builder.add_node("supply", {{"connector", over}, {"property", "wall.material"}, {"slot", "wall"}});
+        }
+    }
+    return wall;
+}
+
+[[nodiscard]] auto make_graph_shape(const Block_builder& block, const std::size_t instance_count) -> Kit_graph_shape
+{
+    Kit_graph_shape shape;
     EXPECT_EQ(make_kit_shape_definition(get_empty_context(), block.builder.make("test_block"), instance_count, shape), "");
     return shape;
+}
+
+[[nodiscard]] auto make_shape(const Block_builder& block, const std::size_t instance_count) -> Kit_shape_definition
+{
+    return make_graph_shape(block, instance_count).definition;
 }
 
 [[nodiscard]] auto make_values(const Kit_shape_definition& shape, const float width, const float height, const float depth) -> Kit_parameter_values
@@ -150,6 +263,106 @@ TEST(Kit_graph_shape, the_block_group_makes_the_mesh_of_basic_block)
     }
 }
 
+TEST(Kit_graph_shape, the_block_group_matches_basic_block)
+{
+    const Kit_shape_definition shape = make_shape(make_full_block(), 1);
+    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(get_reference(), shape), "");
+}
+
+TEST(Kit_graph_shape, the_wall_group_matches_architecture_wall)
+{
+    const Kit_shape_definition shape = make_shape(make_full_wall(), 1);
+    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(get_reference("architecture.wall"), shape), "");
+}
+
+// The names outlive the definition, as those of the C++ shapes do.
+TEST(Kit_graph_shape, a_connector_outlives_its_shape)
+{
+    std::vector<Kit_connector> connectors;
+    {
+        const Kit_shape_definition shape = make_shape(make_full_block(), 1);
+        get_shape_connectors(make_values(shape, 1.0f, 2.0f, 3.0f), connectors);
+    }
+    ASSERT_EQ(connectors.size(), 6u);
+    EXPECT_EQ(connector_names_text(connectors), "base, top, front, back, left, right");
+    EXPECT_EQ(connectors[2].position, (glm::vec3{0.0f, 0.0f, 1.5f}));
+}
+
+TEST(Kit_graph_shape, a_connector_without_a_frame_gives_a_message)
+{
+    Block_builder block = make_full_block();
+    block.builder.add_node("connector", {{"name", "odd"}, {"order", 6}, {"outward", {0, 1, 0}}, {"up", {0, 2, 0}}});
+    EXPECT_NE(block.refuse().find("the up axis of the connector 'odd' is along its outward axis"), std::string::npos) << block.refuse();
+}
+
+TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
+{
+    class Member
+    {
+    public:
+        const char* type;
+        json        parameters;
+        const char* cause;
+    };
+    for (const Member& member : {
+        Member{"connector", {{"name", ""}, {"order", 9}},                                                  "the connector name '' is empty"},
+        Member{"connector", {{"name", "a,b"}, {"order", 9}},                                               "has a comma"},
+        Member{"connector", {{"name", "top"}, {"order", 9}},                                               "it has two connectors 'top'"},
+        Member{"connector", {{"name", "odd"}, {"order", 1}},                                               "the connectors 'top' and 'odd' have the same order 1"},
+        Member{"connector", {{"name", "odd"}, {"order", 9}, {"types", json::array()}},                     "accepts no type"},
+        Member{"connector", {{"name", "odd"}, {"order", 9}, {"types", {"door"}}},                          "'types' must be a list of one of generic, wall"},
+        Member{"handle",    {{"parameter", "size"}, {"order", 9}},                                         "there is no input 'size'"},
+        Member{"handle",    {{"parameter", "seed"}, {"order", 9}},                                         "the input 'seed' is no float in meters"},
+        Member{"handle",    {{"parameter", "width"}, {"side", "+y"}, {"order", 2}},                        "have the same order 2"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"start_parameter", "height"}},         "a start parameter needs a line from the base"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"kind", "line"}, {"span", "proportional"}}, "a proportional handle is a face"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"condition", "seed"}},                 "is no input with labels"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"condition_values", {"a"}}},           "its condition has values and no parameter"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"at", json::array()}},                 "'at' must be a list of three places"},
+        Member{"handle",    {{"parameter", "width"}, {"order", 9}, {"at", {{{"value", 2}}, json::object(), json::object()}}}, "a place in shares of the bounds is 0 to 1"},
+        Member{"supply",    {{"connector", "side"}},                                                       "over 'side': there is no such connector"},
+        Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}},                         "a material needs a slot"},
+        Member{"supply",    {{"connector", "top"}, {"property", "wall.material"}, {"slot", "wood"}},       "there is no slot 'wood'"},
+        Member{"supply",    {{"connector", "top"}, {"property", "room.height"}, {"slot", "stone"}},        "a length has no slot"},
+        Member{"group_input", {{"name", "detail"}, {"type", "float"}, {"order", 9}, {"min", 0}, {"max", 1}}, "the input 'detail' has the name of one that every shape gets"}
+    }) {
+        Block_builder block = make_full_block();
+        block.builder.add_node(member.type, member.parameters);
+        EXPECT_NE(block.refuse().find(member.cause), std::string::npos) << block.refuse();
+    }
+}
+
+// Lines, starts, places in meters and conditions, as other C++ shapes have them.
+TEST(Kit_graph_shape, every_field_of_a_handle_reaches_the_definition)
+{
+    Block_builder block;
+    block.builder.add_node("group_input", {{"name", "form"}, {"type", "int"}, {"order", 4}, {"labels", {"low", "high"}}});
+    block.builder.add_node(
+        "handle",
+        {
+            {"order", 3}, {"parameter", "height"}, {"kind", "line"}, {"side", "+y"}, {"span", "from_base"}, {"start_parameter", "depth"},
+            {"condition", "form"}, {"condition_values", {"high"}},
+            {"at", {{{"unit", "from_origin"}, {"value", 0.25}, {"parameter", "width"}}, json::object(), {{"unit", "from_origin"}, {"value", 0.125}}}}
+        }
+    );
+    const Kit_shape_definition shape = make_shape(block, 1);
+    ASSERT_EQ(shape.handles.size(), 1u);
+    const Kit_parameter_handle& handle = shape.handles.front();
+    EXPECT_EQ(handle.parameter,           "height");
+    EXPECT_EQ(handle.kind,                Kit_handle_kind::line);
+    EXPECT_EQ(handle.side,                Kit_side::y_pos);
+    EXPECT_EQ(handle.span,                Kit_handle_span::from_base);
+    EXPECT_EQ(handle.start_parameter,     "depth");
+    EXPECT_EQ(handle.condition.parameter, "form");
+    EXPECT_EQ(handle.condition.values,    std::vector<std::string>{"high"});
+    EXPECT_EQ(handle.at[0].unit,          Kit_handle_unit::from_origin);
+    EXPECT_EQ(handle.at[0].value,         0.25f);
+    EXPECT_EQ(handle.at[0].parameter,     "width");
+    EXPECT_EQ(handle.at[1].unit,          Kit_handle_unit::bounds_share);
+    EXPECT_EQ(handle.at[1].value,         0.5f);
+    EXPECT_EQ(handle.at[2].value,         0.125f);
+}
+
 TEST(Kit_graph_shape, the_definition_has_the_fields_and_parameters)
 {
     const Kit_shape_definition  shape     = make_shape(Block_builder{}, 1);
@@ -166,7 +379,7 @@ TEST(Kit_graph_shape, the_definition_has_the_fields_and_parameters)
     EXPECT_EQ(shape.randomness,     Kit_randomness::none);
     EXPECT_FALSE(shape.get_collision);     // nothing is linked: the constant
     EXPECT_FALSE(shape.get_ceiling_scale);
-    ASSERT_EQ(shape.parameters.size(), 4u); // the library adds shading and detail to the reference
+    ASSERT_EQ(shape.parameters.size(), reference.parameters.size());
     for (std::size_t i = 0; i < shape.parameters.size(); ++i) {
         const Kit_parameter& a = shape.parameters[i];
         const Kit_parameter& b = reference.parameters[i];
@@ -273,6 +486,30 @@ TEST(Kit_graph_shape, too_many_parts_give_a_message)
     EXPECT_FALSE(check_kit_shape(values).is_valid());
 }
 
+TEST(Kit_graph_shape, the_detail_scales_the_counts)
+{
+    json fields = block_fields();
+    fields["detail_counts"] = {{{"parameter", "count"}, {"least", 2}}};
+    Block_builder     block{fields};
+    const std::size_t repeat = block.builder.add_node("repeat_part");
+    block.builder.add_link(block.box, repeat, 0);
+    block.builder.add_link(block.builder.add_node("group_input", {{"name", "count"}, {"type", "int"}, {"order", 4}, {"default", 10}, {"min", 1}, {"max", 40}}), repeat, 1);
+    block.builder.add_link(block.builder.add_node("frame", {{"origin", {0.0f, 1.0f, 0.0f}}}), repeat, 2);
+    block.builder.add_link(repeat, block.output, 0);
+    const Kit_shape_definition shape = make_shape(block, 1);
+    EXPECT_EQ(shape.detail_response, Kit_detail_response::scaled);
+    Kit_parameter_values values = make_default_values(shape, 1.0f, 3.0f);
+    for (const float detail : {0.1f, 0.25f, 0.5f, 1.0f}) {
+        ASSERT_TRUE(values.set_float("detail", detail));
+        GEO::Mesh mesh{3, true};
+        shape.generator(values, mesh);
+        // The box of the shape itself and the repeated ones.
+        EXPECT_EQ(mesh.facets.nb(), 6u * static_cast<GEO::index_t>(1 + get_kit_detail_values(values).get_int("count"))) << detail;
+        EXPECT_EQ(values.validate(), "");
+    }
+    EXPECT_EQ(get_kit_detail_values(values).get_int("count"), 20);
+}
+
 TEST(Kit_graph_shape, refusals_name_the_cause)
 {
     const auto expect = [](const std::string& refusal, const std::string_view cause) {
@@ -309,7 +546,7 @@ TEST(Kit_graph_shape, refusals_name_the_cause)
     {
         Group_builder builder;
         builder.add_node("box");
-        Kit_shape_definition shape;
+        Kit_graph_shape shape;
         expect(make_kit_shape_definition(get_empty_context(), builder.make("test_none"), 1, shape), "has no 'shape_output' node");
     }
     class Input
@@ -355,7 +592,7 @@ TEST(Kit_shape_instances, a_run_serves_every_callback_and_a_change_runs_its_depe
     block.builder.add_link(block.builder.add_node("box", {{"hi", {0.1f, 0.1f, 0.1f}}}), block.output, 0);
     const std::shared_ptr<const Embedded_group> group = block.builder.make("test_block");
     std::string         refusal;
-    Kit_shape_instances instances{get_empty_context(), group, 2, refusal};
+    Kit_shape_instances instances{get_empty_context(), group, {}, 2, refusal};
     ASSERT_EQ(refusal, "");
     const Kit_shape_definition shape = make_shape(Block_builder{}, 1);
     const std::shared_ptr<const Kit_shape_products> first = instances.evaluate(make_values(shape, 1.0f, 1.0f, 1.0f));
@@ -369,6 +606,111 @@ TEST(Kit_shape_instances, a_run_serves_every_callback_and_a_change_runs_its_depe
     EXPECT_NE(new_parts.first,  old_parts.first);
     EXPECT_EQ(new_parts.second, old_parts.second); // of the box no parameter reaches: it did not run
     EXPECT_TRUE(first->error.empty()); // the holder keeps what the instance dropped
+}
+
+namespace {
+
+// A block whose state shows in two nodes: the ceiling scale and the position of the connector "mark" are both the state.
+class Marked_block
+{
+public:
+    explicit Marked_block(const float state)
+    {
+        json fields = block_fields();
+        fields["ceiling_scale"] = state;
+        block  = Block_builder{fields};
+        marker = block.builder.add_node("connector", {{"name", "mark"}, {"position", {state, 0.0f, 0.0f}}});
+    }
+
+    Block_builder block;
+    std::size_t   marker{0};
+};
+
+// Two threads ask for ever new values while the main thread runs edit(state) for the states 2, 3, 2, ... and checks what
+// it gets after each. Each product has one state in both nodes, and that of its own values.
+void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_definition& shape, const std::function<void(int state)>& edit)
+{
+    constexpr std::size_t thread_count = 2;
+    constexpr int         edit_count   = 200;
+    std::mutex            mutex;
+    bool                  is_done = false;
+    std::array<std::size_t, thread_count> torn_counts{};
+    std::array<std::size_t, thread_count> call_counts{};
+    const auto is_whole = [](const Kit_shape_products& products, const float height) {
+        Kit_mesh_builder builder;
+        run_kit_part_list(*products.mesh, builder);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        float top = 0.0f;
+        for (const GEO::index_t vertex : mesh.vertices) {
+            top = std::max(top, erhe::geometry::get_pointf(mesh.vertices, vertex).y);
+        }
+        return products.error.empty() && (products.connectors.at(0).position.x == products.ceiling_scale) && (top == height);
+    };
+    std::array<std::thread, thread_count> threads;
+    for (std::size_t t = 0; t < thread_count; ++t) {
+        threads[t] = std::thread{[&, t]() {
+            for (std::size_t i = 0; ; ++i) {
+                {
+                    const std::lock_guard<std::mutex> lock{mutex};
+                    if (is_done) {
+                        return;
+                    }
+                }
+                const float height = 1.0f + (0.25f * static_cast<float>((i * (t + 1)) % 7));
+                torn_counts[t] += is_whole(*instances.evaluate(make_values(shape, 1.0f, height, 1.0f)), height) ? 0 : 1;
+                ++call_counts[t];
+            }
+        }};
+    }
+    const Kit_parameter_values values = make_values(shape, 1.0f, 1.0f, 1.0f);
+    std::size_t                stale_count = 0;
+    for (int i = 0; i < edit_count; ++i) {
+        const int state = 2 + (i % 2);
+        edit(state);
+        const std::shared_ptr<const Kit_shape_products> products = instances.evaluate(values);
+        stale_count += (is_whole(*products, 1.0f) && (products->ceiling_scale == static_cast<float>(state))) ? 0 : 1;
+    }
+    {
+        const std::lock_guard<std::mutex> lock{mutex};
+        is_done = true;
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    EXPECT_EQ(stale_count, 0u);
+    EXPECT_EQ(torn_counts, (std::array<std::size_t, thread_count>{}));
+    EXPECT_GT(call_counts[0] + call_counts[1], 0u);
+}
+
+} // anonymous namespace
+
+TEST(Kit_shape_instances, a_swap_gives_whole_states_while_two_threads_evaluate)
+{
+    const Marked_block    block{4.0f}; // a scale of 1 has no callback
+    const Kit_graph_shape shape = make_graph_shape(block.block, 2);
+    const std::array<Kit_graph_shape, 2> edited{make_graph_shape(Marked_block{2.0f}.block, 2), make_graph_shape(Marked_block{3.0f}.block, 2)};
+    const std::weak_ptr<Kit_shape_instances> first = shape.instances->get_instances();
+    expect_whole_states(*shape.instances, shape.definition, [&](const int state) { shape.instances->swap(edited[static_cast<std::size_t>(state - 2)].instances->get_instances()); });
+    shape.instances->swap(edited[0].instances->get_instances()); // no call runs any more
+    EXPECT_TRUE(first.expired());
+    EXPECT_EQ(shape.definition.get_ceiling_scale(make_values(shape.definition, 1.0f, 1.0f, 1.0f)), 2.0f); // the callbacks follow
+}
+
+TEST(Kit_shape_instances, an_applied_change_gives_whole_states_while_two_threads_evaluate)
+{
+    // With one instance the threads keep it taken all the time.
+    for (const std::size_t instance_count : {std::size_t{3}, std::size_t{1}}) {
+        const Marked_block    block{1.0f};
+        const Kit_graph_shape shape = make_graph_shape(block.block, instance_count);
+        expect_whole_states(*shape.instances, shape.definition, [&](const int state) {
+            shape.instances->get_instances()->apply([&](const Kit_shape_instances::Find_node& find_node) {
+                find_node(block.block.output)->read_parameters({{"ceiling_scale", state}});
+                find_node(block.marker)      ->read_parameters({{"position", {state, 0, 0}}});
+                EXPECT_EQ(find_node(block.block.output + 1), nullptr); // part_to_geometry: not of the shape
+            });
+        });
+    }
 }
 
 TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)
@@ -405,8 +747,7 @@ TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)
 // Logs only: a time is no pass condition.
 TEST(Kit_shape_timing, DISABLED_one_changed_parameter)
 {
-    const Kit_shape_definition shape = make_shape(Block_builder{}, 1);
-    const std::shared_ptr<spdlog::logger> log = erhe::log::make_logger("editor.geometry_graph.test");
+    const Kit_shape_definition shape = make_shape(make_full_block(), 1);
     for (const Kit_shape_definition* const definition : {&shape, &get_reference()}) {
         constexpr std::size_t step_count = 200;
         std::vector<double> evaluate_times;
@@ -426,6 +767,37 @@ TEST(Kit_shape_timing, DISABLED_one_changed_parameter)
         }
         std::ranges::sort(evaluate_times);
         std::ranges::sort(generate_times);
-        log->info("{}: run median {:.1f} us, mesh median {:.1f} us", (definition == &shape) ? "graph block" : "basic.block", evaluate_times[step_count / 2], generate_times[step_count / 2]);
+        get_log().info("{}: run median {:.1f} us, mesh median {:.1f} us", (definition == &shape) ? "graph block" : "basic.block", evaluate_times[step_count / 2], generate_times[step_count / 2]);
+    }
+}
+
+// Logs only. The connectors are asked for often: by a drag's snapping, by connection rounds.
+TEST(Kit_shape_timing, DISABLED_connectors)
+{
+    const Kit_shape_definition block = make_shape(make_full_block(), 1);
+    const Kit_shape_definition wall  = make_shape(make_full_wall(), 1);
+    for (const Kit_shape_definition* const definition : {&block, &get_reference(), &wall, &get_reference("architecture.wall")}) {
+        constexpr std::size_t step_count = 200;
+        constexpr std::size_t call_count = 100;
+        std::vector<double>        new_times;
+        std::vector<double>        last_times;
+        std::vector<Kit_connector> connectors;
+        for (std::size_t i = 0; i < step_count; ++i) {
+            Kit_parameter_values values = make_default_values(*definition, 1.0f, 3.0f);
+            ASSERT_TRUE(values.set_float("height", 1.0f + (0.001f * static_cast<float>(i))));
+            const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+            get_shape_connectors(values, connectors);
+            const std::chrono::steady_clock::time_point first = std::chrono::steady_clock::now();
+            for (std::size_t call = 0; call < call_count; ++call) {
+                get_shape_connectors(values, connectors);
+            }
+            const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
+            new_times .push_back(std::chrono::duration<double, std::micro>{first - begin}.count());
+            last_times.push_back(std::chrono::duration<double, std::micro>{end - first}.count() / static_cast<double>(call_count));
+        }
+        std::ranges::sort(new_times);
+        std::ranges::sort(last_times);
+        const bool is_graph = (definition == &block) || (definition == &wall);
+        get_log().info("{} {}: connectors at new values {:.2f} us, at the last values {:.2f} us", is_graph ? "graph" : "C++", definition->id, new_times[step_count / 2], last_times[step_count / 2]);
     }
 }

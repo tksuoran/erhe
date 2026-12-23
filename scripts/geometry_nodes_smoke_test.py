@@ -626,7 +626,11 @@ def shape_group_asset():
         ("shape_output",     SHAPE_FIELDS),
         ("group_output",     {"name": "mesh", "type": "geometry"}),
         ("group_output",     {"name": "size", "type": "float", "order": 1}),
-    ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (3, 0, 6, 0), (4, 0, 6, 0), (5, 0, 7, 0), (0, 0, 8, 0)])
+        ("connector",        {"name": "right", "order": 1, "types": ["generic", "wall"], "outward": [1.0, 0.0, 0.0]}),
+        ("connector",        {"name": "base", "order": 0, "types": ["wall-floor"], "outward": [0.0, -1.0, 0.0], "up": [0.0, 0.0, 1.0]}),
+        ("handle",           {"parameter": "width", "order": 0, "side": "+x"}),
+        ("supply",           {"connector": "right", "property": "child.length", "priority": 2}),
+    ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (3, 0, 6, 0), (4, 0, 6, 0), (5, 0, 7, 0), (0, 0, 8, 0), (0, 0, 9, 1), (0, 0, 12, 0)])
 
 
 def shape_group_fields(S):
@@ -688,8 +692,11 @@ def shape_group_fields(S):
 
 def shape_group_output(S):
     fresh_graph()
-    error = call_expect_error("geometry_graph_add_node", {"type": "shape_output"})
-    check(S, "shape_output is refused at top level", error is not None and "belongs in a group" in error and get_graph()["nodes"] == [], str(error))
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    for type_name in ("shape_output", "connector", "handle", "supply"):
+        error = call_expect_error("geometry_graph_add_node", {"type": type_name})
+        check(S, f"{type_name} is offered, and refused at top level", palette.get(type_name) == "Kit Shape" and error is not None and "belongs in a group" in error
+              and get_graph()["nodes"] == [], str(error))
     instance = add_group(shape_group_asset(), "smoke_shape")["id"]
     enter(instance)
     wait_layout()
@@ -701,6 +708,7 @@ def shape_group_output(S):
     for name, value in (("collision", "sphere"), ("material_slots", "wood"), ("seam_sides", ["up"])):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": shape, "parameters": {name: value}})
         check(S, f"{name} {value} is refused", error is not None and f"'{name}' must be" in error, str(error))
+    shape_group_members(S)
     before = node["parameters"]
     set_param(shape, {"material_slots": [], "wind": {"flexibility": 0.5}})
     changed = node_by_id(get_graph(), shape)
@@ -717,6 +725,34 @@ def shape_group_output(S):
     depth = undo_depth()
     error = call_expect_error("geometry_graph_ungroup", {"node_id": instance})
     check(S, "Ungroup that would put it at top level is refused", error is not None and "belongs in a group" in error and undo_depth() == depth, str(error))
+
+
+def shape_group_members(S):
+    """The connector, handle and supply nodes of the entered group: refusals, warnings, and their order over undo and redo."""
+    connector = lambda name: next(n for n in get_graph()["nodes"] if n["type"] == "connector" and n["parameters"]["name"] == name)
+    members = lambda: sorted(json.dumps([n["type"], n["parameters"]], sort_keys=True) for n in get_graph()["nodes"] if n["type"] in ("connector", "handle", "supply"))
+    right, handle, supply = connector("right"), node_of_type("handle"), node_of_type("supply")
+    check(S, "a connector has six inputs, a handle none, a supply one", [len(node_by_id(get_graph(), n)["inputs"]) for n in (right["id"], handle, supply)] == [6, 0, 1]
+          and not any(node_by_id(get_graph(), n)["outputs"] or node_by_id(get_graph(), n).get("warnings") for n in (right["id"], handle, supply)))
+    before = members()
+    for node_id, name, value in ((right["id"], "types", ["door"]), (right["id"], "outward", [1.0]), (handle, "side", "up"), (supply, "property", "color")):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {name: value}})
+        check(S, f"{name} {value} is refused", error is not None and f"'{name}' must be" in error and members() == before, str(error))
+    set_param(right["id"], {"up": [2.0, 0.0, 0.0]})
+    warnings = node_by_id(get_graph(), right["id"]).get("warnings", [])
+    check(S, "a connector whose axes are along each other warns", len(warnings) == 1 and "is along its outward axis" in warnings[0], str(warnings))
+    undo()
+    for name in ("base", "right"):
+        mutate("geometry_graph_remove_node", {"node_id": connector(name)["id"]})
+        undo()
+        check(S, f"undo of the removal of '{name}' keeps the members and their orders", members() == before, str(members()))
+        redo()
+        undo()
+        check(S, f"and so does the undo of its redo, '{name}'", members() == before, str(members()))
+    for name, node_id in (("connector", connector("right")["id"]), ("handle", handle), ("supply", supply)):
+        call("geometry_graph_select_nodes", {"node_ids": [node_id]})
+        wait_frames(30)
+        screenshot(f"logs/smoke_shape_{name}.png")
 
 
 def shape_group_round_trip(S):

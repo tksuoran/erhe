@@ -163,6 +163,50 @@ auto from_seed_by_default(Kit_parameter parameter) -> Kit_parameter
     return parameter;
 }
 
+void finish_kit_shape_definition(Kit_shape_definition& shape)
+{
+    ERHE_VERIFY(!shape.find_parameter(c_kit_shading_parameter).has_value());
+    ERHE_VERIFY(!shape.find_parameter(c_kit_detail_parameter).has_value());
+    ERHE_VERIFY(shape.normal_style != Kit_normal_style::faceted);
+    ERHE_VERIFY(!shape.wind.has_value() || is_valid_kit_wind(shape.wind.value()));
+    ERHE_VERIFY(!shape.foliage_radius.has_value() || (std::isfinite(shape.foliage_radius.value()) && (shape.foliage_radius.value() > 0.0f)));
+    shape.parameters.push_back(make_shading_parameter(shape.default_shading));
+    shape.parameters.push_back(make_detail_parameter());
+    if (shape.detail_counts.empty()) {
+        return;
+    }
+    // The generator builds from the counts the detail scales, and every callback describing its mesh takes the same values.
+    shape.detail_response = Kit_detail_response::scaled;
+    shape.generator = [f = std::move(shape.generator)](const Kit_parameter_values& values, GEO::Mesh& mesh) {
+        f(get_kit_detail_values(values), mesh);
+    };
+    if (shape.check_walkability) {
+        shape.check_walkability = [f = std::move(shape.check_walkability)](const Kit_parameter_values& values, const Kit_agent& agent) {
+            return f(get_kit_detail_values(values), agent);
+        };
+    }
+    if (shape.get_seam_sides) {
+        shape.get_seam_sides = [f = std::move(shape.get_seam_sides)](const Kit_parameter_values& values) {
+            return f(get_kit_detail_values(values));
+        };
+    }
+    if (shape.get_connectors) {
+        shape.get_connectors = [f = std::move(shape.get_connectors)](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
+            f(get_kit_detail_values(values), out_connectors);
+        };
+    }
+    if (shape.get_light_frames) {
+        shape.get_light_frames = [f = std::move(shape.get_light_frames)](const Kit_parameter_values& values, std::vector<Kit_light_frame>& out_frames) {
+            f(get_kit_detail_values(values), out_frames);
+        };
+    }
+    if (shape.get_collision) {
+        shape.get_collision = [f = std::move(shape.get_collision)](const Kit_parameter_values& values) {
+            return f(get_kit_detail_values(values));
+        };
+    }
+}
+
 Kit_shape_library::Kit_shape_library()
 {
     m_kits = {
@@ -190,49 +234,8 @@ Kit_shape_library::Kit_shape_library()
     add_extra_33_36_shapes     (m_shapes);
     add_machine_01_08_shapes   (m_shapes);
     add_machine_09_18_shapes   (m_shapes);
-    // Every shape takes the shading, faceted or its smooth normal style, after its own parameters.
     for (Kit_shape_definition& shape : m_shapes) {
-        ERHE_VERIFY(!shape.find_parameter(c_kit_shading_parameter).has_value());
-        ERHE_VERIFY(shape.normal_style != Kit_normal_style::faceted);
-        shape.parameters.push_back(make_shading_parameter(shape.default_shading));
-    }
-    // Every shape takes the level of detail as its last parameter. A shape with detail counts builds from the counts
-    // it scales, and every callback describing its mesh takes the same values.
-    for (Kit_shape_definition& shape : m_shapes) {
-        ERHE_VERIFY(!shape.find_parameter(c_kit_detail_parameter).has_value());
-        shape.parameters.push_back(make_detail_parameter());
-        if (shape.detail_counts.empty()) {
-            continue;
-        }
-        shape.detail_response = Kit_detail_response::scaled;
-        shape.generator = [f = std::move(shape.generator)](const Kit_parameter_values& values, GEO::Mesh& mesh) {
-            f(get_kit_detail_values(values), mesh);
-        };
-        if (shape.check_walkability) {
-            shape.check_walkability = [f = std::move(shape.check_walkability)](const Kit_parameter_values& values, const Kit_agent& agent) {
-                return f(get_kit_detail_values(values), agent);
-            };
-        }
-        if (shape.get_seam_sides) {
-            shape.get_seam_sides = [f = std::move(shape.get_seam_sides)](const Kit_parameter_values& values) {
-                return f(get_kit_detail_values(values));
-            };
-        }
-        if (shape.get_connectors) {
-            shape.get_connectors = [f = std::move(shape.get_connectors)](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
-                f(get_kit_detail_values(values), out_connectors);
-            };
-        }
-        if (shape.get_light_frames) {
-            shape.get_light_frames = [f = std::move(shape.get_light_frames)](const Kit_parameter_values& values, std::vector<Kit_light_frame>& out_frames) {
-                f(get_kit_detail_values(values), out_frames);
-            };
-        }
-        if (shape.get_collision) {
-            shape.get_collision = [f = std::move(shape.get_collision)](const Kit_parameter_values& values) {
-                return f(get_kit_detail_values(values));
-            };
-        }
+        finish_kit_shape_definition(shape);
     }
     // Every id names one shape.
     std::vector<std::string_view> names;
@@ -242,12 +245,7 @@ Kit_shape_library::Kit_shape_library()
     std::sort(names.begin(), names.end());
     ERHE_VERIFY(std::adjacent_find(names.begin(), names.end()) == names.end());
     for (const Kit_shape_definition& shape : m_shapes) {
-        if (shape.wind.has_value()) {
-            const Kit_wind& wind = shape.wind.value();
-            ERHE_VERIFY((wind.flexibility >= 0.0f) && (wind.c4_share >= 0.0f) && (wind.c4_share <= 1.0f));
-        }
         if (shape.foliage_radius.has_value()) {
-            ERHE_VERIFY(std::isfinite(shape.foliage_radius.value()) && (shape.foliage_radius.value() > 0.0f));
             m_foliage_shapes.push_back(&shape);
         }
     }

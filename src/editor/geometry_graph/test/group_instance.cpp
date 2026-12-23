@@ -9,9 +9,11 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/pin.hpp"
+#include "erhe_log/log.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <array>
@@ -449,6 +451,12 @@ auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>
     builder.add_output("intersection", "geometry", intersection);
     builder.add_output("repaired",     "geometry", repaired);
     return builder.make("test_boolean");
+}
+
+auto get_log() -> spdlog::logger&
+{
+    static const std::shared_ptr<spdlog::logger> s_log = erhe::log::make_logger("editor.geometry_graph.test");
+    return *s_log;
 }
 
 } // namespace editor::test

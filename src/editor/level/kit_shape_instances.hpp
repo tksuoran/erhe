@@ -4,6 +4,7 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -13,6 +14,7 @@ namespace editor {
 
 class App_context;
 class Embedded_group;
+class Geometry_graph_node;
 class Shape_output_node;
 
 // The detached instances of one graph shape, which its callbacks run at the values they are given
@@ -22,17 +24,31 @@ class Kit_shape_instances
 public:
     // Main thread, as it builds the subgraphs. The definition has one shape_output, and its inputs are float and int.
     // One instance for each thread that may ask at one time. out_refusal is empty when the definition loads.
-    Kit_shape_instances(App_context& context, const std::shared_ptr<const Embedded_group>& definition, std::size_t instance_count, std::string& out_refusal);
+    // asset_node_indices: what apply() names the nodes of the definition by, in their order.
+    Kit_shape_instances(
+        App_context&                                 context,
+        const std::shared_ptr<const Embedded_group>& definition,
+        std::vector<std::size_t>&&                   asset_node_indices,
+        std::size_t                                  instance_count,
+        std::string&                                 out_refusal
+    );
     ~Kit_shape_instances() noexcept;
     Kit_shape_instances(const Kit_shape_instances&) = delete;
     void operator=(const Kit_shape_instances&) = delete;
 
-    // Any thread. An input takes the parameter of its name; parameters without an input change nothing. Waits while
-    // every instance runs; a run calls no callback of a shape, so it always ends.
+    // Any thread. The inputs are the shape's first parameters, in their order; those after them (the shading, the detail)
+    // change nothing. Waits while every instance runs; a run calls no callback of a shape, so it always ends.
+    // Allocates nothing when an instance has the products of the values.
     [[nodiscard]] auto evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>;
+
+    using Find_node = std::function<Geometry_graph_node*(std::size_t asset_node_index)>; // null: the shape does not depend on it
+    // Main thread. Waits until no instance runs, while evaluate() starts none, then has the change made to the nodes of
+    // each instance and drops their products: a later evaluate() gives the new state alone. The change calls no evaluate().
+    void apply(const std::function<void(const Find_node& find_node)>& change);
 
     // The node of the first instance, for what every run has alike: its fields and links. Main thread.
     [[nodiscard]] auto get_shape_output() const -> const Shape_output_node&;
+    [[nodiscard]] auto get_input_count () const -> std::size_t;
     [[nodiscard]] auto get_run_count   () const -> std::size_t;
 
 private:
@@ -43,10 +59,40 @@ private:
     [[nodiscard]] auto find_free_instance(const std::vector<Kit_parameter_value>& inputs) const -> Instance*;
 
     mutable std::mutex                     m_mutex;
-    std::condition_variable                m_instance_freed;
+    std::condition_variable                m_state_changed; // an instance is free, or apply() is done
     std::vector<std::unique_ptr<Instance>> m_instances;
-    std::vector<std::string>               m_input_names; // in the order of the group's inputs
+    std::size_t                            m_input_count{0};
+    std::vector<std::size_t>               m_asset_node_indices;
     std::size_t                            m_run_count{0};
+    bool                                   m_is_applying{false}; // evaluate() waits
+};
+
+// The instances the callbacks of one definition use now: an edit of the shape swaps them while threads evaluate.
+class Kit_shape_instances_holder
+{
+public:
+    explicit Kit_shape_instances_holder(const std::shared_ptr<Kit_shape_instances>& instances);
+    Kit_shape_instances_holder(const Kit_shape_instances_holder&) = delete;
+    void operator=(const Kit_shape_instances_holder&) = delete;
+
+    // Any thread.
+    [[nodiscard]] auto evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>;
+
+    // Main thread. The new ones have as many inputs: another interface is another definition. A call that runs ends on the
+    // old ones, which this or a later swap, or the destructor, destroys.
+    void swap(const std::shared_ptr<Kit_shape_instances>& instances);
+    [[nodiscard]] auto get_instances() const -> std::shared_ptr<Kit_shape_instances>;
+
+private:
+    class Entry
+    {
+    public:
+        std::shared_ptr<Kit_shape_instances> instances;
+        std::size_t                          call_count{0}; // evaluate() calls that run on them
+    };
+
+    mutable std::mutex                  m_mutex;
+    std::vector<std::unique_ptr<Entry>> m_entries; // the last is the current one
 };
 
 } // namespace editor

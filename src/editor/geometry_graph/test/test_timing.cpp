@@ -5,7 +5,6 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/pin.hpp"
-#include "erhe_log/log.hpp"
 
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
@@ -17,14 +16,9 @@
 
 namespace {
 
+using editor::test::get_log;
 using editor::test::Group_instance;
 using editor::test::Values;
-
-[[nodiscard]] auto get_log() -> spdlog::logger&
-{
-    static const std::shared_ptr<spdlog::logger> s_log = erhe::log::make_logger("editor.geometry_graph.test");
-    return *s_log;
-}
 
 // Logs only: a time is no pass condition.
 void log_step_time(const char* const label, const std::shared_ptr<const editor::Embedded_group>& definition, const std::string& input)

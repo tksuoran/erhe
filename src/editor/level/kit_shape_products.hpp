@@ -1,14 +1,29 @@
 #pragma once
 
+#include "level/kit_connector.hpp"
 #include "level/kit_shape.hpp"
+#include "level/kit_standard_property.hpp"
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace editor {
 
 class Kit_part_list;
+
+// One value the shape supplies over its connector.
+class Kit_shape_supply
+{
+public:
+    const char*                connector{""}; // static storage, as Kit_connector::name
+    Kit_standard_property      property {Kit_standard_property::room_height};
+    int                        priority {0};
+    float                      length   {0.0f};
+    std::optional<std::size_t> slot;          // of a material
+};
 
 // What one run of a graph shape gives at a set of parameter values; immutable, so it outlives the run's instance.
 class Kit_shape_products
@@ -19,6 +34,8 @@ public:
     Kit_collision                        collision    {Kit_collision::convex_hull};
     float                                ceiling_scale{1.0f};
     std::vector<Kit_side>                seam_sides;
+    std::vector<Kit_connector>           connectors;
+    std::vector<Kit_shape_supply>        supply;
 };
 
 } // namespace editor

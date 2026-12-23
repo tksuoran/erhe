@@ -92,6 +92,15 @@ auto c_str(const Kit_handle_anchor anchor) -> const char*
     }
 }
 
+auto c_str(const Kit_handle_unit unit) -> const char*
+{
+    switch (unit) {
+        case Kit_handle_unit::bounds_share: return "bounds_share";
+        case Kit_handle_unit::from_origin:  return "from_origin";
+        default:                            return "?";
+    }
+}
+
 auto has_kit_handle_anchor(const Kit_handle_span span) -> bool
 {
     return span == Kit_handle_span::centered;

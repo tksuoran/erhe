@@ -136,6 +136,10 @@ void add_roof_shapes          (std::vector<Kit_shape_definition>& shapes);
 [[nodiscard]] auto make_shading_parameter (Kit_shading default_shading) -> Kit_parameter;
 [[nodiscard]] auto all_sides              () -> std::vector<Kit_side>;
 
+// What every shape gets after its maker: the shading and the detail parameter, its last two, and, with detail counts, the
+// callbacks that take the values the detail scales.
+void finish_kit_shape_definition(Kit_shape_definition& shape);
+
 // Connector builders shared by the kit files (D1.12): "base" at the origin facing -Y, then "top" at top_y facing +Y,
 // both with up +Z; a side connector at the given point, with up +Y. A shape lists first the connector it attaches by.
 void add_base_and_top_connectors(std::vector<Kit_connector>& out_connectors, float top_y);

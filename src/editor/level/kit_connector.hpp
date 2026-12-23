@@ -38,6 +38,8 @@ enum class Kit_rail_end : unsigned int
     host       // a wall run's top, a floor layout's rail_<i>: it supplies the run and never responds to its rider
 };
 
+[[nodiscard]] auto c_str(Kit_rail_end end) -> const char*;
+
 class Kit_connector_types
 {
 public:
@@ -62,7 +64,7 @@ public:
 [[nodiscard]] auto connector_types_text(Kit_connector_types types) -> std::string;
 
 // A named frame on a shape where another shape attaches (R5.3, D1.12): unit outward and up axes, up normal to outward.
-// The name is a literal (static storage), so filling and copying connectors allocates nothing.
+// The name has static storage (a literal, or get_static_connector_name()), so filling and copying connectors allocates nothing.
 class Kit_connector
 {
 public:

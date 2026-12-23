@@ -1,11 +1,16 @@
 #include "level/kit_shape_instances.hpp"
 
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
+#include "level/kit_shape_member.hpp"
 
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace editor {
@@ -32,11 +37,69 @@ public:
         }
         inputs = run_inputs;
         subgraph.graph.evaluate_if_dirty();
-        return std::make_shared<const Kit_shape_products>(output->get_products());
+        return std::make_shared<const Kit_shape_products>(make_products());
+    }
+
+    // The nodes that state the shape, the connectors in their order.
+    void find_nodes()
+    {
+        connectors            .clear();
+        connector_names       .clear();
+        supplies              .clear();
+        supply_connector_names.clear();
+        for (const std::shared_ptr<Geometry_graph_node>& node : group->get_subgraph_nodes()) {
+            if (const Shape_output_node* const shape_output = dynamic_cast<const Shape_output_node*>(node.get()); shape_output != nullptr) {
+                output = shape_output;
+            } else if (const Connector_node* const connector = dynamic_cast<const Connector_node*>(node.get()); connector != nullptr) {
+                connectors.push_back(connector);
+            } else if (const Supply_node* const supply = dynamic_cast<const Supply_node*>(node.get()); supply != nullptr) {
+                supplies.push_back(supply);
+            }
+        }
+        std::ranges::sort(connectors, {}, [](const Connector_node* const node) { return node->get_fields().order; });
+        for (const Connector_node* const node : connectors) {
+            connector_names.push_back(get_static_connector_name(node->get_fields().name));
+        }
+        for (const Supply_node* const node : supplies) {
+            supply_connector_names.push_back(get_static_connector_name(node->get_fields().connector));
+        }
+    }
+
+    [[nodiscard]] auto make_products() const -> Kit_shape_products
+    {
+        Kit_shape_products products = output->get_products();
+        products.connectors.resize(connectors.size());
+        for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
+            if (std::string refusal = connectors[i]->make_connector(connector_names[i], products.connectors[i]); !refusal.empty() && products.error.empty()) {
+                products.error = std::move(refusal);
+            }
+        }
+        const std::vector<std::string>& slots = output->get_fields().material_slots;
+        for (std::size_t i = 0, end = supplies.size(); i < end; ++i) {
+            const Kit_supply_fields& fields      = supplies[i]->get_fields();
+            const bool               is_material = get_kind(fields.property) == Kit_property_kind::material;
+            products.supply.push_back(
+                Kit_shape_supply{
+                    .connector = supply_connector_names[i],
+                    .property  = fields.property,
+                    .priority  = fields.priority,
+                    .length    = is_material ? 0.0f : supplies[i]->get_length(),
+                    .slot      = is_material ? std::optional<std::size_t>{static_cast<std::size_t>(std::ranges::find(slots, fields.slot) - slots.begin())} : std::nullopt
+                }
+            );
+            if (!std::isfinite(products.supply.back().length) && products.error.empty()) {
+                products.error = fmt::format("the length supplied over '{}' is not finite", fields.connector);
+            }
+        }
+        return products;
     }
 
     std::shared_ptr<Group_node>               group;
     const Shape_output_node*                  output{nullptr};
+    std::vector<const Connector_node*>        connectors;
+    std::vector<const char*>                  connector_names;
+    std::vector<const Supply_node*>           supplies;
+    std::vector<const char*>                  supply_connector_names;
     std::vector<Kit_parameter_value>          inputs;   // of the last run; empty: none
     std::shared_ptr<const Kit_shape_products> products; // null: never run, or running now
     bool                                      is_free{true};
@@ -45,25 +108,21 @@ public:
 Kit_shape_instances::Kit_shape_instances(
     App_context&                                 context,
     const std::shared_ptr<const Embedded_group>& definition,
+    std::vector<std::size_t>&&                   asset_node_indices,
     const std::size_t                            instance_count,
     std::string&                                 out_refusal
 )
+    : m_asset_node_indices{std::move(asset_node_indices)}
 {
     ERHE_VERIFY(instance_count > 0);
     for (std::size_t i = 0; (i < instance_count) && out_refusal.empty(); ++i) {
         std::unique_ptr<Instance>& instance = m_instances.emplace_back(std::make_unique<Instance>(context));
         instance->group->set_embedded_group(definition);
         out_refusal = !instance->group->get_definition_error().empty() ? instance->group->get_definition_error() : instance->group->get_nested_error();
-        for (const std::shared_ptr<Geometry_graph_node>& node : instance->group->get_subgraph_nodes()) {
-            if (const Shape_output_node* const output = dynamic_cast<const Shape_output_node*>(node.get()); output != nullptr) {
-                instance->output = output;
-            }
-        }
+        instance->find_nodes();
         ERHE_VERIFY((instance->output != nullptr) || !out_refusal.empty());
     }
-    for (const Geometry_group_pin& pin : m_instances.front()->group->get_group_pins().inputs) {
-        m_input_names.push_back(pin.name);
-    }
+    m_input_count = m_instances.front()->group->get_group_pins().inputs.size();
 }
 
 Kit_shape_instances::~Kit_shape_instances() noexcept = default;
@@ -101,20 +160,18 @@ auto Kit_shape_instances::find_free_instance(const std::vector<Kit_parameter_val
 
 auto Kit_shape_instances::evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>
 {
-    const Kit_shape_definition* const shape = values.get_shape();
-    ERHE_VERIFY(shape != nullptr);
-    std::vector<Kit_parameter_value> inputs;
-    inputs.reserve(m_input_names.size());
-    for (const std::string& name : m_input_names) {
-        const std::optional<std::size_t> index = shape->find_parameter(name);
-        ERHE_VERIFY(index.has_value()); // the values are of the shape the definition made
-        inputs.push_back(values.get_values()[index.value()]);
-    }
+    ERHE_VERIFY(values.get_values().size() >= m_input_count); // the values are of the shape the definition made
+    static thread_local std::vector<Kit_parameter_value> inputs; // the run below calls no shape callback, so nothing nests
+    inputs.assign(values.get_values().begin(), values.get_values().begin() + static_cast<std::ptrdiff_t>(m_input_count));
 
     Instance* instance = nullptr;
     {
         std::unique_lock<std::mutex> lock{m_mutex};
         for (;;) {
+            if (m_is_applying) {
+                m_state_changed.wait(lock);
+                continue;
+            }
             if (std::shared_ptr<const Kit_shape_products> products = find_products(inputs); products) {
                 return products;
             }
@@ -122,7 +179,7 @@ auto Kit_shape_instances::evaluate(const Kit_parameter_values& values) -> std::s
             if (instance != nullptr) {
                 break;
             }
-            m_instance_freed.wait(lock);
+            m_state_changed.wait(lock);
         }
         instance->is_free = false;
         instance->products.reset(); // the holders of the old ones keep them
@@ -134,8 +191,39 @@ auto Kit_shape_instances::evaluate(const Kit_parameter_values& values) -> std::s
         instance->products = products;
         instance->is_free  = true;
     }
-    m_instance_freed.notify_all(); // a waiter may want these values, or an instance
+    m_state_changed.notify_all(); // a waiter may want these values, an instance, or all of them
     return products;
+}
+
+void Kit_shape_instances::apply(const std::function<void(const Find_node& find_node)>& change)
+{
+    {
+        std::unique_lock<std::mutex> lock{m_mutex};
+        ERHE_VERIFY(!m_is_applying);
+        m_is_applying = true; // no run starts from here on, so the wait is for the runs of now alone
+        m_state_changed.wait(lock, [this]() {
+            return std::ranges::all_of(m_instances, [](const std::unique_ptr<Instance>& instance) { return instance->is_free; });
+        });
+        for (const std::unique_ptr<Instance>& instance : m_instances) {
+            const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = instance->group->get_subgraph_nodes();
+            change(
+                [this, &nodes](const std::size_t asset_node_index) -> Geometry_graph_node* {
+                    const std::size_t i = static_cast<std::size_t>(std::ranges::find(m_asset_node_indices, asset_node_index) - m_asset_node_indices.begin());
+                    return (i < nodes.size()) ? nodes[i].get() : nullptr;
+                }
+            );
+            instance->find_nodes(); // names and orders may be new
+            instance->inputs.clear();
+            instance->products.reset();
+        }
+        m_is_applying = false;
+    }
+    m_state_changed.notify_all();
+}
+
+auto Kit_shape_instances::get_input_count() const -> std::size_t
+{
+    return m_input_count;
 }
 
 auto Kit_shape_instances::get_shape_output() const -> const Shape_output_node&
@@ -147,6 +235,47 @@ auto Kit_shape_instances::get_run_count() const -> std::size_t
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
     return m_run_count;
+}
+
+Kit_shape_instances_holder::Kit_shape_instances_holder(const std::shared_ptr<Kit_shape_instances>& instances)
+{
+    m_entries.push_back(std::make_unique<Entry>(Entry{.instances = instances}));
+}
+
+auto Kit_shape_instances_holder::evaluate(const Kit_parameter_values& values) -> std::shared_ptr<const Kit_shape_products>
+{
+    Entry* entry = nullptr;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        entry = m_entries.back().get();
+        ++entry->call_count;
+    }
+    std::shared_ptr<const Kit_shape_products> products = entry->instances->evaluate(values);
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        --entry->call_count;
+    }
+    return products;
+}
+
+void Kit_shape_instances_holder::swap(const std::shared_ptr<Kit_shape_instances>& instances)
+{
+    std::vector<std::unique_ptr<Entry>> unused; // destroyed here, on the main thread, after the lock
+    const std::lock_guard<std::mutex>   lock{m_mutex};
+    ERHE_VERIFY(instances->get_input_count() == m_entries.back()->instances->get_input_count());
+    m_entries.push_back(std::make_unique<Entry>(Entry{.instances = instances}));
+    for (std::size_t i = m_entries.size() - 1; i-- > 0; ) {
+        if (m_entries[i]->call_count == 0) {
+            unused.push_back(std::move(m_entries[i]));
+            m_entries.erase(m_entries.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
+}
+
+auto Kit_shape_instances_holder::get_instances() const -> std::shared_ptr<Kit_shape_instances>
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_entries.back()->instances;
 }
 
 } // namespace editor

@@ -325,6 +325,8 @@ public:
     Kit_wind_data data              {Kit_wind_data::level0_only};
 };
 
+[[nodiscard]] auto is_valid_kit_wind(const Kit_wind& wind) -> bool;
+
 class Kit_shape_definition
 {
 public:
@@ -337,7 +339,7 @@ public:
     std::vector<std::string>   material_slots;         // named, unique, in order; facets name theirs by index (D1.11)
     Kit_normal_style           normal_style           {Kit_normal_style::smooth_with_hard_edges}; // the smooth shading; never faceted
     float                      hard_edge_angle_degrees{c_kit_default_hard_edge_degrees};
-    Kit_shading                default_shading        {Kit_shading::faceted}; // Kit_shape_library gives every shape the shading parameter
+    Kit_shading                default_shading        {Kit_shading::faceted}; // finish_kit_shape_definition() gives every shape the shading parameter
     unsigned int               triangle_budget        {0}; // at default parameters (R2.6)
     Kit_ceiling_scale_function get_ceiling_scale;      // optional: the multiple (>= 1) of its kit's triangle ceiling a long run of repeats may take
     Kit_collision              collision              {Kit_collision::convex_hull};
@@ -356,7 +358,7 @@ public:
     Kit_supply_function        get_supply;             // optional (C3.3): the values a piece supplies over one of its connectors
     std::optional<float>       foliage_radius;         // meters; set: a foliage shape, the default radius of its items (doc/editor/level_tools.md "Foliage paint")
     std::optional<Kit_wind>    wind;                   // set: the pieces sway in the wind (doc/editor/level_tools.md "Wind")
-    std::vector<Kit_detail_count> detail_counts;       // count parameters the detail scales; Kit_shape_library makes such a shape scaled
+    std::vector<Kit_detail_count> detail_counts;       // count parameters the detail scales; finish_kit_shape_definition() makes such a shape scaled
     Kit_detail_response        detail_response        {Kit_detail_response::fixed};
     std::vector<Kit_parameter_handle> handles;         // viewport handles of dimension parameters (doc/editor/level_kit_shapes.md "Parameter handles")
 

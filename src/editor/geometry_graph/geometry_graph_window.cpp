@@ -1359,8 +1359,17 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "box",              .label = "Box"},
                 Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
                 Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
-                Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"},
-                Palette_entry{.type_name = "shape_output",     .label = "Shape Output"}
+                Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"}
+            }
+        },
+        // What makes a group a shape of the level kit.
+        Palette_category{
+            .name    = "Kit Shape",
+            .entries = {
+                Palette_entry{.type_name = "shape_output", .label = "Shape Output"},
+                Palette_entry{.type_name = "connector",    .label = "Connector"},
+                Palette_entry{.type_name = "handle",       .label = "Handle"},
+                Palette_entry{.type_name = "supply",       .label = "Supply"}
             }
         },
         Palette_category{
