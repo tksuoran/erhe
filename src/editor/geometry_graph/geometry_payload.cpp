@@ -104,6 +104,12 @@ auto Geometry_payload::get_part() const -> std::shared_ptr<const Kit_part_list>
     return (part != nullptr) ? *part : std::shared_ptr<const Kit_part_list>{};
 }
 
+auto Geometry_payload::get_profile() const -> std::shared_ptr<const Kit_profile>
+{
+    const std::shared_ptr<const Kit_profile>* profile = std::get_if<std::shared_ptr<const Kit_profile>>(&value);
+    return (profile != nullptr) ? *profile : std::shared_ptr<const Kit_profile>{};
+}
+
 auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
 {
     return

@@ -386,6 +386,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/lattice_node.hpp
     geometry_graph/nodes/material_node.cpp
     geometry_graph/nodes/material_node.hpp
+    geometry_graph/nodes/lathe_nodes.cpp
+    geometry_graph/nodes/lathe_nodes.hpp
     geometry_graph/nodes/math_node.cpp
     geometry_graph/nodes/math_node.hpp
     geometry_graph/nodes/mesh_box_node.cpp
@@ -548,6 +550,7 @@ erhe_target_sources_grouped(
     level/kit_part_blocks.hpp
     level/kit_part_list.cpp
     level/kit_part_list.hpp
+    level/kit_profile.hpp
     level/kit_piece_handle_drag.cpp
     level/kit_piece_handle_drag.hpp
     level/kit_piece_handle_tool.cpp

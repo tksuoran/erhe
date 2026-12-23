@@ -11,6 +11,7 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/join_geometry_node.hpp"
+#include "geometry_graph/nodes/lathe_nodes.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/mesh_box_node.hpp"
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
@@ -101,6 +102,8 @@ constexpr Node_type c_node_types[] = {
     { "mesh_boolean",           &make_node<Boolean_node> },
     { "box",                    &make_node<Box_part_node> },
     { "prism",                  &make_node<Prism_part_node> },
+    { "profile",                &make_node<Profile_node> },
+    { "lathe",                  &make_node<Lathe_part_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },

@@ -1358,6 +1358,8 @@ void Geometry_graph_window::build_palette()
             .entries = {
                 Palette_entry{.type_name = "box",              .label = "Box"},
                 Palette_entry{.type_name = "prism",            .label = "Prism"},
+                Palette_entry{.type_name = "lathe",            .label = "Lathe"},
+                Palette_entry{.type_name = "profile",          .label = "Profile"},
                 Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
                 Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
                 Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"}

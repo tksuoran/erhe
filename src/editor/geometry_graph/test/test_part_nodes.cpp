@@ -227,6 +227,110 @@ TEST(Geometry_graph_parts, a_prism_takes_its_inputs_and_its_constants)
     EXPECT_FALSE(node.refuse_parameters({{"segments", 2}}).empty());
 }
 
+TEST(Geometry_graph_parts, a_lathe_turns_the_joined_profiles)
+{
+    const nlohmann::json parameters{{"segments", 7}, {"phase", "side"}, {"bottom", "polygon"}, {"top", "point"}, {"bottom_y", 0.0f}, {"top_y", 2.5f}, {"slot", 2}};
+    Part_graph           test;
+    Geometry_graph_node& frame    = test.add("frame", {{"form", 1}, {"origin", {0.3f, 0.7f, -1.1f}}, {"direction", {0.8f, 0.0f, 0.6f}}});
+    Geometry_graph_node& three    = test.add("float", {{"value", 3.0f}});
+    Geometry_graph_node& foot     = test.add("profile", {{"rows", {{0.5f, 0.0f}, {0.4f, 0.25f}}}, {"scale", {1.0f, 2.0f}}, {"offset", {0.0f, 0.0f}}});
+    Geometry_graph_node& neck     = test.add("profile", {{"rows", {{0.1f, 0.0f}, {0.05f, 1.0f}}}, {"offset", {0.0f, 1.0f}}});
+    Geometry_graph_node& plan     = test.add("profile", {{"rows", {{1.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}}}});
+    Geometry_graph_node& round    = test.add("lathe", parameters);
+    Geometry_graph_node& square   = test.add("lathe");
+    Geometry_graph_node& meshes   = test.add("part_to_geometry");
+    test.connect(foot,   neck,   0);
+    test.connect(three,  neck,   1);
+    test.connect(frame,  round,  0);
+    test.connect(neck,   round,  1);
+    test.connect(neck,   square, 1);
+    test.connect(plan,   square, 2);
+    test.connect(round,  meshes, 0);
+    test.connect(square, meshes, 0);
+    test.graph.evaluate();
+    const Kit_frame turned = editor::make_kit_frame_turned(glm::vec3{0.3f, 0.7f, -1.1f}, glm::vec3{0.8f, 0.0f, 0.6f});
+    EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+        const std::array<editor::Kit_lathe_ring, 4> rings{{{0.5f, 0.0f}, {0.4f, 0.5f}, {3.0f * 0.1f, 1.0f}, {3.0f * 0.05f, 2.0f}}};
+        const std::array<glm::vec2, 4>              outline{{{1.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}}};
+        builder.set_slot(2);
+        static_cast<void>(editor::add_lathe(
+            builder, turned,
+            editor::Kit_lathe{.rings = rings, .segments = 7, .phase = editor::Kit_lathe_phase::side, .top = editor::Kit_lathe_cap::point, .top_y = 2.5f}
+        ));
+        builder.set_slot(0);
+        static_cast<void>(editor::add_lathe(builder, Kit_frame{}, editor::Kit_lathe{.rings = rings, .plan = outline}));
+    }));
+    nlohmann::json written;
+    round.write_parameters(written);
+    EXPECT_EQ(written, parameters);
+    written.clear();
+    foot.write_parameters(written);
+    EXPECT_TRUE(foot.refuse_parameters(written).empty());
+    EXPECT_EQ(written["rows"].size(), 2u);
+}
+
+TEST(Geometry_graph_parts, a_profile_that_makes_no_solid_is_refused)
+{
+    class Case
+    {
+    public:
+        nlohmann::json rows;
+        nlohmann::json plan;
+        nlohmann::json lathe;
+        const char*    message;
+    };
+    const nlohmann::json none     = nlohmann::json::array();
+    const nlohmann::json straight = {{1.0f, 0.0f}, {1.0f, 1.0f}};
+    const nlohmann::json plain    = nlohmann::json::object();
+    for (const Case& entry : {
+        Case{none,                                               none, plain, "The lathe has no profile"},
+        Case{{{0.0f, 0.0f}, {1.0f, 1.0f}},                       none, plain, "The point 1 of the profile has no radius"},
+        Case{{{1.0f, 0.0f}, {1.0f, 1.0f}, {1.0f, 1.000005f}},    none, plain, "The points 2 and 3 of the profile are one"},
+        Case{{{1.0f, 1.0f}, {1.0f, 0.0f}},                       none, plain, "The profile encloses nothing or runs the wrong way"},
+        Case{{{1.0f, 1.0f}},                                     none, plain, "The profile encloses nothing or runs the wrong way"},
+        Case{straight, {{1.0f, 1.0f}, {-1.0f, -1.0f}},                plain, "The plan has 2 points"},
+        Case{straight, {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}}, plain, "The plan runs clockwise"},
+        Case{straight,                                           none, {{"segments", 4}, {"top", "point"}, {"top_y", 5.0f}}, ""},
+        Case{{{1.0f, 0.0f}, {1.0f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}}, none, {{"bottom", "loop"}}, ""}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& profile = test.add("profile", {{"rows", entry.rows}});
+        Geometry_graph_node& lathe   = test.add("lathe", entry.lathe);
+        test.connect(profile, lathe, 1);
+        if (!entry.plan.empty()) {
+            test.connect(test.add("profile", {{"rows", entry.plan}}), lathe, 2);
+        }
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = lathe.get_warnings();
+        if (std::string_view{entry.message}.empty()) {
+            EXPECT_TRUE(warnings.empty()) << warnings.front();
+            EXPECT_EQ(lathe.get_output(0).get_part()->get_part_count(), 1u);
+        } else {
+            ASSERT_EQ(warnings.size(), 1u) << entry.message;
+            EXPECT_NE(warnings.front().find(entry.message), std::string::npos) << warnings.front();
+            EXPECT_EQ(lathe.get_output(0).get_part()->get_part_count(), 0u);
+        }
+    }
+    Part_graph           test;
+    nlohmann::json       rows    = nlohmann::json::array();
+    for (int i = 0; i < 200; ++i) {
+        rows.push_back({1.0f, static_cast<float>(i)});
+    }
+    Geometry_graph_node& first   = test.add("profile", {{"rows", rows}});
+    Geometry_graph_node& second  = test.add("profile", {{"rows", rows}});
+    Geometry_graph_node& chosen  = test.add("switch_profile", {{"index", 1}});
+    test.connect(first,  second, 0);
+    test.connect(first,  chosen, 1);
+    test.connect(second, chosen, 2);
+    test.graph.evaluate();
+    EXPECT_EQ(second.get_evaluation_problem(), "400 points; a profile takes at most 256");
+    EXPECT_FALSE(second.get_output(0).has_value());
+    chosen.read_parameters({{"index", 0}});
+    test.graph.evaluate();
+    EXPECT_EQ(chosen.get_output(0), first.get_output(0));
+    EXPECT_FALSE(first.refuse_parameters({{"rows", {{1.0f}}}}).empty());
+}
+
 // The corner normals of a part's mesh fit it while its surface is the same; an operator gives another surface.
 TEST(Geometry_graph_parts, the_corner_normals_show_until_the_surface_changes)
 {

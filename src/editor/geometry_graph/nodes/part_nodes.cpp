@@ -83,10 +83,6 @@ constexpr erhe::property::Enum_entry c_phase_entries[] = {
 };
 const erhe::property::Enum_info c_phase_enum_info{"Kit_lathe_phase", c_phase_entries};
 
-constexpr int c_min_segments = 3;
-constexpr int c_max_segments = 256;
-constexpr int c_last_slot    = 15;
-
 } // anonymous namespace
 
 // Box_part_node
@@ -157,7 +153,7 @@ const Property<int> Box_part_node::quarter_turns_property = Property<int>::regis
 
 const Property<int> Box_part_node::slot_property = Property<int>::register_member(
     "slot", Box_part_node::property_owner_type(), &Box_part_node::m_slot,
-    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
+    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_kit_part_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
 );
 
 Box_part_node::Box_part_node()
@@ -268,7 +264,7 @@ void Box_part_node::imgui()
     graph_parameter_row("Quarter turns");
     if (ImGui::DragInt("##quarter_turns", &m_quarter_turns, 0.05f, 0, 3, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     graph_parameter_row("Slot");
-    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
+    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     graph_show_warnings(*this);
 }
 
@@ -321,7 +317,7 @@ auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
     reader.read_float ("longest_ratio", longest_ratio);
     reader.read_vec2  ("offset",        offset);
     reader.read_int_in("quarter_turns", 0, 3, quarter_turns);
-    reader.read_int_in("slot",          0, c_last_slot, slot);
+    reader.read_int_in("slot",          0, c_last_kit_part_slot, slot);
     if ((longest_ratio < 1.0f) && (reader.find("longest_ratio") != nullptr)) {
         reader.refuse("longest_ratio", "at least 1");
     }
@@ -364,7 +360,7 @@ auto Prism_part_node::get_property_owner_type() const -> erhe::property::Owner_t
 
 const Property<int> Prism_part_node::segments_property = Property<int>::register_member(
     "segments", Prism_part_node::property_owner_type(), &Prism_part_node::m_segments,
-    make_metadata(16, Property_ui{.min = static_cast<float>(c_min_segments), .max = static_cast<float>(c_max_segments), .step = 1.0f, .tooltip = "Sides around the axis", .label = "Segments"}), mark_node_dirty
+    make_metadata(16, Property_ui{.min = static_cast<float>(c_min_kit_part_segments), .max = static_cast<float>(c_max_kit_part_segments), .step = 1.0f, .tooltip = "Sides around the axis", .label = "Segments"}), mark_node_dirty
 );
 
 const Property<float> Prism_part_node::radius_property = Property<float>::register_member(
@@ -390,7 +386,7 @@ const Property<Kit_lathe_phase> Prism_part_node::phase_property = Property<Kit_l
 
 const Property<int> Prism_part_node::slot_property = Property<int>::register_member(
     "slot", Prism_part_node::property_owner_type(), &Prism_part_node::m_slot,
-    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
+    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_kit_part_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
 );
 
 Prism_part_node::Prism_part_node()
@@ -409,8 +405,8 @@ auto Prism_part_node::get_refusal() const -> std::string
     const int   segments = get_input(c_prism_segments_slot).get_int  (m_segments);
     const float radius   = get_input(c_prism_radius_slot  ).get_float(m_radius);
     const float height   = std::abs(get_input(c_prism_high_y_slot).get_float(m_high_y) - get_input(c_prism_low_y_slot).get_float(m_low_y));
-    if ((segments < c_min_segments) || (segments > c_max_segments)) {
-        return fmt::format("The prism has {} sides; it takes {} to {}", segments, c_min_segments, c_max_segments);
+    if ((segments < c_min_kit_part_segments) || (segments > c_max_kit_part_segments)) {
+        return fmt::format("The prism has {} sides; it takes {} to {}", segments, c_min_kit_part_segments, c_max_kit_part_segments);
     }
     if (!std::isfinite(radius) || !(radius > 0.0f)) {
         return "The prism has no radius";
@@ -448,7 +444,7 @@ void Prism_part_node::imgui()
     graph_line_pin(get_input_pins()[c_prism_segments_slot]);
     int segments = is_linked(c_prism_segments_slot) ? get_input(c_prism_segments_slot).get_int(m_segments) : m_segments;
     ImGui::BeginDisabled(is_linked(c_prism_segments_slot));
-    if (ImGui::DragInt("##segments", &segments, 0.1f, c_min_segments, c_max_segments, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+    if (ImGui::DragInt("##segments", &segments, 0.1f, c_min_kit_part_segments, c_max_kit_part_segments, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         m_segments = segments;
         mark_dirty();
     }
@@ -466,7 +462,7 @@ void Prism_part_node::imgui()
         mark_dirty();
     }
     graph_parameter_row("Slot");
-    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
+    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     graph_show_warnings(*this);
 }
 
@@ -505,12 +501,12 @@ auto Prism_part_node::read_fields(const nlohmann::json& in) -> std::string
     Kit_lathe_phase  phase    = m_phase;
     int              slot     = m_slot;
     Kit_field_reader reader{in};
-    reader.read_int_in("segments", c_min_segments, c_max_segments, segments);
+    reader.read_int_in("segments", c_min_kit_part_segments, c_max_kit_part_segments, segments);
     reader.read_float ("radius",   radius);
     reader.read_float ("low_y",    low_y);
     reader.read_float ("high_y",   high_y);
     reader.read_name  ("phase",    Kit_lathe_phase::side, phase);
-    reader.read_int_in("slot",     0, c_last_slot, slot);
+    reader.read_int_in("slot",     0, c_last_kit_part_slot, slot);
     if (std::string refusal = reader.finish(); !refusal.empty()) {
         return refusal;
     }

@@ -72,6 +72,9 @@ class Shape_author:
             self.pins[sink] = [entry["name"] for entry in next(node for node in self.nodes() if node["id"] == sink)["inputs"]]
         self.editor.call("geometry_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
 
+    def unlink(self, source, sink, pin):
+        self.editor.call("geometry_graph_disconnect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": self.pins[sink].index(pin)})
+
     def input(self, position, **parameters):
         self.input_count += 1
         return self.add("group_input", position, order=self.input_count - 1, **parameters)
@@ -301,7 +304,95 @@ def author_ladder(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder}
+# The rings of the pillar's parts from the bottom up, as shares: of the radius, and of the height of the base or the capital.
+PIER_BASE = [(1.00, 0.0), (1.00, 0.58),               # plinth
+             (0.90, 0.66), (0.90, 0.92),              # base course
+             (0.80, 1.0)]                             # shaft
+PIER_CAPITAL = [(0.80, 0.0),
+                (0.87, 0.05), (0.87, 0.17),           # necking band
+                (0.80, 0.22), (0.80, 0.46),
+                (0.94, 0.58),                         # flare
+                (1.00, 0.64), (1.00, 1.0)]            # abacus
+COLUMN_BASE = [(1.00, 0.0), (1.00, 0.38),             # plinth
+               (0.88, 0.44),
+               (0.95, 0.56), (0.95, 0.70),            # torus
+               (0.87, 0.84),
+               (0.80, 1.0)]                           # shaft, tapering
+COLUMN_CAPITAL = [(0.70, 0.0),
+                  (0.78, 0.10),                       # astragal
+                  (0.70, 0.20), (0.70, 0.38),         # necking
+                  (0.86, 0.54), (0.95, 0.66),         # echinus
+                  (1.00, 0.70), (1.00, 1.0)]          # abacus
+
+
+def author_pillar(editor):
+    shape = Shape_author(editor, "Pillar", part="lathe")
+    shape.image_zoom = 0.6
+    profile = shape.input((0, 0), name="profile", type="int", default=0, labels=["square", "round"], derive={}, description="Cross section")
+    width = shape.length((0, 420), "width", "Width or diameter", 0.5, (0.05, 16.0), (0.3, 1.0, 0.05))
+    height = shape.length((0, 840), "height", "Size along Y", 1.0, (0.1, 64.0), (0.5, 1.5, 0.05), scale="wall_heights")
+    segments = shape.input((0, 1160), name="segments", type="int", default=12, min=3, max=64, unit="count", description="Sides of a round pillar")
+    shape.input((0, 1360), **SEED)
+
+    # Base and capital follow the width; a low pillar gives each a share of its height, a thin tall one a least height.
+    radius = shape.times((320, 420), width, 0.5)
+    base = shape.expression((320, 600), "min(max(0.34 * a, 0.02 * b), 0.2 * b)", width, height)
+    capital = shape.expression((320, 840), "min(max(0.4 * a, 0.02 * b), 0.22 * b)", width, height)
+    neck = shape.expression((640, 840), "a - b", height, capital)
+
+    def rings(x, y, base_rows, capital_rows):
+        """The base, and the capital from the neck up."""
+        lower = shape.add("profile", (x, y), rows=[list(row) for row in base_rows])
+        upper = shape.add("profile", (x + 320, y), rows=[list(row) for row in capital_rows])
+        for source, sink, pin in ((radius, lower, "scale x"), (base, lower, "scale y"), (lower, upper, "before"),
+                                  (radius, upper, "scale x"), (capital, upper, "scale y"), (neck, upper, "offset y")):
+            shape.link(source, sink, pin)
+        return upper
+
+    pier, column = shape.part, shape.add("lathe", (1600, 860))
+    shape.link(rings(960, 160, PIER_BASE, PIER_CAPITAL), pier, "profile")
+    shape.link(rings(960, 860, COLUMN_BASE, COLUMN_CAPITAL), column, "profile")
+    shape.link(shape.add("profile", (1280, -200), rows=[[1.0, -1.0], [-1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]]), pier, "plan")
+    shape.link(segments, column, "segments")
+    chosen = shape.add("switch_part", (1920, 420))
+    for source, pin in ((profile, "index"), (pier, "option 0"), (column, "option 1")):
+        shape.link(source, chosen, pin)
+
+    output = shape.add(
+        "shape_output", (2240, 0),
+        id="architecture.pillar", kit="architecture", display_name="Pillar",
+        description="Upright pillar with a base and a capital, a square pier or a round column, with its origin at the center of its base.",
+        tags=["obstacle", "pillar", "size:0.5x1"], material_slots=["trim"], hard_edge_angle=45.0, default_shading="smooth",
+        mirror_planes=["z"], detail_counts=[{"parameter": "segments", "least": 6}]
+    )
+    shape.link(chosen, output, "mesh")
+    shape.link(chosen, shape.mesh, "part")
+    shape.unlink(pier, shape.mesh, "part")
+    # The plinth and the abacus of the pier fill its bounds: its hull is its box (3), and it has a seam at the bottom and the top.
+    is_square = shape.add("compare", (1600, -200), operation=4, b=0.0)  # equal
+    shape.link(profile, is_square, "A")
+    collision = shape.add("switch_int", (1920, 100))
+    shape.link(is_square, collision, "index")
+    shape.link(shape.add("integer", (1600, 60), value=0), collision, "option 0")
+    shape.link(shape.add("integer", (1600, 140), value=3), collision, "option 1")
+    shape.link(collision, output, "collision")
+    for side in ("-y", "+y"):
+        shape.link(is_square, output, f"seam {side}")
+
+    shape.placed.update({pier: (1600, 260), shape.mesh: (2240, 420), shape.mesh_output: (2560, 420)})
+    shape.set(shape.mesh, hard_edge_angle=45.0)
+    shape.set(shape.mesh_output, name="mesh")
+    shape.connector((2240, 720), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2240, 930), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+    # The width on X only: a round pillar's Z extent is the width at segment counts divisible by four alone.
+    on_base = [{"unit": "bounds_share", "value": 0.5, "parameter": ""}, {"unit": "from_origin", "value": 0.12, "parameter": "width"}, {"unit": "bounds_share", "value": 0.5, "parameter": ""}]
+    shape.handle((2240, 1140), "width", "+x", at=on_base)
+    shape.handle((2240, 1210), "width", "-x", at=on_base)
+    shape.handle((2240, 1280), "height", "+y", "from_base")
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder, "architecture.pillar": author_pillar}
 
 
 def main():

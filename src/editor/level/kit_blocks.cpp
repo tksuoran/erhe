@@ -483,6 +483,16 @@ auto c_str(const Kit_lathe_phase phase) -> const char*
     }
 }
 
+auto c_str(const Kit_lathe_cap cap) -> const char*
+{
+    switch (cap) {
+        case Kit_lathe_cap::polygon: return "polygon";
+        case Kit_lathe_cap::point:   return "point";
+        case Kit_lathe_cap::loop:    return "loop";
+        default:                     return "?";
+    }
+}
+
 auto get_kit_circle_point(const int i, const int n) -> glm::vec2
 {
     if ((2 * i) > n) {

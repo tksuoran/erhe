@@ -219,6 +219,10 @@ SWITCH_SHAPES = [
                  [{}, {"height": 0.5, "rung_spacing": 0.5}, {"height": 12.0, "rung_spacing": 0.15, "lean": 20.0}, {"height": 2.45, "rung_spacing": 0.35, "width": 1.5},
                   {"width": 0.3, "lean": 0.0}, {"seed": 17, "derive": ["height", "width", "lean"]}, {"shading": "smooth"}],
                  {"height": 4.1, "lean": 5.0}, ("bottom", "top"), {"height": 1.7}, "height", near=True),
+    Switch_shape("architecture.pillar",
+                 [{}, {"profile": "round"}, {"width": 0.05, "height": 64.0}, {"profile": "round", "width": 16.0, "height": 0.1, "segments": 64}, {"profile": "round", "segments": 3},
+                  {"profile": "round", "segments": 40, "detail": 0.1}, {"width": 0.7, "height": 2.7}, {"seed": 17, "derive": ["profile", "width", "height"]}, {"shading": "faceted"}],
+                 {"profile": "round", "width": 0.8}, ("base", "top"), {"width": 0.4}, "width", near=True),
 ]
 
 

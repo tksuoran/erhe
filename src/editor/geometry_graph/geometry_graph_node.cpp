@@ -58,6 +58,7 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
         case Geometry_pin_key::sdf:         return IM_COL32(186,  85, 211, 255); // medium orchid
         case Geometry_pin_key::sdf_function: return IM_COL32(222,  82, 120, 255); // raspberry
         case Geometry_pin_key::part:        return IM_COL32(196, 148,  84, 255); // timber
+        case Geometry_pin_key::profile:     return IM_COL32(150, 176, 118, 255); // sage
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }

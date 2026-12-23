@@ -102,6 +102,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_disc_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_torus_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lathe_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp

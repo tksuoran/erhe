@@ -1,4 +1,5 @@
 #include "level/kit_part_blocks.hpp"
+#include "level/kit_profile.hpp"
 
 namespace editor {
 
@@ -44,6 +45,33 @@ Kit_prism_part::Kit_prism_part(const int segments, const float radius, const flo
 void Kit_prism_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
 {
     static_cast<void>(add_prism(builder, frame, m_segments, m_radius, m_y0, m_y1, m_phase));
+}
+
+Kit_lathe_part::Kit_lathe_part(const std::shared_ptr<const Kit_profile>& profile, const std::shared_ptr<const Kit_profile>& plan, const Kit_lathe& lathe)
+    : m_plan {plan}
+    , m_lathe{
+        .segments = lathe.segments,
+        .phase    = lathe.phase,
+        .bottom   = lathe.bottom,
+        .top      = lathe.top,
+        .bottom_y = lathe.bottom_y,
+        .top_y    = lathe.top_y
+    }
+{
+    m_rings.reserve(profile->points.size());
+    for (const glm::vec2& point : profile->points) {
+        m_rings.push_back(Kit_lathe_ring{.radius = point.x, .y = point.y});
+    }
+}
+
+void Kit_lathe_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
+{
+    Kit_lathe lathe = m_lathe;
+    lathe.rings = m_rings;
+    if (m_plan) {
+        lathe.plan = m_plan->points;
+    }
+    static_cast<void>(add_lathe(builder, frame, lathe));
 }
 
 } // namespace editor

@@ -107,6 +107,7 @@ enum class Kit_lathe_cap : unsigned int {
     point,       // a fan to a point on the axis
     loop         // no caps: the last ring joins the first (either cap value makes both)
 };
+[[nodiscard]] auto c_str(Kit_lathe_cap cap) -> const char*;
 
 // Rings around the frame's y, counter-clockwise seen from +y, the profile traced with the solid on its left: from the
 // bottom outward, up and back inward. A band is planar quads.
