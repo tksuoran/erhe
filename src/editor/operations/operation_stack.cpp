@@ -908,7 +908,7 @@ auto Operation_stack::refuse_gesture_during_play(const std::string_view action) 
         return false;
     }
     if (m_refusal_notice.empty()) { // once per gesture: the next press clears the notice
-        refuse_during_play(action);
+        static_cast<void>(refuse_during_play(action));
     }
     return true;
 }

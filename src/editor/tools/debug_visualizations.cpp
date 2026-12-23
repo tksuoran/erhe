@@ -2318,7 +2318,6 @@ void Debug_visualizations::physics_nodes_visualization(const Render_context& con
         }
     }
 
-    App_context& app_context = context.app_context;
     // Resolve per scene (#239): physics debug draw follows the scene's override.
     if (scene_root->has_physics_world() && scene_root->get_scene_settings().physics.debug_draw) {
         Physics_debug_draw     physics_debug_draw{line_renderer};
