@@ -142,6 +142,22 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
   word for word but for the canvas line, the others are edited). Neither the gist, bfxr2 nor the code download of
   Farnell's book "Designing Sound" gives a licence for them.
 
+P21. The code taken from others without a stated licence (looked up on 2026-12-23; shadertoy.com and medium.com refuse automated
+reading, so their lines come from a search index). Shadertoy's terms put a shader without a licence under CC BY-NC-SA, which is no
+open source licence and asks for the same terms of what is built on it.
+
+| Code | Licence of the original | To do |
+| --- | --- | --- |
+| Mango's AES (Brad Conte) | public domain (README of https://github.com/B-Con/crypto-algorithms) | state it in the table |
+| Mango's fast_float | Apache 2.0, MIT or Boost (https://github.com/fastfloat/fast_float) | state it in the table |
+| `erhe_hash/xxhash.hpp` (t-mat, a gist) | none | write anew from the xxHash specification |
+| `slope_brdf()` in `erhe_bxdf.glsl` and the slope functions of `erhe_ggx.glsl` (shadertoy 3tyXRt, NtlyWX) | CC BY-NC-SA 4.0 | write anew from Walter 2007 and Heitz 2014; delete the unused ones |
+| `isotropic_brdf()` (shadertoy flsyWX) | not found | write anew from the same papers |
+| `specular_aa_kernel_*` (shadertoy WssyR7) | not found | formulas of Tokuyoshi 2017 and Kaplanyan 2019: compare with the papers, credit them |
+| `tonemap_aces()` (shadertoy WdjSW3; Narkowicz's curve, CC0 or MIT) | - | not called: delete |
+| `PristineGrid()` in `grid.frag` (Ben Golus) | not found | write an anti-aliased grid line of our own |
+| Texture graph nodes shard FBM and triangle Voronoi (shadertoy dlKyWw, ss3fW4, through Material Maker) | not found | the user: replace, remove, or ask the authors |
+
 ## Decisions for the user
 
 Ruled by the user on 2026-12-23 ("Proceed as recommended"): D1 - D11, D13 and D14 are decided as recommended
@@ -341,6 +357,9 @@ that the user starts.
 5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
    the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
+6b. The code of P21: written anew, credited or deleted, one commit per row or group, with the table of licences brought up to date.
+   Check: for a shader, images of a scene that uses it before and after (`render_scene_image`), equal but for rounding; for the hash,
+   a test with the vectors of the specification.
 7. Install rules, release wrappers and `scripts/package.py` on Linux (R7 - R10, R12). Check: three archives, their
    file lists against P4, `readelf -d` shows `$ORIGIN`.
    - The install rules write the marker `erhe_package.txt` into the resource root (R2).
@@ -387,6 +406,7 @@ run in a scratch working directory.
 | 2 | `sonnet` | specified by the rulings |
 | 3, 4 | `opus` | ownership of paths, start order, Android and clone behavior |
 | 5, 6 | `sonnet` | specified to the interface |
+| 6b | `opus` | shader math from papers, equal images |
 | 7 | `opus` | install design across three generators |
 | 8 | `sonnet` | specified by R13 and the table |
 | 9 | `opus` | bundle and runtime layout decisions |
