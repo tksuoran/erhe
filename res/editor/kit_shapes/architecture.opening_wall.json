@@ -2,18 +2,50 @@
     "label": "Wall with placed opening",
     "links": [
         {
-            "sink_node": 1,
-            "sink_pin": "part",
+            "sink_node": 9,
+            "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 0,
-            "source_pin": "part",
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "c",
+            "sink_slot": 2,
+            "source_node": 6,
+            "source_pin": "float",
             "source_slot": 0
         },
         {
             "sink_node": 11,
             "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 3,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -21,7 +53,7 @@
             "sink_node": 11,
             "sink_pin": "b",
             "sink_slot": 1,
-            "source_node": 6,
+            "source_node": 7,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -29,7 +61,7 @@
             "sink_node": 12,
             "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 3,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -45,47 +77,23 @@
             "sink_node": 12,
             "sink_pin": "c",
             "sink_slot": 2,
-            "source_node": 8,
+            "source_node": 5,
             "source_pin": "float",
             "source_slot": 0
         },
         {
             "sink_node": 13,
-            "sink_pin": "a",
+            "sink_pin": "A",
             "sink_slot": 0,
-            "source_node": 4,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 13,
-            "sink_pin": "b",
-            "sink_slot": 1,
-            "source_node": 9,
+            "source_node": 1,
             "source_pin": "float",
             "source_slot": 0
         },
         {
             "sink_node": 14,
-            "sink_pin": "a",
+            "sink_pin": "A",
             "sink_slot": 0,
-            "source_node": 4,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 14,
-            "sink_pin": "b",
-            "sink_slot": 1,
-            "source_node": 13,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 14,
-            "sink_pin": "c",
-            "sink_slot": 2,
-            "source_node": 7,
+            "source_node": 1,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -106,42 +114,26 @@
             "source_slot": 0
         },
         {
-            "sink_node": 17,
-            "sink_pin": "A",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 18,
-            "sink_pin": "A",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
+            "sink_node": 0,
+            "sink_pin": "low x",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 0,
-            "sink_pin": "low x",
-            "sink_slot": 1,
+            "sink_pin": "low z",
+            "sink_slot": 3,
             "source_node": 15,
             "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 0,
-            "sink_pin": "low z",
-            "sink_slot": 3,
-            "source_node": 17,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 0,
             "sink_pin": "high x",
             "sink_slot": 4,
-            "source_node": 16,
+            "source_node": 14,
             "source_pin": "out",
             "source_slot": 0
         },
@@ -149,7 +141,7 @@
             "sink_node": 0,
             "sink_pin": "high y",
             "sink_slot": 5,
-            "source_node": 4,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -157,133 +149,149 @@
             "sink_node": 0,
             "sink_pin": "high z",
             "sink_slot": 6,
-            "source_node": 18,
+            "source_node": 16,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 20,
+            "sink_node": 18,
             "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 12,
+            "source_node": 10,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 11,
             "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 20,
-            "sink_pin": "b",
-            "sink_slot": 1,
-            "source_node": 11,
-            "source_pin": "out",
+            "sink_pin": "A",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
             "source_slot": 0
         },
         {
             "sink_node": 21,
             "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 13,
+            "source_node": 10,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 22,
-            "sink_pin": "A",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 23,
-            "sink_pin": "a",
-            "sink_slot": 0,
-            "source_node": 12,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 23,
+            "sink_node": 21,
             "sink_pin": "b",
             "sink_slot": 1,
-            "source_node": 11,
+            "source_node": 9,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 19,
+            "sink_node": 17,
             "sink_pin": "low x",
             "sink_slot": 1,
+            "source_node": 18,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "low y",
+            "sink_slot": 2,
+            "source_node": 19,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "low z",
+            "sink_slot": 3,
             "source_node": 20,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 19,
-            "sink_pin": "low y",
-            "sink_slot": 2,
+            "sink_node": 17,
+            "sink_pin": "high x",
+            "sink_slot": 4,
             "source_node": 21,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 19,
-            "sink_pin": "low z",
-            "sink_slot": 3,
-            "source_node": 22,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 19,
-            "sink_pin": "high x",
-            "sink_slot": 4,
-            "source_node": 23,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 19,
+            "sink_node": 17,
             "sink_pin": "high y",
             "sink_slot": 5,
-            "source_node": 14,
+            "source_node": 12,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 19,
+            "sink_node": 17,
             "sink_pin": "high z",
             "sink_slot": 6,
-            "source_node": 5,
+            "source_node": 3,
             "source_pin": "float",
             "source_slot": 0
         },
         {
-            "sink_node": 24,
+            "sink_node": 22,
             "sink_pin": "part",
             "sink_slot": 0,
-            "source_node": 19,
+            "source_node": 0,
             "source_pin": "part",
             "source_slot": 0
         },
         {
-            "sink_node": 25,
+            "sink_node": 23,
+            "sink_pin": "part",
+            "sink_slot": 0,
+            "source_node": 17,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
             "sink_pin": "A",
             "sink_slot": 0,
-            "source_node": 1,
+            "source_node": 22,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "B",
+            "sink_slot": 1,
+            "source_node": 23,
             "source_pin": "geometry",
             "source_slot": 0
         },
         {
             "sink_node": 25,
-            "sink_pin": "B",
-            "sink_slot": 1,
+            "sink_pin": "in",
+            "sink_slot": 0,
             "source_node": 24,
-            "source_pin": "geometry",
+            "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 26,
-            "sink_pin": "in",
+            "sink_pin": "geometry",
             "sink_slot": 0,
             "source_node": 25,
             "source_pin": "out",
@@ -291,65 +299,89 @@
         },
         {
             "sink_node": 27,
-            "sink_pin": "geometry",
+            "sink_pin": "mesh",
             "sink_slot": 0,
             "source_node": 26,
-            "source_pin": "out",
+            "source_pin": "part",
             "source_slot": 0
         },
         {
             "sink_node": 28,
-            "sink_pin": "part",
+            "sink_pin": "A",
             "sink_slot": 0,
-            "source_node": 27,
-            "source_pin": "part",
+            "source_node": 11,
+            "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 2,
-            "sink_pin": "geometry",
-            "sink_slot": 0,
+            "sink_node": 27,
+            "sink_pin": "seam -y",
+            "sink_slot": 5,
             "source_node": 28,
-            "source_pin": "geometry",
+            "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 29,
-            "sink_pin": "mesh",
-            "sink_slot": 0,
-            "source_node": 27,
-            "source_pin": "part",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 30,
-            "sink_pin": "A",
-            "sink_slot": 0,
+            "sink_pin": "x",
+            "sink_slot": 1,
             "source_node": 13,
             "source_pin": "out",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
-            "sink_pin": "seam -y",
-            "sink_slot": 5,
-            "source_node": 30,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 31,
+            "sink_node": 30,
             "sink_pin": "x",
             "sink_slot": 1,
-            "source_node": 15,
+            "source_node": 14,
             "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 32,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 33,
+            "sink_pin": "z",
+            "sink_slot": 3,
+            "source_node": 16,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 33,
             "sink_pin": "x",
             "sink_slot": 1,
-            "source_node": 16,
+            "source_node": 10,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 33,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 11,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "z",
+            "sink_slot": 3,
+            "source_node": 15,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "x",
+            "sink_slot": 1,
+            "source_node": 10,
             "source_pin": "out",
             "source_slot": 0
         },
@@ -357,100 +389,12 @@
             "sink_node": 34,
             "sink_pin": "y",
             "sink_slot": 2,
-            "source_node": 4,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 35,
-            "sink_pin": "z",
-            "sink_slot": 3,
-            "source_node": 18,
+            "source_node": 11,
             "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 35,
-            "sink_pin": "x",
-            "sink_slot": 1,
-            "source_node": 12,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 35,
-            "sink_pin": "y",
-            "sink_slot": 2,
-            "source_node": 13,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 36,
-            "sink_pin": "z",
-            "sink_slot": 3,
-            "source_node": 17,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 36,
-            "sink_pin": "x",
-            "sink_slot": 1,
-            "source_node": 12,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 36,
-            "sink_pin": "y",
-            "sink_slot": 2,
-            "source_node": 13,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 37,
-            "sink_pin": "length",
-            "sink_slot": 1,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 38,
-            "sink_pin": "length",
-            "sink_slot": 1,
-            "source_node": 4,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 40,
-            "sink_pin": "length",
-            "sink_slot": 1,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 41,
-            "sink_pin": "length",
-            "sink_slot": 1,
-            "source_node": 4,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 43,
-            "sink_pin": "length",
-            "sink_slot": 1,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 44,
             "sink_pin": "length",
             "sink_slot": 1,
             "source_node": 3,
@@ -458,10 +402,58 @@
             "source_slot": 0
         },
         {
-            "sink_node": 50,
+            "sink_node": 36,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 38,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 39,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 41,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 42,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 48,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 49,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -474,18 +466,26 @@
             "source_slot": 0
         },
         {
-            "sink_node": 53,
-            "sink_pin": "parameter",
+            "sink_node": 1,
+            "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
             "source_slot": 0
         },
         {
             "sink_node": 3,
             "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 10,
+            "source_node": 8,
             "source_pin": "int",
             "source_slot": 0
         },
@@ -493,7 +493,7 @@
             "sink_node": 4,
             "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 10,
+            "source_node": 8,
             "source_pin": "int",
             "source_slot": 0
         },
@@ -501,7 +501,7 @@
             "sink_node": 5,
             "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 10,
+            "source_node": 8,
             "source_pin": "int",
             "source_slot": 0
         },
@@ -509,7 +509,7 @@
             "sink_node": 6,
             "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 10,
+            "source_node": 8,
             "source_pin": "int",
             "source_slot": 0
         },
@@ -517,28 +517,28 @@
             "sink_node": 7,
             "sink_pin": "seed",
             "sink_slot": 0,
-            "source_node": 10,
+            "source_node": 8,
             "source_pin": "int",
             "source_slot": 0
         },
         {
-            "sink_node": 8,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 10,
-            "source_pin": "int",
+            "sink_node": 27,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 29,
+            "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 9,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 10,
-            "source_pin": "int",
+            "sink_node": 27,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 30,
+            "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "connectors",
             "sink_slot": 9,
             "source_node": 31,
@@ -546,7 +546,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "connectors",
             "sink_slot": 9,
             "source_node": 32,
@@ -554,7 +554,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "connectors",
             "sink_slot": 9,
             "source_node": 33,
@@ -562,7 +562,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "connectors",
             "sink_slot": 9,
             "source_node": 34,
@@ -570,31 +570,47 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
-            "sink_pin": "connectors",
-            "sink_slot": 9,
-            "source_node": 35,
+            "sink_node": 35,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 29,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
-            "sink_pin": "connectors",
-            "sink_slot": 9,
-            "source_node": 36,
+            "sink_node": 27,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 35,
+            "source_pin": "supply",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 36,
+            "sink_pin": "connector",
+            "sink_slot": 0,
+            "source_node": 29,
             "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "supplies",
+            "sink_slot": 11,
+            "source_node": 36,
+            "source_pin": "supply",
             "source_slot": 0
         },
         {
             "sink_node": 37,
             "sink_pin": "connector",
             "sink_slot": 0,
-            "source_node": 31,
+            "source_node": 29,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 37,
@@ -605,12 +621,12 @@
             "sink_node": 38,
             "sink_pin": "connector",
             "sink_slot": 0,
-            "source_node": 31,
+            "source_node": 30,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 38,
@@ -621,12 +637,12 @@
             "sink_node": 39,
             "sink_pin": "connector",
             "sink_slot": 0,
-            "source_node": 31,
+            "source_node": 30,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 39,
@@ -637,12 +653,12 @@
             "sink_node": 40,
             "sink_pin": "connector",
             "sink_slot": 0,
-            "source_node": 32,
+            "source_node": 30,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 40,
@@ -658,7 +674,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 41,
@@ -674,7 +690,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "supplies",
             "sink_slot": 11,
             "source_node": 42,
@@ -683,46 +699,46 @@
         },
         {
             "sink_node": 43,
-            "sink_pin": "connector",
+            "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 34,
-            "source_pin": "connector",
+            "source_node": 1,
+            "source_pin": "float",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
-            "sink_pin": "supplies",
-            "sink_slot": 11,
+            "sink_node": 27,
+            "sink_pin": "handles",
+            "sink_slot": 10,
             "source_node": 43,
-            "source_pin": "supply",
+            "source_pin": "handle",
             "source_slot": 0
         },
         {
             "sink_node": 44,
-            "sink_pin": "connector",
+            "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 34,
-            "source_pin": "connector",
+            "source_node": 1,
+            "source_pin": "float",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
-            "sink_pin": "supplies",
-            "sink_slot": 11,
+            "sink_node": 27,
+            "sink_pin": "handles",
+            "sink_slot": 10,
             "source_node": 44,
-            "source_pin": "supply",
+            "source_pin": "handle",
             "source_slot": 0
         },
         {
             "sink_node": 45,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 3,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "handles",
             "sink_slot": 10,
             "source_node": 45,
@@ -738,7 +754,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "handles",
             "sink_slot": 10,
             "source_node": 46,
@@ -749,12 +765,12 @@
             "sink_node": 47,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 4,
+            "source_node": 3,
             "source_pin": "float",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "handles",
             "sink_slot": 10,
             "source_node": 47,
@@ -762,39 +778,23 @@
             "source_slot": 0
         },
         {
-            "sink_node": 48,
-            "sink_pin": "parameter",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 29,
-            "sink_pin": "handles",
-            "sink_slot": 10,
+            "sink_node": 27,
+            "sink_pin": "properties",
+            "sink_slot": 12,
             "source_node": 48,
-            "source_pin": "handle",
+            "source_pin": "property",
             "source_slot": 0
         },
         {
-            "sink_node": 49,
-            "sink_pin": "parameter",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 29,
-            "sink_pin": "handles",
-            "sink_slot": 10,
+            "sink_node": 27,
+            "sink_pin": "properties",
+            "sink_slot": 12,
             "source_node": 49,
-            "source_pin": "handle",
+            "source_pin": "property",
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "properties",
             "sink_slot": 12,
             "source_node": 50,
@@ -802,26 +802,10 @@
             "source_slot": 0
         },
         {
-            "sink_node": 29,
+            "sink_node": 27,
             "sink_pin": "properties",
             "sink_slot": 12,
             "source_node": 51,
-            "source_pin": "property",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 29,
-            "sink_pin": "properties",
-            "sink_slot": 12,
-            "source_node": 52,
-            "source_pin": "property",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 29,
-            "sink_pin": "properties",
-            "sink_slot": 12,
-            "source_node": 53,
             "source_pin": "property",
             "source_slot": 0
         }
@@ -853,24 +837,6 @@
             "type": "box",
             "x": 1280.0,
             "y": 0.0
-        },
-        {
-            "parameters": {
-                "hard_edge_angle": 50.0
-            },
-            "type": "part_to_geometry",
-            "x": 1600.0,
-            "y": 0.0
-        },
-        {
-            "parameters": {
-                "name": "mesh",
-                "order": 0,
-                "type": "geometry"
-            },
-            "type": "group_output",
-            "x": 3520.0,
-            "y": 860.0
         },
         {
             "parameters": {
@@ -1223,6 +1189,14 @@
             },
             "type": "part_to_geometry",
             "x": 1600.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "hard_edge_angle": 50.0
+            },
+            "type": "part_to_geometry",
+            "x": 1600.0,
             "y": 700.0
         },
         {
@@ -1251,14 +1225,6 @@
             "type": "geometry_part",
             "x": 2560.0,
             "y": 0.0
-        },
-        {
-            "parameters": {
-                "hard_edge_angle": 50.0
-            },
-            "type": "part_to_geometry",
-            "x": 3200.0,
-            "y": 860.0
         },
         {
             "parameters": {

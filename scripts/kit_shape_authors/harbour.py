@@ -85,7 +85,6 @@ def author_quay_wall(editor):
     shape.show_parts(footing, timber, row)
     shape.link(sizes["collision"], output, "collision")
 
-    shape.placed.update({shape.mesh: (2240, 700), shape.mesh_output: (2560, 700)})
     for i, (name, side, reach) in enumerate((("start", "-x", sizes["left"]), ("end", "+x", sizes["right"]), ("base", "-y", None), ("top", "+y", None))):
         connector = shape.connector((1600, 210 * i), name, SIDES[side], up=(0.0, 0.0, 1.0) if side[1] == "y" else (0.0, 1.0, 0.0))
         if reach is not None:
@@ -179,7 +178,6 @@ def author_lighthouse(editor):
         default_shading="smooth", collision="triangle_mesh", mirror_planes=["z"]
     )
     shape.show_parts(floor, railing, room, roof, door)
-    shape.placed.update({shape.mesh: (2280, 760), shape.mesh_output: (2600, 760)})
     shape.base_and_top((1600, 0), height)
     shape.light_frame((1600, 520), "light", at=(("x", sizes["light_x"]), ("y", sizes["light_y"])), type="spot", direction=[1.0, 0.0, 0.0],
                       intensity=4000.0, range=100.0, inner_spot_angle=0.15, outer_spot_angle=0.3)

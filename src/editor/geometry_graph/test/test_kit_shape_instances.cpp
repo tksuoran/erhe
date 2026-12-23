@@ -1,6 +1,8 @@
 #include "geometry_graph/test/group_instance.hpp"
 
+#include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/embedded_group.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_graph_shape.hpp"
@@ -13,6 +15,8 @@
 #include "level/kit_shape_member.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 #include "level/test/kit_shape_compare.hpp"
+
+#include "erhe_geometry/geometry.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
@@ -32,7 +36,9 @@ namespace {
 
 using namespace editor;
 using editor::test::get_log;
+using editor::test::get_mesh_content;
 using editor::test::Group_builder;
+using editor::test::Group_instance;
 using editor::test::get_empty_context;
 using json = nlohmann::json;
 using Bits = std::vector<uint32_t>;
@@ -93,7 +99,7 @@ constexpr int c_multiply = 2;
     return fields;
 }
 
-// A box shape such as basic.block as a group, which other graphs can use too: it gives its mesh as a geometry.
+// A box shape such as basic.block as a group.
 class Block_builder
 {
 public:
@@ -132,9 +138,15 @@ public:
             add_member("detail_count", count);
         }
         builder.add_link(box, output, 0);
+    }
+
+    // The two nodes by which a shape without a mesh output of its shape_output gave its mesh. Returns the first one.
+    auto add_own_mesh(const std::string_view name = "mesh") -> std::size_t
+    {
         const std::size_t mesh = builder.add_node("part_to_geometry");
         builder.add_link(box, mesh, 0);
-        builder.add_output("mesh", "geometry", mesh);
+        builder.add_output(name, "geometry", mesh);
+        return mesh;
     }
 
     // A member node with its link to the shape_output. What the parameters name - an input, a connector - becomes a link too,
@@ -1119,13 +1131,14 @@ TEST(Kit_shape_instances, an_applied_change_gives_whole_states_while_two_threads
 {
     // With one instance the threads keep it taken all the time.
     for (const std::size_t instance_count : {std::size_t{3}, std::size_t{1}}) {
-        const Marked_block    block{1.0f};
-        const Kit_graph_shape shape = make_graph_shape(block.block, instance_count);
+        Marked_block          block{1.0f};
+        const std::size_t     own_mesh = block.block.add_own_mesh();
+        const Kit_graph_shape shape    = make_graph_shape(block.block, instance_count);
         expect_whole_states(*shape.instances, shape.definition, [&](const int state) {
             shape.instances->get_instances()->apply([&](const Kit_shape_instances::Find_node& find_node) {
                 find_node(block.block.output)->read_parameters({{"ceiling_scale", state}});
                 find_node(block.marker)      ->read_parameters({{"position", {state, 0, 0}}});
-                EXPECT_EQ(find_node(block.block.output + 1), nullptr); // part_to_geometry: not of the shape
+                EXPECT_EQ(find_node(own_mesh), nullptr); // not of the shape
             });
             EXPECT_NE(shape.instances->get_instances()->make_content_key(), ""); // reads the nodes while they run
         });
@@ -1269,6 +1282,120 @@ TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)
         }
         EXPECT_EQ(difference_counts, (std::array<std::size_t, thread_count>{})) << instance_count;
     }
+}
+
+// The outputs of the group as "name type".
+[[nodiscard]] auto get_output_names(const Block_builder& block) -> std::vector<std::string>
+{
+    Geometry_group_interface pins;
+    EXPECT_EQ(read_geometry_group_interface(block.make()->asset, pins), "");
+    std::vector<std::string> names;
+    for (const Geometry_group_pin& pin : pins.outputs) {
+        names.push_back(pin.name + " " + geometry_pin_type_name(pin.key));
+    }
+    return names;
+}
+
+TEST(Shape_mesh_output, an_instance_gives_the_mesh_of_the_parts_of_the_shape)
+{
+    Block_builder block = make_full_block();
+    block.builder.add_link(block.builder.add_node("box", {{"lo", {2.0f, 0.0f, 0.0f}}, {"hi", {3.0f, 1.0f, 1.0f}}}), block.output, 0);
+    Group_instance instance{block.make()};
+    Group_node&    node = instance.get_node();
+    ASSERT_EQ(node.get_output_pins().size(), 1u);
+    EXPECT_EQ(node.get_output_pins()[0].get_name(), "mesh");
+    instance.set_values({{"width", 2.0f}, {"height", 3.0f}, {"depth", 4.0f}});
+    instance.evaluate();
+    const std::shared_ptr<erhe::geometry::Geometry> mesh = node.get_output(0).get_geometry();
+    ASSERT_NE(mesh, nullptr);
+    EXPECT_EQ(node.get_output(0).normal_style, erhe::primitive::Normal_style::corner_normals);
+
+    // The same vertices and facets as a piece of those values has.
+    const Kit_shape_definition shape = make_shape(block, 1);
+    GEO::Mesh                  piece{3, true};
+    shape.generator(make_values(shape, 2.0f, 3.0f, 4.0f), piece);
+    EXPECT_EQ(mesh->get_mesh().vertices.nb(), piece.vertices.nb());
+    EXPECT_EQ(mesh->get_mesh().facets.nb(),   piece.facets.nb());
+    EXPECT_GT(piece.facets.nb(),  0u);
+
+    instance.evaluate();
+    EXPECT_EQ(node.get_output(0).get_geometry(), mesh) << "equal values made the mesh again";
+    node.release_intermediates();
+    EXPECT_EQ(node.get_output(0).get_geometry(), nullptr);
+    instance.evaluate();
+    ASSERT_NE(node.get_output(0).get_geometry(), nullptr);
+    EXPECT_EQ(get_mesh_content(*node.get_output(0).get_geometry()), get_mesh_content(*mesh));
+}
+
+TEST(Shape_mesh_output, the_kit_makes_no_mesh_for_other_graphs)
+{
+    const Kit_graph_shape shape = make_graph_shape(make_full_block(), 1);
+    EXPECT_FALSE(generate(make_values(shape.definition, 2.0f, 3.0f, 4.0f)).empty());
+    EXPECT_FALSE(shape.instances->get_instances()->get_shape_output().is_mesh_made());
+}
+
+// A group_output that gives a mesh or parts, or has the name, stands for the output of the shape_output.
+TEST(Shape_mesh_output, the_group_outputs_of_a_shape_come_first)
+{
+    using Names = std::vector<std::string>;
+    EXPECT_EQ(get_output_names(Block_builder{}), (Names{"mesh geometry"}));
+    for (const char* const name : {"mesh", "body"}) {
+        Block_builder block;
+        block.add_own_mesh(name);
+        EXPECT_EQ(get_output_names(block), (Names{std::string{name} + " geometry"}));
+    }
+    Block_builder parts;
+    parts.builder.add_output("parts", "part", parts.box);
+    EXPECT_EQ(get_output_names(parts), (Names{"parts part"}));
+    Block_builder named;
+    named.builder.add_output("mesh", "float", named.width);
+    EXPECT_EQ(get_output_names(named), (Names{"mesh float"}));
+    Block_builder size;
+    size.builder.add_output("size", "float", size.width);
+    EXPECT_EQ(get_output_names(size), (Names{"size float", "mesh geometry"}));
+}
+
+TEST(Shape_mesh_output, a_shape_with_its_own_mesh_nodes_works_as_before)
+{
+    const Block_builder block = make_full_block();
+    Block_builder       old   = block;
+    old.add_own_mesh();
+    const Kit_shape_definition shape     = make_shape(block, 1);
+    const Kit_shape_definition old_shape = make_shape(old,   1);
+    EXPECT_EQ(generate(make_values(old_shape, 2.0f, 3.0f, 4.0f)), generate(make_values(shape, 2.0f, 3.0f, 4.0f)));
+
+    Group_instance instance    {block.make()};
+    Group_instance old_instance{old  .make()};
+    instance    .evaluate();
+    old_instance.evaluate();
+    EXPECT_EQ(old_instance.get_result(), instance.get_result());
+}
+
+// A link to the old output goes to that of the shape_output when the two nodes leave the shape, also at another slot.
+TEST(Shape_mesh_output, a_link_stays_when_a_shape_loses_its_own_mesh_nodes)
+{
+    Block_builder old;
+    old.add_own_mesh();
+    old.builder.add_output("size", "float", old.width);
+    Block_builder block;
+    block.builder.add_output("size", "float", block.width);
+    const std::shared_ptr<Group_node>          group = std::make_shared<Group_node>(get_empty_context());
+    const std::shared_ptr<Geometry_graph_node> sink  = make_geometry_graph_node(get_empty_context(), "join");
+    group->set_embedded_group(old.make());
+    ASSERT_EQ(group->get_definition_error(), "");
+    Geometry_graph graph;
+    graph.register_node(group.get());
+    graph.register_node(sink.get());
+    ASSERT_NE(graph.connect(&group->get_output_pins()[0], &sink->get_input_pins()[0]), nullptr);
+    EXPECT_EQ(group->replace_definition(Geometry_group_definition{.path = {}, .entry = block.make(), .file = {}}, Lost_link_policy::keep_definition), "");
+    ASSERT_EQ(sink->get_input_pins()[0].get_links().size(), 1u);
+    const erhe::graph::Pin* const source = sink->get_input_pins()[0].get_links().front()->get_source();
+    EXPECT_EQ(source->get_name(), "mesh");
+    EXPECT_EQ(source->get_slot(), 1u);
+    graph.evaluate();
+    EXPECT_NE(sink->get_output(0).get_geometry(), nullptr);
+    graph.unregister_node(sink.get());
+    graph.unregister_node(group.get());
 }
 
 // A box with a hole along z that a kit map covers, as a part.

@@ -4,13 +4,17 @@
 #include "level/kit_shape_fields.hpp"
 #include "level/kit_shape_products.hpp"
 
+#include <memory>
 #include <string_view>
 
 namespace editor {
 
+class Kit_part_list;
+
 inline constexpr std::string_view c_shape_output_type{"shape_output"};
 
-// Makes the group that holds it a level kit shape (doc/plans/level_kit_graph_shapes.md D3). It has no output pin.
+// Makes the group that holds it a level kit shape (doc/plans/level_kit_graph_shapes.md D3). It has no output pin:
+// an instance of the group has the mesh as an output (get_mesh_output()).
 class Shape_output_node : public Geometry_graph_node
 {
 public:
@@ -42,11 +46,26 @@ public:
     // From the inputs of the last evaluation.
     [[nodiscard]] auto get_products() const -> Kit_shape_products;
 
+    // The mesh of the parts of the last evaluation for an instance in another graph. evaluate() does not make it, as the kit
+    // has no use for it; it is kept until the parts or the crease angle change.
+    [[nodiscard]] auto get_mesh_output   () -> Geometry_payload;
+    [[nodiscard]] auto is_mesh_made      () const -> bool;
+    [[nodiscard]] auto get_crease_degrees() const -> float; // of the shape's own normal style
+
+    void take_evaluation_state(const Geometry_graph_node& from) override;
+    void release_intermediates() override;
+
+protected:
+    [[nodiscard]] auto make_preview_payload() -> Geometry_payload override;
+
 private:
     void constants_imgui();
     void members_imgui  ();
 
     Kit_shape_fields m_fields;
+    std::shared_ptr<erhe::geometry::Geometry> m_mesh;
+    std::shared_ptr<const Kit_part_list>      m_mesh_part;              // what m_mesh was made of
+    float                                     m_mesh_crease_degrees{0.0f};
 };
 
 }

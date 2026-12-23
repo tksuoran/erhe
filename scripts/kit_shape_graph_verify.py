@@ -1362,6 +1362,9 @@ def delete_and_return(exe, work):
     editor.wait_frames(3)
     group = editor.call("geometry_graph_add_node", {"type": "group"})["id"]
     editor.call("geometry_graph_set_parameter", {"node_id": group, "parameters": {"path": path}})
+    editor.wait_idle()
+    instance = next(node for node in editor.call("get_geometry_graph")["nodes"] if node["id"] == group)
+    check("an instance of the shape in another graph has its mesh as the one output", [pin["name"] for pin in instance["outputs"]] == ["mesh"] and not instance.get("warnings"), json.dumps(instance)[:600])
     editor.call("geometry_graph_group", {"action": "enter", "node_id": group})
     editor.wait_idle()
     click(editor, KIT_WINDOW, "Town Gate")

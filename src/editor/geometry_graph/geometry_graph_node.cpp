@@ -596,6 +596,23 @@ auto Geometry_graph_node::is_restoring() const -> bool
     return m_restoring;
 }
 
+auto Geometry_graph_node::make_preview_payload() -> Geometry_payload
+{
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins = get_output_pins();
+    for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
+        if (pins[slot].get_key() == Geometry_pin_key::geometry) {
+            return get_output(slot);
+        }
+        if (pins[slot].get_key() == Geometry_pin_key::part) {
+            const std::shared_ptr<const Kit_part_list> part = get_output(slot).get_part();
+            return part
+                ? Geometry_payload{.value = make_part_geometry(*part, c_kit_default_hard_edge_degrees), .normal_style = erhe::primitive::Normal_style::corner_normals}
+                : Geometry_payload{};
+        }
+    }
+    return {}; // value and math nodes
+}
+
 void Geometry_graph_node::build_preview_primitive(
     erhe::scene_renderer::Mesh_memory& mesh_memory,
     Render_geometries&                 render_geometries,
@@ -623,21 +640,9 @@ void Geometry_graph_node::build_preview_primitive(
         return;
     }
 
-    // The first geometry or part output payload; value / math nodes have none.
-    std::shared_ptr<erhe::geometry::Geometry> source{};
-    erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::corner_normals}; // a part's
-    for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
-        if (pins[slot].get_key() == Geometry_pin_key::geometry) {
-            source       = get_output(slot).get_geometry();
-            normal_style = get_output(slot).normal_style;
-            break;
-        }
-        if (pins[slot].get_key() == Geometry_pin_key::part) {
-            const std::shared_ptr<const Kit_part_list> part = get_output(slot).get_part();
-            source = part ? make_part_geometry(*part, c_kit_default_hard_edge_degrees) : nullptr;
-            break;
-        }
-    }
+    const Geometry_payload                          shown        = make_preview_payload();
+    const std::shared_ptr<erhe::geometry::Geometry> source       = shown.get_geometry();
+    const erhe::primitive::Normal_style             normal_style = shown.normal_style;
     if (!source || (source->get_mesh().facets.nb() == 0)) {
         return;
     }

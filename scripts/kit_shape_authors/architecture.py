@@ -92,8 +92,6 @@ def author_pillar(editor):
         tags=["obstacle", "pillar", "size:0.5x1"], material_slots=["trim"], hard_edge_angle=45.0, default_shading="smooth",
         mirror_planes=["z"]
     )
-    shape.link(chosen, shape.mesh, "part")
-    shape.unlink(pier, shape.mesh, "part")
     # The plinth and the abacus of the pier fill its bounds: its hull is its box (3), and it has a seam at the bottom and the top.
     is_square = shape.add("compare", (1600, -200), operation=4, b=0.0)  # equal
     shape.link(profile, is_square, "A")
@@ -105,9 +103,7 @@ def author_pillar(editor):
     for side in ("-y", "+y"):
         shape.link(is_square, output, f"seam {side}")
 
-    shape.placed.update({pier: (1600, 260), shape.mesh: (2560, 530), shape.mesh_output: (2880, 420)})
-    shape.set(shape.mesh, hard_edge_angle=45.0)
-    shape.set(shape.mesh_output, name="mesh")
+    shape.placed[pier] = (1600, 260)
     shape.connector((2240, 720), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.connector((2240, 930), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
     shape.detail_count(segments, least=6)
@@ -147,20 +143,17 @@ def author_opening_wall(editor):
                         (shape.times((640, 390), thickness, -1.0), "low z"), (shape.expression((960, 910), "a + b / 2", middle, width), "high x"),
                         (top, "high y"), (thickness, "high z")):
         shape.link(source, cutter, pin)
-    cutter_mesh = shape.add("part_to_geometry", (1600, 700))
+    wall_mesh, cutter_mesh = shape.add("part_to_geometry", (1600, 0)), shape.add("part_to_geometry", (1600, 700))
+    shape.link(shape.part, wall_mesh, "part")
     shape.link(cutter, cutter_mesh, "part")
     cut = shape.add("mesh_boolean", (1920, 0), operation=2)  # difference
-    shape.link(shape.mesh, cut, "A")
+    shape.link(wall_mesh, cut, "A")
     shape.link(cutter_mesh, cut, "B")
     mapped = shape.add("kit_map", (2240, 0))
     shape.link(cut, mapped, "in")
     part = shape.add("geometry_part", (2560, 0), edges="hard")
     shape.link(mapped, part, "geometry")
-    shown = shape.add("part_to_geometry", (3200, 860))
-    shape.link(part, shown, "part")
-    shape.link(shown, shape.mesh_output, shape.first_pin(shape.mesh_output)) # in place of the link from the wall alone
-    shape.placed.update({shape.part: (1280, 0), shape.mesh: (1600, 0), shape.mesh_output: (3520, 860)})
-    shape.set(shape.mesh_output, name="mesh")
+    shape.placed[shape.part] = (1280, 0)
 
     output = shape.shape_output(
         (3200, 0), (2880, 0), part,
@@ -418,7 +411,6 @@ def author_timber_bay(editor):
         ("start", "-x", run), ("end", "+x", run), ("base", "-y", {"types": ["wall-floor"]}), ("top", "+y", {"types": ["generic", "rail"], "rail_end": "host"}),
         ("front", "+z", {}), ("back", "-z", {})
     ], x=2520)
-    shape.placed.update({shape.mesh: (3200, 1400), shape.mesh_output: (3520, 1400)})
     wall_supplies(shape, connectors, length, height)
     wall_properties(shape, length, height)
     for side in ("+x", "-x"):

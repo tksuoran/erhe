@@ -89,12 +89,6 @@ def author_gear(editor):
         normal_style="smooth_with_hard_edges", hard_edge_angle=50.0, default_shading="smooth", collision="triangle_mesh"
     )
     shape.link(each.node, shape.output, "mesh")
-    shape.link(chosen, shape.mesh, "part")
-    shape.link(each.node, shape.mesh, "part")
-    shape.unlink(solid, shape.mesh, "part")
-    shape.set(shape.mesh, hard_edge_angle=50.0)
-    shape.set(shape.mesh_output, name="mesh")
-    shape.placed.update({shape.mesh: (2760, 700), shape.mesh_output: (3080, 700)})
 
     # mesh_2 to mesh_4 are at the teeth nearest the quarter turns.
     marks = shape.formulas((1600, 1240), {"teeth": teeth, "pitch": sizes["pitch"], "width": width}, [

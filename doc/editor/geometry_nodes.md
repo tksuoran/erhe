@@ -594,8 +594,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Parts**: `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` pass a
   `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
-  `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
-  parts). A mirroring or flattening matrix gives no part and a warning. A
+  `part_to_geometry`, or the `shape_output` of a group, runs the list on one
+  `Kit_mesh_builder` (at most 10000 parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
 - **Repeated parts**: `repeat_part` steps one part by a frame; a for-each group
   ("For each index") makes the part of each index anew.
@@ -773,7 +773,8 @@ The first half of this section is for the user of the editor, the second
   value input goes to the groups in the group as their instance value, and to
   any other pin from one constant node (`float`, `integer`, `vector`, `bool`,
   `material`) where the `group_input` was, also for an input wired straight to
-  an output; an empty material gives no node. Refused: a failed or outdated
+  an output; an empty material gives no node. A link from the mesh a
+  `shape_output` gives comes from a new `part_to_geometry`. Refused: a failed or outdated
   group, a group with unsaved edits, and a vec4 value for a pin outside
   a group, which no constant node holds. Ungroup right after Group Selected
   gives the same graph with new node ids.
@@ -1016,7 +1017,10 @@ An entry in the graph JSON, and an instance of it:
   `bool`, `vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
   `sdf_function`, `part`, `profile`) and `order`. The pins sort by `order`,
   equal orders by node index, at most 32 inputs and 32 outputs
-  (`erhe::graph::max_pin_count`). Names are unique per direction, also after
+  (`erhe::graph::max_pin_count`). The `shape_output` of a level kit shape gives
+  the output `mesh` when no `group_output` gives a mesh or parts
+  (`doc/editor/level_kit_graph_shapes.md` "The mesh of a shape in other
+  graphs"). Names are unique per direction, also after
   replacing every character that is no letter or digit by `_`, since USD names
   links by pin. The type of a linked interface node does not change. In a graph
   that is no group a `group_input` outputs its default. A `group_input` with a

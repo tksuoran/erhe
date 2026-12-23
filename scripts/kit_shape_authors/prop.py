@@ -147,7 +147,6 @@ def author_crate(editor):
     )
     shape.show_parts(right_skid, floor, posts, side_slats, lid_part)
     shape.link(sizes["collision"], output, "collision")
-    shape.placed.update({shape.mesh: (2280, 760), shape.mesh_output: (2600, 760)})
     shape.base_and_top((1600, 0), sizes["top"])
     on_box = (0.5, (0.5, height), 0.5)  # an open lid stands over the box
     for parameter, side in ((width, "+x"), (width, "-x"), (depth, "+z"), (depth, "-z")):
@@ -238,7 +237,6 @@ def author_pot(editor):
         tags=["obstacle", "decoration", "prop", "pot", "size:0.5x0.6"], material_slots=["stone"], default_shading="smooth", mirror_planes=["z"]
     )
     shape.show_parts(each.node)
-    shape.placed.update({shape.mesh: (2560, 760), shape.mesh_output: (2880, 760)})
     shape.base_and_top((1920, 0), height)
     shape.detail_count(segments)
     shape.handle(height, "+y", "from_base", at=(0.2, 0.5, 0.5))  # near the rim
@@ -589,10 +587,6 @@ def author_table(editor):
         tags=["obstacle", "decoration", "prop", "furniture", "table", "size:1.4x0.8x0.75"], material_slots=["wood"],
         collision="triangle_mesh", origin_rule="base_contains_origin", mirror_planes=["x"]
     )
-    shape.show_parts()
-    shape.link(form_switch, shape.mesh, "part")
-    shape.unlink(shape.part, shape.mesh, "part")
-    shape.placed.update({shape.mesh: (4240, 760), shape.mesh_output: (4560, 760)})
     shape.base_and_top((3580, 0), height)
     others = (form, ("table", "stool", "shelf"))
     on_bench = (form, ("bench",))
@@ -763,11 +757,6 @@ def author_market_stall(editor):
     )
     for part in (top, front, counter_sides, cloth_switch):
         shape.link(part, output, "mesh")
-    for part in (posts, top, front, counter_sides, cloth_switch):
-        shape.link(part, shape.mesh, "part")
-    shape.unlink(shape.part, shape.mesh, "part")
-    shape.set(shape.mesh_output, name="mesh")
-    shape.placed.update({shape.mesh: (3200, 760), shape.mesh_output: (3520, 760)})
     shape.connector((2520, 0), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.connector((2520, 210), "start", SIDES["-x"], at=("x", sizes["left"]))
     shape.connector((2520, 420), "end", SIDES["+x"], at=("x", sizes["hw"]))
@@ -996,11 +985,6 @@ def author_cart(editor):
     )
     for part in (props, tilted_sides, spindle, wheels):
         shape.link(part, output, "mesh")
-    for part in (tilted, props, tilted_sides, spindle, wheels):
-        shape.link(part, shape.mesh, "part")
-    shape.unlink(shape.part, shape.mesh, "part")
-    shape.set(shape.mesh_output, name="mesh")
-    shape.placed.update({shape.mesh: (3600, 760), shape.mesh_output: (3920, 760)})
     shape.connector((2920, 0), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.detail_count(segments)
     for side in ("+x", "-x"):
@@ -1168,7 +1152,6 @@ def author_well(editor):
         collision="triangle_mesh", origin_rule="base_contains_origin"
     )
     shape.show_parts(pail_part, chosen)
-    shape.placed.update({shape.mesh: (3200, 760), shape.mesh_output: (3520, 760)})
     shape.connector((2520, 0), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
     shape.detail_count(segments)
     shape.from_base_handle(radius, "+x", at=(0.5, 0.25, 0.5))

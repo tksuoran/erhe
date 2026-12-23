@@ -338,6 +338,9 @@ protected:
     // instead.
     void after_node_content(App_context& context) override;
 
+    // What the preview shows: the first geometry or part output, a part as its mesh. On the evaluation worker.
+    [[nodiscard]] virtual auto make_preview_payload() -> Geometry_payload;
+
     // Whether a warning the node shows says the use problem too.
     [[nodiscard]] virtual auto tells_use_problem() -> bool;
 

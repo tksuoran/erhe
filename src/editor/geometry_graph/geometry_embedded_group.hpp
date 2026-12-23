@@ -39,7 +39,7 @@ enum class Geometry_group_direction : unsigned int
     output = 1
 };
 
-// One pin of a group: what one group_input / group_output node of its asset states.
+// One pin of a group: what one group_input / group_output node of its asset states, or the mesh of its shape_output.
 class Geometry_group_pin
 {
 public:
@@ -49,6 +49,9 @@ public:
     nlohmann::json default_value; // null: not a value-typed input, or read from a saved interface
     Geometry_group_parameter parameter; // of an input
 };
+
+// The output a shape_output gives its group (doc/editor/level_kit_graph_shapes.md "The mesh of a shape in other graphs").
+inline constexpr std::string_view c_shape_mesh_output{"mesh"};
 
 // The pins of a group, sorted by order (doc/editor/geometry_nodes.md "Groups").
 class Geometry_group_interface

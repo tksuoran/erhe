@@ -10,6 +10,7 @@
 #include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/graph_serialization.hpp"
 #include "graph_editor/group_boundary.hpp"
 
@@ -434,6 +435,9 @@ private:
             const std::shared_ptr<Geometry_graph_node> node = make_saved_geometry_graph_node(m_context, m_replacement.groups, type_name, parameters);
             node->read_parameters(parameters);
             read_graph_node_layout(*node, node_json);
+            if (type_name == c_shape_output_type) {
+                m_shape_output = m_nodes.size();
+            }
             m_nodes.push_back(node);
             m_replacement.added.push_back(node);
         }
@@ -555,6 +559,25 @@ private:
         return node;
     }
 
+    // Takes the place of the mesh output that the shape_output gives the instance, as that node has no output pin.
+    [[nodiscard]] auto get_shape_mesh() -> Geometry_graph_node&
+    {
+        if (!m_shape_mesh) {
+            const std::size_t        index = m_shape_output.value();
+            const Shape_output_node& shape = static_cast<const Shape_output_node&>(*m_nodes[index]);
+            m_shape_mesh = make_geometry_graph_node(m_context, "part_to_geometry");
+            m_shape_mesh->read_parameters(json{{"hard_edge_angle", shape.get_crease_degrees()}});
+            m_shape_mesh->set_canvas_position(m_positions[index]->x + c_column_width, m_positions[index]->y);
+            m_replacement.added.push_back(m_shape_mesh);
+            for (const Inner_link& link : m_links) {
+                if ((link.sink_node == index) && (link.sink_slot == Shape_output_node::c_mesh_slot)) {
+                    connect(link, m_shape_mesh->get_input_pins().front(), Graph_link_routing{});
+                }
+            }
+        }
+        return *m_shape_mesh;
+    }
+
     // The links of each pin the instance feeds, in the order the pin has them.
     void connect_outputs()
     {
@@ -571,6 +594,10 @@ private:
                 erhe::graph::Pin& source = *outer_link->get_source();
                 if (source.get_owner_node() != m_group.get()) {
                     m_replacement.links.push_back(make_link(source, *sink, get_graph_link_routing(*outer_link)));
+                    continue;
+                }
+                if (std::ranges::find(m_output_slots, std::optional<std::size_t>{source.get_slot()}) == m_output_slots.end()) {
+                    add_link(get_shape_mesh().get_output_pins().front(), *sink, get_graph_link_routing(*outer_link));
                     continue;
                 }
                 for (const Inner_link& link : m_links) {
@@ -601,6 +628,8 @@ private:
     std::vector<std::shared_ptr<Geometry_graph_node>>           m_nodes;     // parallel to the nodes of the asset
     std::vector<std::optional<std::size_t>>                     m_input_slots;  // of the pin a group_input is; unset for the other nodes
     std::vector<std::optional<std::size_t>>                     m_output_slots; // of the pin a group_output is
+    std::optional<std::size_t>                                  m_shape_output; // index of that node
+    std::shared_ptr<Geometry_graph_node>                        m_shape_mesh;   // get_shape_mesh()
     std::vector<std::optional<ImVec2>>                          m_positions; // in the level
     std::vector<Inner_link>                                     m_links;
     ImVec2                                                      m_offset{0.0f, 0.0f};

@@ -813,7 +813,7 @@ SHAPE_FIELDS = {"id": "smoke.crate", "kit": "smoke", "display_name": "Crate", "m
 
 
 def shape_group_asset():
-    """Two boxes on one mesh, the second one as wide as the first input; the group also gives the mesh as a geometry."""
+    """Two boxes on one mesh, the second one as wide as the first input. The outputs of the group are size and the mesh of the shape."""
     return group_asset("Shape", [
         ("group_input",      {"name": "width", "type": "float", "order": 0, "default": 0.5, "description": "Size along X", "unit": "m", "min": 0.25, "max": 0.75,
                               "default_scale": "modules", "derive": {"min": 0.3, "max": 0.7, "step": 0.1}}),
@@ -821,10 +821,8 @@ def shape_group_asset():
         ("group_input",      {"name": "plain", "type": "float", "order": 2, "default": 0.5}),
         ("box",              {}),
         ("box",              {"lo": [0.0, 1.0, 0.0], "hi": [0.9, 1.5, 0.5]}),
-        ("part_to_geometry", {}),
         ("shape_output",     SHAPE_FIELDS),
-        ("group_output",     {"name": "mesh", "type": "geometry"}),
-        ("group_output",     {"name": "size", "type": "float", "order": 1}),
+        ("group_output",     {"name": "size", "type": "float"}),
         ("connector",        {"name": "right", "order": 1, "types": ["generic", "wall"], "outward": [1.0, 0.0, 0.0]}),
         ("connector",        {"name": "base", "order": 0, "types": ["wall-floor"], "outward": [0.0, -1.0, 0.0], "up": [0.0, 0.0, 1.0]}),
         ("handle",           {"order": 0, "side": "+x"}),
@@ -835,9 +833,9 @@ def shape_group_asset():
         ("group_input",      {"name": "count", "type": "int", "order": 4, "default": 8, "min": 3, "max": 64}),
         ("check",            {"b": 0.1, "message": "width {a} m is less than {b} m"}),
         ("light_frame",      {"position": [0.0, 1.0, 0.0]}),
-    ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (3, 0, 6, 0), (4, 0, 6, 0), (5, 0, 7, 0), (0, 0, 8, 0), (0, 0, 9, 1), (0, 0, 12, 1),
-        (13, 0, 0, 0), (0, 0, 11, 0), (9, 0, 12, 0), (0, 0, 14, 0), (16, 0, 15, 0),  # the seed, and what a member refers to
-        (9, 0, 6, 9), (10, 0, 6, 9), (11, 0, 6, 10), (12, 0, 6, 11), (14, 0, 6, 12), (15, 0, 6, 13), (0, 0, 17, 0), (17, 0, 6, 14), (18, 0, 6, 15)])  # the members of the shape
+    ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (0, 0, 6, 0), (0, 0, 7, 1), (0, 0, 10, 1),
+        (11, 0, 0, 0), (0, 0, 9, 0), (7, 0, 10, 0), (0, 0, 12, 0), (14, 0, 13, 0),  # the seed, and what a member refers to
+        (7, 0, 5, 9), (8, 0, 5, 9), (9, 0, 5, 10), (10, 0, 5, 11), (12, 0, 5, 12), (13, 0, 5, 13), (0, 0, 15, 0), (15, 0, 5, 14), (16, 0, 5, 15)])  # the members of the shape
 
 
 def shape_group_fields(S):
@@ -905,6 +903,8 @@ def shape_group_output(S):
         check(S, f"{type_name} is offered, and refused at top level", palette.get(type_name) == "Kit Shape" and error is not None and "belongs in a group" in error
               and get_graph()["nodes"] == [], str(error))
     instance = add_group(shape_group_asset(), "smoke_shape")["id"]
+    outputs = [(pin["name"], pin["key"]) for pin in node_by_id(get_graph(), instance)["outputs"]]
+    check(S, "an instance has the output of the group and the mesh of the shape", outputs == [("size", 2), ("mesh", 1)], str(outputs))
     enter(instance)
     wait_layout()
     shape = node_of_type("shape_output")
@@ -967,7 +967,7 @@ def shape_group_pin_kinds(S):
     before, depth = graph_shape(), undo_depth()
     check(S, "all kinds of pins are shown at first", view() == ([], []), str(view()))
     kinds = {kind["name"] for kind in call("geometry_graph_set_view", {"zoom": 0.4})["pin_kinds"]}
-    check(S, "the kinds are those of the graph's pins", {"float", "int", "part", "geometry", "connector", "handle", "supply", "property", "detail_count", "check", "light_frame"} <= kinds and "curve" not in kinds, str(sorted(kinds)))
+    check(S, "the kinds are those of the graph's pins", {"float", "int", "part", "connector", "handle", "supply", "property", "detail_count", "check", "light_frame"} <= kinds and "curve" not in kinds, str(sorted(kinds)))
     for name, type_name in (("handle", "handle"), ("property", "map_property"), ("detail_count", "detail_count"), ("connector", "connector"),
                             ("check", "check"), ("light_frame", "light_frame")):
         # The input 'count' goes to the detail count alone, so it goes with it.
@@ -978,7 +978,7 @@ def shape_group_pin_kinds(S):
     selected = call("geometry_graph_select_nodes", {"node_ids": members})["selected_count"]
     wait_frames(5)
     hidden = view(hidden_pin_kinds=["connector", "handle", "supply", "property", "detail_count", "check", "light_frame"])
-    check(S, "without the pins of members the graph of the mesh is left", set(members) <= set(hidden[1]) and not set(hidden[1]) & set(ids("box", "part_to_geometry", "shape_output", "group_output")), str(hidden))
+    check(S, "without the pins of members the graph of the mesh is left", set(members) <= set(hidden[1]) and not set(hidden[1]) & set(ids("box", "shape_output", "group_output")), str(hidden))
     check(S, "the rows of the hidden nodes are not on the canvas", "length" not in rows() and {"ceiling scale", "low x"} <= rows(), str(sorted(rows())))
     deleted = call("delete_selected_graph_items", {"graph_mesh": _current_graph_name, "scene_name": scene_name_of_test()})
     check(S, "a hidden node loses its selection, so Delete does not reach it", selected == len(members) and not deleted["deleted"] and graph_shape() == before, f"{selected}, {deleted}")
@@ -1064,7 +1064,7 @@ def shape_group_round_trip(S):
     graph_name = "Smoke Shape Group"
     mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene})
     instance = add_group(shape_group_asset(), "smoke_shape")["id"]
-    connect(instance, 0, add_node("output")["id"], 0)
+    connect(instance, 1, add_node("output")["id"], 0)
     carrier = "Shape Carrier"
     mutate("create_node", {"name": carrier, "scene_name": scene})
     wait_for_scene_node(scene, carrier)
@@ -1072,7 +1072,7 @@ def shape_group_round_trip(S):
     old = output_mesh(scene, carrier)
     enter(instance)
     wait_layout()
-    mesh = node_of_type("part_to_geometry")
+    mesh = node_of_type("shape_output")
     first, second = order_of(mesh)
     width = next(n["id"] for n in get_graph()["nodes"] if n["parameters"].get("name") == "width")
     for label, edit in (("another link", lambda: disconnect(width, 0, second, 4)), ("the first part's link", lambda: disconnect(first, 0, mesh, 0)),
@@ -1464,8 +1464,7 @@ def section_linked_inputs():
             call("imgui_click", {"window": "Node Properties", "label": "Parameters"})
             wait_frames(3)
 
-    shape = group_asset("Linked Shape", [("box", {}), ("part_to_geometry", {}), ("shape_output", SHAPE_FIELDS), ("group_output", {"name": "mesh", "type": "geometry"})],
-                        [(0, 0, 1, 0), (0, 0, 2, 0), (1, 0, 3, 0)])
+    shape = group_asset("Linked Shape", [("box", {}), ("shape_output", SHAPE_FIELDS)], [(0, 0, 1, 0)])
     covered, exempted, checked_types = {}, set(), 0
     mutate("create_node", {"name": "Linked Input Mesh", "scene_name": scene})
     fresh_graph()

@@ -1,4 +1,5 @@
 #include "geometry_graph/geometry_group_file.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/test/group_instance.hpp"
 
 #include "level/kit_connector.hpp"
@@ -9,6 +10,8 @@
 #include "level/kit_shape_library.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 #include "level/test/kit_shape_compare.hpp"
+
+#include "erhe_geometry/geometry.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -553,6 +556,49 @@ TEST(Kit_shape_files, every_file_registers)
             const Kit_mesh_report      report = check_kit_shape(values);
             EXPECT_TRUE(report.is_valid()) << shape.id << ": " << (report.problems.empty() ? std::string{} : report.problems.front());
             EXPECT_LE(shape.triangle_budget, library.get_triangle_ceiling(values)) << shape.id;
+        }
+    }
+}
+
+// In another graph, by the shape_output alone: the mesh of a piece with the same values.
+TEST(Kit_shape_files, every_file_gives_its_mesh_to_other_graphs)
+{
+    Kit_shape_library library;
+    load(ERHE_KIT_SHAPE_DIR, library);
+    std::vector<std::filesystem::path> paths{std::filesystem::path{ERHE_KIT_SHAPE_DIR}.parent_path() / "kit_shape_templates" / "box.json"};
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{ERHE_KIT_SHAPE_DIR}) {
+        if (entry.path().extension() == ".json") {
+            paths.push_back(entry.path());
+        }
+    }
+    for (const std::filesystem::path& path : paths) {
+        const json asset = json::parse(read_text(path));
+        EXPECT_TRUE(std::ranges::none_of(asset["nodes"], [](const json& node) { return node["type"] == "group_output"; })) << path;
+        const std::shared_ptr<Group_node> group = std::make_shared<Group_node>(get_empty_context());
+        group->read_parameters({{"path", path.generic_string()}});
+        ASSERT_EQ(group->get_definition_error(), "") << path;
+        ASSERT_EQ(group->get_output_pins().size(), 1u) << path;
+        EXPECT_EQ(group->get_output_pins()[0].get_name(), "mesh") << path;
+        const Kit_shape_definition* const shape = library.find(path.stem().string()); // none of the template
+        GEO::Mesh                         piece{3, true};
+        if (shape != nullptr) {
+            const Kit_parameter_values values       = make_default_values(*shape, 1.0f, 3.0f);
+            json                       group_values = json::object();
+            for (std::size_t i = 0, end = group->get_group_pins().inputs.size(); i < end; ++i) { // the parameters begin with the inputs
+                const Geometry_group_pin&  pin   = group->get_group_pins().inputs[i];
+                const Kit_parameter_value& value = values.get_values()[i];
+                group_values[pin.name] = (pin.key == Geometry_pin_key::float_value) ? json(value.float_value) : json(value.int_value);
+            }
+            group->read_parameters({{"values", group_values}});
+            shape->generator(values, piece);
+        }
+        Geometry_graph run; // the scope the node reads
+        group->evaluate(run);
+        const std::shared_ptr<erhe::geometry::Geometry> mesh = group->get_output(0).get_geometry();
+        ASSERT_NE(mesh, nullptr) << path;
+        if (shape != nullptr) {
+            EXPECT_EQ(mesh->get_mesh().vertices.nb(), piece.vertices.nb()) << path;
+            EXPECT_EQ(mesh->get_mesh().facets.nb(),   piece.facets.nb())   << path;
         }
     }
 }

@@ -55,9 +55,7 @@ def author_cylinder(editor):
     shape.seed((-300, 0))
     for source, pin in ((radius, "radius"), (height, "high y"), (segments, "segments")):
         shape.link(source, shape.part, pin)
-    shape.placed.update({shape.part: (320, 0), shape.mesh: (960, 530), shape.mesh_output: (1240, 320)})
-    shape.set(shape.mesh, hard_edge_angle=45.0)
-    shape.set(shape.mesh_output, name="mesh")
+    shape.placed[shape.part] = (320, 0)
     shape.shape_output(
         (960, 0), (640, 0), shape.part,
         id="basic.cylinder", kit="basic", display_name="Cylinder",

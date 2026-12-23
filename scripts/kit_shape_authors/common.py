@@ -24,18 +24,17 @@ class For_each:
 
     def __enter__(self):
         shape, editor = self.shape, self.shape.editor
-        # What becomes the group: the part, which another node takes.
-        part = shape.add(self.part_type)
-        shape.link(part, *shape.part_sink)
+        # What becomes the group: the part. A node that takes it for the moment gives the group its output.
+        part, taker = shape.add(self.part_type), shape.add("part_to_geometry")
+        shape.link(part, taker, "part")
         self.node = editor.call("geometry_graph_group_selected", {"node_ids": [part], "label": self.label})["id"]
-        shape.unlink(self.node, *shape.part_sink)
+        editor.call("geometry_graph_remove_node", {"node_id": taker})
         editor.call("geometry_graph_group", {"action": "enter", "node_id": self.node})
         shape.wait_layout()
         self.outer_placed, shape.placed = shape.placed, {}
         nodes = {node["type"]: node["id"] for node in shape.nodes()}
         self.part, self.output = nodes[self.part_type], nodes["group_output"]
         shape.set(self.output, name="part")
-        self.outer_sink, shape.part_sink = shape.part_sink, (self.output, "part")
         self.inputs = Rows(None, ())
         for order, (name, (type_name, _)) in enumerate({"count": ("int", None), **self.sources}.items()):
             default = {"default": 1} if type_name == "int" else {}
@@ -65,7 +64,7 @@ class For_each:
         shape.place_nodes(self.label)
         shape.editor.call("geometry_graph_group", {"action": "leave"})
         shape.wait_layout()
-        shape.placed, shape.part_sink = {**self.outer_placed, self.node: self.position}, self.outer_sink
+        shape.placed = {**self.outer_placed, self.node: self.position}
         shape.refresh(self.node)
         shape.set(self.node, for_each=True)
         for name, source in {"count": self.count, **{name: source for name, (_, source) in self.sources.items()}}.items():
@@ -84,18 +83,14 @@ class Shape_author:
         editor.call("create_graph_mesh", {"scene_name": scene, "name": label})
         editor.wait_idle()
         editor.call("set_window_layout", {"placements": [{"window": WINDOW}]})
-        # What becomes the group: a part shown as a mesh.
+        # What becomes the group: a part. Its shape_output gives the group its output.
         self.pins = {}
         self.outputs = {}
-        part_node, mesh, output = self.add(part), self.add("part_to_geometry"), self.add("output")
-        self.link(part_node, mesh, "part")
-        self.link(mesh, output, "in")
-        group = editor.call("geometry_graph_group_selected", {"node_ids": [part_node, mesh], "label": label})["id"]
+        group = editor.call("geometry_graph_group_selected", {"node_ids": [self.add(part)], "label": label})["id"]
         editor.call("geometry_graph_group", {"action": "enter", "node_id": group})
         self.wait_layout()
         nodes = {node["type"]: node["id"] for node in self.nodes()}
-        self.part, self.mesh, self.mesh_output = nodes[part], nodes["part_to_geometry"], nodes["group_output"]
-        self.part_sink = (self.mesh, "part")  # what takes a part at the level that is entered
+        self.part = nodes[part]
         self.output = None
         self.derived_inputs = []
         self.member_place = (0, 0)
@@ -137,11 +132,6 @@ class Shape_author:
         """Reads the pins of a node again, once a parameter or its group has changed them."""
         self.take_pins(next(node for node in self.nodes() if node["id"] == node_id))
 
-    def first_pin(self, node_id):
-        if node_id not in self.pins:
-            self.refresh(node_id)
-        return self.pins[node_id][0]
-
     def find_link(self, source, sink, pin):
         node, output = source if isinstance(source, tuple) else (source, 0)
         for node_id in (node, sink):
@@ -152,9 +142,6 @@ class Shape_author:
 
     def link(self, source, sink, pin):
         self.editor.call("geometry_graph_connect", self.find_link(source, sink, pin))
-
-    def unlink(self, source, sink, pin):
-        self.editor.call("geometry_graph_disconnect", self.find_link(source, sink, pin))
 
     def input(self, position, **parameters):
         self.input_count += 1
@@ -248,11 +235,9 @@ class Shape_author:
         return node
 
     def show_parts(self, *parts):
-        """Adds parts to the mesh after the one shape_output() was given, for the shape and for the other users of the group."""
+        """Adds parts to the mesh after the one shape_output() was given."""
         for part in parts:
             self.link(part, self.output, "mesh")
-            self.link(part, self.mesh, "part")
-        self.set(self.mesh_output, name="mesh")
 
     def base_and_top(self, position, height):
         """The connectors 'base' at the origin and 'top' over it, 210 below each other."""
@@ -382,8 +367,7 @@ def box_part(shape, across, up, deep):
     for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (up, "high y"), (front, "high z")):
         shape.link(source, shape.part, pin)
     shape.seed((-300, -130))
-    shape.placed.update({shape.part: (640, -130), shape.mesh: (1280, 400), shape.mesh_output: (1560, 290)})
-    shape.set(shape.mesh_output, name="mesh")
+    shape.placed[shape.part] = (640, -130)
     return {"-x": ("x", left), "+x": ("x", right), "+y": ("y", up), "-z": ("z", back), "+z": ("z", front)}
 
 

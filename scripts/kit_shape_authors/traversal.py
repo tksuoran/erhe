@@ -58,9 +58,7 @@ def author_ladder(editor):
     )
     for source in (rails[1], repeat):
         shape.link(source, output, "mesh")
-        shape.link(source, shape.mesh, "part")
-    shape.placed.update({shape.part: (1280, 420), shape.mesh: (2560, 510), shape.mesh_output: (2880, 420)})
-    shape.set(shape.mesh_output, name="mesh")
+    shape.placed[shape.part] = (1280, 420)
     shape.connector((2240, 720), "bottom", SIDES["-y"], up=(0.0, 0.0, 1.0))
     top = shape.connector((2240, 930), "top", SIDES["-z"], at=("y", height))
     shape.link(shape.expression((1920, 930), "a * b", height, lean_z), top, "z")

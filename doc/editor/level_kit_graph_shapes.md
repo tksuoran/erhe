@@ -23,7 +23,7 @@ with one `shape_output` node.
 - `shape_output` states the id, kit, texts, slots, normal style and the other
   constant fields. Its inputs are the mesh (a `part`), the collision kind, the
   ceiling scale and six seam sides; an unlinked input is the constant of its
-  field.
+  field. Its preview is the mesh of the shape.
 - The members of a shape are nodes linked to `shape_output`, each kind to a pin
   of its own; a member without that link is not of the shape, and says so.
   `connector`, `handle` and `supply` declare what a C++ shape declares with
@@ -85,6 +85,31 @@ with one `shape_output` node.
   of a shape. A nested group is an embedded one, not a file named by path, and
   may run for each index (`doc/editor/geometry_nodes.md` "For each index"): the
   teeth of a gear are one. `for_each_index` is allowed in such a group alone.
+
+### The mesh of a shape in other graphs
+
+A shape is an ordinary group in any other geometry graph. An instance has an
+output `mesh`: the parts linked to the pin `mesh` of `shape_output`, as one mesh
+with the hard edges and the corner normals of the shape's smooth shading. It is
+also the preview of the instance. A shape needs no `part_to_geometry` and no
+`group_output` for it.
+
+- `read_geometry_group_interface()` adds the output, after those of the
+  `group_output` nodes. A shape may have `group_output` nodes for other values.
+- A `group_output` of the type `geometry` or `part`, or with the name `mesh`,
+  takes the place of the output: the instance has the outputs of the
+  `group_output` nodes alone. So a shape file that gives its mesh by
+  `part_to_geometry` and `group_output` has the outputs it always had. The kit
+  reads `shape_output` in any case.
+- Take both nodes out of such a file to have the output of `shape_output`.
+  Links on an instance follow the name and the type of the output, so those of
+  a `group_output` named `mesh` stay.
+- `Group_node::evaluate()` asks for the mesh (`Shape_output_node::get_mesh_output()`),
+  which is kept until the parts or the hard edge angle change. The kit runs the
+  nodes of its instances without the group node, so it never makes this mesh.
+- Ungroup of an instance puts a `part_to_geometry` where the output was linked.
+
+### Refusals and errors
 
 `make_kit_shape_definition()` turns the group into a `Kit_shape_definition` or
 says why not. An evaluation that fails at some values gives the message in

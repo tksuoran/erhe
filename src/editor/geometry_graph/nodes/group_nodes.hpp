@@ -361,6 +361,8 @@ private:
     // On the shadow, after pull_inputs(): what the subgraph gets, and from where.
     [[nodiscard]] auto make_input_payload(std::size_t slot) const -> Geometry_payload;
     [[nodiscard]] auto get_input_sources (std::size_t slot) const -> Group_input_sources;
+    // After the subgraph ran.
+    [[nodiscard]] auto make_output_payload(std::size_t slot) const -> Geometry_payload;
 
     App_context&                               m_context;
     std::string                                m_path;

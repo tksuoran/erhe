@@ -2,6 +2,7 @@
 
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_part_list.hpp"
 
 #include <fmt/format.h>
@@ -81,6 +82,48 @@ auto Shape_output_node::get_products() const -> Kit_shape_products
         products.error = "the ceiling scale is not finite";
     }
     return products;
+}
+
+auto Shape_output_node::get_crease_degrees() const -> float
+{
+    return (m_fields.normal_style == Kit_normal_style::smooth) ? c_kit_smooth_crease_angle_degrees : m_fields.hard_edge_angle_degrees;
+}
+
+auto Shape_output_node::get_mesh_output() -> Geometry_payload
+{
+    const std::shared_ptr<const Kit_part_list> part           = get_input(c_mesh_slot).get_part();
+    const float                                crease_degrees = get_crease_degrees();
+    if (!m_mesh || (m_mesh_part != part) || (m_mesh_crease_degrees != crease_degrees)) {
+        m_mesh                = part ? make_part_geometry(*part, crease_degrees) : nullptr;
+        m_mesh_part           = part;
+        m_mesh_crease_degrees = crease_degrees;
+    }
+    return m_mesh ? Geometry_payload{.value = m_mesh, .normal_style = erhe::primitive::Normal_style::corner_normals} : Geometry_payload{};
+}
+
+auto Shape_output_node::is_mesh_made() const -> bool
+{
+    return static_cast<bool>(m_mesh);
+}
+
+auto Shape_output_node::make_preview_payload() -> Geometry_payload
+{
+    return get_mesh_output();
+}
+
+void Shape_output_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    const Shape_output_node& other = static_cast<const Shape_output_node&>(from);
+    m_mesh                = other.m_mesh;
+    m_mesh_part           = other.m_mesh_part;
+    m_mesh_crease_degrees = other.m_mesh_crease_degrees;
+}
+
+void Shape_output_node::release_intermediates()
+{
+    Geometry_graph_node::release_intermediates();
+    m_mesh     .reset();
+    m_mesh_part.reset();
 }
 
 void Shape_output_node::imgui()

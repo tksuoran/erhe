@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/for_each_index_node.hpp"
 #include "geometry_graph/nodes/group_value.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
@@ -666,6 +667,18 @@ void Geometry_group_subgraph::map_interface(const Geometry_group_interface& pins
     };
     map(pins.inputs,  Geometry_group_direction::input,  input_nodes);
     map(pins.outputs, Geometry_group_direction::output, output_nodes);
+    // The mesh of a shape that no group_output gives.
+    for (std::size_t slot = 0, slot_end = pins.outputs.size(); slot < slot_end; ++slot) {
+        const Geometry_group_pin& pin = pins.outputs[slot];
+        if (output_nodes[slot].has_value() || (pin.name != c_shape_mesh_output) || (pin.key != Geometry_pin_key::geometry)) {
+            continue;
+        }
+        for (std::size_t i = 0, end = nodes.size(); (i < end) && !output_nodes[slot].has_value(); ++i) {
+            if (dynamic_cast<const Shape_output_node*>(nodes[i].get()) != nullptr) {
+                output_nodes[slot] = i;
+            }
+        }
+    }
 }
 
 auto make_group_edit_filter(const std::shared_ptr<Group_edit_scope>& scope) -> Edit_filter
@@ -1569,9 +1582,19 @@ void Group_node::evaluate(Geometry_graph& graph)
     set_index(0, 1);
     m_subgraph->graph.evaluate();
     for (std::size_t slot = 0, end = m_subgraph->output_nodes.size(); slot < end; ++slot) {
-        const std::optional<std::size_t> index = m_subgraph->output_nodes[slot];
-        set_output(slot, index.has_value() ? m_subgraph->nodes[index.value()]->get_input(0) : Geometry_payload{});
+        set_output(slot, make_output_payload(slot));
     }
+}
+
+auto Group_node::make_output_payload(const std::size_t slot) const -> Geometry_payload
+{
+    const std::optional<std::size_t> index = m_subgraph->output_nodes[slot];
+    if (!index.has_value()) {
+        return {};
+    }
+    Geometry_graph_node&     node  = *m_subgraph->nodes[index.value()];
+    Shape_output_node* const shape = dynamic_cast<Shape_output_node*>(&node);
+    return (shape != nullptr) ? shape->get_mesh_output() : node.get_input(0);
 }
 
 void Group_node::set_index(const int index, const int count)

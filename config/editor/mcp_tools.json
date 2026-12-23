@@ -12505,7 +12505,7 @@
     "inputSchema": {
       "properties": {
         "asset": {
-          "description": "The group asset: a version 1 geometry graph {version, label?, nodes: [{type, parameters}], links: [{source_node, source_slot, sink_node, sink_slot}]} whose group_input / group_output nodes (parameters name, type, order, and default for a value-typed input) are the pins; a nested group is a node whose type is an entry name",
+          "description": "The group asset: a version 1 geometry graph {version, label?, nodes: [{type, parameters}], links: [{source_node, source_slot, sink_node, sink_slot}]} whose group_input / group_output nodes (parameters name, type, order, and default for a value-typed input) are the pins; the shape_output node of a kit shape gives a last output 'mesh' when no group_output gives a geometry or a part; a nested group is a node whose type is an entry name",
           "type": "object"
         },
         "groups": {

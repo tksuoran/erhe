@@ -1,5 +1,6 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/group_boundary.hpp"
 
 #include "erhe_graph/node.hpp"
@@ -84,6 +85,14 @@ using json = nlohmann::json;
         lhs.begin(), lhs.end(), rhs.begin(), rhs.end(),
         [](const Geometry_group_pin& a, const Geometry_group_pin& b) { return (a.name == b.name) && (a.key == b.key); }
     );
+}
+
+// Whether the group_outputs leave the mesh of the group's shape_output to that node: none gives a mesh or parts, or takes the name.
+[[nodiscard]] auto needs_shape_mesh_output(const std::vector<Geometry_group_pin>& outputs) -> bool
+{
+    return std::ranges::none_of(outputs, [](const Geometry_group_pin& pin) {
+        return (pin.key == Geometry_pin_key::geometry) || (pin.key == Geometry_pin_key::part) || is_same_group_pin_name(pin.name, c_shape_mesh_output);
+    });
 }
 
 } // anonymous namespace
@@ -273,6 +282,7 @@ auto read_geometry_group_interface(const json& asset, Geometry_group_interface& 
         return "the asset has no 'nodes' array";
     }
     static const json s_no_parameters = json::object();
+    bool is_shape = false;
     for (const json& node : *nodes) {
         if (!node.is_object() || !node.contains("type") || !node["type"].is_string()) {
             return "a node of the asset has no type";
@@ -280,6 +290,7 @@ auto read_geometry_group_interface(const json& asset, Geometry_group_interface& 
         const std::string& type_name = node["type"].get_ref<const std::string&>();
         const bool is_input = (type_name == "group_input");
         if (!is_input && (type_name != "group_output")) {
+            is_shape = is_shape || (type_name == c_shape_output_type);
             continue;
         }
         const json& parameters = (node.contains("parameters") && node["parameters"].is_object()) ? node["parameters"] : s_no_parameters;
@@ -288,6 +299,10 @@ auto read_geometry_group_interface(const json& asset, Geometry_group_interface& 
             return fmt::format("{}: {}", type_name, refusal);
         }
         (is_input ? out_interface.inputs : out_interface.outputs).push_back(std::move(pin));
+    }
+    if (is_shape && needs_shape_mesh_output(out_interface.outputs)) {
+        // The last one, so the slots of the others stay.
+        out_interface.outputs.push_back(Geometry_group_pin{.name = std::string{c_shape_mesh_output}, .key = Geometry_pin_key::geometry, .order = std::numeric_limits<int>::max()});
     }
     if (std::string refusal = check_pins(out_interface.inputs, "input"); !refusal.empty()) {
         return refusal;

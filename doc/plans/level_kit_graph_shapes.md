@@ -79,26 +79,12 @@ are under "Decisions".
 
 The user paused the port on 2026-12-23 and resumes it in a new session. 16 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; unit 3 has its first batch. In order:
+to 2 are built and reviewed by Fable; unit 3 has its first batch, and Shape Output
+gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
+(untracked) have a `part_to_geometry` and a `group_output`; they must go on
+loading, and are never written. In order:
 
-0. **Merge into `hextiles`** (ruled, "Decisions"). It is a fast-forward as of
-   2026-12-23: `hextiles` has no commit that `worktree-plan` lacks. The branch is
-   checked out in the main clone, where the user may have edits of their own:
-   look at its status first, do not switch branches, and push nothing. Work
-   goes on in this worktree. Then `c_texcoord_tolerance`
-   (`level/test/kit_shape_compare.cpp`) becomes 1e-4, with D8 and OB3 here and
-   the documents that state it.
-1. **Shape Output gives the shape's mesh** (user, 2026-12-23: "Proceed").
-   A shape graph has `part_to_geometry` and `group_output` only so that the
-   shape is also an ordinary group in another graph; the kit reads
-   `shape_output` alone, each part is linked twice, and a forgotten second
-   link makes the two meshes differ. Wanted: an instance of a shape group has a
-   mesh output made from the parts linked to `shape_output`, which also shows
-   the preview; the shipped files, the templates, New Shape and the author
-   script lose the two nodes. The user's own shapes in
-   `config/editor/kit_shapes/` (untracked, three files) have the two nodes and
-   must go on loading; do not write these files. An `opus` unit.
-2. **`scripts/kit_shape_files_verify.py` is slow** (19 minutes for 16 shapes):
+1. **`scripts/kit_shape_files_verify.py` is slow** (19 minutes for 16 shapes):
    its measuring (200 drag steps and 5 x 500 pieces per shape and run) checks
    nothing and goes behind `--measure`; `--shapes <id> ...` compares those
    alone; the code run and the first part of the file run go side by side.
@@ -109,7 +95,7 @@ to 2 are built and reviewed by Fable; unit 3 has its first batch. In order:
    a014227f9. The section passes alone and after `bake_lookup_close`, `stress`
    and `linked_inputs`, so an earlier section of its job leaves something
    behind. Find which one, and what it leaves.
-3. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
+2. **The rest of unit 3**, in batches of about seven shapes per `sonnet` coder,
    then units 4 to 11. The brief of the first batch in short: port only with
    nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
    on a shape that needs more and report what is missing, change no node and no
@@ -180,8 +166,6 @@ Ruled by the user on 2026-12-23:
   vs graph"). A C++ original keeps its look.
 - **Complex nature shapes** use shared C++ nodes for their algorithms, composed
   by the graph ("yes we prefer reuse").
-- **Merge** `worktree-plan` into `hextiles`, at the start of the next session
-  ("Yes merge after context reset").
 
 Made by the orchestrator, for the user's review: a number in a check message may
 differ by one unit of its last printed digit, when both print the same count of
@@ -302,8 +286,9 @@ and slot). Nothing touches a mesh until a sink.
   `Kit_mesh_builder`, so vertices, facets, texture coordinates and hard
   edges come as a C++ generator makes them, with one `write()`.
 - `shape_output` runs its list when the generator asks for the mesh;
-  `part_to_geometry` does the same for use with other geometry nodes and
-  for a node preview.
+  `part_to_geometry` does the same for use with other geometry nodes, and
+  `shape_output` for an instance of the shape in another graph and for its
+  preview.
 - A `geometry` output of any node enters a shape through `geometry_part`
   (D4), so a shape can use booleans, subdivision, Conway operators and
   instancing where the kit's checks pass.
@@ -321,7 +306,7 @@ and slot). Nothing touches a mesh until a sink.
   refused when it is registered, with the count. `shape_output` has 9 inputs:
   `mesh` (part, several links), `collision` (int, the kind), `ceiling
   scale` (float) and six seam side bools; unlinked, each is the constant
-  of the node's field. It has no output.
+  of the node's field. It has no output pin.
 - `shape_output` holds the data members as fields, and the other nodes
   are collected from the instance after a run:
 
@@ -461,8 +446,7 @@ the `expression` node only by U4.
   declarations compare equal, so the declaration part of
   `compare_kit_shapes()` moves out of the tests.
 - A shape group is also an ordinary group: an instance of it in any
-  geometry graph, with a `part_to_geometry` and a `group_output` inside,
-  gives the shape's mesh to that graph.
+  geometry graph gives the mesh of `shape_output` to that graph.
 - A definition object is never written after it is registered: its
   callbacks reach the pool through a holder, and an edit of the shape swaps
   the pool in it. A drag step visits every instance once all are free,
