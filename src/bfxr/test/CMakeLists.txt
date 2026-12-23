@@ -18,3 +18,21 @@ erhe_target_settings(${_target} "erhe/tests")
 
 erhe_add_test(${_target})
 add_dependencies(erhe_tests ${_target})
+
+set(_target "bfxr_audio_tests")
+add_executable(${_target}
+    test_audio_output.cpp
+    test_sample_player.cpp
+)
+
+target_link_libraries(${_target}
+    PRIVATE
+        bfxr_audio
+        erhe::log
+        GTest::gtest_main
+)
+
+erhe_target_settings(${_target} "erhe/tests")
+
+erhe_add_test(${_target})
+add_dependencies(erhe_tests ${_target})

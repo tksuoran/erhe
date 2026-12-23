@@ -28,8 +28,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U12 Mixr. Review C2.
-  - U18 audio output. U19 application shell. U20
+  - Review C2. U28 render thread. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
@@ -73,9 +72,8 @@ R5. The remaining recommendations of the plan are accepted (user,
   right).
 - Input script: `bfxr` derives its steps from `erhe::imgui::Input_script`
   (`doc/erhe/imgui.md` "Input script"), which hextiles uses too.
-- Rendering runs on the main thread (B8). If U18 logs a preset above
-  100 ms in a Debug build, the plan gains a unit for a worker thread with a
-  mutex and a condition variable.
+- Rendering runs on a worker thread with a mutex and a condition variable
+  (B8), since presets take over 100 ms in a Debug build.
 - `scripts/bfxr_reference.py` has a JavaScript helper file beside it that
   loads the source in node and dumps values; it is the one exception to
   "scripts are Python".
@@ -201,13 +199,18 @@ B7. Files:
   kept and written back. Parameters of older files pass through each
   synth's `apply_params` migration.
 
-B8. Playback and threads. Sounds are rendered on the main thread, at the
-edit (slider release, button, preset), as the JavaScript does (R5).
-`Audio_output` follows `src/hextiles/game/sound_player.cpp`: a miniaudio
-engine whose device thread reads under a mutex; the main thread hands it a
-`std::shared_ptr<const std::vector<float>>` (44100 Hz mono) under the same
-mutex, with play, loop and stop. `--sound standard|none|silent|missing` as
-hextiles has; `standard` is `none` with `--headless`.
+B8. Playback and threads. An edit (slider release, button, preset) asks for
+a render, as in the JavaScript, and a worker thread makes it (R5): 21 of
+263 presets take over 100 ms in a Debug build and 6 in Release, the slowest
+nearly a second. The worker waits on a condition variable; a request is a
+synth's name, its parameters and a seed, so it shares nothing with the
+main thread. A newer request of the same tab replaces one that has not
+started, and a result that has been overtaken is dropped. The main thread
+takes finished results once per frame, when the worker has signalled one,
+and then updates the waveform and plays. `Audio_output` (library
+`bfxr_audio`) plays on a miniaudio device whose thread reads under a mutex:
+44100 Hz mono, play, loop and stop. `--sound standard|none|silent|missing`
+as hextiles has; `standard` is `none` with `--headless`.
 
 B9. Running without a person. `bfxr` takes `--headless`, `--frames`,
 `--screenshot` and `--script` as hextiles does (a non-editor executable
@@ -246,7 +249,6 @@ checks every line against the source.
 
 Synths (DSP, parameters, presets, overrides):
 
-- I9 Mixr (sources, generators, sanitize, regenerate, mutate): U12.
 - I10 SynthBase and PresetSynth (defaults, clamping setter, locks,
   Randomize, Mutate, variety weights, template bounds, recipes, lerp,
   silhouette data): U2.
@@ -275,7 +277,7 @@ Inputs that exist only in UI code (`js/Tab.js`, the editors):
 - I31 Mix editor of Mixr: generator choice for A and B with "empty",
   Regen per slot, Regen Both, disabled states: U25.
 - I20 Mix this sound (copies the selected sound into a free Mixr slot or
-  a new mix): U22 (logic U12).
+  a new mix): U22.
 
 Main window:
 
@@ -287,7 +289,7 @@ Main window:
   All with confirmation: U21.
 - I18 Waveform display: U23.
 - I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
-  U22 (audio U18).
+  U22.
 - I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22.
 - I23 Copy and Paste of a sound (Ctrl+C, Ctrl+V): U22.
 - I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22.
@@ -332,11 +334,9 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`). The swap of
-  `Math.random` in `render_source` becomes a `Random` made from the seed.
-- U18 Audio output (B8). Check: a test with the `silent` device plays,
-  loops, replaces and stops a buffer and reads the frame position; the
-  slowest preset render of a Debug build is logged (R5).
+- U28 Render thread (B8). Check: `bfxr_model_tests`, with cases for the
+  order and the replacement of requests; a render that takes long leaves
+  the main thread free.
 - U19 Application shell: `main.cpp` options (B9), window, ImGui host,
   `config/bfxr/`, logging, the tab bar (I11), three empty panels, the
   script hookup with bfxr steps (`wait` on playing, selected sound, sound
@@ -411,23 +411,23 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U12, U18, U19, U20, U22, U24.
+- Models. `opus`: U28, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U21, U23,
   U25, U26.
-- Order and dependencies: U19 on U18;
-  U20 on U19; U21 on U20; U22 on U12, U21; U23 -
+- Order and dependencies: U28 first; U19 on U28;
+  U20 on U19; U21 on U20; U22 on U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U12 runs in a lane beside U18.
-  U18 - U26 run one at a time in the orchestrator's
+  a lane's first build is small. U28 runs
+  beside review C2.
+  U19 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U12 `synths/mixr.*`.
-  U18
-  `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
+  U28 the model and
+  its tests in `src/bfxr/`. U19 - U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick
@@ -438,7 +438,7 @@ medium effort, in the worktree of this branch.
   this plan's labels and the clone path, and none of the orchestrator's
   conclusions. Findings are fixed by one `opus` coder in one commit; a
   finding about behavior is confirmed by a failing test first.
-  - C2 after U12: three synth ports read against their JavaScript for what
+  - C2: three synth ports read against their JavaScript for what
     goldens cannot see (branches no case reaches, NaN and out-of-range
     reads, call order of `Random`); Footsteppr's runtime; Mixr's seeding;
     old-file migrations; golden coverage per synth.

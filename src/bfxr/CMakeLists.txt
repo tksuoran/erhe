@@ -24,6 +24,31 @@ target_link_libraries(${_target}
 
 erhe_target_settings(${_target} "erhe-executables")
 
+# The sound device, for the executable and a test; bfxr_model does not have it
+set(_target "bfxr_audio")
+add_library(${_target} STATIC)
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    audio_output.cpp
+    audio_output.hpp
+    bfxr_log.cpp
+    bfxr_log.hpp
+    sample_player.cpp
+    sample_player.hpp
+    sound_output.hpp
+)
+
+target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(${_target}
+    PRIVATE
+        erhe::bfxr
+        erhe::log
+        miniaudio
+)
+
+erhe_target_settings(${_target} "erhe-executables")
+
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     add_subdirectory(test)
 endif ()

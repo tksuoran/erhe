@@ -48,7 +48,7 @@ if (${ERHE_GUI_LIBRARY} STREQUAL "imgui")
     add_subdirectory(imgui_gradient)
 endif ()
 
-# The editor uses it with ERHE_AUDIO_LIBRARY, hextiles always
+# The editor uses it with ERHE_AUDIO_LIBRARY, hextiles and bfxr always
 if ((${ERHE_AUDIO_LIBRARY} STREQUAL "miniaudio") OR (NOT ERHE_TARGET_OS_ANDROID AND (${ERHE_GUI_LIBRARY} STREQUAL "imgui")))
     message(STATUS "Adding subdirectory 'miniaudio'.")
     add_subdirectory(miniaudio)
