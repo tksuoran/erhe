@@ -217,15 +217,15 @@ endif ()
 if (MSVC)
     # Third-party source: exempt from warnings-as-errors; C4828 fires on a
     # non-UTF-8 byte inside a basis_universal comment under /utf-8. The
-    # warning also fires in image_loader_ktx2.cpp, which includes the
-    # offending basis_universal header - that file keeps /WX and disables
-    # only C4828.
+    # warning also fires in the files that include the offending header:
+    # those keep /WX and disable only C4828.
     set_source_files_properties(
         "${basis_universal_SOURCE_DIR}/transcoder/basisu_transcoder.cpp"
         "${basis_universal_SOURCE_DIR}/zstd/zstd.c"
         PROPERTIES COMPILE_OPTIONS "/WX-;/wd4828"
     )
     set_source_files_properties(
+        erhe_graphics/image_encoder.cpp
         erhe_graphics/image_loader_ktx2.cpp
         PROPERTIES COMPILE_OPTIONS "/wd4828"
     )
