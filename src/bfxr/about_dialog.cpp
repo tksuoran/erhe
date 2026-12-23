@@ -97,10 +97,10 @@ void draw_credits()
     draw_paragraph("Bfxr2, its synths, presets and texts: Stephen Lavelle (increpare). MIT, see Licence.");
     draw_paragraph("sfxr, on which Bfxr is based: DrPetter.");
     draw_paragraph("as3sfxr, the port of sfxr from which Bfxr was made: Tom Vian. The synth Bfxr has modified code of its SfxrSynth, Copyright 2010 Thomas Vian, Apache License 2.0.");
-    draw_paragraph("Pink noise: the note on http://www.firstpr.com.au/dsp/pink-noise/#Filtering");
+    draw_paragraph("Pink noise: bfxr2 names http://www.firstpr.com.au/dsp/pink-noise/#Filtering as a source. Its synths make no pink noise now.");
     draw_paragraph("The footstep patches of Footsteppr: Andy Farnell (obiwannabe). Bfxr2 gives no licence for them besides its own.");
     draw_paragraph("The waveforms of the AKWF collection: Adventure Kid, converted by Brad Roy. CC0 1.0.");
-    draw_paragraph("The PureData objects follow the C code of Pure Data by Miller Puckette and others. BSD 3-clause.");
+    draw_paragraph("Parts of the PureData objects of Footsteppr: Pure Data by Miller Puckette and others. Standard Improved BSD License (BSD 3-clause), see Licence.");
 }
 
 } // anonymous namespace

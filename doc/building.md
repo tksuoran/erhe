@@ -103,6 +103,12 @@ scripts/configure_xcode_metal.sh
 cmake --build build_xcode_metal --target editor --config Debug
 ```
 
+### Other programs
+
+The other programs of `src/` are targets of the same build trees: `--target hextiles`
+([hextiles.md](hextiles.md)), `--target bfxr` ([bfxr.md](bfxr.md)), `--target example` and
+`--target hello_swap`. hextiles and bfxr need `ERHE_GUI_LIBRARY` `imgui`.
+
 ### Android
 
 Android support is in early stages and barely functional. No further support is planned for the moment.
@@ -225,7 +231,7 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 
 **ERHE_GLTF_LIBRARY** -- Disabling removes glTF import and export and scene serialization.
 
-**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Hextiles always has its sound (`doc/hextiles.md` "Sound").
+**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Hextiles (`doc/hextiles.md` "Sound") and bfxr (`doc/bfxr.md`) always have their sound.
 
 **ERHE_FONT_RASTERIZATION_LIBRARY** / **ERHE_TEXT_LAYOUT_LIBRARY** -- Disabling either removes native text rendering (ImGui content is not affected).
 

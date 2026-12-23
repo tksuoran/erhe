@@ -47,7 +47,7 @@ A commit that changes the public API of an `erhe::*` library adds its line to `C
 
 Configure and build through the `scripts/` wrappers on every platform; they encode the project's configure flow (CPM caching, MSVC environment init, the options they pass). The per-platform build trees and the day-to-day loop are in the platform's topic document; `doc/building.md` lists every wrapper and CMake option. Building and launching the editor to verify a change is self-serve.
 
-A change to shared infrastructure (e.g. `erhe::scene_renderer`) keeps these targets building and consistent: the `editor` executable, `src/example`, `src/hello_swap`, `src/hextiles` and the `erhe::*` libraries.
+A change to shared infrastructure (e.g. `erhe::scene_renderer`) keeps these targets building and consistent: the `editor` executable, `src/example`, `src/hello_swap`, `src/hextiles`, `src/bfxr` and the `erhe::*` libraries.
 
 ## Stopping processes
 

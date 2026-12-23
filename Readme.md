@@ -261,7 +261,7 @@ erhe stands on many excellent open-source projects. Most are fetched at configur
 | [TinyExpr](https://github.com/codeplea/tinyexpr) | Property expression evaluation (in-tree copy) | Zlib |
 | [cxxopts](https://github.com/jarro2783/cxxopts) | Command line parsing | MIT |
 | [cpp-terminal](https://github.com/jupyter-xeus/cpp-terminal) | Terminal input (optional) | MIT |
-| [miniaudio](https://github.com/mackron/miniaudio) | Audio of hextiles (in-tree copy) | Public domain OR MIT-0 |
+| [miniaudio](https://github.com/mackron/miniaudio) | Audio of hextiles and bfxr (in-tree copy) | Public domain OR MIT-0 |
 | [Tracy](https://github.com/wolfpld/tracy) | Profiler (optional) | BSD-3-Clause |
 | [NVTX](https://github.com/NVIDIA/NVTX) | Profiler annotations (optional) | Apache-2.0 WITH LLVM-exception |
 | [Superluminal Performance API](https://superluminal.eu/) | Profiler annotations (optional, in-tree copy) | BSD-2-Clause |

@@ -11,7 +11,7 @@ instead (`doc/agents/editor_runs.md`).
 Several `erhe::*` libraries have gtest suites under `src/erhe/<name>/test/`
 (bfxr, circular_ring_buffer, codegen, dataformat, geometry, gltf, graphics, item, math,
 net, physics, primitive, raytrace, renderer, usd, window), plus `mcp_server_tests` for the editor's
-MCP server, `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
+MCP server, `bfxr_model_tests` (`src/bfxr/test/`), `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
 (`src/hextiles/net/test/`, network games over loopback), `hextiles_play_tests` (`src/hextiles/play/test/`) and `hextiles_agent_tests` (`src/hextiles/agent/test/`). `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
 and `erhe_physics_tests` needs a backend that simulates
 (`-DERHE_PHYSICS_LIBRARY=jolt`, the default, or `box3d`); a `box3d` tree adds

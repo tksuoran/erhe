@@ -29,7 +29,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
   - U25 phrase and mix editors. Review C3.
-  - U26 notices and documents. U27 final pass.
+  - U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
   checks"). Everything else is checked by tests and a headless script.
 
@@ -309,31 +309,14 @@ quotes its line of sample differences.
 - U25 Phrase and mix editors (I30, I31; `PhraseEditor.js`,
   `MixEditor.js`). Check: `--only-editors`, and the `inputs` group for
   Jinglr and Mixr.
-- U26 Notices and documents: the About texts (the licence of the source
-  is `src/erhe/bfxr/LICENSE`)
-  ("Third-party material"), the program's document, the `doc/README.md`
-  index, the target list in `AGENTS.md` "Building", `doc/building.md`.
-  Check: `scripts/check_doc_links.py`.
 - U27 Final pass ("Harness").
 
 ## Third-party material
 
-- bfxr2 itself: MIT, Copyright (c) 2021 Stephen Lavelle. The ported
-  sources and the copied data (definitions, templates) carry it; the
-  licence text is `src/erhe/bfxr/LICENSE` and is shown in About.
-- Credits kept in About, as the source has them: DrPetter (sfxr), Tom Vian
-  (as3sfxr), the pink noise note, obiwannabe (footsteps).
-- AKWF waveforms (`js/audio/AKWF.js`): CC0 1.0, Adventure Kid, converted
-  by Brad Roy; credited.
-- SfxrSynth, from which `js/audio/Bfxr_DSP.js` has modified code: Apache 2.0,
-  Copyright 2010 Thomas Vian; notice in `synths/bfxr.cpp`, text in `LICENSE`.
-- PureData objects in `puredata.js` follow Pure Data's C code (BSD
-  3-clause), whose notice bfxr2 does not carry; U26 compares the port with
-  that code and adds the licence text to `LICENSE` where code was copied. The terrain patches: R5.
-- `js/audio/riffwave.js` (GPL v2): not ported, not bundled (R6).
-- System95 fonts of `desktop/assets/` (CC BY-SA 3.0), bootstrap-slider,
-  input-knobs, jszip: not used, not bundled.
-- miniaudio, nlohmann_json: already dependencies.
+The licences of what is ported or copied are in `src/erhe/bfxr/LICENSE`. Not ported and not bundled:
+
+- `js/audio/riffwave.js` (GPL v2; R6).
+- The System95 fonts of `desktop/assets/` (CC BY-SA 3.0), bootstrap-slider, input-knobs, jszip.
 
 ## User checks
 
@@ -355,8 +338,7 @@ medium effort, in the worktree of this branch.
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
 - Models. `sonnet` (the interface is U2's headers and the source is the
-  specification): U25, U26.
-- Order and dependencies: U26 on all.
+  specification): U25.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
   a lane's first build is small.

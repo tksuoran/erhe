@@ -104,7 +104,7 @@ endif()
 redirects `main` to `SDL_main`, which the Java shim invokes. The header is
 header-only and safe on every desktop platform too.
 
-The secondary executables (`net-test`, `example`, `hello_swap`, `hextiles`)
+The secondary executables (`net-test`, `example`, `hello_swap`, `hextiles`, `bfxr`)
 expect a console `main` and are not packaged into the APK, so
 `src/CMakeLists.txt` gates them off on Android.
 

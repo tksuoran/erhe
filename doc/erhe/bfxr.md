@@ -11,25 +11,38 @@ samples with what it has.
 
 ## Decoding a sound
 
-`decoder.hpp` is all a program needs:
+A program links `erhe::bfxr`; `decoder.hpp` is all it needs:
 
 ```cpp
-std::string error;
-const std::optional<erhe::bfxr::Sound> sound = erhe::bfxr::parse_sound(bfxr_text, error);
-if (sound.has_value()) {
+#include "erhe_bfxr/decoder.hpp"
+
+// A .bfxr text to mono samples at erhe::bfxr::sample_rate (44100 Hz), ready to play
+[[nodiscard]] auto decode_bfxr(const std::string_view bfxr_text, std::string& error) -> std::vector<float>
+{
+    const std::optional<erhe::bfxr::Sound> sound = erhe::bfxr::parse_sound(bfxr_text, error);
+    if (!sound.has_value()) {
+        return {};
+    }
     const std::uint32_t random_seed = 1;
-    const std::optional<std::vector<float>> samples = erhe::bfxr::render_sound(sound.value(), random_seed, error);
-    // mono, erhe::bfxr::sample_rate
+    std::optional<std::vector<float>> samples = erhe::bfxr::render_sound(sound.value(), random_seed, error);
+    if (!samples.has_value()) {
+        return {};
+    }
+    for (float& sample : samples.value()) {
+        sample = std::clamp(sample, -1.0f, 1.0f);
+    }
+    return std::move(samples.value());
 }
 ```
+
+A game calls this away from its frame, while it loads or on a worker thread, and hands the samples to its audio device.
 
 - `parse_collection()` gives the current state of every sound of a `.bcol` text, and `serialize_sound()` the text of a
   `.bfxr` file.
 - A bad asset gives no value and a message in `error`. A parameter out of its range is clamped, an unknown one ignored.
 - Some synths draw random numbers while they render. The same sound and seed give the same samples.
 - The player clamps the samples to -1..1: those of Footsteppr can leave it, up to 4 by its code.
-- A render can take most of a second for a few sounds. A game decodes away from its frame: while it loads, or on a worker
-  thread.
+- A render can take most of a second for a few sounds.
 - All functions run on any thread and side by side. The shared state is tables that are made once, at their first use, and
   never change: `get_definitions()`, the PureData patches (`get_patch()`) and the cosine table of their oscillators, the
   preset families of Transfxr, the scales and rhythms of Jinglr, and the synth names of Mixr. The first call of any pays
@@ -74,6 +87,7 @@ saved state, the selection, the two flags and the locks, and the active tab. `fi
 `src/erhe/bfxr/data/` holds the definitions of the synths, the `.bcol` templates and the PureData patches, all written by
 `scripts/bfxr_reference.py definitions` from a bfxr2 clone and not edited by hand. They are the only source of parameters,
 presets and templates. The build compiles them and `LICENSE` into the library (`generate_embedded_data.py`, `embedded_data.hpp`).
+`LICENSE` holds the licences of what the library takes from others: bfxr2, SfxrSynth, Pure Data and the AKWF waveforms.
 The order of the keys matters: generation draws random numbers in that order.
 
 ## Numbers
@@ -95,7 +109,7 @@ The sounds match those of the JavaScript, so the synths compute as it does:
 
 ## Porting a synth
 
-A synth is one pair of files in `erhe_bfxr/synths/`. The `methods` list of its definition file names what to write; all
+These are the rules for a synth that bfxr2 adds. A synth is one pair of files in `erhe_bfxr/synths/`. The `methods` list of its definition file names what to write; all
 else comes from the definition. A port keeps the structure and the names of the JavaScript. `synths/birdr.cpp` is the
 example to follow.
 
