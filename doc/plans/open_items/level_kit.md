@@ -85,7 +85,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Level kit shapes as geometry graphs, 88 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
-  go on with "State of unit 0". The user's windowed test and decisions of the
+  go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
