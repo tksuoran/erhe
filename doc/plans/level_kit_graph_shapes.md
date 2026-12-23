@@ -250,8 +250,7 @@ and slot). Nothing touches a mesh until a sink.
   last, in that order.
 - Pins: a node has at most 32 inputs (overview F2), and no shape has
   more than 13 parameters (G8). A shape with more than 32 parameters is
-  refused when it is registered, with the count; raising
-  `erhe::graph::max_pin_count` is "Later". `shape_output` has 9 inputs:
+  refused when it is registered, with the count. `shape_output` has 9 inputs:
   `mesh` (part, several links), `collision` (int, the kind), `ceiling
   scale` (float) and six seam side bools; unlinked, each is the constant
   of the node's field. It has no output.
