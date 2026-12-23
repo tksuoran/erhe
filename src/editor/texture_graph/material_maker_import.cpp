@@ -1007,10 +1007,10 @@ public:
             return descriptor_parameter->kind == Parameter_kind::float_parameter;
         }
         if (group_parameter.has_value()) {
-            const Group_parameter_form form = group_parameter->form;
+            const Group_parameter_form parameter_form = group_parameter->form;
             return
-                (form == Group_parameter_form::stated_float) || (form == Group_parameter_form::as_is) ||
-                ((form == Group_parameter_form::descriptor) && (group_parameter->parameter->kind == Parameter_kind::float_parameter));
+                (parameter_form == Group_parameter_form::stated_float) || (parameter_form == Group_parameter_form::as_is) ||
+                ((parameter_form == Group_parameter_form::descriptor) && (group_parameter->parameter->kind == Parameter_kind::float_parameter));
         }
         return false;
     }
@@ -3118,9 +3118,9 @@ private:
             }
         }
         if (row != nullptr) {
-            for (const Material_maker_added_value& added : row->added) {
-                const std::string key{added.parameter};
-                convert_erhe_parameter(type.value(), key, key, nlohmann::json(added.value), notes, parameters);
+            for (const Material_maker_added_value& added_value : row->added) {
+                const std::string key{added_value.parameter};
+                convert_erhe_parameter(type.value(), key, key, nlohmann::json(added_value.value), notes, parameters);
             }
             if (row->fidelity == Material_maker_fidelity::approximate) {
                 report().approximate.push_back(Material_maker_approximate_node{
