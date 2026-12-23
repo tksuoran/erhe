@@ -17,6 +17,6 @@ and `doc/cmake_conventions.md`.
 
 ## Needs the user
 
-- State the origin and licence of each asset of P20 in `doc/plans/releases.md` (D12): the hextiles graphics and
-  sounds decide whether that package can be published.
+- Rule on the three open parts of D12 in `doc/plans/releases.md`: the Johnson solids, the icons from Blender, the
+  footstep patches of bfxr.
 - Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).

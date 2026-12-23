@@ -70,8 +70,8 @@ P9. 16 MiB in 553 files; `config/` is 1.0 MiB in 44 files, nearly all `config/ed
 | `res/editor/kit_shapes` | 1118 | `res/editor/texture_graph` | 265 |
 | `res/editor/shaders` | 157 | `res/editor/icons`, `images`, `graphs`, `kit_shape_templates` | 163 |
 
-By P4 the sets are about 0.4 MiB for bfxr, 1.3 MiB for hextiles and 13.5 MiB for the editor (11.8 without
-`res/editor/models/`). A working clone holds
+By P4 the sets are about 0.4 MiB for bfxr, 1.3 MiB for hextiles and about 4 MiB for the editor
+(D12: without `res/editor/models/`, `res/editor/assets/` and the unused polyhedra). A working clone holds
 far more that is untracked and ignored (`res/editor/assets/*` reaches gigabytes, `config/editor/user_state.json`,
 `*.ini`), and tracked configuration files carry the user's own edits; the Android build stages tracked files
 only for this reason (`android-project/app/build.gradle:164`).
@@ -126,20 +126,35 @@ Both are compiled into `libgeogram`, which every program loads. erhe calls neith
 P19. Assets with a stated licence: the Source fonts (`res/fonts/OFL.txt`), the texture graph library
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
 shader headers (`res/shaders/pnanovdb/openvdb_license.txt`), bfxr's material (`src/erhe/bfxr/LICENSE`).
-P20. Assets whose licence or origin is stated nowhere in the repository:
-- `res/hextiles/hextiles.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values: PowerBattle
-  (Amiga, 1995). Who made the graphics and the ten sound samples, and whether they may be redistributed.
-- `res/hextiles/unit_icons/*.svg` and `res/editor/icons/*.svg` with `res/fonts/icons.ttf` made from them.
-- `res/fonts/materialdesignicons-webfont.ttf` (Pictogrammers; its licence text is not in the tree).
-- `res/editor/models/`: `teapot`, `teacup`, `spoon`, `cobra_mk3`, `SM_Deccer_Cubes`; `res/editor/polyhedra/`.
-- `res/editor/assets/`: the test scenes (made by scripts of the repository, unverified) and `textures/grid.png`.
-- bfxr: bfxr2 does not state the licence of its footstep patches (`doc/plans/bfxr.md` "Known and left").
+P20. Origins of the assets that state none (the user, 2026-12-23, and the sources named):
+- PowerBattle (`res/hextiles/hextiles.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values):
+  the user's own work, all of it, from the mid 1990s. `res/hextiles/unit_icons/*.svg`: the user's PowerBattle
+  graphics, vectorized with ChatGPT.
+- `res/editor/icons/*.svg` and `res/fonts/icons.ttf` made from them: some from Blender, the rest by the user. 26 of
+  the 50 names are names of Blender icons, and `armature_data.svg` has the outline of Blender's. Blender's icons are by Andrzej
+  Ambroz; the designer states the GPL for them, and a Blender developer cites a Blender post for CC BY-SA 4.0
+  (https://devtalk.blender.org/t/license-for-blender-icons/5522). No program source names the SVG files; the
+  editor loads the font.
+- `res/editor/polyhedra/`: the editor loads `johnson.json` only (`src/editor/scene/scene_builder.cpp:787`). It is
+  George W. Hart's Virtual Polyhedra, converted by Lee Stemkoski: the vertices of 90 of its 92 solids are those of
+  Stemkoski's `polyhedra.js`, which names Hart. Hart permits noncommercial use only
+  (https://www.georgehart.com/virtual-polyhedra/copyright.html), and the `.wrl` files with Hart's notice say the
+  same. The numbered files are the Netlib polyhedron database (https://netlib.org/polyhedra/; 8 of 9 compared are
+  identical), which holds the 92 Johnson solids as files 45 - 136 and states no terms of its own; Netlib says of
+  its contents that most have no restrictions and that the authors are to be asked.
+- `res/editor/assets/textures/grid.png`: by the user.
+- `res/fonts/materialdesignicons-webfont.ttf`: Pictogrammers; its licence text is not in the tree.
+- The footstep patches of bfxr (`src/erhe/bfxr/data/puredata/`): by Andy Farnell (obiwannabe). Bfxr2 took them from
+  Farnell's `footsteps-poly.pd` of 2007 (https://gist.github.com/increpare/dc5d54d7484211b259de9ef9fb0d140c; `dirt.pd` is in it
+  word for word but for the canvas line, the others are edited). Neither the gist, bfxr2 nor the code download of
+  Farnell's book "Designing Sound" gives a licence for them.
 
 ## Decisions for the user
 
 Ruled by the user on 2026-12-23 ("Proceed as recommended"): D1 - D11, D13 and D14 are decided as recommended
-below. Of D12 the recommendation for the editor holds (`res/editor/models/` stays out, the generated test scenes
-stay in); the origin and licence of each asset of P20 still wait for the user.
+below. D12, the user on the same day: PowerBattle, its icons and `grid.png` are the user's own work and are shipped;
+"Do not include any test scenes for now", so of `res/editor/assets/` a package holds none, nor `res/editor/models/`.
+Open in D12: the Johnson solids, the icons from Blender, the footstep patches.
 
 D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
 itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
@@ -175,9 +190,14 @@ launcher scripts stay in the repository. Reason: they need Python, a signed-in `
 without invitation (P7), and the agent is not built on Windows yet (P15).
 D11. TetGen and Triangle (P18). Recommended: switch both off in every build. Reason: nothing calls them, and
 with them every binary is distributed under the Affero GPL and Triangle's terms.
-D12. The assets of P20. The user states the origin and licence of each; one without a licence that permits
-redistribution is left out or replaced before the first release. Recommended for the editor: leave
-`res/editor/models/` out (nothing reads it, P4) and keep the generated test scenes.
+D12. The assets of P20 that are not the user's. Recommended:
+- Johnson solids: make `johnson.json` anew from the Netlib files 45 - 136, credit Netlib, and delete the unused
+  files of `res/editor/polyhedra/`. Reason: Hart's terms exclude commercial use, which a licence of erhe cannot promise.
+- Icons from Blender: replace them, by the user's own or by Material Design icons, which the editor already loads.
+  Reason: the GPL and CC BY-SA 4.0 both put terms on the icon font. The other choice is to ship them under CC BY-SA
+  4.0 with credit, after the Blender post is read.
+- Footstep patches: the user asks Andy Farnell for permission; until there is an answer a package is built without
+  Footsteppr. Reason: without a licence there is no permission to redistribute.
 D13. The manual. Recommended: Markdown source as a new document `hextiles_manual` in `doc/`, shipped as one HTML file with its
 pictures inside, opened from a "Manual" item of the hextiles menu in the system's browser. Reason: one source
 that the repository renders too, no viewer to write.
@@ -350,7 +370,7 @@ needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
   checks reach, so R14's list of directories has to be kept with P4.
 - An Ubuntu 24.04 build excludes older distributions (D6).
 - The first start of a package compiles every shader (P6): seconds for hextiles, longer for the editor.
-- An unanswered item of D12 blocks the hextiles package, whose graphics and sounds are all of that kind.
+- An open part of D12 holds up the editor package (Johnson solids, icons) and bfxr's Footsteppr; hextiles is free of them.
 - Notarization later changes the bundle (hardened runtime, entitlements for the sound device and the network).
 
 ## Harness
