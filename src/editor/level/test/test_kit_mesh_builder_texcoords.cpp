@@ -328,3 +328,56 @@ TEST(Kit_mesh_builder_texcoords, add_mesh_and_extract_keep_texcoords)
 }
 
 } // anonymous namespace
+
+// A tent whose first point is behind the weld: the ridge's two points are one, a facet of three points at two places goes,
+// and one that loses a point keeps the texture coordinates of the corners that stay.
+TEST(Kit_mesh_builder_texcoords, a_weld_joins_points_and_drops_what_collapses)
+{
+    Kit_mesh_builder builder;
+    const uint32_t outside = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    static_cast<void>(builder.add_vertex(glm::vec3{0.0f, 5.0f, 0.0f}));
+    static_cast<void>(builder.add_vertex(glm::vec3{5.0f, 5.0f, 0.0f}));
+    builder.add_triangle(outside, 2, 1);
+    const uint32_t first_vertex = static_cast<uint32_t>(builder.get_positions().size());
+    const uint32_t first_facet  = builder.get_facet_count();
+    const uint32_t a            = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec2{0.0f, 1.0f});
+    const uint32_t b            = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec2{1.0f, 1.0f});
+    const uint32_t top_b        = builder.add_vertex(glm::vec3{0.5f, 1.0f, 0.0f}, glm::vec2{1.0f, 0.0f});
+    const uint32_t top_a        = builder.add_vertex(glm::vec3{0.5f, 1.0f, 5.0e-6f}, glm::vec2{0.25f, 0.0f});
+    const uint32_t other_b      = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec2{7.0f, 7.0f});
+    const uint32_t far_corner   = builder.add_vertex(glm::vec3{2.0f, 1.0f, 0.0f}, glm::vec2{8.0f, 7.0f});
+    builder.set_slot(1);
+    builder.add_triangle(a, top_b, top_a);              // two places
+    builder.set_slot(2);
+    builder.add_quad(a, b, top_b, top_a);               // a triangle
+    builder.set_slot(3);
+    builder.add_triangle(other_b, far_corner, top_a);
+    builder.add_hard_edge(top_b, top_a);                // no edge any more
+    builder.add_hard_edge(other_b, top_a);
+    builder.weld_from(first_vertex, first_facet);
+    EXPECT_EQ(builder.get_positions().size(), first_vertex + 4u); // a stays beside the point outside
+    EXPECT_EQ(builder.get_facet_count(), first_facet + 2u);
+    builder.add_triangle(outside, 1, 2); // what is added after it stands
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    ASSERT_EQ(mesh.facets.nb(), 4u);
+    std::vector<uint32_t> slots;
+    editor::read_kit_facet_slots(mesh, slots);
+    EXPECT_EQ(slots, (std::vector<uint32_t>{0, 2, 3, 3}));
+    const auto get_corners = [&mesh](const GEO::index_t facet) {
+        std::vector<uint32_t> corners;
+        for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(facet); ++c) {
+            corners.push_back(mesh.facets.vertex(facet, c));
+        }
+        return corners;
+    };
+    EXPECT_EQ(get_corners(1), (std::vector<uint32_t>{a, b, top_b}));
+    EXPECT_EQ(get_corners(2), (std::vector<uint32_t>{b, first_vertex + 3u, top_b}));
+    expect_near(texcoord_at(mesh, 1, 2), glm::vec2{1.0f,  0.0f});
+    expect_near(texcoord_at(mesh, 2, 0), glm::vec2{7.0f,  7.0f}); // a seam: both sides keep theirs
+    expect_near(texcoord_at(mesh, 2, 2), glm::vec2{0.25f, 0.0f});
+    EXPECT_FALSE(has_texcoord(mesh, 3, 0));
+    const erhe::geometry::Attribute_present<GEO::vec3f> normals{mesh.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_normal};
+    EXPECT_TRUE (normals.has(mesh.facets.corner(1, 1))); // beside the hard edge
+    EXPECT_FALSE(normals.has(mesh.facets.corner(1, 0)));
+}

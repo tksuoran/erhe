@@ -372,6 +372,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/for_each_index_node.hpp
     geometry_graph/nodes/formula_inputs.cpp
     geometry_graph/nodes/formula_inputs.hpp
+    geometry_graph/nodes/faces_nodes.cpp
+    geometry_graph/nodes/faces_nodes.hpp
     geometry_graph/nodes/formula_points_node.cpp
     geometry_graph/nodes/formula_points_node.hpp
     geometry_graph/nodes/formula_profile_node.cpp

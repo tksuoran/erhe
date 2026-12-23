@@ -27,7 +27,7 @@ constexpr Formula_rows_form c_form{
     .row_form         = "'x; y' or 'x; y; slot'",
     .new_rows         = {"0.5; 0", "0.5; 1"},
     .coordinate_count = 2,
-    .slot             = Formula_rows_slot::optional,
+    .slot             = Formula_rows_slot::after,
     .max_points       = c_max_kit_profile_points,
     .own_inputs       = c_own_inputs,
     .indices          = c_indices,

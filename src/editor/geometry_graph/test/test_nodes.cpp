@@ -717,7 +717,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "formula_points", "extrusion", "loft", "sweep", "bored_plate", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "extrusion", "loft", "sweep", "bored_plate", "faces", "weld", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -873,6 +873,9 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
                           {"around", "widest_cell"}, {"around_length", 2.5f}, {"along", "profile"}, {"seam_point", 3}, {"cells", "1 + j % 2"}, {"hard_rings", "eq(i, 1)"}, {"hard_lines", "eq(j, 0)"},
                           {"pieces", {{0, "i+1", 3}}}, {"piece_count", 2}, {"slot", 1}, {"first_slot", 2}, {"last_slot", -1}}},
         {"sweep",        {{"side", {1.0f, 0.0f, 0.0f}}, {"up", {0.0f, 0.0f, 1.0f}}, {"side_scale", -0.25f}, {"up_scale", 0.5f}, {"cell", "diagonal_b"}, {"shading", "smooth"}, {"along", "longest_cell"}, {"slot", 2}}},
+        {"faces",        {{"rows", {"int s = i", "if gt(i, 0): slot s: 0; 1; k", "planar 0; k; 3", "hard 0; 1"}}, {"count", 2}, {"around", 3}, {"inputs", {{{"name", "k"}, {"type", "int"}, {"value", 2}}}},
+                          {"map", "given"}, {"edges", "around_faces"}, {"map_space", "piece"}, {"s_period", 2.0f}, {"t_period", 0.5f}, {"slot", 3}}},
+        {"weld",         nlohmann::json::object()},
         {"bored_plate",  {{"bore", 0.5f}, {"low_y", -1.0f}, {"high_y", 2.0f}, {"slot", 3}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},

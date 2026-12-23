@@ -77,16 +77,15 @@ are under "Decisions".
 
 ### Next steps
 
-49 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 5 are built (0 to 2 reviewed by Fable). The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+51 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 6 are built (0 to 5 reviewed by Fable). The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
-1. **The Fable review of unit 5**, then units 6 to 11. The shapes that remain
+1. **Units 7 to 11**; the Fable review of unit 6 comes with that of unit 7. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
    `res/editor/kit_shapes/`. Four of unit 5's list wait:
-   - `architecture.tower` and `stone_lantern` for `faces` (unit 6): the tower's
-     wall and merlons, the stone lantern's window panel;
+   - `architecture.tower` for a block of its wall (unit 7);
    - `traversal.rope_bridge` and `ruin.broken_pillar` for unit 8: their
      generators draw random numbers;
    - `light.garland`: its original has two vertices that almost meet with bulbs
@@ -139,12 +138,18 @@ disk.
    - The list is the `points` value the graph had for `distribute`: positions, ring after ring.
    - **State carried from one index to the next** is a named row in `formula_points` or `formula_profile` that reads itself or a row below it: that gives the value of the index before, 0 at the first ("Formula profile" in `doc/editor/geometry_nodes.md`). For-each runs share nothing, so they stay free to run in any order. Arc length sums mostly need no state: the `along` of a loft or a sweep is the length of a profile. Barrel bands are rows with `if`. The foots of a cargo stack are a closed form with `select`. The arch's voussoirs are carried rows (unit 7). The loose planks of the rope bridge compare the `random` of neighboring indices, so its draws differ from the original's.
    - By a reading of the generators, not yet by files, the nodes cover for unit 5: the torii's beams, the barrel, the string course, plinth and coping of the tower, the bridge deck's arch band, the railing's posts, the stepped platform, the stone lantern's cap and ridges, the bevel gear's teeth, spring, worm, washer, nut, cam and camshaft; and for others the garland's and the rope bridge's ropes and the broken arch and pillar.
-   - They wait for `faces` (unit 6): the tower's wall and merlons, the stone lantern's window panel, the window wall's surround, the arch, the bolt's helix, the boat and the battlement's merlons.
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
    - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`; `architecture.torii`, `railing`, `bridge_deck`, `stepped_platform`; `ruin.broken_arch`.
-6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
-7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
+6. **`faces`:** facets over point lists, with shared points, hard edges and mapping, and `weld` (D4), built. Pilots: `architecture.door_wall`, `stone_lantern`. By a reading of the generators the nodes cover, for unit 7:
+   - `faces` alone: `basic.wedge`, `basic.stairs`; with boxes, lofts and extrusions: `architecture.battlement`, `pediment` (rows of `hard`), `entablature` (`first_edge`), `stairs` (the flight's body), `machine.bolt` (the helix is `given`);
+   - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
+   - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
+7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation. Still missing, by the same reading:
+   - `architecture.tower`: a block for its wall. It sorts the corners, door jambs and slit jambs of two rings by angle and joins rings of unequal counts by triangles; the rest are lathes, lofts, boxes and `faces`;
+   - `architecture.window_wall`: a sum or a least value over the rows of a list as a number, for the length of its fine outline and the least room around it;
+   - `harbour.boat`: texture lengths over a grid, summed along each strake with the greatest of a band;
+   - `architecture.column`: the order with leaves waits for the leaf node (unit 9).
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **24 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
@@ -369,8 +374,8 @@ baluster, a table leg) is a group.
   meet and differ in the last bits fail instead of passing unwelded
   (G5). It runs over the whole library; a C++ shape that fails it is
   listed in `doc/plans/open_items/level_kit.md` and left out by name.
-- A `weld` node on parts is built with the first shape that needs two
-  blocks to share a join: it merges the vertices its inputs add that lie
+- The `weld` node on parts serves shapes in which two blocks share a join
+  (`architecture.door_wall`, `stone_lantern`): it merges the vertices its inputs add that lie
   within the near miss distance, rewrites facets and hard edge pairs and
   drops facets that collapse. Corner parameters are per facet corner
   (G3), so a texture seam at a merged vertex keeps both coordinates.
@@ -707,8 +712,5 @@ recommended and wait for the user's review (U8).
 
 ## Later
 
-- `weld` (D4), `check`, `light_frame` and `random` with their first
-  shapes (D10's next list), part nodes for `add_loft()`,
-  `add_extrusion()` and `add_sweep()`.
 - Wind data per vertex; foliage shapes.
 - Independent nodes of one graph evaluated at the same time (D9).

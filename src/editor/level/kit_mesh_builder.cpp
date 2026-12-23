@@ -1,4 +1,5 @@
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_shape_checks.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_verify/verify.hpp"
@@ -9,8 +10,10 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 
 namespace editor {
 
@@ -407,6 +410,24 @@ void Kit_mesh_builder::map_unrolled(const uint32_t first_facet, const Kit_textur
         for (std::size_t c = 0; c < corners.size(); ++c) {
             m_corner_params[offset + c]->y += shift;
         }
+    }
+}
+
+void Kit_mesh_builder::map_first_edge(const uint32_t first_facet)
+{
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        const std::size_t            first   = m_facet_corner_offsets[f];
+        const glm::vec3              start   = m_positions[corners[0]];
+        const glm::vec3              u_dir   = glm::normalize(m_positions[corners[1]] - start);
+        const glm::vec3              v_dir   = glm::cross(u_dir, get_facet_normal(m_positions, corners));
+        const float                  v_last  = glm::dot(m_positions[corners.back()] - start, v_dir);
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            const glm::vec3 d = m_positions[corners[c]] - start;
+            m_corner_params[first + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir) - v_last};
+        }
+        m_facet_texture_kinds[f] = Kit_texture_kind::metric;
+        m_facet_periods[f]       = glm::vec2{0.0f};
     }
 }
 
@@ -951,6 +972,9 @@ auto Kit_mesh_builder::has_smooth_edge(const uint32_t first, const uint32_t coun
 
 void Kit_mesh_builder::add_hard_edges_by_angle(const uint32_t first_facet, const float crease_degrees)
 {
+    if (m_hard_edges.empty()) {
+        return; // none to reach
+    }
     // The sharp edges used by two facets of the range.
     std::unordered_map<uint64_t, std::vector<uint32_t>> edge_facets;
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
@@ -990,7 +1014,7 @@ void Kit_mesh_builder::add_hard_edges_by_angle(const uint32_t first_facet, const
     }
 }
 
-void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet)
+void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet, const Kit_crease_rim rim)
 {
     std::unordered_map<uint64_t, std::vector<uint32_t>> edge_facets;
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
@@ -1001,7 +1025,9 @@ void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet)
     }
     std::vector<uint64_t> creases;
     for (const auto& [key, facets] : edge_facets) {
-        if ((facets.size() == 2) && (glm::dot(get_facet_normal(m_positions, m_facets[facets[0]]), get_facet_normal(m_positions, m_facets[facets[1]])) < c_coplanar)) {
+        if ((facets.size() == 1) && (rim == Kit_crease_rim::hard)) {
+            creases.push_back(key);
+        } else if ((facets.size() == 2) && (glm::dot(get_facet_normal(m_positions, m_facets[facets[0]]), get_facet_normal(m_positions, m_facets[facets[1]])) < c_coplanar)) {
             creases.push_back(key);
         }
     }
@@ -1009,6 +1035,144 @@ void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet)
     for (const uint64_t key : creases) {
         add_hard_edge(static_cast<uint32_t>(key >> 32), static_cast<uint32_t>(key & 0xffffffffu));
     }
+}
+
+void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t first_facet)
+{
+    ERHE_VERIFY((first_vertex <= m_positions.size()) && (first_facet <= m_facets.size()));
+    const uint32_t vertex_end = static_cast<uint32_t>(m_positions.size());
+    float          extent     = 1.0f; // as check_kit_mesh() has it
+    if (first_vertex < vertex_end) {
+        glm::vec3 lo = m_positions[first_vertex];
+        glm::vec3 hi = lo;
+        for (uint32_t v = first_vertex; v < vertex_end; ++v) {
+            lo = glm::min(lo, m_positions[v]);
+            hi = glm::max(hi, m_positions[v]);
+        }
+        extent = std::max({extent, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+    }
+    const float distance = c_kit_near_miss_distance * extent;
+
+    // The first vertex of each place, found among the neighbors along x.
+    std::vector<uint32_t> by_x(vertex_end - first_vertex);
+    std::iota(by_x.begin(), by_x.end(), first_vertex);
+    std::sort(by_x.begin(), by_x.end(), [this](const uint32_t a, const uint32_t b) {
+        return (m_positions[a].x != m_positions[b].x) ? (m_positions[a].x < m_positions[b].x) : (a < b);
+    });
+    std::vector<uint32_t> first_of(by_x.size());
+    std::iota(first_of.begin(), first_of.end(), first_vertex);
+    const auto find_first = [&first_of, first_vertex](uint32_t vertex) {
+        while (first_of[vertex - first_vertex] != vertex) {
+            vertex = first_of[vertex - first_vertex];
+        }
+        return vertex;
+    };
+    for (std::size_t i = 0; i < by_x.size(); ++i) {
+        const glm::vec3& p = m_positions[by_x[i]];
+        for (std::size_t j = i + 1; (j < by_x.size()) && ((m_positions[by_x[j]].x - p.x) <= distance); ++j) {
+            if (glm::distance(m_positions[by_x[j]], p) <= distance) {
+                const uint32_t a = find_first(by_x[i]);
+                const uint32_t b = find_first(by_x[j]);
+                first_of[std::max(a, b) - first_vertex] = std::min(a, b);
+            }
+        }
+    }
+
+    // The vertices that stay move down, in their order.
+    std::vector<uint32_t> new_vertex(by_x.size());
+    const std::size_t     param_count = m_vertex_params.size();
+    const std::size_t     wind_count  = m_wind_vertices.size();
+    uint32_t              kept        = first_vertex;
+    for (uint32_t v = first_vertex; v < vertex_end; ++v) {
+        const uint32_t first = find_first(v);
+        if (first != v) {
+            new_vertex[v - first_vertex] = new_vertex[first - first_vertex];
+            continue;
+        }
+        m_positions[kept] = m_positions[v];
+        if (v < param_count) {
+            m_vertex_params[kept] = m_vertex_params[v];
+        }
+        if (v < wind_count) {
+            m_wind_vertices[kept] = m_wind_vertices[v];
+        }
+        new_vertex[v - first_vertex] = kept++;
+    }
+    if (kept == vertex_end) {
+        return;
+    }
+    const auto get_new = [&new_vertex, first_vertex](const uint32_t vertex) {
+        return (vertex < first_vertex) ? vertex : new_vertex[vertex - first_vertex];
+    };
+    m_positions.resize(kept);
+    m_vertex_params.resize(std::min<std::size_t>(param_count, kept));
+    m_wind_vertices.resize(std::min<std::size_t>(wind_count, kept));
+    for (std::array<uint32_t, 2>& range : m_smooth_ranges) {
+        for (uint32_t& vertex : range) { // the first that stays of those from it on
+            while ((vertex > first_vertex) && (vertex < vertex_end) && (find_first(vertex) != vertex)) {
+                ++vertex;
+            }
+            vertex = (vertex < vertex_end) ? get_new(vertex) : kept;
+        }
+    }
+    std::vector<uint64_t> hard_edges;
+    hard_edges.reserve(m_hard_edges.size());
+    for (const uint64_t key : m_hard_edges) {
+        const uint32_t a = get_new(static_cast<uint32_t>(key >> 32));
+        const uint32_t b = get_new(static_cast<uint32_t>(key & 0xffffffffu));
+        if (a != b) {
+            hard_edges.push_back(make_edge_key(a, b));
+        }
+    }
+    m_hard_edges = std::move(hard_edges);
+
+    // A corner that joins the one before it goes, and a facet left with fewer than three.
+    const std::size_t normal_count = m_corner_normals.size();
+    std::size_t       new_facet    = first_facet;
+    std::size_t       new_corner   = get_corner_offset(first_facet);
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        std::vector<uint32_t>& corners      = m_facets[f];
+        const std::size_t      first_corner = m_facet_corner_offsets[f];
+        const std::size_t      corner_begin = new_corner;
+        std::size_t            count        = 0;
+        for (uint32_t& corner : corners) {
+            corner = get_new(corner);
+        }
+        for (std::size_t c = 0, corner_count = corners.size(); c < corner_count; ++c) {
+            if ((count > 0) && (corners[c] == corners[count - 1])) {
+                continue;
+            }
+            corners[count] = corners[c];
+            m_corner_params[corner_begin + count] = m_corner_params[first_corner + c];
+            if ((corner_begin + count) < normal_count) {
+                m_corner_normals[corner_begin + count] = ((first_corner + c) < normal_count) ? m_corner_normals[first_corner + c] : std::nullopt;
+            }
+            ++count;
+        }
+        while ((count > 1) && (corners[count - 1] == corners[0])) {
+            --count;
+        }
+        if (count < 3) {
+            continue;
+        }
+        corners.resize(count);
+        if (new_facet != f) {
+            m_facets[new_facet] = std::move(corners);
+        }
+        m_facet_slots         [new_facet] = m_facet_slots[f];
+        m_facet_texture_kinds [new_facet] = m_facet_texture_kinds[f];
+        m_facet_periods       [new_facet] = m_facet_periods[f];
+        m_facet_corner_offsets[new_facet] = corner_begin;
+        new_corner = corner_begin + count;
+        ++new_facet;
+    }
+    m_facets              .resize(new_facet);
+    m_facet_slots         .resize(new_facet);
+    m_facet_texture_kinds .resize(new_facet);
+    m_facet_periods       .resize(new_facet);
+    m_facet_corner_offsets.resize(new_facet);
+    m_corner_params       .resize(new_corner);
+    m_corner_normals      .resize(std::min(normal_count, new_corner));
 }
 
 void Kit_mesh_builder::write(GEO::Mesh& mesh) const

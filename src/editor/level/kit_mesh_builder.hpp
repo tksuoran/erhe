@@ -167,6 +167,12 @@ private:
     std::array<float, c_samples + 1> m_cumulative{};
 };
 
+// What Kit_mesh_builder::add_hard_creases() makes of an edge that one facet alone uses.
+enum class Kit_crease_rim : unsigned int {
+    open = 0, // nothing
+    hard      // a hard edge: another part's facet joins it there
+};
+
 // The vertices a builder adds while this scope lives belong to the branch (doc/editor/level_tools.md "Wind data");
 // before and after it they are level 0 only. Scopes do not nest.
 class Kit_wind_branch_scope
@@ -261,11 +267,14 @@ public:
     // As map_planar(), one direction for the facets that lie in one plane and join: the triangles of a face read as one.
     void map_faces          (uint32_t first_facet, const Kit_texture_frame& frame);
     // Projects each facet along the one of the frame's six directions it faces most, marked metric: up to sqrt(3)
-    // stretch, and a seam where the direction changes.
+    // stretch, and a seam where the direction changes. Between two directions the frame's x wins, then its up.
     void map_projected_sides(uint32_t first_facet, const Kit_texture_frame& frame);
     // As map_planar(), each facet moved along v to continue the facet before it across their shared edge along u (one u
     // direction): a strip bent about level lines reads unrolled.
     void map_unrolled       (uint32_t first_facet, const Kit_texture_frame& frame);
+    // Maps each facet in its own plane, u along its first edge from its first corner and v 0 at its last one, marked metric:
+    // a quad reads as a cell of a ruled strip (add_strip()).
+    void map_first_edge     (uint32_t first_facet);
     // Maps the facets from first_facet on by one projection along the frame's x and up axes, marked metric;
     // every facet must face cross(x_axis, up_axis) (verified). See doc/editor/level_kit_shapes.md "Builder".
     void map_projected      (uint32_t first_facet, const Kit_texture_frame& frame);
@@ -314,7 +323,10 @@ public:
     void add_hard_edges_by_angle(uint32_t first_facet, float crease_degrees);
     // Names hard every edge between two facets from first_facet on that do not lie in one plane: a solid of flat faces,
     // each mapped in its own plane, whose creases are crisp at any angle.
-    void add_hard_creases(uint32_t first_facet);
+    void add_hard_creases(uint32_t first_facet, Kit_crease_rim rim = Kit_crease_rim::open);
+    // Makes one vertex, the first, of those from first_vertex on that lie within c_kit_near_miss_distance of each other,
+    // whose facets are those from first_facet on (doc/editor/level_kit_shapes.md "Builder").
+    void weld_from(uint32_t first_vertex, uint32_t first_facet);
     // The vertices from first to the last added shade round whatever the angles between their facets: write() gives
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);

@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace editor {
@@ -738,6 +740,224 @@ Kit_mesh_part::Kit_mesh_part(Kit_mesh_copy&& mesh)
 void Kit_mesh_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
 {
     builder.add_mesh(m_mesh, frame);
+}
+
+auto c_str(const Kit_faces_map map) -> const char*
+{
+    switch (map) {
+        case Kit_faces_map::planar:     return "planar";
+        case Kit_faces_map::projected:  return "projected";
+        case Kit_faces_map::unrolled:   return "unrolled";
+        case Kit_faces_map::first_edge: return "first_edge";
+        case Kit_faces_map::given:      return "given";
+        default:                        return "?";
+    }
+}
+
+auto c_str(const Kit_faces_edges edges) -> const char*
+{
+    switch (edges) {
+        case Kit_faces_edges::by_angle:     return "by_angle";
+        case Kit_faces_edges::around_faces: return "around_faces";
+        default:                            return "?";
+    }
+}
+
+namespace {
+
+// By the limits of check_kit_mesh(), but for two points at one place, which a weld may join.
+[[nodiscard]] auto check_facet(const std::vector<glm::vec3>& points, const std::span<const uint32_t> corners, const float extent) -> std::string
+{
+    const std::size_t n = corners.size();
+    if (n < 3) {
+        return fmt::format("has {} points; it takes 3 or more", n);
+    }
+    for (std::size_t c = 0; c < n; ++c) {
+        if (corners[c] >= points.size()) {
+            return fmt::format("has the point {} of {}, counted from 0", corners[c], points.size());
+        }
+        if (std::ranges::find(corners.first(c), corners[c]) != corners.first(c).end()) {
+            return fmt::format("has the point {} twice", corners[c]);
+        }
+    }
+    const glm::vec3& origin = points[corners[0]];
+    glm::vec3        normal{0.0f};
+    for (std::size_t c = 1; (c + 1) < n; ++c) {
+        normal += glm::cross(points[corners[c]] - origin, points[corners[c + 1]] - origin);
+    }
+    const float length = glm::length(normal);
+    if (!(length > (2.0e-9f * extent * extent))) {
+        return "has no area";
+    }
+    normal /= length;
+    const float least = c_kit_near_miss_distance * extent;
+    for (std::size_t c = 0; c < n; ++c) {
+        const glm::vec3& point = points[corners[c]];
+        if (std::abs(glm::dot(point - origin, normal)) > least) {
+            return "is not flat: split it into triangles";
+        }
+        const glm::vec3 before   = point - points[corners[(c + n - 1) % n]];
+        const glm::vec3 after    = points[corners[(c + 1) % n]] - point;
+        const float     l_before = glm::length(before);
+        const float     l_after  = glm::length(after);
+        if ((l_before > least) && (l_after > least) && (glm::dot(glm::cross(before, after), normal) <= (1.0e-6f * l_before * l_after))) {
+            return fmt::format("has a corner at the point {} that is straight or points inward", corners[c]);
+        }
+    }
+    return {};
+}
+
+// Of the texture points of a facet; the builder unwraps s against the first corner.
+[[nodiscard]] auto check_texture_points(const std::vector<glm::vec3>& points, const std::span<const uint32_t> corners, const float s_period) -> std::string
+{
+    const float first = points[corners[0]].x;
+    float       low   = first;
+    float       high  = first;
+    for (const uint32_t corner : corners) {
+        const float s = points[corner].x;
+        const float t = (s_period > 0.0f) ? (s - (s_period * std::round((s - first) / s_period))) : s;
+        low  = std::min(low,  t);
+        high = std::max(high, t);
+    }
+    return ((s_period > 0.0f) && !((high - low) < (0.5f * s_period))) ? fmt::format("spans {} m of the s period {} m; it takes less than half", high - low, s_period) : std::string{};
+}
+
+[[nodiscard]] auto describe(const Kit_facet_source& source, const std::string_view what, const std::string_view problem) -> std::string
+{
+    return fmt::format("The {} of the row {} at i = {}, j = {} {}", what, source.row + 1, source.i, source.j, problem);
+}
+
+} // anonymous namespace
+
+auto check_kit_faces(const std::vector<glm::vec3>& points, const std::vector<glm::vec3>* const texture_points, const Kit_facet_list& facets, const Kit_faces_shape& shape) -> std::string
+{
+    if (facets.facets.empty()) {
+        return "The rows give no facet";
+    }
+    if (!std::ranges::all_of(points, is_finite_point)) {
+        return "The points are not finite";
+    }
+    if (!std::isfinite(shape.s_period) || !std::isfinite(shape.t_period) || (shape.s_period < 0.0f) || (shape.t_period < 0.0f)) {
+        return fmt::format("The periods are {} and {}", shape.s_period, shape.t_period);
+    }
+    const bool is_given = std::ranges::any_of(facets.facets, [&shape](const Kit_facet& facet) { return facet.map.value_or(shape.map) == Kit_faces_map::given; });
+    if (is_given) {
+        if (texture_points == nullptr) {
+            return "The map is that of the texture points, and none are linked";
+        }
+        if (texture_points->size() != points.size()) {
+            return fmt::format("{} texture points for {} points", texture_points->size(), points.size());
+        }
+        if (!std::ranges::all_of(*texture_points, is_finite_point)) {
+            return "The texture points are not finite";
+        }
+    }
+    float extent = 1.0f;
+    for (const glm::vec3& point : points) {
+        const glm::vec3 reach = glm::abs(point - points.front());
+        extent = std::max({extent, reach.x, reach.y, reach.z});
+    }
+    for (const Kit_facet& facet : facets.facets) {
+        const std::span<const uint32_t> corners = std::span<const uint32_t>{facets.corners}.subspan(facet.first_corner, facet.corner_count);
+        std::string                     problem = check_facet(points, corners, extent);
+        if (problem.empty() && (facet.map.value_or(shape.map) == Kit_faces_map::given)) {
+            problem = check_texture_points(*texture_points, corners, shape.s_period);
+        }
+        if (!problem.empty()) {
+            return describe(facet.source, "facet", problem);
+        }
+    }
+    for (const Kit_hard_edge& edge : facets.hard_edges) {
+        if (const uint32_t last = std::max(edge.a, edge.b); last >= points.size()) {
+            return describe(edge.source, "hard edge", fmt::format("has the point {} of {}, counted from 0", last, points.size()));
+        }
+        if (edge.a == edge.b) {
+            return describe(edge.source, "hard edge", fmt::format("has the point {} twice", edge.a));
+        }
+    }
+    return {};
+}
+
+Kit_faces_part::Kit_faces_part(
+    const std::shared_ptr<const std::vector<glm::vec3>>& points,
+    const std::shared_ptr<const std::vector<glm::vec3>>& texture_points,
+    const std::shared_ptr<const Kit_facet_list>&         facets,
+    const Kit_faces_shape&                               shape
+)
+    : m_points        {points}
+    , m_texture_points{texture_points}
+    , m_facets        {facets}
+    , m_shape         {shape}
+{
+}
+
+auto Kit_faces_part::get_texture_frame(const Kit_frame& frame, const Kit_part_placement& placement) const -> Kit_texture_frame
+{
+    if (m_shape.texture_frame.has_value()) {
+        return (m_shape.map_space == Kit_map_space::part) ? placement.place(m_shape.texture_frame.value()) : m_shape.texture_frame.value();
+    }
+    return (m_shape.map_space == Kit_map_space::part) ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y} : Kit_texture_frame{};
+}
+
+void Kit_faces_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const
+{
+    constexpr uint32_t    c_unused = std::numeric_limits<uint32_t>::max();
+    const uint32_t        part_slot = builder.get_slot();
+    std::vector<uint32_t> vertices(m_points->size(), c_unused);
+    for (const uint32_t corner : m_facets->corners) {
+        vertices[corner] = 0;
+    }
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        if (vertices[i] != c_unused) {
+            const glm::vec3 position = frame.at((*m_points)[i]);
+            vertices[i] = m_texture_points ? builder.add_vertex(position, glm::vec2{(*m_texture_points)[i]}) : builder.add_vertex(position);
+        }
+    }
+    const Kit_texture_frame texture_frame = get_texture_frame(frame, placement);
+    const uint32_t          first_facet   = builder.get_facet_count();
+    std::vector<uint32_t>   corners;
+    for (std::size_t f = 0, end = m_facets->facets.size(); f < end; ) {
+        // A map is of the facets from one on, so the facets go in by runs of one map.
+        const Kit_faces_map     map       = m_facets->facets[f].map.value_or(m_shape.map);
+        const bool              is_given  = map == Kit_faces_map::given;
+        const uint32_t          run_first = builder.get_facet_count();
+        const Kit_texture_scope scope{builder, is_given ? m_shape.s_period : 0.0f, Kit_texture_kind::metric, is_given ? m_shape.t_period : 0.0f};
+        for (; (f < end) && (m_facets->facets[f].map.value_or(m_shape.map) == map); ++f) {
+            const Kit_facet& facet = m_facets->facets[f];
+            corners.clear();
+            for (uint32_t c = 0; c < facet.corner_count; ++c) {
+                corners.push_back(vertices[m_facets->corners[facet.first_corner + c]]);
+            }
+            builder.set_slot(resolve_slot(facet.slot, part_slot));
+            builder.add_polygon(corners);
+        }
+        switch (map) {
+            case Kit_faces_map::planar:     builder.map_planar         (run_first, texture_frame); break;
+            case Kit_faces_map::projected:  builder.map_projected_sides(run_first, texture_frame); break;
+            case Kit_faces_map::unrolled:   builder.map_unrolled       (run_first, texture_frame); break;
+            case Kit_faces_map::first_edge: builder.map_first_edge     (run_first);                break;
+            default:                                                                               break;
+        }
+    }
+    builder.set_slot(part_slot);
+    for (const Kit_hard_edge& edge : m_facets->hard_edges) {
+        if ((vertices[edge.a] != c_unused) && (vertices[edge.b] != c_unused)) {
+            builder.add_hard_edge(vertices[edge.a], vertices[edge.b]);
+        }
+    }
+    if (m_shape.edges == Kit_faces_edges::around_faces) {
+        builder.add_hard_creases(first_facet, Kit_crease_rim::hard);
+    }
+    builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees()); // the sharper edges that reach a hard one
+}
+
+auto Kit_faces_part::get_slot_count() const -> std::size_t
+{
+    int last = c_kit_part_own_slot;
+    for (const Kit_facet& facet : m_facets->facets) {
+        last = std::max(last, facet.slot);
+    }
+    return static_cast<std::size_t>(last + 1);
 }
 
 } // namespace editor

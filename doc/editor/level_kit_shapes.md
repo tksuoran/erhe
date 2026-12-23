@@ -106,7 +106,8 @@ the ceiling at its range maxima.
   `first_facet` on that do not lie in one plane: a part of flat faces each
   mapped in its own plane (a box, a merlon, a roof course, a broken wall's
   break) keeps its creases crisp at any angle, so its shading and its map
-  agree.
+  agree. With `Kit_crease_rim::hard` it names the edges of one facet alone too,
+  for a part that a weld joins to another.
   The shape's normal style fills the other corners
   (`doc/editor/level_tools.md` "Kit brushes"); a faceted shape uses neither.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
@@ -216,6 +217,9 @@ vertex that takes two values (a hard edge, a cap).
   along u (the two of one u direction): a strip bent about level lines (a
   curved roof's side) reads unrolled, t the slope length over the bends, and a
   flat strip reads as `map_planar()` maps it.
+- `map_first_edge(first_facet)` maps each in its own plane with u along its first
+  edge, from 0, and v 0 at its last corner, marked `metric`: a quad reads as a
+  cell of `add_strip()`.
 - `map_projected(first_facet, frame)` maps them by one projection: u along the
   frame's x axis, v against its up axis (made perpendicular to x), so the map
   runs on across every facet, a sloping facet stretched (`metric`; a land top,
@@ -362,7 +366,11 @@ after. The builder adds no ring solid or prism of its own: rings are
 slot; `run_kit_part_list()` makes them in order on one `Kit_mesh_builder`.
 Joining, transforming and repeating a list make one entry that refers to the
 lists it is made from, so only the run expands them. A part no transform
-touches keeps its bits. A new block derives from `Kit_part_block`
+touches keeps its bits. `weld_kit_parts()` makes one skin of a list by
+`Kit_mesh_builder::weld_from()`: vertices within the near miss distance
+(`c_kit_near_miss_distance` of the extent, taken as 1 m at least) become the
+first of them, facets with fewer than three points left go, and corners keep
+their texture coordinates. A new block derives from `Kit_part_block`
 (`kit_part_blocks.hpp`). The geometry graph's `part` pins carry these lists
 (`doc/editor/geometry_nodes.md` "Node types").
 
@@ -929,7 +937,8 @@ m) and `opening_width` (the clear width, 1.2 m, 0.3 - 1.8) and
 start, end, base, top, opening_front and opening_back; a triangle mesh body;
 mirror planes x and z; seam sides -x, +x and +y; tags `obstacle`, `wall`,
 `opening` and `tiles`. The opening passes the opening check
-(`check_kit_opening()`).
+(`check_kit_opening()`). Built from
+`res/editor/kit_shapes/architecture.door_wall.json`.
 Handles: the wall's faces (`thickness` near the -x end, beside the opening),
 and on the front face lines of `opening_width` (x, a quarter up the wall) and
 `opening_height` (+y, up the opening's middle).
@@ -1690,7 +1699,8 @@ stages under a pinnacle).
 
 ### Stone lantern
 
-`architecture.stone_lantern` (`kit_shapes_build_21_24.cpp`) is a Japanese
+`architecture.stone_lantern` (`kit_shapes_build_21_24.cpp`, built from
+`res/editor/kit_shapes/architecture.stone_lantern.json`) is a Japanese
 stone lantern at its origin that carries a light. From the ground up:
 a pedestal of a ground slab, a step and a shoulder that falls away from the
 shaft's foot; a shaft with rings at its foot, middle and head; a platform that

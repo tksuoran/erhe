@@ -78,13 +78,19 @@ public:
         glm::dmat4                           step;
         int                                  count{1};
     };
+    // The vertices of the parts that lie at one place are one (Kit_mesh_builder::weld_from()).
+    class Welded
+    {
+    public:
+        std::shared_ptr<const Kit_part_list> list;
+    };
     // A part its node could not make. A run leaves it out; a sink that needs every part refuses the list.
     class Refused
     {
     public:
         std::string reason;
     };
-    using Content = std::variant<Part, Joined, Transformed, Repeated, Refused>;
+    using Content = std::variant<Part, Joined, Transformed, Repeated, Welded, Refused>;
 
     explicit Kit_part_list(Content&& content);
     Kit_part_list(const Kit_part_list&)  = delete;
@@ -114,6 +120,8 @@ constexpr std::size_t c_max_kit_part_count = 10000;
 [[nodiscard]] auto transform_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& transform) -> std::shared_ptr<const Kit_part_list>;
 // The list count (at least 1) times, instance i under the step applied i times, from 0.
 [[nodiscard]] auto repeat_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, int count) -> std::shared_ptr<const Kit_part_list>;
+// The list on one skin: parts that meet share their points, and a sharp edge that reaches a hard one there is hard too.
+[[nodiscard]] auto weld_kit_parts     (const std::shared_ptr<const Kit_part_list>& list) -> std::shared_ptr<const Kit_part_list>;
 
 inline constexpr const char* c_kit_part_transform_refusal = "A part cannot be mirrored or flattened";
 // Finite, and neither mirrors nor flattens: a mirrored block would be inside out.

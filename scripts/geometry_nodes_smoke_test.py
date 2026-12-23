@@ -547,7 +547,7 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -627,6 +627,29 @@ def section_part_nodes():
     check(S, "a group of lofts, sweeps and plates gives the same meshes", [geometry_counts(node_id) for node_id in (lofted, swept, plated)] == counts, str(counts))
     ungroup(instance["id"])
     check(S, "its Ungroup gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
+    fresh_graph()
+    cube, sides, ends, joined, weld, welded = [add_node(name)["id"] for name in ("formula_points", "faces", "faces", "part_to_geometry", "weld", "part_to_geometry")]
+    set_param(cube, {"rows": ["cos(pi * (j + 0.5) / 2); i; -sin(pi * (j + 0.5) / 2)"], "count": 2, "around": 4})
+    set_param(sides, {"rows": ["int next = (i + 1) % n", "slot i: i; next; next + 4; i + 4"], "count": 4})
+    set_param(ends, {"rows": ["3; 2; 1; 0", "4; 5; 6; 7"]})
+    for node_id in (sides, ends):
+        connect(cube, 0, node_id, 1)
+        connect(node_id, 0, joined, 0)
+        connect(node_id, 0, weld, 0)
+    connect(weld, 0, welded, 0)
+    check(S, "the points of two faces nodes stay apart", geometry_counts(joined) == (16, 6) and not warnings(sides) and not warnings(ends), f"{geometry_counts(joined)}, {warnings(sides)}")
+    check(S, "a weld makes one of two points at one place", geometry_counts(welded) == (8, 6) and not warnings(weld), f"{geometry_counts(welded)}, {warnings(weld)}")
+    set_param(sides, {"rows": ["i; i + 1; i + 5; i + 4"]})
+    check(S, "a facet of a point past the list is told", len(warnings(sides)) == 1 and "row 1" in warnings(sides)[0], str(warnings(sides)))
+    undo()
+    for field, value in (("rows", ["0; 1"]), ("rows", ["hard 1"]), ("rows", ["slot 1; 0; 1; 2"]), ("map", "round"), ("slot", 16)):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": sides, "parameters": {field: value}})
+        check(S, f"{field} {value} of faces is refused", error is not None, str(error))
+    before = graph_shape()
+    instance = group_selected([cube, sides, ends, weld])
+    check(S, "a group of faces and a weld gives the same mesh", geometry_counts(welded) == (8, 6), str(geometry_counts(welded)))
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the faces back", graph_shape() == before, first_difference(graph_shape(), before))
     fresh_graph()
     width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
         "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]
@@ -1043,7 +1066,7 @@ def shape_group_members(S):
     members = lambda: sorted(json.dumps([n["type"], n["parameters"]], sort_keys=True) for n in get_graph()["nodes"] if n["type"] in SHAPE_MEMBERS)
     right, handle, supply = connector("right"), node_of_type("handle"), node_of_type("supply")
     nodes = [node_by_id(get_graph(), node_of_type(type_name)) for type_name in SHAPE_MEMBERS]
-    check(S, "a connector, a handle and a light frame have six inputs, a check five, a supply two, the others one", [len(n["inputs"]) for n in nodes] == [6, 6, 2, 1, 1, 5, 6]
+    check(S, "a connector has seven inputs, a handle and a light frame six, a check five, a supply two, the others one", [len(n["inputs"]) for n in nodes] == [7, 6, 2, 1, 1, 5, 6]
           and all(len(n["outputs"]) == 1 and not n.get("warnings") for n in nodes), str([(n["type"], n.get("warnings")) for n in nodes]))
     shape_group_member_links(S)
     before = members()
@@ -1423,6 +1446,7 @@ def section_extra_rows():
 LINKED_INPUT_EXEMPT = {
     ("switch_*", "option *"): "an option without a link gives nothing: it has no constant",
     ("connector", "position"): "the rows of x, y and z show it",
+    ("connector", "only if"): "no constant: the row says always, true or false",
     ("light_frame", "position"): "the rows of x, y and z show it",
     ("light_frame", "only if"): "no constant: the row says always, true or false",
     ("check", "only if"): "no constant: the row says always, true or false",
@@ -1439,6 +1463,7 @@ LINKED_INPUT_PARAMETERS = {
     "extrusion": [{"end": "point", "pieces": [["0", "i+1", "i+2"]]}],
     "formula_profile": [{"rows": ["wide; i", "0; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "formula_points": [{"rows": ["wide; i; j", "0; sides; 0"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
+    "faces": [{"rows": ["0; 1; sides", "1; wide; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "loft": [{"first_end": "point", "last_end": "point", "pieces": [["0", "i+1", "i+2"]]}],
     "formulas": [{"rows": ["sum = wide + sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "supply": [{"property": "child.length"}],

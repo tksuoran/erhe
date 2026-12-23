@@ -35,6 +35,14 @@ void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Ki
         }
         return;
     }
+    if (const Kit_part_list::Welded* const welded = std::get_if<Kit_part_list::Welded>(&content); welded != nullptr) {
+        const uint32_t first_vertex = static_cast<uint32_t>(builder.get_positions().size());
+        const uint32_t first_facet  = builder.get_facet_count();
+        run_list(*welded->list, placement, builder);
+        builder.weld_from(first_vertex, first_facet);
+        builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees()); // the sharper edges that now reach a hard one
+        return;
+    }
     if (std::holds_alternative<Kit_part_list::Refused>(content)) {
         return;
     }
@@ -94,6 +102,8 @@ Kit_part_list::Kit_part_list(Content&& content)
         take(*transformed->list, 1);
     } else if (const Repeated* const repeated = std::get_if<Repeated>(&m_content); repeated != nullptr) {
         take(*repeated->list, static_cast<std::size_t>(repeated->count));
+    } else if (const Welded* const welded = std::get_if<Welded>(&m_content); welded != nullptr) {
+        take(*welded->list, 1);
     } else if (const Refused* const refused = std::get_if<Refused>(&m_content); refused != nullptr) {
         m_refusal = &refused->reason;
     } else {
@@ -147,6 +157,11 @@ auto repeat_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const gl
 {
     ERHE_VERIFY(count >= 1);
     return std::make_shared<const Kit_part_list>(Kit_part_list::Repeated{.list = list, .step = glm::dmat4{step}, .count = count});
+}
+
+auto weld_kit_parts(const std::shared_ptr<const Kit_part_list>& list) -> std::shared_ptr<const Kit_part_list>
+{
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Welded{.list = list});
 }
 
 auto is_kit_part_transform(const glm::mat4& transform) -> bool

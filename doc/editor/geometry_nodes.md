@@ -591,8 +591,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `transform_part`, `repeat_part` and `switch_part` pass a
-  `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
+- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `faces`, `weld`, `transform_part`, `repeat_part` and
+  `switch_part` pass a `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry`, or the `shape_output` of a group, runs the list on one
   `Kit_mesh_builder` (at most 10000 parts). A mirroring or flattening matrix gives no part and a warning. A
@@ -608,6 +608,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   cover it once. The two ends may have slots of their own.
 - **Lofts, sweeps and bored plates**: `loft`, `sweep` and `bored_plate` ("Lofts,
   sweeps and bored plates" below) make a part of a list of points.
+- **Faces and weld**: `faces` makes a part of facets over a list of points, and
+  `weld` makes one skin of several parts ("Faces" below).
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
@@ -783,6 +785,40 @@ make no solid, or one that is inside out, give no part and a warning.
 - `bored_plate` is `add_kit_bored_plate()` of an outline (x, z) around the frame's y,
   between two heights. The round bore has a point in the direction of each point of
   the outline, so an outline by an angle needs no second list.
+
+### Faces
+
+The `faces` node makes a part of the facets its rows give, as numbers of the
+points of `points`. It is for a form that no block has: a wall with a door frame, a
+wedge, a panel around an opening. Its rows run as those of `formula_points` do, over
+`i` of `count`, `j` of `around`, `over` and named inputs, of which it has at most 23.
+
+- `a; b; c` is a facet of 3 to 64 points, counter-clockwise seen from outside.
+  Facets with a point in common share it, also where they are of two rows. Points no
+  facet uses are not in the mesh, so one list serves several nodes.
+- `slot k: a; b; c` gives a facet the slot `k`, a formula; -1, as without it, is the
+  slot of the node. With a condition it is `if condition: slot k: a; b; c`.
+- `hard a; b; c` makes hard edges from point to point; they must be edges of facets.
+- The texture coordinates are by `map`, or by a word before the points
+  (`planar a; b; c`): `planar`, `projected` (from the six sides), `unrolled` and
+  `first_edge` are maps of the builder (`doc/editor/level_kit_shapes.md` "Texture
+  coordinates"), in the `texture frame`, or without a link in that of the part or
+  the piece (`map space`). `given` takes x and y of `texture points`, a list as long
+  as `points`, in metres, with `s period` and `t period` where they close.
+- `projected` takes the side a facet faces most; between two it is that of the frame's
+  x axis, then its up axis. A chamfer of 45 degrees so follows the texture frame.
+- `edges` is `by_angle`, the shape's own angle beside the rows of `hard`, or
+  `around_faces`: hard edges around every flat face, also at its rim.
+- The rows run again only when a value they read changes. Point numbers depend on
+  counts, so a drag of a length moves the points alone.
+- A row gives no part and a warning that names it, with `i` and `j`, for a point past
+  the list, a point twice in a facet, a facet without area or one that is not flat.
+
+`weld` takes parts and makes one point of those at one place, the first one. A
+facet that loses points to it gets smaller or goes, so points of a ring that has
+closed may coincide before the weld. Every facet keeps its texture coordinates, and
+sharp edges that reach a hard one are hard too. It joins what needs a map or a node
+of its own: open lofts and the plates between them, or `faces` of two maps.
 
 ## Groups
 
@@ -1610,7 +1646,8 @@ src/editor/geometry_graph/
         boolean_node                      -- CSG union / intersection / difference
         conway_node                       -- all 9 Conway operators via enum + per-operator ratio
         extrusion_node                    -- an outline moved along an axis, as a kit part
-        formula_rows_node                 -- what formula_profile_node and formula_points_node share
+        faces_nodes                       -- facets over a list of points, and the weld of parts
+        formula_rows_node                 -- what formula_profile_node, formula_points_node and faces_nodes share
         geometry_output_node              -- scene output (terminal node)
         geometry_source_nodes             -- brush / scene-mesh geometry sources
         geometry_unary_operation_node     -- triangulate / normalize / reverse / repair

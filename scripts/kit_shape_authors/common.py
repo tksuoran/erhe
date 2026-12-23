@@ -198,7 +198,17 @@ class Shape_author:
         return node
 
     def add_formulas(self, type_name, position, inputs, **parameters):
-        """A node with formulas over named inputs: {name: source or float}, or ("int" or "bool", source) for an input of that type."""
+        """A node with formulas over named inputs (formula_inputs())."""
+        entries, links = self.formula_inputs(inputs)
+        node = self.add(type_name, position, inputs=entries, **parameters)
+        self.refresh(node)
+        for name, source in links.items():
+            self.link(source, node, name)
+        return node
+
+    @staticmethod
+    def formula_inputs(inputs):
+        """{name: source or float}, or ("int" or "bool", source) for an input of that type, as the field of a node and the links."""
         entries, links = [], {}
         for name, source in inputs.items():
             is_typed = isinstance(source, tuple) and isinstance(source[0], str)
@@ -209,11 +219,7 @@ class Shape_author:
             else:
                 links[name] = value
             entries.append(entry)
-        node = self.add(type_name, position, inputs=entries, **parameters)
-        self.refresh(node)
-        for name, source in links.items():
-            self.link(source, node, name)
-        return node
+        return entries, links
 
     def formulas(self, position, inputs, rows, width=460):
         """Named formulas in one node over inputs (add_formulas()): rows are "name = formula" over the inputs and the rows above,
@@ -357,6 +363,30 @@ class Shape_author:
                 self.link(source, node, pin)
         return node
 
+    def faces(self, position, points, inputs, rows, node=None, count=None, around=None, width=420, links=None, **parameters):
+        """Facets over a list of points: rows are "a; b; c", the numbers of the points counter-clockwise seen from outside, over the
+        inputs (add_formulas()), i of count and j of around; "slot s: a; b; c" has a slot, "planar a; b; c" a map of its own and
+        "hard a; b" is a hard edge. links is {pin: source} for the other pins."""
+        entries, sources = self.formula_inputs(inputs)
+        for name, value in (("count", count), ("around", around)):
+            if isinstance(value, int):
+                parameters[name] = value
+            elif value is not None:
+                sources[name] = value
+        node = self.part_node("faces", position, {}, node=node, inputs=entries, rows=list(rows), **parameters)
+        self.refresh(node)
+        self.widths[node] = width
+        for pin, source in {"points": points, **sources, **(links or {})}.items():
+            self.link(source, node, pin)
+        return node
+
+    def weld(self, position, *parts, node=None):
+        """The parts as one skin: their points at one place are one."""
+        node = self.part_node("weld", position, {}, node=node)
+        for part in parts:
+            self.link(part, node, "part")
+        return node
+
     def box(self, position, low, high, node=None, frame=None, **parameters):
         """low and high have for each axis a source node or a float; node is a box node to use instead of a new one."""
         numbers = [[value if isinstance(value, float) else 0.0 for value in corner] for corner in (low, high)]
@@ -436,3 +466,4 @@ def wall_properties(shape, length, height, thickness=None):
 
 
 CLEAR_WIDTH = 4  # the output of the agent node: twice its radius and the margin
+CLEAR_HEIGHT = 5  # its height and the margin

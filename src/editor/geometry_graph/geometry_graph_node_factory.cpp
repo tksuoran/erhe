@@ -7,6 +7,7 @@
 #include "geometry_graph/nodes/conway_node.hpp"
 #include "geometry_graph/nodes/expression_node.hpp"
 #include "geometry_graph/nodes/extrusion_node.hpp"
+#include "geometry_graph/nodes/faces_nodes.hpp"
 #include "geometry_graph/nodes/for_each_index_node.hpp"
 #include "geometry_graph/nodes/formula_points_node.hpp"
 #include "geometry_graph/nodes/formula_profile_node.hpp"
@@ -119,6 +120,8 @@ constexpr Node_type c_node_types[] = {
     { "loft",                   &make_node<Loft_part_node> },
     { "sweep",                  &make_node<Sweep_part_node> },
     { "bored_plate",            &make_node<Bored_plate_part_node> },
+    { "faces",                  &make_node<Faces_part_node> },
+    { "weld",                   &make_node<Weld_part_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },

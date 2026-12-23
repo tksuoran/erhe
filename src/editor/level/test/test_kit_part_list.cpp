@@ -202,6 +202,26 @@ TEST(Kit_part_list, a_refused_part_is_told_and_left_out)
     EXPECT_EQ(run(list), run(box));
 }
 
+TEST(Kit_part_list, a_weld_is_of_its_own_parts)
+{
+    const List box    = make_box(lo, hi, {}, 4);
+    const List pair   = join_kit_parts(box, box);
+    const List welded = weld_kit_parts(pair);
+    EXPECT_EQ(welded->get_part_count(), 2u);
+    EXPECT_EQ(welded->get_slot_count(), 5u);
+    EXPECT_EQ(weld_kit_parts(join_kit_parts(box, make_refused_kit_part("why")))->get_refusal() != nullptr, true);
+    EXPECT_EQ(run(weld_kit_parts(box)), run(box));
+    const auto count_vertices = [](const List& list) {
+        Kit_mesh_builder builder;
+        run_kit_part_list(*list, builder);
+        return builder.get_positions().size();
+    };
+    EXPECT_EQ(count_vertices(pair), 16u);
+    EXPECT_EQ(count_vertices(welded), 8u);
+    EXPECT_EQ(count_vertices(join_kit_parts(box, welded)), 16u); // the box outside keeps its points
+    EXPECT_EQ(count_vertices(repeat_kit_parts(welded, make_matrix(turned), 2)), 16u);
+}
+
 TEST(Kit_part_list, two_threads_run_one_list)
 {
     const List list     = repeat_kit_parts(join_kit_parts(make_box(lo, hi, turned), make_kit_part(std::make_shared<const Prism_part>(), turned, 1)), make_matrix(turned), 5);

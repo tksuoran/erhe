@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -236,6 +237,94 @@ public:
 private:
     std::shared_ptr<const Kit_profile> m_outline;
     Kit_bored_plate_shape              m_shape;
+};
+
+// How a facet of a faces part takes its texture coordinates.
+enum class Kit_faces_map : unsigned int {
+    planar = 0, // Kit_mesh_builder::map_planar()
+    projected,  // map_projected_sides()
+    unrolled,   // map_unrolled()
+    first_edge, // map_first_edge()
+    given       // those of its points
+};
+[[nodiscard]] auto c_str(Kit_faces_map map) -> const char*;
+
+enum class Kit_faces_edges : unsigned int {
+    by_angle = 0, // the edges stated hard alone, else by the shape's hard edge angle
+    around_faces  // each flat face has hard edges all around, also where another part goes on
+};
+[[nodiscard]] auto c_str(Kit_faces_edges edges) -> const char*;
+
+// Where a list of facets has an entry from, for a message.
+class Kit_facet_source
+{
+public:
+    uint32_t row{0};
+    uint32_t i  {0};
+    uint32_t j  {0};
+};
+
+class Kit_facet
+{
+public:
+    uint32_t                     first_corner{0};
+    uint32_t                     corner_count{0};
+    int                          slot        {c_kit_part_own_slot};
+    std::optional<Kit_faces_map> map; // empty: that of the part
+    Kit_facet_source             source;
+};
+
+class Kit_hard_edge
+{
+public:
+    uint32_t         a{0};
+    uint32_t         b{0};
+    Kit_facet_source source;
+};
+
+// Facets over a list of points, counter-clockwise seen from outside, and the edges between points stated hard.
+class Kit_facet_list
+{
+public:
+    std::vector<uint32_t>      corners;
+    std::vector<Kit_facet>     facets;
+    std::vector<Kit_hard_edge> hard_edges;
+};
+
+class Kit_faces_shape
+{
+public:
+    Kit_faces_map                    map          {Kit_faces_map::planar};
+    Kit_faces_edges                  edges        {Kit_faces_edges::by_angle};
+    std::optional<Kit_texture_frame> texture_frame{};                    // empty: that of the part, or the piece's axes in its space
+    Kit_map_space                    map_space    {Kit_map_space::part};
+    float                            s_period     {0.0f};                // of the facets that are given theirs; metres, 0 for none
+    float                            t_period     {0.0f};
+};
+// texture_points, which may be null, has the (s, t) of each point in x and y. Empty when the facets can be made.
+[[nodiscard]] auto check_kit_faces(const std::vector<glm::vec3>& points, const std::vector<glm::vec3>* texture_points, const Kit_facet_list& facets, const Kit_faces_shape& shape) -> std::string;
+
+// The points that a facet uses, in their order, and the facets.
+class Kit_faces_part : public Kit_part_block
+{
+public:
+    Kit_faces_part(
+        const std::shared_ptr<const std::vector<glm::vec3>>& points,
+        const std::shared_ptr<const std::vector<glm::vec3>>& texture_points,
+        const std::shared_ptr<const Kit_facet_list>&         facets,
+        const Kit_faces_shape&                               shape
+    );
+    void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+    [[nodiscard]] auto get_slot_count() const -> std::size_t override;
+    [[nodiscard]] auto get_facets() const -> const Kit_facet_list& { return *m_facets; }
+
+private:
+    [[nodiscard]] auto get_texture_frame(const Kit_frame& frame, const Kit_part_placement& placement) const -> Kit_texture_frame;
+
+    std::shared_ptr<const std::vector<glm::vec3>> m_points;
+    std::shared_ptr<const std::vector<glm::vec3>> m_texture_points;
+    std::shared_ptr<const Kit_facet_list>         m_facets;
+    Kit_faces_shape                               m_shape;
 };
 
 // Whether two points lie so close that check_kit_mesh() takes them for one. The extent counts as a meter at least. Returns the

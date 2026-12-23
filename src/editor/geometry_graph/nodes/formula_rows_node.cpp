@@ -39,9 +39,9 @@ namespace {
     return (key == Geometry_pin_key::vec3_value) ? 3 : 1;
 }
 
-[[nodiscard]] auto starts_with_condition(const std::string_view text) -> bool
+[[nodiscard]] auto starts_with_word(const std::string_view text, const std::string_view word) -> bool
 {
-    return (text.size() > 2) && text.starts_with("if") && ((text[2] == ' ') || (text[2] == '('));
+    return text.starts_with(word) && (text.size() > word.size()) && ((text[word.size()] == ' ') || (text[word.size()] == '('));
 }
 
 } // anonymous namespace
@@ -99,7 +99,7 @@ auto Formula_rows_node::parse_row(const std::string& text, Row& out_row, Row_par
         }
         out_row.name = name;
         formulas     = formulas.substr(equals + 1);
-    } else if (starts_with_condition(formulas)) {
+    } else if (starts_with_word(formulas, "if")) {
         const std::size_t colon = formulas.find(':');
         if (colon == std::string_view::npos) {
             return fmt::format("'{}' has no ':' after its condition", text);
@@ -108,6 +108,23 @@ auto Formula_rows_node::parse_row(const std::string& text, Row& out_row, Row_par
         formulas            = formulas.substr(colon + 1);
         if (out_parts.condition.empty()) {
             return fmt::format("'{}' has no condition after 'if'", text);
+        }
+    }
+    formulas = trim_formula_text(formulas);
+    if (out_row.name.empty() && (m_form.slot == Formula_rows_slot::before) && starts_with_word(formulas, "slot")) {
+        const std::size_t colon = formulas.find(':');
+        if (colon == std::string_view::npos) {
+            return fmt::format("'{}' has no ':' after its slot", text);
+        }
+        out_parts.slot = trim_formula_text(formulas.substr(4, colon - 4));
+        formulas       = trim_formula_text(formulas.substr(colon + 1));
+    }
+    for (std::size_t k = 0; out_row.name.empty() && (k < m_form.words.size()); ++k) {
+        const std::string_view word = m_form.words[k].name;
+        if (starts_with_word(formulas, word)) {
+            out_row.word = k + 1;
+            formulas     = formulas.substr(word.size());
+            break;
         }
     }
     for (std::size_t begin = 0; begin <= formulas.size(); ) {
@@ -122,8 +139,9 @@ auto Formula_rows_node::parse_row(const std::string& text, Row& out_row, Row_par
             ? std::string{}
             : fmt::format("'{}' has {} formulas, not {}", out_row.name, count, (wanted == 3) ? "the three of a vec3, with ; between them" : "one");
     }
-    const std::size_t most = m_form.coordinate_count + ((m_form.slot == Formula_rows_slot::optional) ? 1 : 0);
-    return ((count < m_form.coordinate_count) || (count > most)) ? fmt::format("'{}' is not {}", text, m_form.row_form) : std::string{};
+    const std::size_t least = (out_row.word > 0) ? m_form.words[out_row.word - 1].least_count : m_form.coordinate_count;
+    const std::size_t most  = std::max(m_form.most_formulas, m_form.coordinate_count + ((m_form.slot == Formula_rows_slot::after) ? 1 : 0));
+    return ((count < least) || (count > most)) ? fmt::format("'{}' is not {}", text, m_form.row_form) : std::string{};
 }
 
 auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io_state) const -> std::string
@@ -135,6 +153,9 @@ auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io
     if (texts.size() > c_max_kit_profile_points) {
         return fmt::format("{} rows; it takes {}", texts.size(), c_max_kit_profile_points);
     }
+    const auto is_word = [this](const std::string_view name) {
+        return ((m_form.slot == Formula_rows_slot::before) && (name == "slot")) || std::ranges::find(m_form.words, name, &Formula_row_word::name) != m_form.words.end();
+    };
     Formula_names names;
     for (const Named_pin& index : m_form.indices) {
         static_cast<void>(names.add(index.name, index.key));
@@ -142,6 +163,9 @@ auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io
     for (const Formula_input& input : io_state.inputs) {
         if (std::ranges::find(m_form.own_inputs, std::string_view{input.name}, &Named_pin::name) != m_form.own_inputs.end()) {
             return fmt::format("'{}' is an input the node has", input.name);
+        }
+        if (is_word(input.name)) {
+            return fmt::format("'{}' is a word of the rows", input.name);
         }
         if (std::string refusal = names.add(input.name, input.key); !refusal.empty()) {
             return refusal;
@@ -157,6 +181,9 @@ auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io
             return refusal;
         }
         if (!row.name.empty()) {
+            if (is_word(row.name)) {
+                return fmt::format("'{}' is a word of the rows", row.name);
+            }
             row.first_value = names.get_value_count();
             if (std::string refusal = names.add(row.name, row.key); !refusal.empty()) {
                 return refusal;
@@ -165,9 +192,8 @@ auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io
     }
     io_state.value_count = names.get_value_count();
     for (std::size_t i = 0; i < texts.size(); ++i) {
-        Row&              row         = io_state.rows[i];
-        const std::size_t value_count = row.name.empty() ? m_form.coordinate_count : get_width(row.key);
-        const auto        compile_one = [&names, &row](const std::string_view text, std::unique_ptr<Formula>& out_formula) -> std::string {
+        Row&       row         = io_state.rows[i];
+        const auto compile_one = [&names, &row](const std::string_view text, std::unique_ptr<Formula>& out_formula) -> std::string {
             std::string error;
             out_formula = names.compile(text, error);
             if (out_formula) {
@@ -176,8 +202,11 @@ auto Formula_rows_node::compile(const std::vector<std::string>& texts, State& io
             return row.name.empty() ? fmt::format("{} in '{}'", error, text) : fmt::format("the row '{}': {} in '{}'", row.name, error, text);
         };
         std::string refusal = parts[i].condition.empty() ? std::string{} : compile_one(parts[i].condition, row.condition);
+        if (refusal.empty() && !parts[i].slot.empty()) {
+            refusal = compile_one(parts[i].slot, row.slot);
+        }
         for (std::size_t k = 0; refusal.empty() && (k < parts[i].formulas.size()); ++k) {
-            refusal = compile_one(parts[i].formulas[k], (k < value_count) ? row.formulas[k] : row.slot);
+            refusal = compile_one(parts[i].formulas[k], row.formulas.emplace_back());
         }
         if (!refusal.empty()) {
             return refusal;
@@ -265,7 +294,7 @@ auto Formula_rows_node::run_named_row(Row& row) -> std::string
     return {};
 }
 
-auto Formula_rows_node::add_point(const std::size_t row_index) -> std::string
+auto Formula_rows_node::run_row(const std::size_t row_index, const std::size_t i, const std::size_t j) -> std::string
 {
     const Row& row = m_rows[row_index];
     for (const std::size_t index : row.around_rows) {
@@ -282,31 +311,67 @@ auto Formula_rows_node::add_point(const std::size_t row_index) -> std::string
             return {};
         }
     }
+    m_row_values.clear();
+    for (const std::unique_ptr<Formula>& formula : row.formulas) {
+        m_row_values.push_back(formula->evaluate(m_values));
+    }
+    return take_row(Row_result{.row = row_index, .word = row.word, .i = i, .j = j, .slot = row.slot ? std::optional<double>{row.slot->evaluate(m_values)} : std::nullopt, .values = m_row_values});
+}
+
+void Formula_rows_node::begin_rows(const std::size_t total)
+{
+    m_points.clear();
+    m_slots.clear();
+    m_points.reserve(total);
+}
+
+auto Formula_rows_node::take_row(const Row_result& result) -> std::string
+{
     glm::vec3 point{0.0f};
     for (std::size_t c = 0; c < m_form.coordinate_count; ++c) {
-        point[static_cast<glm::length_t>(c)] = static_cast<float>(row.formulas[c]->evaluate(m_values));
+        point[static_cast<glm::length_t>(c)] = static_cast<float>(result.values[c]);
     }
     if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) {
         return (m_form.coordinate_count == 3)
-            ? fmt::format("the row {} gives ({}, {}, {})", row_index + 1, point.x, point.y, point.z)
-            : fmt::format("the row {} gives ({}, {})", row_index + 1, point.x, point.y);
+            ? fmt::format("the row {} gives ({}, {}, {})", result.row + 1, point.x, point.y, point.z)
+            : fmt::format("the row {} gives ({}, {})", result.row + 1, point.x, point.y);
     }
-    if (row.slot) {
-        const double slot = std::round(row.slot->evaluate(m_values));
-        if (!(slot >= static_cast<double>(c_kit_part_own_slot)) || !(slot <= static_cast<double>(c_last_kit_part_slot))) {
-            return fmt::format("the row {} gives the slot {} (the last is {})", row_index + 1, slot, c_last_kit_part_slot);
-        }
+    if (result.values.size() > m_form.coordinate_count) {
         m_slots.resize(m_points.size() + 1, c_kit_part_own_slot);
-        m_slots.back() = static_cast<int>(slot);
+        if (std::string problem = read_slot(result.row, result.values.back(), m_slots.back()); !problem.empty()) {
+            return problem;
+        }
     }
     m_points.push_back(point);
     return {};
 }
 
-auto Formula_rows_node::run_rows(const int count, const int around, const Kit_profile* const over) -> std::string
+auto Formula_rows_node::read_slot(const std::size_t row, const double value, int& out_slot) -> std::string
 {
-    m_points.clear();
-    m_slots.clear();
+    const double slot = std::round(value);
+    if (!(slot >= static_cast<double>(c_kit_part_own_slot)) || !(slot <= static_cast<double>(c_last_kit_part_slot))) {
+        return fmt::format("the row {} gives the slot {} (the last is {})", row + 1, slot, c_last_kit_part_slot);
+    }
+    out_slot = static_cast<int>(slot);
+    return {};
+}
+
+void Formula_rows_node::check_own_fields(Kit_field_reader&) const
+{
+}
+
+void Formula_rows_node::take_own_fields(Kit_field_reader&)
+{
+}
+
+auto Formula_rows_node::get_own_field(std::size_t) const -> nlohmann::json
+{
+    return nullptr;
+}
+
+auto Formula_rows_node::run_rows(const int count, const int around, const std::shared_ptr<const Kit_profile>& over) -> std::string
+{
+    const bool was_run = std::exchange(m_is_run, false);
     for (const auto& [name, value] : {std::pair{"count", count}, std::pair{"around", around}}) {
         if ((value < 0) || (static_cast<std::size_t>(value) > m_form.max_points)) {
             return fmt::format("the {} is {}; it is from 0 to {}", name, value, m_form.max_points);
@@ -315,15 +380,21 @@ auto Formula_rows_node::run_rows(const int count, const int around, const Kit_pr
     const std::size_t row_count = static_cast<std::size_t>(std::ranges::count_if(m_rows, [](const Row& row) { return row.name.empty(); }));
     const std::size_t total     = static_cast<std::size_t>(count) * static_cast<std::size_t>(around) * row_count; // where no condition leaves one out
     if (total > m_form.max_points) {
-        return fmt::format("{} points; {} takes at most {}", total, m_form.list, m_form.max_points);
+        return fmt::format("{} {}; {} takes at most {}", total, m_form.item, m_form.list, m_form.max_points);
     }
-    if (std::string problem = set_values(count, around, over); !problem.empty()) {
+    if (std::string problem = set_values(count, around, over.get()); !problem.empty()) {
         return problem;
     }
-    m_points.reserve(total);
+    if (was_run && (m_values == m_run_values) && (over == m_run_over)) {
+        m_is_run = true;
+        return {};
+    }
+    m_run_values = m_values;
+    m_run_over   = over;
+    begin_rows(total);
     for (int i = 0; i < count; ++i) {
         m_values[c_i] = static_cast<double>(i);
-        if (over != nullptr) {
+        if (over) {
             const glm::vec2& p = over->points[static_cast<std::size_t>(i)];
             m_values[c_p]     = static_cast<double>(p.x);
             m_values[c_p + 1] = static_cast<double>(p.y);
@@ -340,7 +411,7 @@ auto Formula_rows_node::run_rows(const int count, const int around, const Kit_pr
                 if (has_around()) {
                     m_values[c_j] = static_cast<double>(j);
                 }
-                if (const std::string problem = add_point(k); !problem.empty()) {
+                if (const std::string problem = run_row(k, static_cast<std::size_t>(i), static_cast<std::size_t>(j)); !problem.empty()) {
                     return (around > 1) ? fmt::format("{} at i = {}, j = {}", problem, i, j) : fmt::format("{} at i = {}", problem, i);
                 }
             }
@@ -349,6 +420,7 @@ auto Formula_rows_node::run_rows(const int count, const int around, const Kit_pr
     if (!m_slots.empty()) {
         m_slots.resize(m_points.size(), c_kit_part_own_slot);
     }
+    m_is_run = true;
     return {};
 }
 
@@ -373,7 +445,7 @@ auto Formula_rows_node::get_input_value(const std::size_t slot) const -> nlohman
         return m_inputs.at(slot - m_form.own_inputs.size()).to_json();
     }
     const std::string_view name = m_form.own_inputs[slot].name;
-    return (name == "count") ? nlohmann::json(m_count) : ((name == "around") ? nlohmann::json(m_around) : nlohmann::json(nullptr));
+    return (name == "count") ? nlohmann::json(m_count) : ((name == "around") ? nlohmann::json(m_around) : get_own_field(slot));
 }
 
 auto Formula_rows_node::get_texts() const -> std::vector<std::string>
@@ -442,7 +514,7 @@ void Formula_rows_node::rows_imgui()
         }
         ImGui::SetItemTooltip(
             "%.*s, over the inputs, the indices and the named rows\n"
-            "if condition: before it - the point is there only where the condition is not 0\n"
+            "if condition: before it - it is there only where the condition is not 0\n"
             "name = formula - a value for the rows; a row above it, or itself, reads that of the index before, 0 at the first",
             static_cast<int>(m_form.row_form.size()), m_form.row_form.data()
         );
@@ -538,6 +610,7 @@ auto Formula_rows_node::make_state(const nlohmann::json& in, State& out) const -
     if (has_around()) {
         reader.read_int_in("around", 0, static_cast<int>(m_form.max_points), out.around);
     }
+    check_own_fields(reader);
     std::string refusal = reader.finish();
     return refusal.empty() ? compile(texts, out) : refusal;
 }
@@ -556,6 +629,7 @@ auto Formula_rows_node::adopt(State&& state) -> std::string
     m_count       = state.count;
     m_around      = state.around;
     m_value_count = state.value_count;
+    m_is_run      = false;
     if (!keeps_pins) {
         remake_pins(input_slots, New_slots{0}, [this]() { make_pins(); });
     }
@@ -582,6 +656,8 @@ void Formula_rows_node::read_parameters(const nlohmann::json& in)
         note_refused_parameters(refusal);
         return;
     }
+    Kit_field_reader reader{in};
+    take_own_fields(reader);
     m_list_refusal.clear();
 }
 

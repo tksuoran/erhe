@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/faces_nodes.hpp"
 #include "geometry_graph/nodes/formula_points_node.hpp"
 #include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
@@ -96,7 +97,7 @@ public:
         const bool has_seed = parameters.contains("derive") && !parameters["derive"].is_null();
         return (type_name == "group_input") ? Pin_names{.inputs = has_seed ? std::vector<std::string>{"seed"} : std::vector<std::string>{}, .outputs = pin} : Pin_names{.inputs = pin, .outputs = {}};
     }
-    if ((type_name == c_formulas_node_type) || (type_name == c_formula_profile_node_type) || (type_name == c_formula_points_node_type)) { // its inputs and rows are its pins
+    if ((type_name == c_formulas_node_type) || (type_name == c_formula_profile_node_type) || (type_name == c_formula_points_node_type) || (type_name == c_faces_node_type)) { // its inputs and rows are its pins
         const std::shared_ptr<Geometry_graph_node> formulas = make_geometry_graph_node(context, type_name);
         if (parameters.is_object() && formulas->refuse_parameters(parameters).empty()) { // the load tells of others
             formulas->read_parameters(parameters);

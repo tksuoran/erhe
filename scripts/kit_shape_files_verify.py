@@ -425,6 +425,16 @@ SWITCH_SHAPES = [
                  [{}, {"gap": 0.5, "gap_center": 0.75}, {"gap": 0.15, "gap_center": 0.25}, {"span": 8.0, "rise": 3.0, "thickness": 1.0, "segments": 48},
                   {"segments": 2}, {"seed": 17, "derive": ["span", "rise", "depth", "thickness", "gap", "gap_center"]}, {"shading": "faceted"}],
                  {"span": 3.0, "gap": 0.4}, ("start", "end"), {"gap": 0.2}, "span", near=True, drag_from=1.0, fixed={"derive": []}),
+    Switch_shape("architecture.door_wall",
+                 [{}, {"length": 2.0, "opening_width": 1.8}, {"height": 2.5, "opening_height": 2.4, "thickness": 0.02}, {"length": 64.0, "height": 32.0, "thickness": 4.0},
+                  {"opening_width": 0.3, "opening_height": 0.5}, {"seed": 17, "derive": ["length", "height", "thickness", "opening_width", "opening_height"]},
+                  {"shading": "smooth"}],
+                 {"length": 5.0, "opening_width": 1.5}, ("start", "end"), {"opening_height": 2.0}, "length", near=True, drag_from=3.0),
+    Switch_shape("architecture.stone_lantern",
+                 [{}, {"cap": "square"}, {"cap": "square", "height": 4.0, "width": 0.3, "cap_curve": 1.0}, {"cap": "hexagonal", "height": 0.6, "width": 2.0, "cap_curve": 0.0},
+                  {"seed": 17, "derive": ["height", "width", "cap", "cap_curve"]}, {"shading": "faceted"}],
+                 {"cap": "square", "height": 2.0}, ("base", "base"), {"cap_curve": 0.8}, "height", near=True, drag_from=1.0,
+                 fixed={"derive": []}),
 ]
 
 
@@ -508,7 +518,7 @@ def compare_meshes(expected, other):
 
 
 # The display names, which layout pieces have, that do not follow from the id.
-DISPLAY_NAMES = {"machine.rack": "Gear rack", "machine.follower": "Cam follower"}
+DISPLAY_NAMES = {"architecture.door_wall": "Wall with door opening", "machine.rack": "Gear rack", "machine.follower": "Cam follower"}
 
 
 def is_near_mesh(name, near):

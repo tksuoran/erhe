@@ -65,7 +65,7 @@ void Formula_points_node::evaluate(Geometry_graph&)
     const std::shared_ptr<const Kit_profile> over   = get_input(c_over_slot).get_profile();
     m_problem = (!over && is_linked(get_input_pins()[c_over_slot]))
         ? std::string{"the profile of 'over' has no output"}
-        : run_rows(get_count(), get_input(c_around_slot).get_int(m_around), over.get());
+        : run_rows(get_count(), get_input(c_around_slot).get_int(m_around), over);
     const std::size_t total = (before ? before->positions.size() : 0) + m_points.size();
     if (m_problem.empty() && (total > c_max_kit_points)) {
         m_problem = fmt::format("{} points; a list of points takes at most {}", total, c_max_kit_points);

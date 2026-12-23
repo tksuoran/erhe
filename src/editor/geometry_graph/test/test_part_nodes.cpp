@@ -1043,6 +1043,212 @@ TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
     EXPECT_FALSE(sweep.refuse_parameters({{"cell", "mirrored"}}).empty());
 }
 
+// Relief of a panel: a grid of 3 by 3 points, front and back in turn, whose middle lies behind the face.
+TEST(Geometry_graph_parts, faces_share_points_and_weld_to_faces_of_another_map)
+{
+    const auto position = [](const int k) {
+        const int   x = k % 3;
+        const int   y = k / 3;
+        const float z = ((x == 1) && (y == 1)) ? 0.25f : 0.5f;
+        return glm::vec3{0.75f * static_cast<float>(x) - 0.5f, 0.5f * static_cast<float>(y), z};
+    };
+    Loft_case            faces;
+    Geometry_graph_node& points = faces.test.add("formula_points", {{"count", 9}, {"rows", {
+        "int x = i % 3", "int y = floor(i / 3)", "z = select(eq(i, 4), 0.25, 0.5)", "0.75 * x - 0.5; 0.5 * y; z", "0.75 * x - 0.5; 0.5 * y; -z"
+    }}});
+    Geometry_graph_node& toward = faces.test.add("frame", {{"form", 1}, {"direction", {0.0f, 0.0f, 1.0f}}});
+    Geometry_graph_node& skin   = faces.test.add("faces", {{"map", "projected"}, {"slot", 1}, {"count", 4}, {"rows", {
+        "int a = 2 * (i % 2) + 6 * floor(i / 2)", "int s = select(eq(i, 3), 2, -1)",
+        "if ne(i % 3, 0): a; a + 2; a + 6", "if ne(i % 3, 0): a + 2; a + 8; a + 6", "if eq(i % 3, 0): slot s: a; a + 2; a + 8", "if eq(i % 3, 0): slot s: a; a + 8; a + 6",
+        "if ne(i % 3, 0): a + 1; a + 7; a + 3", "if ne(i % 3, 0): a + 3; a + 7; a + 9", "if eq(i % 3, 0): slot s: a + 1; a + 9; a + 3", "if eq(i % 3, 0): slot (s): a + 1; a + 7; a + 9"
+    }}});
+    Geometry_graph_node& rim    = faces.test.add("faces", {{"edges", "around_faces"}, {"count", 2}, {"rows", {
+        "2 * i + 2; 2 * i; 2 * i + 1; 2 * i + 3", "6 * i + 10; 6 * i + 4; 6 * i + 5; 6 * i + 11",
+        "2 * i + 12; 2 * i + 14; 2 * i + 15; 2 * i + 13", "6 * i; 6 * i + 6; 6 * i + 7; 6 * i + 1"
+    }}});
+    Geometry_graph_node& weld   = faces.test.add("weld");
+    faces.test.connect(points, skin, 1);
+    faces.test.connect(points, rim,  1);
+    faces.test.connect(toward, skin, 3);
+    faces.test.connect(skin,   weld, 0);
+    faces.test.connect(rim,    weld, 0);
+    const Bits bits = faces.run(weld);
+    EXPECT_EQ(skin.get_warnings(), std::vector<std::string>{});
+    EXPECT_EQ(rim .get_warnings(), std::vector<std::string>{});
+    EXPECT_EQ(bits, build([&position](Kit_mesh_builder& builder) {
+        for (int k = 0; k < 9; ++k) {
+            const glm::vec3 p = position(k);
+            static_cast<void>(builder.add_vertex(p));
+            static_cast<void>(builder.add_vertex(glm::vec3{p.x, p.y, -p.z}));
+        }
+        const uint32_t first = builder.get_facet_count();
+        for (uint32_t i = 0; i < 4; ++i) {
+            const uint32_t a = (2 * (i % 2)) + (6 * (i / 2));
+            builder.set_slot((i == 3) ? 2 : 1);
+            if ((i % 3) != 0) {
+                builder.add_triangle(a,     a + 2, a + 6);
+                builder.add_triangle(a + 2, a + 8, a + 6);
+                builder.add_triangle(a + 1, a + 7, a + 3);
+                builder.add_triangle(a + 3, a + 7, a + 9);
+            } else {
+                builder.add_triangle(a,     a + 2, a + 8);
+                builder.add_triangle(a,     a + 8, a + 6);
+                builder.add_triangle(a + 1, a + 9, a + 3);
+                builder.add_triangle(a + 1, a + 7, a + 9);
+            }
+        }
+        builder.map_projected_sides(first, editor::Kit_texture_frame{.x_axis = {0.0f, 0.0f, 1.0f}});
+        builder.set_slot(0);
+        const uint32_t walls = builder.get_facet_count();
+        const auto add_wall = [&builder](const uint32_t from, const uint32_t to) {
+            builder.add_quad(to, from, from + 1, to + 1);
+            builder.add_hard_edge(from, to);
+            builder.add_hard_edge(from + 1, to + 1);
+        };
+        for (uint32_t i = 0; i < 2; ++i) {
+            add_wall(2 * i, (2 * i) + 2);
+            add_wall((6 * i) + 4, (6 * i) + 10);
+            add_wall((2 * i) + 14, (2 * i) + 12);
+            add_wall((6 * i) + 6, 6 * i);
+        }
+        builder.map_planar(walls, editor::Kit_texture_frame{});
+        builder.add_hard_creases(walls);
+        // The corners join walls of one part that add_hard_creases() sees; the walls of one plane share no hard edge.
+        builder.add_hard_edges_by_angle(first, editor::c_kit_default_hard_edge_degrees);
+    }));
+}
+
+// Two rings of six points: walls that are given their coordinates around, an end of its own map, and a hard edge.
+TEST(Geometry_graph_parts, faces_take_given_coordinates_and_words_of_their_rows)
+{
+    const auto           angle = [](const uint32_t j) { return static_cast<float>(2.0 * 3.14159265358979323846 * j / 6.0); };
+    Loft_case            faces;
+    Geometry_graph_node& frame   = faces.test.add("frame", {{"form", 1}, {"origin", {0.5f, 1.0f, 0.25f}}, {"direction", {0.0f, 0.0f, -1.0f}}});
+    Geometry_graph_node& points  = faces.add_rings({"a = 2 * pi * j / m", "cos(a); i; -sin(a)"}, 2, 6);
+    Geometry_graph_node& texture = faces.add_rings({"j; 1 - i; 0"}, 2, 6);
+    Geometry_graph_node& part    = faces.test.add("faces", {{"map", "given"}, {"s_period", 6.0f}, {"t_period", 1.0f}, {"slot", 3}, {"around", 6}, {"rows", {
+        "int next = (j + 1) % m", "j; next; next + m; j + m", "if eq(j, 0): planar 5; 4; 3; 2; 1; 0", "if eq(j, 0): 0 + first_ring; 7; 8; 9; 10; 11", "hard j; next", "if eq(j, 2): hard j; j + m; next + m"
+    }}, {"inputs", {{{"name", "first_ring"}, {"type", "int"}, {"value", 6}}}}});
+    faces.test.connect(frame,   part, 0);
+    faces.test.connect(points,  part, 1);
+    faces.test.connect(texture, part, 2);
+    faces.test.graph.evaluate();
+    ASSERT_EQ(part.get_warnings().size(), 1u); // the given coordinates of the end span more than half the period
+    EXPECT_NE(part.get_warnings().front().find("The facet of the row 4 at i = 0, j = 0 spans"), std::string::npos) << part.get_warnings().front();
+    part.read_parameters({{"rows", {
+        "int next = (j + 1) % m", "j; next; next + m; j + m", "if eq(j, 0): planar 5; 4; 3; 2; 1; 0", "if eq(j, 0): first_edge first_ring; 7; 8; 9; 10; 11", "hard j; next", "if eq(j, 2): hard j; j + m; next + m"
+    }}});
+    const Bits bits = faces.run(part);
+    EXPECT_EQ(bits, build([&angle](Kit_mesh_builder& builder) {
+        const Kit_frame place = editor::make_kit_frame_turned(glm::vec3{0.5f, 1.0f, 0.25f}, glm::vec3{0.0f, 0.0f, -1.0f});
+        for (uint32_t i = 0; i < 2; ++i) {
+            for (uint32_t j = 0; j < 6; ++j) {
+                static_cast<void>(builder.add_vertex(
+                    place.at(glm::vec3{static_cast<float>(std::cos(static_cast<double>(angle(j)))), static_cast<float>(i), static_cast<float>(-std::sin(static_cast<double>(angle(j))))}),
+                    glm::vec2{static_cast<float>(j), 1.0f - static_cast<float>(i)}
+                ));
+            }
+        }
+        builder.set_slot(3);
+        {
+            const editor::Kit_texture_scope scope{builder, 6.0f, editor::Kit_texture_kind::metric, 1.0f};
+            for (uint32_t j = 0; j < 6; ++j) {
+                builder.add_quad(j, (j + 1) % 6, ((j + 1) % 6) + 6, j + 6);
+            }
+        }
+        const std::array<uint32_t, 6> low {5, 4, 3, 2, 1, 0};
+        const std::array<uint32_t, 6> high{6, 7, 8, 9, 10, 11};
+        const uint32_t end = builder.get_facet_count();
+        builder.add_polygon(low);
+        builder.map_planar(end, editor::Kit_texture_frame{.origin = place.origin, .x_axis = place.x, .up_axis = place.y});
+        builder.add_polygon(high);
+        builder.map_first_edge(end + 1);
+        builder.add_hard_loop(0, 6);
+        builder.add_hard_edge(2, 8);
+        builder.add_hard_edge(8, 9);
+        builder.add_hard_edges_by_angle(0, editor::c_kit_default_hard_edge_degrees);
+    }));
+}
+
+TEST(Geometry_graph_parts, faces_that_make_no_part_say_which_row)
+{
+    const auto           rows   = [](const std::initializer_list<const char*> texts) { return nlohmann::json(std::vector<std::string>{texts.begin(), texts.end()}); };
+    const nlohmann::json quad   = rows({"0; 1; 2; 3"});
+    const nlohmann::json square = {"0; 0; 0", "1; 0; 0", "1; 1; 0", "0; 1; 0"};
+    for (const auto& [points, parameters, message] : std::initializer_list<std::tuple<nlohmann::json, nlohmann::json, const char*>>{
+        {square,                                       {{"rows", quad}},                                      ""},
+        {square,                                       {{"rows", rows({"0; 1; 2", "0; 2; i + 3"})}, {"count", 2}},  "The facet of the row 2 at i = 1, j = 0 has the point 4 of 4"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "0; 2; -1"})}},                   "the row 2 gives the point -1 at i = 0"},
+        {square,                                       {{"rows", rows({"0; 1; 0 / 0"})}},                           "the row 1 gives the point"},
+        {square,                                       {{"rows", rows({"0; 1; 2; 1"})}},                            "has the point 1 twice"},
+        {{"0; 0; 0", "1; 0; 0", "1; 1; 0.1", "0; 1; 0"}, {{"rows", quad}},                                    "is not flat"},
+        {{"0; 0; 0", "1; 0; 0", "2; 0; 0"},            {{"rows", rows({"0; 1; 2"})}},                               "has no area"},
+        {{"0; 0; 0", "1; 0; 0", "0.2; 0.2; 0", "0; 1; 0"}, {{"rows", quad}},                                  "a corner at the point 2 that is straight or points inward"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "hard 0; 7"})}},                  "The hard edge of the row 2 at i = 0, j = 0 has the point 7 of 4"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "hard 1; 1"})}},                  "The hard edge of the row 2 at i = 0, j = 0 has the point 1 twice"},
+        {square,                                       {{"rows", quad}, {"count", 0}},                        "The rows give no facet"},
+        {square,                                       {{"rows", quad}, {"map", "given"}},                    "none are linked"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "slot i + 16: 0; 1; 2"})}},                  "the row 2 gives the slot 16"}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& part = test.add("faces");
+        EXPECT_EQ(part.refuse_parameters(parameters), "") << message;
+        part.read_parameters(parameters);
+        test.connect(test.add("formula_points", {{"rows", points}}), part, 1);
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        EXPECT_EQ(warnings.empty(), std::string_view{message}.empty()) << message;
+        EXPECT_TRUE(warnings.empty() || (warnings.front().find(message) != std::string::npos)) << warnings.front();
+        EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), warnings.empty() ? 1u : 0u);
+    }
+    Part_graph           test;
+    Geometry_graph_node& part = test.add("faces");
+    test.graph.evaluate();
+    EXPECT_EQ(part.get_warnings(), std::vector<std::string>{"The faces have no points"});
+    for (const auto& [parameters, message] : std::initializer_list<std::pair<nlohmann::json, const char*>>{
+        {{{"rows", rows({"0; 1"})}},                                                     "'0; 1' is not 'a; b; c'"},
+        {{{"rows", rows({"hard 1"})}},                                                   "'hard 1' is not 'a; b; c'"},
+        {{{"rows", rows({"flat 0; 1; 2"})}},                                             "in 'flat 0'"},
+        {{{"rows", rows({"slot = 1", "0; 1; 2"})}},                                      "'slot' is a word of the rows"},
+        {{{"rows", rows({"slot 1; 0; 1; 2"})}},                                          "no ':' after its slot"},
+        {{{"rows", rows({"hard = 1"})}},                                                 "'hard' is a word of the rows"},
+        {{{"rows", rows({"0; 1; 2"})}, {"inputs", {{{"name", "planar"}, {"value", 1.0f}}}}},              "'planar' is a word of the rows"},
+        {{{"rows", rows({"0; 1; 2"})}, {"inputs", {{{"name", "frame"}, {"value", 1.0f}}}}},               "'frame' is an input the node has"},
+        {{{"map", "around"}},                                                      "'map' must be one of planar"},
+        {{{"count", 5000}},                                                        "'count' must be from 0 to 4096"},
+        {{{"slot", 16}},                                                           "'slot' must be from 0 to 15"},
+        {{{"no_such_field", 1}},                                                   "there is no field 'no_such_field'"}
+    }) {
+        EXPECT_NE(part.refuse_parameters(parameters).find(message), std::string::npos) << parameters << part.refuse_parameters(parameters);
+    }
+}
+
+// A drag moves the points and not the rows: the facets of the last run stay, and one with other values does not.
+TEST(Geometry_graph_parts, faces_run_their_rows_again_only_for_other_values)
+{
+    Part_graph           test;
+    Geometry_graph_node& points = test.add("formula_points", {{"rows", {"0; 0; 0", "wide; 0; 0", "wide; 1; 0", "0; 1; 0"}}, {"inputs", {{{"name", "wide"}, {"value", 1.0f}}}}});
+    Geometry_graph_node& wide   = test.add("float",   {{"value", 1.0f}});
+    Geometry_graph_node& last   = test.add("integer", {{"value", 2}});
+    Geometry_graph_node& part   = test.add("faces",   {{"rows", {"0; 1; last"}}, {"inputs", {{{"name", "last"}, {"type", "int"}}}}});
+    test.connect(wide,   points, 4);
+    test.connect(points, part,   1);
+    test.connect(last,   part,   9);
+    const auto get_positions = [&part]() {
+        Kit_mesh_builder builder;
+        editor::run_kit_part_list(*part.get_output(0).get_part(), builder);
+        return builder.get_positions();
+    };
+    test.graph.evaluate();
+    EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 0.0f}}));
+    wide.read_parameters({{"value", 3.0f}});
+    test.graph.evaluate();
+    EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {3.0f, 1.0f, 0.0f}}));
+    last.read_parameters({{"value", 3}});
+    test.graph.evaluate();
+    EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}})); // unused points stay out
+}
+
 // add_beam() between two points is a box in its frame.
 TEST(Geometry_graph_parts, a_box_in_a_beam_frame_is_a_beam)
 {

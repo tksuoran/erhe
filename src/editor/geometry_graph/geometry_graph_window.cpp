@@ -1416,6 +1416,8 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "loft",             .label = "Loft"},
                 Palette_entry{.type_name = "sweep",            .label = "Sweep"},
                 Palette_entry{.type_name = "bored_plate",      .label = "Bored Plate"},
+                Palette_entry{.type_name = "faces",            .label = "Faces"},
+                Palette_entry{.type_name = "weld",             .label = "Weld Parts"},
                 Palette_entry{.type_name = "profile",          .label = "Profile"},
                 Palette_entry{.type_name = "formula_profile",  .label = "Formula Profile"},
                 Palette_entry{.type_name = "formula_points",   .label = "Formula Points"},

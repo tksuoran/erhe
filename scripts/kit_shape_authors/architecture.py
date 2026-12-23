@@ -1,6 +1,6 @@
 """Kit architecture."""
 
-from .common import ALL_SIDES, CLEAR_WIDTH, FACE_HANDLES, SIDES, Shape_author, box_connectors, box_part, wall_properties, wall_supplies
+from .common import ALL_SIDES, CLEAR_HEIGHT, CLEAR_WIDTH, FACE_HANDLES, SIDES, Shape_author, box_connectors, box_part, wall_properties, wall_supplies
 
 
 # The rings of the pillar's parts from the bottom up, as shares: of the radius, and of the height of the base or the capital.
@@ -184,6 +184,134 @@ def author_opening_wall(editor):
     wall_properties(shape, length, height, thickness)
     for parameter, side, span in ((length, "+x", "centered"), (length, "-x", "centered"), (height, "+y", "from_base"), (thickness, "+z", "centered"), (thickness, "-z", "centered")):
         shape.handle(parameter, side, span, at=(0.5, 0.95 if parameter == thickness else 0.5, 0.5))
+    return shape
+
+
+def author_door_wall(editor):
+    shape = Shape_author(editor, "Wall with door opening", part="weld")
+    shape.image_zoom = 0.4
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (2.0, 64.0), (2.5, 6.0, 0.5))
+    height = shape.length((0, 420), "height", "Size along Y", 1.0, (2.5, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
+    thickness = shape.length((0, 840), "thickness", "Size along Z", 0.25, (0.02, 4.0), (0.15, 0.4, 0.05), scale="meters")
+    opening_width = shape.length((0, 1260), "opening_width", "Clear width of the door", 1.2, (0.3, 1.8), (0.9, 1.6, 0.1), scale="meters")
+    opening_height = shape.length((0, 1680), "opening_height", "Clear height of the door", 2.2, (0.5, 2.4), (2.0, 2.4, 0.05), scale="meters")
+    shape.seed((-300, 0))
+
+    # The frame keeps its sizes where the jambs and the header have room; its widths shrink with a narrow jamb, its heights with
+    # a low header.
+    sizes = shape.formulas((340, 0), {"length": length, "height": height, "thickness": thickness, "opening_width": opening_width, "opening_height": opening_height}, [
+        "wide = min(1, 0.5 * (length - opening_width) / 0.42)",
+        "high = min(1, (height - opening_height) / 0.45)",
+        "splay_x = 0.07 * wide",                                 # the chamfer from the frame down to the opening's edge
+        "splay_y = 0.07 * high",
+        "band = 0.1 * wide",                                     # the frame's flat band
+        "bevel_x = 0.035 * wide",                                # half the width of the groove around the frame
+        "bevel_y = 0.035 * high",
+        "lintel = 0.2 * high",                                   # between the groove's centers
+        "groove = min(min(bevel_x, bevel_y), 0.16 * thickness)", # its depth, and that of the opening's edge
+        "reveal = min(0.9 * min(splay_x, splay_y), 0.28 * thickness)",
+        "half_length = 0.5 * length",
+        "front = 0.5 * thickness"
+    ])
+
+    # A grid of 16 by 9 points on the front, each with its mirror image on the back after it. The column h counts from the
+    # opening's edge out: 1 the frame, 2 its band's end, 3 the groove, 4, 5 the groove around the ear, 6, 7 the wall's end.
+    points = shape.formula_points((900, 0), {**{name: sizes[name] for name in ("splay_x", "splay_y", "band", "bevel_x", "bevel_y", "lintel", "groove", "reveal", "half_length", "front")},
+                                             "height": height, "opening_width": opening_width, "opening_height": opening_height}, [
+        "int column = i % 16",
+        "int row = floor(i / 16)",
+        "int h = select(lt(column, 8), 7 - column, column - 8)",
+        "out = select(eq(h, 7), half_length, opening_width / 2 + splay_x * min(h, 1) + band * clamp(h - 1, 0, 1) + bevel_x * max(h - 2, 0))",
+        "x = select(lt(column, 8), -out, out)",
+        "groove_low = opening_height + splay_y + bevel_y",       # under the ear
+        "groove_high = groove_low + lintel",                     # over the lintel
+        "y_low = select(eq(row, 0), 0, select(eq(row, 1), opening_height, groove_low + bevel_y * (row - 3)))",
+        "y_high = select(eq(row, 8), height, groove_high + bevel_y * (row - 6))",
+        "y = select(lt(row, 5), y_low, y_high)",
+        "bool beside = and(eq(h, 3), le(row, 3))",
+        "bool under_ear = and(eq(h, 4), eq(row, 3))",
+        "bool around_ear = and(eq(h, 5), and(ge(row, 3), le(row, 6)))",
+        "bool over = and(le(h, 4), eq(row, 6))",
+        "bool edge = and(eq(h, 0), le(row, 1))",
+        "z = front - select(edge, reveal, select(beside + under_ear + around_ear + over, groove, 0))",
+        "x; y; z",
+        "x; y; -z"
+    ], count=144, width=620)
+
+    # The cells between the points, 15 to a row; where the groove or the chamfer turns a corner a cell is two triangles.
+    facing = shape.add("frame", (900, 1100), form=1, direction=[0.0, 0.0, 1.0])
+    skin = shape.faces((1700, 0), points, {}, [
+        "int column = i % 15",
+        "int row = floor(i / 15)",
+        "int c = abs(column - 7)",                               # from the opening's column
+        "int a = 2 * (16 * row + column)",
+        "int b = a + 2",
+        "int c0 = a + 34",
+        "int d = a + 32",
+        "bool trim = and(lt(row, 6), le(c, select(lt(row, 3), 3, 5)))",
+        "bool low = or(eq(row, 2), eq(row, 3))",                 # the corners under the ear
+        "bool corner = or(and(low, or(eq(c, 8 - row), eq(c, 6 - row))), and(eq(c, row), or(eq(row, 1), and(ge(row, 5), le(row, 6)))))",
+        "bool rising = eq(low, lt(column, 7))",                  # split from a to c0, else from b to d
+        "int kind = select(eq(i, 7), 0, select(corner, 2 + rising, 1))",  # 0 is the opening
+        "if eq(kind, 1): slot trim: a; b; c0; d",
+        "if eq(kind, 1): slot trim: a + 1; d + 1; c0 + 1; b + 1",
+        "if eq(kind, 3): slot trim: a; b; c0",
+        "if eq(kind, 3): slot trim: a; c0; d",
+        "if eq(kind, 3): slot trim: a + 1; c0 + 1; b + 1",
+        "if eq(kind, 3): slot trim: a + 1; d + 1; c0 + 1",
+        "if eq(kind, 2): slot trim: a; b; d",
+        "if eq(kind, 2): slot trim: b; c0; d",
+        "if eq(kind, 2): slot trim: a + 1; d + 1; b + 1",
+        "if eq(kind, 2): slot trim: b + 1; d + 1; c0 + 1"
+    ], count=120, width=520, map="projected", links={"texture frame": facing})
+    # The walls through the slab on the same points: its ends with the opening's jambs, then the floor, the lintel and the top.
+    ends = shape.faces((1700, 1450), points, {}, [
+        "int a = 32 * i",
+        "a; a + 32; a + 33; a + 1",
+        "if eq(i, 0): slot 1: 46; 14; 15; 47",
+        "if eq(i, 0): slot 1: 16; 48; 49; 17",
+        "a + 62; a + 30; a + 31; a + 63"
+    ], count=8, map="planar", edges="around_faces")
+    levels = shape.faces((1700, 2450), points, {}, [
+        "int a = 2 * j",
+        "int top = 256 + 2 * j",
+        "if ne(j, 7): slot le(abs(j - 7), 3): a + 2; a; a + 1; a + 3",
+        "if eq(j, 7): slot 1: 48; 46; 47; 49",
+        "top; top + 2; top + 3; top + 1"
+    ], around=15, map="planar", edges="around_faces")
+    welded = shape.weld((2300, 0), skin, ends, levels, node=shape.part)
+
+    shape.shape_output(
+        (3500, 0), (3100, 0), welded,
+        id="architecture.door_wall", kit="architecture", display_name="Wall with door opening",
+        description="Wall along X with a door opening from the floor at its center in a frame with a lintel; ends and top meet plain walls.",
+        tags=["obstacle", "wall", "opening", "tiles", "size:4x1"], material_slots=["wall", "trim"], collision="triangle_mesh",
+        mirror_planes=["x", "z"], seam_sides=["-x", "+x", "+y"]
+    )
+    reach = shape.formulas((2300, 700), {"half_length": sizes["half_length"], "front": sizes["front"]}, ["left = -half_length", "right = half_length", "ahead = front", "behind = -front"], width=300)
+    run = {"types": ["generic", "wall"]}
+    x, y = 2700, 0
+    connectors = {
+        "start": shape.connector((x, y), "start", SIDES["-x"], at=("x", reach["left"]), **run),
+        "end":   shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", reach["right"]), **run),
+        "base":  shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"]),
+        "top":   shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    }
+    shape.connector((x, y + 840), "opening_front", SIDES["+z"], at=("z", reach["ahead"]))
+    shape.connector((x, y + 1050), "opening_back", SIDES["-z"], at=("z", reach["behind"]))
+    wall_supplies(shape, connectors, length, height, thickness)
+    wall_properties(shape, length, height, thickness)
+    agent = shape.add("agent", (2300, 1500))
+    for n, (what, than, size, need) in enumerate((("width", "narrower", opening_width, CLEAR_WIDTH), ("height", "lower", opening_height, CLEAR_HEIGHT))):
+        shape.check((x, y + 1300 + 300 * n), "walkability", "less", f"opening {what} {{a}} m is {than} than the agent's {{b}} m", size, (agent, need))
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    shape.handle(height, "+y", "from_base")
+    for side in ("+z", "-z"):
+        shape.handle(thickness, side, at=(0.12, 0.5, 0.5))        # beside the opening
+    for side in ("+x", "-x"):
+        shape.handle(opening_width, side, "inside", kind="line", at=(0.5, 0.25, 1.0))
+    shape.from_base_handle(opening_height, "+y", at=(0.5, 0.5, 1.0))
     return shape
 
 
@@ -1399,4 +1527,201 @@ def author_stepped_platform(editor):
     return shape
 
 
-AUTHORS = {"architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+# The rings of the stone lantern's turned parts from the bottom up: scale in half widths, height in shares of the height.
+LANTERN_PEDESTAL = [(0.86, 0.0), (0.86, 0.034), (0.78, 0.041), (0.78, 0.06), (0.7, 0.07), (0.58, 0.104), (0.42, 0.128), (0.36, 0.136)]
+LANTERN_PLATFORM = [(0.3, 0.495), (0.38, 0.512), (0.62, 0.548), (0.72, 0.56), (0.72, 0.584), (0.66, 0.592)]
+LANTERN_COLLAR = [(0.17, 0.895), (0.25, 0.918), (0.25, 0.927), (0.14, 0.927)]
+LANTERN_JEWEL = [(0.1, 0.928), (0.185, 0.948), (0.195, 0.962), (0.13, 0.982)]
+LANTERN_SHAFT = [("wide", 0.128), ("wide", 0.15), ("thin", 0.157), ("thin", 0.298), ("wide", 0.304), ("wide", 0.33),
+                 ("thin", 0.336), ("thin", 0.478), ("wide", 0.485), ("wide", 0.5)]
+
+
+def author_stone_lantern(editor):
+    shape = Shape_author(editor, "Stone lantern", part="lathe")
+    shape.image_zoom = 0.2
+    height = shape.length((0, 0), "height", "Size along Y", 1.5, (0.6, 4.0), (1.2, 2.1, 0.1), scale="meters")
+    width = shape.length((0, 420), "width", "Width of the cap along X; a hexagonal cap has two corners on X", 0.6, (0.3, 2.0), (0.5, 0.8, 0.05), scale="meters")
+    cap = shape.choice((0, 840), "cap", "The plan of the cap, the light box, the platform and the pedestal", ["square", "hexagonal"], default=1)
+    curve = shape.input((0, 1100), name="cap_curve", type="float", default=0.5, description="How far the cap's corners turn up and its sides bow in",
+                        unit="ratio", min=0.0, max=1.0, derive={"min": 0.2, "max": 0.9, "step": 0.05, "by_default": True})
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"h": height, "width": width, "cap": ("int", cap), "curve": curve}, [
+        "r = 0.5 * width",
+        "bool hexagonal = eq(cap, 1)",
+        "int corners = select(hexagonal, 6, 4)",
+        "turn = select(hexagonal, 0, 0.5)",                      # where the first corner is, in steps from +X
+        "apothem = select(hexagonal, sqrt(3) / 2, 1)",
+        "panel_out = 0.5 * apothem * r",                         # the window panels' outer faces from the axis
+        "core = (0.5 * apothem - 0.08) / apothem",               # the flame's scale: inside the panels
+        "wide = select(hexagonal, 0.285, 0.25)",                 # the shaft's rings and the shaft
+        "thin = select(hexagonal, 0.225, 0.195)",
+        "low = 0.596 * h",                                       # the light box
+        "high = 0.749 * h",
+        "rise = 0.108 * h",                                      # the cap
+        "eaves = 0.78 * h",
+        "edge = 0.022 * h",
+        "lift = curve * min(0.36 * r, 0.08 * h)",
+        "bow = 0.07 * curve",
+        "vec3 light = 0; 0.6725 * h; 0"
+    ], width=420)
+    def corner(name, step):
+        """The angle of a corner of the plan, and where it is in half widths: on the unit circle, or at 1 in x and z of a square."""
+        return [f"{name} = 2 * pi * ({step} + turn) / corners",
+                f"{name}_x = select(hexagonal, cos({name}), sign(cos({name})))",
+                f"{name}_z = -select(hexagonal, sin({name}), sign(sin({name})))"]
+
+    plan_inputs = {"turn": sizes["turn"], "hexagonal": ("int", cap), "corners": ("int", sizes["corners"])}
+    plan = shape.formula_profile((900, -500), plan_inputs, corner("at", "i") + ["at_x; at_z"], count=sizes["corners"])
+
+    def turned(y, rings, node=None, top=None, names=(), on_plan=True, segments=None, **parameters):
+        """A lathe of rings (scale, height share) between flat ends, or to a point at the height share top."""
+        links = {name: sizes[name] for name in names}
+        profile = shape.formula_profile((900, y), {"r": sizes["r"], "h": height, **links}, [f"r * {scale}; h * {share}" for scale, share in rings])
+        ends = shape.formulas((900, y + 420), {"h": height}, [f"low = h * {rings[0][1]}", f"high = h * {top or rings[-1][1]}"], width=240)
+        if segments is not None:
+            parameters["segments"] = segments
+        return shape.part_node("lathe", (1400, y), {"profile": profile, "bottom y": ends["low"], "top y": ends["high"], **({"plan": plan} if on_plan else {})},
+                               node=node, bottom="point", top="point", **parameters)
+
+    pedestal = turned(0, LANTERN_PEDESTAL, node=shape.part)
+    # The shaft is round under a hexagonal cap.
+    shaft = shape.part_node("switch_part", (1800, 600), {
+        "index": cap, "option 0": turned(600, LANTERN_SHAFT, names=("wide", "thin")),
+        "option 1": turned(1200, LANTERN_SHAFT, names=("wide", "thin"), on_plan=False, segments=12)
+    })
+    platform = turned(1800, LANTERN_PLATFORM)
+    sill = turned(2400, [(0.57, 0.584), (0.57, 0.606)])
+    head = turned(3000, [(0.57, 0.739), (0.57, 0.762)])
+
+    # A side of the light box: a window panel around an opening, and the post on the corner before it.
+    with shape.for_each((2300, 3600), "Windows", "weld", sizes["corners"], r=sizes["r"], turn=sizes["turn"], apothem=sizes["apothem"],
+                        panel_out=sizes["panel_out"], low=sizes["low"], high=sizes["high"], hexagonal=("int", cap), corners=("int", sizes["corners"])) as each:
+        side = each.formulas([
+            "out = 2 * pi * (i + turn + 0.5) / corners",
+            "vec3 center = panel_out * cos(out); (low + high) / 2; -panel_out * sin(out)",
+            "vec3 across = -sin(out); 0; -cos(out)",             # to the right seen from outside
+            "bool moon = lt(abs(sin(out)), 0.9)",                # the open windows are toward +Z and -Z
+            "int around = select(moon, 12, 8)",
+            "half_x = 0.97 * panel_out * select(hexagonal, 1 / sqrt(3), 1)",  # short of the corner: two panels share no point
+            "half_y = (high - low) / 2",
+            "back = -0.05 * r",
+            *corner("at", "i"),
+            "vec3 foot = panel_out / apothem * at_x; low; panel_out / apothem * at_z",
+            "vec3 radial = cos(at); 0; -sin(at)",
+            "post = 0.05 * r",
+            "post_low = -post",
+            "tall = high - low"
+        ], width=480)
+        panel = {"moon": ("bool", side["moon"]), "half_x": side["half_x"], "half_y": side["half_y"], "back": side["back"]}
+        direction = [
+            "a = 2 * pi * (j + select(moon, 0.5, 0)) / m",
+            "to_square = 1 / max(abs(cos(a)), abs(sin(a)))",
+            "least = min(half_x, half_y)"
+        ]
+        opening = direction + [                                  # a circle, or a rectangle in an even frame
+            "x = cos(a) * select(moon, 0.64 * least, to_square * (half_x - 0.26 * least))",
+            "y = sin(a) * select(moon, 0.64 * least, to_square * (half_y - 0.26 * least))"
+        ]
+        outline = direction + ["x = cos(a) * to_square * half_x", "y = sin(a) * to_square * half_y"]
+        rings = ["x; y; 0", "x; y; back"]
+        inner = shape.formula_points((960, 340), panel, opening + rings, around=side["around"])
+        outer = shape.formula_points((960, 900), panel, outline + rings[::-1], around=side["around"])
+        both = shape.formula_points((960, 1460), panel, outline + rings[::-1], around=side["around"])
+        shape.link(inner, both, "before")
+        frame = shape.part_node("frame", (960, 2020), {"origin": side["center"], "direction": side["across"]}, form=1)
+        lofts = [shape.part_node("loft", (1550, 340 + 560 * n), {"frame": frame, "points": points, "ring points": side["around"]}, first_end="open", last_end="open")
+                 for n, points in enumerate((inner, outer))]
+        # The rings: the opening's front and back, the outline's back and front.
+        plates = shape.faces((1550, 1460), both, {}, [
+            "int next = (j + 1) % m",
+            "3 * m + j; 3 * m + next; next; j",
+            "m + j; m + next; 2 * m + next; 2 * m + j"
+        ], around=side["around"], links={"frame": frame})
+        shape.weld((2050, 340), *lofts, plates, node=each.part)
+        post_frame = shape.part_node("frame", (960, 2300), {"origin": side["foot"], "direction": side["radial"]}, form=1)
+        post = shape.box((1550, 2200), (side["post_low"], 0.0, side["post_low"]), (side["post"], side["tall"], side["post"]), frame=post_frame,
+                         map_mode="along", map_axis="y")
+        shape.link(post, each.output, "part")
+        shape.placed[each.output] = (2400, 340)
+    windows = each.node
+
+    flame = turned(4200, [("0.3 * core", 0.604), ("0.36 * core", 0.624), ("0.12 * core", 0.646)], names=("core",), slot=1)
+
+    # The cap from its underside out to the eaves, up their edge and up the slope, steep at the top and level at the eaves. A
+    # ring's scale is s; toward the corners it rises, and its sides bow in.
+    slope = {name: sizes[name] for name in ("r", "rise", "eaves", "edge", "lift", "bow")} | plan_inputs
+    ring = [
+        "steep = (1 - s) / 0.8",
+        "y = eaves + select(eq(i, 1), 0, edge) + rise * steep * sqrt(steep)"
+    ]
+    cap_points = shape.formula_points((900, 4900), {**slope, "h": height}, [
+        "s = select(eq(i, 0), 0.6, select(le(i, 2), 1, select(eq(i, 3), 0.76, select(eq(i, 4), 0.54, select(eq(i, 5), 0.35, 0.2)))))",
+        *ring,
+        "bool is_under = eq(i, 0)",
+        "int run = m / corners",                                 # points to a side
+        "int side = floor(j / run)",
+        "share = (j - side * run) / run",
+        *corner("a", "side"),
+        *corner("b", "side + 1"),
+        "middle = 1 - (1 - 2 * share) ^ 2",                      # 1 in the middle of a side, 0 at a corner
+        "reach = r * s * (1 - select(is_under, 0, bow * s * middle))",
+        "reach * ((1 - share) * a_x + share * b_x); select(is_under, 0.757 * h, y + lift * s ^ 3 * (1 - middle)); reach * ((1 - share) * a_z + share * b_z)"
+    ], count=7, width=720)
+    around = shape.formulas((900, 5700), {"hexagonal": ("bool", sizes["hexagonal"]), "h": height, "eaves": sizes["eaves"], "edge": sizes["edge"], "rise": sizes["rise"]}, [
+        "int points = select(hexagonal, 36, 32)", "vec3 under = 0; 0.757 * h; 0", "vec3 tip = 0; eaves + edge + rise; 0"
+    ], width=320)
+    shape.link(around["points"], cap_points, "around")
+    # A side's halves mirror, 6 points to a side of 36, 8 to one of 32; the hips are creases.
+    in_side = "(j % select(eq(m, 36), 6, 8))"
+    cap_part = shape.part_node("loft", (1800, 4900), {"points": cap_points, "ring points": around["points"], "first point": around["under"], "last point": around["tip"]},
+                               first_end="point", last_end="point", along="longest_cell", cells=f"select(lt({in_side}, select(eq(m, 36), 3, 4)), 2, 1)",
+                               hard_rings="eq(i, 6)", hard_lines=f"eq({in_side}, 0)")
+
+    # A ridge down the slope to every corner: a three-sided beam over the corner's points.
+    with shape.for_each((2300, 5700), "Ridges", "loft", sizes["corners"], h=height, **{name: source for name, source in slope.items() if name != "bow"}) as each:
+        v = each.inputs
+        ridge = shape.formula_points((500, 340), {"at": ("int", each.i), "h": v["h"], **{name: ("int", v[name]) if name in ("hexagonal", "corners") else v[name] for name in slope if name != "bow"}}, [
+            "s = select(eq(i, 0), 1, select(eq(i, 1), 0.76, select(eq(i, 2), 0.54, select(eq(i, 3), 0.35, 0.2))))",
+            "steep = (1 - s) / 0.8",
+            "y = eaves + edge + rise * steep * sqrt(steep) + lift * s ^ 3",
+            *corner("a", "at"),
+            "wide = 0.045 * r",
+            "x = r * s * a_x",
+            "z = r * s * a_z",
+            "foot_x = x - 1.25 * wide * cos(a)",                 # under the slope and inside the corner
+            "foot_z = z + 1.25 * wide * sin(a)",
+            "foot_y = y - min(1.5 * wide, 0.9 * edge)",
+            "foot_x - wide * sin(a); foot_y; foot_z - wide * cos(a)",
+            "foot_x + wide * sin(a); foot_y; foot_z + wide * cos(a)",
+            "x; y + 0.014 * h; z"
+        ], count=5, width=560)
+        shape.part_node("loft", (1300, 340), {"points": ridge}, node=each.part, ring_points=3, map="along", cells="j", seam_point=0)
+        shape.placed[each.output] = (1700, 340)
+    ridges = each.node
+
+    collar = turned(6400, LANTERN_COLLAR, on_plan=False, segments=8)
+    jewel = turned(7000, LANTERN_JEWEL, top=1.0, on_plan=False, segments=8)
+
+    shape.shape_output(
+        (3200, 0), (2800, 0), pedestal,
+        id="architecture.stone_lantern", kit="architecture", display_name="Stone lantern",
+        description="Japanese stone lantern at its origin: a stepped pedestal, a shaft with a belt, a flaring platform, a light "
+                    "box and a broad cap under a jewel. The light box has open windows toward +Z and -Z and round moon windows "
+                    "on its other sides, around a glowing flame (slot glow) under its one point light. The cap's slope is "
+                    "steep at the top and level at the eaves; its corners turn up with cap_curve. A hexagonal cap stands on a "
+                    "round shaft, a square one on a square shaft.",
+        tags=["decoration", "obstacle", "light", "lantern", "japanese", "size:0.6x1.5"], material_slots=["stone", "glow"], default_shading="smooth",
+        collision="convex_hull", mirror_planes=["x", "z"]
+    )
+    shape.show_parts(shaft, platform, sill, head, windows, flame, cap_part, ridges, collar, jewel)
+    shape.connector((2800, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    # A flame behind stone: dimmer and shorter of reach than a lamp.
+    shape.light_frame((2800, 760), "light", at=(("position", sizes["light"]),), direction=[0.0, -1.0, 0.0], color=[1.0, 0.72, 0.42], intensity=12.0, range=6.0)
+    for side in ("+x", "-x"):
+        shape.handle(width, side, at=(0.5, 0.79, 0.5))            # on the cap
+    shape.handle(height, "+y", "from_base")
+    return shape
+
+
+AUTHORS = {"architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

@@ -76,8 +76,8 @@ with one `shape_output` node.
 - The order of the links to `shape_output` says nothing: property mappings are
   listed by property, detail counts by parameter and supplies by connector and
   property. Two detail counts on one input and two equal mappings are refused.
-- `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `transform_part`,
-  `repeat_part` and `switch_part` make the mesh
+- `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `faces`, `weld`,
+  `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `extrusion` takes a concave outline with its convex `pieces`, each a list of
   points counted from 0. A point may be a formula without spaces over `n`, the
@@ -88,6 +88,10 @@ with one `shape_output` node.
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or
   in `formula_profile`; the runs of a for-each group share none.
+- `faces` makes facets over the points of one `formula_points`, and `weld` joins
+  parts to one skin (`doc/editor/geometry_nodes.md` "Faces"). Without a weld parts
+  that meet keep points of their own, which the checks accept at different places
+  alone: two parts of one shape need the weld where they share a point.
 - `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it
   passes the checks of a kit mesh; what it fails is told on the node. The part
   holds a copy no later run writes. Its edges are hard by angle, all hard, or as
@@ -283,8 +287,8 @@ drag step and placing times. The hull of a body is compared by its reach along 2
 directions and its vertex count, not by the count of points it was made of, which
 depends on the last bit of points that nearly coincide.
 
-`architecture.bridge_deck`, `architecture.buttress`, `architecture.pillar`, `architecture.railing`,
-`architecture.stepped_platform`, `architecture.timber_bay`, `architecture.torii`,
+`architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`, `architecture.pillar`, `architecture.railing`,
+`architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
 `architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
@@ -383,6 +387,18 @@ same way:
 | torii | 7.11 | 7.47 |
 | railing | 9.30 | 10.4 |
 | bridge deck | 35.2 | 37.5 |
+
+The door wall and the stone lantern, measured the same way but beside another
+build, which about doubles every time (the pillar's row shows by how much):
+
+| Shape | C++ | File |
+|---|---|---|
+| pillar | 10.8 | 11.3 |
+| door wall | 46.3 | 54.9 |
+| stone lantern | 92.9 | 103 |
+
+Without the preview (`Kit_shape_timing.DISABLED_drag_step`) the door wall takes
+1.8 ms in C++ and 3.2 ms from its file, the stone lantern 4.4 ms and 6.8 ms.
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.
