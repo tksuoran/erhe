@@ -88,7 +88,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1 - S5, B1 - B12 and A1 - A11 are built; the reviews R0 - R2, R4 and R5 are done; next A12, A13, B14, B13. Open defect: during a drag in a shape's graph, a piece resting on a late one keeps the old place until the next step or the release (`Kit_shape_drag::update()` follows nothing). No unit waits for
+  flow, waves, harness). S1 - S5, B1 - B12, B14 and A1 - A13 are built; the reviews R0 - R2, R4 and R5 are done; next B13, the reviews R3 and R6, then the final passes. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). The readout of a point handle covers its X arm. No unit waits for
   the user, who reviews the choices afterwards (ruling U8).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has

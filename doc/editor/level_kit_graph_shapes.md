@@ -56,8 +56,10 @@ what depends on the change.
 
 ## Shape files
 
-`Level_kits::load_shape_files()` reads `res/editor/kit_shapes/<id>.json` at
-startup, sorted by name. A file is a geometry graph group file as Save As
+`Level_kits::load_shape_files()` reads the shape files at startup, sorted by
+name: the shipped ones of `res/editor/kit_shapes/`, then the user's of the
+setting `level_kit.user_shape_directory` (default `config/editor/kit_shapes`,
+not in git; made with the first shape). A file is a geometry graph group file as Save As
 writes it, with its nested groups embedded, and its name is the shape's id.
 
 - A field no node reads, or that a node reads as another value, refuses the
@@ -66,6 +68,10 @@ writes it, with its nested groups embedded, and its name is the shape's id.
 - A file takes the table place of the C++ shape with its id.
   `Kit_shape_library::get_reference_shape()` still gives the C++ one, for the
   comparison.
+- The id of a user's shape is `user.<name>`, in any kit, and no shipped shape
+  has that prefix. A file whose id is not of its directory changes nothing and
+  is listed with the holder of the id (`refused_files`).
+- A kit exists as long as a shape names it.
 - A file that gives no shape makes a failed shape: one error line in the
   `editor.scene` log, a line in the Level Kit window under Failed Shapes and in
   `failed_shapes` of `level_get_kits`. No C++ shape stands in for it. Pieces of
@@ -109,6 +115,8 @@ graph edits:
   on the node it names, in the graph window and in the Level Kit window. Save
   writes it all the same. At the next start such a file is a failed shape,
   which Edit Shape opens; Read File Again registers a file changed outside.
+- Pieces that rest on another or carry one show first in their rank, and the
+  followers are placed again when the last of them came late.
 - Nothing registers while a scene plays or a save runs. Exit writes unsaved
   edits.
 - Layout spacing does not follow a changed extent, and a group file nested in a
@@ -121,6 +129,24 @@ of one size and 4.9 ms with 500 sizes; after the release all are final in
 0.08 s and 2.3 s.
 
 `scripts/kit_shape_graph_verify.py` checks this in the headless editor.
+
+## New, copied and deleted shapes
+
+New Shape in the Level Kit window (`level_edit_kit_shape` action `new`) writes a
+file for a name, a start (a box, or the saved file of a graph shape) and a kit,
+and opens its graph. This is no undo entry, so no placed piece lacks its file.
+New and Save As refuse an id that is taken and name a free one.
+
+- A shipped shape is edited in place, and the windows say so; where its files
+  cannot be written the button makes a copy.
+- Delete Shape asks first. It is refused for a shipped shape, while an open
+  scene has pieces of the shape, and when the file cannot be read; undo writes
+  the file again. The name is a field of the graph; the id never changes.
+- Pieces of a shape without a file keep mesh and record. The Level Kit window
+  lists such shapes with the piece count and the expected file, and Read File
+  takes the file once it is there.
+- On Android the shipped files are read from the APK and only copies can be
+  edited (by reading; not run).
 
 ## Converting a C++ shape
 
