@@ -9,6 +9,7 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "operations/compound_operation.hpp"
+#include "schematic/schematic_drive_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/property_set_operation.hpp"
@@ -1410,6 +1411,13 @@ void Level_kits::run_flow_preview(const Kit_snap_pair* const snap)
             preview.applied = true;
         }
     } else {
+        if (run) {
+            // A piece that flow or a wall fit changed may drive others.
+            std::shared_ptr<Operation> drive = drive_schematic(m_context, *preview.scene_root, Schematic_drive_part::pose_step);
+            if (drive) {
+                run = std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {std::move(run), std::move(drive)}});
+            }
+        }
         preview.run     = std::move(run);
         preview.applied = static_cast<bool>(preview.run);
     }

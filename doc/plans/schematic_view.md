@@ -188,10 +188,9 @@ the links name (OA4).
   (`doc/editor/level_tools.md` "Property flow").
 - A change of a source parameter by any other writer (a Properties edit, a
   piece handle drag, MCP, the flow, a seed change, a write of the raw
-  record) reaches the driven pieces inside the follow operation that ends
-  every kit change (F9): its rounds evaluate the driver for the pieces a
-  round changed, and a link's value beats every supply. The rounds end at
-  the Connection Step Limit, and a stop there is in the flow report.
+  record) reaches the driven pieces through the same operation, which runs
+  after the follow operation of the change (built so in A6; the follow
+  operation's own rounds do not evaluate links).
 - Live drags (SV5). A row or handle drag of a source piece is a parameter
   preview, whose every step executes that follow operation and keeps it
   applied, so the driven pieces follow it with no further code. A drag of
@@ -331,7 +330,7 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A3 | Built (`doc/editor/schematic_view.md` "The window"). For A4: remove the line "Links do not set values yet" at the end of `Schematic_piece_node::imgui()` and the `has_input_link()` term of `get_canvas_content()`. Open: 3000 pieces all in view draw in 86 ms (Debug); a simplified node at low zoom would cure it | M | opus | A2 |
 | A4 | Built (`doc/editor/schematic_view.md` "Links drive parameters"). For A5 and A6: `Schematic_driver::begin()` once per gesture, `evaluate(pieces, out_driven)` with the pieces a round changed, `keep_values()` and `release_values()` for refusals, `Kit_attachment_follow_operation::get_changed_pieces()`, `Level_kits::append_parameters_change()`. Handles of driven parameters are still drawn (A7) | M | opus | A3 |
 | A5 | Built (`doc/editor/schematic_view.md` "Links drive parameters", `doc/editor/graph_editor.md` "Parameter gestures"). A11 uses the gesture calls of `Graph_editor_node`; a row or handle drag of a source piece still previews the piece alone (A6) | M | opus | A4 |
-| A6 | Piece to piece links (the output pins exist), the frame time of 3000 pieces with a link each, the driver inside the follow rounds (D5, second item), cycle messages; group `piece-links` with a row drag and a piece handle drag of the source read mid-drag | M | opus | A5 |
+| A6 | Built (`doc/editor/schematic_view.md` "Links drive parameters"). The driver is one operation after the follow operation, for entries and drag steps, not a part of its rounds. For A7: `Level_kits::is_driven()`, `Kit_flow_skip::driven` | M | opus | A5 |
 | A7 | `Kit_piece_editor::on_edit()` keeps its owner alive itself. D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
 | A8 | D7 drawn: connector rows and pins, links from records, stubs, the rebuild messages; group `connections` | M | opus | A3 |
 | A9 | D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |

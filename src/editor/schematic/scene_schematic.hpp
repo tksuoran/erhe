@@ -54,12 +54,27 @@ public:
     ) -> std::shared_ptr<Operation> override;
     [[nodiscard]] auto get_parameter_preview() -> IParameter_preview* override { return m_services->get_value_preview(); }
 
+    void note_dirty(Geometry_graph_node& node) override { m_dirty_nodes.push_back(&node); }
+
     // The scene goes while undo entries may still hold the schematic: it follows nothing any more.
     void detach();
 
     // Applies what changed in the scene since the last call and evaluates what depends on it; every reader calls it first.
     // True when something had changed.
     auto update() -> bool;
+
+    // Evaluates the dirty nodes and what depends on them, and visits no other node.
+    void evaluate();
+
+    // What Schematic_driver keeps between its calls.
+    class Drive_state
+    {
+    public:
+        std::vector       <std::shared_ptr<Schematic_piece_node>> evaluated; // with a link into them, since the driver took them last
+        std::unordered_set<std::shared_ptr<Schematic_piece_node>> held;      // Schematic_piece_node::keep_values()
+        std::unordered_set<std::shared_ptr<Schematic_piece_node>> accepted;  // Schematic_piece_node::accept_linked_values()
+    };
+    [[nodiscard]] auto get_drive_state() -> Drive_state&;
 
     class Update_statistics
     {
@@ -85,7 +100,9 @@ public:
     // Null for a node that is not in the graph.
     [[nodiscard]] auto find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>;
     auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
-    auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
+    // Why the pins take no link: their types, or the path of the cycle it would close. Empty: they do.
+    [[nodiscard]] auto refuse_link(const erhe::graph::Pin& source_pin, const erhe::graph::Pin& sink_pin) const -> std::string;
+    auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool; // notes the refusal of a refused one
     void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
 
     // The Window of Schematic_op_traits: the bare changes of the graph.
@@ -124,7 +141,7 @@ private:
     auto enter_graph(Geometry_graph_node& node) -> bool;
     // Takes a hidden piece without a link out of the graph.
     void leave_if_unused(erhe::graph::Node& node);
-    // A link to a parameter that a Replace removed waits for the pin to be back.
+    // A link to a parameter that a Replace removed waits for the pin to be back, and while another link closes a cycle with it.
     void park_links(Geometry_graph_node& node);
     void restore_parked_links();
 
@@ -136,6 +153,11 @@ private:
     std::unordered_multimap<std::string, Schematic_piece_node*>  m_index;         // by uid
     std::vector<std::size_t>                                     m_absent;        // the pieces to drop once their scene node is gone
     std::vector<Graph_link_record<Geometry_graph_node>>          m_parked_links;
+    std::vector<Geometry_graph_node*>                            m_dirty_nodes;   // in the graph
+    Drive_state                                                  m_drive_state;
+    std::vector<Geometry_graph_node*>                            m_order;         // scratch of evaluate(), the last to evaluate first
+    std::vector<std::pair<Geometry_graph_node*, bool>>           m_visits;        // scratch: the node, whether its sinks are in m_order
+    std::unordered_set<const Geometry_graph_node*>               m_visited;       // scratch
     bool                                                         m_has_loaded{false}; // until the first update()
     Update_statistics                                            m_statistics;
     std::vector<Schematic_node_change>                           m_changes; // scratch of update()

@@ -96,6 +96,7 @@ public:
     // Drives nothing and takes nothing, and a save leaves it out.
     [[nodiscard]] auto is_dormant() const -> bool;
     [[nodiscard]] auto has_link() const -> bool;
+    [[nodiscard]] auto has_input_link() const -> bool;
 
     // The pins of the shape's parameters; null for none. make_pins() needs a node without links.
     [[nodiscard]] auto has_pins_of(const Kit_shape_definition* shape) const -> bool;
@@ -118,6 +119,7 @@ public:
     [[nodiscard]] auto get_refusal(std::size_t parameter_index) const -> const std::string&;
     // False, and out unchanged, for a parameter without a link or with one from a dormant node; else its source as "<node>.<pin>".
     auto get_driver_text(std::size_t parameter_index, std::string& out) const -> bool;
+    [[nodiscard]] auto is_driven(std::size_t parameter_index) const -> bool; // as get_driver_text() tells
     void mark_rows_dirty();
     [[nodiscard]] auto get_shape_id  () const -> const std::string&;
     [[nodiscard]] auto get_shape_text() const -> const std::string&; // the shape's display name, else the record's id

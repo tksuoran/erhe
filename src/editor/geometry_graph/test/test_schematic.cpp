@@ -453,9 +453,13 @@ protected:
     // What an undo entry ends in, without the undo: the pieces take the values of their links.
     auto drive() -> std::vector<std::string>
     {
+        Schematic_driver driver{*schematic};
+        return drive(driver);
+    }
+    auto drive(Schematic_driver& driver) -> std::vector<std::string>
+    {
         std::vector<std::string>            changed;
         std::vector<Schematic_piece_values> driven;
-        Schematic_driver                    driver{*schematic};
         driver.begin();
         driver.evaluate({}, driven);
         for (int round = 0; !driven.empty(); ++round) {
@@ -550,7 +554,7 @@ TEST_F(Schematic_driver_test, a_refused_value_leaves_the_last_one_and_says_why)
 
     // A value refused where it is applied is kept until the next entry tries again.
     set(*width, {{"value", 3.0f}});
-    node->keep_values("the floor refuses");
+    Schematic_driver{*schematic}.keep_values(node, "the floor refuses");
     schematic->update();
     EXPECT_FALSE(node->is_asked_for_other_values());
     EXPECT_EQ(node->get_refusal(0), "the floor refuses");
@@ -567,11 +571,11 @@ TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_a
     ASSERT_TRUE(link(*height, 0, *node, 1));
     EXPECT_TRUE(drive().empty());
     const auto                    before = piece->get_value(Kit_piece::parameters_property);
-    Schematic_driver              driver{*schematic};
     const auto                    step   = [&](const float value) {
         piece->set_value(Kit_piece::parameters_property, before); // the last step is taken back
         set(*height, {{"value", value}});
-        const std::size_t changed = drive().size();
+        Schematic_driver  driver{*schematic};
+        const std::size_t changed = drive(driver).size();
         driver.accept_linked_values();
         return changed;
     };
@@ -589,7 +593,7 @@ TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_a
     EXPECT_EQ(read(*piece, "height"), 12.0f);
 
     // Without the drag the refused value leaves the piece as it is.
-    driver.forget_accepted_values();
+    Schematic_driver{*schematic}.forget_accepted_values();
     piece->set_value(Kit_piece::parameters_property, before);
     EXPECT_TRUE(drive().empty());
     EXPECT_EQ(read(*piece, "height"), 3.0f);
@@ -621,6 +625,113 @@ TEST_F(Schematic_driver_test, a_chain_of_pieces_settles_and_a_dormant_source_dri
     set(*value, {{"value", 9.0f}});
     EXPECT_EQ(drive().size(), 2u);
     EXPECT_EQ(read(*second, "height"), 9.0f);
+}
+
+TEST_F(Schematic_driver_test, a_loaded_graph_evaluates_and_drives)
+{
+    const std::shared_ptr<Mesh>                piece = place("piece");
+    const std::shared_ptr<Geometry_graph_node> value = add_value("float", {{"value", 7.0f}});
+    ASSERT_TRUE(link(*value, 0, *find(*piece), 1));
+    const nlohmann::json saved = schematic->write_graph();
+    schematic->detach();
+    schematic = make_schematic(host);
+    ASSERT_TRUE(schematic->read_graph(saved));
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "height"), 7.0f);
+    for (const std::shared_ptr<Geometry_graph_node>& node : schematic->nodes()) {
+        if (!std::dynamic_pointer_cast<Schematic_piece_node>(node)) {
+            set(*node, {{"value", 8.0f}});
+        }
+    }
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "height"), 8.0f);
+}
+
+TEST_F(Schematic_driver_test, only_what_depends_on_a_change_is_evaluated)
+{
+    std::vector<std::shared_ptr<Mesh>> chain;
+    for (int i = 0; i < 20; ++i) {
+        chain.push_back(place(("chain " + std::to_string(i)).c_str()));
+        if (i > 0) {
+            ASSERT_TRUE(link(*find(*chain[i - 1]), 1, *find(*chain[i]), 1));
+        }
+    }
+    const std::shared_ptr<Mesh> other = place("other");
+    EXPECT_TRUE(drive().empty()); // all are 3 high
+    const auto set_height = [this](Node& node, const float height) {
+        Kit_parameter_values values = make_default_values(*kits.find_shape("block"), 1.0f, 1.0f);
+        ASSERT_TRUE(values.set_float("height", height));
+        node.set_value(Kit_piece::parameters_property, values.to_canonical_text());
+        schematic->update();
+    };
+    const Scene_schematic::Drive_state& state = schematic->get_drive_state();
+    set_height(*other, 4.0f);
+    EXPECT_TRUE(state.evaluated.empty());
+    set_height(*chain[10], 4.0f);
+    EXPECT_EQ(state.evaluated.size(), 10u);
+    EXPECT_EQ(drive().size(), 1u); // the link into it wins, and those after it never saw the 4
+    set_height(*chain[0], 5.0f);
+    EXPECT_EQ(state.evaluated.size(), 19u);
+    EXPECT_EQ(drive().size(), 19u);
+    EXPECT_EQ(read(*chain[19], "height"), 5.0f);
+}
+
+TEST_F(Scene_schematic_test, a_link_that_closes_a_cycle_is_refused_with_its_path)
+{
+    const std::shared_ptr<Mesh> a = place("a");
+    const std::shared_ptr<Mesh> b = place("b");
+    const std::shared_ptr<Mesh> c = place("c");
+    ASSERT_TRUE(link(*find(*a), 0, *find(*b), 1));
+    ASSERT_TRUE(link(*find(*b), 1, *find(*c), 0));
+    const auto refuse = [this](const Node& source, const std::size_t source_slot, const Node& sink, const std::size_t sink_slot) {
+        return schematic->refuse_link(find(source)->get_output_pins()[source_slot], find(sink)->get_input_pins()[sink_slot]);
+    };
+    EXPECT_EQ(refuse(*a, 0, *c, 1), "");
+    EXPECT_EQ(
+        refuse(*c, 1, *a, 0),
+        "the link would close a cycle, and a node cannot depend on itself: a.width -> b.height, b.height -> c.width, c.height -> a.width"
+    );
+    EXPECT_EQ(
+        refuse(*a, 0, *a, 1), // another parameter of the same piece: a cycle per node
+        "the link would close a cycle, and a node cannot depend on itself: a.width -> a.height"
+    );
+}
+
+TEST_F(Scene_schematic_test, a_returning_link_waits_while_another_closes_a_cycle_with_it)
+{
+    const std::shared_ptr<Mesh>                 a      = place("a");
+    const std::shared_ptr<Mesh>                 b      = place("b");
+    const std::shared_ptr<Schematic_piece_node> node_a = find(*a);
+    const std::shared_ptr<Schematic_piece_node> node_b = find(*b);
+    const auto count = [this]() { schematic->update(); return schematic->graph().get_links().size(); };
+    ASSERT_TRUE(link(*node_a, 0, *node_b, 0));
+    write_kit_piece(*b, Kit_piece_data{.shape = "cylinder", .parameters = "{}"}); // parks the link: no width
+    EXPECT_EQ(count(), 0u);
+    Schematic_link_insert_remove_operation back{
+        *schematic, schematic, &node_b->get_output_pins()[1], &node_a->get_input_pins()[1], Schematic_link_insert_remove_operation::Mode::insert
+    };
+    back.execute(context);
+    EXPECT_EQ(count(), 1u);
+    write_kit_piece(*b, Kit_piece_data{.shape = "block", .parameters = "{}"}); // another edit, not the undo
+    EXPECT_EQ(count(), 1u);
+    EXPECT_FALSE(node_a->get_input_pins()[1].get_links().empty());
+
+    // The later link goes: the parked one returns with the next change, and the redo of the later one then waits.
+    back.undo(context);
+    place("c");
+    EXPECT_EQ(count(), 1u);
+    EXPECT_FALSE(node_b->get_input_pins()[0].get_links().empty());
+    back.execute(context);
+    EXPECT_EQ(count(), 1u);
+    EXPECT_TRUE(node_a->get_input_pins()[1].get_links().empty());
+    ASSERT_TRUE(schematic->disconnect_pins(*schematic, &node_a->get_output_pins()[0], &node_b->get_input_pins()[0]));
+    place("d");
+    EXPECT_EQ(count(), 1u);
+    EXPECT_FALSE(node_a->get_input_pins()[1].get_links().empty());
+    // An undo of a link that waits takes it off the list.
+    back.undo(context);
+    place("e");
+    EXPECT_EQ(count(), 0u);
 }
 
 TEST_F(Schematic_driver_test, a_driven_seed_moves_what_derives_from_it_and_a_link_ends_the_derivation)

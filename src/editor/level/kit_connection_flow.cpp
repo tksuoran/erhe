@@ -29,6 +29,7 @@ auto c_str(const Kit_flow_skip skip) -> const char*
         case Kit_flow_skip::author_edit:         return "author_edit";
         case Kit_flow_skip::floor:               return "floor";
         case Kit_flow_skip::shape_refuses:       return "shape_refuses";
+        case Kit_flow_skip::driven:              return "driven";
         default:                                 return "?";
     }
 }

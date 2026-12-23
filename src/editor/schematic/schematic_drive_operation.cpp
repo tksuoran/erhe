@@ -2,6 +2,7 @@
 #include "app_context.hpp"
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
+#include "level/kit_connection_flow.hpp"
 #include "level/kit_piece_operation.hpp"
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
@@ -21,9 +22,6 @@ namespace editor {
 
 namespace {
 
-// The connection flow of driven pieces can change a piece that drives others, and so on.
-constexpr int c_round_limit = 16;
-
 [[nodiscard]] auto milliseconds_since(const std::chrono::steady_clock::time_point begin) -> double
 {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
@@ -31,8 +29,9 @@ constexpr int c_round_limit = 16;
 
 } // anonymous namespace
 
-Schematic_drive_operation::Schematic_drive_operation(const std::shared_ptr<Scene_schematic>& schematic)
+Schematic_drive_operation::Schematic_drive_operation(const std::shared_ptr<Scene_schematic>& schematic, const Schematic_drive_part part)
     : m_schematic{schematic}
+    , m_part     {part}
 {
     set_description(fmt::format("[{}] Schematic links", get_serial()));
 }
@@ -53,8 +52,9 @@ void Schematic_drive_operation::execute(App_context& context)
 
 void Schematic_drive_operation::record(App_context& context, Scene_root& scene_root)
 {
-    const bool       is_previewing = context.level_kits->is_flow_previewing();
-    Schematic_driver driver{*m_schematic};
+    const spdlog::level::level_enum log_level   = (m_part == Schematic_drive_part::entry) ? spdlog::level::warn : spdlog::level::trace;
+    const std::size_t               round_limit = context.level_kits->get_connection_step_limit();
+    Schematic_driver                driver{*m_schematic};
     std::vector<Schematic_piece_values> driven;
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     driver.begin();
@@ -62,9 +62,20 @@ void Schematic_drive_operation::record(App_context& context, Scene_root& scene_r
     m_evaluate_ms += milliseconds_since(begin);
     std::vector<std::shared_ptr<erhe::scene::Node>> changed;
     std::vector<Schematic_piece_values>             shown;
-    for (int round = 0; !driven.empty(); ++round) {
-        if (round == c_round_limit) {
-            log_scene->warn("Schematic links of '{}' stopped after {} rounds with {} pieces still changing", scene_root.get_name(), round, driven.size());
+    // The connection flow of driven pieces can change a piece that drives others, and so on.
+    for (std::size_t round = 0; !driven.empty(); ++round) {
+        if (round == round_limit) {
+            log_scene->log(
+                log_level, "Schematic links of '{}' stopped at the Connection Step Limit ({} rounds): links and connections drive each other, {} pieces still change, '{}' first",
+                scene_root.get_name(), round, driven.size(), driven.front().piece->get_title()
+            );
+            if (Kit_flow_report* const report = context.level_kits->get_flow_report(); report != nullptr) {
+                report->limit_reached = true;
+                for (const Schematic_piece_values& entry : driven) {
+                    const std::shared_ptr<erhe::scene::Node> node = entry.piece->get_referenced_scene_node();
+                    report->pending.push_back(Kit_flow_piece{.id = node->get_id(), .name = node->get_name()});
+                }
+            }
             break;
         }
         changed.clear();
@@ -73,8 +84,8 @@ void Schematic_drive_operation::record(App_context& context, Scene_root& scene_r
             for (const Schematic_piece_values& entry : driven) {
                 const std::string refusal = take(context, scene_root, std::span<const Schematic_piece_values>{&entry, 1}, changed);
                 if (!refusal.empty()) {
-                    log_scene->log(is_previewing ? spdlog::level::trace : spdlog::level::warn, "Kit piece '{}' does not take the values of its links: {}", entry.piece->get_title(), refusal);
-                    entry.piece->keep_values(refusal);
+                    log_scene->log(log_level, "Kit piece '{}' does not take the values of its links: {}", entry.piece->get_title(), refusal);
+                    driver.keep_values(entry.piece, refusal);
                 }
             }
         }
@@ -89,9 +100,9 @@ void Schematic_drive_operation::record(App_context& context, Scene_root& scene_r
         driver.evaluate(shown, driven);
         m_evaluate_ms += milliseconds_since(evaluate_begin);
     }
-    if (is_previewing) {
+    if (m_part == Schematic_drive_part::value_step) {
         driver.accept_linked_values();
-    } else {
+    } else if (m_part == Schematic_drive_part::entry) {
         driver.forget_accepted_values();
     }
     log_scene->trace(
@@ -162,6 +173,18 @@ auto Schematic_drive_operation::is_empty() const -> bool
     return m_operations.empty();
 }
 
+auto drive_schematic(App_context& context, Scene_root& scene_root, const Schematic_drive_part part) -> std::shared_ptr<Operation>
+{
+    Scene_schematic* const schematic = scene_root.find_schematic();
+    if ((schematic == nullptr) || !schematic->has_links()) {
+        return {};
+    }
+    std::shared_ptr<Schematic_drive_operation> operation =
+        std::make_shared<Schematic_drive_operation>(std::dynamic_pointer_cast<Scene_schematic>(schematic->shared_from_this()), part);
+    operation->execute(context);
+    return operation->is_empty() ? std::shared_ptr<Operation>{} : std::move(operation);
+}
+
 auto drive_schematics(App_context& context) -> std::shared_ptr<Operation>
 {
     if ((context.app_scenes == nullptr) || (context.level_kits == nullptr)) {
@@ -169,15 +192,8 @@ auto drive_schematics(App_context& context) -> std::shared_ptr<Operation>
     }
     Compound_operation::Parameters parameters;
     for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
-        Scene_schematic* const schematic = scene_root->find_schematic();
-        if ((schematic == nullptr) || !schematic->has_links()) {
-            continue;
-        }
-        const std::shared_ptr<Schematic_drive_operation> operation =
-            std::make_shared<Schematic_drive_operation>(std::dynamic_pointer_cast<Scene_schematic>(schematic->shared_from_this()));
-        operation->execute(context);
-        if (!operation->is_empty()) {
-            parameters.operations.push_back(operation);
+        if (std::shared_ptr<Operation> operation = drive_schematic(context, *scene_root, Schematic_drive_part::entry); operation) {
+            parameters.operations.push_back(std::move(operation));
         }
     }
     if (parameters.operations.size() < 2) {

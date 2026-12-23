@@ -812,10 +812,15 @@ void Geometry_graph_node::set_log_source_id(const std::size_t id)
 
 void Geometry_graph_node::on_dirty()
 {
+    const bool was_dirty = is_dirty();
     Graph_editor_node::on_dirty();
     if (m_enclosing_group != nullptr) {
         m_enclosing_group->on_inner_node_dirty(*this);
         m_enclosing_group->mark_dirty();
+        return;
+    }
+    if (const std::shared_ptr<IGeometry_graph_owner> owner = was_dirty ? std::shared_ptr<IGeometry_graph_owner>{} : get_owner(); owner) {
+        owner->note_dirty(*this);
     }
 }
 

@@ -69,8 +69,10 @@ part of the undo entry that caused it (`Schematic_drive_operation`, made by
 the follow-up of `Operation_stack`, `doc/editor/operations.md`): connecting
 sets the value at once, disconnecting leaves the last one, and the connection
 followers of a driven piece are part of the entry. `Schematic_driver`
-evaluates the graph and tells which pieces their links ask for other values;
-pieces changed by it feed the next round, at most 16.
+evaluates the nodes that depend on a change and tells which pieces their links
+ask for other values; pieces changed by it feed the next round. The rounds end
+at the Connection Step Limit; a stop there is a warning and is in the flow
+report.
 
 - A value the piece cannot have is refused: the piece keeps its last value,
   and the link and the pin turn red and say why (`refusal` in
@@ -78,8 +80,19 @@ pieces changed by it feed the next round, at most 16.
 - A driven parameter is edited at its source: its row is disabled and names
   the driver, and MCP and handle drags are refused. A raw record write or a
   Replace is followed by the link's value in the same entry.
+- A link beats connection flow: a driven parameter takes no supply (`driven` in
+  the flow report), and a wall of driven length does not fit a moved neighbour.
+- A link that would close a cycle is refused with its path, also between two
+  parameters of one piece. One that an undo, redo or Replace brings back waits
+  until the other link is gone; a cycle in a file loses its last link with a
+  warning.
+- Children of a locked kit layout are neither shown nor linked.
 - A dormant source drives nothing. A link ends "from seed" for its parameter.
 - Nodes of a schematic take no expressions.
+
+Every step of a drag that changes a source piece (a row, a piece handle, a
+transform, a floor edge) runs the same operation after its connection follow,
+so the driven pieces show what the release records.
 
 While a value node's parameter is dragged, on the canvas or in Node
 Properties, the pieces show at every step what the release will give them,

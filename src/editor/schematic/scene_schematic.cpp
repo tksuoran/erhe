@@ -102,10 +102,12 @@ auto Scene_schematic::update() -> bool
         const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
         erhe::scene::Scene_host* const host = dynamic_cast<erhe::scene::Scene_host*>(get_item_host());
         ERHE_VERIFY(host != nullptr);
-        // A new piece node takes its place from the world transform, which a node just placed has not got yet.
         erhe::scene::Scene* const scene = host->get_hosted_scene();
         ERHE_VERIFY(scene != nullptr);
-        scene->update_node_transforms();
+        // A new piece node takes its place from the world transform, which a node just placed has not got yet.
+        if (has_loaded || std::ranges::any_of(m_changes, [this](const Schematic_node_change& change) { return !m_pieces.contains(change.node_id); })) {
+            scene->update_node_transforms();
+        }
         {
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{host->item_host_mutex};
             for (const Schematic_node_change& change : m_changes) {
@@ -125,12 +127,58 @@ auto Scene_schematic::update() -> bool
         m_statistics.change_count = m_changes.size();
         m_statistics.apply_ms     = milliseconds_since(begin);
     }
-    if (m_graph.is_evaluation_needed()) {
+    if (!m_dirty_nodes.empty()) {
         const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-        m_graph.evaluate();
+        evaluate();
         m_statistics.evaluate_ms = milliseconds_since(begin);
     }
     return has_changes;
+}
+
+void Scene_schematic::evaluate()
+{
+    // Depth first from the dirty nodes along the links: a node is in m_order after everything that depends on it.
+    m_order  .clear();
+    m_visits .clear();
+    m_visited.clear();
+    for (Geometry_graph_node* const node : m_dirty_nodes) {
+        m_visits.emplace_back(node, false);
+    }
+    m_dirty_nodes.clear();
+    while (!m_visits.empty()) {
+        const auto [node, is_done] = m_visits.back();
+        m_visits.pop_back();
+        if (is_done) {
+            m_order.push_back(node);
+            continue;
+        }
+        if (!m_visited.insert(node).second) {
+            continue;
+        }
+        m_visits.emplace_back(node, true);
+        for (const erhe::graph::Pin& pin : node->get_output_pins()) {
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                m_visits.emplace_back(static_cast<Geometry_graph_node*>(link->get_sink()->get_owner_node()), false);
+            }
+        }
+    }
+    for (auto i = m_order.rbegin(), end = m_order.rend(); i != end; ++i) {
+        Geometry_graph_node& node = **i;
+        const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+        node.evaluate(m_graph);
+        node.set_evaluate_ms(milliseconds_since(begin));
+        node.mark_evaluated();
+        node.clear_dirty();
+        const Piece piece = std::dynamic_pointer_cast<Schematic_piece_node>(node.node_from_this());
+        if (piece && piece->has_input_link()) {
+            m_drive_state.evaluated.push_back(piece);
+        }
+    }
+}
+
+auto Scene_schematic::get_drive_state() -> Drive_state&
+{
+    return m_drive_state;
 }
 
 auto Scene_schematic::has_links() -> bool
@@ -336,8 +384,9 @@ void Scene_schematic::park_links(Geometry_graph_node& node)
 
 void Scene_schematic::restore_parked_links()
 {
-    std::erase_if(
-        m_parked_links,
+    // The link parked last first: of links that close a cycle together the one made last stays.
+    const auto parked = std::ranges::remove_if(
+        m_parked_links.rbegin(), m_parked_links.rend(),
         [this](const Graph_link_record<Geometry_graph_node>& record) -> bool {
             erhe::graph::Pin* const source_pin = resolve_graph_pin_record(record.source_node->get_output_pins(), record.source_pin);
             erhe::graph::Pin* const sink_pin   = resolve_graph_pin_record(record.sink_node  ->get_input_pins (), record.sink_pin);
@@ -351,12 +400,16 @@ void Scene_schematic::restore_parked_links()
             if (!enter_graph(*record.source_node) || !enter_graph(*record.sink_node)) {
                 return false;
             }
+            if (m_graph.would_create_cycle(source_pin, sink_pin)) {
+                return false; // until the link made meanwhile goes: the undo of what parked this one finds it
+            }
             if (connect_pins(*this, source_pin, sink_pin)) {
                 set_graph_link_routing(source_pin, sink_pin, record.routing);
             }
             return true;
         }
     );
+    m_parked_links.erase(m_parked_links.begin(), parked.begin().base());
 }
 
 auto Scene_schematic::find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>
@@ -375,6 +428,9 @@ void Scene_schematic::insert_node(Scene_schematic&, const std::shared_ptr<Geomet
     node->set_owner(std::dynamic_pointer_cast<Scene_schematic>(shared_from_this()));
     m_nodes.push_back(node);
     m_graph.register_node(node.get());
+    if (node->is_dirty()) { // a new node is, and told no owner
+        note_dirty(*node);
+    }
     node->mark_dirty();
 }
 
@@ -396,9 +452,47 @@ void Scene_schematic::erase_node(Scene_schematic&, const std::shared_ptr<Geometr
     std::erase(m_nodes, node);
     node->on_removed_from_graph();
     node->set_owner({}); // an undo entry may keep the node beyond the scene
+    std::erase(m_dirty_nodes, node.get());
+    if (const Piece piece = std::dynamic_pointer_cast<Schematic_piece_node>(node); piece) {
+        std::erase(m_drive_state.evaluated, piece);
+        m_drive_state.held    .erase(piece);
+        m_drive_state.accepted.erase(piece);
+    }
     for (erhe::graph::Node* const neighbor : neighbors) {
         leave_if_unused(*neighbor);
     }
+}
+
+auto Scene_schematic::refuse_link(const erhe::graph::Pin& source_pin, const erhe::graph::Pin& sink_pin) const -> std::string
+{
+    const auto name = [](const erhe::graph::Pin& pin) -> std::string {
+        const Graph_editor_node& node = static_cast<const Graph_editor_node&>(*pin.get_owner_node());
+        return fmt::format("{}.{}", node.get_title(), pin.get_name());
+    };
+    if (!are_geometry_pin_keys_compatible(source_pin.get_key(), sink_pin.get_key())) {
+        return fmt::format("'{}' and '{}' have other types", name(source_pin), name(sink_pin));
+    }
+    // From the sink's node along the links to the source's; came_by has the link that reached each node.
+    std::unordered_map<const erhe::graph::Node*, const erhe::graph::Link*> came_by{{sink_pin.get_owner_node(), nullptr}};
+    std::vector<const erhe::graph::Node*>                                  open{sink_pin.get_owner_node()};
+    for (std::size_t i = 0; (i < open.size()) && !came_by.contains(source_pin.get_owner_node()); ++i) {
+        for (const erhe::graph::Pin& pin : open[i]->get_output_pins()) {
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                if (came_by.emplace(link->get_sink()->get_owner_node(), link).second) {
+                    open.push_back(link->get_sink()->get_owner_node());
+                }
+            }
+        }
+    }
+    const auto found = came_by.find(source_pin.get_owner_node());
+    if (found == came_by.end()) {
+        return {};
+    }
+    std::string path = name(source_pin);
+    for (const erhe::graph::Link* link = found->second; link != nullptr; link = came_by.at(link->get_source()->get_owner_node())) {
+        path = fmt::format("{} -> {}, {}", name(*link->get_source()), name(*link->get_sink()), path);
+    }
+    return fmt::format("the link would close a cycle, and a node cannot depend on itself: {} -> {}", path, name(sink_pin));
 }
 
 auto Scene_schematic::connect_pins(Scene_schematic&, erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin) -> bool
@@ -406,6 +500,11 @@ auto Scene_schematic::connect_pins(Scene_schematic&, erhe::graph::Pin* const sou
     Geometry_graph_node& sink_node = static_cast<Geometry_graph_node&>(*sink_pin->get_owner_node());
     if (!enter_graph(static_cast<Geometry_graph_node&>(*source_pin->get_owner_node())) || !enter_graph(sink_node)) {
         log_graph_editor->warn("Schematic: no link into '{}': one of its nodes is not in the graph", sink_node.get_name());
+        return false;
+    }
+    if (m_graph.would_create_cycle(source_pin, sink_pin)) {
+        // An undo or redo brings a link back that a returned one closes a cycle with: it waits until that one goes.
+        m_parked_links.push_back(make_graph_link_record<Geometry_graph_node>(source_pin, sink_pin));
         return false;
     }
     if (m_graph.connect(source_pin, sink_pin) == nullptr) {
@@ -419,6 +518,10 @@ auto Scene_schematic::disconnect_pins(Scene_schematic&, erhe::graph::Pin* const 
 {
     erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
     if (link == nullptr) {
+        std::erase_if(m_parked_links, [source_pin, sink_pin](const Graph_link_record<Geometry_graph_node>& record) {
+            return (resolve_graph_pin_record(record.source_node->get_output_pins(), record.source_pin) == source_pin) &&
+                   (resolve_graph_pin_record(record.sink_node  ->get_input_pins (), record.sink_pin  ) == sink_pin);
+        });
         return false;
     }
     m_graph.disconnect(link);
@@ -492,6 +595,7 @@ void Scene_schematic::finish_load()
 {
     const std::vector<std::shared_ptr<Geometry_graph_node>> nodes = m_nodes; // a copy: erase_node() changes it
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        note_dirty(*node); // it was before it had this owner
         const Piece piece = std::dynamic_pointer_cast<Schematic_piece_node>(node);
         if (piece && !m_loaded_pieces.emplace(piece->get_uid(), piece).second) {
             erase_node(*this, piece);

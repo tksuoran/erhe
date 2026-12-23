@@ -188,9 +188,14 @@ auto Schematic_piece_node::get_refusal(const std::size_t parameter_index) const 
     return (!is_dormant() && (parameter_index < m_refusals.size())) ? m_refusals[parameter_index] : s_none;
 }
 
+auto Schematic_piece_node::is_driven(const std::size_t parameter_index) const -> bool
+{
+    return (parameter_index < m_input_pins.size()) && !m_input_pins[parameter_index].get_links().empty() && get_input(parameter_index).has_value();
+}
+
 auto Schematic_piece_node::get_driver_text(const std::size_t parameter_index, std::string& out) const -> bool
 {
-    if ((parameter_index >= m_input_pins.size()) || m_input_pins[parameter_index].get_links().empty() || !get_input(parameter_index).has_value()) {
+    if (!is_driven(parameter_index)) {
         return false;
     }
     const erhe::graph::Pin&          source      = *m_input_pins[parameter_index].get_links().front()->get_source();
@@ -276,6 +281,11 @@ auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_co
         .version    = m_canvas_version,
         .line_count = static_cast<int>(1 + m_input_pins.size()) + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
     };
+}
+
+auto Schematic_piece_node::has_input_link() const -> bool
+{
+    return std::ranges::any_of(m_input_pins, [](const erhe::graph::Pin& pin) { return !pin.get_links().empty(); });
 }
 
 auto Schematic_piece_node::has_link() const -> bool

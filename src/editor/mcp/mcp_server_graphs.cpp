@@ -583,6 +583,11 @@ template <typename Tools>
     }
     erhe::graph::Pin* source_pin = &source_node->get_output_pins().at(source_slot);
     erhe::graph::Pin* sink_pin   = &sink_node->get_input_pins().at(sink_slot);
+    if constexpr (requires { window->refuse_link(*source_pin, *sink_pin); }) {
+        if (const std::string refusal = window->refuse_link(*source_pin, *sink_pin); !refusal.empty()) {
+            return make_error_content(fmt::format("{}_connect: refused: {}", Tools::prefix, refusal));
+        }
+    }
     const bool connected = window->connect(source_pin, sink_pin);
     if (!connected) {
         return make_error_content("Connect failed (pin key mismatch, or the link would create a cycle)");

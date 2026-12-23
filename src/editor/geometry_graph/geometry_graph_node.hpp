@@ -275,7 +275,7 @@ protected:
 
     // Implements Graph_editor_node
     [[nodiscard]] auto pin_key_color(std::size_t key) const -> ImU32 override;
-    void on_dirty() override; // also marks the enclosing groups
+    void on_dirty() override; // also marks the enclosing groups, or tells the owner
     void commit_parameter_operation(App_context& context, std::string&& before_parameters, std::string&& after_parameters) override;
     void on_parameter_step         (App_context& app_context) override; // to the owner's preview
     void on_parameter_gesture_end  (App_context& app_context) override;

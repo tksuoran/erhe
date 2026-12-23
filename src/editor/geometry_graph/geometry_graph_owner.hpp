@@ -37,6 +37,8 @@ public:
         std::string&&                               before_parameters,
         std::string&&                               after_parameters
     ) -> std::shared_ptr<Operation> = 0;
+    // A clean node became dirty: an owner that evaluates only what changed keeps it. On the thread that changed the node.
+    virtual void note_dirty(Geometry_graph_node&) {}
     // Null: a parameter change shows in the graph alone until it is recorded.
     [[nodiscard]] virtual auto get_parameter_preview() -> IParameter_preview* { return nullptr; }
 };

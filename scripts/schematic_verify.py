@@ -1063,10 +1063,287 @@ def check_canvas(editor, _work, count):
     frame_ms("at zoom 1, nearly all out of view")
     items = [i for i in editor.call("get_imgui_items", {"window": "Schematic", "limit": 1000})["items"] if i.get("display_label") == "height"]
     check("few nodes are in view", 0 < len(items) < 60, str(len(items)))
+
+    # A link into each piece: the first piece of a row drives the others of it.
+    nodes = [node for node in Schematic(editor, scene).nodes if node["type"] == "schematic_piece"]
+    nodes.sort(key=lambda node: (node["position"][1], node["position"][0]))
+    slot = slot_of(nodes[0], "height")
+    calls = [{"tool": "schematic_connect", "arguments": {"scene_name": scene, "source_node_id": nodes[i - i % side]["id"], "source_slot": slot, "sink_node_id": node["id"], "sink_slot": slot}}
+             for i, node in enumerate(nodes) if i % side != 0]
+    for first in range(0, len(calls), 500):
+        step(editor, "batch", {"calls": calls[first:first + 500]})
+    link_count = len(Schematic(editor, scene).links)
+    check("nearly every piece has a link", link_count == len(calls), f"{link_count} of {len(calls)}")
+    frame_ms(f"{link_count} links, at zoom 1, nearly all out of view")
+    editor.call("schematic_set_view", {"scene_name": scene, "zoom": 0.05})
+    frame_ms(f"{link_count} links, zoomed out")
     editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "roundtrip": check_roundtrip, "usd": check_usd}
+def wire(editor, scene, source, out_pin, sink, in_pin, tool="schematic_connect"):
+    """A link from a parameter of one piece to a parameter of another."""
+    schematic = Schematic(editor, scene)
+    source, sink = schematic.node(source), schematic.node(sink)
+    return step(editor, tool, {"scene_name": scene, "source_node_id": source["id"], "source_slot": slot_of(source, out_pin), "sink_node_id": sink["id"], "sink_slot": slot_of(sink, in_pin)})
+
+
+def flow_of(editor):
+    """The flow report of the last recorded entry."""
+    reply = editor.call("level_get_flow_report", {})
+    return (reply["flow"] or {}) if reply["latest"] else {}
+
+
+def check_piece_links(editor, work):
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    title = next(v for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene)["title"]
+    ids = dict(zip(("source", "a", "b", "top", "other"), place(
+        editor, scene, ("architecture.wall", "source", [0.0, 0.0, 0.0], {}), ("architecture.wall", "a", [0.0, 0.0, 4.0], {}), ("architecture.wall", "b", [0.0, 0.0, 8.0], {}),
+        ("basic.block", "top", [0.0, 3.0, 8.0], {}), ("basic.block", "other", [9.0, 0.0, 0.0], {}))))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": ids["top"], "connector": "base", "to_piece_id": ids["b"], "to_connector": "top"})
+    # SV3: source.height -> a.height -> b.height, and on b stands a piece.
+    wire(editor, scene, "source", "height", "a", "height")
+    wire(editor, scene, "a", "height", "b", "height")
+    def shown_height(name):
+        bounds = level_state(editor, scene)[0][name][2]
+        return round(bounds["max"][1] - bounds["min"][1], 5)
+
+    def shown():
+        """shown_state() without what the edited piece has only after the release: its record and its body."""
+        state = shown_state(editor, scene)
+        for piece in state["pieces"]:
+            if piece["name"] == "source":
+                for key in ("parameters_text", "mesh_key", "physics"):
+                    del piece[key]
+        return state
+
+    heights = lambda: [shown_height(n) for n in ("source", "a", "b")]
+    top_base = lambda: level_state(editor, scene)[0]["top"][2]["min"][1]
+    in_step = lambda: len(set(heights())) == 1 and abs(top_base() - heights()[0]) < 1e-3
+
+    # Every writer of the source reaches both in its entry.
+    entry(editor, scene, "an edit of the source", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids["source"], "parameters": {"height": 4.0}})
+    check("the chain has the source's height, and the piece on its end follows", heights() == [4.0] * 3 and in_step(), f"{heights()}, {top_base()}")
+    record = next(p for p in editor.call("get_item_properties", {"item_id": ids["source"]})["properties"] if p["name"].endswith("Kit_piece.parameters"))["value"]
+    entry(editor, scene, "a raw record of the source", "set_item_property", {"item_id": ids["source"], "property": "Kit_piece.parameters", "value": record.replace("0x1p+2", "0x1.4p+2")})
+    check("the chain has it", heights() == [5.0] * 3 and in_step(), str(heights()))
+    entry(editor, scene, "a Replace of the source", "level_replace_pieces", {"scene_name": scene, "node_ids": [ids["source"]], "shape": "basic.block"})
+    check("the chain has the replaced piece's height", in_step(), str(heights()))
+    step(editor, "undo", {"count": 3})
+    start = shown_state(editor, scene)
+
+    # A piece handle drag of the source, read while it is held.
+    def handle_drag(name, node="source", **arguments):
+        index = next(i for i, h in enumerate(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": ids[node]})["handles"]) if h["parameter"] == name)
+        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": ids[node], "index": index, "release": False, **arguments})
+        editor.wait_idle()
+
+    def handle(action, **arguments):
+        editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": ids["source"], "action": action, **arguments})
+        editor.wait_idle()
+
+    def drag_checks(label, begin, move, end, cancel):
+        editor.call("clear_undo_history")
+        seen = []
+        begin()
+        for amount in (None, 0, 1):
+            if amount is not None:
+                move(amount)
+            seen.append((heights()[0], in_step()))
+        held = shown()
+        depth = undo_depth(editor)
+        editor.call("capture_screenshot", {"path": os.path.join(images, f"schematic_{label.replace(' ', '_')}.png")})
+        end()
+        released = shown_state(editor, scene)
+        check(f"{label}: at every step the chain and the piece on it have the source's height", all(ok for _, ok in seen) and len({h for h, _ in seen}) == 3 and seen[-1][0] != 3.0, str(seen))
+        check(f"{label}: the release shows the same, in one entry", held == shown() and (depth, undo_depth(editor)) == (0, 1), f"{depth}, {undo_depth(editor)}: {difference(held, shown())}")
+        step(editor, "undo")
+        check(f"{label}: one undo gives the start back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+        step(editor, "redo")
+        check(f"{label}: and its redo the release", shown_state(editor, scene) == released, difference(released, shown_state(editor, scene)))
+        step(editor, "undo")
+        depth = undo_depth(editor)
+        begin()
+        moved = heights()[2] != 3.0
+        cancel()
+        check(f"{label}: Escape gives the start back and records nothing", moved and shown_state(editor, scene) == start and undo_depth(editor) == depth, difference(start, shown_state(editor, scene)))
+
+    drag_checks("handle drag", lambda: handle_drag("height", offset=0.5), lambda i: handle("move", offset=(1.0, 0.75)[i]), lambda: handle("release"), lambda: handle("cancel"))
+
+    # The rows: the source's in Properties and on the canvas.
+    editor.call("set_window_layout", {"placements": [
+        {"window": title}, {"window": "Schematic", "target": title, "direction": "left", "fraction": 0.6},
+        {"window": "Properties", "target": title, "direction": "down", "fraction": 0.6}]})
+    open_window(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [ids["source"]]})
+    editor.wait_frames(3)
+    if "height" not in [item["shown"] for item in window_items(editor, "Properties")]:  # an earlier group may have opened it
+        editor.call("imgui_click", {"window": "Properties", "label": "Kit Piece"})
+        editor.wait_frames(3)
+    canvas_rows = [n["name"] for n in Schematic(editor, scene).nodes if n["type"] == "schematic_piece" and "height" in [p["name"] for p in n["inputs"]]]
+    for label, window, index in (("Properties row drag", "Properties", 0), ("canvas row drag", "Schematic", canvas_rows.index("source"))):
+        place_of = item_center(editor, "height", index, window)
+
+        def move(i, place_of=place_of):
+            editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_of[0] + (90.0, 40.0)[i], "y": place_of[1]}]})
+            editor.wait_idle()
+
+        def escape():
+            editor.call("key_press", {"key": "escape"})
+            release(editor)
+
+        drag_checks(label, lambda: drag(editor, "height", 60.0, index, window), move, lambda: release(editor), escape)
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+
+    # A value a driven piece refuses, through 4 - height: it keeps the last accepted step, and the release records that.
+    rest = add_value(editor, scene, "math", {"operation": 1, "a": 4.0}, [-300.0, 400.0])
+    source = Schematic(editor, scene).node("source")
+    step(editor, "schematic_connect", {"scene_name": scene, "source_node_id": source["id"], "source_slot": slot_of(source, "height"), "sink_node_id": rest, "sink_slot": 1})
+    drive(editor, scene, rest, "other", "height")
+    before = shown_state(editor, scene)
+    handle_drag("height", offset=0.5)
+    accepted = shown_height("other")
+    handle("move", offset=3.0)
+    held = shown()
+    kept = shown_height("other")
+    handle("cancel")
+    check("a refused value leaves the last accepted one at a step", accepted == kept == 0.5 and sum(bool(r) for r in held["refusals"]) == 1, f"{accepted}, {kept}, {held['refusals']}")
+    check("and a cancelled drag nothing", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    entry(editor, scene, "an edit to the refused height", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids["source"], "parameters": {"height": 6.0}})
+    check("after which an entry leaves the value from before it", shown_height("other") == 1.0, str(shown_height("other")))
+    step(editor, "undo")
+    handle_drag("height", offset=0.5)
+    handle("move", offset=3.0)
+    handle("release")
+    check("the release of the drag records what it showed", held == shown(), difference(held, shown()))
+    step(editor, "undo")
+    drive(editor, scene, rest, "other", "height", "schematic_disconnect")
+
+    # A link beats every supply: b is joined to a wall that supplies another height.
+    far_wall, = place(editor, scene, ("architecture.wall", "joined", [4.0, 0.0, 8.0], {"height": 3.0}))
+    connection = {"scene_name": scene, "node_id": far_wall, "connector": "start", "to_piece_id": ids["b"], "to_connector": "end"}
+    step(editor, "level_connect_pieces", connection)
+    height_of = lambda name: level_state(editor, scene)[0][name][1]["height"]
+    entry(editor, scene, "an edit of a wall joined to a driven one", "level_set_piece_parameters", {"scene_name": scene, "node_id": far_wall, "parameters": {"height": 6.0}})
+    flow = flow_of(editor)
+    skipped = [s for s in flow.get("not_taken", []) if s["piece"]["name"] == "b" and s["reason"] == "driven"]
+    taken = [t["piece"]["name"] for t in flow.get("taken", [])]
+    check("the driven wall keeps its link's height and the flow report says so", height_of("b") == height_of("source") and "b" not in taken and skipped and not flow.get("limit_reached"),
+          f"b {height_of('b')}, source {height_of('source')}, joined {height_of('joined')}: {str(flow)[:600]}")
+    entry(editor, scene, "an edit of the source of a joined wall", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids["source"], "parameters": {"height": 3.5}})
+    check("the driven wall supplies its value to its neighbour", height_of("b") == 3.5 and height_of("joined") == 3.5, f"{height_of('b')}, {height_of('joined')}")
+    # The flow changes a source: joined.height -> other.height.
+    wire(editor, scene, "joined", "height", "other", "height")
+    entry(editor, scene, "an edit whose flow reaches a source", "level_set_piece_parameters", {"scene_name": scene, "node_id": ids["source"], "parameters": {"height": 4.5}})
+    check("what the flowed piece drives follows in it", height_of("other") == 4.5, str(height_of("other")))
+    handle_drag("height", offset=0.5)
+    held = shown()
+    follows = shown_height("other") == shown_height("joined") == shown_height("source") != 4.5
+    handle("release")
+    check("and at a step of a drag, as the release records it", follows and held == shown(), difference(held, shown()))
+    step(editor, "undo")
+
+    # A transform drag: the wall fit changes a length that drives.
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [far_wall]})
+    corner = place(editor, scene, ("architecture.wall", "w1", [20.0, 0.0, 0.0], {"length": 4.0}), ("architecture.wall", "w2", [24.0, 0.0, 0.0], {"length": 4.0}))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": corner[1], "connector": "start", "to_piece_id": corner[0], "to_connector": "end"})
+    wire(editor, scene, "w2", "length", "other", "width")
+    before = shown_state(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [corner[0]]})
+    drag_to = {"translation": [0.0, 0.0, 1.5], "frames": 3, "release": False}
+    editor.call("drag_selection", drag_to)
+    editor.wait_idle()
+    held = shown_state(editor, scene)
+    state = level_state(editor, scene)[0]
+    lengths = state["w2"][1]["length"], state["other"][1]["width"]
+    editor.call("drag_selection", {"action": "release"})
+    editor.wait_idle()
+    check("a transform drag that fits a wall shows what its length drives", lengths[0] == lengths[1] != 4.0, str(lengths))
+    check("and the release records it", held == shown_state(editor, scene), difference(held, shown_state(editor, scene)))
+    step(editor, "undo")
+    check("the undo gives both back", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    editor.call("drag_selection", drag_to)
+    editor.call("cancel_transform_drag", {})
+    editor.wait_idle()
+    check("and so does the cancel", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    wire(editor, scene, "a", "length", "w2", "length")
+    driven_length = level_state(editor, scene)[0]["w2"][1]["length"]
+    entry(editor, scene, "a move of the neighbour of a wall of driven length", "transform_selection", {"translation": [0.0, 0.0, 1.5]})
+    check("the wall does not fit: it keeps its link's length", level_state(editor, scene)[0]["w2"][1]["length"] == driven_length and not flow_of(editor).get("limit_reached"))
+
+    # A drag of a floor's edge: the wall on the next edge takes its length, which drives.
+    floor = step(editor, "level_create_layout", {"scene_name": scene, "name": "floor", "position": [50.0, 0.0, 0.0], "pattern": {"kind": "floor"}})["id"]
+    on_floor, wide = place(editor, scene, ("architecture.wall", "on floor", [50.0, 0.0, -8.0], {}), ("basic.block", "wide", [60.0, 0.0, 0.0], {}))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": on_floor, "connector": "base", "to_piece_id": floor, "to_connector": "edge_0"})
+    wire(editor, scene, "on floor", "length", "wide", "width")
+    before = shown_state(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [floor]})
+    editor.call("level_select_segment_handle", {"scene_name": scene, "layout_id": floor, "index": 1})
+    editor.wait_idle()
+    edge = editor.call("level_get_segment_handles")["handles"][1]["position"]
+    outward = [edge[0] + (1.0 if edge[0] > 51.0 else -1.0 if edge[0] < 49.0 else 0.0), edge[1], edge[2] + (1.0 if edge[2] > 1.0 else -1.0 if edge[2] < -1.0 else 0.0)]
+    widths = lambda: (level_state(editor, scene)[0]["on floor"][1]["length"], level_state(editor, scene)[0]["wide"][1]["width"])
+    start_widths = widths()
+    step(editor, "transform_selection", {"translation": outward, "end_edit": False})
+    held, held_widths = shown_state(editor, scene), widths()
+    step(editor, "transform_selection", {"translation": outward, "end_edit": True})
+    check("a held floor edge shows what the length of the wall on it drives", held_widths[0] == held_widths[1] != start_widths[0], f"{start_widths}, {held_widths}")
+    check("and the release records it", held == shown_state(editor, scene), difference(held, shown_state(editor, scene)))
+    step(editor, "undo")
+    check("the undo gives the floor's pieces back", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    editor.call("level_select_segment_handle", {"scene_name": scene, "layout_id": floor})
+
+    # Cycles.
+    texts = refused(editor, "schematic_connect", {"scene_name": scene, **cycle_link(editor, scene, "b", "a", "thickness")})
+    check("a link that closes a cycle is refused and names the path", "a.height -> b.height, b.thickness -> a.thickness" in texts, texts)
+
+    # What a link cannot reach, and what stays driven.
+    before = level_state(editor, scene)
+    foliage = {"scene_name": scene, "ids": [ids["b"]], "flags": ["foliage"]}
+    step(editor, "set_item_flags", {**foliage, "enabled": True})  # no undo entry
+    step(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": ids["source"], "parameters": {"height": 2.5}})
+    check("a driven piece made foliage hides and is still driven", height_of("b") == 2.5 and Schematic(editor, scene).node("b")["hidden"], str(height_of("b")))
+    step(editor, "undo")
+    step(editor, "set_item_flags", {**foliage, "enabled": False})
+    check("without the flag, and with the undo, all is back", level_state(editor, scene) == before)
+    layout = step(editor, "level_create_layout", {"scene_name": scene, "name": "layout", "position": [30.0, 0.0, 20.0], "items": [{"shape": "basic.block"}], "pattern": {"kind": "line", "count": 2}})
+    layout_id = layout.get("id", layout.get("layout_id"))
+    step(editor, "level_set_layout_lock", {"scene_name": scene, "layout_id": layout_id, "locked": False})
+    step(editor, "reparent_item", {"scene_name": scene, "item_id": ids["other"], "parent_id": layout_id})
+    step(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": corner[1], "parameters": {"thickness": 0.35}})
+    step(editor, "schematic_disconnect", {"scene_name": scene, **cycle_link(editor, scene, "a", "w2", "length")})
+    step(editor, "level_set_piece_parameters", {"scene_name": scene, "node_id": corner[1], "parameters": {"length": 5.0}})
+    check("a driven child of an unlocked layout is still driven", level_state(editor, scene)[0]["other"][1]["width"] == 5.0, str(level_state(editor, scene)[0]["other"][1]))
+    editor.close(scene)
+
+    # Links and connections that drive each other: the limit ends it and is reported.
+    scene = create_scene(editor)
+    place_ids = place(editor, scene, ("architecture.wall", "p", [0.0, 0.0, 0.0], {"height": 2.0}), ("architecture.wall", "q", [4.0, 0.0, 0.0], {"height": 2.0}))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": place_ids[1], "connector": "start", "to_piece_id": place_ids[0], "to_connector": "end"})
+    math_node = add_value(editor, scene, "math", {"operation": 1, "a": 5.0}, [-300.0, 0.0])  # 5 - q.height
+    q = Schematic(editor, scene).node("q")
+    step(editor, "schematic_connect", {"scene_name": scene, "source_node_id": q["id"], "source_slot": slot_of(q, "height"), "sink_node_id": math_node, "sink_slot": 1})
+    drive(editor, scene, math_node, "p", "height")
+    flow = flow_of(editor)
+    heights = {n: level_state(editor, scene)[0][n][1]["height"] for n in "pq"}
+    check("links and connections that drive each other end at the limit, which the flow report has", flow.get("limit_reached") is True and [p["name"] for p in flow.get("pending", [])] == ["p"], f"{heights} {str(flow)[:500]}")
+    depth, before = undo_depth(editor), level_state(editor, scene)
+    step(editor, "undo")
+    step(editor, "redo")
+    check("and undo and redo give the same state", level_state(editor, scene) == before and undo_depth(editor) == depth)
+    editor.close(scene)
+    open_window(editor, first_scene)
+
+
+def cycle_link(editor, scene, source, sink, pin):
+    schematic = Schematic(editor, scene)
+    source, sink = schematic.node(source), schematic.node(sink)
+    return {"source_node_id": source["id"], "source_slot": slot_of(source, pin), "sink_node_id": sink["id"], "sink_slot": slot_of(sink, pin)}
+
+
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

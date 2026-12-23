@@ -2650,7 +2650,8 @@ preview, an undo or a redo; the first fill of a new entry
   `tie_connector_order`, `no_mapping` (the shape maps nothing to the
   property), `locked_layout_child`, `author_edit` (the author edited the
   piece in this change), `floor` (a floor takes no values) and
-  `shape_refuses`. One entry per piece, property and supplier: the latest
+  `shape_refuses`, `driven` (a schematic link gives the value,
+  `doc/editor/schematic_view.md`). One entry per piece, property and supplier: the latest
   round's.
 - `responses`: `follow` (a rigid re-join, from its target), `floor_fit` (the
   floor, from the moved wall) and `wall_fit` (the wall, from its moved

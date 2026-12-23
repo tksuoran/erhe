@@ -12,6 +12,7 @@
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "operations/compound_operation.hpp"
+#include "schematic/schematic_drive_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/property_set_operation.hpp"
@@ -2134,6 +2135,12 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
             // The undone operations held the previous pieces alive through the generation.
             entry.operations.swap(entry.generation);
             entry.generation.clear();
+            // A piece joined to a floor may have taken a value of it that drives others.
+            Scene_root* const scene_root = dynamic_cast<Scene_root*>(entry.node->get_item_host());
+            std::shared_ptr<Operation> drive = (scene_root != nullptr) ? drive_schematic(m_context, *scene_root, Schematic_drive_part::pose_step) : std::shared_ptr<Operation>{};
+            if (drive) {
+                entry.operations.push_back(std::move(drive));
+            }
         } else {
             // A refused step keeps the last valid one.
             for (const std::shared_ptr<Operation>& operation : entry.operations) {

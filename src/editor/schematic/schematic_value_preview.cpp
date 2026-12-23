@@ -61,7 +61,7 @@ void Schematic_value_preview::step(const std::shared_ptr<Geometry_graph_node>& n
                         Schematic_driver{*schematic}.forget_accepted_values();
                     }
                 },
-                std::make_shared<Schematic_drive_operation>(schematic)
+                std::make_shared<Schematic_drive_operation>(schematic, Schematic_drive_part::value_step)
             );
         }
     );

@@ -53,7 +53,8 @@ enum class Kit_flow_skip : unsigned int
     locked_layout_child, // the receiver is a child of a locked kit layout node
     author_edit,         // the author edited the receiver in this change
     floor,               // a floor takes no values
-    shape_refuses        // the receiving shape cannot take the value
+    shape_refuses,       // the receiving shape cannot take the value
+    driven               // a schematic link gives the receiver's parameter its value
 };
 
 [[nodiscard]] auto c_str(Kit_flow_skip skip) -> const char*;

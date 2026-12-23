@@ -1080,6 +1080,7 @@ public:
     ) -> std::string;
     // The schematic link that drives a parameter of the piece, as "<node>.<pin>"; false for none.
     auto get_driver_text(const erhe::scene::Node& node, std::size_t parameter_index, std::string& out) const -> bool;
+    [[nodiscard]] auto is_driven(const erhe::scene::Node& node, std::size_t parameter_index) const -> bool; // as get_driver_text() tells
     // Why an author cannot edit the parameter, or give the piece these values: a link drives what would change. Empty when they can.
     [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, std::string_view parameter) const -> std::string;
     [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, const Kit_parameter_values& values) const -> std::string;

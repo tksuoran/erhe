@@ -88,7 +88,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1 - S4, B1 - B6, A1 - A5 and A10 are built; the reviews R0 and R4 are done; next A6, B9, B10. No unit waits for
+  flow, waves, harness). S1 - S4, B1 - B6, A1 - A6 and A10 are built; the reviews R0 and R4 are done; next A7, B9, B10. No unit waits for
   the user, who reviews the choices afterwards (ruling U8).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
@@ -104,6 +104,10 @@ one support carrying 1,000 items.
   fails by rounding within 1e-4 of the row's size. For seed 2 a zero length
   MikkTSpace tangent at one corner causes it. Fix the shape, or give the row a
   rule that takes both results.
+- Auto-connect grows with the square of the pieces that change together: the
+  pair loop of `Level_kits::build_auto_connections()` takes 24 ms for 100 walls
+  and 89 ms for 200 (Debug) at each step of a drag that changes them all. Find
+  the connectors by position.
 - Regenerating a kit layout of 500 children takes over 5 s (Debug) and blocks
   the main loop; find the cause (`scripts/schematic_verify.py --only-scale`).
 - The editor crashes at exit after `level_tools_verify.py --only-connectors`:

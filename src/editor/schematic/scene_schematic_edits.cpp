@@ -141,6 +141,10 @@ auto Scene_schematic::set_node_parameters(
 
 auto Scene_schematic::connect(erhe::graph::Pin* const source_pin, erhe::graph::Pin* const sink_pin) -> bool
 {
+    if (const std::string refusal = refuse_link(*source_pin, *sink_pin); !refusal.empty()) {
+        m_context.operation_stack->note_refusal(refusal);
+        return false;
+    }
     const std::shared_ptr<Scene_schematic> self = std::dynamic_pointer_cast<Scene_schematic>(shared_from_this());
     return connect_graph_pins<Schematic_op_traits>(*this, m_context, self, source_pin, sink_pin);
 }
