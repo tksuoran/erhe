@@ -1,0 +1,793 @@
+{
+    "label": "Wall",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_slot": 3,
+            "source_node": 8,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_slot": 5,
+            "source_node": 4,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_slot": 2,
+            "source_node": 4,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_slot": 3,
+            "source_node": 8,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_slot": 0
+        },
+        {
+            "sink_node": 30,
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "hi": [
+                    0.5,
+                    1.0,
+                    0.5
+                ],
+                "lo": [
+                    -0.5,
+                    0.0,
+                    -0.5
+                ],
+                "longest_ratio": 4.0,
+                "map_axis": 0,
+                "map_mode": 0,
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "quarter_turns": 0,
+                "slot": 0
+            },
+            "type": "box",
+            "x": 640.0,
+            "y": -130.0
+        },
+        {
+            "parameters": {
+                "hard_edge_angle": 50.0
+            },
+            "type": "part_to_geometry",
+            "x": 960.0,
+            "y": 290.0
+        },
+        {
+            "parameters": {
+                "name": "mesh",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1240.0,
+            "y": 290.0
+        },
+        {
+            "parameters": {
+                "default": 4.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 6.0,
+                    "min": 1.0,
+                    "step": 0.5
+                },
+                "description": "Size along X",
+                "max": 64.0,
+                "min": 0.1,
+                "name": "length",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": -130.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "max": 1.25,
+                    "min": 0.75,
+                    "step": 0.05
+                },
+                "description": "Size along Y",
+                "max": 32.0,
+                "min": 0.1,
+                "name": "height",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 260.0
+        },
+        {
+            "parameters": {
+                "default": 0.25,
+                "derive": {
+                    "max": 0.4,
+                    "min": 0.15,
+                    "step": 0.05
+                },
+                "description": "Size along Z",
+                "max": 4.0,
+                "min": 0.02,
+                "name": "thickness",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 760.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": -0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": -260.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": -130.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": -0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": 760.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.5,
+                "operation": 2
+            },
+            "type": "math",
+            "x": 320.0,
+            "y": 890.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1020.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "box",
+                "default_shading": "faceted",
+                "description": "Straight wall along X with its faces toward +Z and -Z; origin at the center of its base.",
+                "detail_counts": [],
+                "display_name": "Wall",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "architecture.wall",
+                "kit": "architecture",
+                "material_slots": [
+                    "wall"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [
+                    "x",
+                    "z"
+                ],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "property_mappings": [
+                    {
+                        "property": "room.height",
+                        "target": "height"
+                    },
+                    {
+                        "property": "child.length",
+                        "target": "length"
+                    },
+                    {
+                        "property": "wall.material",
+                        "target": "wall"
+                    },
+                    {
+                        "property": "wall.thickness",
+                        "target": "thickness"
+                    }
+                ],
+                "seam_sides": [
+                    "-x",
+                    "+x",
+                    "-y",
+                    "+y",
+                    "-z",
+                    "+z"
+                ],
+                "tags": [
+                    "obstacle",
+                    "wall",
+                    "tiles",
+                    "size:4x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 960.0,
+            "y": -130.0
+        },
+        {
+            "parameters": {
+                "name": "start",
+                "order": 0,
+                "outward": [
+                    -1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic",
+                    "wall"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "name": "end",
+                "order": 1,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic",
+                    "wall"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 1470.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 2,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "wall-floor"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 3,
+                "outward": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "host",
+                "types": [
+                    "generic",
+                    "rail"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 630.0
+        },
+        {
+            "parameters": {
+                "name": "front",
+                "order": 4,
+                "outward": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "name": "back",
+                "order": 5,
+                "outward": [
+                    0.0,
+                    0.0,
+                    -1.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 640.0,
+            "y": 1050.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "parameter": "length",
+                "side": "+x",
+                "span": "centered",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 960.0,
+            "y": 620.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "parameter": "length",
+                "side": "-x",
+                "span": "centered",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 960.0,
+            "y": 690.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "parameter": "height",
+                "side": "+y",
+                "span": "from_base",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 960.0,
+            "y": 760.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 3,
+                "parameter": "thickness",
+                "side": "+z",
+                "span": "centered",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 960.0,
+            "y": 830.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 4,
+                "parameter": "thickness",
+                "side": "-z",
+                "span": "centered",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 960.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "connector": "start",
+                "length": 0.0,
+                "priority": 1,
+                "property": "wall.thickness",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "connector": "start",
+                "length": 0.0,
+                "priority": 1,
+                "property": "room.height",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1180.0
+        },
+        {
+            "parameters": {
+                "connector": "start",
+                "length": 0.0,
+                "priority": 1,
+                "property": "wall.material",
+                "slot": "wall"
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "connector": "end",
+                "length": 0.0,
+                "priority": 1,
+                "property": "wall.thickness",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "connector": "end",
+                "length": 0.0,
+                "priority": 1,
+                "property": "room.height",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1420.0
+        },
+        {
+            "parameters": {
+                "connector": "end",
+                "length": 0.0,
+                "priority": 1,
+                "property": "wall.material",
+                "slot": "wall"
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "connector": "top",
+                "length": 0.0,
+                "priority": 1,
+                "property": "wall.thickness",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1580.0
+        },
+        {
+            "parameters": {
+                "connector": "top",
+                "length": 0.0,
+                "priority": 1,
+                "property": "child.length",
+                "slot": ""
+            },
+            "type": "supply",
+            "x": 320.0,
+            "y": 1660.0
+        }
+    ],
+    "version": 1
+}

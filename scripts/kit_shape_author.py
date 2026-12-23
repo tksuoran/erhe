@@ -45,6 +45,7 @@ class Shape_author:
         self.connector_count = 0
         self.handle_count = 0
         self.placed = {}
+        self.image_zoom = 0.7
 
     def nodes(self):
         return self.editor.call("get_geometry_graph")["nodes"]
@@ -96,13 +97,19 @@ class Shape_author:
         self.add("handle", position, order=self.handle_count, parameter=parameter, side=side, span=span, **parameters)
         self.handle_count += 1
 
+    def supply(self, position, connector, property_name, length=None, **parameters):
+        """The value of the property over the connector: the length of a node, or a material slot."""
+        node = self.add("supply", position, connector=connector, property=property_name, **parameters)
+        if length is not None:
+            self.link(length, node, "length")
+
     def save(self, path, image):
         self.wait_layout()  # the edits ask for the automatic layout; the places given are set after it
         for node_id, position in self.placed.items():
             self.editor.call("geometry_graph_set_node_layout", {"node_id": node_id, "position": list(position)})
         self.editor.wait_frames(3)
         if image:
-            self.editor.call("geometry_graph_set_view", {"zoom": 0.7})
+            self.editor.call("geometry_graph_set_view", {"zoom": self.image_zoom})
             self.editor.wait_frames(5)
             self.editor.call("capture_screenshot", {"path": os.path.abspath(image)})
         self.editor.call("geometry_graph_group", {"action": "save_as", "path": os.path.abspath(path)})
@@ -128,9 +135,10 @@ FACE_HANDLES = (("+x", "centered"), ("-x", "centered"), ("+y", "from_base"), ("+
 def box_members(shape, connectors, lengths):
     """connectors is (name, side, more fields); lengths the inputs along x, y and z, each with its handles."""
     reaches = shape.reaches
-    for i, (name, side, fields) in enumerate(connectors):
+    rows = ("-y", "+y", "+z", "-z", "-x", "+x")  # the top beside the height, so that its link crosses no node
+    for name, side, fields in connectors:
         up = (0.0, 0.0, 1.0) if side in ("-y", "+y") else (0.0, 1.0, 0.0)
-        shape.connector((640, 420 + 210 * i), name, SIDES[side], up=up, at=reaches.get(side), **fields)
+        shape.connector((640, 420 + 210 * rows.index(side)), name, SIDES[side], up=up, at=reaches.get(side), **fields)
     for i, (side, span) in enumerate(FACE_HANDLES):
         shape.handle((960, 620 + 70 * i), lengths["xyz".index(side[1])], side, span)
 
@@ -153,7 +161,42 @@ def author_block(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block}
+def author_wall(editor):
+    shape = Shape_author(editor, "Wall")
+    shape.image_zoom = 0.6
+    lengths = [
+        shape.length((0, -130), "length", "Size along X", 4.0, (0.1, 64.0), (1.0, 6.0, 0.5)),
+        shape.length((0, 260), "height", "Size along Y", 1.0, (0.1, 32.0), (0.75, 1.25, 0.05), scale="wall_heights"),
+        shape.length((0, 760), "thickness", "Size along Z", 0.25, (0.02, 4.0), (0.15, 0.4, 0.05), scale="meters")
+    ]
+    shape.reaches = box_part(shape, *lengths)
+    length, height, thickness = lengths
+    output = shape.add(
+        "shape_output", (960, -130),
+        id="architecture.wall", kit="architecture", display_name="Wall",
+        description="Straight wall along X with its faces toward +Z and -Z; origin at the center of its base.",
+        tags=["obstacle", "wall", "tiles", "size:4x1"], material_slots=["wall"], collision="box",
+        mirror_planes=["x", "z"], seam_sides=ALL_SIDES,
+        property_mappings=[{"property": "room.height", "target": "height"}, {"property": "child.length", "target": "length"},
+                           {"property": "wall.material", "target": "wall"}, {"property": "wall.thickness", "target": "thickness"}]
+    )
+    shape.link(shape.box, output, "mesh")
+    run = {"types": ["generic", "wall"]}
+    box_members(shape, [("start", "-x", run), ("end", "+x", run), ("base", "-y", {"types": ["wall-floor"]}), ("top", "+y", {"types": ["generic", "rail"], "rail_end": "host"}),
+                        ("front", "+z", {}), ("back", "-z", {})], ("length", "height", "thickness"))
+    # What the walls of a run and the riders on the top take.
+    y = 1100
+    for connector in ("start", "end"):
+        shape.supply((320, y),       connector, "wall.thickness", thickness)
+        shape.supply((320, y + 80),  connector, "room.height",    height)
+        shape.supply((320, y + 160), connector, "wall.material",  slot="wall")
+        y += 240
+    shape.supply((320, y),      "top", "wall.thickness", thickness)
+    shape.supply((320, y + 80), "top", "child.length",   length)
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall}
 
 
 def main():

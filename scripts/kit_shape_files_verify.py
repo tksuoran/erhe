@@ -188,9 +188,28 @@ def run_with_fixed_file(editor, scene_path, placed):
           json.dumps([loaded["code"]["problem"], loaded["code"]["parameters_text"]]))
 
 
-SWITCH_SHAPE = "basic.block"
-SWITCH_SIZES = [{}, {"width": 0.05}, {"width": 64.0, "height": 0.05}, {"width": 1.3, "height": 2.7, "depth": 0.6}, {"depth": 33.3}, {"seed": 17, "derive": ["width", "height", "depth"]},
-                {"width": 2.0, "shading": "smooth"}]
+class Switch_shape:
+    """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
+
+    def __init__(self, shape, sizes, edit, join, layout, drag):
+        self.shape = shape
+        self.sizes = sizes
+        self.edit = edit      # the parameters an edit gives a piece
+        self.join = join
+        self.layout = layout  # the parameters of the pieces of a line layout
+        self.drag = drag      # the parameter the measured pieces differ in
+
+
+SWITCH_SHAPES = [
+    Switch_shape("basic.block",
+                 [{}, {"width": 0.05}, {"width": 64.0, "height": 0.05}, {"width": 1.3, "height": 2.7, "depth": 0.6}, {"depth": 33.3},
+                  {"seed": 17, "derive": ["width", "height", "depth"]}, {"width": 2.0, "shading": "smooth"}],
+                 {"width": 1.75, "height": 0.6}, ("left", "right"), {"width": 0.8}, "width"),
+    Switch_shape("architecture.wall",
+                 [{}, {"length": 0.1}, {"length": 64.0, "thickness": 0.02}, {"length": 2.3, "height": 2.7, "thickness": 0.6},
+                  {"seed": 17, "derive": ["length", "height", "thickness"]}, {"shading": "smooth"}],
+                 {"length": 1.75, "height": 2.1}, ("start", "end"), {"length": 1.2}, "length"),
+]
 
 
 def mesh_hashes(path):
@@ -228,28 +247,48 @@ def mesh_hashes(path):
 
 
 def make_switch_scene(editor):
-    """Pieces of the shape at many values, placed, edited, replaced, joined and laid out; and a piece of another shape."""
+    """Pieces of each shape at many values, placed, edited, replaced, joined, laid out and dragged by a handle; and a floor
+    with walls, which take its values and give theirs on."""
     editor.call("create_scene")
     editor.wait_idle()
     scene = editor.scene_names()[-1]
-    pieces = [{"shape": SWITCH_SHAPE, "name": f"size {i}", "position": [0.0, 0.0, 70.0 * i], "parameters": values} for i, values in enumerate(SWITCH_SIZES)]
-    pieces += [{"shape": SWITCH_SHAPE, "name": name, "position": [x, 0.0, -10.0], "parameters": {}} for name, x in (("edited", 10.0), ("dragged", 14.0), ("joined", 18.0), ("host", 22.0))]
-    pieces += [{"shape": "basic.wedge", "name": "replaced", "position": [26.0, 0.0, -10.0]}, {"shape": "architecture.wall", "name": "wall", "position": [40.0, 0.0, -10.0]}]
-    ids = {piece["name"]: piece["id"] for piece in editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces})["pieces"]}
+    all_ids = {}
+    for index, entry in enumerate(SWITCH_SHAPES):
+        left = 200.0 * index
+        pieces = [{"shape": entry.shape, "name": f"{entry.shape} size {i}", "position": [left, 0.0, 70.0 * i], "parameters": values} for i, values in enumerate(entry.sizes)]
+        pieces += [{"shape": entry.shape, "name": f"{entry.shape} {name}", "position": [left + x, 0.0, -10.0]} for name, x in (("edited", 10.0), ("dragged", 20.0), ("joined", 30.0), ("host", 40.0))]
+        pieces += [{"shape": "basic.wedge", "name": f"{entry.shape} replaced", "position": [left + 50.0, 0.0, -10.0]}]
+        ids = {piece["name"].removeprefix(entry.shape + " "): piece["id"] for piece in editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces})["pieces"]}
+        editor.wait_idle()
+        steps = (
+            ("level_set_piece_parameters", {"node_id": ids["edited"], "parameters": entry.edit}),
+            ("level_replace_pieces",       {"node_ids": [ids["replaced"]], "shape": entry.shape}),
+            ("level_connect_pieces",       {"node_id": ids["joined"], "connector": entry.join[0], "to_piece_id": ids["host"], "to_connector": entry.join[1]}),
+            ("level_create_layout",        {"position": [left, 0.0, -30.0], "items": [{"shape": entry.shape, "parameters": entry.layout}], "pattern": {"kind": "line", "count": 5, "step": 1.5}}),
+            ("level_drag_piece_handle",    {"node_id": ids["dragged"], "index": 0, "offset": 0.4}),
+        )
+        for tool, arguments in steps:
+            editor.call(tool, {"scene_name": scene, **arguments})
+            editor.wait_idle()
+        all_ids[entry.shape] = ids
+    make_flow(editor, scene)
+    return scene, all_ids
+
+
+def make_flow(editor, scene):
+    """A floor whose edge gives a wall its values, that wall another at its end, and it a railing on its top."""
+    floor = editor.call("level_create_layout", {"scene_name": scene, "name": "flow floor", "position": [0.0, 0.0, -100.0],
+                                                "pattern": {"kind": "floor", "floor": {"wall_thickness": 0.3, "room_height": 2.5, "wall_material": "Kit Stone"}}})
     editor.wait_idle()
-    on = lambda name, **arguments: {"scene_name": scene, "node_id": ids[name], **arguments}
-    editor.call("level_set_piece_parameters", on("edited", parameters={"width": 1.75, "height": 0.6}))
+    ids = {}
+    for name, shape, connector, target, target_connector in (("flow wall", "architecture.wall", "base", floor["id"], "edge_0"), ("flow next", "architecture.wall", "start", "flow wall", "end"),
+                                                             ("flow railing", "architecture.railing", "base", "flow wall", "top")):
+        reply = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": shape, "name": name, "connect": {
+            "connector": connector, "to_piece_id": ids.get(target, target), "to_connector": target_connector}}]})
+        ids[name] = reply["pieces"][0]["id"]
+        editor.wait_idle()
+    editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": ids["flow wall"], "parameters": {"thickness": 0.4}})
     editor.wait_idle()
-    editor.call("level_replace_pieces", {"scene_name": scene, "node_ids": [ids["replaced"]], "shape": SWITCH_SHAPE})
-    editor.wait_idle()
-    editor.call("level_connect_pieces", {"scene_name": scene, "node_id": ids["joined"], "connector": "left", "to_piece_id": ids["host"], "to_connector": "right"})
-    editor.wait_idle()
-    editor.call("level_create_layout", {"scene_name": scene, "position": [0.0, 0.0, -30.0], "items": [{"shape": SWITCH_SHAPE, "parameters": {"width": 0.8}}],
-                                        "pattern": {"kind": "line", "count": 5, "step": 1.5}})
-    editor.wait_idle()
-    editor.call("level_drag_piece_handle", on("dragged", index=0, offset=0.4))
-    editor.wait_idle()
-    return scene, ids
 
 
 def describe_scene(editor, scene):
@@ -266,7 +305,7 @@ def describe_scene(editor, scene):
         return [without_ids(entry) for entry in value] if isinstance(value, list) else value
 
     order = lambda entry: json.dumps(entry, sort_keys=True)
-    handles = [without_ids(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})) for piece in pieces if piece["name"] in ("edited", "dragged")]
+    handles = [without_ids(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})) for piece in pieces if piece["name"].endswith((" edited", " dragged"))]
     return {
         "pieces":     sorted((without_ids({key: piece.get(key) for key in keys}) for piece in pieces), key=order),
         "connectors": sorted((without_ids(piece) for piece in connectors), key=order),
@@ -284,13 +323,13 @@ def first_difference(a, b, path=""):
     return "" if a == b else f"{path}: {json.dumps(a)[:200]} and {json.dumps(b)[:200]}"
 
 
-def describe_shape(editor, scene):
-    shape = editor.call("level_get_kits", {"scene_name": scene, "shapes": [SWITCH_SHAPE]})["shapes"][0]
+def describe_shape(editor, scene, shape_id):
+    shape = editor.call("level_get_kits", {"scene_name": scene, "shapes": [shape_id]})["shapes"][0]
     source = {key: shape.pop(key) for key in ("file", "replaces_code_shape")}
     return shape, source
 
 
-def measure(editor, scene, node_id, label):
+def measure(editor, scene, entry, node_id, label):
     """Prints the times of held handle drag steps and of placing 500 pieces of different sizes."""
     editor.call("set_log_levels", {"loggers": {"editor.scene": "trace"}})
     start = len(editor.read_log())
@@ -304,14 +343,14 @@ def measure(editor, scene, node_id, label):
     editor.call("set_log_levels", {"loggers": {"editor.scene": "info"}})
     placing = []
     for run in range(5):
-        pieces = [{"shape": SWITCH_SHAPE, "position": [2.0 * (i % 25), 0.0, 100.0 + 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
+        pieces = [{"shape": entry.shape, "position": [2.0 * (i % 25), 0.0, 1000.0 + 2.0 * (i // 25)], "parameters": {entry.drag: 0.5 + 0.001 * i + 0.0001 * (run + 1)}} for i in range(500)]
         begin = time.monotonic()
         editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces}, 600.0)
         editor.wait_idle()
         placing.append(1000.0 * (time.monotonic() - begin))
         editor.call("undo")
         editor.wait_idle()
-    print(f"MEASURE {label}: {len(steps)} drag steps, median {statistics.median(steps):.3f} ms, max {max(steps):.3f} ms; "
+    print(f"MEASURE {entry.shape} {label}: {len(steps)} drag steps, median {statistics.median(steps):.3f} ms, max {max(steps):.3f} ms; "
           f"500 pieces placed in {statistics.median(placing):.0f} ms (median of {len(placing)})", flush=True)
 
 
@@ -323,20 +362,23 @@ def run_switch(exe, work):
     for label, workdir, path in (("code", code_workdir, code_path), ("file", file_workdir, file_path)):
         editor = pav.Editor(exe, workdir)
         scene, ids = make_switch_scene(editor)
-        shape, source = describe_shape(editor, scene)
         editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": scene})
-        thumbnail = next(entry for entry in wait_thumbnails(editor)["shapes"] if entry["id"] == SWITCH_SHAPE)
-        runs[label] = {"scene": describe_scene(editor, scene), "shape": shape, "source": source, "thumbnail": thumbnail}
+        thumbnails = {entry["id"]: entry for entry in wait_thumbnails(editor)["shapes"]}
+        runs[label] = {"scene": describe_scene(editor, scene), "shapes": {
+            entry.shape: (*describe_shape(editor, scene, entry.shape), thumbnails[entry.shape]) for entry in SWITCH_SHAPES}}
         editor.save(scene, path)
         if label == "code":
-            measure(editor, scene, ids["edited"], label)
+            for entry in SWITCH_SHAPES:
+                measure(editor, scene, entry, ids[entry.shape]["edited"], label)
             editor.close(scene)
             loaded = editor.load(path)
+            loaded_code_scene = describe_scene(editor, loaded)
             status = editor.export(loaded)
             check("the scene of the code shape is prepared", status.get("state") == "done", json.dumps(status)[:300])
         else:
             print("MEASURE startup: " + next(line for line in editor.read_log().splitlines() if "Kit shape files:" in line), flush=True)
-            measure(editor, scene, ids["edited"], label)
+            for entry in SWITCH_SHAPES:
+                measure(editor, scene, entry, ids[entry.shape]["edited"], label)
             editor.close(scene)
             loaded = editor.load(code_path)
             loaded_scene = describe_scene(editor, loaded)
@@ -348,16 +390,21 @@ def run_switch(exe, work):
             editor.save(loaded, loaded_path)
         editor.stop()
     code, file = runs["code"], runs["file"]
-    check("one run has the code shape, the other the file", code["source"]["file"] == "" and file["source"]["replaces_code_shape"], json.dumps([code["source"], file["source"]]))
-    check("the catalog says the same of both, and the thumbnails have one key", code["shape"] == file["shape"] and code["thumbnail"] == file["thumbnail"], json.dumps([code["thumbnail"], file["thumbnail"]]))
-    for other, label in ((file["scene"], "made with the file"), (loaded_scene, "loaded with the file")):
-        for key, value in code["scene"].items():
+    for name in code["shapes"]:
+        (code_shape, code_source, code_thumbnail), (file_shape, file_source, file_thumbnail) = code["shapes"][name], file["shapes"][name]
+        check(f"{name}: one run has the code shape, the other the file", code_source["file"] == "" and file_source["replaces_code_shape"], json.dumps([code_source, file_source]))
+        difference = first_difference([code_shape, code_thumbnail], [file_shape, file_thumbnail])
+        check(f"{name}: the catalog says the same of both, and the thumbnails have one key", not difference, difference)
+    shipped = {name.removesuffix(".json") for name in os.listdir(os.path.join(REPO_ROOT, "res", "editor", "kit_shapes")) if name.endswith(".json")}
+    check("every shipped file is compared", shipped == {entry.shape for entry in SWITCH_SHAPES}, str(sorted(shipped)))
+    for expected, other, label in ((code["scene"], file["scene"], "made with the file"), (loaded_code_scene, loaded_scene, "loaded with the file")):
+        for key, value in expected.items():
             difference = first_difference(value, other[key])
-            check(f"the scene {label} has the {key} of the scene of the code shape", len(value) > 0 and not difference, difference or f"{len(value)} entries")
+            check(f"the scene {label} has the {key} of the same scene of the code shapes", len(value) > 0 and not difference, difference or f"{len(value)} entries")
     expected = mesh_hashes(code_path)
     for path, label in ((file_path, "made with the file"), (loaded_path, "loaded with the file")):
         hashes = mesh_hashes(path)
-        check(f"the scene {label} has the same mesh bytes", hashes == expected and len(hashes) >= 18, f"{len(hashes)} meshes, {len(set(value for _, value in hashes))} different")
+        check(f"the scene {label} has the same mesh bytes", hashes == expected and len(hashes) >= 10 * len(SWITCH_SHAPES), f"{len(hashes)} meshes, {len(set(value for _, value in hashes))} different")
 
 
 def run_files(exe, work):
