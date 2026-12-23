@@ -3,7 +3,7 @@ from erhe_codegen import *
 # Placement settings of the Level Kit window and the initial values of a new kit layout node
 # (doc/editor/level_tools.md "Level Kit window").
 struct("Level_kit_config",
-    version=10,
+    version=11,
     short_desc="Level Kit",
     long_desc="Placement settings of the Brush tool's kit mode (Level Kit window).",
     developer=False,
@@ -34,6 +34,7 @@ struct("Level_kit_config",
         field("layout_hide_minus_normal_connectors",   Bool, added_in=8, default="false", short_desc="Layout Hide -Normal Connectors",   long_desc="A new path or segments layout hides its inner children's connectors facing the left of the curve's direction."),
         field("layout_hide_plus_binormal_connectors",  Bool, added_in=8, default="false", short_desc="Layout Hide +Binormal Connectors", long_desc="A new path or segments layout hides its inner children's connectors facing up."),
         field("layout_hide_minus_binormal_connectors", Bool, added_in=8, default="false", short_desc="Layout Hide -Binormal Connectors", long_desc="A new path or segments layout hides its inner children's connectors facing down."),
+        field("user_shape_directory",     String, added_in=11, default='"config/editor/kit_shapes"', short_desc="User Shape Directory", long_desc="The directory of the user's own kit shapes, one geometry graph group file each, read at the start of the editor and made when the first shape is saved; a relative path is of the working directory. Empty: no user shapes."),
         field("place_as_layout",          Bool,   added_in=5, default="false", short_desc="Place As Layout",      long_desc="A click of the Brush tool in kit mode places a kit layout node of the chosen shape with these values instead of one piece."),
     ],
 )

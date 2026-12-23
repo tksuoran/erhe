@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -106,6 +107,13 @@ private:
     void read_place_connectors  ();
     // Opens the shape's graph in the queued call; disabled with the reason for a shape made by code.
     void edit_shape_button      (const std::string& shape_id);
+    // The New Shape section; its id and what refuses it are looked at when a field changes, not each frame.
+    void new_shape_imgui        ();
+    void update_new_shape       ();
+    void failed_shapes_imgui    (const Scene_root& scene_root);
+    void delete_shape_button    (const std::string& shape_id);
+    void delete_shape_popup     ();
+    void shape_file_messages_imgui();
     // Hands the Brush tool the kit brush of m_place_values and makes it the active tool in kit mode (D4.4).
     void queue_kit_brush        (Kit_tangents tangents);
     void update_place_hint      ();
@@ -153,6 +161,26 @@ private:
     std::vector<std::string>    m_place_slot_materials;
     std::string                 m_place_message; // validate() of m_place_values; empty when valid
     std::string                 m_edit_shape_message; // why the last Edit Shape did not open
+
+    // New Shape. The source is a graph shape's id, empty for the box; the kit is empty for the new one named beside it.
+    std::string m_new_shape_name{"My Shape"};
+    std::string m_new_shape_source;
+    std::string m_new_shape_kit{"basic"};
+    std::string m_new_shape_new_kit;
+    std::string m_new_shape_id;
+    std::string m_new_shape_refusal;
+    std::string m_new_shape_free_id;
+    std::string m_new_shape_message; // why the last one was not made
+    bool        m_new_shape_dirty{true};
+    bool        m_new_shape_open {false}; // the section opens in the next frame
+    std::string m_delete_shape_id;       // what the question is about
+    std::string m_delete_shape_message;
+    bool        m_delete_shape_asked{false};
+
+    // The shapes the scene's pieces name and the library does not have, read again when shapes, the scene or the selection change.
+    std::map<std::string, std::size_t> m_missing_shapes;
+    const Scene_root*                  m_missing_shapes_scene{nullptr};
+    bool                               m_missing_shapes_dirty{true};
 
     // The line naming the Brush tool's place and rotate bindings; rebuilt when the bindings change.
     std::string m_place_hint;
@@ -234,6 +262,7 @@ private:
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Kit_values_changed_message>    m_kit_values_changed_subscription;
     erhe::message_bus::Subscription<Kit_shape_changed_message>     m_kit_shape_changed_subscription;
+    erhe::message_bus::Subscription<Close_scene_message>           m_close_scene_subscription;
     erhe::message_bus::Subscription<Kit_piece_connectors_changed_message> m_kit_piece_connectors_changed_subscription;
 };
 

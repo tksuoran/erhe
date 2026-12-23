@@ -1,4 +1,5 @@
 #include "level/kit_shape_library.hpp"
+#include "level/kit_shape_home.hpp"
 #include "level/kit_shapes.hpp"
 
 #include "erhe_verify/verify.hpp"
@@ -7,11 +8,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 namespace editor {
+
+namespace {
+
+constexpr unsigned int c_triangle_ceiling = 2000;
+
+} // anonymous namespace
 
 auto make_length_parameter(
     const char*             name,
@@ -210,17 +218,18 @@ void finish_kit_shape_definition(Kit_shape_definition& shape)
 Kit_shape_library::Kit_shape_library()
 {
     m_kits = {
-        Kit_definition{.name = "basic",        .display_name = "Basic",        .triangle_ceiling = 2000},
-        Kit_definition{.name = "architecture", .display_name = "Architecture", .triangle_ceiling = 2000},
-        Kit_definition{.name = "nature",       .display_name = "Nature",       .triangle_ceiling = 2000},
-        Kit_definition{.name = "prop",         .display_name = "Props",        .triangle_ceiling = 2000},
-        Kit_definition{.name = "ruin",         .display_name = "Ruins",        .triangle_ceiling = 2000},
-        Kit_definition{.name = "traversal",    .display_name = "Traversal",    .triangle_ceiling = 2000},
-        Kit_definition{.name = "harbour",      .display_name = "Harbour",      .triangle_ceiling = 2000},
-        Kit_definition{.name = "light",        .display_name = "Lights",       .triangle_ceiling = 2000},
-        Kit_definition{.name = "industrial",   .display_name = "Industrial",   .triangle_ceiling = 2000},
-        Kit_definition{.name = "machine",      .display_name = "Machine Elements", .triangle_ceiling = 2000}
+        Kit_definition{.name = "basic",        .display_name = "Basic",        .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "architecture", .display_name = "Architecture", .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "nature",       .display_name = "Nature",       .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "prop",         .display_name = "Props",        .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "ruin",         .display_name = "Ruins",        .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "traversal",    .display_name = "Traversal",    .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "harbour",      .display_name = "Harbour",      .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "light",        .display_name = "Lights",       .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "industrial",   .display_name = "Industrial",   .triangle_ceiling = c_triangle_ceiling},
+        Kit_definition{.name = "machine",      .display_name = "Machine Elements", .triangle_ceiling = c_triangle_ceiling}
     };
+    m_code_kit_count = m_kits.size();
     std::vector<Kit_shape_definition> shapes;
     add_basic_shapes           (shapes);
     add_architecture_shapes    (shapes);
@@ -339,25 +348,36 @@ void Kit_shape_library::collect_foliage_shapes()
     }
 }
 
-auto Kit_shape_library::add_graph_shape(Kit_graph_shape&& graph_shape) -> std::string
+void Kit_shape_library::collect_kits()
 {
-    const std::shared_ptr<Kit_shape_instances_holder> instances = graph_shape.instances;
-    std::string                                       refusal;
-    if (const Kit_shape_definition* const shape = store_graph_shape(std::move(graph_shape), refusal); shape != nullptr) {
-        put_graph_shape(*shape, instances);
+    std::set<std::string> names;
+    for (const Kit_shape_definition* const shape : m_shapes) {
+        if (std::ranges::none_of(std::span{m_kits}.first(m_code_kit_count), [shape](const Kit_definition& kit) { return kit.name == shape->kit; })) {
+            names.insert(shape->kit);
+        }
     }
-    return refusal;
+    m_kits.resize(m_code_kit_count);
+    for (const std::string& name : names) {
+        m_kits.push_back(Kit_definition{.name = name, .display_name = make_kit_display_name(name), .triangle_ceiling = c_triangle_ceiling});
+    }
 }
 
-auto Kit_shape_library::store_graph_shape(Kit_graph_shape&& graph_shape, std::string& out_refusal) -> const Kit_shape_definition*
+void Kit_shape_library::on_table_changed()
 {
-    Kit_shape_definition& definition = graph_shape.definition;
-    ERHE_VERIFY(!definition.file.empty());
-    if (find_kit(definition.kit) == nullptr) {
-        out_refusal = fmt::format("there is no kit '{}'", definition.kit);
-        return nullptr;
-    }
-    return m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(definition))).get();
+    collect_foliage_shapes();
+    collect_kits();
+}
+
+void Kit_shape_library::add_graph_shape(Kit_graph_shape&& graph_shape)
+{
+    const std::shared_ptr<Kit_shape_instances_holder> instances = graph_shape.instances;
+    put_graph_shape(*store_graph_shape(std::move(graph_shape)), instances);
+}
+
+auto Kit_shape_library::store_graph_shape(Kit_graph_shape&& graph_shape) -> const Kit_shape_definition*
+{
+    ERHE_VERIFY(!graph_shape.definition.file.empty());
+    return m_definitions.emplace_back(std::make_unique<const Kit_shape_definition>(std::move(graph_shape.definition))).get();
 }
 
 void Kit_shape_library::put_graph_shape(const Kit_shape_definition& shape, const std::shared_ptr<Kit_shape_instances_holder>& instances)
@@ -370,7 +390,7 @@ void Kit_shape_library::put_graph_shape(const Kit_shape_definition& shape, const
     }
     std::erase_if(m_failed_shapes, [&shape](const Kit_failed_shape& failed) { return failed.id == shape.id; });
     m_instances.insert_or_assign(shape.id, instances);
-    collect_foliage_shapes();
+    on_table_changed();
 }
 
 auto Kit_shape_library::find_instances(const std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>
@@ -379,15 +399,30 @@ auto Kit_shape_library::find_instances(const std::string_view id) const -> std::
     return (i != m_instances.end()) ? i->second : std::shared_ptr<Kit_shape_instances_holder>{};
 }
 
-void Kit_shape_library::add_failed_shape(Kit_failed_shape&& failed)
+void Kit_shape_library::remove_shape(const std::string_view id)
 {
-    std::erase_if(m_shapes,        [&failed](const Kit_shape_definition* const shape) { return shape->id == failed.id; });
-    std::erase_if(m_failed_shapes, [&failed](const Kit_failed_shape& other) { return other.id == failed.id; });
-    if (const auto i = m_instances.find(failed.id); i != m_instances.end()) {
+    std::erase_if(m_shapes,        [id](const Kit_shape_definition* const shape) { return shape->id == id; });
+    std::erase_if(m_failed_shapes, [id](const Kit_failed_shape& failed) { return failed.id == id; });
+    if (const auto i = m_instances.find(id); i != m_instances.end()) {
         m_instances.erase(i);
     }
+    on_table_changed();
+}
+
+void Kit_shape_library::add_failed_shape(Kit_failed_shape&& failed)
+{
+    remove_shape(failed.id);
     m_failed_shapes.push_back(std::move(failed));
-    collect_foliage_shapes();
+}
+
+void Kit_shape_library::add_refused_file(Kit_failed_shape&& refused)
+{
+    m_refused_files.push_back(std::move(refused));
+}
+
+auto Kit_shape_library::get_refused_files() const -> const std::vector<Kit_failed_shape>&
+{
+    return m_refused_files;
 }
 
 auto Kit_shape_library::get_failed_shapes() const -> const std::vector<Kit_failed_shape>&
@@ -471,13 +506,13 @@ auto Kit_shape_library::find_kit(const std::string_view name) const -> const Kit
 auto Kit_shape_library::get_triangle_ceiling(const Kit_parameter_values& values) const -> unsigned int
 {
     const Kit_shape_definition* const shape = values.get_shape();
-    const Kit_definition* const       kit   = (shape != nullptr) ? find_kit(shape->kit) : nullptr;
-    if (kit == nullptr) {
+    if (shape == nullptr) {
         return 0;
     }
+    const Kit_definition* const kit = find_kit(shape->kit); // null: a definition not in the table is alone in it
     // The ceiling holds at the default detail; a higher detail asks for its share more.
     const float scale = shape->get_ceiling_scale ? std::max(shape->get_ceiling_scale(values), 1.0f) : 1.0f;
-    return static_cast<unsigned int>(static_cast<float>(kit->triangle_ceiling) * scale * std::max(get_kit_detail_factor(values), 1.0f));
+    return static_cast<unsigned int>(static_cast<float>((kit != nullptr) ? kit->triangle_ceiling : c_triangle_ceiling) * scale * std::max(get_kit_detail_factor(values), 1.0f));
 }
 
 auto Kit_shape_library::get_palette() const -> const std::vector<Kit_palette_material>&

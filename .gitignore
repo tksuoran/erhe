@@ -70,6 +70,8 @@ config/editor/user_state.json
 state/
 config/editor/openxr_user_state.json
 config/editor/input_bindings.json
+# The user's own kit shapes (the default of level_kit.user_shape_directory).
+config/editor/kit_shapes/
 
 # Per-machine memory bank state (see memory-bank/README.md Machine-Scope Rule)
 memory-bank/local/

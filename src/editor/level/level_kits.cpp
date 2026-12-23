@@ -49,6 +49,7 @@
 #include "tools/tools.hpp"
 #include "transform/node_edit.hpp"
 
+#include "geometry_graph/geometry_group_file.hpp"
 #include "erhe_verify/verify.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -452,6 +453,10 @@ void Level_kits::activate_kit_item(const Kit_item& item)
             if (brush_tool == nullptr) {
                 return;
             }
+            if (m_library.find(item.get_shape()->id) == nullptr) {
+                log_scene->warn("Kit slot: {}", m_library.explain_missing_shape(item.get_shape()->id));
+                return;
+            }
             const std::shared_ptr<Brush> brush = get_brush(item.get_values(), Kit_tangents::final);
             if (!brush) {
                 log_scene->warn("Kit slot: the shape made no geometry for {}", item.get_values().to_canonical_text());
@@ -688,7 +693,16 @@ void Level_kits::set_surface_attach(const Surface_attach attach)
 
 void Level_kits::load_shape_files()
 {
-    load_kit_shape_files(m_context, c_kit_shape_directory, c_kit_shape_instance_limit, m_library);
+    Kit_shape_homes homes{(m_context.editor_settings != nullptr) ? m_context.editor_settings->level_kit.user_shape_directory : std::string{c_default_user_kit_shape_directory}};
+    if (make_geometry_group_file_key(homes.get_user_directory()) == make_geometry_group_file_key(c_kit_shape_directory)) {
+        log_scene->error("The directory of the user shapes is that of the shipped ones, '{}': there are no user shapes", c_kit_shape_directory);
+        homes = Kit_shape_homes{};
+    }
+    load_kit_shape_files(m_context, Kit_shape_home::shipped, c_kit_shape_directory, c_kit_shape_instance_limit, m_library);
+    if (!homes.get_user_directory().empty()) {
+        load_kit_shape_files(m_context, Kit_shape_home::user, homes.get_user_directory(), c_kit_shape_instance_limit, m_library);
+    }
+    m_shape_edits->set_homes(std::move(homes));
     m_record_connectors.clear();
     m_thumbnails->on_shapes_changed();
 }
@@ -720,19 +734,40 @@ void Level_kits::for_each_placed_piece(
 
 void Level_kits::announce_shape_change(const Kit_shape_definition* const old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* const renames)
 {
+    send_shape_change(Kit_shape_changed_message{.old_shape = old_shape, .new_shape = &new_shape, .renames = renames}, new_shape.id);
+}
+
+void Level_kits::on_shape_deleted(const Kit_shape_definition* const old_shape, const std::string_view id)
+{
+    send_shape_change(Kit_shape_changed_message{.old_shape = old_shape, .new_shape = nullptr, .renames = nullptr}, id);
+}
+
+void Level_kits::collect_missing_shapes(const Scene_root& scene_root, std::map<std::string, std::size_t>& out_piece_counts) const
+{
+    out_piece_counts.clear();
+    scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
+        const std::optional<Kit_piece_data> record = read_kit_piece(*node);
+        if (record.has_value() && (m_library.find(record.value().shape) == nullptr)) {
+            ++out_piece_counts[record.value().shape];
+        }
+        return true;
+    });
+}
+
+void Level_kits::send_shape_change(const Kit_shape_changed_message& message, const std::string_view shape_id)
+{
     m_record_connectors.clear();
     m_connector_indicators.forget_all();
     m_layout_indicators.forget_all();
     m_thumbnails->on_shapes_changed();
-    const Kit_shape_changed_message message{.old_shape = old_shape, .new_shape = &new_shape, .renames = renames};
     follow_shape_change(message, m_dragged_kit_item);
     m_context.app_message_bus->kit_shape_changed.send_message(message);
-    if (old_shape == &new_shape) {
+    if (message.old_shape == message.new_shape) {
         return;
     }
     for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
         if (Scene_schematic* const schematic = scene_root->find_schematic(); schematic != nullptr) {
-            schematic->note_shape_changed(new_shape.id);
+            schematic->note_shape_changed(shape_id);
         }
     }
 }
@@ -887,7 +922,7 @@ void Level_kits::on_item_restored(const std::shared_ptr<erhe::Item_base>& item)
 
 void Level_kits::follow_shape_change(const Kit_shape_changed_message& message, Kit_parameter_values& io_values, std::vector<std::string>& io_slot_materials) const
 {
-    if ((message.old_shape == nullptr) || (message.old_shape == message.new_shape) || (io_values.get_shape() != message.old_shape)) {
+    if ((message.old_shape == nullptr) || (message.new_shape == nullptr) || (message.old_shape == message.new_shape) || (io_values.get_shape() != message.old_shape)) {
         return;
     }
     const Kit_shape_definition&       new_shape = *message.new_shape;

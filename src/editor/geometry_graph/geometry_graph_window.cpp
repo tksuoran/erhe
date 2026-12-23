@@ -2163,6 +2163,12 @@ void Geometry_graph_window::breadcrumb_imgui()
         ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "The kit shape in use is the last one that was whole: %s", problem->message.c_str());
         ImGui::PopTextWrapPos();
     }
+    if (outermost && (m_app_context.level_kits != nullptr)) {
+        const std::string shape_id = m_app_context.level_kits->get_shape_edits().find_edited_id(m_graph_mesh.get());
+        if (!shape_id.empty() && (get_kit_shape_home(shape_id) == Kit_shape_home::shipped)) {
+            ImGui::TextDisabled("%s", "A shape shipped with the editor: Save changes its file");
+        }
+    }
     // Leaving and saving replace subgraphs: they run next frame, outside the canvas.
     const auto part = [this](const std::string& name, const std::size_t depth) {
         ImGui::PushID(static_cast<int>(depth));

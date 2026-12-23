@@ -10,7 +10,9 @@ Usage: python3 scripts/kit_shape_author.py <shape id> [--output FILE] [--image P
 
 import argparse
 import os
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
@@ -407,7 +409,11 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     editor = pav.Editor(args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor), args.cwd)
     try:
-        AUTHORS[args.shape](editor).save(output, args.image)
+        # Beside the kit shape directory first: Save As does not replace the file of a shape.
+        with tempfile.TemporaryDirectory() as folder:
+            made = os.path.join(folder, os.path.basename(output))
+            AUTHORS[args.shape](editor).save(made, args.image)
+            shutil.move(made, output)
     finally:
         editor.stop()
     print(output)

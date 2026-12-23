@@ -11,8 +11,11 @@ Each headless editor runs in a working directory with its own copy of the files 
         redo of a run of edits of the graph and the scenes; a play; a scene closed mid-drag; the times of a drag
   interface  edits of the declaration: the pieces, layouts, connections, switches, slots and schematic links are carried, by name
         and by a rename; undo and redo of a run of them; a drive before the last piece has its mesh; plays, drags and closes
+  late  a drag with more pieces than a step has time for: a pile stands on the meshes that show in the end
+  home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
+        without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-late] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -865,6 +868,246 @@ def run_late(exe, work, _screenshot):
     check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
 
 
+USER_FILES = "config/editor/kit_shapes"
+TOWER = "user.round_tower"
+GATE = "user.town_gate"
+
+
+def catalog(editor, scene):
+    return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})
+
+
+def shape_of(editor, scene, shape_id):
+    return editor.call("level_get_kits", {"scene_name": scene, "shapes": [shape_id]})["shapes"][0]
+
+
+def type_into(editor, window, label, text):
+    item = find_items(editor, window, label)[0]
+    editor.call("imgui_scroll_to_item", {"window": window, "id": item["id"]})
+    editor.call("imgui_click", {"window": window, "id": item["id"]})
+    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("type_text", {"text": text})
+    editor.call("key_press", {"key": "enter"})
+    editor.wait_frames(3)
+
+
+def is_disabled(editor, label):
+    return find_items(editor, KIT_WINDOW, label)[0]["status"]["disabled"]
+
+
+def new_error(editor, **arguments):
+    return files.call_error(editor, "level_edit_kit_shape", dict(arguments, action="new"))
+
+
+def run_home(exe, work, screenshot):
+    """The user's own shapes: made, saved, there at the next start, deleted, and missing where their files are not."""
+    workdir, kit_shapes = make_workdir(work, "home")
+    user_shapes = os.path.join(workdir, *USER_FILES.split("/"))
+    scene_path = os.path.join(work, "home.gltf")
+    make_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path, screenshot)
+    placed = keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path)
+    miss_user_shapes(exe, work, user_shapes, scene_path, placed, screenshot)
+
+
+def make_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path, screenshot):
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_scene(editor, [{"shape": SHAPE, "name": "shipped", "position": [-3.0, 0.0, 0.0]}])
+    check("a start makes no directory of user shapes", not os.path.exists(user_shapes) and catalog(editor, scene)["user_shape_directory"] == USER_FILES, "")
+    files.window_labels(editor, scene)
+    click(editor, KIT_WINDOW, "New Shape")
+    type_into(editor, KIT_WINDOW, "Name", "Round Tower")
+    click(editor, KIT_WINDOW, "Create Shape")
+    tower_path = os.path.join(user_shapes, f"{TOWER}.json")
+    level = session.level()
+    check("New Shape writes the file and opens the graph", os.path.isfile(tower_path) and len(level) == 1 and level[0]["path"] == f"{USER_FILES}/{TOWER}.json" and not level[0]["unsaved_edits"], json.dumps(level))
+    shape = shape_of(editor, scene, TOWER)
+    check("the shape is a box with a width, a height and a depth, a connector at its base and one at its top",
+          [entry["name"] for entry in shape["parameters"]] == ["width", "height", "depth", "seed", "shading", "detail"] and [entry["name"] for entry in shape["connectors"]] == ["base", "top"] and
+          (shape["name"], shape["kit"], shape["file"]) == ("Round Tower", "basic", f"{USER_FILES}/{TOWER}.json"), json.dumps([[entry["name"] for entry in shape["parameters"]], [shape[key] for key in ("name", "kit", "file")]]))
+    editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": TOWER, "name": "tower", "position": [0.0, 0.0, 0.0]}, {"shape": TOWER, "name": "wide", "position": [3.0, 0.0, 0.0], "parameters": {"width": 2.0}}]})
+    editor.wait_idle()
+    piece = files.pieces_of(editor, scene)["tower"]
+    handles = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})["handles"]
+    check("a piece of it is placed at once, with handles", piece["follows_kit"] and len(handles) == 5, json.dumps(piece)[:300])
+    session.set_width_factor(1.5)
+    editor.wait_idle()
+    check("an edit shows on the pieces", widths(editor, scene, ("tower", "wide")) == {"tower": 1.5, "wide": 3.0}, "")
+    unsaved = new_error(editor, name="Copy", copy_of=TOWER)
+    check("a shape with unsaved edits is not copied", "not saved" in unsaved, unsaved)
+    click(editor, GRAPH_WINDOW, "Save")
+
+    # The id is taken.
+    files.window_labels(editor, scene)
+    check("the window refuses the name again and has the button of a free one", is_disabled(editor, "Create Shape") and len(find_items(editor, KIT_WINDOW, "Use The Free Id")) == 1, "")
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    click(editor, KIT_WINDOW, "Use The Free Id")
+    check("which it takes", not is_disabled(editor, "Create Shape") and not find_items(editor, KIT_WINDOW, "Use The Free Id"), "")
+    before = open(tower_path, encoding="utf-8").read()
+    error = new_error(editor, name="Round tower!")
+    check("a call with the name is refused with a free id", f"'{TOWER}_2' is free" in error and open(tower_path, encoding="utf-8").read() == before, error)
+    for arguments, reason in (({"shape": SHAPE, "name": "Block"}, "starts with 'user.'"), ({"name": "42"}, "needs a name"), ({"name": "x", "kit": "Bad Kit"}, "is not a name of lower case"), ({"name": "x", "copy_of": CODE_SHAPE}, "made by code")):
+        error = new_error(editor, **arguments)
+        check(f"New with {arguments} is refused", reason in error, error)
+    check("none of them wrote a file", os.listdir(user_shapes) == [f"{TOWER}.json"], str(os.listdir(user_shapes)))
+
+    # A copy, in a kit of its own.
+    editor.call("level_edit_kit_shape", {"action": "new", "name": "Town Gate", "kit": "town_houses", "copy_of": "architecture.wall"})
+    editor.wait_idle()
+    kits = {kit["name"]: kit for kit in catalog(editor, scene)["kits"]}
+    check("a copy of a shipped shape makes a kit", kits["town_houses"]["display_name"] == "Town Houses" and kits["town_houses"]["shapes"] == [GATE], json.dumps(kits.get("town_houses")))
+    editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": GATE, "name": "gate", "position": [0.0, 0.0, 5.0]}, {"shape": "architecture.wall", "name": "wall", "position": [0.0, 0.0, 9.0]}]})
+    editor.wait_idle()
+    pieces = files.pieces_of(editor, scene)
+    check("a piece of the copy is the shipped one's", heights(editor, scene, ("gate", "wall"))["gate"] == heights(editor, scene, ("wall",))["wall"] and width_of(pieces["gate"]) == width_of(pieces["wall"]), "")
+    editor.call("set_inventory_slot", {"section": "hotbar", "slot_index": 0, "kit_item": {"shape": GATE}, "scene_name": scene})
+    editor.call("level_get_kit_thumbnails", {"request_all": True, "scene_name": scene})
+    images = {entry["id"]: entry["has_image"] for entry in files.wait_thumbnails(editor)["shapes"]}
+    labels = files.window_labels(editor, scene)
+    check("the window, the hotbar and the thumbnails have it", {"Town Houses", "Town Gate", "Round Tower"} <= labels and images[GATE] and images[TOWER], "")
+
+    # Save As: no file of a shape is replaced.
+    editor.call("level_edit_kit_shape", {"shape": GATE})
+    editor.wait_idle()
+    shipped = open(os.path.join(kit_shapes, f"{SHAPE}.json"), encoding="utf-8").read()
+    for path, reason in ((f"res/editor/kit_shapes/{SHAPE}.json", "is the id of the shape of"), (os.path.join(kit_shapes, f"{CODE_SHAPE}.json"), "made by code"), (f"{USER_FILES}/{TOWER}.json", f"'{TOWER}_2' is free"),
+                         (f"{USER_FILES}/{SHAPE}.json", "'user.block' is free"), ("res/editor/kit_shapes/user.block.json", "whose file is not in")):
+        error = files.call_error(editor, "geometry_graph_group", {"action": "save_as", "path": path})
+        check(f"Save As {os.path.basename(path)} in {os.path.basename(os.path.dirname(os.path.dirname(path)))} is refused", reason in error, error)
+    check("and changes no file", open(os.path.join(kit_shapes, f"{SHAPE}.json"), encoding="utf-8").read() == shipped and open(tower_path, encoding="utf-8").read() == before and
+          sorted(os.listdir(user_shapes)) == [f"{TOWER}.json", f"{GATE}.json"], str(os.listdir(user_shapes)))
+    editor.save(scene, scene_path)
+    editor.stop()
+    check("the first editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
+def keep_user_shapes(exe, workdir, kit_shapes, user_shapes, scene_path):
+    """The next start. Returns the pieces of the scene."""
+    shutil.copyfile(os.path.join(kit_shapes, f"{SHAPE}.json"), os.path.join(user_shapes, f"{SHAPE}.json"))
+    editor = pav.Editor(exe, workdir)
+    scene = editor.load(scene_path)
+    placed = files.pieces_of(editor, scene)
+    check("at the next start the shapes are there and the pieces follow them",
+          all(piece["follows_kit"] for piece in placed.values()) and widths(editor, scene, ("tower", "wide")) == {"tower": 1.5, "wide": 3.0}, json.dumps({name: piece["problem"] for name, piece in placed.items()}))
+    lists = catalog(editor, scene)
+    refused = lists["refused_files"]
+    check("a user file with a shipped id is named with both files, and the shipped shape stays",
+          len(refused) == 1 and refused[0]["file"] == f"{USER_FILES}/{SHAPE}.json" and f"'res/editor/kit_shapes/{SHAPE}.json'" in refused[0]["failure"] and not lists["failed_shapes"] and
+          shape_of(editor, scene, SHAPE)["file"] == f"res/editor/kit_shapes/{SHAPE}.json", json.dumps(refused))
+    check("the kit is there and nothing is missing", any(kit["name"] == "town_houses" for kit in lists["kits"]) and not lists["missing_shapes"], "")
+
+    files.window_labels(editor, scene)
+    click(editor, KIT_WINDOW, "Town Gate")
+    click(editor, KIT_WINDOW, "Delete Shape")
+    check("a shape with pieces is not deleted", not find_items(editor, "Delete Shape?", "Delete") and os.path.exists(os.path.join(user_shapes, f"{GATE}.json")), "")
+    editor.call("delete_nodes", {"scene_name": scene, "names": ["gate"]})
+    editor.wait_idle()
+    steps = undo_depth(editor)
+    click(editor, KIT_WINDOW, "Delete Shape")
+    asked = find_items(editor, "Delete Shape?", "Delete")
+    click(editor, "Delete Shape?", "Cancel")
+    check("without pieces the window asks, and Cancel deletes nothing", len(asked) == 1 and os.path.exists(os.path.join(user_shapes, f"{GATE}.json")) and undo_depth(editor) == steps, "")
+    text = open(os.path.join(user_shapes, f"{GATE}.json"), encoding="utf-8").read()
+    editor.call("level_edit_kit_shape", {"shape": GATE})
+    editor.wait_idle()
+    files.window_labels(editor, scene)
+    click(editor, KIT_WINDOW, "Town Gate")
+
+    def state():
+        lists = catalog(editor, scene)
+        return os.path.exists(os.path.join(user_shapes, f"{GATE}.json")), any(kit["name"] == "town_houses" for kit in lists["kits"]), "Town Gate" in {item.get("display_label") for item in items(editor, KIT_WINDOW)}
+
+    click(editor, KIT_WINDOW, "Delete Shape")
+    click(editor, "Delete Shape?", "Delete")
+    check("Delete takes the file, the shape and its kit away, and closes its graph", state() == (False, False, False) and undo_depth(editor) == steps + 1 and not session_level(editor), f"{state()}, {undo_depth(editor) - steps}")
+    error = new_error(editor, name="Town Gate")
+    check("its id is not given again while Undo can bring it back", "Undo brings back" in error and f"'{GATE}_2' is free" in error, error)
+    step(editor, "undo")
+    check("the undo gives them back", state() == (True, True, True) and open(os.path.join(user_shapes, f"{GATE}.json"), encoding="utf-8").read() == text, str(state()))
+    step(editor, "undo")
+    check("and the one before it the piece", files.pieces_of(editor, scene)["gate"]["follows_kit"], "")
+    step(editor, "redo")
+    step(editor, "redo")
+    check("the redo deletes again", state() == (False, False, False), str(state()))
+    step(editor, "undo")
+    check("the undo gives them back again", state() == (True, True, True), str(state()))
+    editor.stop()
+    check("the second editor ended without an error, and the file is there", editor.process.returncode == 0 and open(os.path.join(user_shapes, f"{GATE}.json"), encoding="utf-8").read() == text, str(editor.process.returncode))
+    os.unlink(os.path.join(user_shapes, f"{SHAPE}.json"))
+    return placed
+
+
+def session_level(editor):
+    return editor.call("get_geometry_graph").get("level") or []
+
+
+def miss_user_shapes(exe, work, user_shapes, scene_path, placed, screenshot):
+    """Another editor, whose user directory is another one, and whose shipped files cannot be written."""
+    workdir, kit_shapes = make_workdir(work, "elsewhere")
+    other_shapes = os.path.join(work, "my shapes", "kits")
+    settings_path = os.path.join(workdir, "config", "editor", "editor_settings.json")
+    settings = read_json(settings_path)
+    settings["level_kit"].update({"user_shape_directory": other_shapes, "_version": 11})
+    with open(settings_path, "w", encoding="utf-8") as file:
+        json.dump(settings, file)
+    for name in os.listdir(kit_shapes):
+        os.chmod(os.path.join(kit_shapes, name), stat.S_IRUSR)
+    editor = pav.Editor(exe, workdir)
+    scene = editor.load(scene_path)
+    missing = {entry["id"]: entry["piece_count"] for entry in catalog(editor, scene)["missing_shapes"]}
+    check("the missing shapes are listed with the count of their pieces", missing == {TOWER: 2, GATE: 1}, json.dumps(missing))
+    pieces = files.pieces_of(editor, scene)
+    box = lambda piece: [round(value, 4) for side in ("min", "max") for value in piece["world_aabb"][side]]
+    check("their pieces keep their meshes", all(box(pieces[name]) == box(placed[name]) for name in placed), "")
+    records = files.saved_records(scene_path)
+    again = os.path.join(work, "again.gltf")
+    editor.save(scene, again)
+    check("and their records, through a save", files.saved_records(again) == records, "")
+    labels = files.window_labels(editor, scene)
+    check("the window has them", "Missing Shapes" in labels and "Read File" in labels, "")
+    if screenshot:
+        click(editor, KIT_WINDOW, "Read File")
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot).replace(".png", "_missing.png")})
+    error = files.call_error(editor, "level_edit_kit_shape", {"shape": TOWER, "action": "read_file"})
+    check("Read File without the file says so", "there is no file" in error, error)
+    error = new_error(editor, name="Round Tower")
+    check("a new shape does not take the id of a missing one", f"'{TOWER}_2' is free" in error and not os.path.exists(other_shapes), error)
+
+    # Shipped files that are read-only, and a user directory that cannot be made.
+    error = files.call_error(editor, "level_edit_kit_shape", {"shape": SHAPE})
+    check("a shipped shape that cannot be written is not edited in place", "cannot be written here" in error, error)
+    os.makedirs(os.path.dirname(other_shapes))
+    os.chmod(os.path.dirname(other_shapes), stat.S_IRUSR | stat.S_IXUSR)
+    click(editor, KIT_WINDOW, "Block")
+    click(editor, KIT_WINDOW, "Edit a Copy")
+    type_into(editor, KIT_WINDOW, "Name", "My Block")
+    click(editor, KIT_WINDOW, "Create Shape")
+    check("a user directory that cannot be made refuses", not os.path.exists(other_shapes) and "cannot be made" in new_error(editor, name="My Block", copy_of=SHAPE), "")
+    os.chmod(os.path.dirname(other_shapes), stat.S_IRWXU)
+    click(editor, KIT_WINDOW, "Create Shape")
+    level = session_level(editor)
+    check("Edit a Copy makes one of the user's own", len(level) == 1 and level[0]["path"] == f"{other_shapes}/user.my_block.json" and len(shape_of(editor, scene, "user.my_block")["connectors"]) == 6, json.dumps(level))
+
+    # The files come.
+    for name in (TOWER, GATE):
+        shutil.copyfile(os.path.join(user_shapes, f"{name}.json"), os.path.join(other_shapes, f"{name}.json"))
+    files.window_labels(editor, scene)
+    click(editor, KIT_WINDOW, "Read File")
+    check("Read File takes the one of its row", len(catalog(editor, scene)["missing_shapes"]) == 1, json.dumps(catalog(editor, scene)["missing_shapes"]))
+    click(editor, KIT_WINDOW, "Read File")
+    pieces = files.pieces_of(editor, scene)
+    check("the pieces work again", not catalog(editor, scene)["missing_shapes"] and all(piece["follows_kit"] for piece in pieces.values()) and all(box(pieces[name]) == box(placed[name]) for name in placed) and
+          "Missing Shapes" not in {item.get("display_label") for item in items(editor, KIT_WINDOW)}, json.dumps({name: piece["problem"] for name, piece in pieces.items()}))
+    editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": pieces["tower"]["id"], "parameters": {"height": 2.0}})
+    editor.wait_idle()
+    check("and take values", heights(editor, scene, ("tower",)) == {"tower": 2.0}, "")
+    editor.stop()
+    check("the third editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+    for name in os.listdir(kit_shapes):
+        os.chmod(os.path.join(kit_shapes, name), stat.S_IRUSR | stat.S_IWUSR)
+
+
 def everything_after_undo(editor, everything):
     """The state one undo step back, found by making it."""
     step(editor, "undo")
@@ -982,7 +1225,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "late": run_late, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

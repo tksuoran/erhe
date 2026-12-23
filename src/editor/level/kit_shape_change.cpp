@@ -8,6 +8,7 @@
 #include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/node.hpp"
@@ -15,8 +16,9 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <mutex>
-
+#include <system_error>
 #include <utility>
 
 namespace editor {
@@ -153,6 +155,46 @@ void Kit_shape_change_operation::collect_item_references(std::unordered_set<cons
     for (const std::shared_ptr<Operation>& operation : m_follow) {
         operation->collect_item_references(out_items);
     }
+}
+
+Kit_shape_delete_operation::Kit_shape_delete_operation(const std::string& id, const std::string& file, std::string&& file_bytes, Kit_shape_state&& state)
+    : m_id        {id}
+    , m_file      {file}
+    , m_file_bytes{std::move(file_bytes)}
+    , m_state     {std::move(state)}
+{
+    set_description(fmt::format("[{}] Kit shape {} deleted", get_serial(), id));
+}
+
+Kit_shape_delete_operation::~Kit_shape_delete_operation() noexcept = default;
+
+void Kit_shape_delete_operation::execute(App_context& context)
+{
+    std::error_code error;
+    if (!std::filesystem::remove(std::filesystem::path{m_file}, error) && error) {
+        set_refused(fmt::format("'{}' cannot be deleted: {}", m_file, error.message()));
+        return;
+    }
+    context.level_kits->get_shape_edits().take_out_of_use(m_id);
+    log_scene->info("Kit shape '{}' is deleted, with its file '{}'", m_id, m_file);
+}
+
+void Kit_shape_delete_operation::undo(App_context& context)
+{
+    Kit_shape_edits& edits = context.level_kits->get_shape_edits();
+    std::error_code  error;
+    if (std::filesystem::exists(std::filesystem::path{m_file}, error)) {
+        log_scene->warn("Kit shape '{}': there is a file '{}' again, which stays", m_id, m_file);
+    } else if (!erhe::file::ensure_directory_exists(std::filesystem::path{m_file}.parent_path()) || !erhe::file::write_file_via_temp(std::filesystem::path{m_file}, m_file_bytes)) {
+        log_scene->error("Kit shape '{}' is back without its file: '{}' cannot be written", m_id, m_file);
+    }
+    edits.put_in_use(m_id, m_state);
+    edits.on_group_file_saved(m_file); // it is read again: it may be another one
+}
+
+auto Kit_shape_delete_operation::get_redo_refusal(App_context& context) const -> std::string
+{
+    return context.level_kits->get_shape_edits().refuse_delete(m_id);
 }
 
 } // namespace editor

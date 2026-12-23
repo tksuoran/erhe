@@ -42,6 +42,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_checks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_fields.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_files.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_home.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_instances.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_library.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_member.cpp
@@ -190,6 +191,7 @@ target_link_libraries(${_target} PRIVATE ${_objects} GTest::gtest)
 
 target_compile_definitions(${_target} PRIVATE
     "ERHE_KIT_SHAPE_DIR=\"${CMAKE_SOURCE_DIR}/res/editor/kit_shapes\""
+    "ERHE_NEW_KIT_SHAPE_FILE=\"${CMAKE_SOURCE_DIR}/res/editor/kit_shape_templates/box.json\""
     "ERHE_KIT_SHAPE_FIXTURES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/kit_shapes\""
 )
 

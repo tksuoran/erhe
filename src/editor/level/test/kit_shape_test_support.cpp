@@ -26,7 +26,7 @@ auto get_library() -> const Kit_shape_library&
     static App_context       context;
     static Kit_shape_library library;
     static const bool        is_loaded = []() {
-        load_kit_shape_files(context, ERHE_KIT_SHAPE_DIR, 1, library);
+        load_kit_shape_files(context, Kit_shape_home::shipped, ERHE_KIT_SHAPE_DIR, 1, library);
         for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
             ADD_FAILURE() << failed.file << ": " << failed.failure;
         }

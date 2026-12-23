@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/kit_shape_change.hpp"
+#include "level/kit_shape_home.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -35,7 +36,7 @@ public:
     std::string message;
 };
 
-// Editing the graph shapes of res/editor/kit_shapes in the Geometry Graph window (doc/plans/level_kit_graph_shapes.md D6).
+// Making, editing and deleting the shapes of the kit shape files in the Geometry Graph window (doc/plans/level_kit_graph_shapes.md D6).
 // Main thread.
 class Kit_shape_edits
 {
@@ -44,6 +45,28 @@ public:
     ~Kit_shape_edits() noexcept;
     Kit_shape_edits(const Kit_shape_edits&) = delete;
     void operator=(const Kit_shape_edits&) = delete;
+
+    void set_homes(Kit_shape_homes&& homes); // at the startup, before the files are loaded
+    [[nodiscard]] auto get_homes() const -> const Kit_shape_homes&;
+    // Whether the shipped files can be written, looked at once.
+    [[nodiscard]] auto is_shipped_writable() -> bool;
+
+    // Why no new shape can have the id, with a free one; empty: it can.
+    [[nodiscard]] auto refuse_new_id(const std::string& id) const -> std::string;
+    [[nodiscard]] auto find_free_id (const std::string& id) const -> std::string;
+    // Before a group is saved to a path that is not its own: refuses a taken id and one that is not of the directory, and
+    // makes the user directory. Returns the refusal; empty also for a file that is of no kit shape.
+    [[nodiscard]] auto prepare_new_file(const std::string& path) const -> std::string;
+    [[nodiscard]] auto refuse_copy(std::string_view source_id) const -> std::string;
+    // Writes the file of a new user shape, a copy of the source's or without one the box, takes the shape into use and
+    // opens it as edit() does. Returns the refusal, else empty.
+    [[nodiscard]] auto create(const std::string& id, const std::string& display_name, const std::string& kit, const std::string& source_id) -> std::string;
+    // Deletes a user shape that no piece of the open scenes is of, and its file, as an undo entry.
+    [[nodiscard]] auto refuse_delete(const std::string& id) const -> std::string;
+    [[nodiscard]] auto delete_shape (const std::string& id) -> std::string;
+    void take_out_of_use(const std::string& id); // for Kit_shape_delete_operation
+    // register_file() of a shape that pieces name and the kits do not have. Returns the refusal, else empty.
+    [[nodiscard]] auto read_missing(const std::string& id) -> std::string;
 
     // Why Edit Shape cannot open the shape, which may be a failed one; empty: it can.
     [[nodiscard]] auto refuse_edit(std::string_view id) const -> std::string;
@@ -103,6 +126,7 @@ private:
     void trim_instances(const Kit_shape_version& version);
     void show_node_problems();
     void check_saved_files();
+    [[nodiscard]] auto explain_taken_id(const std::string& id) const -> std::string; // empty: it is free
 
     class Node_problem
     {
@@ -122,6 +146,9 @@ private:
     std::vector<Kit_shape_file_problem>                             m_file_problems;
     std::map<std::string, Node_problem, std::less<>>                m_node_problems;
     std::set<std::string>                                           m_saved_ids;
+    std::set<std::string, std::less<>>                              m_deleted_ids; // since the start, and not undone
+    Kit_shape_homes                                                 m_homes;
+    std::optional<bool>                                             m_is_shipped_writable;
     std::optional<std::chrono::steady_clock::time_point>            m_change_begin; // of the change that is being made
     std::shared_ptr<Kit_shape_instances>                            m_made_instances; // of it, so that they are made once
     bool                                                            m_is_graph_edited     {false};

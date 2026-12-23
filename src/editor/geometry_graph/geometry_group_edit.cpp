@@ -1524,6 +1524,9 @@ auto save_geometry_group_file(
             });
         });
     }
+    if (refusal.empty() && (context.level_kits != nullptr)) {
+        refusal = context.level_kits->get_shape_edits().prepare_new_file(path);
+    }
     if (refusal.empty()) {
         refusal = write_group_file(context, path, text, file, nullptr, out_results);
     }

@@ -864,6 +864,10 @@ void Brush_tool::on_kit_shape_changed(const Kit_shape_changed_message& message)
     if ((message.old_shape == nullptr) || (get_kit_shape() != message.old_shape)) {
         return;
     }
+    if (message.new_shape == nullptr) {
+        leave_kit_mode();
+        return;
+    }
     Kit_parameter_values     values         = m_kit.values;
     std::vector<std::string> slot_materials = m_kit.slot_materials;
     m_context.level_kits->follow_shape_change(message, values, slot_materials);

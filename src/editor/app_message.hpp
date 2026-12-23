@@ -140,7 +140,8 @@ public:
 };
 
 // A kit shape is made anew from its file (doc/plans/level_kit_graph_shapes.md D6): each holder of old_shape takes
-// new_shape, and with it values of its parameters. They are the same object when the mesh alone may differ.
+// new_shape, and with it values of its parameters. They are the same object when the mesh alone may differ. A null
+// new_shape: the shape was deleted.
 class Kit_shape_changed_message
 {
 public:

@@ -73,6 +73,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -625,23 +626,35 @@ constexpr std::array<std::pair<const char*, std::optional<Kit_layout_direction>>
 // The Level Kit window's Edit Shape and Read File Again.
 auto Mcp_server::action_level_edit_kit_shape(const json& args) -> std::string
 {
-    const std::string unrecognized = unrecognized_keys(args, {"shape", "action"});
+    const std::string unrecognized = unrecognized_keys(args, {"shape", "action", "name", "kit", "copy_of"});
     if (!unrecognized.empty()) {
-        return make_error_content("level_edit_kit_shape: unrecognized argument(s): " + unrecognized + " (accepted: shape, action)");
+        return make_error_content("level_edit_kit_shape: unrecognized argument(s): " + unrecognized + " (accepted: shape, action, name, kit, copy_of)");
     }
-    const std::string shape  = args.value("shape",  std::string{});
+    std::string       shape  = args.value("shape",  std::string{});
     const std::string action = args.value("action", std::string{"edit"});
     Kit_shape_edits&  edits  = m_context.level_kits->get_shape_edits();
     std::string       refusal;
     if (action == "edit") {
         refusal = edits.edit(shape);
     } else if (action == "read_file") {
-        refusal = edits.refuse_edit(shape);
-        if (refusal.empty()) {
+        const Kit_shape_library& library    = m_context.level_kits->get_library();
+        const bool               is_missing = (library.find(shape) == nullptr) && (library.find_failed_shape(shape) == nullptr);
+        refusal = is_missing ? edits.read_missing(shape) : edits.refuse_edit(shape);
+        if (refusal.empty() && !is_missing) {
             refusal = edits.register_file(shape);
         }
+    } else if (action == "new") {
+        const std::string name = args.value("name", std::string{});
+        shape = shape.empty() ? make_user_kit_shape_id(name) : shape;
+        if (get_kit_shape_home(shape) != Kit_shape_home::user) {
+            return make_error_content("level_edit_kit_shape: new needs a name with a letter from a to z, or a shape id that starts with 'user.'");
+        }
+        refusal = edits.refuse_new_id(shape);
+        if (refusal.empty()) {
+            refusal = edits.create(shape, name.empty() ? shape : name, args.value("kit", std::string{"basic"}), args.value("copy_of", std::string{}));
+        }
     } else {
-        return make_error_content("level_edit_kit_shape: action must be edit or read_file");
+        return make_error_content("level_edit_kit_shape: action must be edit, read_file or new");
     }
     if (!refusal.empty()) {
         return make_error_content("level_edit_kit_shape: refused: " + refusal);
@@ -829,6 +842,16 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
     for (const Kit_shape_file_problem& problem : m_context.level_kits->get_shape_edits().get_file_problems()) {
         file_problems.push_back({{"id", problem.id}, {"file", problem.file}, {"message", problem.message}});
     }
+    json refused_files = json::array();
+    for (const Kit_failed_shape& refused : library.get_refused_files()) {
+        refused_files.push_back({{"file", refused.file}, {"failure", refused.failure}});
+    }
+    std::map<std::string, std::size_t> missing_counts;
+    level_kits.collect_missing_shapes(*scene_root, missing_counts);
+    json missing_shapes = json::array();
+    for (const auto& [id, piece_count] : missing_counts) {
+        missing_shapes.push_back({{"id", id}, {"piece_count", piece_count}});
+    }
     json palette = json::array();
     for (const Kit_palette_material& material : library.get_palette()) {
         palette.push_back({{"name", material.name}, {"base_color", vec3_json(material.base_color)}, {"roughness", material.roughness}, {"metallic", material.metallic}, {"emissive", vec3_json(material.emissive)}});
@@ -841,6 +864,9 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         {"shapes",      shapes},
         {"failed_shapes", failed_shapes},
         {"file_problems", file_problems},
+        {"refused_files", refused_files},
+        {"missing_shapes", missing_shapes},
+        {"user_shape_directory", level_kits.get_shape_edits().get_homes().get_user_directory()},
         {"palette",     palette},
         {"cached_brush_count", level_kits.get_cached_brush_count()},
         {"brush_builds",       {{"final", level_kits.get_brush_build_count(Kit_tangents::final)}, {"preview", level_kits.get_brush_build_count(Kit_tangents::preview)}}}

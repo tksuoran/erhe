@@ -1,6 +1,7 @@
 #include "level/kit_shape_fields.hpp"
 
 #include "level/kit_field_reader.hpp"
+#include "level/kit_shape_home.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -173,7 +174,15 @@ void write_kit_shape_fields(const Kit_shape_fields& fields, json& out)
 
 auto check_kit_shape_fields(const Kit_shape_fields& fields) -> std::string
 {
-    if (fields.kit.empty() || !fields.id.starts_with(fields.kit + ".") || (fields.id.size() == (fields.kit.size() + 1))) {
+    if (std::string refusal = refuse_kit_name(fields.kit); !refusal.empty()) {
+        return refusal;
+    }
+    if (get_kit_shape_home(fields.id) == Kit_shape_home::user) { // it says nothing of the kit, which can change
+        const std::string_view name = std::string_view{fields.id}.substr(c_user_kit_shape_prefix.size());
+        if (!is_kit_name(name)) {
+            return fmt::format("the id '{}' is not '{}' and a name of lower case letters, digits and '_'", fields.id, c_user_kit_shape_prefix);
+        }
+    } else if (!fields.id.starts_with(fields.kit + ".") || (fields.id.size() == (fields.kit.size() + 1))) {
         return fmt::format("the id '{}' is not '<kit>.<shape>' of the kit '{}'", fields.id, fields.kit);
     }
     if (fields.display_name.empty()) {

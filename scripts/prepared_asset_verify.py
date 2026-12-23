@@ -2312,7 +2312,7 @@ def make_workdir(work, name):
     repository's: their files are named by content and replaced atomically, and a cold start compiles for 12 s."""
     workdir = os.path.join(work, name)
     os.makedirs(workdir)
-    shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"))
+    shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"), ignore=shutil.ignore_patterns("kit_shapes"))  # the user's own
     for shared in ("spirv_cache", "pipeline_cache"):
         os.makedirs(os.path.join(REPO_ROOT, shared), exist_ok=True)
     for linked in ("res", "spirv_cache", "pipeline_cache"):

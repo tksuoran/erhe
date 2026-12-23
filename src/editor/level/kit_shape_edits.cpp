@@ -19,6 +19,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/scene.hpp"
@@ -27,26 +28,12 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
 #include <utility>
 
 namespace editor {
-
-namespace {
-
-// As the startup names them, so that a definition states one path however it was made.
-[[nodiscard]] auto get_file(const std::string_view id) -> std::string
-{
-    return fmt::format("{}/{}.json", c_kit_shape_directory, id);
-}
-
-// The shape a group file is of by its place; empty: of none.
-[[nodiscard]] auto find_shape_id(const std::string& path) -> std::string
-{
-    const std::string id = get_kit_shape_file_id(path);
-    return (make_geometry_group_file_key(get_file(id)) == make_geometry_group_file_key(path)) ? id : std::string{};
-}
-
-} // anonymous namespace
 
 Kit_shape_edits::Kit_shape_edits(App_context& context, Level_kits& level_kits, Kit_shape_library& library)
     : m_context   {context}
@@ -57,6 +44,198 @@ Kit_shape_edits::Kit_shape_edits(App_context& context, Level_kits& level_kits, K
 }
 
 Kit_shape_edits::~Kit_shape_edits() noexcept = default;
+
+void Kit_shape_edits::set_homes(Kit_shape_homes&& homes)
+{
+    m_homes = std::move(homes);
+}
+
+auto Kit_shape_edits::get_homes() const -> const Kit_shape_homes&
+{
+    return m_homes;
+}
+
+auto Kit_shape_edits::is_shipped_writable() -> bool
+{
+#if defined(ERHE_OS_ANDROID)
+    return false; // the APK's assets
+#else
+    if (!m_is_shipped_writable.has_value()) {
+        // Opened, nothing written: the permission bits do not say it on every system.
+        std::error_code                     error;
+        std::filesystem::directory_iterator i{std::filesystem::path{c_kit_shape_directory}, error};
+        bool                                is_writable = true;
+        for (const std::filesystem::directory_iterator end; !error && is_writable && (i != end); i.increment(error)) {
+            if (i->path().extension() == ".json") {
+                is_writable = std::ofstream{i->path(), std::ios::binary | std::ios::app}.is_open();
+            }
+        }
+        m_is_shipped_writable = is_writable;
+    }
+    return m_is_shipped_writable.value();
+#endif
+}
+
+auto Kit_shape_edits::explain_taken_id(const std::string& id) const -> std::string
+{
+    if (const Kit_shape_definition* const shape = m_library.find(id); shape != nullptr) {
+        return shape->file.empty() ? fmt::format("'{}' is the id of a shape made by code", id) : fmt::format("'{}' is the id of the shape of '{}'", id, shape->file);
+    }
+    if (const Kit_failed_shape* const failed = m_library.find_failed_shape(id); failed != nullptr) {
+        return fmt::format("'{}' is the id of '{}', which gives no shape", id, failed->file);
+    }
+    if (m_deleted_ids.contains(id)) {
+        return fmt::format("'{}' is the id of a shape deleted since the start, which Undo brings back", id);
+    }
+    const std::string file = m_homes.get_file(id);
+    std::error_code   error;
+    if (!file.empty() && std::filesystem::exists(std::filesystem::path{file}, error)) {
+        return fmt::format("there is a file '{}'", file);
+    }
+    std::size_t piece_count = 0;
+    m_level_kits.for_each_placed_piece(id, [&piece_count](const Scene_root&, const std::shared_ptr<erhe::scene::Mesh>&, const Kit_piece_data&) { ++piece_count; });
+    return (piece_count > 0) ? fmt::format("'{}' is the id of a missing shape {} pieces of the open scenes are of", id, piece_count) : std::string{};
+}
+
+auto Kit_shape_edits::find_free_id(const std::string& id) const -> std::string
+{
+    return find_free_kit_shape_id(id, [this](const std::string& other) { return !explain_taken_id(other).empty(); });
+}
+
+auto Kit_shape_edits::refuse_new_id(const std::string& id) const -> std::string
+{
+    const std::string reason = explain_taken_id(id);
+    return reason.empty() ? std::string{} : fmt::format("{}; '{}' is free", reason, find_free_id(id));
+}
+
+auto Kit_shape_edits::prepare_new_file(const std::string& path) const -> std::string
+{
+    const std::string    id   = get_kit_shape_file_id(path);
+    const Kit_shape_home home = get_kit_shape_home(id);
+    if (m_homes.is_in(path, (home == Kit_shape_home::user) ? Kit_shape_home::shipped : Kit_shape_home::user)) {
+        if (home == Kit_shape_home::user) {
+            return fmt::format("'{}' is the id of a user's shape, whose file is not in {}", id, c_kit_shape_directory);
+        }
+        const std::string user_id = make_user_kit_shape_id(std::string_view{id}.substr(id.find_last_of('.') + 1)); // npos + 1 is 0
+        return fmt::format("the id of a shape in {} starts with '{}'{}", m_homes.get_user_directory(), c_user_kit_shape_prefix, user_id.empty() ? std::string{} : fmt::format("; '{}' is free", find_free_id(user_id)));
+    }
+    if (m_homes.find_id(path).empty()) {
+        return {}; // no kit shape
+    }
+    if (std::string refusal = refuse_new_id(id); !refusal.empty()) {
+        return refusal;
+    }
+    if ((home == Kit_shape_home::user) && !erhe::file::ensure_directory_exists(std::filesystem::path{m_homes.get_user_directory()})) {
+        return fmt::format("the directory of the user shapes, '{}', cannot be made", m_homes.get_user_directory());
+    }
+    return {};
+}
+
+auto Kit_shape_edits::refuse_copy(const std::string_view source_id) const -> std::string
+{
+    const Kit_shape_definition* const shape = m_library.find(source_id);
+    if (shape == nullptr) {
+        return m_library.explain_missing_shape(source_id);
+    }
+    return !shape->file.empty() ? std::string{} : fmt::format("'{}' is made by code; a shape made of a geometry graph can be copied", source_id);
+}
+
+auto Kit_shape_edits::create(const std::string& id, const std::string& display_name, const std::string& kit, const std::string& source_id) -> std::string
+{
+    if (m_homes.get_user_directory().empty()) {
+        return "there is no directory for user shapes: the setting is empty or names that of the shipped ones";
+    }
+    if (std::string refusal = get_hold_reason(); !refusal.empty()) {
+        return refusal;
+    }
+    if (std::string refusal = refuse_kit_name(kit); !refusal.empty()) {
+        return refusal;
+    }
+    if (display_name.empty()) {
+        return "the shape has no name";
+    }
+    if (std::string refusal = source_id.empty() ? std::string{} : refuse_copy(source_id); !refusal.empty()) {
+        return refusal;
+    }
+    if (const std::shared_ptr<Group_node> source = source_id.empty() ? std::shared_ptr<Group_node>{} : find_open_group(source_id); source && source->holds_unsaved_edits()) {
+        return fmt::format("the graph of '{}' holds edits that are not saved; a copy is one of the file", source_id);
+    }
+    const std::string file = m_homes.get_file(id);
+    nlohmann::json    asset;
+    if (std::string refusal = make_kit_shape_copy(m_context, source_id.empty() ? std::string{c_new_kit_shape_file} : m_homes.get_file(source_id), id, display_name, kit, asset); !refusal.empty()) {
+        return refusal;
+    }
+    std::vector<Geometry_group_reload_result> results;
+    if (std::string refusal = save_geometry_group_file(m_context, file, asset, results); !refusal.empty()) {
+        return refusal;
+    }
+    m_saved_ids.erase(id);
+    Kit_graph_shape shape;
+    std::string     refusal = read_kit_shape_file(m_context, file, c_kit_shape_instance_limit, shape);
+    put_in_use(id, make_state(id, nullptr, std::move(shape), std::move(refusal), {})); // no undo entry: the file stays
+    m_made_instances.reset();
+    return edit(id);
+}
+
+auto Kit_shape_edits::refuse_delete(const std::string& id) const -> std::string
+{
+    if (get_kit_shape_home(id) != Kit_shape_home::user) {
+        return fmt::format("'{}' is shipped with the editor", id);
+    }
+    if ((m_library.find(id) == nullptr) && (m_library.find_failed_shape(id) == nullptr)) {
+        return m_library.explain_missing_shape(id);
+    }
+    std::size_t piece_count = 0;
+    m_level_kits.for_each_placed_piece(id, [&piece_count](const Scene_root&, const std::shared_ptr<erhe::scene::Mesh>&, const Kit_piece_data&) { ++piece_count; });
+    return (piece_count > 0) ? fmt::format("{} pieces of the open scenes are of it: replace or delete them first", piece_count) : std::string{};
+}
+
+auto Kit_shape_edits::delete_shape(const std::string& id) -> std::string
+{
+    for (std::string refusal : {refuse_delete(id), get_hold_reason()}) {
+        if (!refusal.empty()) {
+            return refusal;
+        }
+    }
+    const auto graph = m_graphs.find(id);
+    if ((graph != m_graphs.end()) && (m_context.geometry_graph_window != nullptr) && (m_context.geometry_graph_window->get_target() == graph->second)) {
+        m_context.geometry_graph_window->set_target({}); // saves the edits, which the undo then gives back
+    }
+    if (const std::shared_ptr<Group_node> group = find_open_group(id); group && group->holds_unsaved_edits()) {
+        return "its graph holds edits that are not saved";
+    }
+    check_saved_files();
+    const std::string                file  = m_homes.get_file(id);
+    const std::optional<std::string> bytes = erhe::file::read("Kit shape file", erhe::file::from_string(file));
+    const std::shared_ptr<Operation> operation = std::make_shared<Kit_shape_delete_operation>(id, file, std::string{bytes.value_or(std::string{})}, Kit_shape_state{get_state(id)});
+    return (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) ? operation->get_error() : std::string{};
+}
+
+void Kit_shape_edits::take_out_of_use(const std::string& id)
+{
+    if (m_drag->is_live_of(id)) {
+        m_drag->revert();
+    }
+    const Kit_shape_definition* const old_shape = m_library.find(id);
+    m_library.remove_shape(id);
+    m_states.erase(id);
+    m_saved_ids.erase(id);
+    m_node_problems.erase(id);
+    std::erase_if(m_file_problems, [&id](const Kit_shape_file_problem& problem) { return problem.id == id; });
+    m_deleted_ids.insert(id);
+    m_has_changed_shapes = true;
+    m_level_kits.on_shape_deleted(old_shape, id);
+}
+
+auto Kit_shape_edits::read_missing(const std::string& id) -> std::string
+{
+    const std::string file = m_homes.get_file(id);
+    std::error_code   error;
+    if (file.empty() || !std::filesystem::exists(std::filesystem::path{file}, error)) {
+        return file.empty() ? std::string{"there is no directory for user shapes"} : fmt::format("there is no file '{}'", file);
+    }
+    return register_file(id);
+}
 
 auto Kit_shape_edits::refuse_edit(const std::string_view id) const -> std::string
 {
@@ -74,6 +253,9 @@ auto Kit_shape_edits::edit(const std::string& id) -> std::string
     if (m_context.geometry_graph_window == nullptr) {
         return "there is no Geometry Graph window";
     }
+    if ((get_kit_shape_home(id) == Kit_shape_home::shipped) && !is_shipped_writable()) {
+        return fmt::format("'{}' cannot be written here; New Shape makes a copy that can be edited", m_homes.get_file(id));
+    }
     std::shared_ptr<Graph_mesh>& graph_mesh = m_graphs[id];
     const auto get_group = [](const Graph_mesh& graph) -> std::shared_ptr<Group_node> {
         for (const std::shared_ptr<Geometry_graph_node>& node : graph.nodes()) {
@@ -86,7 +268,7 @@ auto Kit_shape_edits::edit(const std::string& id) -> std::string
     std::shared_ptr<Group_node> group = graph_mesh ? get_group(*graph_mesh) : std::shared_ptr<Group_node>{};
     if (!group || !group->is_open()) { // an open one is entered in a window, or holds edits a save refused
         group = std::make_shared<Group_node>(m_context);
-        group->read_parameters(nlohmann::json{{"path", get_file(id)}});
+        group->read_parameters(nlohmann::json{{"path", m_homes.get_file(id)}});
         for (const std::string* const refusal : {&group->get_definition_error(), &group->get_nested_error()}) {
             if (!refusal->empty()) {
                 return *refusal;
@@ -112,8 +294,8 @@ auto Kit_shape_edits::find_edited_id(const Graph_mesh* const graph_mesh) const -
 auto Kit_shape_edits::find_open_group(const std::string& id) const -> std::shared_ptr<Group_node>
 {
     std::shared_ptr<Group_node> found;
-    for_each_open_geometry_group_file([&id, &found](Group_node& group) {
-        if (!found && (find_shape_id(group.get_path()) == id)) {
+    for_each_open_geometry_group_file([this, &id, &found](Group_node& group) {
+        if (!found && (m_homes.find_id(group.get_path()) == id)) {
             found = std::static_pointer_cast<Group_node>(group.node_from_this());
         }
     });
@@ -158,7 +340,7 @@ auto Kit_shape_edits::read_graph(const std::string& id, const Group_node& group,
         return refusal;
     }
     std::optional<std::size_t> problem_node_index;
-    refusal = make_kit_file_shape(m_context, get_file(id), entry, c_kit_shape_instance_limit, out_shape, &problem_node_index);
+    refusal = make_kit_file_shape(m_context, m_homes.get_file(id), entry, c_kit_shape_instance_limit, out_shape, &problem_node_index);
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = group.get_subgraph_nodes();
     if (problem_node_index.has_value() && (problem_node_index.value() < nodes.size())) {
         out_problem_node_key = nodes[problem_node_index.value()]->get_content_key();
@@ -224,10 +406,7 @@ auto Kit_shape_edits::make_state(const std::string& id, const Group_node* const 
     } else {
         version.instances = shape.instances;
         version.instances->set_mesh_revision(version.mesh_revision); // the carry makes brushes before it is in use
-        version.definition = m_library.store_graph_shape(std::move(shape), refusal);
-        if (!refusal.empty()) {
-            return Kit_shape_state{.version = fallback, .problem = std::move(refusal)};
-        }
+        version.definition = m_library.store_graph_shape(std::move(shape));
     }
     return Kit_shape_state{.version = std::make_shared<const Kit_shape_version>(std::move(version))};
 }
@@ -260,8 +439,8 @@ auto Kit_shape_edits::follow_graph_edits() -> std::shared_ptr<Operation>
     }
     ERHE_PROFILE_FUNCTION();
     std::map<std::string, std::shared_ptr<Group_node>> groups;
-    for_each_open_geometry_group_file([&groups](Group_node& group) {
-        if (const std::string id = find_shape_id(group.get_path()); !id.empty()) {
+    for_each_open_geometry_group_file([this, &groups](Group_node& group) {
+        if (const std::string id = m_homes.find_id(group.get_path()); !id.empty() && !m_deleted_ids.contains(id)) {
             groups.emplace(id, std::static_pointer_cast<Group_node>(group.node_from_this()));
         }
     });
@@ -318,6 +497,7 @@ void Kit_shape_edits::trim_instances(const Kit_shape_version& version)
 
 void Kit_shape_edits::put_in_use(const std::string& id, const Kit_shape_state& state, const Kit_shape_renames& renames, const std::function<void()>& change_records)
 {
+    m_deleted_ids.erase(id);
     const std::chrono::steady_clock::time_point    begin   = m_change_begin.value_or(std::chrono::steady_clock::now());
     const std::shared_ptr<const Kit_shape_version> before  = get_state(id).version;
     const std::shared_ptr<const Kit_shape_version> version = state.version ? state.version : before; // with no shape the last one stays
@@ -367,9 +547,9 @@ void Kit_shape_edits::show_problem(const std::string& id, const std::string& pro
         return;
     }
     if (m_library.find(id) != nullptr) {
-        m_file_problems.push_back(Kit_shape_file_problem{.id = id, .file = get_file(id), .message = problem});
+        m_file_problems.push_back(Kit_shape_file_problem{.id = id, .file = m_homes.get_file(id), .message = problem});
     } else {
-        m_library.add_failed_shape(Kit_failed_shape{.id = id, .file = get_file(id), .failure = problem});
+        m_library.add_failed_shape(Kit_failed_shape{.id = id, .file = m_homes.get_file(id), .failure = problem});
     }
     if (!problem_node_key.empty()) {
         m_node_problems.emplace(id, Node_problem{.node_key = problem_node_key, .message = problem});
@@ -379,7 +559,7 @@ void Kit_shape_edits::show_problem(const std::string& id, const std::string& pro
 void Kit_shape_edits::show_node_problems()
 {
     for_each_open_geometry_group_file([this](Group_node& group) {
-        const std::string id = find_shape_id(group.get_path());
+        const std::string id = m_homes.find_id(group.get_path());
         if (id.empty()) {
             return;
         }
@@ -393,13 +573,13 @@ void Kit_shape_edits::show_node_problems()
 
 void Kit_shape_edits::on_group_file_saved(const std::string& path)
 {
-    const std::string id = find_shape_id(path);
+    const std::string id = m_homes.find_id(path);
     if (id.empty()) {
         return;
     }
     if (m_is_closing) {
         Kit_graph_shape shape;
-        if (const std::string refusal = read_kit_shape_file(m_context, get_file(id), 1, shape); !refusal.empty()) {
+        if (const std::string refusal = read_kit_shape_file(m_context, m_homes.get_file(id), 1, shape); !refusal.empty()) {
             log_scene->warn("Kit shape file '{}' gives no shape, and will not at the next start: {}", path, refusal);
         }
         return;
@@ -419,7 +599,7 @@ auto Kit_shape_edits::register_file(const std::string& id) -> std::string
     const std::shared_ptr<Group_node> group   = find_open_group(id);
     std::string                       refusal = group
         ? read_graph(id, *group, shape, problem_node_key)
-        : read_kit_shape_file(m_context, get_file(id), c_kit_shape_instance_limit, shape);
+        : read_kit_shape_file(m_context, m_homes.get_file(id), c_kit_shape_instance_limit, shape);
     Kit_shape_state   state   = make_state(id, group.get(), std::move(shape), std::move(refusal), std::move(problem_node_key));
     const std::string problem = state.problem;
     const std::shared_ptr<const Kit_shape_version>& current = get_state(id).version;
@@ -499,7 +679,9 @@ void Kit_shape_edits::close()
     for (const auto& [id, graph_mesh] : m_graphs) {
         if (graph_mesh) {
             graph_mesh->set_parameter_preview(nullptr);
-            write_geometry_group_file_edits(m_context, graph_mesh->nodes());
+            if (!m_deleted_ids.contains(id)) {
+                write_geometry_group_file_edits(m_context, graph_mesh->nodes());
+            }
         }
     }
     m_graphs.clear();

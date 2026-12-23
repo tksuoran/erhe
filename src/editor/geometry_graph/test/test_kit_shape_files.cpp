@@ -101,7 +101,7 @@ private:
 
 void load(const std::string& directory, Kit_shape_library& library, const std::size_t instance_count = 1)
 {
-    load_kit_shape_files(get_empty_context(), directory, instance_count, library);
+    load_kit_shape_files(get_empty_context(), Kit_shape_home::shipped, directory, instance_count, library);
 }
 
 [[nodiscard]] auto get_addresses(const Kit_shape_library& library) -> std::vector<const Kit_shape_definition*>
@@ -215,29 +215,170 @@ TEST(Kit_shape_files, a_failed_file_does_not_fall_back_and_works_when_it_is_fixe
     EXPECT_EQ(library.get_shapes().size(), shape_count);
 }
 
-TEST(Kit_shape_files, a_file_states_the_id_of_its_name_and_a_known_kit)
+TEST(Kit_shape_files, a_file_states_the_id_of_its_name_and_a_kit)
 {
     Kit_shape_library     library;
     const std::size_t     shape_count = library.get_shapes().size();
     const Shape_directory directory;
     directory.write("basic.other.json", make_asset("basic.block").dump());
-    json unknown_kit = make_asset("no_kit.block");
-    get_shape_output_parameters(unknown_kit)["kit"] = "no_kit";
-    directory.write("no_kit.block.json", unknown_kit.dump());
+    json no_kit_name = make_asset("Town.block");
+    get_shape_output_parameters(no_kit_name)["kit"] = "Town";
+    directory.write("Town.block.json", no_kit_name.dump());
     directory.write("nothing.json", "");
     directory.write("readme.txt", "no shape");
     std::filesystem::create_directory(std::filesystem::path{directory.get_path()} / "groups.json"); // a directory
     load(directory.get_path(), library);
     const std::vector<Kit_failed_shape>& failed = library.get_failed_shapes();
     ASSERT_EQ(failed.size(), 3u);
-    EXPECT_EQ(failed[0].id,      "basic.other");
-    EXPECT_EQ(failed[0].failure, "it states the id 'basic.block', which is not the name of the file");
-    EXPECT_EQ(failed[1].id,      "no_kit.block");
-    EXPECT_EQ(failed[1].failure, "there is no kit 'no_kit'");
+    EXPECT_EQ(failed[0].id,      "Town.block");
+    EXPECT_EQ(failed[0].failure, "kit shape 'Town.block': the kit 'Town' is not a name of lower case letters, digits and '_', or is 'user'");
+    EXPECT_EQ(failed[1].id,      "basic.other");
+    EXPECT_EQ(failed[1].failure, "it states the id 'basic.block', which is not the name of the file");
     EXPECT_EQ(failed[2].id,      "nothing");
     EXPECT_EQ(failed[2].failure, "the file cannot be read, or is empty");
     EXPECT_EQ(library.get_shapes().size(), shape_count);
     EXPECT_TRUE(library.find("basic.block")->file.empty());
+}
+
+namespace {
+
+[[nodiscard]] auto make_user_asset(const std::string& id, const std::string& kit) -> json
+{
+    json asset = make_asset(id);
+    get_shape_output_parameters(asset)["kit"] = kit;
+    return asset;
+}
+
+[[nodiscard]] auto get_kit_names(const Kit_shape_library& library) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    for (const Kit_definition& kit : library.get_kits()) {
+        names.push_back(kit.name);
+    }
+    return names;
+}
+
+} // anonymous namespace
+
+TEST(Kit_shape_files, a_kit_is_there_as_long_as_a_shape_states_it)
+{
+    Kit_shape_library              library;
+    const std::vector<std::string> code_kits = get_kit_names(library);
+    const Shape_directory          directory;
+    directory.write("user.gate.json",  make_user_asset("user.gate",  "town_houses").dump());
+    directory.write("user.tower.json", make_user_asset("user.tower", "castle").dump());
+    directory.write("user.block.json", make_user_asset("user.block", "basic").dump());
+    load_kit_shape_files(get_empty_context(), Kit_shape_home::user, directory.get_path(), 1, library);
+    EXPECT_TRUE(library.get_failed_shapes().empty());
+    EXPECT_TRUE(library.get_refused_files().empty());
+    std::vector<std::string> kits = code_kits;
+    kits.insert(kits.end(), {"castle", "town_houses"});
+    EXPECT_EQ(get_kit_names(library), kits);
+    EXPECT_EQ(library.find_kit("town_houses")->display_name, "Town Houses");
+    EXPECT_GT(library.get_triangle_ceiling(make_default_values(*library.find("user.gate"), 1.0f, 3.0f)), 0u);
+
+    library.remove_shape("user.gate");
+    EXPECT_EQ(library.find("user.gate"), nullptr);
+    EXPECT_EQ(library.find_instances("user.gate"), nullptr);
+    EXPECT_EQ(library.find_kit("town_houses"), nullptr);
+    library.add_failed_shape(Kit_failed_shape{.id = "user.tower", .file = "a", .failure = "b"});
+    EXPECT_EQ(get_kit_names(library), code_kits);
+}
+
+TEST(Kit_shape_files, a_file_whose_id_is_not_of_its_directory_takes_no_place)
+{
+    Kit_shape_library     library;
+    const Shape_directory shipped;
+    const Shape_directory user;
+    shipped.write("basic.block.json", make_asset("basic.block").dump());
+    shipped.write("user.mine.json",   make_user_asset("user.mine", "basic").dump());
+    user.write("basic.block.json",    make_asset("basic.block").dump());
+    user.write("basic.arch_2.json",   make_asset("basic.arch_2").dump());
+    user.write("architecture.wall.json", "{");
+    load(shipped.get_path(), library);
+    const Kit_shape_definition* const block = library.find("basic.block");
+    const Kit_shape_definition* const wall  = library.find("architecture.wall");
+    load_kit_shape_files(get_empty_context(), Kit_shape_home::user, user.get_path(), 1, library);
+    EXPECT_EQ(library.find("basic.block"),       block);
+    EXPECT_EQ(library.find("architecture.wall"), wall);
+    EXPECT_EQ(library.find("user.mine"),         nullptr);
+    EXPECT_EQ(library.find("basic.arch_2"),      nullptr);
+    EXPECT_TRUE(library.get_failed_shapes().empty());
+    const std::vector<Kit_failed_shape>& refused = library.get_refused_files();
+    ASSERT_EQ(refused.size(), 4u);
+    EXPECT_EQ(refused[0].file, shipped.get_path() + "/user.mine.json");
+    EXPECT_NE(refused[1].failure.find("made by code"), std::string::npos) << refused[1].failure;
+    EXPECT_NE(refused[2].failure.find("'user.arch_2'"), std::string::npos) << refused[2].failure;
+    EXPECT_EQ(refused[3].file, user.get_path() + "/basic.block.json"); // both files are named
+    EXPECT_NE(refused[3].failure.find("'" + shipped.get_path() + "/basic.block.json'"), std::string::npos) << refused[3].failure;
+}
+
+TEST(Kit_shape_files, no_shipped_shape_has_the_id_of_a_user_shape)
+{
+    Kit_shape_library library;
+    load(ERHE_KIT_SHAPE_DIR, library);
+    EXPECT_TRUE(library.get_refused_files().empty());
+    for (const Kit_shape_definition& shape : library.get_shapes()) {
+        EXPECT_EQ(get_kit_shape_home(shape.id), Kit_shape_home::shipped) << shape.id;
+        EXPECT_NE(shape.kit, "user") << shape.id;
+    }
+}
+
+TEST(Kit_shape_files, a_name_gives_an_id_and_a_kit)
+{
+    EXPECT_EQ(make_user_kit_shape_id("Round Tower"),    "user.round_tower");
+    EXPECT_EQ(make_user_kit_shape_id("  2nd -- Gate! "), "user.nd_gate");
+    EXPECT_EQ(make_user_kit_shape_id("../x"),           "user.x");
+    EXPECT_EQ(make_user_kit_shape_id("42 !"),           "");
+    EXPECT_EQ(make_kit_display_name("town_houses_2"),   "Town Houses 2");
+    EXPECT_TRUE (is_kit_name("town_2"));
+    EXPECT_FALSE(is_kit_name("Town"));
+    EXPECT_FALSE(is_kit_name("2town"));
+    EXPECT_FALSE(is_kit_name(""));
+    const std::set<std::string> taken{"user.a", "user.a_2"};
+    const auto is_taken = [&taken](const std::string& id) { return taken.contains(id); };
+    EXPECT_EQ(find_free_kit_shape_id("user.a", is_taken), "user.a_3");
+    EXPECT_EQ(find_free_kit_shape_id("user.b", is_taken), "user.b");
+}
+
+TEST(Kit_shape_files, a_path_gives_the_shape_of_its_directory)
+{
+    const Kit_shape_homes homes{"config/editor/kit_shapes/"};
+    EXPECT_EQ(homes.get_user_directory(), "config/editor/kit_shapes");
+    for (const std::string id : {"basic.block", "user.tower"}) {
+        EXPECT_EQ(homes.find_id(homes.get_file(id)), id);
+        EXPECT_EQ(homes.find_id(std::filesystem::absolute(homes.get_file(id)).generic_string()), id);
+    }
+    EXPECT_EQ(homes.find_id("config/editor/kit_shapes/basic.block.json"), "");
+    EXPECT_TRUE(homes.is_in("config/editor/kit_shapes/basic.block.json", Kit_shape_home::user));
+    EXPECT_EQ(homes.find_id("res/editor/kit_shapes/user.tower.json"), "");
+    EXPECT_EQ(homes.find_id("res/editor/graphs/basic.block.json"), "");
+    EXPECT_EQ(homes.find_id("res/editor/kit_shapes/basic.block"), "");
+    EXPECT_EQ(Kit_shape_homes{}.get_file("user.tower"), "");
+}
+
+TEST(Kit_shape_files, a_new_shape_is_whole_and_a_copy_has_its_own_name)
+{
+    Kit_shape_library     library;
+    const Shape_directory directory;
+    json                  asset;
+    ASSERT_EQ(make_kit_shape_copy(get_empty_context(), ERHE_NEW_KIT_SHAPE_FILE, "user.box", "Box", "crates", asset), "");
+    directory.write("user.box.json", asset.dump());
+    load_kit_shape_files(get_empty_context(), Kit_shape_home::user, directory.get_path(), 1, library);
+    const Kit_shape_definition* const box = library.find("user.box");
+    ASSERT_NE(box, nullptr) << (library.get_failed_shapes().empty() ? std::string{} : library.get_failed_shapes().front().failure);
+    EXPECT_EQ(box->display_name, "Box");
+    EXPECT_EQ(box->kit, "crates");
+    EXPECT_EQ(box->handles.size(), 5u);
+    const Kit_parameter_values values = make_default_values(*box, 1.0f, 3.0f);
+    EXPECT_TRUE(check_kit_shape(values).is_valid());
+    std::vector<Kit_connector> connectors;
+    get_shape_connectors(values, connectors);
+    ASSERT_EQ(connectors.size(), 2u);
+    EXPECT_STREQ(connectors[0].name, "base");
+    EXPECT_STREQ(connectors[1].name, "top");
+
+    EXPECT_NE(make_kit_shape_copy(get_empty_context(), directory.get_path() + "/none.json", "user.x", "X", "basic", asset), "");
 }
 
 TEST(Kit_shape_files, a_directory_that_is_not_there_gives_nothing)
@@ -352,7 +493,7 @@ TEST(Kit_shape_files, a_declaration_differs_with_its_fields_not_with_its_mesh)
     EXPECT_EQ(get_kit_mesh_revision(shape.definition), 0u);
     shape.instances->set_mesh_revision(3);
     Kit_shape_library library;
-    ASSERT_EQ(library.add_graph_shape(std::move(shape)), "");
+    library.add_graph_shape(std::move(shape));
     EXPECT_EQ(get_kit_mesh_revision(*library.find("basic.fixture_block")), 3u);
     library.find_instances("basic.fixture_block")->set_mesh_revision(4);
     EXPECT_EQ(get_kit_mesh_revision(*library.find("basic.fixture_block")), 4u);

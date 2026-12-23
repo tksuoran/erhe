@@ -74,6 +74,7 @@ public:
     Kit_shape_library(const Kit_shape_library&) = delete;
     auto operator=(const Kit_shape_library&) -> Kit_shape_library& = delete;
 
+    // The kits of the C++ shapes, then by name those the graph shapes of the table state beyond them.
     [[nodiscard]] auto get_kits  () const -> const std::vector<Kit_definition>&;
     // Good until a shape is added.
     [[nodiscard]] auto get_shapes() const -> Kit_shape_range;
@@ -92,14 +93,19 @@ public:
     [[nodiscard]] auto find_slot_default    (std::string_view slot) const -> const Kit_palette_material*;
 
     // Main thread. A graph shape: it takes the place in the table of the shape or failed shape that has its id, else a new
-    // one at the end. Returns the refusal, else empty.
-    [[nodiscard]] auto add_graph_shape      (Kit_graph_shape&& shape) -> std::string;
-    // The same in two steps: a definition that is kept, null with the refusal, and the place in the table, which one
-    // that had it before may take again.
-    [[nodiscard]] auto store_graph_shape    (Kit_graph_shape&& shape, std::string& out_refusal) -> const Kit_shape_definition*;
+    // one at the end.
+    void               add_graph_shape      (Kit_graph_shape&& shape);
+    // The same in two steps: a definition that is kept, and the place in the table, which one that had it before may take
+    // again.
+    [[nodiscard]] auto store_graph_shape    (Kit_graph_shape&& shape) -> const Kit_shape_definition*;
     void               put_graph_shape      (const Kit_shape_definition& shape, const std::shared_ptr<Kit_shape_instances_holder>& instances);
     // What the callbacks of the graph shape in the table run on; null for another id.
     [[nodiscard]] auto find_instances       (std::string_view id) const -> std::shared_ptr<Kit_shape_instances_holder>;
+    // Main thread. No shape and no failed shape has the id then.
+    void               remove_shape         (std::string_view id);
+    // Main thread. A file whose id is not one of its directory: what has the id stays as it is.
+    void               add_refused_file     (Kit_failed_shape&& refused);
+    [[nodiscard]] auto get_refused_files    () const -> const std::vector<Kit_failed_shape>&;
     // Main thread. No shape has the id then: a C++ shape does not stand in for its file.
     void               add_failed_shape     (Kit_failed_shape&& failed);
     [[nodiscard]] auto get_failed_shapes    () const -> const std::vector<Kit_failed_shape>&;
@@ -110,13 +116,17 @@ public:
     [[nodiscard]] auto explain_missing_shape(std::string_view id) const -> std::string;
 
 private:
+    void on_table_changed();
     void collect_foliage_shapes();
+    void collect_kits();
 
     std::vector<Kit_definition>       m_kits;
+    std::size_t                       m_code_kit_count{0}; // the first ones of m_kits
     std::vector<std::unique_ptr<const Kit_shape_definition>> m_definitions; // each one ever added
     std::vector<const Kit_shape_definition*> m_shapes; // the table
     std::map<std::string, std::shared_ptr<Kit_shape_instances_holder>, std::less<>> m_instances; // by id
     std::vector<Kit_failed_shape>     m_failed_shapes;
+    std::vector<Kit_failed_shape>     m_refused_files;
     std::vector<const Kit_shape_definition*> m_foliage_shapes;
     std::vector<Kit_palette_material> m_palette;
     std::vector<Kit_slot_palette>     m_slot_palettes;

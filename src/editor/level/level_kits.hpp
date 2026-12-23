@@ -687,7 +687,7 @@ public:
     [[nodiscard]] auto get_surface_snap() const -> Surface_snap;
     void set_surface_snap  (Surface_snap snap);
     void set_surface_max_distance(float distance); // the distance must pass check_surface_max_distance()
-    // Startup, main thread, before a scene loads: the shapes of res/editor/kit_shapes.
+    // Startup, main thread, before a scene loads: the shapes of res/editor/kit_shapes and of the user directory.
     void load_shape_files();
     [[nodiscard]] auto get_shape_edits() -> Kit_shape_edits&;
     // A shape of the library was made anew (Kit_shape_changed_message): sends the message and queues each placed piece of
@@ -695,6 +695,10 @@ public:
     auto on_shape_changed(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* renames = nullptr) -> std::size_t;
     // The same without the pieces: for a step of a drag in the shape's graph.
     void announce_shape_change(const Kit_shape_definition* old_shape, const Kit_shape_definition& new_shape, const Kit_shape_renames* renames = nullptr);
+    // The shape is out of the library; old_shape is null when it was a failed one.
+    void on_shape_deleted(const Kit_shape_definition* old_shape, std::string_view id);
+    // The ids the scene's pieces name and the library has no shape of, by id, with the count of the pieces. Clears the map first.
+    void collect_missing_shapes(const Scene_root& scene_root, std::map<std::string, std::size_t>& out_piece_counts) const;
     // What takes the records of the open scenes from the shape in use to the one that is to take its place, by the rules of
     // a Replace: the pieces' values, switches and connections and the layouts' items. A change of the slots, of whether
     // the shape has a body or sways makes each piece's mesh now; else the refresh queue does.
@@ -1827,6 +1831,7 @@ private:
     // Returns true when it made a new brush.
     auto refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erhe::scene::Mesh>& mesh) -> bool;
     void finish_scene_refresh(Scene_refresh& refresh);
+    void send_shape_change(const Kit_shape_changed_message& message, std::string_view shape_id);
     void run_value_step(std::chrono::steady_clock::time_point start); // of the drag of the parameter preview
     void queue_shape_refresh(const std::shared_ptr<Scene_root>& scene_root, std::vector<std::weak_ptr<erhe::scene::Mesh>>&& pieces);
     // The mesh is that of a brush of the values, at the shape's current mesh revision.
