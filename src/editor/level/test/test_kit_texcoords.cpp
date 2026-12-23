@@ -881,8 +881,6 @@ TEST(Kit_texcoords, limits)
         {"nature.shell",               "form=starfish seed=15",                                          {{k4, 6}}},
         {"nature.shell",               "form=conch ribs=11 seed=0",                                      {{k4, 2}}},  // R3F
         {"nature.shell",               "form=conch ribs=11 seed=4",                                      {{k4, 2}}},
-        {"nature.shell",               "form=scallop ribs=12 seed=2 shading=smooth",                     {{k6, 1}}},  // R3G2
-        {"nature.shell",               "form=scallop ribs=12 seed=4 shading=smooth",                     {{k6, 1}}},
         {"nature.rock_arch",           "roughness=0.9 segments=24 shading=smooth",                       {{k6, 1}}},  // C8
         {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=layered ledges=0 seed=1", {{k6, 3}}}, // C8
         {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=blocky ledges=3 seed=10", {{k6, 6}}},
@@ -2082,6 +2080,8 @@ TEST(Kit_texcoords, c7_forms)
         {"nature.shell", {{"form", "scallop"}, {"seed", "7"}}},
         {"nature.shell", {{"form", "scallop"}, {"ribs", "11"}, {"seed", "5"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "scallop"}, {"ribs", "12"}, {"seed", "1"}, {"shading", "smooth"}}},
+        {"nature.shell", {{"form", "scallop"}, {"ribs", "12"}, {"seed", "2"}, {"shading", "smooth"}}},
+        {"nature.shell", {{"form", "scallop"}, {"ribs", "12"}, {"seed", "4"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "5"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "6"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "7"}}},

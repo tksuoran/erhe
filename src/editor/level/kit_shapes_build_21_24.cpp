@@ -1127,6 +1127,13 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
             builder.add_hard_edge(bottom[k][notch], bottom[k + 1][notch]);
         }
     }
+    // An ear's ray is the thin edge where the upper side meets the underside: averaged, its normal lies in the ear's plane.
+    for (const std::size_t ear : {std::size_t{0}, static_cast<std::size_t>(rays) - 1}) {
+        builder.add_hard_edge(apex, top[0][ear]);
+        for (std::size_t k = 0; k < rim; ++k) {
+            builder.add_hard_edge(top[k][ear], top[k + 1][ear]);
+        }
+    }
 }
 
 // A starfish: rings of four points to an arm (the notch before it, a shoulder, the tip, a shoulder) from the flat

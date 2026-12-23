@@ -1,6 +1,7 @@
 #include "kit_shape_test_support.hpp"
 
 #include "level/kit_connector.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shape.hpp"
@@ -425,6 +426,42 @@ TEST_P(Kit_shell_forms, every_rib_count_passes_at_the_size_ends_over_seeds_with_
 }
 
 INSTANTIATE_TEST_SUITE_P(Kit_shell, Kit_shell_forms, testing::Values("conch", "scallop", "starfish"));
+
+// The ears end at the hinge, the line of the umbo, in a thin edge no normal averages across: an averaged one lies in the
+// plane of the ear's facet, whose tangent there is rounding.
+TEST(Kit_shell, a_smooth_scallops_ears_shade_with_their_own_side)
+{
+    const Kit_shape_definition& shell = get_shape("nature.shell");
+    for (int seed = 0; seed < 16; ++seed) {
+        for (int ribs = 5; ribs <= 12; ++ribs) {
+            Kit_parameter_values values = explicit_form(shell, "scallop", seed);
+            ASSERT_TRUE(values.set_int("ribs", ribs));
+            ASSERT_TRUE(values.set_enum(editor::c_kit_shading_parameter, "smooth"));
+            const std::shared_ptr<erhe::geometry::Geometry> geometry = editor::make_kit_geometry(values, editor::Kit_tangents::none);
+            const GEO::Mesh& mesh = geometry->get_mesh();
+            float hinge_z = 0.0f;
+            for (const GEO::index_t vertex : mesh.vertices) {
+                hinge_z = std::min(hinge_z, point_of(mesh, vertex).z);
+            }
+            const float  size          = values.get_float("size");
+            unsigned int corner_count  = 0;
+            float        least_cosine  = 1.0f;
+            for (const GEO::index_t facet : mesh.facets) {
+                const GEO::vec3f facet_normal = GEO::normalize(erhe::geometry::mesh_facet_normalf(mesh, facet));
+                for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+                    const glm::vec3 position = point_of(mesh, mesh.facet_corners.vertex(corner));
+                    if ((position.z > (hinge_z + (0.001f * size))) || (std::abs(position.x) < (0.01f * size))) {
+                        continue;
+                    }
+                    ++corner_count;
+                    least_cosine = std::min(least_cosine, GEO::dot(facet_normal, geometry->get_attributes().corner_normal.get(corner)));
+                }
+            }
+            EXPECT_GT(corner_count, 0u) << "seed " << seed << " ribs " << ribs;
+            EXPECT_GT(least_cosine, 0.5f) << "seed " << seed << " ribs " << ribs;
+        }
+    }
+}
 
 TEST(Kit_shell, topology_follows_from_integers_alone)
 {
