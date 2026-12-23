@@ -571,11 +571,11 @@ TEST_P(Loopback, client_reports_its_connections)
             }
         }
     );
-    ASSERT_TRUE(wait_connected());
-    m_server.disconnect();
-    ASSERT_TRUE(poll_until([&]() { return m_server.get_state() == Connection_state::closed; }));
-    ASSERT_TRUE(listen(m_server, m_port));
-    ASSERT_TRUE(wait_connected());
+    std::vector<Connection_id> clients;
+    m_server.set_connected_handler([&clients](const Connection_id client, const std::string&) { clients.push_back(client); });
+    ASSERT_TRUE(poll_until([&]() { return (events.size() == 1) && (clients.size() == 1); }));
+    m_server.disconnect(clients.front()); // the server listens on, for the connect() of the handler
+    ASSERT_TRUE(poll_until([&]() { return (events.size() == 3) && (clients.size() == 2); }));
     m_client.disconnect();
     ASSERT_TRUE(poll_until([&]() { return events.size() == 4; }));
     m_server.disconnect();
