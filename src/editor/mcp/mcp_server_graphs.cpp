@@ -1419,6 +1419,9 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
             selected_ids.push_back(node->get_id());
         }
         result["window"]["layout_pending"] = m_context.schematic_window->is_layout_pending();
+        if (!m_context.schematic_window->get_connect_tip().empty()) {
+            result["window"]["connect_tip"] = m_context.schematic_window->get_connect_tip();
+        }
         if (args.value("include_connector_pins", false)) {
             result["window"]["connector_pins"] = schematic_connector_pins_json(*schematic, *m_context.schematic_window->get_node_editor());
         }

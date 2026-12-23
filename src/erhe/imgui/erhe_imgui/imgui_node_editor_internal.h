@@ -1428,6 +1428,8 @@ public:
 
     EditorAction* GetCurrentAction() { return m_CurrentAction; }
 
+    void EnableMixedSelection(bool enable) { m_IsMixedSelectionEnabled = enable; }
+    bool IsMixedSelectionEnabled() const { return m_IsMixedSelectionEnabled; }
     CreateItemAction& GetItemCreator() { return m_CreateItemAction; }
     DeleteItemsAction& GetItemDeleter() { return m_DeleteItemsAction; }
     ContextMenuAction& GetContextMenu() { return m_ContextMenuAction; }
@@ -1711,6 +1713,7 @@ private:
     CutLinksAction      m_CutLinksAction;
     ContextMenuAction   m_ContextMenuAction;
     ShortcutAction      m_ShortcutAction;
+    bool                m_IsMixedSelectionEnabled{false};
     CreateItemAction    m_CreateItemAction;
     DeleteItemsAction   m_DeleteItemsAction;
 

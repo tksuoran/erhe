@@ -29,6 +29,7 @@ namespace editor {
 
 class App_context;
 class Geometry_graph_kind;
+class Kit_connection_record;
 
 // The node types a schematic offers; the piece node is made by the schematic alone.
 [[nodiscard]] auto get_schematic_kind() -> const Geometry_graph_kind&;
@@ -100,7 +101,12 @@ public:
     auto add_node_of_type(const std::string& type_name, const ImVec2* position, std::string& out_refusal) -> Geometry_graph_node*;
     void remove_node(const std::shared_ptr<Geometry_graph_node>& node); // no piece node: Schematic.shown hides that
     // One undo entry: the links and value nodes go, and Schematic.shown of the scene nodes of piece nodes becomes false.
-    void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links);
+    // connections: records of the scene, which go in the same entry.
+    void remove_items(
+        const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+        std::span<erhe::graph::Link* const>                    links,
+        std::span<const Kit_connection_record>                 connections = {}
+    );
     // Value nodes and the links among them, one undo entry; returns the ids of the new nodes.
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>;
     // Clears an authored Schematic.shown of false on the scene's kit pieces, one undo entry; returns how many had one.

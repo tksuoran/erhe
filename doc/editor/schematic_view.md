@@ -62,6 +62,35 @@ Schematic" in the hierarchy's context menu opens it on a node, and sets
   (`doc/editor/graph_editor.md` "Nodes outside the view"). A change of a
   node's size or pins calls `note_layout_changed()`.
 
+## Connections
+
+The connection records of the scene (connector joins and surface attachments)
+show as links of the canvas. They are read from the records and are no links
+of the graph: they may form cycles, and Automatic Layout ignores them.
+
+- The connectors of a piece or floor layout are rows below its parameters,
+  with diamond pins on the node border. "Connectors N of M" lists the
+  connected ones with the name of the other end; a click on it unfolds the free ones (hollow
+  pins). The fold state is neither saved nor an undo entry.
+- Joins are amber, "rests on" / "carries" teal, both thicker than parameter
+  links. A dormant record is dashed; one whose other end is not shown is a
+  stub. A link leaves each node on the side that faces the other.
+- `Schematic_connections` indexes the records by owner and by target uid. It
+  follows nodes entering and leaving the scene, `Kit_piece` and `Kit_layout`
+  properties, moves, preview steps and floor outlines; a change reads the
+  changed nodes and those whose records name them.
+- A drag from one connector pin to another joins the two through
+  `Level_kits::connect_piece()`. The piece the drag starts from moves; a floor
+  layout never does, so the piece at its other end moves. The tooltip names
+  what moves, or why the drop is refused. During the drag the other nodes show
+  their free connectors that take the link.
+- A connected connector takes another link only after its connection is
+  removed: by the pin's menu, Alt+click on the link, or Delete. Ctrl+click
+  selects connections, nodes and parameter links together, and Delete takes
+  them as one undo entry.
+- A surface attachment is made by snapping in the viewport and can be removed
+  here.
+
 ## Links drive parameters
 
 A link into an input of a piece sets that parameter. The change is the last
@@ -138,7 +167,9 @@ pins by name before slot.
 ## MCP tools
 
 `get_schematic` reads it, with the `waiting_links`; `level_get_pieces` gives
-the `drivers` of a piece as `<node>.<pin>` by parameter; `schematic_add_node`, `schematic_remove_node`,
+the `drivers` of a piece as `<node>.<pin>` by parameter. It lists the
+`connections`, with `include_connector_pins` also the pin places, and the
+`connect_tip` of a drag; `schematic_add_node`, `schematic_remove_node`,
 `schematic_set_parameter`, `schematic_connect`, `schematic_disconnect` and
 `schematic_set_node_layout` edit it, one undo entry each.
 `open_schematic_window`, `schematic_select_nodes`, `schematic_set_view`,

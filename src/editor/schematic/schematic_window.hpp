@@ -62,6 +62,8 @@ public:
     auto paste_clipboard_nodes  (const ImVec2& position) -> std::vector<std::size_t>;
     // The schematic of the last drawn canvas; null while there is none.
     [[nodiscard]] auto get_schematic() const -> std::shared_ptr<Scene_schematic>;
+    // For MCP: what the tooltip of a connector drag over another pin says; empty without one.
+    [[nodiscard]] auto get_connect_tip() const -> const std::string&;
 
 private:
     // Implements Graph_editor_window_base
@@ -98,6 +100,42 @@ private:
     void refusal_tooltip(); // of the link or pin under the pointer
     void draw_connection(const Schematic_piece_node& owner, const Schematic_piece_node& target, const Schematic_connection& connection);
     void connector_menu(); // of the connector pin it was opened on
+    [[nodiscard]] auto get_new_link_style(New_link new_link) const -> New_link_style override;
+    [[nodiscard]] auto has_selected_canvas_links() -> bool override;
+    void remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
+    void create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) override;
+    void delete_link(const ax::NodeEditor::LinkId& link_id) override;
+
+    // A connector pin of the canvas; no piece when the pin has gone or is of something else.
+    class Connector_pin
+    {
+    public:
+        const Schematic_piece_node* piece{nullptr};
+        std::string_view            connector; // as get_pin_name()
+    };
+    [[nodiscard]] auto find_connector_pin(std::uintptr_t pin_id) const -> Connector_pin;
+    // What dropping a link from the start on the end does. Scene searched, so made when the pins under the drag change.
+    class Connector_join
+    {
+    public:
+        std::uintptr_t                   start_pin_id{0};
+        std::uintptr_t                   end_pin_id  {0};
+        std::weak_ptr<erhe::scene::Node> moved;
+        std::weak_ptr<erhe::scene::Node> target;
+        std::string                      connector; // of the moved piece
+        std::string                      target_connector;
+        std::string                      refusal;   // empty: the join can be made
+    };
+    void make_connector_join(std::uintptr_t start_pin_id, std::uintptr_t end_pin_id);
+    [[nodiscard]] auto refuse_connector_join() -> std::string; // fills the rest of m_connector_join
+    void update_connector_drag(); // before the canvas is drawn
+    void collect_selected_connections(std::vector<std::uintptr_t>& out_link_ids) const;
+    // As one undo entry, in the next frame's prepare phase: what goes may be what this frame draws.
+    void queue_removal(
+        const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+        std::span<erhe::graph::Link* const>                    links,
+        std::span<const std::uintptr_t>                        connection_link_ids
+    );
 
     class Canvas_view
     {
@@ -116,6 +154,10 @@ private:
     Play_hold                            m_play_hold{};
     int                                  m_spawn_count{0};
     std::uintptr_t                       m_menu_pin_id{0};
+    std::uintptr_t                       m_dragged_pin_id{0}; // a connector's
+    Connector_join                       m_connector_join;
+    std::string                          m_connect_tip;       // of the pins under the drag at the last draw
+    std::vector<std::uintptr_t>          m_connection_link_ids; // scratch
     bool                                 m_scene_selection_changed{true};
     bool                                 m_is_empty{false}; // at the last draw
     erhe::message_bus::Subscription<Selection_message>   m_selection_subscription;

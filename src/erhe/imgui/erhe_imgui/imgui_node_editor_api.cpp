@@ -695,6 +695,17 @@ PinId EditorContext::GetHoveredPin()
     return m_impl->GetHoveredPin();
 }
 
+PinId EditorContext::GetDraggedPin()
+{
+    const auto& creator = m_impl->GetItemCreator();
+    return ((creator.m_NextStage != Detail::CreateItemAction::None) && creator.m_DraggedPin) ? creator.m_DraggedPin->m_ID : PinId(0);
+}
+
+void EditorContext::EnableMixedSelection(bool enable)
+{
+    m_impl->EnableMixedSelection(enable);
+}
+
 bool EditorContext::GetPinCenter(PinId pinId, ImVec2& position)
 {
     const auto pin = m_impl->FindPin(pinId);

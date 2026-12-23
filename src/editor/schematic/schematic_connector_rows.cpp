@@ -237,17 +237,42 @@ void Schematic_connector_rows::imgui(Schematic_piece_node& node)
         }
         end_row(node, m_ends[i]);
     }
-    if (!m_is_unfolded) {
+    m_is_drawn_for_drag = m_drag_types.has_value();
+    if (!m_is_unfolded && !m_drag_types.has_value()) {
         return;
     }
     for (const Schematic_connector& connector : m_connectors) {
-        const bool is_connected = std::ranges::any_of(m_ends, [&connector](const Schematic_connection_end& end) {
-            return (end.kind == Schematic_connection_kind::connector) && (end.connector == connector.name);
-        });
-        if (!is_connected) {
+        const bool takes_drag = m_drag_types.has_value() && (connector.state == Kit_connector_state::enabled) && is_compatible(m_drag_types.value(), connector.types);
+        if ((m_is_unfolded || takes_drag) && !is_connected(connector.name)) {
             free_row(node, connector);
         }
     }
+}
+
+void Schematic_connector_rows::set_drag(const std::optional<Kit_connector_types>& types)
+{
+    m_drag_types = types;
+    if (!types.has_value()) {
+        m_is_drawn_for_drag = false;
+    }
+}
+
+auto Schematic_connector_rows::is_drawn_for_drag() const -> bool
+{
+    return m_is_drawn_for_drag;
+}
+
+auto Schematic_connector_rows::find_connector(const std::string_view name) const -> const Schematic_connector*
+{
+    const auto i = std::ranges::find(m_connectors, name, &Schematic_connector::name);
+    return (i != m_connectors.end()) ? &*i : nullptr;
+}
+
+auto Schematic_connector_rows::is_connected(const std::string_view connector) const -> bool
+{
+    return std::ranges::any_of(m_ends, [connector](const Schematic_connection_end& end) {
+        return (end.kind == Schematic_connection_kind::connector) && (end.connector == connector);
+    });
 }
 
 } // namespace editor

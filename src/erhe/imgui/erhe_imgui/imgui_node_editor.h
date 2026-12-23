@@ -381,6 +381,8 @@ public:
     // Delete and Ctrl+X / C / V / D act on the canvas (default on); an application that routes those keys itself
     // turns them off.
     void EnableEditKeys(bool enable);
+    // Whether Ctrl+click adds links to selected nodes and nodes to selected links (default off: one kind replaces the other).
+    void EnableMixedSelection(bool enable);
     bool GetNodeResize(NodeId& nodeId, ImVec2& position, ImVec2& size);
     void CenterNodeOnScreen(NodeId nodeId);
     void SetNodeZPosition(NodeId nodeId, float z); // Sets node z position, nodes with higher value are drawn over nodes with lower value
@@ -450,6 +452,8 @@ public:
 
     NodeId GetHoveredNode();
     PinId GetHoveredPin();
+    // The pin a new link is being dragged from, until the drop is accepted or rejected; 0 for none.
+    PinId GetDraggedPin();
     // The center of the pivot, where links end, in canvas units; false for a pin that no node of this frame has.
     bool GetPinCenter(PinId pinId, ImVec2& position);
     LinkId GetHoveredLink();

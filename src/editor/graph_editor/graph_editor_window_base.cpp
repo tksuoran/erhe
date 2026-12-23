@@ -243,15 +243,22 @@ void Graph_editor_window_base::handle_link_create()
         ax::NodeEditor::PinId rhs;
         if (m_node_editor->QueryNewLink(&lhs, &rhs)) {
             if (lhs && rhs && is_link_allowed(lhs, rhs)) {
-                if (m_node_editor->AcceptNewItem()) { // mouse released?
+                const New_link_style style = get_new_link_style(New_link::allowed);
+                if (m_node_editor->AcceptNewItem(style.color, style.thickness)) { // mouse released?
                     create_link(lhs, rhs);
                 }
             } else {
-                m_node_editor->RejectNewItem();
+                const New_link_style style = get_new_link_style(New_link::refused);
+                m_node_editor->RejectNewItem(style.color, style.thickness);
             }
         }
     }
     m_node_editor->EndCreate();
+}
+
+auto Graph_editor_window_base::get_new_link_style(New_link) const -> New_link_style
+{
+    return {};
 }
 
 auto Graph_editor_window_base::is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool
@@ -1503,6 +1510,16 @@ void Graph_editor_window_base::update_edit_focus(App_context& context)
     }
 }
 
+auto Graph_editor_window_base::has_selected_canvas_links() -> bool
+{
+    return false;
+}
+
+void Graph_editor_window_base::remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+{
+    remove_items(nodes, links);
+}
+
 auto Graph_editor_window_base::delete_selected_items() -> bool
 {
     if (get_current_graph() == nullptr) {
@@ -1513,10 +1530,10 @@ auto Graph_editor_window_base::delete_selected_items() -> bool
     complete_node_set(m_selected_nodes_scratch);
     m_selected_links_scratch.clear();
     collect_selected_links(m_selected_links_scratch);
-    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty()) {
+    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty() && !has_selected_canvas_links()) {
         return false;
     }
-    remove_items(m_selected_nodes_scratch, m_selected_links_scratch);
+    remove_selection(m_selected_nodes_scratch, m_selected_links_scratch);
     m_node_editor->ClearSelection();
     return true;
 }

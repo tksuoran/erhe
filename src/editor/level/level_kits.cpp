@@ -2474,41 +2474,59 @@ auto Level_kits::resolve_connect(
     return {};
 }
 
-auto Level_kits::connect_piece(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node, const Kit_connect& connect) -> Kit_connect_result
+auto Level_kits::prepare_connect(
+    const Scene_root&                         scene_root,
+    const std::shared_ptr<erhe::scene::Node>& node,
+    const Kit_connect&                        connect,
+    Kit_parameter_values&                     out_values,
+    Kit_join_pose&                            out_motion
+) const -> std::string
 {
-    Kit_connect_result result;
-    result.node  = node;
-    result.error = check_scene_node(scene_root, node);
-    if (!result.error.empty()) {
-        return result;
+    if (std::string problem = check_scene_node(scene_root, node); !problem.empty()) {
+        return problem;
     }
-    const std::optional<std::string> refusal = read_only_part_refusal(*node);
-    if (refusal.has_value()) {
-        result.error = refusal.value();
-        return result;
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*node); refusal.has_value()) {
+        return refusal.value();
     }
     const std::optional<Kit_piece_data> record = read_kit_piece(*node);
     if (!record.has_value()) {
-        result.error = fmt::format("'{}' is not a kit piece", node->get_name());
-        return result;
+        return fmt::format("'{}' is not a kit piece", node->get_name());
     }
-    Kit_parameter_values values;
-    const std::string problem = read_piece_values(record.value(), values);
-    if (!problem.empty()) {
-        result.error = fmt::format("'{}': {}", node->get_name(), problem);
-        return result;
+    if (const std::string problem = read_piece_values(record.value(), out_values); !problem.empty()) {
+        return fmt::format("'{}': {}", node->get_name(), problem);
     }
     // The target stays where it is, so it may not move with the piece.
     for (std::shared_ptr<erhe::Hierarchy> ancestor = connect.target; ancestor; ancestor = ancestor->get_parent().lock()) {
         if (ancestor.get() == node.get()) {
-            result.error = (connect.target == node)
+            return (connect.target == node)
                 ? fmt::format("'{}' cannot connect to itself", node->get_name())
                 : fmt::format("target '{}' is below '{}' and would move with it", connect.target->get_name(), node->get_name());
-            return result;
         }
     }
-    Kit_join_pose motion{};
-    result.error = resolve_connect(scene_root, values, get_connector_switches(*node), connect, node->world_from_node(), motion);
+    return resolve_connect(scene_root, out_values, get_connector_switches(*node), connect, node->world_from_node(), out_motion);
+}
+
+auto Level_kits::check_connect(const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node, const Kit_connect& connect) const -> std::string
+{
+    Kit_parameter_values values;
+    Kit_join_pose        motion{};
+    std::string          refusal = prepare_connect(scene_root, node, connect, values, motion);
+    if (refusal.empty() && (connect.attach == Kit_attach::attach)) {
+        refusal = check_one_connection_per_connector(scene_root, *node, connect.connector, *connect.target, connect.target_connector);
+    }
+    return refusal;
+}
+
+auto Level_kits::connect_piece(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node, const Kit_connect& connect) -> Kit_connect_result
+{
+    Kit_connect_result   result;
+    Kit_parameter_values values;
+    Kit_join_pose        motion{};
+    result.node  = node;
+    result.error = prepare_connect(scene_root, node, connect, values, motion);
+    if (!result.error.empty()) {
+        return result;
+    }
     // A join without an attachment declines its record: Auto-connect of this change leaves the piece alone. The follow
     // operations made while the join is built keep the piece; nothing is left set after it.
     class Excluded_scope
@@ -2525,9 +2543,6 @@ auto Level_kits::connect_piece(Scene_root& scene_root, const std::shared_ptr<erh
     const Excluded_scope excluded_scope{m_auto_connect_excluded};
     if (connect.attach == Kit_attach::none) {
         m_auto_connect_excluded.push_back(node);
-    }
-    if (!result.error.empty()) {
-        return result;
     }
     // Step 41: the attachment the join records; a locked layout's child on either side makes the join without one.
     std::shared_ptr<Operation> attach_operation;

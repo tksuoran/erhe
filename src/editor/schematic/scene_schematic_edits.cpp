@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "graph_editor/graph_clipboard.hpp"
 #include "level/kit_piece.hpp"
+#include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/property_set_operation.hpp"
@@ -66,7 +67,11 @@ namespace {
 
 } // anonymous namespace
 
-void Scene_schematic::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+void Scene_schematic::remove_items(
+    const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+    const std::span<erhe::graph::Link* const>              links,
+    const std::span<const Kit_connection_record>           connections
+)
 {
     const std::shared_ptr<Scene_schematic> self = std::dynamic_pointer_cast<Scene_schematic>(shared_from_this());
     std::vector<std::shared_ptr<Graph_editor_node>> value_nodes;
@@ -90,6 +95,9 @@ void Scene_schematic::remove_items(const std::vector<std::shared_ptr<Graph_edito
     removed_links.erase(std::ranges::unique(removed_links).begin(), removed_links.end());
     collect_graph_node_removals<Schematic_op_traits>(*this, self, value_nodes, removed_links, parameters.operations);
     parameters.operations.insert(parameters.operations.end(), hides.begin(), hides.end()); // undone first: the links find their piece
+    if (!connections.empty()) {
+        m_context.level_kits->append_record_removals(connections, parameters.operations);
+    }
     if (!parameters.operations.empty()) {
         m_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));
     }

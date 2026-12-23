@@ -16,6 +16,8 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   unread     the driving checks with the window closed and nothing that reads the schematic between the steps
   connections  connector joins and surface attachments as links: undo, cycles, dormant ones, stubs, a drag held, nodes out
              of view, a load; writes logs/schematic_connections.png, _unfolded.png and logs/schematic_twenty_walls.png
+  connect-edit  connections made by a drag between connector pins and removed by the pin menu and Delete: which piece moves,
+             refusals at the drag, one entry each; writes logs/schematic_connect_drag.png and others
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -1865,6 +1867,207 @@ def check_connections(editor, work):
     open_window(editor, first_scene)
 
 
+def check_connect_edit(editor, _work):
+    """Connections made and removed on the canvas (doc/editor/schematic_view.md "Connections")."""
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    names = ("a", "b", "c", "crate")
+    ids = dict(zip(names, place(editor, scene, *[("architecture.wall", name, [6.0 * i, 0.0, 2.0 * i], {}) for i, name in enumerate(names[:3])], ("basic.block", "crate", [0.0, 0.0, 8.0], {}))))
+    floor = step(editor, "level_create_layout", {"scene_name": scene, "name": "floor", "position": [9.0, 0.0, 9.0], "pattern": {"kind": "floor"}})
+    ids["floor"] = floor["id"]
+    step(editor, "set_item_property", {"item_id": ids["floor"], "property": SHOWN, "value": True})
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}]})
+    open_window(editor, scene)
+    pins = lambda: connector_pins(editor, scene)
+    tip = lambda: editor.call("get_schematic", {"scene_name": scene, "include_nodes": False})["window"].get("connect_tip", "")
+    position = lambda name: [round(v, 4) for v in next(n for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["id"] == ids[name])["position"]]
+    row = lambda *ends: ("connector", *ends, "active", "link")
+
+    def unfold(name):
+        """Click the connectors header of a node: the one nearest to the node's title."""
+        items = window_items(editor, "Schematic")
+        order = [n["name"] for n in Schematic(editor, scene).nodes if n["type"] == "schematic_piece"]
+        heads = [i for i in items if i["shown"] == "connectors"]
+        head = heads[order.index(name)]
+        editor.call("mouse_click", {"x": head["center_x"], "y": head["center_y"]})
+        editor.wait_frames(5)
+
+    def move_to(x, y):
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y}]})
+        editor.wait_frames(3)
+
+    def begin(name, connector, side="right"):
+        """Hold a link that starts at a connector pin; its free takers show on the other nodes."""
+        x, y = pins()[(ids[name], connector, side)]
+        editor.call("mouse_drag", {"from": [x, y], "to": [x + 40.0, y + 25.0], "frames": 5, "hold": True})
+        editor.wait_frames(3)
+
+    def over(name, connector, side="left"):
+        x, y = pins()[(ids[name], connector, side)]
+        move_to(x, y)
+        return tip()
+
+    def drop():
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        editor.wait_frames(3)
+
+    unfold("a")
+    at_rest = pins()
+    check("only the unfolded node has pins", {k[0] for k in at_rest} == {ids["a"]}, str(sorted(at_rest)))
+
+    # A drag shows what takes it, and only that.
+    depth = undo_depth(editor)
+    begin("a", "end")
+    offered = {(name, c) for (node, c, _) in pins() for name in names[1:] + ("floor",) if node == ids[name]}
+    check("a drag from a wall's end shows the free connectors that take it", {("b", "start"), ("b", "end"), ("c", "start")} <= offered and ("b", "base") not in offered, str(sorted(offered)))
+    text = over("b", "start")
+    check("over one the tip says which piece moves", text == "Moves 'a': its 'end' to 'start' of 'b'", text)
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_connect_drag.png")})
+    places = {name: position(name) for name in ids if name != "floor"}
+    drop()
+    made = connections_of(editor, scene)
+    check("the drop joins them in one entry", made == [row("a", "end", "b", "start")] and undo_depth(editor) == depth + 1, f"{made}, {undo_depth(editor) - depth}")
+    moved = {name for name in places if position(name) != places[name]}
+    check("the piece the drag started at moved, and no other", moved == {"a"}, str(moved))
+    joined = [c["joined"] for c in editor.call("level_get_connections", {"scene_name": scene, "node_id": ids["a"]})["connections"]]
+    check("and meets the other", joined == [True], str(joined))
+    check("the rows of the drag are gone after it", not any(k[0] == ids["c"] for k in pins()), str(sorted(pins())))
+    after = shown_state(editor, scene)
+    step(editor, "undo")
+    check("one undo takes the join and the move back", connections_of(editor, scene) == [] and {n: position(n) for n in places} == places)
+    step(editor, "redo")
+    check("and one redo gives them again", shown_state(editor, scene) == after, difference(after, shown_state(editor, scene)))
+
+    step(editor, "undo", {"count": 2})  # the floor's node goes and returns
+    step(editor, "redo", {"count": 2})
+    editor.wait_frames(5)
+
+    # A floor stays, whichever end the drag starts at.
+    unfold("floor")
+    begin("floor", "edge_0")
+    text = over("c", "base")
+    check("from a floor the wall is what moves", text == "Moves 'c': its 'base' to 'edge_0' of 'floor'", text)
+    place_of_c = position("c")
+    drop()
+    check("and it does", row("c", "base", "floor", "edge_0") in connections_of(editor, scene) and position("c") != place_of_c, str(connections_of(editor, scene)))
+    step(editor, "undo")
+    unfold("floor")
+
+    # Refusals, each at the drag and with its reason; a drop on one does nothing.
+    unfold("b")
+    depth, state = undo_depth(editor), connections_of(editor, scene)
+
+    def refuses(label, start, end, *words):
+        begin(*start)
+        text = over(*end)
+        drop()
+        check(f"refused at the drag: {label}", all(w in text for w in words) and connections_of(editor, scene) == state and undo_depth(editor) == depth, text)
+
+    refuses("an occupied target", ("b", "end"), ("a", "end"), "'end' of 'a'", "connected already")
+    refuses("an occupied start", ("a", "end"), ("b", "end"), "'end' of 'a'", "connected already")
+    refuses("the same piece", ("b", "end"), ("b", "start"), "cannot connect to itself")
+    unfold("floor")
+    refuses("types that do not join", ("b", "end"), ("floor", "edge_1"), "share no connector type")
+    unfold("floor")
+    step(editor, "level_set_piece_connectors", {"scene_name": scene, "node_id": ids["c"], "connectors": {"start": False}})
+    begin("b", "end")
+    check("a connector that is switched off is not offered", (ids["c"], "start", "left") not in pins() and (ids["c"], "end", "left") in pins())
+    editor.call("key_press", {"key": "escape"})
+    drop()
+    step(editor, "undo")
+    check("a drag dropped nowhere is nothing", connections_of(editor, scene) == state and undo_depth(editor) == depth)
+
+    # A play.
+    step(editor, "physics_play", {"scene_name": scene})
+    begin("b", "end")
+    text = over("c", "start")
+    drop()
+    (x0, y0), (x1, y1) = pins()[(ids["a"], "end", "right")], pins()[(ids["b"], "start", "left")]
+    editor.call("mouse_click", {"x": 0.5 * (x0 + x1), "y": 0.5 * (y0 + y1)})
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    check("while a scene plays a drag is refused with the reason, and Delete does nothing", "plays" in text and connections_of(editor, scene) == state, f"{text}, {connections_of(editor, scene)}")
+    step(editor, "physics_stop", {"scene_name": scene, "result": "revert"})
+
+    # A locked layout's child has no node, so no drag reaches it.
+    step(editor, "level_create_layout", {"scene_name": scene, "name": "row", "position": [24.0, 0.0, 0.0], "locked": True,
+                                         "items": [{"shape": "architecture.wall"}], "pattern": {"kind": "line", "count": 1}})
+    child = next(p["id"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["id"] not in ids.values())
+    begin("b", "end")
+    check("a locked layout's child is not offered", child not in {k[0] for k in pins()} and (ids["c"], "start", "left") in pins())
+    editor.call("key_press", {"key": "escape"})
+    drop()
+    step(editor, "undo")
+
+    # Removal from the menu of a pin, at either end.
+    open_window(editor, scene)
+    state = connections_of(editor, scene)
+    for name, connector, side, other in (("a", "end", "right", "b"), ("b", "start", "left", "a")):
+        depth = undo_depth(editor)
+        x, y = pins()[(ids[name], connector, side)]
+        editor.call("mouse_click", {"x": x, "y": y, "button": "right"})
+        editor.wait_frames(3)
+        editor.call("imgui_click", {"label": f"Remove Connection to '{other}'"})
+        editor.wait_idle()
+        editor.wait_frames(3)
+        check(f"the menu of '{name}' removes the connection in one entry", connections_of(editor, scene) == [] and undo_depth(editor) == depth + 1, str(connections_of(editor, scene)))
+        step(editor, "undo")
+        check("and its undo gives it back", connections_of(editor, scene) == state)
+
+    # Links are selected with a click, and Delete takes them with nodes and links of parameters.
+    def click_link(first, second, **arguments):
+        (x0, y0), (x1, y1) = first, second
+        editor.call("mouse_click", {"x": 0.5 * (x0 + x1), "y": 0.5 * (y0 + y1), **arguments})
+        editor.wait_frames(3)
+
+    link_ends = lambda: (pins()[(ids["a"], "end", "right")], pins()[(ids["b"], "start", "left")])
+    depth = undo_depth(editor)
+    click_link(*link_ends())
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_connection_selected.png")})
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    check("Delete removes a selected connection in one entry", connections_of(editor, scene) == [] and undo_depth(editor) == depth + 1, f"{connections_of(editor, scene)}, {undo_depth(editor) - depth}")
+    step(editor, "undo")
+
+    click_link(*link_ends(), modifiers=["menu"])
+    editor.wait_idle()
+    check("Alt+click on a connection removes it in one entry", connections_of(editor, scene) == [] and undo_depth(editor) == depth + 1, f"{connections_of(editor, scene)}, {undo_depth(editor) - depth}")
+    step(editor, "undo")
+
+    step(editor, "level_snap_to_surface", {"scene_name": scene, "node_ids": [place(editor, scene, ("basic.block", "lamp", [0.0, 1.2, 8.0], {"width": 0.4, "height": 0.4, "depth": 0.4}))[0]], "attach": True})
+    number = add_value(editor, scene, "float", {"value": 2.5}, [-250.0, 300.0])
+    drive(editor, scene, number, "c", "height")
+    ids["lamp"] = next(n["scene_node_id"] for n in Schematic(editor, scene).nodes if n["name"] == "lamp")
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("lamp")["id"], "position": [400.0, 900.0]})
+    open_window(editor, scene)
+    before = shown_state(editor, scene)
+    listed = connections_of(editor, scene)
+    check("a connection of each kind is there", {c[0] for c in listed} == {"connector", "surface"}, str(listed))
+    depth = undo_depth(editor)
+    click_link(*link_ends())
+    click_link(pins()[(ids["crate"], "carries", "right")], pins()[(ids["lamp"], "rests on", "left")], modifiers=["ctrl"])
+    # The title of the value node: the canvas is at zoom 1, and a node's pins of connectors are on its border.
+    left, _ = pins()[(ids["lamp"], "rests on", "left")]
+    title = min((i for i in window_items(editor, "Schematic") if i["center_x"] < left - 400.0), key=lambda i: abs(i["center_x"] - (left - 500.0)) + abs(i["center_y"] - 480.0))
+    editor.call("mouse_click", {"x": title["center_x"], "y": title["center_y"] - 23.0, "modifiers": ["ctrl"]})
+    editor.wait_frames(3)
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_mixed_selection.png")})
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    graph = Schematic(editor, scene)
+    check("Delete takes two connections and a node with its link in one entry",
+          connections_of(editor, scene) == [] and graph.links == [] and number not in [n["id"] for n in graph.nodes] and undo_depth(editor) == depth + 1,
+          f"{connections_of(editor, scene)}, {len(graph.links)}, {undo_depth(editor) - depth}")
+    step(editor, "undo")
+    check("one undo gives all of it back", shown_state(editor, scene) == before and connections_of(editor, scene) == listed, difference(before, shown_state(editor, scene)))
+    editor.close(scene)
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    open_window(editor, first_scene)
+
+
 def check_connection_scale(editor, work, count):
     """The cost of count walls in rows, each connected to the one before it."""
     scene = create_scene(editor)
@@ -1928,7 +2131,7 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

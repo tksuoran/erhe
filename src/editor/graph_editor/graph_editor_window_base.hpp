@@ -346,6 +346,21 @@ protected:
     // Removes the nodes and the links as one undo step (remove_graph_nodes).
     virtual void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) = 0;
 
+    // The color and thickness of a link that is dragged to a pin; allowed as is_link_allowed() says.
+    enum class New_link : unsigned int { refused = 0, allowed };
+    class New_link_style
+    {
+    public:
+        ImVec4 color    {1.0f, 1.0f, 1.0f, 1.0f};
+        float  thickness{1.0f};
+    };
+    [[nodiscard]] virtual auto get_new_link_style(New_link new_link) const -> New_link_style;
+
+    // For Delete: whether links are selected that only this editor's canvas has, and the removal of all that is selected as one
+    // undo step. The base has no such links, and removes the items.
+    [[nodiscard]] virtual auto has_selected_canvas_links() -> bool;
+    virtual void remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links);
+
     // Makes this window the edit focus while it has the ImGui focus; call inside the window, at the top of imgui().
     void update_edit_focus(App_context& context);
     // Adds the nodes an edit of nodes must take along (an iteration zone's other node); the base adds none.

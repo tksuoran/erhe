@@ -142,6 +142,7 @@ public:
     // The ends of the connections of the scene node; the section below the parameters shows them.
     void set_connection_ends(const std::vector<Schematic_connection_end>& ends);
     [[nodiscard]] auto get_connector_rows() const -> const Schematic_connector_rows&;
+    void set_connector_drag(const std::optional<Kit_connector_types>& types); // Schematic_connector_rows::set_drag()
     [[nodiscard]] auto get_services() const -> const ISchematic_piece_services&;
 
     // The layout differs from the one the schematic or the canvas chose.

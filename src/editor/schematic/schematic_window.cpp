@@ -4,6 +4,8 @@
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "level/kit_piece.hpp"
+#include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
 #include "operations/property_set_operation.hpp"
@@ -40,6 +42,7 @@ Schematic_window::Schematic_window(
     , m_app_context           {app_context}
 {
     set_default_visibility(erhe::imgui::Window_visibility::hidden);
+    m_node_editor->EnableMixedSelection(true);
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) { m_scene_selection_changed = true; }
     );
@@ -113,12 +116,16 @@ void Schematic_window::imgui()
     m_play_hold = m_app_context.operation_stack->get_play_hold(); // asked once per frame
     toolbar_imgui();
     const bool selects_from_scene = m_scene_selection_changed;
+    update_connector_drag();
     draw_canvas(m_app_context, "Schematic");
     if (!selects_from_scene && !m_scene_selection_changed && m_node_editor->HasSelectionChanged()) {
         select_in_scene(ImGui::GetIO().KeyCtrl ? Unshown_items::keep_selected : Unshown_items::deselect);
     }
     reveal_node();
     refusal_tooltip();
+    if (!m_connect_tip.empty()) {
+        ImGui::SetTooltip("%s", m_connect_tip.c_str());
+    }
 }
 
 void Schematic_window::toolbar_imgui()
@@ -163,7 +170,17 @@ void Schematic_window::draw_node(App_context& context, Graph_editor_node& node)
 auto Schematic_window::is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool
 {
     if (is_connector_id(lhs.Get()) || is_connector_id(rhs.Get())) {
-        return false;
+        if (lhs == rhs) {
+            return false; // the drag has not left its pin
+        }
+        make_connector_join(lhs.Get(), rhs.Get());
+        const std::shared_ptr<erhe::scene::Node> moved  = m_connector_join.moved.lock();
+        const std::shared_ptr<erhe::scene::Node> target = m_connector_join.target.lock();
+        const bool                               allows = m_connector_join.refusal.empty() && moved && target;
+        m_connect_tip = allows
+            ? fmt::format("Moves '{}': its '{}' to '{}' of '{}'", moved->get_name(), m_connector_join.connector, m_connector_join.target_connector, target->get_name())
+            : m_connector_join.refusal;
+        return allows;
     }
     return (m_play_hold != Play_hold::playing) && Graph_editor_window_base::is_link_allowed(lhs, rhs);
 }
@@ -281,21 +298,28 @@ void Schematic_window::extra_context_menus()
 
 void Schematic_window::connector_menu()
 {
-    const std::size_t                 scene_node_id = get_connector_scene_node_id(m_menu_pin_id);
-    const Schematic_piece_node* const piece         = m_schematic.lock()->find_canvas_piece(scene_node_id);
-    bool                              has_item      = false;
-    if (piece != nullptr) {
-        for (const Schematic_connection_end& end : piece->get_connector_rows().get_ends()) {
-            const std::string_view name = get_pin_name(end);
-            if ((make_connector_pin_id(scene_node_id, name, Schematic_side::left ) != m_menu_pin_id) &&
-                (make_connector_pin_id(scene_node_id, name, Schematic_side::right) != m_menu_pin_id)) {
+    const Connector_pin pin      = find_connector_pin(m_menu_pin_id);
+    bool                has_item = false;
+    if (pin.piece != nullptr) {
+        const std::size_t scene_node_id = get_connector_scene_node_id(m_menu_pin_id);
+        for (const Schematic_connection_end& end : pin.piece->get_connector_rows().get_ends()) {
+            if (get_pin_name(end) != pin.connector) {
                 continue;
             }
-            const std::shared_ptr<erhe::scene::Node> other = end.other.lock();
+            const std::shared_ptr<erhe::scene::Node> other      = end.other.lock();
+            const std::string                        other_name = other ? other->get_name() : std::string{"(missing)"};
+            has_item = true;
+            const bool        is_owner = end.role == Schematic_connection_role::owner;
+            const std::string remove   = fmt::format("Remove Connection to '{}'###remove {}", other_name, end.other_id);
+            if (ImGui::MenuItem(remove.c_str(), nullptr, false, m_play_hold != Play_hold::playing)) {
+                const std::uintptr_t link_id = (end.kind == Schematic_connection_kind::surface)
+                    ? make_connector_link_id(is_owner ? scene_node_id : end.other_id, get_surface_pin_name(Schematic_connection_role::owner))
+                    : make_connector_link_id(is_owner ? scene_node_id : end.other_id, is_owner ? end.connector : end.other_connector);
+                queue_removal({}, {}, std::span<const std::uintptr_t>{&link_id, 1});
+            }
             if (!other) {
                 continue;
             }
-            has_item = true;
             if (ImGui::MenuItem(fmt::format("Show '{}'###show {}", other->get_name(), end.other_id).c_str())) {
                 m_app_context.imgui_windows->queue([this, weak_other = end.other]() {
                     const std::shared_ptr<erhe::scene::Node> node = weak_other.lock();
@@ -309,6 +333,227 @@ void Schematic_window::connector_menu()
     if (!has_item) {
         ImGui::TextDisabled("Not connected");
     }
+}
+
+auto Schematic_window::get_connect_tip() const -> const std::string&
+{
+    return m_connect_tip;
+}
+
+auto Schematic_window::get_new_link_style(const New_link new_link) const -> New_link_style
+{
+    if (m_connect_tip.empty()) {
+        return Graph_editor_window_base::get_new_link_style(new_link);
+    }
+    return New_link_style{.color = ImGui::ColorConvertU32ToFloat4((new_link == New_link::allowed) ? c_connector_color : c_refused_color), .thickness = 2.5f};
+}
+
+auto Schematic_window::find_connector_pin(const std::uintptr_t pin_id) const -> Connector_pin
+{
+    const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
+    if (!schematic || !is_connector_id(pin_id)) {
+        return {};
+    }
+    const std::size_t                 scene_node_id = get_connector_scene_node_id(pin_id);
+    const Schematic_piece_node* const piece         = schematic->find_canvas_piece(scene_node_id);
+    if (piece != nullptr) {
+        for (const std::string& name : piece->get_connector_rows().get_pin_names()) {
+            if ((make_connector_pin_id(scene_node_id, name, Schematic_side::left) == pin_id) || (make_connector_pin_id(scene_node_id, name, Schematic_side::right) == pin_id)) {
+                return Connector_pin{.piece = piece, .connector = name};
+            }
+        }
+    }
+    return {};
+}
+
+void Schematic_window::update_connector_drag()
+{
+    m_connect_tip.clear();
+    const std::uintptr_t dragged    = m_node_editor->GetDraggedPin().Get();
+    const std::uintptr_t dragged_id = is_connector_id(dragged) ? dragged : 0;
+    if (dragged_id == m_dragged_pin_id) {
+        return;
+    }
+    m_dragged_pin_id = dragged_id;
+    m_connector_join = Connector_join{};
+    // At the begin and the end of a drag only.
+    const Connector_pin pin = find_connector_pin(dragged_id);
+    std::optional<Kit_connector_types> types;
+    if ((pin.piece != nullptr) && !pin.piece->get_connector_rows().is_connected(pin.connector)) {
+        if (const Schematic_connector* const connector = pin.piece->get_connector_rows().find_connector(pin.connector); connector != nullptr) {
+            types = connector->types;
+        }
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_schematic.lock()->get_nodes()) {
+        if (Schematic_piece_node* const piece = dynamic_cast<Schematic_piece_node*>(node.get()); piece != nullptr) {
+            piece->set_connector_drag((piece == pin.piece) ? std::optional<Kit_connector_types>{} : types);
+        }
+    }
+}
+
+void Schematic_window::make_connector_join(const std::uintptr_t start_pin_id, const std::uintptr_t end_pin_id)
+{
+    if ((m_connector_join.start_pin_id == start_pin_id) && (m_connector_join.end_pin_id == end_pin_id)) {
+        return;
+    }
+    m_connector_join = Connector_join{.start_pin_id = start_pin_id, .end_pin_id = end_pin_id};
+    m_connector_join.refusal = refuse_connector_join();
+}
+
+auto Schematic_window::refuse_connector_join() -> std::string
+{
+    if (m_play_hold == Play_hold::playing) {
+        return "A scene plays: the schematic is read only";
+    }
+    Connector_pin start = find_connector_pin(m_connector_join.start_pin_id);
+    Connector_pin end   = find_connector_pin(m_connector_join.end_pin_id);
+    if ((start.piece == nullptr) || (end.piece == nullptr)) {
+        return "A connector joins a connector, not a parameter";
+    }
+    for (const Connector_pin& pin : {start, end}) {
+        if ((pin.connector == get_surface_pin_name(Schematic_connection_role::owner)) || (pin.connector == get_surface_pin_name(Schematic_connection_role::target))) {
+            return "Snap a piece to a surface to make it rest there";
+        }
+    }
+    if (start.piece == end.piece) {
+        return fmt::format("'{}' cannot connect to itself", start.piece->get_title());
+    }
+    for (const Connector_pin& pin : {start, end}) {
+        if (pin.piece->get_connector_rows().is_connected(pin.connector)) {
+            return fmt::format("'{}' of '{}' is connected already: remove that connection first", pin.connector, pin.piece->get_title());
+        }
+    }
+    // The piece the drag starts at moves; a floor layout stays, and the piece at the other end moves instead.
+    if (!carries_kit_piece(*start.piece->get_referenced_scene_node())) {
+        std::swap(start, end);
+    }
+    const std::shared_ptr<erhe::scene::Node> moved  = start.piece->get_referenced_scene_node();
+    const std::shared_ptr<erhe::scene::Node> target = end.piece->get_referenced_scene_node();
+    if (!carries_kit_piece(*moved)) {
+        return "Neither end is a kit piece, which the join could move";
+    }
+    m_connector_join.moved            = moved;
+    m_connector_join.target           = target;
+    m_connector_join.connector        = start.connector;
+    m_connector_join.target_connector = end.connector;
+    const Kit_attach_check attach = m_app_context.level_kits->check_attach(*moved, *target);
+    if (attach.refusal != Kit_attach_refusal::none) {
+        return attach.message; // the join would leave no connection to show
+    }
+    return m_app_context.level_kits->check_connect(
+        *m_scene_root.lock(), moved, Kit_connect{.connector = m_connector_join.connector, .target = target, .target_connector = m_connector_join.target_connector}
+    );
+}
+
+void Schematic_window::create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs)
+{
+    if (!is_connector_id(lhs.Get())) {
+        Graph_editor_window_base::create_link(lhs, rhs);
+        return;
+    }
+    m_app_context.imgui_windows->queue([this, join = m_connector_join]() {
+        const std::shared_ptr<erhe::scene::Node> moved  = join.moved.lock();
+        const std::shared_ptr<erhe::scene::Node> target = join.target.lock();
+        if (!moved || !target || !m_app_context.app_scenes->is_host_registered(moved->get_item_host())) {
+            return;
+        }
+        Scene_root&              scene_root = *static_cast<Scene_root*>(moved->get_item_host()); // Scene items are hosted by their Scene_root.
+        const Kit_connect_result result     = m_app_context.level_kits->connect_piece(
+            scene_root, moved, Kit_connect{.connector = join.connector, .target = target, .target_connector = join.target_connector}
+        );
+        if (!result.error.empty()) {
+            m_app_context.operation_stack->note_refusal(result.error); // logs it
+        }
+    });
+}
+
+void Schematic_window::delete_link(const ax::NodeEditor::LinkId& link_id)
+{
+    if (!is_connector_id(link_id.Get())) {
+        Graph_editor_window_base::delete_link(link_id);
+        return;
+    }
+    if (m_play_hold != Play_hold::playing) {
+        const std::uintptr_t id = link_id.Get();
+        queue_removal({}, {}, std::span<const std::uintptr_t>{&id, 1});
+    }
+}
+
+void Schematic_window::collect_selected_connections(std::vector<std::uintptr_t>& out_link_ids) const
+{
+    out_link_ids.clear();
+    if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
+        for (const auto& [owner_id, owner] : schematic->get_connections().get_owners()) {
+            for (const Schematic_connection& connection : owner.records) {
+                if (m_node_editor->IsLinkSelected(ax::NodeEditor::LinkId{connection.link_id})) {
+                    out_link_ids.push_back(connection.link_id);
+                }
+            }
+        }
+    }
+}
+
+auto Schematic_window::has_selected_canvas_links() -> bool
+{
+    collect_selected_connections(m_connection_link_ids);
+    return !m_connection_link_ids.empty();
+}
+
+void Schematic_window::remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+{
+    collect_selected_connections(m_connection_link_ids);
+    if (m_connection_link_ids.empty()) {
+        remove_items(nodes, links);
+    } else {
+        queue_removal(nodes, links, m_connection_link_ids);
+    }
+}
+
+void Schematic_window::queue_removal(
+    const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+    const std::span<erhe::graph::Link* const>              links,
+    const std::span<const std::uintptr_t>                  connection_link_ids
+)
+{
+    std::vector<Graph_link_record<Geometry_graph_node>> link_records;
+    for (const erhe::graph::Link* const link : links) {
+        link_records.push_back(make_graph_link_record<Geometry_graph_node>(link->get_source(), link->get_sink()));
+    }
+    m_app_context.imgui_windows->queue(
+        [this, weak_schematic = m_schematic, nodes, link_records = std::move(link_records), ids = std::vector<std::uintptr_t>{connection_link_ids.begin(), connection_link_ids.end()}]() {
+            const std::shared_ptr<Scene_schematic> schematic = weak_schematic.lock();
+            if (!schematic || !m_app_context.app_scenes->is_host_registered(schematic->get_item_host())) {
+                return;
+            }
+            schematic->update();
+            schematic->update_connections();
+            std::vector<erhe::graph::Link*> found_links;
+            for (const Graph_link_record<Geometry_graph_node>& record : link_records) {
+                erhe::graph::Pin* const source_pin = resolve_graph_pin_record(record.source_node->get_output_pins(), record.source_pin);
+                erhe::graph::Pin* const sink_pin   = resolve_graph_pin_record(record.sink_node  ->get_input_pins (), record.sink_pin);
+                erhe::graph::Link* const link      = ((source_pin != nullptr) && (sink_pin != nullptr)) ? find_graph_link(source_pin, sink_pin) : nullptr;
+                if (link != nullptr) {
+                    found_links.push_back(link);
+                }
+            }
+            std::vector<Kit_connection_record> records;
+            for (const std::uintptr_t id : ids) {
+                const Schematic_connections::Owner* const owner = schematic->get_connections().find_owner(get_connector_scene_node_id(id));
+                const std::shared_ptr<erhe::scene::Node>  node  = (owner != nullptr) ? owner->node.lock() : std::shared_ptr<erhe::scene::Node>{};
+                if (!node) {
+                    continue;
+                }
+                for (const Schematic_connection& connection : owner->records) {
+                    if (connection.link_id == id) {
+                        const bool is_surface = connection.kind == Schematic_connection_kind::surface;
+                        records.push_back(Kit_connection_record{.node = node, .connector = is_surface ? std::optional<std::string>{} : std::optional<std::string>{connection.connector}});
+                    }
+                }
+            }
+            schematic->remove_items(nodes, found_links, records);
+            m_scene_selection_changed = true;
+        }
+    );
 }
 
 auto Schematic_window::get_link_color(const erhe::graph::Link& link) const -> ImVec4

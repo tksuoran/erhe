@@ -101,6 +101,14 @@ public:
     Kit_attach                         attach{Kit_attach::attach};
 };
 
+// A connection by the node that records it.
+class Kit_connection_record
+{
+public:
+    std::shared_ptr<erhe::scene::Node> node;
+    std::optional<std::string>         connector; // of the node; none: its surface attachment
+};
+
 // Whether a piece's attachment is followed (doc/editor/level_tools.md "Attachments").
 enum class Kit_attachment_state : unsigned int {
     none = 0, // no record of its own
@@ -882,6 +890,8 @@ public:
 
     // D3.12: moves the piece, its children riding with it, so its connector meets the target's; one undo entry. With
     // attach the piece also records the attachment (step 41); a cycle of connections is allowed (C3.2).
+    // Why connect_piece() would refuse, empty when it would not; but for a pose the piece's parent cannot hold. Searches the scene.
+    [[nodiscard]] auto check_connect(const Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node, const Kit_connect& connect) const -> std::string;
     [[nodiscard]] auto connect_piece(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node, const Kit_connect& connect) -> Kit_connect_result;
 
     // K6.0 (doc/editor/level_tools.md "Connections"): one status per connection the node records, in record order. Allocates.
@@ -906,6 +916,8 @@ public:
     [[nodiscard]] static auto make_connection_removal_operation(const std::shared_ptr<erhe::scene::Node>& node, std::string_view connector) -> std::shared_ptr<Operation>;
     // The node's whole list of connections written; none when it is the list there already.
     [[nodiscard]] static auto make_attachments_operation(const std::shared_ptr<erhe::scene::Node>& node, const std::vector<Kit_attachment>& attachments) -> std::shared_ptr<Operation>;
+    // The removal of the records, one operation per node and what a surface detach adds.
+    void append_record_removals(std::span<const Kit_connection_record> records, std::vector<std::shared_ptr<Operation>>& out_operations);
     // Removes the node's attachment as one undo entry; none when it has none.
     [[nodiscard]] auto detach_piece(Scene_root& scene_root, const std::shared_ptr<erhe::scene::Node>& node) -> Kit_detach_result;
     // C9: removes every connection with an end in the nodes (kit pieces or floor layouts) as one undo entry.
@@ -1569,6 +1581,14 @@ private:
         Kit_parameter_values&       io_values,
         std::vector<std::string>&   io_slot_materials
     ) -> bool;
+    // The checks of connect_piece() before it looks at records; the refusal, empty for none.
+    [[nodiscard]] auto prepare_connect(
+        const Scene_root&                         scene_root,
+        const std::shared_ptr<erhe::scene::Node>& node,
+        const Kit_connect&                        connect,
+        Kit_parameter_values&                     out_values,
+        Kit_join_pose&                            out_motion
+    ) const -> std::string;
     // A join followed by a rigid re-join: not a join of two wall connectors, a type the mask lets through.
     [[nodiscard]] static auto is_rigid_join(const Attached_piece& piece, Kit_connector_types mask) -> bool;
     // Marks transitively every rigid follower whose target is at or below a dirty node (none at or below a user node) and

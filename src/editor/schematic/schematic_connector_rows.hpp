@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,12 @@ public:
     [[nodiscard]] auto get_line_count() const -> int; // about, before it is drawn
     [[nodiscard]] auto is_unfolded() const -> bool;
 
+    // While a link is dragged from a free connector of these types, folded nodes show the free connectors that take it.
+    void set_drag(const std::optional<Kit_connector_types>& types);
+    [[nodiscard]] auto is_drawn_for_drag() const -> bool; // the drag lasts, and the last draw showed them
+    [[nodiscard]] auto find_connector(std::string_view name) const -> const Schematic_connector*; // as read for the last draw
+    [[nodiscard]] auto is_connected  (std::string_view connector) const -> bool;
+
     // The connectors of the pins at the last draw.
     [[nodiscard]] auto get_pin_names() const -> const std::vector<std::string>&;
 
@@ -50,6 +57,8 @@ private:
     std::string                           m_text; // scratch
     bool                                  m_is_dirty   {true}; // m_connectors
     bool                                  m_is_unfolded{false};
+    std::optional<Kit_connector_types>    m_drag_types;
+    bool                                  m_is_drawn_for_drag{false};
 };
 
 } // namespace editor

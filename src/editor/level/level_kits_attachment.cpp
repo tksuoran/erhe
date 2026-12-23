@@ -243,6 +243,29 @@ auto Level_kits::make_connection_removal_operation(const std::shared_ptr<erhe::s
     return make_attachments_operation(node, attachments);
 }
 
+void Level_kits::append_record_removals(const std::span<const Kit_connection_record> records, std::vector<std::shared_ptr<Operation>>& out_operations)
+{
+    std::vector<const erhe::scene::Node*> done;
+    for (const Kit_connection_record& record : records) {
+        if (contains(done, record.node.get())) {
+            continue;
+        }
+        done.push_back(record.node.get());
+        const auto is_removed = [&records, &record](const std::optional<std::string>& connector) {
+            return std::ranges::any_of(records, [&](const Kit_connection_record& other) { return (other.node == record.node) && (other.connector == connector); });
+        };
+        std::vector<Kit_attachment> kept = read_kit_attachments(*record.node);
+        if (std::erase_if(kept, [&is_removed](const Kit_attachment& attachment) { return is_removed(attachment.connector); }) > 0) {
+            if (std::shared_ptr<Operation> operation = make_attachments_operation(record.node, kept); operation) {
+                out_operations.push_back(std::move(operation));
+            }
+        }
+        if (is_removed(std::nullopt)) {
+            append_surface_detach(record.node, out_operations);
+        }
+    }
+}
+
 auto Level_kits::make_attachments_operation(const std::shared_ptr<erhe::scene::Node>& node, const std::vector<Kit_attachment>& attachments) -> std::shared_ptr<Operation>
 {
     const erhe::property::Dependency_property& property = Kit_piece::attachment_property.get();

@@ -309,6 +309,13 @@ float cursor in canvas units that every line of node content advances. Node
   and frame. Pins are placed after the content in the same frame, so they
   follow rows that appear, disappear or move; a pin whose line is not drawn
   takes a row below.
+- `graph_line_canvas_pin()` - a pin beside the line that the graph does not
+  have.
+
+A window with links of its own on the canvas overrides `draw_links()`,
+`create_link()`, `delete_link()`, `has_selected_canvas_links()`,
+`remove_selection()`, `get_new_link_style()` and `extra_context_menus()`; the
+defaults handle the links of the graph.
 
 Each call sets the ImGui cursor to the line's position, snapped to a pixel,
 and ImGui places the items within the line only (`SameLine` continues it).

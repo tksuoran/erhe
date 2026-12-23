@@ -327,7 +327,7 @@ void Schematic_piece_node::note_layout_changed()
 auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_content>
 {
     return Canvas_content{
-        .version    = m_canvas_version,
+        .version    = (2 * m_canvas_version) + (m_connector_rows.is_drawn_for_drag() ? 1 : 0), // the rows of a drag go with it
         .line_count = static_cast<int>(1 + m_input_pins.size()) + m_driven_count + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2) + m_connector_rows.get_line_count(),
         .needs_pins = !m_connector_rows.get_ends().empty()
     };
@@ -484,6 +484,11 @@ void Schematic_piece_node::set_connection_ends(const std::vector<Schematic_conne
     if ((m_connector_rows.set_ends(ends) == Schematic_connector_rows::Change::changed) || m_connector_rows.is_unfolded()) {
         note_layout_changed();
     }
+}
+
+void Schematic_piece_node::set_connector_drag(const std::optional<Kit_connector_types>& types)
+{
+    m_connector_rows.set_drag(types);
 }
 
 auto Schematic_piece_node::get_connector_rows() const -> const Schematic_connector_rows&

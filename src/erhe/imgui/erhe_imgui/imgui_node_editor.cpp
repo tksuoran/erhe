@@ -4686,8 +4686,9 @@ ed::EditorAction::AcceptResult ed::SelectAction::Accept(const Control& control)
         if (clickedObject)
         {
             // Links and nodes cannot be selected together
-            if ((clickedObject->AsLink() && Editor->IsAnyNodeSelected()) ||
-                (clickedObject->AsNode() && Editor->IsAnyLinkSelected()))
+            if (!Editor->IsMixedSelectionEnabled() &&
+                ((clickedObject->AsLink() && Editor->IsAnyNodeSelected()) ||
+                 (clickedObject->AsNode() && Editor->IsAnyLinkSelected())))
             {
                 Editor->ClearSelection();
             }
@@ -5614,6 +5615,14 @@ ed::CreateItemAction::Result ed::CreateItemAction::RejectItem()
         return Indeterminate;
 
     m_UserAction = UserReject;
+
+    if (m_CurrentStage == Create) // dropped, and refused only now: the drag is over
+    {
+        m_NextStage = None;
+        m_ItemType  = NoItem;
+        m_LinkStart = nullptr;
+        m_LinkEnd   = nullptr;
+    }
 
     return True;
 }
