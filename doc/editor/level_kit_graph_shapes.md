@@ -81,3 +81,7 @@ loads the shipped files too, so its cases check the file's shape. Mesh keys are
 the id and the parameter text, so a conversion with equal meshes leaves
 prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
 failure and the switch from C++ to a file in the headless editor.
+
+Baseline of `basic.block` (Debug, medians of two runs): a handle drag step
+takes 0.95 and 1.05 ms with the C++ shape, 0.91 and 0.90 ms with the file, of
+which the graph run is 26 us and the mesh 73 us (C++ mesh 74 us).

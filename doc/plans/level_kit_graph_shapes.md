@@ -266,7 +266,12 @@ the `expression` node only by U4.
 
 - File form: a shape is a geometry graph group file (G9) that holds one
   `shape_output` node. The file the window saves is the file the library
-  loads.
+  loads. A link names its pins as well as their slots, and a load follows
+  the names. Enum fields are saved by name (`math.operation` by index,
+  append only). A field or value a node does not read back refuses the
+  file. Pins, enum values and material slots are only ever appended: a
+  piece saves its materials by slot index. A `group` node of a shape names
+  an embedded entry, not a file (review R4).
 - Shipped shapes: `Level_kits` registers `res/editor/kit_shapes/*.json`
   at startup through `Kit_shape_library::add_graph_shape()`, which keeps
   graph shapes in storage whose definition objects never move (overview
@@ -291,8 +296,9 @@ the `expression` node only by U4.
   entered group into a `Group_edit_operation` (G9) also hands the shape's
   `Group_content` after the step to `Level_kits`, on execute, undo and
   redo. `Level_kits` builds the definition and the pool again, raises the
-  shape's mesh revision, which `get_mesh_key()` appends to the key of a
-  graph shape, and gives every piece of the shape in every open scene the
+  revision in the shape's instance holder, which the definition's
+  `get_mesh_revision` gives to `get_mesh_key()`, clears the record
+  connector cache, and gives every piece of the shape in every open scene the
   brush of the new key through the refresh queue (`refresh_scene()`); the
   thumbnail is made again. A drag step of a node's value gives the same
   parameters to that node of each pool instance, without an undo entry
@@ -302,13 +308,20 @@ the `expression` node only by U4.
   registered definition; the window shows the message on the node it
   names. This is the author's graph in work, not the load of GS11.
 - An edit that changes the shape's interface while pieces of it are
-  placed (a parameter added, removed or retyped, a slot or a connector
-  renamed) is live editing: it registers a new definition object and
+  placed (any difference of the declaration: parameters, fields of
+  `shape_output`, handles, slots, connector names, which inputs are
+  linked) is live editing: it registers a new definition object and
   carries each piece's values by name with the rules of Replace
   (`Level_kits::make_replace_values()`), in the undo entry of the graph
   edit (OB6). Definitions an edit replaced stay allocated until the
   editor closes, since values and operations of the undo history point at
-  them.
+  them, but keep one instance without payloads. Undo puts the former
+  definition object back in the table. `Level_kits` sends one message with
+  the old and the new definition; the holders of a definition pointer (the
+  Level Kit window, the brush tool, inventory items, foliage strokes, the
+  thumbnails) follow it. The pool alone is swapped only when the
+  declarations compare equal, so the declaration part of
+  `compare_kit_shapes()` moves out of the tests.
 - A shape group is also an ordinary group: an instance of it in any
   geometry graph, with a `part_to_geometry` and a `group_output` inside,
   gives the shape's mesh to that graph.
@@ -349,7 +362,8 @@ in a shape's node list.
 
 A converted shape's test runs it at the defaults, at every range corner
 as the corner sweeps of the level tests visit them, at each enum value
-and at the seeds 1, 3 and 17 with the default mask.
+at one interior value per ranged parameter, and at the seeds 1, 3 and 17
+with the default mask.
 
 ### D9 Regeneration limit
 
@@ -449,15 +463,15 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B4 | Built: `connector`, `handle`, `supply`, `finish_kit_shape_definition()`, `compare_kit_shapes()`. Left out: `light_frame` and `check` nodes | M | opus | B3 |
 | B5 | Built: the shape files, failed shapes, `get_reference_shape()`, the near miss check, which six C++ shapes do not pass (`get_kit_near_miss_shapes()`) | M | opus | B4 |
 | B6 | Built: `basic.block`, `scripts/kit_shape_author.py`, the comparison over the directory. For B7: a save registers the shape, clears `m_record_connectors` and calls `Kit_thumbnails::on_shapes_changed()`; opening a shape keeps the author's node places. For B8: `get_static_connector_name()` keeps each text, so a rename applies at the commit | S | opus | B5 |
-| B7 | Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
+| B7 | `Level_kits` keeps each shape's instance holder; the mesh revision and the clearing of the record connector cache (D6). Edit Shape and save (D6): the scratch graph with the entered instance, a save registers the definition, rebuilds the pool and refreshes the placed pieces and the thumbnail; group `edit` | M | opus | B6, S3 |
 | B8 | Live registration at every recorded edit and drag step, and the interface carry (D6, OB6); groups `live`, `interface` read mid-drag and after undo | L | opus | B7 |
 | B9 | `architecture.wall`: typed connectors, mappings, `supply`; D8 test; group `flow` (a graph wall on a floor edge takes what a C++ wall takes) | M | opus | B6 |
 | B10 | `basic.cylinder`: `prism`, detail counts, normal style; D8 test | M | sonnet | B6 |
 | B11 | `traversal.ladder`: `repeat` on parts with leaning frames; D8 test | M | opus | B10 |
 | B12 | `architecture.pillar`: S5 first (U4), then `profile`, `lathe`, `switch` on profiles, collision and seam sides per values; D8 test | M | opus | B11 |
-| B13 | `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
-| B14 | The home of user shapes as OB5 recommends, the Level Kit window's entries (new, edit); group `home` | M | opus | B8 |
-| B15 | By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
+| B13 | The Geometry a part holds is one no later run writes. `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
+| B14 | Kits beyond the fixed C++ list; a user file with a shipped id is refused or named, never a silent replacement. The home of user shapes as OB5 recommends, the Level Kit window's entries (new, edit); group `home` | M | opus | B8 |
+| B15 | After the shape's D9 baseline is in the current document. By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
 | B16 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
 
 B7 is the first usable step: a shape edited in the Geometry Graph window
