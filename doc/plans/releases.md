@@ -128,11 +128,8 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
 - PowerBattle (`res/hextiles/hextiles.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values):
   the user's own work, all of it, from the mid 1990s. `res/hextiles/unit_icons/*.svg`: the user's PowerBattle
   graphics, vectorized with ChatGPT.
-- `res/editor/icons/*.svg` and `res/fonts/icons.ttf` made from them: some from Blender, the rest by the user. 26 of
-  the 50 names are names of Blender icons, and `armature_data.svg` has the outline of Blender's. Blender's icons are by Andrzej
-  Ambroz; the designer states the GPL for them, and a Blender developer cites a Blender post for CC BY-SA 4.0
-  (https://devtalk.blender.org/t/license-for-blender-icons/5522). No program source names the SVG files; the
-  editor loads the font.
+- `res/editor/icons/*.svg` and `res/fonts/icons.ttf`, built from them by `scripts/build_icon_font.py`: 21 by the user,
+  29 drawn by Claude for erhe in place of Blender's. The editor loads the font only.
 - `res/editor/polyhedra/johnson.json`: made by `scripts/build_johnson_solids.py` from the Netlib polyhedron database
   (https://netlib.org/polyhedra/), which states no terms of its own; Netlib says of its contents that most have no
   restrictions and that the authors are to be asked (https://netlib.org/misc/faq.html).
@@ -149,7 +146,7 @@ Ruled by the user on 2026-12-23 ("Proceed as recommended"): D1 - D11, D13 and D1
 below. D12, the user on the same day: PowerBattle, its icons and `grid.png` are the user's own work and are shipped;
 "Do not include any test scenes for now", so of `res/editor/assets/` a package holds none, nor `res/editor/models/`.
 The user, later that day: "Rebuild from netlib" (done), "Use Fable 5.2 to create replacement icons, we drop use
-of blender icons". Open in D12: the footstep patches.
+of blender icons" (done). Open in D12: the footstep patches.
 
 D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
 itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
@@ -186,7 +183,6 @@ without invitation (P7), and the agent is not built on Windows yet (P15).
 D11. TetGen and Triangle (P18). Both are off in every build. Reason: nothing calls them, and with
 them every binary is distributed under the Affero GPL and Triangle's terms.
 D12. The assets of P20 that are not the user's:
-- Icons from Blender: replaced by new ones (step 2).
 - Footstep patches, recommended: the user asks Andy Farnell for permission; until there is an answer a package is built without
   Footsteppr. Reason: without a licence there is no permission to redistribute.
 D13. The manual. Recommended: Markdown source as a new document `hextiles_manual` in `doc/`, shipped as one HTML file with its
@@ -325,8 +321,8 @@ that the user starts.
 1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Left: the icons,
-   the notices, Footsteppr. Check: `--target editor` on one tree, the icons seen in the editor.
+2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Left: the
+   notices, `res/editor/models/` and the test scenes out of the package set, Footsteppr.
 3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
    `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script
    from a clone; each program started by hand from a copied directory with another working directory.
