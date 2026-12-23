@@ -11,6 +11,23 @@
 
 namespace bfxr {
 
+namespace {
+
+// There is at most one of a synth
+template <typename T>
+[[nodiscard]] auto take_entry(std::vector<T>& entries, const std::string_view synth_name) -> std::optional<T>
+{
+    const auto i = std::ranges::find(entries, synth_name, &T::synth_name);
+    if (i == entries.end()) {
+        return {};
+    }
+    std::optional<T> entry{std::move(*i)};
+    entries.erase(i);
+    return entry;
+}
+
+}
+
 auto render_samples(const Render_request& request) -> std::vector<float>
 {
     const std::unique_ptr<erhe::bfxr::Synth> synth = erhe::bfxr::make_synth(request.synth_name);
@@ -34,10 +51,13 @@ Sound_renderer::~Sound_renderer() noexcept
 
 void Sound_renderer::submit(Render_request request)
 {
+    // What is overtaken is released at the end, without the mutex
+    std::optional<Render_request> overtaken_request;
+    std::optional<Render_result>  overtaken_result;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        std::erase_if(m_waiting,  [&request](const Render_request& other) { return other.synth_name == request.synth_name; });
-        std::erase_if(m_finished, [&request](const Render_result&  other) { return other.synth_name == request.synth_name; });
+        overtaken_request = take_entry(m_waiting,  request.synth_name);
+        overtaken_result  = take_entry(m_finished, request.synth_name);
         if (m_running_synth_name == request.synth_name) {
             m_is_running_overtaken = true;
         }

@@ -89,6 +89,8 @@ public:
     // which one hosts the window; empty when unknown.
     [[nodiscard]] auto enumerate_displays() const -> std::vector<Display_info>;
 
+    void register_redraw_callback(std::function<void()> callback);
+
     auto open                             (const Window_configuration& configuration) -> bool;
     void make_current                     () const;
     void clear_current                    () const;
@@ -161,6 +163,7 @@ private:
     std::vector<Input_event> m_input_events[2];
     std::thread              m_joystick_scan_task;
     std::function<void(Context_window& context_window)> m_input_event_synthesizer_callback;
+    std::function<void()>    m_redraw_callback;
 
     void* m_NV_delay_before_swap{nullptr};
 

@@ -18,6 +18,21 @@ using erhe::bfxr::Sound;
 using erhe::bfxr::Synth;
 using erhe::bfxr::Synth_collection;
 
+namespace {
+
+// ASCII, in any locale
+[[nodiscard]] auto to_lower(const char c) -> char
+{
+    return ((c >= 'A') && (c <= 'Z')) ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+}
+
+auto has_extension(const std::string_view path, const std::string_view extension) -> bool
+{
+    return (path.size() >= extension.size()) && std::ranges::equal(path.substr(path.size() - extension.size()), extension, {}, to_lower, to_lower);
+}
+
 Collection_model::Collection_model(const std::uint32_t random_seed, ISound_output& output, Render_function render_function)
     : m_math_random{random_seed}
     , m_preview    {output}
@@ -197,10 +212,10 @@ auto Collection_model::open_collection(const std::string_view text, std::string&
 
 auto Collection_model::open_data(const std::string_view file_name, const std::string_view text, std::string& out_error) -> bool
 {
-    if (file_name.ends_with(".bfxr")) {
+    if (has_extension(file_name, ".bfxr")) {
         return open_sound(text, out_error);
     }
-    if (file_name.ends_with(".bcol")) {
+    if (has_extension(file_name, ".bcol")) {
         return open_collection(text, out_error);
     }
     out_error = "Only .bfxr and .bcol files are supported";

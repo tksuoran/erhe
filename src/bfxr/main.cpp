@@ -1,6 +1,7 @@
 #include "bfxr.hpp"
 
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_file/file.hpp"
 
 #include <cxxopts.hpp>
 
@@ -34,9 +35,9 @@ namespace {
 }
 
 // The program can change its working directory at the start
-[[nodiscard]] auto make_absolute(const std::string& path) -> std::string
+[[nodiscard]] auto make_absolute(const std::string& path) -> std::filesystem::path
 {
-    return path.empty() ? path : std::filesystem::absolute(path).string();
+    return path.empty() ? std::filesystem::path{} : std::filesystem::absolute(path);
 }
 
 }
@@ -69,8 +70,8 @@ auto main(int argc, char** argv) -> int
             erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_only);
         }
         run_options.frame_count     = result["frames"].as<int>();
-        run_options.screenshot_path = make_absolute(result["screenshot"].as<std::string>());
-        run_options.script_path     = make_absolute(result["script"].as<std::string>());
+        run_options.screenshot_path = erhe::file::to_string(make_absolute(result["screenshot"].as<std::string>()));
+        run_options.script_path     = make_absolute(result["script"].as<std::string>()).string();
         run_options.sound_device    = get_sound_device(result["sound"].as<std::string>(), run_options.window_mode);
         run_options.scale           = result["scale"].as<float>();
         if ((run_options.scale != 0.0f) && !((run_options.scale >= 0.5f) && (run_options.scale <= 4.0f))) {
@@ -81,7 +82,7 @@ auto main(int argc, char** argv) -> int
         }
         for (const cxxopts::KeyValue& argument : result.arguments()) { // not a vector value, which cxxopts splits at commas
             if (argument.key() == "open") {
-                run_options.open_paths.push_back(make_absolute(argument.value()));
+                run_options.open_paths.push_back(erhe::file::to_string(make_absolute(argument.value())));
             }
         }
     } catch (const std::exception& e) {

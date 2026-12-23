@@ -132,7 +132,10 @@ void Sound_tab::change_param(const std::string_view name, const Parameter_value&
 void Sound_tab::preview_param(const std::string_view name, const Parameter_value& value)
 {
     m_synth->set_param(name, value, Locks::ignore);
-    params_changed();
+    m_is_sound_current = false;
+    if (name == "sources") {
+        read_mix_sources();
+    }
 }
 
 // parameter_changed()
@@ -156,7 +159,8 @@ void Sound_tab::edit_synth(const std::initializer_list<std::string_view> unlocke
     }
     edit(*m_synth, m_math_random);
     m_synth->set_locked_params(locks);
-    params_changed();
+    m_is_sound_current = false;
+    read_mix_sources();
     commit_params();
 }
 
@@ -461,14 +465,13 @@ auto Sound_tab::get_entry(const int index) -> Sound_entry&
 void Sound_tab::apply_params(const Params& params)
 {
     m_synth->apply_params(params, Locks::ignore);
-    params_changed();
+    m_is_sound_current = false;
+    read_mix_sources();
 }
 
-void Sound_tab::params_changed()
+// Parses text, so it is done where the sources can have changed, and not by the drawing or by a drag of a slider
+void Sound_tab::read_mix_sources()
 {
-    m_is_sound_current = false;
-
-    // Reading the sources parses text, so it is not left to the drawing
     erhe::bfxr::IMix_synth* const mix_synth = m_synth->get_mix_synth();
     if (mix_synth != nullptr) {
         m_mix_sources = mix_synth->get_sources();

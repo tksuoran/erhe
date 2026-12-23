@@ -144,6 +144,46 @@ TEST_F(Collection_test, sounds_keep_their_parameters_across_selection)
     }
 }
 
+// Reading them parses text, which a drag of another slider does not need
+TEST_F(Collection_test, the_sources_of_a_mix_are_read_when_they_can_have_changed)
+{
+    using Mix_sources = std::vector<std::optional<erhe::bfxr::Mix_source>>;
+    Sound_tab& mixr = get_tab("Mixr");
+    ASSERT_TRUE(mixr.click_template("randomize_params"));
+    const erhe::bfxr::Params first = mixr.get_synth().get_params();
+    ASSERT_TRUE(mixr.click_template("randomize_params"));
+    const Mix_sources& sources = mixr.get_mix_sources();
+    const auto expect_current = [&mixr, &sources]() {
+        const Mix_sources wanted = mixr.get_mix_synth()->get_sources();
+        ASSERT_EQ(sources.size(), wanted.size());
+        for (std::size_t i = 0; i < wanted.size(); ++i) {
+            ASSERT_EQ(sources[i].has_value(), wanted[i].has_value());
+            if (wanted[i].has_value()) {
+                EXPECT_EQ(sources[i]->synth, wanted[i]->synth);
+                EXPECT_TRUE(sources[i]->params == wanted[i]->params);
+            }
+        }
+    };
+    expect_current();
+
+    // Sources that are read again have another place in memory
+    ASSERT_FALSE(sources.empty());
+    const std::optional<erhe::bfxr::Mix_source>* const place = sources.data();
+    mixr.preview_param("masterVolume", 0.125);
+    EXPECT_FALSE(mixr.is_sound_current());
+    mixr.commit_params();
+    EXPECT_EQ(sources.data(), place);
+
+    mixr.change_param("sources", std::string{first.get_text("sources")});
+    EXPECT_NE(sources.data(), place);
+    expect_current();
+    mixr.select(0);
+    expect_current();
+    mixr.edit_synth({}, [](erhe::bfxr::Synth& synth, erhe::bfxr::Random&) { synth.get_mix_synth()->set_source(0, nullptr, {}); });
+    EXPECT_FALSE(sources.at(0).has_value());
+    expect_current();
+}
+
 TEST_F(Collection_test, mix_this_sound_fills_both_slots_and_then_starts_a_new_mix)
 {
     Sound_tab& mixr = get_tab("Mixr");

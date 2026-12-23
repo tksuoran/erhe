@@ -11,6 +11,7 @@ class Volume_panel
 {
 public:
     void draw(Sound_tab& tab);
+    void finish_hidden_drag(); // as in Transition_editor
 
 private:
     Parameter_slider m_slider;

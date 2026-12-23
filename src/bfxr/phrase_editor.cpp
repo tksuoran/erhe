@@ -78,6 +78,7 @@ void Phrase_editor::draw_seed_field(Sound_tab& tab)
         m_is_editing = false; // the field was not drawn
     }
     if (!m_is_editing) {
+        // Each frame: a tab tells no panel that its parameters have changed, and this allocates nothing
         m_text = make_code(tab.get_synth());
     }
 

@@ -39,13 +39,17 @@ public:
     // Disabled when the synth says so
     void draw(Sound_tab& tab, const erhe::bfxr::Parameter_definition& parameter, std::string_view tooltip, float width);
 
+    void finish_hidden_drag(); // as in Transition_editor
+
 private:
     void drag      (Sound_tab& tab, const erhe::bfxr::Parameter_definition& parameter, const Slider_scale& scale, float track_min, float track_width, float tick_top);
+    void finish_drag();
     void press_keys(Sound_tab& tab, const erhe::bfxr::Parameter_definition& parameter, const Slider_scale& scale, ImGuiID id);
 
-    ImGuiID m_dragged_id   {0};
-    double  m_dragged_value{0.0}; // NaN before the first
-    double  m_typed_value  {0.0}; // after a click with Ctrl
+    Sound_tab* m_dragged_tab  {nullptr};
+    ImGuiID    m_dragged_id   {0};
+    double     m_dragged_value{0.0}; // NaN before the first
+    double     m_typed_value  {0.0}; // after a click with Ctrl
 };
 
 } // namespace bfxr

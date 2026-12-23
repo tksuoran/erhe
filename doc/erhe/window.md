@@ -18,6 +18,7 @@ Platform windowing abstraction over SDL and GLFW. Provides window creation, Open
 ## Public API
 - Construct `Context_window(configuration)` to create a window.
 - `poll_events(wait_time)` collects input; `get_input_events()` returns the event queue.
+- `register_redraw_callback(callback)`: called from inside `poll_events()` when the system wants the content of the window drawn again (SDL: `SDL_EVENT_WINDOW_EXPOSED`; GLFW: the window refresh callback), so a program can draw while the user drags the frame of the window and `poll_events()` does not return. The null window never calls it.
 - `make_current()` / `swap_buffers()` for OpenGL context management.
 - `set_cursor()` / `set_cursor_relative_hold()` for cursor control.
 - `get_device_pointer()` / `get_window_handle()` for native handle access.
@@ -119,5 +120,5 @@ indistinguishable from a real one to every consumer.
   `null_window` ignores the hold request itself.
 
 ## Future work
-- The GLFW backend does not compile: `glfw_window.cpp` reads `Window_configuration::width` and `height` (now `size`), and its share context constructor is not declared for every graphics API. Repair it or remove it.
+- The GLFW backend compiles with `ERHE_GRAPHICS_API=opengl` only: `glfw_window.cpp` includes `erhe_gl`, and its share context constructor is not declared for another graphics API. Repair it or remove it.
 - [plans/hdr_output.md](../plans/hdr_output.md) - HDR window output: verification on an HDR display.

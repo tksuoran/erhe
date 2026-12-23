@@ -357,8 +357,7 @@ Context_window::Context_window(Context_window* share)
     const bool ok = open(
         {
             .fullscreen        = false,
-            .width             = 64,
-            .height            = 64,
+            .size              = glm::ivec2{64, 64},
             .msaa_sample_count = 0,
             .title             = "erhe share context",
             .share             = share
@@ -490,7 +489,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         m_glfw_window = glfwCreateWindow(mode->width, mode->height, configuration.title.data(), monitor, share_window);
     } else {
         ERHE_PROFILE_SCOPE("glfwCreateWindow");
-        m_glfw_window = glfwCreateWindow(configuration.width, configuration.height, configuration.title.data(), monitor, share_window);
+        m_glfw_window = glfwCreateWindow(configuration.size.x, configuration.size.y, configuration.title.data(), monitor, share_window);
     }
 
     if (m_glfw_window == nullptr) {
@@ -928,8 +927,16 @@ void Context_window::handle_window_resize_event(int64_t timestamp_ns, int width,
     );
 }
 
+void Context_window::register_redraw_callback(std::function<void()> callback)
+{
+    m_redraw_callback = std::move(callback);
+}
+
 void Context_window::handle_window_refresh_event(int64_t timestamp_ns)
 {
+    if (m_redraw_callback) {
+        m_redraw_callback();
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::window_refresh_event,

@@ -96,7 +96,7 @@ private:
     [[nodiscard]] auto find_unique_name(std::string_view desired_name, int ignore_index) const -> std::string;
     [[nodiscard]] auto get_entry       (int index) -> Sound_entry&;
     void apply_params  (const erhe::bfxr::Params& params);
-    void params_changed();
+    void read_mix_sources();
     void store_params  ();
     void render        ();
     void finish_change ();

@@ -43,14 +43,15 @@ void Menu_bar::take_keys()
     if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         return;
     }
-    if (io.KeyMods == ImGuiMod_Ctrl) { // Cmd on macOS
+    const ImGuiKeyChord modifiers = io.KeyMods & ~ImGuiMod_Shift; // the page ignores Shift
+    if (modifiers == ImGuiMod_Ctrl) { // Cmd on macOS
         if (is_pressed(ImGuiKey_C)) { m_commands.copy      (); }
         if (is_pressed(ImGuiKey_V)) { m_commands.paste     (); }
         if (is_pressed(ImGuiKey_S)) { m_commands.save_sound(); }
         if (is_pressed(ImGuiKey_O)) { m_commands.open_data (); }
         return;
     }
-    if (io.KeyMods != ImGuiMod_None) {
+    if (modifiers != ImGuiMod_None) {
         return;
     }
     if (is_pressed(ImGuiKey_F1)) {

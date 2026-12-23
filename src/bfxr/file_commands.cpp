@@ -40,8 +40,8 @@ File_commands::File_commands(Collection_model& model)
 auto File_commands::open_path(const std::string& path) -> bool
 {
     const std::string file_name     = get_file_name(path);
-    const bool        is_collection = file_name.ends_with(".bcol");
-    if (!is_collection && !file_name.ends_with(".bfxr")) {
+    const bool        is_collection = has_extension(file_name, ".bcol");
+    if (!is_collection && !has_extension(file_name, ".bfxr")) {
         return refuse(path, c_wrong_extension);
     }
     if (!exists(path)) {
@@ -62,10 +62,10 @@ auto File_commands::open_path(const std::string& path) -> bool
 
 auto File_commands::save_path(const std::string& path) -> bool
 {
-    if (path.ends_with(".bcol")) {
+    if (has_extension(path, ".bcol")) {
         return write(path, m_model.save_collection());
     }
-    if (!path.ends_with(".bfxr")) {
+    if (!has_extension(path, ".bfxr")) {
         return refuse(path, c_wrong_extension);
     }
     const std::optional<std::string> text = m_model.save_sound();
@@ -74,7 +74,7 @@ auto File_commands::save_path(const std::string& path) -> bool
 
 void File_commands::save_chosen_path(const std::string& path, const std::string_view extension, const std::string_view text)
 {
-    if (path.ends_with(extension)) {
+    if (has_extension(path, extension)) {
         static_cast<void>(write(path, text));
         return;
     }
@@ -98,7 +98,7 @@ void File_commands::open_dropped(const std::vector<std::filesystem::path>& paths
     std::string first_refusal;
     for (const std::filesystem::path& dropped_path : paths) {
         const std::string path      = erhe::file::to_string(dropped_path);
-        const bool        is_opened = path.ends_with(".bcol") ? refuse(path, "Drop a collection alone") : open_path(path);
+        const bool        is_opened = has_extension(path, ".bcol") ? refuse(path, "Drop a collection alone") : open_path(path);
         if (is_opened) {
             ++opened_count;
         } else if (first_refusal.empty()) {

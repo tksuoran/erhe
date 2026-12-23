@@ -25,4 +25,9 @@ void Volume_panel::draw(Sound_tab& tab)
     ImGui::PopID();
 }
 
+void Volume_panel::finish_hidden_drag()
+{
+    m_slider.finish_hidden_drag();
+}
+
 } // namespace bfxr

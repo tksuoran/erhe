@@ -28,7 +28,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - Review C3. U27 final pass.
+  - U27 final pass.
 - The user is handed looks, feel and sound only, at C3 and U27 ("User
   checks"). Everything else is checked by tests and a headless script.
 

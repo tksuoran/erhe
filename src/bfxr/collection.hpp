@@ -19,6 +19,9 @@ namespace bfxr {
 
 class ISound_output;
 
+// Of a file name or path; upper and lower case are the same
+[[nodiscard]] auto has_extension(std::string_view path, std::string_view extension) -> bool;
+
 // The tabs of the editor and the actions that concern more than one (js/SaveLoad.js, js/Tab.js). Main thread.
 class Collection_model
 {

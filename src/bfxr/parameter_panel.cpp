@@ -54,6 +54,7 @@ void Parameter_panel::draw(Sound_tab& tab)
 
 void Parameter_panel::finish_hidden_drag()
 {
+    m_slider           .finish_hidden_drag();
     m_transition_editor.finish_hidden_drag();
 }
 

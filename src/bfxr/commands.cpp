@@ -152,6 +152,7 @@ auto Commands::is_loop() const -> bool
     return m_model.get_active_tab().get_synth().get_definition().loop_preview;
 }
 
+// Asked each frame: the thread of the sound device ends a sound, and there is no notification of it
 auto Commands::can_stop() const -> bool
 {
     return m_model.get_active_tab().is_rendering() || m_audio_output.get_playback_state().is_playing;

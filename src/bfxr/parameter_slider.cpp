@@ -119,6 +119,7 @@ void Parameter_slider::draw(Sound_tab& tab, const erhe::bfxr::Parameter_definiti
             ImGui::SetActiveID(id, window);
             ImGui::SetFocusID(id, window);
             ImGui::FocusWindow(window);
+            m_dragged_tab   = &tab;
             m_dragged_id    = id;
             m_dragged_value = std::numeric_limits<double>::quiet_NaN();
         }
@@ -208,8 +209,21 @@ void Parameter_slider::drag(
         if (is_active) {
             ImGui::ClearActiveID();
         }
-        m_dragged_id = 0;
-        tab.commit_params();
+        finish_drag();
+    }
+}
+
+void Parameter_slider::finish_drag()
+{
+    m_dragged_id = 0;
+    m_dragged_tab->commit_params();
+}
+
+// ImGui takes the mouse from an item that is no longer drawn
+void Parameter_slider::finish_hidden_drag()
+{
+    if ((m_dragged_id != 0) && (ImGui::GetActiveID() != m_dragged_id)) {
+        finish_drag();
     }
 }
 

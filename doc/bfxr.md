@@ -45,6 +45,20 @@ the screenshot. The log (`logs/log.txt`, or `ERHE_LOG_FILE`) has the reason. Wit
 The main loop calls `Collection_model::take_finished_renders()` once per frame, before it draws. The panels hold no state
 of the sounds: they draw what the model has and call it at the click or edit.
 
+## Differences from bfxr2
+
+On purpose, the program does these in another way than the page:
+
+- There is no WAV export, no share link, and no restoring of the sounds at the next start: a `.bcol` file keeps them, and
+  `erhe::bfxr` plays the files without WAV.
+- `Stop` is on every tab.
+- Space and Enter play after a mouse click on a button; on the page they press that button again ("Keys").
+- A click with Ctrl on a slider types a value. An arrow key on a slider whose synth rounds goes to the next value it can
+  have ("Parameters").
+- The first click on a sound only selects it, the next one opens its name. Enter ends a rename and Escape cancels it
+  ("Sound list").
+- A save never replaces a file that the dialog has not asked about ("File dialogs").
+
 ## The window
 
 One window fills that of the system and has a fixed layout, that of the page. `Main_window` gives each panel its place
@@ -79,7 +93,8 @@ A slider (`Parameter_slider`) gives the values of the one of the page:
 - Steps of 0.01 from the minimum. Eleven ticks divide the range; a value within 0.005 of a tick becomes that of the tick,
   and so does a click on the tick itself. The tick closest to the default is marked.
 - The value follows the mouse, and the sound is made at the release (`Sound_tab::preview_param()`, `commit_params()`). A
-  click makes a sound too when it changes nothing.
+  click makes a sound too when it changes nothing. A drag also ends, with its sound, when a key hides the row, or when a
+  paste, a drop or a key opens another tab (`finish_hidden_drag()`).
 - A slider that was clicked or reached with Tab takes the arrow keys: right and up add a step, left and down subtract one,
   each with a sound. Where a synth rounds a parameter, a key goes to the next value it can have; the page needs up to 50
   presses for that.
@@ -155,14 +170,16 @@ the first render of a tab, and shows `Rendering...` while one is under way.
 ## Commands
 
 `Commands` has the buttons, `Menu_bar` the menus File, Edit, Sound and Help. `Stop` ends any sound and is enabled while one
-plays or the active tab renders. Without a selected sound, `Save .bfxr`, `Copy` and `Mutate` are disabled. `Play` plays
-the parameters of the tab without one, as on the page.
+plays or the active tab renders. Without a selected sound, `Save .bfxr`, `Copy` and `Mutate` are disabled.
+`Play`, `Duplicate Sfx` and `Mix this sound` stay enabled, as on the page: they take the parameters of the tab.
+
+The first sound opens the sound device, on the main thread, so that frame takes as long as the system needs for it.
 
 ### Keys
 
 Space and Enter play; Ctrl with C, V, S and O copies, pastes, saves the sound and opens; F1 shows About. ImGui takes Cmd
-for Ctrl on macOS. `Menu_bar::take_keys()` runs before anything else of the frame is drawn, so it sees the state in which
-the key was pressed. A key is no command:
+for Ctrl on macOS. Shift changes nothing, as on the page, and no key is a command with Alt. `Menu_bar::take_keys()` runs
+before anything else of the frame is drawn, so it sees the state in which the key was pressed. A key is no command:
 
 - while a text field has the focus (`io.WantTextInput`), also the Enter that ends the text;
 - while a dialog, a menu or a list is open (any ImGui popup);
@@ -181,6 +198,7 @@ has let go of it.
 - A save writes the sounds as they were when the command was given.
 - The proposed name is that of the sound without what a file name can not have, or `collection.bcol`. The first dialog
   starts in the documents folder and the next ones in that of the last file.
+- Upper and lower case are the same in an extension, here and for a drop (`has_extension()`).
 - A chosen path without the extension gets it. When there is such a file, nothing is written, since the dialog has not
   asked about replacing that one.
 - A headless run shows no dialog; the step `answer_dialog` of a script answers in its place.
@@ -239,7 +257,8 @@ without a name: `{"scroll_to": {"item": "Synth A.Glitchr", "window": ""}}`.
 
 `scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
 options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`; `inputs`
-the presence and effect of every input of every synth against the definition files, with its tooltip; `files` the sound
+the presence and effect of every input of every synth against the definition files, with its tooltip, and the looks and
+gestures of a slider (it needs Pillow); `files` the sound
 list; `waveform` the drawn waveform against the silhouette, from screenshots (it needs Pillow);
 `transition` the transition graphs and the morph target, with the drawn curves (it needs Pillow too);
 `commands` the buttons, menus, keys, file dialogs, drops and About;

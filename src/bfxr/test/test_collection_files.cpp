@@ -190,6 +190,13 @@ TEST_F(Files_test, the_extension_tells_the_kind_of_a_file)
     EXPECT_EQ(get_tab("Bfxr").get_sounds().size(), 2u);
     ASSERT_TRUE(model.open_data("collection.bcol", collection, error)) << error;
     EXPECT_EQ(get_tab("Bfxr").get_sounds().size(), 1u);
+    ASSERT_TRUE(model.open_data("A.BFXR", sound, error)) << error;
+    EXPECT_EQ(get_tab("Bfxr").get_sounds().size(), 2u);
+    ASSERT_TRUE(model.open_data("Collection.bCol", collection, error)) << error;
+    EXPECT_EQ(get_tab("Bfxr").get_sounds().size(), 1u);
+    EXPECT_FALSE(has_extension("bfxr", ".bfxr"));
+    EXPECT_FALSE(has_extension("a.bfxr.txt", ".bfxr"));
+    EXPECT_TRUE(has_extension(".Bfxr", ".bfxr"));
 }
 
 } // namespace bfxr::test
