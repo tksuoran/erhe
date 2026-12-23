@@ -135,7 +135,9 @@ TEST(Definitions, the_library_holds_the_committed_files)
         embedded.emplace(file.name, file.data);
     }
     std::map<std::string, std::string> committed = read_files(get_data_directory());
-    committed.emplace("../LICENSE", erhe::file::read("licence", get_data_directory() / ".." / "LICENSE").value_or(""));
+    std::string licence = erhe::file::read("licence", get_data_directory() / ".." / "LICENSE").value_or("");
+    std::erase(licence, '\r');
+    committed.emplace("../LICENSE", std::move(licence));
     EXPECT_FALSE(committed["../LICENSE"].empty());
     EXPECT_EQ(get_names(embedded), get_names(committed));
     for (const auto& [name, text] : committed) {

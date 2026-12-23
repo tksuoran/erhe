@@ -105,13 +105,14 @@ TEST_F(Animation_physics_exclusivity, a_body_of_any_motion_mode_takes_no_channel
 // Catches: a value of a physics group that is declared animatable.
 TEST(Animation_physics_values, no_value_of_a_physics_group_is_animatable)
 {
-    // The item links the registrations of its type into this executable.
+    // The items link the registrations of their types into this executable.
     const erhe::physics::Physics_joint_settings joint_settings{"j"};
+    const erhe::physics::Collision_filter       collision_filter{"c"};
     const erhe::property::Property_registry&    registry = erhe::property::Property_registry::get();
     for (const erhe::property::Owner_type owner : {
         Node_physics::property_owner_type(), Character::property_owner_type(), Pickup::property_owner_type(),
         joint_settings.get_property_owner_type(), erhe::physics::Physics_material::property_owner_type(),
-        erhe::physics::Collision_filter::property_owner_type()
+        collision_filter.get_property_owner_type()
     }) {
         std::size_t count = 0;
         for (std::size_t i = 0, end = registry.get_count(); i < end; ++i) {
