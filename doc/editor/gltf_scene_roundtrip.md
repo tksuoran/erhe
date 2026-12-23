@@ -44,7 +44,7 @@ it runs, and the list of what is and is not persisted, is
 | node Item flags plus mesh-prim Item flags | `ERHE_node` extension |
 | cameras (interchange approximation) | core cameras, lossy by design |
 | camera full projection (all 9 `Projection::Type`s, asymmetric fov / ortho / frustum fields, perspective and orthographic clip ranges), exposure, shadow_range, Item flags | `ERHE_camera` extension; core cameras carry only yfov / aspect plus xmag / ymag and cannot express erhe's `Projection` |
-| lights (type, color, intensity, range, spot angles) | KHR_lights_punctual |
+| lights (type, color, intensity, range, spot angles, halved: `Light` holds them across the cone, glTF from its axis) | KHR_lights_punctual |
 | light cast_shadow, Item flags | `ERHE_light` extension; KHR_lights_punctual has no shadow flag |
 | materials plus erhe fields | core plus `ERHE_material` extension |
 | textures / images / samplers | core; KTX2 (Basis Universal) images through `KHR_texture_basisu` (required, no fallback image) |

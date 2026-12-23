@@ -182,7 +182,7 @@ def write_scene(path, scene_group=False):
         "extensionsUsed": ["KHR_lights_punctual", "ERHE_animation"],
         "extensions": {
             "KHR_lights_punctual": {"lights": [{"type": "spot", "color": [1.0, 1.0, 1.0], "intensity": 2000.0, "range": 40.0,
-                                                "spot": {"innerConeAngle": 0.0, "outerConeAngle": 1.0}}]},
+                                                "spot": {"innerConeAngle": 0.0, "outerConeAngle": 0.5}}]},
             "ERHE_animation": {"version": 1, "animations": entries},
         },
         "buffers": [{"byteLength": len(binary), "uri": "data:application/octet-stream;base64," + base64.b64encode(bytes(binary)).decode("ascii")}],
@@ -255,7 +255,7 @@ def write_material_scene(path):
         "extensionsUsed": ["KHR_lights_punctual", "KHR_materials_diffuse_transmission", "KHR_materials_volume", "ERHE_animation"],
         "extensions": {
             "KHR_lights_punctual": {"lights": [{"type": "spot", "color": [1.0, 1.0, 1.0], "intensity": 2000.0, "range": 40.0,
-                                                "spot": {"innerConeAngle": 0.0, "outerConeAngle": 1.0}}]},
+                                                "spot": {"innerConeAngle": 0.0, "outerConeAngle": 0.5}}]},
             "ERHE_animation": {"version": 1, "animations": entries},
         },
         "buffers": [{"byteLength": len(binary), "uri": "data:application/octet-stream;base64," + base64.b64encode(bytes(binary)).decode("ascii")}],

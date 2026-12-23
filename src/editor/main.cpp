@@ -50,9 +50,8 @@ auto main(int argc, char** argv) -> int
     //     nothing else): no procedural default scene and no scene load (takes
     //     precedence over --scene).
     //   --fix-spot-lights fixes up spot lights of every loaded glTF asset (broken
-    //     exporter workaround): full color value, intensity 1000, doubled
-    //     outer cone angle, and the original outer cone angle used as the inner
-    //     cone angle. Source files are not modified.
+    //     exporter workaround): full color value, intensity 1000, and
+    //     an inner cone half as wide as the outer one. Source files are not modified.
     //   --benchmark runs a benchmark file (e.g. config/editor/benchmark_orbit.json):
     //     a timedemo run that logs "Benchmark result <name>: ...", writes
     //     logs/benchmark_<name>.json and exits

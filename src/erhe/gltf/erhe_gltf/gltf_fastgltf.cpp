@@ -5176,9 +5176,8 @@ private:
         erhe_camera->set_projection(projection_value);
     }
     // --fix-spot-lights workaround for a broken glTF exporter: push the color
-    // value to 1.0 (hue and saturation kept), force the intensity, widen the
-    // outer cone to twice its exported angle and move the exported outer angle
-    // in as the inner angle. See Gltf_parse_arguments::fix_spot_lights.
+    // value to 1.0 (hue and saturation kept), force the intensity and make the
+    // inner cone half as wide as the outer one. See Gltf_parse_arguments::fix_spot_lights.
     static void fix_spot_light(erhe::scene::Light& light)
     {
         float h{0.0f};
@@ -5191,9 +5190,7 @@ private:
 
         light.set_intensity(1000.0f);
 
-        const float original_outer_spot_angle = light.get_outer_spot_angle();
-        light.set_outer_spot_angle(std::min(2.0f * original_outer_spot_angle, glm::pi<float>()));
-        light.set_inner_spot_angle(original_outer_spot_angle);
+        light.set_inner_spot_angle(0.5f * light.get_outer_spot_angle());
 
         log_gltf->info(
             "fix_spot_lights: light '{}': color = {}, intensity = {}, inner spot angle = {}, outer spot angle = {}",
@@ -5215,8 +5212,9 @@ private:
         erhe_light->set_intensity(light.intensity);
         erhe_light->set_light_type(to_erhe(light.type));
         erhe_light->set_range(light.range.has_value() ? light.range.value() : 1000.0f); // TODO KHR_lights_punctual says infinite..
-        erhe_light->set_inner_spot_angle(light.innerConeAngle.has_value() ? light.innerConeAngle.value() : 0.0f);
-        erhe_light->set_outer_spot_angle(light.outerConeAngle.has_value() ? light.outerConeAngle.value() : glm::pi<float>() / 4.0f);
+        // The angles of KHR_lights_punctual are from the axis, those of Light across the cone.
+        erhe_light->set_inner_spot_angle(2.0f * (light.innerConeAngle.has_value() ? light.innerConeAngle.value() : 0.0f));
+        erhe_light->set_outer_spot_angle(2.0f * (light.outerConeAngle.has_value() ? light.outerConeAngle.value() : glm::pi<float>() / 4.0f));
         // TODO Sensible defaults for inner and outer cone angles
         if (m_arguments.fix_spot_lights && (erhe_light->get_light_type() == erhe::scene::Light_type::spot)) {
             fix_spot_light(*erhe_light);
@@ -13872,8 +13870,10 @@ private:
             gltf_light.range = range;
         }
         if (light_type == erhe::scene::Light_type::spot) {
-            gltf_light.innerConeAngle = erhe_light->get_animation_base_value(Light::inner_spot_angle_property);
-            gltf_light.outerConeAngle = erhe_light->get_animation_base_value(Light::outer_spot_angle_property);
+            // From the axis, at most pi / 2, which the float nearest to it is over.
+            const float max_angle = std::nextafter(glm::half_pi<float>(), 0.0f);
+            gltf_light.innerConeAngle = std::min(0.5f * erhe_light->get_animation_base_value(Light::inner_spot_angle_property), max_angle);
+            gltf_light.outerConeAngle = std::min(0.5f * erhe_light->get_animation_base_value(Light::outer_spot_angle_property), max_angle);
         }
         gltf_light.name = erhe_light->get_name();
 

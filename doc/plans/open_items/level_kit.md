@@ -87,13 +87,12 @@ one support carrying 1,000 items.
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
-- A scene with a spot light wider than 90 degrees cannot be saved as glTF
-  ("fastgltf writeGltfJson failed"), such as a `light.lamp_post` with the head
-  `hood`, C++ and file alike. `Light` holds the full angle of a cone and
-  `outerConeAngle` / `innerConeAngle` are half angles; `gltf_fastgltf.cpp`
-  copies them unchanged when it writes and reads. The fix (halve and double)
-  widens the cones of scenes saved before: the user decides. Until then
-  `scripts/kit_shape_files_verify.py` fails at its lamp post.
+- USD import and export take `Light`'s spot angles, which are across the cone,
+  for UsdLux `shaping:cone:angle`, which is from its axis
+  (`spot_angles_from_cone()` and `cone_from_spot_angles()` in
+  `usd_conversions.hpp`): cones of USD files come in half as wide as they are.
+  The glTF side had the same fault and is fixed. The fix widens the cones of USD
+  scenes saved before: the user decides.
 - `scripts/kit_shape_files_verify.py --shapes` with `machine.pillow_block`,
   `traversal.trestle` or `industrial.vent` alone, or with `industrial.pipe`
   alone or beside others: the export makes one mesh more

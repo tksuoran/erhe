@@ -794,6 +794,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Fixed
 
+- `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 - `erhe::geometry`: `Geometry::copy_with_transform()`, `transform()` and `bake_transform()` with a reflection give connectivity tables that fit the flipped facets; the tables of the source were kept. `transform()` copies the name and the tables too.
 
 - `erhe::geometry`: `Geometry::merge_with_transform()` transforms the attributes of the merged elements by their `Transform_mode`, and a reflection flips the merged facets and negates the tangent `w`, as `transform_mesh()` does; it transformed the positions alone, so turned parts kept unturned normals and tangents (`doc/erhe/geometry.md`).

@@ -202,6 +202,40 @@ TEST(Gltf_roundtrip, local_properties)
     EXPECT_FALSE(loaded_camera->has_local_value(erhe::scene::Camera::shadow_range_property));
 }
 
+// KHR_lights_punctual states the angles from the axis of the cone, at most pi / 2; Light holds those across it.
+TEST(Gltf_roundtrip, spot_angles)
+{
+    class Case
+    {
+    public:
+        float inner;
+        float outer;
+    };
+    for (const Case& angles : {Case{0.25f, 0.5f}, Case{1.0f, 2.0f}, Case{0.0f, glm::pi<float>()}}) {
+        erhe::scene::Scene scene{"source", nullptr};
+        const std::shared_ptr<erhe::scene::Light> light = std::make_shared<erhe::scene::Light>("Lamp");
+        make_content(*light);
+        light->set_parent(scene.get_root_node());
+        light->set_light_type(erhe::scene::Light_type::spot);
+        light->set_inner_spot_angle(angles.inner);
+        light->set_outer_spot_angle(angles.outer);
+
+        const std::string text = erhe::gltf::export_gltf(*scene.get_root_node(), false);
+        ASSERT_FALSE(text.empty()) << angles.outer;
+        simdjson::dom::parser  parser;
+        simdjson::dom::element document = parser.parse(text);
+        const double           outer    = document.at_pointer("/extensions/KHR_lights_punctual/lights/0/spot/outerConeAngle").get_double();
+        EXPECT_NEAR(outer, 0.5 * static_cast<double>(angles.outer), 1.0e-6);
+
+        erhe::scene::Scene          loaded{"loaded", nullptr};
+        const erhe::gltf::Gltf_data data         = round_trip(scene, "spot_angles.glb", loaded);
+        const std::shared_ptr<erhe::scene::Light> loaded_light = find_by_name(data.lights, "Lamp");
+        ASSERT_TRUE(loaded_light);
+        EXPECT_NEAR(loaded_light->get_inner_spot_angle(), angles.inner, 1.0e-6f);
+        EXPECT_NEAR(loaded_light->get_outer_spot_angle(), angles.outer, 1.0e-6f);
+    }
+}
+
 const erhe::property::Property<float> c_renamed_light_value = erhe::property::Property<float>::register_property(
     "test_renamed_value", erhe::scene::Light::property_owner_type(), erhe::property::Property_metadata{.default_value = 0.0f}
 ).with_former_name("test_former_value");

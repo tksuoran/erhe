@@ -25,8 +25,7 @@ namespace editor {
 //
 // fix_gltf_spot_lights, when true, fixes up spot lights of every glTF asset
 // loaded in this session (--fix-spot-lights): full color value,
-// intensity 1000, doubled outer cone angle, and the original outer cone
-// angle as the inner cone angle. Source files are not modified.
+// intensity 1000, and an inner cone half as wide as the outer one. Source files are not modified.
 //
 // benchmark_path, when non-empty, runs the benchmark file (--benchmark): a
 // timedemo run that logs its result, writes logs/benchmark_<name>.json and
