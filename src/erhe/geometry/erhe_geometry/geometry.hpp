@@ -791,7 +791,7 @@ inline void transform_attribute(Attribute_present<T>& attribute, const GEO::mat4
             }
         };
         // xyz as a point (w 1) or a vector (w 0); the value's own w stays.
-        const auto transform_xyz = [&transform](const T& value, const float w) -> GEO::vec3f {
+        const auto transform_xyz = [&transform]([[maybe_unused]] const T& value, [[maybe_unused]] const float w) -> GEO::vec3f {
             if constexpr (std::is_same_v<T, GEO::vec4f>) {
                 return apply_transform(transform, GEO::vec3f{value.x, value.y, value.z}, w);
             } else {
@@ -799,7 +799,7 @@ inline void transform_attribute(Attribute_present<T>& attribute, const GEO::mat4
                 return GEO::vec3f{};
             }
         };
-        const auto with_w_of = [](const GEO::vec3f& xyz, const T& value) -> T {
+        const auto with_w_of = []([[maybe_unused]] const GEO::vec3f& xyz, const T& value) -> T {
             if constexpr (std::is_same_v<T, GEO::vec4f>) {
                 return GEO::vec4f{xyz.x, xyz.y, xyz.z, value.w};
             } else {
