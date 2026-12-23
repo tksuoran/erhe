@@ -3,13 +3,18 @@
 #include "hextiles_log.hpp"
 #include "sample_reader.hpp"
 
+#include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
+
 #include "miniaudio.h"
 
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -203,13 +208,18 @@ private:
 
     static void load(const Sound_effect& effect, std::vector<float>& out_samples)
     {
-        const std::string path = fmt::format("res/hextiles/sounds/{}.wav", effect.name);
+        const std::filesystem::path      path = erhe::file::get_resource_path(fmt::format("res/hextiles/sounds/{}.wav", effect.name));
+        const std::optional<std::string> file = erhe::file::read("sound", path);
+        if (!file.has_value()) {
+            log_sound->error("Cannot read {}", erhe::file::to_string(path));
+            return;
+        }
         ma_decoder_config config      = ma_decoder_config_init(ma_format_f32, 1, 0); // its sample rate is not used
         ma_uint64         frame_count = 0;
         void*             frames      = nullptr;
-        const ma_result   result      = ma_decode_file(path.c_str(), &config, &frame_count, &frames);
+        const ma_result   result      = ma_decode_memory(file->data(), file->size(), &config, &frame_count, &frames);
         if (result != MA_SUCCESS) {
-            log_sound->error("Cannot read {}: {}", path, ma_result_description(result));
+            log_sound->error("Cannot read {}: {}", erhe::file::to_string(path), ma_result_description(result));
             return;
         }
         const float* const samples = static_cast<const float*>(frames);

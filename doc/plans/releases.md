@@ -16,15 +16,12 @@ The hextiles package has a user manual. A package is published only after it has
 
 ### How the programs find and write files
 
-P1. Every path in the programs is relative to the working directory. At its start each program calls
-`erhe::file::ensure_working_directory_contains()` (`src/erhe/file/erhe_file/file.cpp:489`) with one of its
-configuration files (`src/editor/editor.cpp:6521`, `src/hextiles/hextiles.cpp:750`, `src/bfxr/bfxr.cpp:405`),
-which changes the working directory upward until the file is there. The directory of the executable is not
-searched: on Linux it is read and printed only (`file.cpp:510`). `hextiles_agent` is the exception and looks
-from the executable too (`src/hextiles/agent/agent_settings.cpp:70`).
-P2. A program started by a double click therefore starts only when the window system happens to set the working
-directory to the package. A missing file is then fatal in some places (`ERHE_FATAL("The tileset can not be read")`,
-`src/hextiles/tile_renderer.cpp:229`) and a log line in others.
+P1. `hextiles`, `hextiles_agent`, `bfxr`, `example` and `hello_swap` find a resource root and a user root at their start
+(R1 - R4, [../erhe/file.md](../erhe/file.md) "Program directories"). The editor has paths relative to the working directory only:
+`erhe::file::ensure_working_directory_contains()` changes it upward until `config/editor/editor_settings.json` is there,
+and the directory of the executable is not searched.
+P2. The editor started by a double click therefore starts only when the window system happens to set the working
+directory to the package.
 P3. No path literal of the programs names `src/` or the build tree; the run path (P12) is the only build path
 a binary uses. `scripts/hextiles_verify.py:131` links `src`
 into its working directory; nothing in `src/hextiles` names it (unverified that it is unused, see "Unverified").
@@ -196,13 +193,14 @@ Reason: two of three platforms cannot be run on a hosted runner (P14).
 ### Directories
 
 R1. A program has a resource root, which it only reads, and a user root, which it writes.
-R2. The resource root is the first directory that holds `res/` and `config/<program>/`, looked for from the
-working directory upward and then from the directory of the executable upward; in a macOS bundle it is
-`Contents/Resources`.
-R3. When the resource root was found from the working directory, the user root is the same directory: a clone
-and every existing script behave as now. Otherwise the user root is `ERHE_USER_DIRECTORY` when set, and else
-`erhe/<program>/` below the per-user data directory of the platform: `%LOCALAPPDATA%`,
-`~/Library/Application Support`, `$XDG_DATA_HOME` or `~/.local/share`.
+R2. A package is marked: its resource root holds `erhe_package.txt`, which a clone never has. The resource root is the
+marked root found from the executable upward, whatever the working directory is; without one it is the first directory
+with `res/` and `config/<program>/erhe_graphics.json` from the working directory upward, then from the executable
+upward. In a macOS bundle it is `Contents/Resources`.
+R3. The user root is `ERHE_USER_DIRECTORY` when set, in a clone too. Otherwise it is the resource root itself when that is
+not marked, so a clone and every script write where they always did, and for a package `erhe/<program>/` below the
+per-user data directory of the platform: `%LOCALAPPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME` or
+`~/.local/share`. A user root that can not be made, entered or written ends the program with 1 and a line on stderr.
 R4. The program makes the user root its working directory before it opens the log, so every write of P5 lands
 there unchanged. Reads below `res/` and reads of a default configuration file go through one function of
 `erhe::file` that puts the resource root in front; on Android it returns the path as it is. A configuration
@@ -218,7 +216,7 @@ R7. Install rules are CMake `install()` commands with one component per program,
 the program; a resource directory a program reads is installed whole, with the exceptions named beside it.
 CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux, one per component).
 R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
-macOS `Contents/MacOS` and `Contents/Frameworks`), `res/`, `config/<program>/`, `LICENSE.txt`,
+macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res/`, `config/<program>/`, `LICENSE.txt`,
 `THIRD_PARTY_NOTICES.txt`, and for hextiles `manual.html`. The run path is `$ORIGIN` and
 `@executable_path/../Frameworks`. The libraries come from `install(RUNTIME_DEPENDENCY_SET)` limited to what the
 build made, and on Windows from `InstallRequiredSystemLibraries` for the C runtime.
@@ -303,7 +301,7 @@ working directory is another empty one, `ERHE_USER_DIRECTORY` names a third, and
 | Every shared library resolves: `<program> --help` exits 0; `ldd`, `otool -L`, `dumpbin /dependents` name nothing outside the package and the system list of P12 / P13 | all three, on the runner |
 | `--version` prints the tag | all three, on the runner |
 | `bfxr --headless --frames 10 --screenshot`, then one group of `scripts/bfxr_verify.py --bfxr <packaged>` | Linux runner on lavapipe; Windows and macOS on a real machine |
-| `hextiles --headless --frames 10 --screenshot`; the groups `game`, `tileset` and `invitation` of `scripts/hextiles_verify.py --hextiles <packaged>`; one sound with `--sound silent` | as above |
+| `hextiles --headless --frames 10 --screenshot`; the groups `game` and `invitation` of `scripts/hextiles_verify.py --hextiles <packaged>`; one sound with `--sound silent` | as above |
 | `editor --headless --mcp`: `/health`, the default scene, `capture_screenshot`, one scene saved and loaded | as above |
 | The user root holds every written file and the package directory is unchanged (a file list before and after); the same run with the package directory read-only | as above |
 | R13 | Linux runner |
@@ -323,21 +321,28 @@ that the user starts.
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
 2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Left: the
    notices, `res/editor/models/` and the test scenes out of the package set, Footsteppr.
-3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
-   `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script
-   from a clone; each program started by hand from a copied directory with another working directory.
+3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6 but for the
+   version). Not verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
 4. Directories for the editor (R5 and the editor's read sites), and `--mcp` (D9). Check: one MCP query of an
    editor started from a clone (`launch_editor()` of `scripts/editor_build.py`); the editor from a copied
    directory with `ERHE_USER_DIRECTORY`; a save and a fetch land in the user root.
+   - `enter_program_directories("editor")` replaces `ensure_working_directory_contains()`, which goes; `doc/android.md` names it.
+   - `install_default_layout()` and `Imgui_windows::load_imgui_ini()` take the layout path as given, without the lookup.
+   - The editor must not write `config/editor/erhe_graphics.json`: the file tells a resource root.
 5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
    the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
 6. Notices (R11) and a corrected `License.txt`. Check: configure fails with one row removed.
 7. Install rules, release wrappers and `scripts/package.py` on Linux (R7 - R10, R12). Check: three archives, their
    file lists against P4, `readelf -d` shows `$ORIGIN`.
+   - The install rules write the marker `erhe_package.txt` into the resource root (R2).
 8. `scripts/package_verify.py` with the trace (R13 - R15, "Package test"). Check: it passes on the Linux
    archives and fails when one resource file is removed from an archive and when an unused file is added.
+   - The verify scripts set `ERHE_USER_DIRECTORY` to their working directory, so they run a packaged program too; a group
+     that brings its own `res/` (`--only-tileset`) needs an executable of a clone, so the tile sets of R14 need a check of their own.
+   - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
 9. Windows and macOS packaging: C runtime, bundle with `Info.plist`, ad-hoc signature, the windowed subsystem
    on Windows (P13). Check: the automatic rows of "Package test" on each platform.
+   - `erhe::graphics` converts shader paths with `path.string()`, which on Windows can throw for a package path outside the ANSI code page.
 10. The manual: text by the outline, `scripts/hextiles_manual.py`, the menu item (D13). Check: the script
     builds it; the user reads it.
 11. `release.yml` (R16) and "Releases" in `doc/building.md`, the changelog rule of `doc/README.md` per D2.

@@ -7,6 +7,8 @@
 
 #include "erhe_dataformat/dataformat_log.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 # include "erhe_gl/gl_log.hpp"
 #endif
@@ -134,8 +136,8 @@ public:
         , m_mesh_memory{m_mesh_memory_config, m_graphics_device}
         , m_program_interface_config{
             .shader_paths = {
-                std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-                std::filesystem::path{"res"} / std::filesystem::path{"example"} / std::filesystem::path{"shaders"},
+                erhe::file::get_resource_path("res/shaders"),
+                erhe::file::get_resource_path("res/example/shaders"),
             },
         }
         , m_program_interface   {m_graphics_device, m_mesh_memory, m_program_interface_config}
@@ -184,7 +186,7 @@ public:
                 .executor        = executor,
                 .device_options  = erhe::gltf::query_gltf_device_options(m_graphics_device),
                 .root_node       = m_scene.get_root_node(),
-                .path            = "res/example/models/SM_Deccer_Cubes_Textured.glb"
+                .path            = erhe::file::get_resource_path("res/example/models/SM_Deccer_Cubes_Textured.glb")
             }
         );
         // No frame loop exists yet here, so this stays a blocking drain
@@ -677,20 +679,22 @@ private:
     bool                                    m_mouse_pressed   {false};
 };
 
-void run_example()
+auto run_example() -> int
 {
-    // Workaround for
-    // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
-    erhe::file::ensure_working_directory_contains("config/example/erhe_graphics.json");
+    if (erhe::file::enter_program_directories("example") != erhe::file::Enter_result::entered) {
+        return EXIT_FAILURE;
+    }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
     {
-        std::optional<std::string> contents = erhe::file::read("logging config", "config/example/logging.json");
+        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/example/logging.json"));
         if (contents.has_value()) {
             erhe::log::load_log_configuration(contents.value());
         }
     }
+    erhe::file::initialize_logging();
+    erhe::file::log_program_directories();
 
     example::initialize_logging();
 #if defined(ERHE_GRAPHICS_API_OPENGL)
@@ -712,6 +716,7 @@ void run_example()
 
     Example example{};
     example.run();
+    return EXIT_SUCCESS;
 }
 
 } // namespace example

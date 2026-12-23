@@ -1,6 +1,7 @@
 #include "erhe_renderer/text_renderer.hpp"
 #include "erhe_renderer/renderer_log.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
@@ -28,7 +29,7 @@ auto Text_renderer::build_shader_stages() -> erhe::graphics::Shader_stages_proto
 {
     using namespace erhe::graphics;
 
-    const auto shader_path = std::filesystem::path{"res"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path shader_path = erhe::file::get_resource_path("res/shaders");
     const std::filesystem::path vs_path = shader_path / std::filesystem::path{"text.vert"};
     const std::filesystem::path fs_path = shader_path / std::filesystem::path{"text.frag"};
     Shader_stages_create_info create_info{
@@ -61,7 +62,7 @@ auto Text_renderer::build_multiview_shader_stages() -> erhe::graphics::Shader_st
 {
     using namespace erhe::graphics;
 
-    const auto shader_path = std::filesystem::path{"res"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path shader_path = erhe::file::get_resource_path("res/shaders");
     const std::filesystem::path vs_path = shader_path / std::filesystem::path{"text.vert"};
     const std::filesystem::path fs_path = shader_path / std::filesystem::path{"text.frag"};
     Shader_stages_create_info create_info{
@@ -240,7 +241,7 @@ auto Text_renderer::make_font_resources(erhe::graphics::Command_buffer& command_
     font_resources->font = std::make_unique<erhe::ui::Font>(
         m_graphics_device,
         command_buffer,
-        "res/fonts/SourceSansPro-Regular.otf",
+        erhe::file::get_resource_path("res/fonts/SourceSansPro-Regular.otf"),
         config.font_size,
         config.outline_ratio * static_cast<float>(config.font_size)
     );

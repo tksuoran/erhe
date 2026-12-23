@@ -153,7 +153,7 @@ class Player:
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
-        environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_AUTOMATED_TEST="1", **(environment or {}))
+        environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1", **(environment or {}))
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
@@ -258,7 +258,8 @@ class Agent:
         self._lines = queue.Queue()
         self.process = subprocess.Popen(
             [executable, "--port", str(port), "--name", name, "--state", self.state_directory, *arguments],
-            cwd=working_directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            cwd=working_directory, env=dict(os.environ, ERHE_USER_DIRECTORY=working_directory),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
         threading.Thread(target=self._read_output, daemon=True).start()
 
@@ -4243,7 +4244,7 @@ def play_continued_games(host, client, players):
     host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     view = host.play({"continue": {"path": path, "port": port}}, {"wait": {"replays_message": "is over"}})
     check("Ann has won it" in view["replays"]["message"] and view["state"] == "closed", f"a game with a winner is refused: {view['replays']['message']}")
-    result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+    result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory, env=dict(os.environ, ERHE_USER_DIRECTORY=host.working_directory), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
     check(result.returncode != 0 and "The game is over" in result.stdout, f"and the program ends without a window: {result.stdout.strip().splitlines()[-1]}")
     continue_bots(host)
     check_own_definitions(host, client, players)

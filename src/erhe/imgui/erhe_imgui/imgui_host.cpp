@@ -5,6 +5,8 @@
 #include "erhe_imgui/imgui_log.hpp"
 #include "erhe_imgui/scoped_imgui_context.hpp"
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <imgui/imgui_internal.h>
@@ -298,14 +300,11 @@ void Imgui_host::set_imgui_ini_path(const std::string& path)
 
 void Imgui_host::apply_imgui_ini_path()
 {
-    // Under a read_only config persistence policy ImGui must never write the
-    // ini: io.IniFilename stays null (ImGui saves to it periodically and on
-    // context destruction) and load_pending_imgui_ini() reads the file once,
-    // before the first frame, as ImGui itself would have.
+    // ImGui saves to io.IniFilename periodically and on context destruction: null under a read_only policy
     const bool read_only = (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_only);
     ImGuiIO& io = m_imgui_context->IO;
     io.IniFilename = (m_imgui_ini_path.empty() || read_only) ? nullptr : m_imgui_ini_path.c_str();
-    m_imgui_ini_load_pending = !m_imgui_ini_path.empty() && read_only;
+    m_imgui_ini_load_pending = !m_imgui_ini_path.empty();
 }
 
 void Imgui_host::load_pending_imgui_ini()
@@ -314,7 +313,8 @@ void Imgui_host::load_pending_imgui_ini()
         return;
     }
     m_imgui_ini_load_pending = false;
-    ImGui::LoadIniSettingsFromDisk(m_imgui_ini_path.c_str());
+    const std::filesystem::path path = erhe::file::get_configuration_path(erhe::file::from_string(m_imgui_ini_path));
+    ImGui::LoadIniSettingsFromDisk(erhe::file::to_string(path).c_str()); // nothing when there is no such file
 }
 
 void Imgui_host::request_item_recording()

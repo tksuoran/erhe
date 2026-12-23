@@ -21,6 +21,8 @@
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/commands_log.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 # include "erhe_gl/gl_log.hpp"
 #endif
@@ -745,18 +747,20 @@ public:
 
 auto run_hextiles(const Run_options& options) -> int
 {
-    // Workaround for
-    // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
-    erhe::file::ensure_working_directory_contains("config/hextiles/erhe_graphics.json");
+    if (erhe::file::enter_program_directories("hextiles") != erhe::file::Enter_result::entered) {
+        return EXIT_FAILURE;
+    }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
     {
-        std::optional<std::string> contents = erhe::file::read("logging config", "config/hextiles/logging.json");
+        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/hextiles/logging.json"));
         if (contents.has_value()) {
             erhe::log::load_log_configuration(contents.value());
         }
     }
+    erhe::file::initialize_logging();
+    erhe::file::log_program_directories();
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     gl::initialize_logging();
 #endif

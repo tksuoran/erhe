@@ -74,6 +74,7 @@ private:
     template <typename T>
     void load_file(const char* file_name, Reader<T>* read_types, std::vector<T>& out_types) const;
 
+    void save_file(const char* file_name, const std::string& text) const;
     auto definition_path(const char* file_name) const -> std::string;
     void fit_terrain_replacement_rules();
 

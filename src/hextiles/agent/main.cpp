@@ -7,10 +7,11 @@
 #include "session_log.hpp"
 #include "tiles.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_log/log.hpp"
 
-#include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 
 #include <cxxopts.hpp>
@@ -23,11 +24,9 @@
 #include <csignal>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -104,20 +103,20 @@ void set_environment(const char* const name, const std::string& value)
 #endif
 }
 
-void initialize_logging(const std::string& name)
+void initialize_logging(const std::string& name, const erhe::file::Enter_result directories)
 {
     const std::filesystem::path log_path = hextiles::make_log_path(name);
     std::error_code             error;
     std::filesystem::create_directories(log_path.parent_path(), error);
     set_environment("ERHE_LOG_FILE", log_path.string());
     erhe::log::initialize_log_sinks();
-    // make_logger() reads its configuration through erhe::file, which logs
-    erhe::file::log_file = std::make_shared<spdlog::logger>("erhe.file.bootstrap", std::make_shared<spdlog::sinks::null_sink_mt>());
-    std::ifstream config{"config/hextiles/logging.json"};
-    if (config) {
-        std::stringstream contents;
-        contents << config.rdbuf();
-        erhe::log::load_log_configuration(contents.str());
+    const std::optional<std::string> config = erhe::file::read("logging config", erhe::file::get_configuration_path("config/hextiles/logging.json"));
+    if (config.has_value()) {
+        erhe::log::load_log_configuration(config.value());
+    }
+    erhe::file::initialize_logging();
+    if (directories == erhe::file::Enter_result::entered) {
+        erhe::file::log_program_directories();
     }
     hextiles::initialize_core_logging();
     hextiles::initialize_agent_logging();
@@ -136,7 +135,7 @@ auto main(int argc, char** argv) -> int
         ("state",       "Directory of the rejoin ticket (default state/hextiles/agents/<name>/)", cxxopts::value<std::string>())
         ("give-up-after", "Seconds without any answer of the host after which no more tries are made", cxxopts::value<int>()->default_value("600"))
         ("bot",         "Play as a bot with this seed, without MCP", cxxopts::value<uint64_t>())
-        ("definitions", "Directory of the unit and terrain types (default: res/hextiles of this directory or one above)", cxxopts::value<std::string>())
+        ("definitions", "Directory of the unit and terrain types (default: those of hextiles)", cxxopts::value<std::string>())
         ("h,help",      "Print usage");
     hextiles::Agent_settings settings;
     std::optional<std::filesystem::path> definitions;
@@ -154,13 +153,13 @@ auto main(int argc, char** argv) -> int
         settings.address = arguments["address"].as<std::string>();
         settings.port    = arguments["port"].as<int>();
         settings.name    = arguments["name"].as<std::string>();
-        settings.state_directory = (arguments.count("state") != 0) ? std::filesystem::path{arguments["state"].as<std::string>()} : hextiles::make_default_state_directory(settings.name);
+        settings.state_directory = (arguments.count("state") != 0) ? std::filesystem::absolute(arguments["state"].as<std::string>()) : hextiles::make_default_state_directory(settings.name);
         settings.host_silence_limit = std::chrono::seconds{arguments["give-up-after"].as<int>()};
         if (arguments.count("bot") != 0) {
             bot_seed = arguments["bot"].as<uint64_t>();
         }
         if (arguments.count("definitions") != 0) {
-            definitions = std::filesystem::path{arguments["definitions"].as<std::string>()};
+            definitions = std::filesystem::absolute(arguments["definitions"].as<std::string>());
         }
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n' << options.help() << '\n';
@@ -179,23 +178,28 @@ auto main(int argc, char** argv) -> int
         return EXIT_FAILURE;
     }
 
-    initialize_logging(settings.name);
+    // Without a resource root the agent plays with --definitions and writes below its working directory
+    const erhe::file::Enter_result directories = erhe::file::enter_program_directories("hextiles");
+    const bool is_playable = (directories == erhe::file::Enter_result::no_resource_root) && definitions.has_value();
+    if ((directories != erhe::file::Enter_result::entered) && !is_playable) {
+        return EXIT_FAILURE;
+    }
+    initialize_logging(settings.name, directories);
     if (!hextiles::initialize_sessions()) {
         hextiles::log_agent->error("The network can not be used");
         return EXIT_FAILURE;
     }
     hextiles::log_agent->set_level(spdlog::level::info);
-    if (!definitions.has_value()) {
-        definitions = hextiles::find_definitions_directory(argv[0]);
-    }
-    if (!definitions.has_value() || definitions.value().empty() || !std::filesystem::is_directory(definitions.value())) {
-        hextiles::log_agent->error("There is no res/hextiles here or above this directory or the program; use --definitions");
-        std::cerr << "There is no res/hextiles here or above this directory or the program; use --definitions\n";
+    const std::filesystem::path definitions_directory = definitions.value_or(erhe::file::get_resource_path("res/hextiles"));
+    if (!std::filesystem::is_directory(definitions_directory)) {
+        const std::string text = "There is no directory " + erhe::file::to_string(definitions_directory) + "; use --definitions";
+        hextiles::log_agent->error("{}", text);
+        std::cerr << text << '\n';
         return EXIT_FAILURE;
     }
 
     try {
-        const std::shared_ptr<const hextiles::Tiles> tiles = std::make_shared<const hextiles::Tiles>(definitions.value()); // for the hosts that have the same
+        const std::shared_ptr<const hextiles::Tiles> tiles = std::make_shared<const hextiles::Tiles>(definitions.value_or("res/hextiles")); // for the hosts that have the same
         if (bot_seed.has_value()) {
             hextiles::Bot_process bot{tiles, settings, bot_seed.value()};
             bot.start();

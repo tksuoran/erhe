@@ -31,6 +31,12 @@ namespace {
     throw std::runtime_error{"--sound has no value " + name};
 }
 
+// The program can change its working directory at the start
+[[nodiscard]] auto make_absolute(const std::string& path) -> std::string
+{
+    return path.empty() ? path : std::filesystem::absolute(path).string();
+}
+
 }
 
 auto main(int argc, char** argv) -> int
@@ -57,15 +63,13 @@ auto main(int argc, char** argv) -> int
             erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_only);
         }
         run_options.frame_count     = result["frames"].as<int>();
-        run_options.screenshot_path = result["screenshot"].as<std::string>();
-        if (!result["continue"].as<std::string>().empty()) {
-            run_options.continue_path = std::filesystem::absolute(result["continue"].as<std::string>()).string();
-        }
+        run_options.screenshot_path = make_absolute(result["screenshot"].as<std::string>());
+        run_options.continue_path   = make_absolute(result["continue"].as<std::string>());
         run_options.port            = result["port"].as<int>();
         if ((run_options.port < 0) || (run_options.port > 65535)) {
             throw std::runtime_error{"--port is 1 to 65535, or 0"};
         }
-        run_options.script_path     = result["script"].as<std::string>();
+        run_options.script_path     = make_absolute(result["script"].as<std::string>());
         run_options.sound_device    = get_sound_device(result["sound"].as<std::string>(), run_options.window_mode);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());

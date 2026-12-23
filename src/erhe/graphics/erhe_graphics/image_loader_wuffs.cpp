@@ -3,6 +3,7 @@
 #include "erhe_graphics/image_loader_ktx2.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -182,7 +183,7 @@ auto Image_loader_impl::open(const std::filesystem::path& path, Image_info& info
 
     close();
 
-    m_file = std::make_unique<mango::filesystem::File>(path.string());
+    m_file = std::make_unique<mango::filesystem::File>(erhe::file::to_string(path));
     mango::filesystem::File& file = *m_file;
 
     const std::span<const std::uint8_t>& buffer_view{const_cast<uint8_t*>(file.data()), file.size()};

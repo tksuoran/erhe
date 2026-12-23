@@ -2,6 +2,7 @@
 #include "hextiles_log.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 namespace hextiles {
@@ -75,7 +76,7 @@ auto load_png(const std::filesystem::path& path) -> Image
 
 auto load_tile_mask() -> Tile_mask
 {
-    const Image mask = load_png("res/hextiles/mask.png");
+    const Image mask = load_png(erhe::file::get_resource_path("res/hextiles/mask.png"));
     if (mask.data.empty()) {
         log_image->error("The shape of the hexes can not be loaded: check the working directory and ERHE_PNG_LIBRARY");
         std::abort();

@@ -2,6 +2,11 @@
 
 #include "core_log.hpp"
 
+#include "erhe_file/file.hpp"
+
+#include <optional>
+#include <utility>
+
 namespace hextiles {
 
 auto read_file(const char* const path) -> std::vector<unsigned char>
@@ -29,28 +34,14 @@ auto read_file(const char* const path) -> std::vector<unsigned char>
     return data;
 }
 
-auto read_file_string(const char* const path) -> std::string
+auto read_file_string(const std::filesystem::path& path) -> std::string
 {
-    if (path == nullptr) {
-        log_file->error("read_file(): path = nullptr");
+    std::optional<std::string> text = erhe::file::read("hextiles", path);
+    if (!text.has_value()) {
+        log_file->error("Failed to read '{}'", erhe::file::to_string(path));
         return {};
     }
-
-    FILE* const file = std::fopen(path, "rb");
-    if (file == nullptr) {
-        log_file->error("Failed to open '{}' for reading", path);
-        return {};
-    }
-    std::fseek(file, 0L, SEEK_END);
-    const long file_length = std::ftell(file);
-    std::rewind(file);
-    std::vector<unsigned char> data(file_length);
-    const auto read_count = std::fread(data.data(), 1, file_length, file);
-    if (read_count != file_length) {
-        log_file->warn("Failed to read all {} bytes of '{}', only read {} bytes", file_length, path, read_count);
-    }
-    std::fclose(file);
-    return std::string(data.begin(), data.end());
+    return std::move(text.value());
 }
 
 auto write_file(

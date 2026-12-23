@@ -2,6 +2,7 @@
 
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "migration.hpp"
 
 #include <simdjson.h>
@@ -14,6 +15,7 @@ namespace erhe::codegen {
 
 // Load a codegen-generated config struct from a JSON file.
 // Returns default-constructed T if the file is missing or malformed.
+// The file is the one of erhe::file::get_configuration_path().
 //
 // If out_upgraded is non-null, it is set to true when deserialization detected any
 // struct (top-level or nested) whose stored _version was older than the code's current
@@ -26,7 +28,7 @@ auto load_config(std::string_view file_path, bool* out_upgraded = nullptr) -> T
         *out_upgraded = false;
     }
     T config{};
-    std::optional<std::string> contents = erhe::file::read("load_config", file_path);
+    std::optional<std::string> contents = erhe::file::read("load_config", erhe::file::get_configuration_path(file_path));
     if (!contents.has_value()) {
         return config;
     }

@@ -2,6 +2,7 @@
 
 #include "hextiles_log.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -119,8 +120,8 @@ auto Zoom_renderer::make_shader_stages() -> erhe::graphics::Shader_stages
             { erhe::graphics::Shader_type::fragment_shader, std::filesystem::path{"zoom.frag"} }
         },
         .extra_include_paths = {
-            std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-            std::filesystem::path{"res"} / std::filesystem::path{"hextiles"} / std::filesystem::path{"shaders"}
+            erhe::file::get_resource_path("res/shaders"),
+            erhe::file::get_resource_path("res/hextiles/shaders")
         },
         .bind_group_layout   = &m_bind_group_layout
     };

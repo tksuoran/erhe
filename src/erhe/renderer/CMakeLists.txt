@@ -27,6 +27,7 @@ target_link_libraries(
     PRIVATE
         erhe::utility
         erhe::defer
+        erhe::file
         erhe::log
         erhe::profile
         erhe::verify

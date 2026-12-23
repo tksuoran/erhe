@@ -4,10 +4,11 @@ Stability: stable
 
 ## Purpose
 Filesystem utility library providing file read/write, path conversion, file existence
-checks, directory creation, and native file open/save dialogs.
+checks, directory creation, native file open/save dialogs, and the directories a program
+reads from and writes to.
 
 ## Key Types
-No classes; this library exposes free functions in `erhe::file`.
+Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `Program_directories`.
 
 ## Public API
 - `read(description, path)` -- Read entire file to `optional<string>`; returns empty if file missing/empty.
@@ -30,8 +31,47 @@ No classes; this library exposes free functions in `erhe::file`.
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.
 - `ensure_directory_exists(path)` -- Create directory tree if needed.
-- `ensure_working_directory_contains(app_name, target)` -- Adjust CWD to locate a required subdirectory.
+- `ensure_working_directory_contains(target)` -- Changes the working directory upward until `target` is there; the editor uses it.
+- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `log_program_directories()` -- see "Program directories".
 - `select_file_for_read()` / `select_file_for_write()` -- Native file dialogs returning optional paths.
+
+## Program directories
+
+`program_directories.hpp`. A program has a resource root, which it only reads, and a user root, which is its
+working directory and holds everything it writes. `enter_program_directories("<program>")` finds both once, at
+the start of the program, before the log is opened and before there are threads. `hextiles`, `hextiles_agent`
+(as `hextiles`), `bfxr`, `example` and `hello_swap` call it.
+
+- A resource root has `res/` and `config/<program>/erhe_graphics.json`. No program writes `erhe_graphics.json`, so a
+  user root is never taken for one. The resource root of a package also has the file `erhe_package.txt`; a clone never
+  has it.
+- A package is found first: the nearest marked root from the directory of the executable upward, whatever the working
+  directory is, so a packaged program never reads the resources of a clone or of another package. Without one it is the
+  first resource root from the working directory upward, then from the executable upward. In the searches from the
+  executable the `Contents` directory of a macOS bundle also stands for its `Contents/Resources`.
+- The user root is `ERHE_USER_DIRECTORY` when that is set, in a clone too; a relative one starts where the program was
+  started. Else it is the resource root itself in a clone, and for a package `erhe/<program>/` below `%LOCALAPPDATA%`,
+  `~/Library/Application Support`, or `$XDG_DATA_HOME` or `~/.local/share`.
+- The user root is made with its `config/<program>/`, and, when it is not the resource root, a small file is written there and removed as a test. When there
+  is no resource root (`Enter_result::no_resource_root`), or no user root that can be made, entered and written
+  (`no_user_root`), the reason goes to stderr and the program exits with 1. Nothing falls back to the package.
+- On Android the call does nothing and paths stay as they are: `main()` sets the working directory and `res/` is in
+  the APK.
+
+A write takes a path relative to the working directory. A read takes one of these, with the same relative path:
+
+| Function | For | Gives |
+| --- | --- | --- |
+| `get_resource_path()` | What the program only reads: `res/`, a directory to list | The path below the resource root |
+| `get_configuration_path()` | What the program also writes: `config/<program>/`, the definition files of hextiles | The path below the user root when it is there, else below the resource root |
+
+Both return the path unchanged when the roots are one directory or none was entered, and an absolute path always.
+They do not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (the layout `.ini`),
+`Imgui_renderer` (the fonts), `Text_renderer` and `Debug_renderer` call them; `read()` does not, since it takes the paths
+of the user too. A program makes a relative path of its command line absolute before it enters its directories.
+
+`log_program_directories()` writes both roots and the executable; a program calls it right after
+`erhe::file::initialize_logging()`, so that it is the first line of the log.
 
 ## Writing several files
 
@@ -69,6 +109,7 @@ a file its writer reads, and keeps the old file byte-identical when the write, t
 open or (Windows) the rename fails; `write_files_via_temp` replaces no file when one
 of the set cannot be written, and restores every old file when any of its renames
 fails (`a_failed_rename_restores_every_old_file`, `a_failed_rename_removes_a_new_target`).
+`test_program_directories.cpp` runs the search (`find_program_directories()`) and the lookups in directory trees of its own.
 
 ## Notes
 - The file dialogs may be platform-specific (uses native OS dialogs).

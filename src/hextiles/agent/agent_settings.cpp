@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <system_error>
 
 namespace hextiles {
 
@@ -15,22 +14,6 @@ constexpr std::size_t max_path_name_length = 48;
 [[nodiscard]] auto is_safe(const char c) -> bool
 {
     return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9')) || (c == '-') || (c == '_');
-}
-
-[[nodiscard]] auto find_above(std::filesystem::path directory) -> std::filesystem::path
-{
-    std::error_code error;
-    for (;;) {
-        const std::filesystem::path candidate = directory / "res" / "hextiles";
-        if (std::filesystem::is_directory(candidate, error)) {
-            return candidate;
-        }
-        const std::filesystem::path parent = directory.parent_path();
-        if (parent.empty() || (parent == directory)) {
-            return {};
-        }
-        directory = parent;
-    }
 }
 
 } // namespace
@@ -65,16 +48,6 @@ auto make_default_state_directory(const std::string_view name) -> std::filesyste
 auto make_log_path(const std::string_view name) -> std::filesystem::path
 {
     return std::filesystem::path{"logs"} / ("agent_" + make_path_name(name) + ".txt");
-}
-
-auto find_definitions_directory(const std::filesystem::path& executable) -> std::filesystem::path
-{
-    std::error_code error;
-    std::filesystem::path found = find_above(std::filesystem::current_path(error));
-    if (found.empty() && !executable.empty()) {
-        found = find_above(std::filesystem::absolute(executable, error).parent_path());
-    }
-    return found;
 }
 
 } // namespace hextiles

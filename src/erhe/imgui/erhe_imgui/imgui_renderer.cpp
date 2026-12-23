@@ -13,6 +13,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
@@ -477,7 +478,7 @@ Imgui_renderer::Imgui_renderer(
         if (path.empty() || size_pixels <= 0.0f) {
             return nullptr;
         }
-        std::optional<std::string> data = erhe::file::read("Imgui_renderer font", path);
+        std::optional<std::string> data = erhe::file::read("Imgui_renderer font", erhe::file::get_resource_path(path));
         if (!data.has_value()) {
             return nullptr;
         }

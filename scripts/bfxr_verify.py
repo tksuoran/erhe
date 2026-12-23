@@ -105,7 +105,7 @@ class Group:
         return os.path.join(self.directory, name)
 
     def environment(self, name):
-        return dict(os.environ, ERHE_LOG_FILE=self.path(f"{name}_log.txt"), ERHE_DETERMINISTIC_CLOCK="1", ERHE_DEFAULT_LAYOUT="1", ERHE_AUTOMATED_TEST="1")
+        return dict(os.environ, ERHE_LOG_FILE=self.path(f"{name}_log.txt"), ERHE_USER_DIRECTORY=self.working_directory, ERHE_DETERMINISTIC_CLOCK="1", ERHE_DEFAULT_LAYOUT="1", ERHE_AUTOMATED_TEST="1")
 
     def start(self, name, *arguments, sound="silent", seed=SEED):
         """A program that waits for steps. The name is that of its files."""

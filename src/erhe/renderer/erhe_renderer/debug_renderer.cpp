@@ -2,6 +2,7 @@
 #include "erhe_renderer/debug_renderer_bucket.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
 
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_renderer/renderer_log.hpp"
 
@@ -139,7 +140,7 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
     view_block->add_float("_padding2");
     view_block->add_float("_padding3");
 
-    const auto shader_path = std::filesystem::path{"res"} / std::filesystem::path{"shaders"};
+    const std::filesystem::path shader_path = erhe::file::get_resource_path("res/shaders");
 
     // Compute path (wide lines): SSBO line vertices -> compute shader -> SSBO triangle vertices -> render triangles
     {

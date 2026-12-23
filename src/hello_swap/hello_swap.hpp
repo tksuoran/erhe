@@ -2,6 +2,6 @@
 
 namespace hello_swap {
 
-void run();
+[[nodiscard]] auto run() -> int; // the exit code
 
 } // namespace hello_swap

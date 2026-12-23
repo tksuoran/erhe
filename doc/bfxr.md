@@ -9,7 +9,8 @@ is left to do is in [plans/bfxr.md](plans/bfxr.md).
 
 ## Starting
 
-`bfxr` runs from the root of the repository, or below it. It builds with every desktop configuration that has ImGui.
+`bfxr` runs from the root of the repository, or below it; started elsewhere it uses the clone that its executable is in
+([erhe/file.md](erhe/file.md) "Program directories"). It builds with every desktop configuration that has ImGui.
 
 | Option | Does |
 | --- | --- |

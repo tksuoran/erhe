@@ -2,6 +2,5 @@
 
 auto main(int, char**) -> int
 {
-    example::run_example();
-    return 0;
+    return example::run_example();
 }

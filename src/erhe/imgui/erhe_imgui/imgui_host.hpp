@@ -180,8 +180,8 @@ protected:
     void end_item_recording  ();
 
     // Called by the derived host (with this host's ImGui context current)
-    // right before ImGui::NewFrame(): reads the layout ini of a read_only
-    // host once, which ImGui does not do itself while io.IniFilename is null.
+    // right before ImGui::NewFrame(): reads the layout ini once, from
+    // erhe::file::get_configuration_path(), which ImGui itself does not know.
     void load_pending_imgui_ini();
 
     std::function<void(Imgui_host& viewport)> m_begin_callback;

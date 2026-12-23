@@ -26,6 +26,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -415,6 +417,8 @@ void redirect_stderr_to_file(const std::string& path)
     // Line-buffer so a fatal validator abort does not lose the trailing
     // message to a not-yet-flushed block buffer. See the header for the
     // reason this is macOS-only.
+    std::error_code error_code;
+    std::filesystem::create_directories(std::filesystem::path{path}.parent_path(), error_code); // freopen() closes stderr when it fails
     if (std::freopen(path.c_str(), "w", stderr) != nullptr) {
         std::setvbuf(stderr, nullptr, _IOLBF, 0);
     }

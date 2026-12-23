@@ -2,6 +2,5 @@
 
 auto main(int, char**) -> int
 {
-    hello_swap::run();
-    return 0;
+    return hello_swap::run();
 }

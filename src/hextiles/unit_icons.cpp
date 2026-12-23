@@ -5,6 +5,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -23,8 +24,10 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace hextiles {
 
@@ -70,6 +73,20 @@ constexpr std::array<std::array<const char*, 2>, static_cast<std::size_t>(Marker
     }
     return static_cast<uint8_t>(std::lround(255.0f * erhe::dataformat::linear_rgb_to_srgb(a * erhe::dataformat::srgb_to_linear(color))));
 }
+
+[[nodiscard]] auto load_document(const std::filesystem::path& path) -> plutosvg_document_t*
+{
+    std::optional<std::string> text = erhe::file::read("unit icon", path);
+    if (!text.has_value()) {
+        return nullptr;
+    }
+    std::string* const kept_text = new std::string{std::move(text.value())}; // the document refers to it
+    return plutosvg_document_load_from_data(
+        kept_text->data(), static_cast<int>(kept_text->size()), -1.0f, -1.0f,
+        [](void* const closure) -> void { delete static_cast<std::string*>(closure); },
+        kept_text
+    );
+}
 #endif
 
 }
@@ -90,7 +107,7 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
     , m_documents      (static_cast<std::size_t>(unit_count))
 {
 #if defined(ERHE_SVG_LIBRARY_PLUTOSVG)
-    const std::filesystem::path directory = std::filesystem::path{"res"} / "hextiles" / "unit_icons";
+    const std::filesystem::path directory = erhe::file::get_resource_path("res/hextiles/unit_icons");
     std::error_code             error;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory, error}) {
         const std::string name = entry.path().filename().string();
@@ -99,20 +116,20 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
         if (!has_place || (unit <= 0) || (unit >= unit_count) || (entry.path().extension() != ".svg")) {
             continue;
         }
-        Document document{plutosvg_document_load_from_file(entry.path().string().c_str(), -1.0f, -1.0f)};
+        Document document{load_document(entry.path())};
         if (!document) {
-            log_tiles->warn("The unit icon {} can not be read", entry.path().string());
+            log_tiles->warn("The unit icon {} can not be read", erhe::file::to_string(entry.path()));
             continue;
         }
         m_documents[static_cast<std::size_t>(unit)] = std::move(document);
     }
     if (error) {
-        log_tiles->warn("No unit icons at {}: {}", directory.string(), error.message());
+        log_tiles->warn("No unit icons at {}: {}", erhe::file::to_string(directory), error.message());
     }
     const std::filesystem::path markers_path = directory / "markers.svg";
-    m_markers = Document{plutosvg_document_load_from_file(markers_path.string().c_str(), -1.0f, -1.0f)};
+    m_markers = Document{load_document(markers_path)};
     if (!m_markers) {
-        log_tiles->warn("The markers {} can not be read; the markers of the tileset are drawn", markers_path.string());
+        log_tiles->warn("The markers {} can not be read; the markers of the tileset are drawn", erhe::file::to_string(markers_path));
     }
 #endif
 }

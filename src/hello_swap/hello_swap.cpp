@@ -6,6 +6,8 @@
 
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 #   include "erhe_gl/gl_log.hpp"
 #endif
@@ -287,20 +289,22 @@ private:
     bool                                  m_mouse_pressed   {false};
 };
 
-void run()
+auto run() -> int
 {
-    // Workaround for
-    // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
-    erhe::file::ensure_working_directory_contains("config/hello_swap/erhe_graphics.json");
+    if (erhe::file::enter_program_directories("hello_swap") != erhe::file::Enter_result::entered) {
+        return EXIT_FAILURE;
+    }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
     {
-        std::optional<std::string> contents = erhe::file::read("logging config", "config/hello_swap/logging.json");
+        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/hello_swap/logging.json"));
         if (contents.has_value()) {
             erhe::log::load_log_configuration(contents.value());
         }
     }
+    erhe::file::initialize_logging();
+    erhe::file::log_program_directories();
 
     hello_swap::initialize_logging();
 #if defined(ERHE_GRAPHICS_API_OPENGL)
@@ -315,6 +319,7 @@ void run()
 
     Hello_swap hello_swap{};
     hello_swap.run();
+    return EXIT_SUCCESS;
 }
 
 } // namespace hello_swap

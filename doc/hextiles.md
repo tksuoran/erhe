@@ -31,8 +31,8 @@ leave (`Game::request_join()` and the like), and the next `update()` carries the
 ## Playing on two or more computers
 
 1. Build the target `hextiles` from the same commit on each computer ([building.md](building.md)); operating systems and
-   graphics APIs can differ. Start `hextiles` in the clone: it looks for `config/hextiles/` and `res/` in its working
-   directory and the ones above it.
+   graphics APIs can differ. Start `hextiles` in the clone, or anywhere: it then uses the clone that its
+   executable is in ([erhe/file.md](erhe/file.md) "Program directories").
 2. The computer of the host lets others in at TCP port 34567. Windows asks for this when the first lobby opens: allow
    private networks. On Linux open the port in the firewall when one is on, for example `sudo ufw allow 34567/tcp`. The
    others need no open port.
@@ -445,6 +445,7 @@ commands. Every time `Replay_control` opens, it starts at the beginning with the
 The unit types, terrain types, terrain groups and replacement rules are the definitions (`Tiles`, `core/tiles.hpp`), read from the files of `res/hextiles`. There are two kinds of owner:
 
 - The program has the ones of `res/hextiles`. Only the editors, the map editor and the map generator change or use them, and they are what a new game starts from.
+  The editors save to `res/hextiles` of the user root, and a file there is read in place of the shipped one ([erhe/file.md](erhe/file.md) "Program directories").
 - A game has its own, a `std::shared_ptr<const Tiles>` that nothing changes: `Session::get_tiles()` in a live game, `Recording_result::tiles` of a recording. The rules, the bots, the windows, the map and the
   battle oracle of an open game use these (`Game::get_definitions()`), and whoever keeps something computed from them makes it again when the pointer is another one.
 
@@ -1028,15 +1029,15 @@ socket, and it has the `Player_view` of its seat only. It links no graphics, win
 | Argument | Meaning |
 | --- | --- |
 | `--address`, `--port`, `--name` | The host, and the name of the player (`--port` and `--name` are needed; the address is 127.0.0.1 unless given) |
-| `--state <dir>` | Where the rejoin ticket (`Rejoin_store`) and `outcome.txt` are; `state/hextiles/agents/<name>/` of the working directory, with the name made safe for a path |
+| `--state <dir>` | Where the rejoin ticket (`Rejoin_store`) and `outcome.txt` are; `state/hextiles/agents/<name>/` of the user root, with the name made safe for a path |
 | `--give-up-after <seconds>` | How long the host may give no answer before the process makes no more tries; 600 unless given. A lobby that waits is an answer, however long it takes |
 | `--bot <seed>` | A `Bot_player` as a process, with no MCP: it joins as `bot`, rejoins after a lost connection, and the process ends with 0 when the game is over, or with 1 when the host refuses it for good or gives no answer for too long (the reason is in the log) |
-| `--definitions <dir>` | The unit and terrain types until the host sends others ("Definitions"); `res/hextiles` of the working directory or one above it, then of the executable's directories |
+| `--definitions <dir>` | The unit and terrain types until the host sends others ("Definitions"); those of `hextiles` unless given. With this option the agent also runs where there is no `res/` and no `config/hextiles/`, and writes below its working directory |
 
 Add one agent by hand with `claude mcp add hextiles -- <path>/hextiles_agent --address 127.0.0.1 --port 34567 --name Ann`.
 
-The log is `logs/agent_<path name>.txt` of the working directory (`ERHE_LOG_FILE` names another file); logging levels come from
-`config/hextiles/logging.json` when it is there. Standard output holds the protocol and nothing else: the process moves what the libraries
+The agent has the directories of `hextiles` ([erhe/file.md](erhe/file.md) "Program directories"); relative paths of its options start where it was started. The log is
+`logs/agent_<path name>.txt` of the user root (`ERHE_LOG_FILE` names another file); logging levels come from `config/hextiles/logging.json`. Standard output holds the protocol and nothing else: the process moves what the libraries
 print there to the null device. A line is at most 64 KiB; a longer one is dropped with an error.
 
 The envelope (`mcp_envelope.hpp`) answers `initialize` with the protocol version of the client when it is `2025-06-18`, `2025-03-26` or

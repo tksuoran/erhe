@@ -6,6 +6,8 @@
 #include "tile_shape.hpp"
 #include "types.hpp"
 
+#include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -65,13 +67,21 @@ auto copy_for_game(const Tiles& tiles, std::string& out_error) -> std::shared_pt
 template <typename T>
 void Tiles::load_file(const char* const file_name, Reader<T>* const read_types, std::vector<T>& out_types) const
 {
-    const std::string text = read_file_string(definition_path(file_name).c_str());
+    const std::filesystem::path path = erhe::file::get_configuration_path(m_definitions_directory / file_name);
+    const std::string           text = read_file_string(path);
     if (text.empty()) {
         return;
     }
     const std::optional<std::string> error = read_types(text, out_types);
     if (error.has_value()) {
-        throw std::runtime_error{fmt::format("{}: {}", definition_path(file_name), error.value())};
+        throw std::runtime_error{fmt::format("{}: {}", erhe::file::to_string(path), error.value())};
+    }
+}
+
+void Tiles::save_file(const char* const file_name, const std::string& text) const
+{
+    if (erhe::file::ensure_directory_exists(m_definitions_directory)) { // that of the user can be new
+        static_cast<void>(erhe::file::write_file(m_definitions_directory / file_name, text));
     }
 }
 
@@ -239,7 +249,7 @@ void Tiles::load_terrain_defs()
 
 void Tiles::save_terrain_defs()
 {
-    write_file(definition_path(c_terrain_types_file).c_str(), write_terrain_types(m_terrain_types));
+    save_file(c_terrain_types_file, write_terrain_types(m_terrain_types));
 }
 #pragma endregion Terrain type IO
 #pragma region Terrain group IO
@@ -373,7 +383,7 @@ void Tiles::load_terrain_group_defs()
 
 void Tiles::save_terrain_group_defs()
 {
-    write_file(definition_path(c_terrain_groups_file).c_str(), write_terrain_groups(m_terrain_groups));
+    save_file(c_terrain_groups_file, write_terrain_groups(m_terrain_groups));
 }
 #pragma endregion Terrain group IO
 #pragma region Terrain replacement rule IO
@@ -514,7 +524,7 @@ void Tiles::fit_terrain_replacement_rules()
 
 void Tiles::save_terrain_replacement_rule_defs()
 {
-    write_file(definition_path(c_terrain_replacement_rules_file).c_str(), write_terrain_replacement_rules(m_terrain_replacement_rules));
+    save_file(c_terrain_replacement_rules_file, write_terrain_replacement_rules(m_terrain_replacement_rules));
 }
 #pragma endregion Terrain replacement rule IO
 #pragma region Unit type IO
@@ -546,12 +556,12 @@ void Tiles::load_unit_defs()
 
 void Tiles::save_unit_defs()
 {
-    write_file(definition_path(c_unit_types_file).c_str(), write_unit_types(m_unit_types));
+    save_file(c_unit_types_file, write_unit_types(m_unit_types));
 }
 
 void Tiles::load_unit_defs_v1()
 {
-    const std::string def_data = read_file_string(definition_path("unit_types_v1.json").c_str());
+    const std::string def_data = read_file_string(definition_path("unit_types_v1.json"));
     if (def_data.empty()) {
         return;
     }

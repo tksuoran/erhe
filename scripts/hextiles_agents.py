@@ -147,7 +147,7 @@ class Agent:
             "type": "stdio",
             "command": self.arguments.agent_executable,
             "args": server_arguments,
-            "env": {"ERHE_LOG_FILE": self.log_path},
+            "env": {"ERHE_LOG_FILE": self.log_path, "ERHE_USER_DIRECTORY": self.directory},
         }}}
 
     def read_outcome(self):

@@ -9,6 +9,8 @@
 #include "erhe_bfxr/bfxr_log.hpp"
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+#include "erhe_file/program_directories.hpp"
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 # include "erhe_gl/gl_log.hpp"
 #endif
@@ -402,14 +404,18 @@ private:
 
 auto run_bfxr(const Run_options& options) -> int
 {
-    erhe::file::ensure_working_directory_contains("config/bfxr/erhe_graphics.json");
+    if (erhe::file::enter_program_directories("bfxr") != erhe::file::Enter_result::entered) {
+        return EXIT_FAILURE;
+    }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
-    const std::optional<std::string> logging_config = erhe::file::read("logging config", "config/bfxr/logging.json");
+    const std::optional<std::string> logging_config = erhe::file::read("logging config", erhe::file::get_configuration_path("config/bfxr/logging.json"));
     if (logging_config.has_value()) {
         erhe::log::load_log_configuration(logging_config.value());
     }
+    erhe::file::initialize_logging();
+    erhe::file::log_program_directories();
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     gl::initialize_logging();
 #endif

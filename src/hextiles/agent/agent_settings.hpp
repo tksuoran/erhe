@@ -27,7 +27,4 @@ public:
 // The log file of the process, logs/agent_<path name>.txt
 [[nodiscard]] auto make_log_path(std::string_view name) -> std::filesystem::path;
 
-// From the working directory and the directories above it, then from those of the executable: the first res/hextiles; empty when none
-[[nodiscard]] auto find_definitions_directory(const std::filesystem::path& executable) -> std::filesystem::path;
-
 } // namespace hextiles

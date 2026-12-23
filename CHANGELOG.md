@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::file`: `program_directories.hpp`: `enter_program_directories()` finds the resource root and the user root of a program and makes the user root its working directory; `get_resource_path()` and `get_configuration_path()` give the path to read (`doc/erhe/file.md` "Program directories"). `erhe::codegen::load_config()`, the fonts of `erhe::imgui`, the layout `.ini` of `Imgui_host` and the shaders and font of `erhe::renderer` are read through them.
 - `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()`, `serialize_sound()`, `parse_collection()` and `render_sound()` (`decoder.hpp`), `Collection` for an editor (`file_formats.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
 - `erhe::property`: `Formula::has_name()` tells whether the formula language has a function or constant of a name, and the function `single()` rounds to a float (`doc/erhe/property.md`).
 - `erhe::property`: `Formula` (`formula.hpp`) is one tinyexpr formula over named variables, in the language of `Expression`, which is made of them (`doc/erhe/property.md`).

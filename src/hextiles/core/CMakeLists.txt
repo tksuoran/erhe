@@ -81,6 +81,7 @@ target_link_libraries(${_target}
         etl::etl
         glm::glm-header-only
     PRIVATE
+        erhe::file
         fmt::fmt
         nlohmann_json::nlohmann_json
 )

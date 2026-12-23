@@ -8,6 +8,7 @@
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
+#include "erhe_file/program_directories.hpp"
 
 #include <fmt/format.h>
 
@@ -90,7 +91,7 @@ Map_editor::Map_editor(
     , m_map_primary_brush_command{commands, *this}
 
 {
-    File_read_stream file{"res/hextiles/map_new"};
+    File_read_stream file{erhe::file::get_resource_path("res/hextiles/map_new")};
 
     m_map = new Map{}; // TODO
     m_map->read(file);

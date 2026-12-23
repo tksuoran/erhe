@@ -7,6 +7,8 @@
 #include "ui_scale.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_file/file.hpp"
+#include "erhe_file/program_directories.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -41,7 +43,7 @@ static const std::string c_default_terrain_set{"classic"};
 
 [[nodiscard]] static auto get_terrain_sets_directory() -> std::filesystem::path
 {
-    return std::filesystem::path{"res"} / "hextiles" / "tilesets";
+    return erhe::file::get_resource_path("res/hextiles/tilesets");
 }
 
 constexpr size_t uint32_primitive_restart{0xffffffffu};
@@ -63,8 +65,8 @@ auto Tile_renderer::make_prototype(erhe::graphics::Device& graphics_device) cons
             { erhe::graphics::Shader_type::fragment_shader, std::filesystem::path{"tile.frag"} }
         },
         .extra_include_paths = {
-            std::filesystem::path{"res"} / std::filesystem::path{"shaders"},
-            std::filesystem::path{"res"} / std::filesystem::path{"hextiles"} / std::filesystem::path{"shaders"}
+            erhe::file::get_resource_path("res/shaders"),
+            erhe::file::get_resource_path("res/hextiles/shaders")
         },
         .bind_group_layout = &m_bind_group_layout,
         .dump_interface    = true,
@@ -225,11 +227,7 @@ auto Tile_renderer::get_player_color(const int player) const -> glm::vec4
 
 void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& command_buffer)
 {
-    const auto texture_path =
-        std::filesystem::path{"res"} /
-        std::filesystem::path{"hextiles"} /
-        std::filesystem::path{"hextiles.png"};
-    m_tileset_image = load_png(texture_path);
+    m_tileset_image = load_png(erhe::file::get_resource_path("res/hextiles/hextiles.png"));
     if (m_tileset_image.data.empty()) {
         ERHE_FATAL("The tileset can not be read");
     }
@@ -357,7 +355,7 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
         .height      = ty_offset * Tile_shape::height,
         .depth       = 1,
         .level_count = 1,
-        .debug_label = erhe::utility::Debug_label{ fmt::format("Tile_renderer::m_tileset_texture {}", texture_path.string()) }
+        .debug_label = "Tile_renderer::m_tileset_texture hextiles.png"
     };
 
     m_tileset_texture = std::make_shared<erhe::graphics::Texture>(m_graphics_device, texture_create_info);
@@ -720,7 +718,7 @@ void Tile_renderer::scan_terrain_sets()
         if (!std::filesystem::is_regular_file(path, error)) {
             continue;
         }
-        const std::string    text       = read_file_string(path.string().c_str());
+        const std::string    text       = read_file_string(path);
         const nlohmann::json definition = nlohmann::json::parse(text, nullptr, false);
         if (definition.is_discarded() || !definition.is_object()) {
             continue;
@@ -734,7 +732,7 @@ void Tile_renderer::scan_terrain_sets()
         m_terrain_sets.end(),
         [](const Terrain_set_entry& lhs, const Terrain_set_entry& rhs) -> bool { return lhs.directory < rhs.directory; }
     );
-    log_tile_renderer->info("{} terrain sets in {}", m_terrain_sets.size(), get_terrain_sets_directory().string());
+    log_tile_renderer->info("{} terrain sets in {}", m_terrain_sets.size(), erhe::file::to_string(get_terrain_sets_directory()));
 }
 
 void Tile_renderer::request_terrain_set(const std::string& name)
@@ -807,7 +805,7 @@ auto Tile_renderer::load_terrain_textures(erhe::graphics::Command_buffer& comman
         return false;
     }
     const std::filesystem::path directory = get_terrain_sets_directory() / name;
-    const std::string           text      = read_file_string((directory / "tileset.json").string().c_str());
+    const std::string           text      = read_file_string(directory / "tileset.json");
     nlohmann::json              definition = nlohmann::json::parse(text, nullptr, false);
     if (definition.is_discarded() || !definition.is_object() || !definition.contains("scales") || !definition["scales"].is_array()) {
         log_tile_renderer->error("{}: tileset.json is missing or has no scales", directory.string());

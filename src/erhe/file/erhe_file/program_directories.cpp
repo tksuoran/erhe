@@ -1,0 +1,292 @@
+#include "erhe_file/program_directories.hpp"
+#include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <system_error>
+
+#if defined(ERHE_OS_WINDOWS)
+#   include <Windows.h>
+#else
+#   include <unistd.h>
+#endif
+
+#if defined(ERHE_OS_MACOS)
+#   include <mach-o/dyld.h>
+#   include <cstdint>
+#endif
+
+namespace erhe::file {
+
+namespace {
+
+constexpr const char* c_package_marker = "erhe_package.txt"; // written by the install rules, never in a clone
+
+Program_directories s_program_directories; // written by enter_program_directories() only
+
+enum class Search_start : unsigned int { working_directory = 0, executable };
+
+enum class Root_requirement : unsigned int { any = 0, package };
+
+[[nodiscard]] auto is_package(const std::filesystem::path& resource_root) -> bool
+{
+    std::error_code error_code;
+    return std::filesystem::is_regular_file(resource_root / c_package_marker, error_code);
+}
+
+[[nodiscard]] auto is_resource_root(const std::filesystem::path& directory, const std::string& program, const Root_requirement requirement) -> bool
+{
+    // No program writes erhe_graphics.json, so a user root is never taken for a resource root
+    std::error_code error_code;
+    return
+        std::filesystem::is_directory   (directory / "res", error_code) &&
+        std::filesystem::is_regular_file(directory / "config" / program / "erhe_graphics.json", error_code) &&
+        ((requirement == Root_requirement::any) || is_package(directory));
+}
+
+[[nodiscard]] auto find_resource_root(
+    const Search_start     start,
+    std::filesystem::path  directory,
+    const std::string&     program,
+    const Root_requirement requirement
+) -> std::filesystem::path
+{
+    while (!directory.empty()) {
+        if (is_resource_root(directory, program, requirement)) {
+            return directory;
+        }
+        if ((start == Search_start::executable) && (directory.filename() == "Contents")) { // of a macOS bundle
+            const std::filesystem::path bundle_resources = directory / "Resources";
+            if (is_resource_root(bundle_resources, program, requirement)) {
+                return bundle_resources;
+            }
+        }
+        const std::filesystem::path parent = directory.parent_path();
+        if (parent == directory) {
+            break;
+        }
+        directory = parent;
+    }
+    return {};
+}
+
+[[nodiscard]] auto find_resource_root(const Program_directory_search& search) -> std::filesystem::path
+{
+    const std::filesystem::path executable_directory = search.executable.parent_path();
+    std::filesystem::path root = find_resource_root(Search_start::executable, executable_directory, search.program, Root_requirement::package);
+    if (root.empty()) {
+        root = find_resource_root(Search_start::working_directory, search.working_directory, search.program, Root_requirement::any);
+    }
+    if (root.empty()) {
+        root = find_resource_root(Search_start::executable, executable_directory, search.program, Root_requirement::any);
+    }
+    return root;
+}
+
+[[nodiscard]] auto find_user_root(const Program_directory_search& search, const std::filesystem::path& resource_root) -> std::filesystem::path
+{
+    if (!search.user_directory.empty()) {
+        const std::filesystem::path named = (search.working_directory / search.user_directory).lexically_normal();
+        return named.has_filename() ? named : named.parent_path(); // without a separator at the end
+    }
+    if (!is_package(resource_root)) {
+        return resource_root;
+    }
+    return search.user_data_directory.empty() ? std::filesystem::path{} : (search.user_data_directory / "erhe" / search.program);
+}
+
+#if !defined(ERHE_OS_ANDROID)
+#if defined(ERHE_OS_WINDOWS)
+[[nodiscard]] auto get_environment_path(const wchar_t* const name) -> std::filesystem::path
+{
+    const DWORD size = GetEnvironmentVariableW(name, nullptr, 0); // with the terminating zero
+    if (size == 0) {
+        return {};
+    }
+    std::wstring value(size, L'\0');
+    value.resize(GetEnvironmentVariableW(name, value.data(), size));
+    return std::filesystem::path{value};
+}
+
+[[nodiscard]] auto get_executable_path() -> std::filesystem::path
+{
+    std::wstring path(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+        if (length < path.size()) {
+            path.resize(length);
+            return std::filesystem::path{path};
+        }
+        path.resize(2 * path.size());
+    }
+}
+
+[[nodiscard]] auto get_user_data_directory() -> std::filesystem::path
+{
+    return get_environment_path(L"LOCALAPPDATA");
+}
+
+[[nodiscard]] auto get_named_user_directory() -> std::filesystem::path
+{
+    return get_environment_path(L"ERHE_USER_DIRECTORY");
+}
+#else
+[[nodiscard]] auto get_environment_path(const char* const name) -> std::filesystem::path
+{
+    const char* const value = std::getenv(name);
+    return (value != nullptr) ? std::filesystem::path{value} : std::filesystem::path{};
+}
+
+[[nodiscard]] auto get_executable_path() -> std::filesystem::path
+{
+    std::error_code error_code;
+#   if defined(ERHE_OS_MACOS)
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size); // tells the size
+    std::string path(size, '\0');
+    if (_NSGetExecutablePath(path.data(), &size) != 0) {
+        return {};
+    }
+    return std::filesystem::canonical(std::filesystem::path{path.c_str()}, error_code);
+#   else
+    return std::filesystem::read_symlink("/proc/self/exe", error_code);
+#   endif
+}
+
+[[nodiscard]] auto get_user_data_directory() -> std::filesystem::path
+{
+    const std::filesystem::path home = get_environment_path("HOME");
+#   if defined(ERHE_OS_MACOS)
+    return home.empty() ? home : (home / "Library" / "Application Support");
+#   else
+    const std::filesystem::path data_home = get_environment_path("XDG_DATA_HOME");
+    if (data_home.is_absolute()) { // the XDG specification: a relative one is ignored
+        return data_home;
+    }
+    return home.empty() ? home : (home / ".local" / "share");
+#   endif
+}
+
+[[nodiscard]] auto get_named_user_directory() -> std::filesystem::path
+{
+    return get_environment_path("ERHE_USER_DIRECTORY");
+}
+#endif
+
+// Tries it: on Windows the attributes of a directory do not tell
+[[nodiscard]] auto can_write_to_working_directory() -> bool
+{
+#if defined(ERHE_OS_WINDOWS)
+    const unsigned long process_id = static_cast<unsigned long>(GetCurrentProcessId());
+#else
+    const unsigned long process_id = static_cast<unsigned long>(getpid());
+#endif
+    const std::filesystem::path path{"erhe_write_test." + std::to_string(process_id) + ".tmp"};
+    const bool                  is_written = write_file(path, "erhe");
+    std::error_code             error_code;
+    std::filesystem::remove(path, error_code);
+    return is_written;
+}
+#endif
+
+} // anonymous namespace
+
+auto Program_directories::get_resource_path(const std::filesystem::path& path) const -> std::filesystem::path
+{
+    return (resource_root == user_root) ? path : (resource_root / path);
+}
+
+auto Program_directories::get_configuration_path(const std::filesystem::path& path) const -> std::filesystem::path
+{
+    if (resource_root == user_root) {
+        return path;
+    }
+    std::error_code             error_code;
+    const std::filesystem::path user_path = user_root / path;
+    return std::filesystem::exists(user_path, error_code) ? user_path : (resource_root / path);
+}
+
+auto find_program_directories(const Program_directory_search& search) -> std::optional<Program_directories>
+{
+    const std::filesystem::path resource_root = find_resource_root(search);
+    if (resource_root.empty()) {
+        return std::nullopt;
+    }
+    return Program_directories{
+        .resource_root = resource_root,
+        .user_root     = find_user_root(search, resource_root),
+        .executable    = search.executable
+    };
+}
+
+auto enter_program_directories(const std::string_view program) -> Enter_result
+{
+#if defined(ERHE_OS_ANDROID)
+    // main() has set the working directory, and res/ is in the APK
+    static_cast<void>(program);
+    return Enter_result::entered;
+#else
+    std::error_code error_code;
+    const Program_directory_search search{
+        .program             = std::string{program},
+        .working_directory   = std::filesystem::current_path(error_code),
+        .executable          = get_executable_path(),
+        .user_directory      = get_named_user_directory(),
+        .user_data_directory = get_user_data_directory()
+    };
+    const std::optional<Program_directories> found = find_program_directories(search);
+    if (!found.has_value()) {
+        std::fprintf(
+            stderr,
+            "There is no directory with res/ and config/%s/erhe_graphics.json at or above the working directory '%s' or the executable '%s'\n",
+            search.program.c_str(), to_string(search.working_directory).c_str(), to_string(search.executable).c_str()
+        );
+        return Enter_result::no_resource_root;
+    }
+    const Program_directories& directories = found.value();
+    if (directories.user_root.empty()) {
+        std::fprintf(stderr, "The system names no directory for the files of the user; ERHE_USER_DIRECTORY can name one\n");
+        return Enter_result::no_user_root;
+    }
+    const std::string user_root = to_string(directories.user_root);
+    std::filesystem::create_directories(directories.user_root / "config" / search.program, error_code); // the settings are written there
+    if (error_code) {
+        std::fprintf(stderr, "The directory '%s' can not be made: %s\n", user_root.c_str(), error_code.message().c_str());
+        return Enter_result::no_user_root;
+    }
+    std::filesystem::current_path(directories.user_root, error_code);
+    if (error_code) {
+        std::fprintf(stderr, "The directory '%s' can not be entered: %s\n", user_root.c_str(), error_code.message().c_str());
+        return Enter_result::no_user_root;
+    }
+    if ((directories.user_root != directories.resource_root) && !can_write_to_working_directory()) {
+        std::fprintf(stderr, "The directory '%s' can not be written to; ERHE_USER_DIRECTORY can name another one\n", user_root.c_str());
+        return Enter_result::no_user_root;
+    }
+    s_program_directories = directories;
+    return Enter_result::entered;
+#endif
+}
+
+void log_program_directories()
+{
+    log_file->info(
+        "Resource root '{}', user root '{}', executable '{}'",
+        to_string(s_program_directories.resource_root),
+        to_string(s_program_directories.user_root),
+        to_string(s_program_directories.executable)
+    );
+}
+
+auto get_resource_path(const std::filesystem::path& path) -> std::filesystem::path
+{
+    return s_program_directories.get_resource_path(path);
+}
+
+auto get_configuration_path(const std::filesystem::path& path) -> std::filesystem::path
+{
+    return s_program_directories.get_configuration_path(path);
+}
+
+} // namespace erhe::file
