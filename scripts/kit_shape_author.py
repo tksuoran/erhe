@@ -92,6 +92,7 @@ class Shape_author:
         self.connector_count += 1
         if at is not None:
             self.link(at[1], node, at[0])
+        return node
 
     def handle(self, position, parameter, side, span="centered", **parameters):
         self.add("handle", position, order=self.handle_count, parameter=parameter, side=side, span=span, **parameters)
@@ -225,7 +226,92 @@ def author_cylinder(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder}
+MATH = {name: index for index, name in enumerate(
+    ("add", "subtract", "multiply", "divide", "power", "min", "max", "abs", "sqrt", "sin", "cos", "floor", "ceil", "round"))}
+
+
+def author_ladder(editor):
+    shape = Shape_author(editor, "Ladder", part="box")
+    shape.image_zoom = 0.5
+
+    def math(position, operation, a, b=0.0):
+        """a and b are nodes or numbers."""
+        node = shape.add("math", position, operation=MATH[operation])
+        for pin, value in (("A", a), ("B", b)):
+            if isinstance(value, float):
+                shape.set(node, **{pin.lower(): value})
+            else:
+                shape.link(value, node, pin)
+        return node
+
+    height = shape.length((0, 0), "height", "Size along Y", 1.0, (0.5, 12.0), (0.75, 1.25, 0.05), scale="wall_heights")
+    width = shape.length((0, 1300), "width", "Size along X", 0.5, (0.3, 1.5), (0.4, 0.6, 0.05))
+    spacing = shape.input((0, 430), name="rung_spacing", type="float", default=0.3, description="The most from a rung to the next", unit="m", min=0.15, max=0.5)
+    lean = shape.input((0, 860), name="lean", type="float", default=10.0, description="How far the ladder leans toward -Z from upright",
+                       unit="degrees", min=0.0, max=20.0, derive={"min": 0.0, "max": 20.0, "step": 5.0})
+    shape.input((0, 1730), **SEED)
+
+    # The steps from the ground to the top, equal and each at most the spacing; the rungs are one less.
+    steps = math((960, 430), "ceil", math((640, 430), "subtract", math((320, 430), "divide", height, spacing), 1.0e-4))
+    rungs = shape.add("integer", (1600, 430))
+    shape.link(math((1280, 430), "subtract", steps, 1.0), rungs, "value")
+    rise = math((1280, 260), "divide", height, steps)
+    # How far a point goes toward -Z per meter up: the tangent of the angle.
+    angle = shape.times((320, 860), lean, -0.017453292519943295)
+    lean_z = math((960, 860), "divide", math((640, 780), "sin", angle), math((640, 950), "cos", angle))
+    top_z = math((1280, 1000), "multiply", height, lean_z)
+
+    rail = math((960, 1300), "min", math((640, 1300), "max", shape.times((320, 1300), width, 0.09), 0.025), 0.06)
+    rung = math((960, 1700), "min", math((640, 1700), "max", shape.times((320, 1700), width, 0.06), 0.018), 0.035)
+    right = shape.times((960, 1130), width, 0.5)
+    left = shape.times((960, 1500), width, -0.5)
+    leaning = shape.add("frame", (1600, 760), form=2)
+    shape.link(lean_z, leaning, "lean z")
+    front, back = shape.times((1600, 1230), rail, 0.8), shape.times((1600, 1400), rail, -0.8)
+    left_rail, right_rail = shape.part, shape.add("box", (1920, 1000))
+    for box, low_x, high_x in ((left_rail, left, math((1280, 1500), "add", left, rail)), (right_rail, math((1280, 1170), "subtract", right, rail), right)):
+        shape.set(box, map_mode="along", map_axis="y")
+        for source, pin in ((leaning, "frame"), (low_x, "low x"), (back, "low z"), (high_x, "high x"), (height, "high y"), (front, "high z")):
+            shape.link(source, box, pin)
+
+    step = shape.add("vector", (1600, 100))
+    shape.link(rise, step, "y")
+    shape.link(math((1280, 600), "multiply", rise, lean_z), step, "z")
+    place = shape.add("frame", (1920, 100))
+    shape.link(step, place, "origin")
+    # A rung ends in the middle of the rails. One map runs over all of them, so that their textures differ.
+    rung_right = math((1600, 1570), "subtract", right, shape.times((1280, 1330), rail, 0.5))
+    member = shape.add("box", (2240, 1000), map_mode="along", map_axis="x", map_space="piece")
+    for source, pin in ((place, "frame"), (shape.times((1920, 1570), rung_right, -1.0), "low x"), (shape.times((1600, 1740), rung, -0.5), "low y"),
+                        (shape.times((1600, 1910), rung, -0.6), "low z"), (rung_right, "high x"), (shape.times((1920, 1740), rung, 0.5), "high y"),
+                        (shape.times((1920, 1910), rung, 0.6), "high z")):
+        shape.link(source, member, pin)
+    repeat = shape.add("repeat_part", (2560, 430))
+    for source, pin in ((member, "in"), (rungs, "count"), (place, "step")):
+        shape.link(source, repeat, pin)
+
+    output = shape.add(
+        "shape_output", (2880, 430),
+        id="traversal.ladder", kit="traversal", display_name="Ladder",
+        description="Ladder standing on its origin: two rails with level feet and tops, and rungs in equal steps of at most "
+                    "the rung spacing. It stands upright or leans toward -Z, its top connector on the rails' tops facing -Z.",
+        tags=["traversal", "ladder", "climb", "size:0.5x3"], material_slots=["wood"], collision="triangle_mesh", mirror_planes=["x"]
+    )
+    for source in (left_rail, right_rail, repeat):
+        shape.link(source, output, "mesh")
+        if source != left_rail:
+            shape.link(source, shape.mesh, "part")
+    shape.placed.update({left_rail: (1920, 430), shape.mesh: (2880, 1100), shape.mesh_output: (3200, 1100)})
+    shape.set(shape.mesh_output, name="mesh")
+    shape.connector((2880, 1350), "bottom", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.link(top_z, shape.connector((2880, 1560), "top", SIDES["-z"], at=("y", height)), "z")
+    shape.handle((2880, 1800), "width", "+x")
+    shape.handle((2880, 1870), "width", "-x")
+    shape.handle((2880, 1940), "height", "+y", "from_base", at=[{"unit": "bounds_share", "value": value, "parameter": ""} for value in (0.05, 0.5, 0.05)])
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder, "traversal.ladder": author_ladder}
 
 
 def main():

@@ -47,6 +47,12 @@ constexpr erhe::property::Enum_entry c_axis_entries[] = {
 };
 const erhe::property::Enum_info c_axis_enum_info{"Kit_axis", c_axis_entries};
 
+constexpr erhe::property::Enum_entry c_map_space_entries[] = {
+    {"Part",  static_cast<int32_t>(Kit_map_space::part)},
+    {"Piece", static_cast<int32_t>(Kit_map_space::piece)},
+};
+const erhe::property::Enum_info c_map_space_enum_info{"Kit_map_space", c_map_space_entries};
+
 [[nodiscard]] auto visible_for_map_mode(const Kit_box_map_mode mode) -> Property_ui::Visible_when
 {
     return [mode](const erhe::property::Dependency_object& object) -> bool {
@@ -120,6 +126,15 @@ const Property<Kit_axis> Box_part_node::map_axis_property = Property<Kit_axis>::
     Property_metadata{
         .flags = erhe::property::Property_flags::none,
         .ui    = Property_ui{.group = "Parameters", .label = "Map axis", .visible_when = visible_for_map_mode(Kit_box_map_mode::along)}
+    },
+    mark_node_dirty
+);
+
+const Property<Kit_map_space> Box_part_node::map_space_property = Property<Kit_map_space>::register_member(
+    "map_space", Box_part_node::property_owner_type(), c_map_space_enum_info, &Box_part_node::m_map_space,
+    Property_metadata{
+        .flags = erhe::property::Property_flags::none,
+        .ui    = Property_ui{.group = "Parameters", .tooltip = "Part: each copy has the same map. Piece: one map runs on over the copies", .label = "Map space"}
     },
     mark_node_dirty
 );
@@ -205,7 +220,7 @@ void Box_part_node::evaluate(Geometry_graph&)
         map.texture_frame = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y};
     }
     const Kit_frame frame = make_kit_frame(get_input(c_box_frame_slot).get_mat4());
-    set_output(0, Geometry_payload{.value = make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map), frame, static_cast<uint32_t>(m_slot))});
+    set_output(0, Geometry_payload{.value = make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map, m_map_space), frame, static_cast<uint32_t>(m_slot))});
 }
 
 void Box_part_node::imgui()
@@ -241,6 +256,13 @@ void Box_part_node::imgui()
         graph_parameter_row("Longest ratio");
         if (ImGui::DragFloat("##longest_ratio", &m_longest_ratio, 0.01f, 1.0f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
     }
+    const char* space_names[] = { "Part", "Piece" };
+    int space = static_cast<int>(m_map_space);
+    graph_parameter_row("Map space");
+    if (imgui_enum_combo("map space", space, space_names, IM_ARRAYSIZE(space_names), content_scale())) {
+        m_map_space = static_cast<Kit_map_space>(space);
+        mark_dirty();
+    }
     graph_parameter_row("Map offset");
     if (ImGui::DragFloat2("##offset", &m_offset.x, 0.01f)) { mark_dirty(); }
     graph_parameter_row("Quarter turns");
@@ -266,6 +288,7 @@ void Box_part_node::write_parameters(nlohmann::json& out) const
     write_vec3(out, "hi", m_hi);
     out["map_mode"]      = c_str(m_map_mode);
     out["map_axis"]      = c_str(m_map_axis);
+    out["map_space"]     = c_str(m_map_space);
     out["longest_ratio"] = m_longest_ratio;
     out["offset"]        = { m_offset.x, m_offset.y };
     out["quarter_turns"] = m_quarter_turns;
@@ -284,6 +307,7 @@ auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
     glm::vec3        hi            = m_hi;
     Kit_box_map_mode map_mode      = m_map_mode;
     Kit_axis         map_axis      = m_map_axis;
+    Kit_map_space    map_space     = m_map_space;
     float            longest_ratio = m_longest_ratio;
     glm::vec2        offset        = m_offset;
     int              quarter_turns = m_quarter_turns;
@@ -293,6 +317,7 @@ auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
     reader.read_vec3  ("hi",            hi);
     reader.read_name  ("map_mode",      Kit_box_map_mode::fitted, map_mode);
     reader.read_name  ("map_axis",      Kit_axis::z, map_axis);
+    reader.read_name  ("map_space",     Kit_map_space::piece, map_space);
     reader.read_float ("longest_ratio", longest_ratio);
     reader.read_vec2  ("offset",        offset);
     reader.read_int_in("quarter_turns", 0, 3, quarter_turns);
@@ -307,6 +332,7 @@ auto Box_part_node::read_fields(const nlohmann::json& in) -> std::string
     m_hi            = hi;
     m_map_mode      = map_mode;
     m_map_axis      = map_axis;
+    m_map_space     = map_space;
     m_longest_ratio = longest_ratio;
     m_offset        = offset;
     m_quarter_turns = quarter_turns;

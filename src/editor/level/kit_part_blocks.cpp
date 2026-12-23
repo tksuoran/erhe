@@ -2,17 +2,30 @@
 
 namespace editor {
 
-Kit_box_part::Kit_box_part(const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map)
-    : m_lo {lo}
-    , m_hi {hi}
-    , m_map{map}
+auto c_str(const Kit_map_space space) -> const char*
 {
+    switch (space) {
+        case Kit_map_space::part:  return "part";
+        case Kit_map_space::piece: return "piece";
+        default:                   return "?";
+    }
+}
+
+Kit_box_part::Kit_box_part(const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map, const Kit_map_space map_space)
+    : m_lo       {lo}
+    , m_hi       {hi}
+    , m_map      {map}
+    , m_map_space{map_space}
+{
+    if ((m_map_space == Kit_map_space::piece) && !m_map.texture_frame.has_value()) {
+        m_map.texture_frame = Kit_texture_frame{};
+    }
 }
 
 void Kit_box_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const
 {
     Kit_box_map map = m_map;
-    if (map.texture_frame.has_value()) {
+    if ((m_map_space == Kit_map_space::part) && map.texture_frame.has_value()) {
         map.texture_frame = placement.place(map.texture_frame.value());
     }
     builder.add_box(frame, m_lo, m_hi, map);

@@ -10,8 +10,9 @@ src/editor/geometry_graph/test/kit_shapes, changed between the launches:
 
 The switch of a shape from C++ to its shipped file (--only-switch runs it alone): one editor without files makes, prepares and
 saves a scene; one with the files of res/editor/kit_shapes makes the same scene, and loads the saved one. Both must give the
-same meshes, collision, connectors, handles, thumbnails keys and schematic, and nothing to prepare again. The times of handle
-drag steps and of placing 500 pieces are printed for both.
+same meshes, collision, connectors, handles, thumbnails keys and schematic. A shape whose graph gives the bits of the code has
+the same mesh bytes and nothing to prepare again; one that rounds elsewhere (near) has the same meshes within a tolerance and
+is prepared anew. The times of handle drag steps and of placing 500 pieces are printed for both.
 
 Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--editor PATH] [--cwd DIR]
 Exit code 0 = pass.
@@ -19,11 +20,11 @@ Exit code 0 = pass.
 
 import argparse
 import base64
-import hashlib
 import json
 import os
 import shutil
 import statistics
+import struct
 import sys
 import tempfile
 import time
@@ -191,13 +192,14 @@ def run_with_fixed_file(editor, scene_path, placed):
 class Switch_shape:
     """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
 
-    def __init__(self, shape, sizes, edit, join, layout, drag):
+    def __init__(self, shape, sizes, edit, join, layout, drag, near=False):
         self.shape = shape
         self.sizes = sizes
         self.edit = edit      # the parameters an edit gives a piece
         self.join = join
         self.layout = layout  # the parameters of the pieces of a line layout
         self.drag = drag      # the parameter the measured pieces differ in
+        self.near = near      # the graph gives the lengths of the code within c. 1e-5 m, not their bits
 
 
 SWITCH_SHAPES = [
@@ -213,11 +215,15 @@ SWITCH_SHAPES = [
                  [{}, {"radius": 0.025}, {"radius": 32.0, "height": 0.05, "segments": 64}, {"segments": 3}, {"radius": 1.3, "height": 2.7, "segments": 11, "detail": 1.0},
                   {"seed": 17, "derive": ["radius", "height"]}, {"segments": 40, "detail": 0.1}, {"shading": "faceted"}],
                  {"radius": 0.75, "segments": 24}, ("base", "top"), {"radius": 0.4}, "radius"),
+    Switch_shape("traversal.ladder",
+                 [{}, {"height": 0.5, "rung_spacing": 0.5}, {"height": 12.0, "rung_spacing": 0.15, "lean": 20.0}, {"height": 2.45, "rung_spacing": 0.35, "width": 1.5},
+                  {"width": 0.3, "lean": 0.0}, {"seed": 17, "derive": ["height", "width", "lean"]}, {"shading": "smooth"}],
+                 {"height": 4.1, "lean": 5.0}, ("bottom", "top"), {"height": 1.7}, "height", near=True),
 ]
 
 
-def mesh_hashes(path):
-    """The hash of the accessor contents of each mesh of a saved scene, by the node that has it; sorted, as names repeat."""
+def read_meshes(path):
+    """(node name, [(attribute name, component type, bytes)]) of each mesh of a saved scene, by the node that has it."""
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
     buffers = []
@@ -228,26 +234,60 @@ def mesh_hashes(path):
             with open(os.path.join(os.path.dirname(path), buffer["uri"]), "rb") as file:
                 buffers.append(file.read())
 
-    def accessor(index):
+    def accessor(name, index):
         entry = document["accessors"][index]
         view = document["bufferViews"][entry["bufferView"]]
         size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[entry["type"]] * {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}[entry["componentType"]]
         stride = view.get("byteStride", size)
         begin = view.get("byteOffset", 0) + entry.get("byteOffset", 0)
         data = buffers[view["buffer"]]
-        return b"".join(data[begin + i * stride:begin + i * stride + size] for i in range(entry["count"]))
+        return name, entry["componentType"], b"".join(data[begin + i * stride:begin + i * stride + size] for i in range(entry["count"]))
 
-    hashes = []
+    meshes = []
     for node in document["nodes"]:
         if "mesh" in node:
-            digest = hashlib.sha256()
+            accessors = []
             for primitive in document["meshes"][node["mesh"]]["primitives"]:
-                for name, index in sorted(primitive["attributes"].items()):
-                    digest.update(name.encode())
-                    digest.update(accessor(index))
-                digest.update(accessor(primitive["indices"]))
-            hashes.append((node.get("name", ""), digest.hexdigest()))
-    return sorted(hashes)
+                accessors += [accessor(name, index) for name, index in sorted(primitive["attributes"].items())]
+                accessors.append(accessor("indices", primitive["indices"]))
+            meshes.append((node.get("name", ""), accessors))
+    return meshes
+
+
+def mesh_difference(a, b):
+    """What is not within the tolerance of a mesh in two scenes; "" when all is."""
+    if [entry[:2] for entry in a] != [entry[:2] for entry in b]:
+        return "other attributes"
+    for (name, component, x), (_, _, y) in zip(a, b):
+        if component != 5126:
+            if x != y:
+                return f"{name} differs"
+            continue
+        x, y = (struct.unpack(f"<{len(data) // 4}f", data) for data in (x, y))
+        if len(x) != len(y):
+            return f"{len(x)} and {len(y)} values of {name}"
+        worst = max((abs(p - q) for p, q in zip(x, y)), default=0.0)
+        if worst > (2.0e-5 if name.startswith(("POSITION", "TEXCOORD")) else 1.0e-3):
+            return f"{name} differs by {worst}"
+    return ""
+
+
+def compare_meshes(expected, other):
+    """The first differences of the meshes of two scenes in file order, with the shapes of the pieces; equal bytes unless the shape is near."""
+    near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
+    if [name for name, _ in expected] != [name for name, _ in other]:
+        return ["other nodes with a mesh"]
+    differences = []
+    for (name, a), (_, b) in zip(expected, other):
+        difference = "" if a == b else (mesh_difference(a, b) if is_near_mesh(name, near) else "other bytes")
+        if difference:
+            differences.append(f"{name}: {difference}")
+    return differences[:5]
+
+
+def is_near_mesh(name, near):
+    labels = tuple(shape.split(".")[1].replace("_", " ").capitalize() for shape in near)  # of the pieces of a layout
+    return name.startswith(near + labels)
 
 
 def make_switch_scene(editor):
@@ -319,11 +359,13 @@ def describe_scene(editor, scene):
 
 
 def first_difference(a, b, path=""):
-    """The first place two JSON values differ in, with both values there; "" when they are equal."""
+    """The first place two JSON values differ in, floats by more than 1e-5, with both values there; "" when there is none."""
     if isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys():
         return next((found for found in (first_difference(a[key], b[key], f"{path}/{key}") for key in a) if found), "")
     if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         return next((found for found in (first_difference(x, y, f"{path}/{i}") for i, (x, y) in enumerate(zip(a, b))) if found), "")
+    if isinstance(a, float) and isinstance(b, float) and abs(a - b) <= 1.0e-5:
+        return ""
     return "" if a == b else f"{path}: {json.dumps(a)[:200]} and {json.dumps(b)[:200]}"
 
 
@@ -387,16 +429,20 @@ def run_switch(exe, work):
             loaded = editor.load(code_path)
             loaded_scene = describe_scene(editor, loaded)
             status = editor.status(loaded)
-            check("the scene prepared with the code shape has nothing to prepare again", status.get("matches") and status.get("missing_count", 0) == 0, json.dumps(status)[:600])
+            near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
+            near_count = len({b"".join(data for _, _, data in accessors) for name, accessors in read_meshes(code_path) if is_near_mesh(name, near)})
             exported = editor.export(loaded)
             counts = exported["export"]["counts"]
-            check("an export with the file makes no mesh and no BVH", all(counts[kind]["made"] == 0 and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps(counts))
+            check("an export with the file makes the meshes and BVHs of the near shapes alone",
+                  all(counts[kind]["made"] <= near_count and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps([near_count, counts, status])[:900])
             editor.save(loaded, loaded_path)
         editor.stop()
     code, file = runs["code"], runs["file"]
     for name in code["shapes"]:
         (code_shape, code_source, code_thumbnail), (file_shape, file_source, file_thumbnail) = code["shapes"][name], file["shapes"][name]
         check(f"{name}: one run has the code shape, the other the file", code_source["file"] == "" and file_source["replaces_code_shape"], json.dumps([code_source, file_source]))
+        budgets = code_shape.pop("triangle_budget"), file_shape.pop("triangle_budget")  # stated by hand in the code, counted for a file
+        check(f"{name}: the file has no more triangles than the code shape states", budgets[1] <= budgets[0], str(budgets))
         difference = first_difference([code_shape, code_thumbnail], [file_shape, file_thumbnail])
         check(f"{name}: the catalog says the same of both, and the thumbnails have one key", not difference, difference)
     shipped = {name.removesuffix(".json") for name in os.listdir(os.path.join(REPO_ROOT, "res", "editor", "kit_shapes")) if name.endswith(".json")}
@@ -405,10 +451,10 @@ def run_switch(exe, work):
         for key, value in expected.items():
             difference = first_difference(value, other[key])
             check(f"the scene {label} has the {key} of the same scene of the code shapes", len(value) > 0 and not difference, difference or f"{len(value)} entries")
-    expected = mesh_hashes(code_path)
+    expected = read_meshes(code_path)
     for path, label in ((file_path, "made with the file"), (loaded_path, "loaded with the file")):
-        hashes = mesh_hashes(path)
-        check(f"the scene {label} has the same mesh bytes", hashes == expected and len(hashes) >= 10 * len(SWITCH_SHAPES), f"{len(hashes)} meshes, {len(set(value for _, value in hashes))} different")
+        differences = compare_meshes(expected, read_meshes(path))
+        check(f"the scene {label} has the same meshes", not differences and len(expected) >= 10 * len(SWITCH_SHAPES), "; ".join(differences) or f"{len(expected)} meshes")
 
 
 def run_files(exe, work):

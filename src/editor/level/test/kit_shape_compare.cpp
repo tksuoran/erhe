@@ -25,6 +25,8 @@ constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a fra
 constexpr float c_texcoord_tolerance = 1.0e-5f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
 constexpr float c_inside_share       = 0.137f;  // of a range
+constexpr int   c_series_count       = 24;      // value sets over the insides of all ranges
+constexpr std::array c_default_multiples{0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f};
 
 [[nodiscard]] auto to_text(const std::string& v) -> std::string { return fmt::format("'{}'", v); }
 [[nodiscard]] auto to_text(const char* const v) -> std::string { return fmt::format("'{}'", v); }
@@ -509,20 +511,65 @@ auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const 
         difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
     }
     // Within the range too, one parameter at a time and all at once: a count of steps shows between the corners.
+    const auto set_share = [&reference](Kit_parameter_values& values, const std::string& name, const float share) {
+        const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
+        if (parameter.type == Kit_parameter_type::float_value) {
+            values.set_float(name, std::lerp(parameter.float_min, parameter.float_max, share));
+        } else {
+            values.set_int(name, parameter.int_min + static_cast<int>(static_cast<float>(parameter.int_max - parameter.int_min) * share));
+        }
+    };
     Kit_parameter_values all_inside = default_values;
     for (const std::string& name : ranged) {
         Kit_parameter_values inside = default_values;
-        for (Kit_parameter_values* const values : {&inside, &all_inside}) {
-            const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
-            if (parameter.type == Kit_parameter_type::float_value) {
-                values->set_float(name, std::lerp(parameter.float_min, parameter.float_max, c_inside_share));
-            } else {
-                values->set_int(name, parameter.int_min + static_cast<int>(static_cast<float>(parameter.int_max - parameter.int_min) * c_inside_share));
-            }
-        }
+        set_share(inside,     name, c_inside_share);
+        set_share(all_inside, name, c_inside_share);
         difference = difference.empty() ? compare_kit_shapes(reference, converted, inside) : difference;
+        for (const float multiple : c_default_multiples) {
+            const Kit_parameter& parameter   = reference.parameters[reference.find_parameter(name).value()];
+            Kit_parameter_values values      = default_values;
+            bool                 is_in_range = false;
+            if (parameter.type == Kit_parameter_type::float_value) {
+                const float value = multiple * default_values.get_float(name);
+                is_in_range = (value >= parameter.float_min) && (value <= parameter.float_max);
+                values.set_float(name, value);
+            } else {
+                const int value = static_cast<int>(multiple * static_cast<float>(default_values.get_int(name)));
+                is_in_range = (value >= parameter.int_min) && (value <= parameter.int_max);
+                values.set_int(name, value);
+            }
+            difference = (is_in_range && difference.empty()) ? compare_kit_shapes(reference, converted, values) : difference;
+        }
     }
     difference = difference.empty() ? compare_kit_shapes(reference, converted, all_inside) : difference;
+    // A count takes its next step where a length is a whole number of another one: there, and one bit beside it.
+    for (const std::string& name : ranged) {
+        for (const std::string& unit_name : ranged) {
+            const Kit_parameter& parameter = reference.parameters[reference.find_parameter(name).value()];
+            const Kit_parameter& unit      = reference.parameters[reference.find_parameter(unit_name).value()];
+            if ((name == unit_name) || (parameter.unit != Kit_unit::meters) || (unit.unit != Kit_unit::meters)) {
+                continue;
+            }
+            for (const float count : {2.0f, 3.0f, 5.0f, 8.0f}) {
+                const float whole = count * default_values.get_float(unit_name);
+                for (const float value : {std::nextafter(whole, 0.0f), whole, std::nextafter(whole, 2.0f * whole)}) {
+                    Kit_parameter_values values = default_values;
+                    values.set_float(name, value);
+                    const bool is_in_range = (value >= parameter.float_min) && (value <= parameter.float_max);
+                    difference = (is_in_range && difference.empty()) ? compare_kit_shapes(reference, converted, values) : difference;
+                }
+            }
+        }
+    }
+    // Every parameter runs through its range at its own pace, so that their ratios vary.
+    for (int i = 1; i <= c_series_count; ++i) {
+        Kit_parameter_values values = default_values;
+        for (std::size_t k = 0; k < ranged.size(); ++k) {
+            const float turns = static_cast<float>(i) * static_cast<float>(k + 1) * 0.618034f; // of the golden ratio: an even spread
+            set_share(values, ranged[k], turns - std::floor(turns));
+        }
+        difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+    }
     if (reference.find_parameter(c_kit_detail_parameter).has_value()) {
         for (const float detail : {c_kit_detail_min, 0.5f, 1.0f}) { // of the default counts, which the corners do not have
             Kit_parameter_values values = default_values;

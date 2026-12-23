@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
 
 #include "erhe_property/dependency_property.hpp"
 
@@ -31,6 +32,7 @@ public:
     static const erhe::property::Property<glm::vec3>        hi_property;
     static const erhe::property::Property<Kit_box_map_mode> map_mode_property;
     static const erhe::property::Property<Kit_axis>         map_axis_property;
+    static const erhe::property::Property<Kit_map_space>    map_space_property;
     static const erhe::property::Property<float>            longest_ratio_property;
     static const erhe::property::Property<glm::vec2>        offset_property;
     static const erhe::property::Property<int>              quarter_turns_property;
@@ -47,6 +49,7 @@ private:
     glm::vec3        m_hi           { 0.5f, 1.0f,  0.5f};
     Kit_box_map_mode m_map_mode     {Kit_box_map_mode::upright};
     Kit_axis         m_map_axis     {Kit_axis::x};
+    Kit_map_space    m_map_space    {Kit_map_space::part};
     float            m_longest_ratio{4.0f};
     glm::vec2        m_offset       {0.0f};
     int              m_quarter_turns{0};

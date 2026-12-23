@@ -17,6 +17,8 @@
 #include <nlohmann/json.hpp>
 
 #include <functional>
+#include <optional>
+#include <string_view>
 
 namespace {
 
@@ -150,6 +152,39 @@ TEST(Geometry_graph_parts, a_box_takes_the_frames_and_the_whole_map)
     copy.write_parameters(written_again);
     EXPECT_EQ(written_again, written);
     EXPECT_EQ(written["slot"], 4);
+}
+
+TEST(Geometry_graph_parts, a_map_in_the_piece_runs_on_over_the_copies)
+{
+    const auto box_at = [](Kit_mesh_builder& builder, const glm::vec3& origin, const std::optional<editor::Kit_texture_frame>& texture_frame) {
+        builder.add_box(Kit_frame{.origin = origin}, c_lo, c_hi, editor::Kit_box_map{.texture_frame = texture_frame});
+    };
+    for (const bool has_frame : {false, true}) {
+        for (const char* const space : {"part", "piece"}) {
+            nlohmann::json parameters = c_corners;
+            parameters["map_space"] = space;
+            Part_graph           test;
+            Geometry_graph_node& texture = test.add("frame", {{"origin", {0.2f, 0.4f, 0.6f}}});
+            Geometry_graph_node& step    = test.add("frame", {{"origin", {0.0f, 1.5f, 0.0f}}});
+            Geometry_graph_node& box     = test.add("box", parameters);
+            Geometry_graph_node& repeat  = test.add("repeat_part", {{"count", 2}});
+            Geometry_graph_node& mesh    = test.add("part_to_geometry");
+            if (has_frame) {
+                test.connect(texture, box, c_texture_frame);
+            }
+            test.connect(box,    repeat, 0);
+            test.connect(step,   repeat, 2);
+            test.connect(repeat, mesh,   0);
+            test.graph.evaluate();
+            const glm::vec3 first = has_frame ? glm::vec3{0.2f, 0.4f, 0.6f} : glm::vec3{0.0f};
+            const bool      moves = std::string_view{space} == "part";
+            EXPECT_EQ(get_bits(mesh), build([&](Kit_mesh_builder& builder) {
+                for (const float y : {0.0f, 1.5f}) {
+                    box_at(builder, glm::vec3{0.0f, y, 0.0f}, editor::Kit_texture_frame{.origin = first + glm::vec3{0.0f, moves ? y : 0.0f, 0.0f}});
+                }
+            })) << space << has_frame;
+        }
+    }
 }
 
 TEST(Geometry_graph_parts, a_prism_takes_its_inputs_and_its_constants)

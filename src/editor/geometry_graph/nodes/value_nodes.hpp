@@ -28,6 +28,7 @@ private:
     float m_value{0.0f};
 };
 
+// A constant, or the linked float rounded to the nearest integer.
 class Integer_value_node : public Geometry_graph_node
 {
 public:
@@ -35,6 +36,7 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -43,9 +45,12 @@ public:
     static const erhe::property::Property<int> value_property;
 
 private:
+    [[nodiscard]] auto is_input_integer() const -> bool;
+
     int m_value{0};
 };
 
+// Three constants, each replaced by the float linked to it.
 class Vector_value_node : public Geometry_graph_node
 {
 public:

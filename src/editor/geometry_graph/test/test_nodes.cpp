@@ -8,6 +8,7 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
+#include "geometry_graph/nodes/value_nodes.hpp"
 #include "level/kit_frame.hpp"
 #include "level/kit_random.hpp"
 
@@ -73,6 +74,29 @@ TEST(Geometry_graph_nodes, value_nodes_output_their_value)
     EXPECT_EQ(number.get_output(0).get_float(), 2.5f);
     EXPECT_EQ(count .get_output(0).get_int(),   7);
     EXPECT_EQ(vector.get_output(0).get_vec3(),  (glm::vec3{1.0f, 2.0f, 3.0f}));
+}
+
+TEST(Geometry_graph_nodes, an_integer_and_a_vector_take_linked_floats)
+{
+    Test_graph           test;
+    Geometry_graph_node& number = test.add("float");
+    Geometry_graph_node& count  = test.add("integer", {{"value", 7}});
+    Geometry_graph_node& vector = test.add("vector",  {{"value", {1.0f, 2.0f, 3.0f}}});
+    test.connect(number, count,  0);
+    test.connect(number, vector, 1);
+    for (const auto& [value, expected] : std::initializer_list<std::pair<float, int>>{{2.4f, 2}, {2.5f, 3}, {-2.5f, -3}, {-2147483648.0f, std::numeric_limits<int>::min()}}) {
+        number.read_parameters({{"value", value}});
+        test.graph.evaluate();
+        EXPECT_EQ(count.get_output(0).get_int(), expected) << value;
+        EXPECT_TRUE(count.get_warnings().empty());
+        EXPECT_EQ(vector.get_output(0).get_vec3(), (glm::vec3{1.0f, value, 3.0f}));
+    }
+    for (const float value : {2147483648.0f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+        static_cast<editor::Float_value_node&>(number).set_value(editor::Float_value_node::value_property, value);
+        test.graph.evaluate();
+        EXPECT_EQ(count.get_output(0).get_int(), 7) << value;
+        EXPECT_EQ(count.get_warnings().size(), 1u);
+    }
 }
 
 TEST(Geometry_graph_nodes, math_operations)

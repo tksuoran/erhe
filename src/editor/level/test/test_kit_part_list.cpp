@@ -38,7 +38,7 @@ using List = std::shared_ptr<const Kit_part_list>;
 
 [[nodiscard]] auto make_box(const glm::vec3& lo, const glm::vec3& hi, const Kit_frame& frame = {}, const uint32_t slot = 0, const Kit_box_map& map = {}) -> List
 {
-    return make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map), frame, slot);
+    return make_kit_part(std::make_shared<const Kit_box_part>(lo, hi, map, Kit_map_space::part), frame, slot);
 }
 
 [[nodiscard]] auto make_translation(const glm::vec3& offset) -> glm::mat4

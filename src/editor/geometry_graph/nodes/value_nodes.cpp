@@ -2,8 +2,13 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
+#include "erhe_graph/pin.hpp"
+
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
+
+#include <cmath>
 
 namespace editor {
 
@@ -123,19 +128,46 @@ void Float_value_node::read_parameters(const nlohmann::json& in)
 Integer_value_node::Integer_value_node()
     : Geometry_graph_node{"Integer"}
 {
+    make_input_pin(Geometry_pin_key::float_value, "value");
     make_output_pin(Geometry_pin_key::int_value, "value");
 }
 
 void Integer_value_node::evaluate(Geometry_graph&)
 {
-    set_output(0, Geometry_payload{.value = m_value});
+    pull_inputs();
+    set_output(0, Geometry_payload{.value = is_input_integer() ? static_cast<int>(std::lround(get_input(0).get_float())) : m_value});
+}
+
+auto Integer_value_node::is_input_integer() const -> bool
+{
+    constexpr float c_end = 2147483648.0f; // the first float above the range of int
+    const float     value = get_input(0).get_float();
+    return get_input(0).has_value() && (value >= -c_end) && (value < c_end); // not so for a NaN
 }
 
 void Integer_value_node::imgui()
 {
+    const bool is_linked = !get_input_pins()[0].get_links().empty();
+    int        value     = is_linked ? get_output(0).get_int() : m_value;
     graph_parameter_row("Value");
+    graph_line_pin(get_input_pins()[0]);
     graph_line_pin(get_output_pins()[0]);
-    if (ImGui::DragInt("##value", &m_value, 0.1f)) { mark_dirty(); }
+    ImGui::BeginDisabled(is_linked);
+    if (ImGui::DragInt("##value", &value, 0.1f)) {
+        m_value = value;
+        mark_dirty();
+    }
+    ImGui::EndDisabled();
+    graph_show_warnings(*this);
+}
+
+auto Integer_value_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if (get_input(0).has_value() && !is_input_integer()) {
+        warnings.push_back(fmt::format("{} is no integer; the node gives {}", get_input(0).get_float(), m_value));
+    }
+    return warnings;
 }
 
 void Integer_value_node::write_parameters(nlohmann::json& out) const
@@ -152,19 +184,28 @@ void Integer_value_node::read_parameters(const nlohmann::json& in)
 Vector_value_node::Vector_value_node()
     : Geometry_graph_node{"Vector"}
 {
+    make_input_pin(Geometry_pin_key::float_value, "x");
+    make_input_pin(Geometry_pin_key::float_value, "y");
+    make_input_pin(Geometry_pin_key::float_value, "z");
     make_output_pin(Geometry_pin_key::vec3_value, "value");
 }
 
 void Vector_value_node::evaluate(Geometry_graph&)
 {
-    set_output(0, Geometry_payload{.value = m_value});
+    pull_inputs();
+    set_output(0, Geometry_payload{.value = glm::vec3{get_input(0).get_float(m_value.x), get_input(1).get_float(m_value.y), get_input(2).get_float(m_value.z)}});
 }
 
 void Vector_value_node::imgui()
 {
+    const glm::vec3 values = get_output(0).get_vec3(m_value);
     graph_parameter_row("Value");
     graph_line_pin(get_output_pins()[0]);
-    if (ImGui::DragFloat3("##value", &m_value.x, 0.01f)) { mark_dirty(); }
+    ImGui::Text("%.3f %.3f %.3f", static_cast<double>(values.x), static_cast<double>(values.y), static_cast<double>(values.z));
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        const erhe::graph::Pin& pin = get_input_pins()[static_cast<std::size_t>(axis)];
+        if (graph_input_row(pin, &m_value[axis], pin.get_links().empty() ? nullptr : &values[axis], 1)) { mark_dirty(); }
+    }
 }
 
 void Vector_value_node::write_parameters(nlohmann::json& out) const
