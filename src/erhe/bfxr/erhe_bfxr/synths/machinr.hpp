@@ -9,7 +9,6 @@ class Machinr final : public Preset_synth
 public:
     Machinr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
     [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
 };
 
