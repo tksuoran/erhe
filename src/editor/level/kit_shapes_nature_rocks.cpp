@@ -493,18 +493,18 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float plain_reach = radius * row.scale * row.band * ((row.lip_of >= 0) ? 1.05f : 1.0f);
         const float ledge_reach = plain_reach * ((row.stratum >= 0) ? ledge_setback : 1.0f);
         const float noise       = roughness * ((r == 0) ? 0.2f : 0.1f);
-        const std::array<glm::vec2, 2> point{glm::vec2{plain_reach, (r == 0) ? 0.0f : plain_y}, glm::vec2{ledge_reach, (r == 0) ? 0.0f : ledge_y}};
+        const std::array<glm::vec2, 2> profile_point{glm::vec2{plain_reach, (r == 0) ? 0.0f : plain_y}, glm::vec2{ledge_reach, (r == 0) ? 0.0f : ledge_y}};
         if (r > 0) {
             float longest = 0.0f;
-            for (std::size_t k = 0; k < point.size(); ++k) {
-                const float shoulder = 0.26f * roughness * std::max(point[k].x, previous[k].x);
-                const float dr       = column_reach * (std::abs(point[k].x - previous[k].x) + (noise * point[k].x) + (previous_noise * previous[k].x) + shoulder);
-                const float dy       = std::abs(point[k].y - previous[k].y) + (roughness * (freedom[r] + freedom[r - 1]));
+            for (std::size_t k = 0; k < profile_point.size(); ++k) {
+                const float shoulder = 0.26f * roughness * std::max(profile_point[k].x, previous[k].x);
+                const float dr       = column_reach * (std::abs(profile_point[k].x - previous[k].x) + (noise * profile_point[k].x) + (previous_noise * previous[k].x) + shoulder);
+                const float dy       = std::abs(profile_point[k].y - previous[k].y) + (roughness * (freedom[r] + freedom[r - 1]));
                 longest = std::max(longest, std::sqrt((dr * dr) + (dy * dy)));
             }
             ring_t[r] = ring_t[r - 1] + longest;
         }
-        previous       = point;
+        previous       = profile_point;
         previous_noise = noise;
     }
     // Around: each exact column at its angle, the columns between two of them sharing the turn between by their

@@ -124,24 +124,24 @@ public:
 
     [[nodiscard]] auto make_products() const -> Kit_shape_products
     {
-        Kit_shape_products products = output->get_products();
-        if (!products.error.empty()) {
-            products.problem_node_index = get_asset_node_index(output);
+        Kit_shape_products result = output->get_products();
+        if (!result.error.empty()) {
+            result.problem_node_index = get_asset_node_index(output);
         }
         const std::vector<const Connector_node*>& connectors = members.connectors;
         const std::vector<const Supply_node*>&    supplies   = members.supplies;
-        products.connectors.resize(connectors.size());
+        result.connectors.resize(connectors.size());
         for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
-            if (std::string refusal = connectors[i]->make_connector(connector_names[i], products.connectors[i]); !refusal.empty() && products.error.empty()) {
-                products.error              = std::move(refusal);
-                products.problem_node_index = get_asset_node_index(connectors[i]);
+            if (std::string refusal = connectors[i]->make_connector(connector_names[i], result.connectors[i]); !refusal.empty() && result.error.empty()) {
+                result.error              = std::move(refusal);
+                result.problem_node_index = get_asset_node_index(connectors[i]);
             }
         }
         const std::vector<std::string>& slots = output->get_fields().material_slots;
         for (std::size_t i = 0, end = supplies.size(); i < end; ++i) {
             const Kit_supply_fields& fields      = supplies[i]->get_fields();
             const bool               is_material = get_kind(fields.property) == Kit_property_kind::material;
-            products.supply.push_back(
+            result.supply.push_back(
                 Kit_shape_supply{
                     .connector = supply_connector_names[i],
                     .property  = fields.property,
@@ -150,25 +150,25 @@ public:
                     .slot      = is_material ? std::optional<std::size_t>{static_cast<std::size_t>(std::ranges::find(slots, fields.slot) - slots.begin())} : std::nullopt
                 }
             );
-            if (!std::isfinite(products.supply.back().length) && products.error.empty()) {
-                products.error              = fmt::format("the length supplied over '{}' is not finite", supply_connector_names[i]);
-                products.problem_node_index = get_asset_node_index(supplies[i]);
+            if (!std::isfinite(result.supply.back().length) && result.error.empty()) {
+                result.error              = fmt::format("the length supplied over '{}' is not finite", supply_connector_names[i]);
+                result.problem_node_index = get_asset_node_index(supplies[i]);
             }
         }
         for (std::size_t i = 0, end = members.light_frames.size(); i < end; ++i) {
-            const std::string refusal = members.light_frames[i]->add_frame(light_frame_names[i], products.light_frames);
-            if (!refusal.empty() && products.error.empty()) {
-                products.error              = refusal;
-                products.problem_node_index = get_asset_node_index(members.light_frames[i]);
+            const std::string refusal = members.light_frames[i]->add_frame(light_frame_names[i], result.light_frames);
+            if (!refusal.empty() && result.error.empty()) {
+                result.error              = refusal;
+                result.problem_node_index = get_asset_node_index(members.light_frames[i]);
             }
         }
         for (const Check_node* const check : members.checks) {
-            std::string& failure = (check->get_fields().kind == Kit_check_kind::combination) ? products.combination_failure : products.walkability_failure;
+            std::string& failure = (check->get_fields().kind == Kit_check_kind::combination) ? result.combination_failure : result.walkability_failure;
             if (failure.empty()) {
                 failure = check->get_failure();
             }
         }
-        return products;
+        return result;
     }
 
     std::shared_ptr<Group_node>               group;

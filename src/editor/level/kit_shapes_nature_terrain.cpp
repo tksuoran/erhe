@@ -355,7 +355,6 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     // Two crossing waves of seeded heading and phase, faded to zero at the four edges, so tiles meet with equal ends.
     Kit_random random{values.get_seed(), "shore undulation"};
-    const float kit_pi = std::numbers::pi_v<float>;
     std::array<glm::vec3, 2> waves{}; // direction x, direction z, phase
     std::array<float, 2>     wave_numbers{};
     for (std::size_t w = 0; w < waves.size(); ++w) {
@@ -526,7 +525,6 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float height    = values.get_float("height");
     const float asymmetry = values.get_float("asymmetry");
     const int   half      = values.get_int("segments") / 2; // points on each end's half circle
-    const float kit_pi        = std::numbers::pi_v<float>;
     const float straight  = 0.5f * (length - width);        // half the stadium's straight sides, at least 0.02 widths (check_combination)
 
     // The outline's lobes and the crest's drift along X are seeded.

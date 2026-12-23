@@ -568,15 +568,15 @@ auto make_stairs(
         };
         const glm::dvec2 outward = (s == 0) ? (sections[0].left - sections[0].right) : (sections[0].right - sections[0].left);
         // A flat map's u direction in plan, cross(up, outward), is (outward.z, -outward.x).
-        const double sign   = (((outward.y * travel.x) - (outward.x * travel.y)) >= 0.0) ? 1.0 : -1.0;
-        double       length = 0.0;
+        const double sign        = (((outward.y * travel.x) - (outward.x * travel.y)) >= 0.0) ? 1.0 : -1.0;
+        double       side_length = 0.0;
         for (std::size_t i = 0; i < sections.size(); ++i) {
             if (i > 0) {
-                length += glm::length(get_plan(sections[i]) - get_plan(sections[i - 1]));
+                side_length += glm::length(get_plan(sections[i]) - get_plan(sections[i - 1]));
             }
             const Cross_section& section = sections[i];
             for (const uint32_t vertex : {section.bottom_vertex[s], section.before_vertex[s], section.after_vertex[s]}) {
-                side_params[vertex] = glm::vec2{static_cast<float>(sign * length), -builder.get_positions()[vertex].y};
+                side_params[vertex] = glm::vec2{static_cast<float>(sign * side_length), -builder.get_positions()[vertex].y};
             }
         }
     }

@@ -1088,12 +1088,12 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
         // the edge lies on the fan's ring seam.
         bool pole = false;
         for (std::size_t apex_end = 0; (apex_end < 2) && !pole; ++apex_end) {
-            const std::optional<int> axis = get_apex_axis(mesh.facets.vertex(first.facet, edge.corners_first[apex_end]));
-            if (!axis.has_value()) {
+            const std::optional<int> apex_axis = get_apex_axis(mesh.facets.vertex(first.facet, edge.corners_first[apex_end]));
+            if (!apex_axis.has_value()) {
                 continue;
             }
             const bool ring_agrees = (apex_end == 0) ? near_value(edge.a1, edge.b1, c_kit_texcoord_continuity) : near_value(edge.a0, edge.b0, c_kit_texcoord_continuity);
-            pole = ring_agrees || is_fan_seam_edge(first, second, edge, apex_end, axis.value());
+            pole = ring_agrees || is_fan_seam_edge(first, second, edge, apex_end, apex_axis.value());
         }
         if (pole) {
             ++report.pole;

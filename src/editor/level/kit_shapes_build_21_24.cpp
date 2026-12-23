@@ -589,10 +589,10 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(buttress_stone_slot);
         builder.add_box(glm::vec3{-inside, eaves + (0.5f * base), center - inside}, glm::vec3{inside, eaves + shaft + (0.3f * base), center + inside});
         // The spire: a pyramid over its foot, the foot's first point at the back.
-        const std::array<glm::vec3, 4> foot{{
+        const std::array<glm::vec3, 4> spire_foot{{
             {-spire, low, center - spire}, {spire, low, center - spire}, {spire, low, center + spire}, {-spire, low, center + spire}
         }};
-        add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = glm::vec3{0.0f, height, center}});
+        add_extrusion(builder, Kit_extrusion{.outline = spire_foot, .apex = glm::vec3{0.0f, height, center}});
     }
     builder.write(mesh);
 }
