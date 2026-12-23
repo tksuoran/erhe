@@ -240,7 +240,7 @@ loading, failure and the switch from C++ to a file in the headless editor.
 `harbour.quay_wall`, `machine.gear`, `prop.cart`, `prop.crate`,
 `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well` and
 `traversal.ladder` are files. Block, floor slab, wall and cylinder equal their
-C++ shape to the bit; the others within 1e-5, so prepared scenes make their
+C++ shape to the bit; the others within 1e-5 m and 1e-4 of a tile, so prepared scenes make their
 meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
 | Shape | C++ | File |

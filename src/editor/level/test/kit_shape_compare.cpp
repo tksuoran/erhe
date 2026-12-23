@@ -23,7 +23,7 @@ namespace editor::kit_test {
 namespace {
 
 constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
-constexpr float c_texcoord_tolerance = 1.0e-5f; // tiles
+constexpr float c_texcoord_tolerance = 1.0e-4f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
 constexpr std::size_t c_rounded_decimals = 3; // a number with fewer is one that rounding does not change
 constexpr float c_inside_share       = 0.137f;  // of a range

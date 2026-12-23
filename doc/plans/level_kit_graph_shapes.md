@@ -491,7 +491,7 @@ in a shape's node list.
 
 - the same vertices and facets in the same order (D2), positions within
   1e-5 m (OB3), the same slot, texture kind and periods per facet;
-- the same texture coordinate 0 per corner (within 1e-5 of a tile) and
+- the same texture coordinate 0 per corner (within 1e-4 of a tile) and
   the same corner normals at hard edges (within 1e-4);
 - the same connectors by name, types, rail end, and frames within 1e-5;
 - the same handles, collision kind, seam sides, light frames and check
@@ -695,7 +695,7 @@ recommended and wait for the user's review (U8).
   (D6), as a group's reload carries links by pin name and type. The
   alternative leaves them on their mesh as G6 does for a record that does
   not fit. Recommended: carry.
-- OB3 D8's tolerances (1e-5 m, 1e-5 tile). Graph math and C++ arithmetic
+- OB3 D8's tolerances (1e-5 m; 1e-4 tile, ruled on 2026-12-23). Graph math and C++ arithmetic
   can round differently, so bit equality is not reachable for every
   shape. Recommended as stated; with U2 the tolerance guards the
   conversion only.
