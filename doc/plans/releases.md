@@ -137,7 +137,9 @@ P20. Assets whose licence or origin is stated nowhere in the repository:
 
 ## Decisions for the user
 
-Each answer is recorded here as a ruling before the steps it names start.
+Ruled by the user on 2026-12-23 ("Proceed as recommended"): D1 - D11, D13 and D14 are decided as recommended
+below. Of D12 the recommendation for the editor holds (`res/editor/models/` stays out, the generated test scenes
+stay in); the origin and licence of each asset of P20 still wait for the user.
 
 D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
 itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
@@ -312,7 +314,7 @@ that the user starts.
 1. CI builds the three programs. `build.yml` builds `editor`, `hextiles` and `bfxr`; fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Rulings. Record D1 - D14; apply D11 and D12 (Geogram options, files removed or licensed, `res/NOTICES.md`).
+2. Rulings (D12's origins are open). Apply D11 and D12 (Geogram options, files removed or licensed, `res/NOTICES.md`).
    Check: the geometry tests and `--target editor` on one tree.
 3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
    `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script

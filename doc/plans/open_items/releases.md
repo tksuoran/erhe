@@ -9,7 +9,7 @@ and `doc/cmake_conventions.md`.
 
 ## An agent can close
 
-- Steps 3 - 8, 10 and 11 of `doc/plans/releases.md`, in its order, once the decisions are ruled on.
+- Steps 3 - 8, 10 and 11 of `doc/plans/releases.md`, in its order, and D11 of step 2 (TetGen and Triangle off).
 
 ## Needs another platform or hardware
 
@@ -17,6 +17,6 @@ and `doc/cmake_conventions.md`.
 
 ## Needs the user
 
-- Rule on D1 - D14 of `doc/plans/releases.md`; D11 and D12 (licences of Geogram's parts and of the assets)
-  decide what a package may hold.
+- State the origin and licence of each asset of P20 in `doc/plans/releases.md` (D12): the hextiles graphics and
+  sounds decide whether that package can be published.
 - Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).
