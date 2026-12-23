@@ -1,0 +1,22 @@
+{
+  "synth_type": "Pluckr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.9948229456786066,
+    "material": 5,
+    "duration": 1.6439152639359236,
+    "pitch": 0.19658917414490135,
+    "strings": 1,
+    "damping": 0.39209447455359625,
+    "brightness": 0.14184277065098286,
+    "pluck": 0.483851658180356,
+    "coupling": 0.1941486282274127,
+    "strum": 0,
+    "tremolo": 0.75,
+    "vibrato": 0,
+    "tremoloRate": null,
+    "inharmonic": 0.056837664730846886
+  }
+}

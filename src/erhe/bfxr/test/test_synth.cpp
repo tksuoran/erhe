@@ -108,6 +108,20 @@ TEST(Synth, a_set_parameter_outdates_the_sound)
     EXPECT_EQ(synth.get_sound()->size(), 1u);
 }
 
+TEST(Synth, the_sound_is_compared_as_json_text)
+{
+    Plain_synth<Synth> synth{"Bfxr"};
+    Random             math_random{1};
+    Params             params = synth.get_params();
+    params.set("frequency_start", js::nan);
+    synth.set_params(params);
+    synth.generate_sound(math_random);
+    EXPECT_TRUE(synth.is_sound_current());
+    params.set("frequency_start", 0.5);
+    synth.set_params(params);
+    EXPECT_FALSE(synth.is_sound_current());
+}
+
 // The Pickup/Coin preset of Bfxr comes from a .bcol file and runs without a line of Bfxr's own
 TEST(Synth, bcol_template_matches_javascript)
 {
@@ -120,7 +134,7 @@ TEST(Synth, bcol_template_matches_javascript)
             ++count;
         }
     }
-    EXPECT_EQ(count, 3);
+    EXPECT_EQ(count, 8);
 }
 
 } // namespace erhe::bfxr::test

@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <bit>
 #include <limits>
 #include <stdexcept>
 
@@ -108,6 +109,32 @@ namespace {
 }
 
 } // anonymous namespace
+
+void Sample_statistics::add(const std::string& case_id, const std::span<const float> expected, const std::span<const float> actual)
+{
+    m_count += std::max(expected.size(), actual.size());
+    for (std::size_t i = 0; i < std::min(expected.size(), actual.size()); ++i) {
+        if (std::bit_cast<std::uint32_t>(expected[i]) == std::bit_cast<std::uint32_t>(actual[i])) {
+            ++m_equal_count;
+            continue;
+        }
+        const double difference = js::abs(static_cast<double>(expected[i]) - static_cast<double>(actual[i]));
+        const double extent     = js::is_nan(difference) ? std::numeric_limits<double>::infinity() : difference;
+        if (extent > m_largest) {
+            m_largest      = extent;
+            m_largest_case = case_id;
+        }
+    }
+}
+
+auto Sample_statistics::describe() const -> std::string
+{
+    const double share = (m_count > 0) ? ((100.0 * static_cast<double>(m_equal_count)) / static_cast<double>(m_count)) : 100.0;
+    return fmt::format(
+        "largest sample difference {:.3g}{}; {:.3f} % bit-equal, {} of {} samples differ",
+        m_largest, m_largest_case.empty() ? std::string{} : (" in " + m_largest_case), share, m_count - m_equal_count, m_count
+    );
+}
 
 auto run_steps(const Synth_definition& definition, const Golden_case& golden) -> Generated_case
 {

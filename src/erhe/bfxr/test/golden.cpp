@@ -84,19 +84,17 @@ auto decode_parameter(const Parameter_definition& info, const nlohmann::ordered_
     return from_hex_float(text);
 }
 
+void decode_params(const Synth_definition& definition, const nlohmann::ordered_json& json, Params& params)
+{
+    for (const auto& [name, value] : json.items()) {
+        const Parameter_definition* const info = definition.find_parameter(name);
+        params.set(name, (info != nullptr) ? decode_parameter(*info, value) : Parameter_value{from_hex_float(value.get<std::string>())});
+    }
+}
+
 auto load_golden_cases(const Synth_definition& definition) -> std::vector<Golden_case>
 {
     const nlohmann::ordered_json file = read_json(get_golden_directory() / "cases" / (definition.name + ".json"));
-    const auto decode = [&definition](Params& params, const nlohmann::ordered_json& json) {
-        for (const auto& [name, value] : json.items()) {
-            const Parameter_definition* const info = definition.find_parameter(name);
-            if (info == nullptr) {
-                throw std::runtime_error{definition.name + " has no parameter " + name};
-            }
-            params.set(name, decode_parameter(*info, value));
-        }
-    };
-
     std::vector<Golden_case> cases;
     Params                   defaults;
     for (const nlohmann::ordered_json& json : file.at("cases")) {
@@ -114,7 +112,7 @@ auto load_golden_cases(const Synth_definition& definition) -> std::vector<Golden
         }
         // "defaults" comes first and lists all parameters, the others list what differs from it
         entry.params = defaults;
-        decode(entry.params, json.at("params"));
+        decode_params(definition, json.at("params"), entry.params);
         if (entry.id == "defaults") {
             defaults = entry.params;
         }

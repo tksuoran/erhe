@@ -1,0 +1,9 @@
+{
+  "synth_type": "Pluckr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "material": 5,
+    "pitch": 0.25
+  }
+}

@@ -1547,6 +1547,53 @@
       "rms": "0x1.d5832ep-4 0x1.0530d4p-3 0x1.9cd51ep-4 0x1.b08384p-4 0x1.74cf0ep-4 0x1.e319c4p-5 0x1.59d642p-5 0x1.1a4858p-5 0x1.fd9496p-6 0x1.675a3ep-6 0x1.ffffaep-7 0x1.6ca00cp-7 0x1.04652p-7 0x1.79704ep-8 0x1.0ff884p-8 0x1.88c836p-9 0x1.1f2aaep-9 0x1.a2ed04p-10 0x1.324b44p-10 0x1.c1f81p-11 0x1.4a40fcp-11 0x1.e729f8p-12 0x1.679468p-12 0x1.08dd1cp-12 0x1.87ee76p-13 0x1.224ac2p-13 0x1.adb892p-14 0x1.3ed6c2p-14 0x1.dbaa46p-15 0x1.6508b2p-15 0x1.0ef83ep-15 0x1.99ba98p-16"
     },
     {
+      "id": "editor/named_generator",
+      "seed": 1,
+      "steps": [{"call":"set_generator","args":[0,"Birdr","generate_crow"]},{"call":"regenerate_source","args":[0]}],
+      "generate_draws": 26,
+      "params": {
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Crow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.590382493333891,\"voice\":3,\"duration\":0.7431830503279344,\"pitch\":0.16455430135130883,\"syllables\":1,\"gap\":0.3778287790901959,\"sweep\":-0.47642054080497476,\"arch\":0.2683857948286459,\"trill\":0.2734216051921249,\"trill_rate\":0.4,\"duet\":0.09287925102980808,\"rasp\":0.616805752448272,\"breath\":0.08512756519950926,\"rhythm\":0.12,\"variation\":0.11410729336785154},\"generator\":\"generate_crow\",\"renderSeed\":0.7986842156387866}]"
+      },
+      "render_draws": 0,
+      "length": 32774,
+      "samples": "-0x1.e018f2p-3 -0x1.c1d00ep-5 0x1.206a7p-3 0x1.ff47cp-4 0x1.408ep-3 0x1.43adc8p-2 0x1.c25088p-3 0x1.1393d8p-2 -0x1.3b19cp-3 0x1.b8f562p-6 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11",
+      "rms": "0x1.a72ca2p-4 0x1.c82538p-3 0x1.d5eb1cp-3 0x1.d477d4p-3 0x1.03312cp-2 0x1.f511fcp-3 0x1.fc4144p-3 0x1.f84218p-3 0x1.07792ep-2 0x1.f7275cp-3 0x1.e18d9ap-3 0x1.f4b662p-3 0x1.d850cep-3 0x1.7e19eep-3 0x1.5426d2p-3 0x1.190b34p-3 0x1.92c28cp-4 0x1.2af978p-4 0x1.70893ep-5 0x1.b90fcp-7 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.3a08cep-11 0x1.21ae8cp-11"
+    },
+    {
+      "id": "editor/regenerate_copied_sound",
+      "seed": 1,
+      "steps": [
+        {
+          "set": "sources",
+          "value": "[{\"synth\":\"Bfxr\",\"name\":\"Noise\",\"params\":{\"masterVolume\":0.5,\"waveType\":3,\"attackTime\":0,\"sustainTime\":0.3,\"sustainPunch\":0,\"decayTime\":0.4,\"compressionAmount\":0,\"frequency_start\":0.3,\"frequency_slide\":0,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0}}]"
+        },
+        {"call":"regenerate_source","args":[0]},
+        {"call":"regenerate_both"}
+      ],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[{\"synth\":\"Bfxr\",\"name\":\"Noise\",\"params\":{\"masterVolume\":0.5,\"waveType\":3,\"attackTime\":0,\"sustainTime\":0.3,\"sustainPunch\":0,\"decayTime\":0.4,\"compressionAmount\":0,\"frequency_start\":0.3,\"frequency_slide\":0,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0}}]"
+      },
+      "render_draws": 0,
+      "length": 24873,
+      "samples": "-0x1.929dbap-5 -0x1.b80daep-3 0x1.4e111ep-4 -0x1.f984ccp-10 -0x1.62f326p-6 0x1.b9dbd6p-3 -0x1.b2149ap-4 -0x1.85add2p-5 0x1.6bb678p-3 -0x1.cc46b2p-4 -0x1.d71594p-7 0x1.266318p-4 -0x1.f5f35ap-7 -0x1.68a4e8p-5 0x1.5563d8p-6 -0x1.9f6c4ep-9",
+      "rms": "0x1.14fc24p-3 0x1.24593ep-3 0x1.0f3168p-3 0x1.20ea84p-3 0x1.16b736p-3 0x1.2813ecp-3 0x1.1b04b2p-3 0x1.227812p-3 0x1.1b2e2ep-3 0x1.1fe8ap-3 0x1.213d6p-3 0x1.110758p-3 0x1.13b79ep-3 0x1.00a324p-3 0x1.dd1df4p-4 0x1.d817e4p-4 0x1.ab4ccep-4 0x1.947c5p-4 0x1.764d18p-4 0x1.5c5e7cp-4 0x1.50b62ap-4 0x1.279c0ap-4 0x1.1299cp-4 0x1.cda69p-5 0x1.a88ccp-5 0x1.8186a4p-5 0x1.318f62p-5 0x1.ff2362p-6 0x1.89e474p-6 0x1.2b66f4p-6 0x1.7b559p-7 0x1.6444eap-8"
+    },
+    {
+      "id": "editor/mutate_beside_empty_slot",
+      "seed": 1,
+      "steps": [{"call":"set_generator","args":[1,"Clonkr","*"]},{"call":"mutate_params"}],
+      "generate_draws": 19,
+      "params": {
+        "balance": "0x1.f49a37a99999ap-2",
+        "sources": "[null,{\"synth\":\"Clonkr\",\"name\":\"Rubber Thud\",\"params\":{\"masterVolume\":0.5,\"seed\":0.6128388606011868,\"material\":4,\"action\":0,\"size\":0.5510942884720862,\"hollowness\":0.5637235199799762,\"hardness\":0.344883761217352,\"damping\":0.687351159285754,\"duration\":0.47649657633155584},\"generator\":\"*\",\"selectedGenerator\":\"generate_rubber_thud\",\"renderSeed\":0.7207431411370635}]"
+      },
+      "render_draws": 0,
+      "length": 10185,
+      "samples": "0x1.6d0558p-2 -0x1.83093cp-3 0x1.04a51ap-5 0x1.7a467ep-7 -0x1.bf792cp-5 0x1.4ea3b6p-5 -0x1.949192p-6 0x1.9b2d7ap-7 -0x1.250368p-9 -0x1.95b0aep-10 0x1.183edcp-9 -0x1.4ddb74p-9 0x1.16f34ap-10 -0x1.bb601ep-11 -0x1.f21f0ap-15 -0x1.24b402p-13",
+      "rms": "0x1.72fd24p-4 0x1.e49298p-3 0x1.e65fe6p-3 0x1.58bbeap-3 0x1.35fc18p-3 0x1.b46dc6p-4 0x1.77057ap-4 0x1.3c7ee4p-4 0x1.a273a4p-5 0x1.8559bep-5 0x1.f96432p-6 0x1.dc1a6cp-6 0x1.65a378p-6 0x1.ea6d1cp-7 0x1.cbd804p-7 0x1.2ff4ccp-7 0x1.1d2d66p-7 0x1.83f844p-8 0x1.2f05eap-8 0x1.0a24fep-8 0x1.777908p-9 0x1.4e5b1ep-9 0x1.984bf4p-10 0x1.80c184p-10 0x1.3d2e52p-10 0x1.e43ba8p-11 0x1.87e5bcp-11 0x1.bba91ep-12 0x1.060b48p-11 0x1.cfd104p-12 0x1.86be3ep-12 0x1.32063ap-14"
+    },
+    {
       "id": "editor/empty_slot",
       "seed": 1,
       "steps": [
@@ -1562,6 +1609,731 @@
       "length": 20299,
       "samples": "0x1.8bd6bp-3 0x1.0227cap-9 -0x1.d9796ap-5 -0x1.498f7p-4 -0x1.d004a6p-5 -0x1.61758ep-6 -0x1.c54978p-10 0x1.928edep-8 0x1.0494c8p-7 0x1.6a65p-8 0x1.16af7p-9 0x1.183c76p-12 -0x1.3f0dccp-11 -0x1.abf31ep-11 -0x1.273fa4p-11 -0x1.014d62p-12",
       "rms": "0x1.556a24p-3 0x1.98eafap-3 0x1.4e80dp-3 0x1.10089cp-3 0x1.b90cc6p-4 0x1.64000ap-4 0x1.1ce6b4p-4 0x1.c44e6ap-5 0x1.670bfap-5 0x1.1cfcacp-5 0x1.c45b1ap-6 0x1.65456p-6 0x1.1a5edap-6 0x1.c0a7b2p-7 0x1.660f5p-7 0x1.1e097cp-7 0x1.c687a4p-8 0x1.68420cp-8 0x1.1d4158p-8 0x1.c48d6cp-9 0x1.661ae2p-9 0x1.1a96c2p-9 0x1.beeacap-10 0x1.62f69ep-10 0x1.1b8c62p-10 0x1.c45cep-11 0x1.67cb6ap-11 0x1.1d684p-11 0x1.c4fb9p-12 0x1.676d1p-12 0x1.1c2062p-12 0x1.8a5f6ap-13"
+    },
+    {
+      "id": "all/min",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_clockwork_familiar"},
+        {"set":"masterVolume","value":"0x1p+0"},
+        {"set":"seed","value":"0x0p+0"},
+        {"set":"balance","value":"0x0p+0"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1p+0",
+        "seed": "0x0p+0",
+        "balance": "0x0p+0",
+        "sources": "[{\"synth\":\"Machinr\",\"name\":\"Engine Trouble\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"mechanism\":4,\"duration\":3.462101934943348,\"speed\":0.5382998223393225,\"load\":0.7124414011836052,\"roughness\":0.883851658180356,\"looseness\":0.7243344135116785,\"size\":0.7703187808394432,\"startTime\":0.6474114728393033,\"stopTime\":0.4503991199424491},\"generator\":\"*\",\"selectedGenerator\":\"generate_engine_trouble\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Birdr\",\"name\":\"Warbler\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":1,\"duration\":0.8356429222971201,\"pitch\":0.4370783523842693,\"syllables\":5,\"gap\":0.09482137435115874,\"sweep\":-0.08430454712361096,\"arch\":0.420529631152749,\"trill\":0.40005158573621885,\"trill_rate\":0.2858931102906354,\"duet\":0.4670918839983642,\"rasp\":0.04,\"breath\":0.03,\"rhythm\":0.4361529973335564,\"variation\":0.5636909778928384},\"generator\":\"*\",\"selectedGenerator\":\"generate_warbler\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 152679,
+      "samples": "-0x1.18a08p-6 0x1.1c17cp-7 -0x1.e8ee12p-3 0x1.b41e08p-7 -0x1.b3b58cp-3 0x1.b2dccp-2 -0x1.533bd8p-2 -0x1.3716fp-4 -0x1.a46bd2p-2 0x1.d40198p-3 0x1.412c12p-2 0x1.6ee7ecp-7 -0x1.d214cep-4 -0x1.058ccp-2 -0x1.22bc5cp-2 -0x1.114996p-4",
+      "rms": "0x1.4e34fap-7 0x1.aaa544p-5 0x1.68546p-4 0x1.ba4848p-4 0x1.255faep-3 0x1.7ed57ap-3 0x1.b4fe02p-3 0x1.bc4416p-3 0x1.bcea2cp-3 0x1.ae1fb4p-3 0x1.d5361ep-3 0x1.bbac98p-3 0x1.d989ap-3 0x1.af5064p-3 0x1.792942p-3 0x1.be217p-3 0x1.92b7dp-3 0x1.bc5b88p-3 0x1.b13afap-3 0x1.c458d6p-3 0x1.f44196p-3 0x1.b56e7cp-3 0x1.a1a8b6p-3 0x1.7ffa94p-3 0x1.967f82p-3 0x1.d50d68p-3 0x1.eafcf2p-3 0x1.cd4d92p-3 0x1.672cd2p-3 0x1.264d42p-3 0x1.356df8p-4 0x1.431c3ap-5"
+    },
+    {
+      "id": "all/max",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_clockwork_familiar"},
+        {"set":"masterVolume","value":"0x1p+0"},
+        {"set":"seed","value":"0x1p+0"},
+        {"set":"balance","value":"0x1p+0"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1p+0",
+        "seed": "0x1p+0",
+        "balance": "0x1p+0",
+        "sources": "[{\"synth\":\"Machinr\",\"name\":\"Engine Trouble\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"mechanism\":4,\"duration\":3.462101934943348,\"speed\":0.5382998223393225,\"load\":0.7124414011836052,\"roughness\":0.883851658180356,\"looseness\":0.7243344135116785,\"size\":0.7703187808394432,\"startTime\":0.6474114728393033,\"stopTime\":0.4503991199424491},\"generator\":\"*\",\"selectedGenerator\":\"generate_engine_trouble\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Birdr\",\"name\":\"Warbler\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":1,\"duration\":0.8356429222971201,\"pitch\":0.4370783523842693,\"syllables\":5,\"gap\":0.09482137435115874,\"sweep\":-0.08430454712361096,\"arch\":0.420529631152749,\"trill\":0.40005158573621885,\"trill_rate\":0.2858931102906354,\"duet\":0.4670918839983642,\"rasp\":0.04,\"breath\":0.03,\"rhythm\":0.4361529973335564,\"variation\":0.5636909778928384},\"generator\":\"*\",\"selectedGenerator\":\"generate_warbler\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 152679,
+      "samples": "-0x1.fa2a62p-3 0x1.e9bbd6p-18 -0x1.0b101ep-3 -0x1.88d068p-2 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x1.5537ap-2 0x1.040b4ap-2 0x1.2db1bcp-2 0x1.464b0ep-2 0x1.01128ap-2 0x1.4ab30ep-2 0x1.292536p-2 0x1.b85b1cp-3 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "all/random/1",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_crystal_prize"},
+        {"set":"masterVolume","value":"0x1.41p-1"},
+        {"set":"seed","value":"0x1.8p-9"},
+        {"set":"balance","value":"0x1.0ep-1"}
+      ],
+      "generate_draws": 23,
+      "params": {
+        "masterVolume": "0x1.41p-1",
+        "seed": "0x1.8p-9",
+        "balance": "0x1.0ep-1",
+        "sources": "[{\"synth\":\"Jinglr\",\"name\":\"Failure\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893138931389315,\"instrumentSeed\":83106,\"phrase\":\"[{\\\"degree\\\":7,\\\"beats\\\":0.5},{\\\"degree\\\":4,\\\"beats\\\":0.5},{\\\"degree\\\":1,\\\"beats\\\":0.5},{\\\"degree\\\":0,\\\"beats\\\":1}]\",\"instrument\":7,\"key\":9,\"scale\":1,\"contour\":1,\"rhythm\":0,\"noteCount\":4,\"octave\":3,\"tempo\":108.82972564548254,\"swing\":0,\"brightness\":0.4981880309875123,\"decay\":0.2638177817920223,\"echo\":0.05865459809079766},\"generator\":\"*\",\"selectedGenerator\":\"generate_failure\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Clonkr\",\"name\":\"Glass Ping\",\"params\":{\"masterVolume\":0.5,\"seed\":0.19087357842363417,\"material\":1,\"action\":0,\"size\":0.13804590118117632,\"hollowness\":0.2769479533657432,\"hardness\":0.8183857948286458,\"damping\":0.1957505249325186,\"duration\":0.685810087795835},\"generator\":\"*\",\"selectedGenerator\":\"generate_glass_ping\",\"renderSeed\":0.042729709995910525}]"
+      },
+      "render_draws": 0,
+      "length": 121530,
+      "samples": "0x1.8b1bp-7 -0x1.712398p-6 -0x1.a78db4p-5 -0x1.74fbbep-4 -0x1.e0b9acp-6 -0x1.1cb102p-5 0x1.9e768ap-11 0x1.9c922ep-9 -0x1.e46feap-13 0x1.b8a22ep-11 0x1.587978p-13 -0x1.528b1cp-14 -0x1.6d11cap-13 -0x1.0d5aeap-13 0x1.cea232p-24 0x1.cea232p-24",
+      "rms": "0x1.4a2002p-4 0x1.40763ep-4 0x1.df4a5p-5 0x1.a6faecp-5 0x1.677b24p-5 0x1.3ef12ap-5 0x1.1a0ebcp-5 0x1.c46c84p-5 0x1.3fd14p-6 0x1.d9ffe8p-7 0x1.66f3e6p-5 0x1.b7e274p-6 0x1.61a4c4p-5 0x1.a7ade6p-6 0x1.37d6cep-9 0x1.30f4fp-9 0x1.ade91cp-10 0x1.e25912p-10 0x1.127afcp-10 0x1.4e2c3cp-11 0x1.038162p-11 0x1.918242p-12 0x1.39f366p-12 0x1.e04c88p-13 0x1.7323eap-13 0x1.1f5cfcp-13 0x1.bcea86p-14 0x1.158018p-14 0x1.216b5ep-22 0x1.cea232p-24 0x1.cea232p-24 0x1.c53b34p-24"
+    },
+    {
+      "id": "all/random/2",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_cyber_bird"},
+        {"set":"masterVolume","value":"0x1.78p-1"},
+        {"set":"seed","value":"0x1.4dp-2"},
+        {"set":"balance","value":"0x1.24p-2"}
+      ],
+      "generate_draws": 31,
+      "params": {
+        "masterVolume": "0x1.78p-1",
+        "seed": "0x1.4dp-2",
+        "balance": "0x1.24p-2",
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Parrot\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"voice\":2,\"duration\":0.7905254837358371,\"pitch\":0.4733593586250208,\"syllables\":1,\"gap\":0.2725677721202373,\"sweep\":-0.023405487090349175,\"arch\":0.512898476049304,\"trill\":0.3987057364196517,\"trill_rate\":0.4,\"duet\":0.28658133815042675,\"rasp\":0.49663649522699416,\"breath\":0.12084003750933335,\"rhythm\":0.12,\"variation\":0.25},\"generator\":\"*\",\"selectedGenerator\":\"generate_parrot\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Bfxr\",\"name\":\"Laser/Shoot\",\"params\":{\"masterVolume\":0.5,\"waveType\":1,\"attackTime\":0,\"sustainTime\":0.21807649866677822,\"sustainPunch\":0.06164093599654734,\"decayTime\":0.31947368625551464,\"compressionAmount\":0,\"frequency_start\":0.2973096580477431,\"frequency_slide\":-0.43575850205961614,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0.07671080259606243,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0.021364854997955263,\"dutySweep\":0.08547639115713537,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0},\"generator\":\"*\",\"selectedGenerator\":\"generate_laser_shoot\",\"renderSeed\":0.758442840538919}]"
+      },
+      "render_draws": 0,
+      "length": 34862,
+      "samples": "-0x1.37bbf2p-4 0x1.581abep-3 -0x1.a9ac9ep-3 0x1.b3576cp-3 0x1.065748p-2 0x1.3adedap-4 0x1.c9f7fap-4 0x1.02c0a6p-2 0x1.ce4e2cp-5 -0x1.8c51ecp-3 0x1.43408p-4 -0x1.8d7652p-8 -0x1.5efeb2p-23 -0x1.5efeb2p-23 -0x1.5efeb2p-23 -0x1.5efeb2p-23",
+      "rms": "0x1.4554cep-4 0x1.273c8ep-3 0x1.03f2fep-3 0x1.1fc218p-3 0x1.39011ap-3 0x1.41d34cp-3 0x1.34daa8p-3 0x1.44c71cp-3 0x1.6a3924p-3 0x1.7250f2p-3 0x1.5de404p-3 0x1.5b0ff4p-3 0x1.753cfap-3 0x1.750498p-3 0x1.56eeacp-3 0x1.3c0008p-3 0x1.486e2ep-3 0x1.45778p-3 0x1.2919f4p-3 0x1.c4d908p-4 0x1.5c4514p-4 0x1.c3527cp-5 0x1.6b6e0ep-6 0x1.4971eep-9 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.5efeb2p-23 0x1.45768ep-23"
+    },
+    {
+      "id": "all/random/3",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_goo_machine"},
+        {"set":"masterVolume","value":"0x1.71p-1"},
+        {"set":"seed","value":"0x1.4p-5"},
+        {"set":"balance","value":"0x1.d3p-2"}
+      ],
+      "generate_draws": 22,
+      "params": {
+        "masterVolume": "0x1.71p-1",
+        "seed": "0x1.4p-5",
+        "balance": "0x1.d3p-2",
+        "sources": "[{\"synth\":\"Squishr\",\"name\":\"Springy Goo\",\"params\":{\"masterVolume\":0.5,\"seed\":0.9948229456786066,\"texture\":5,\"viscosity\":0.8433678386150859,\"stretch\":0.9920944745535962,\"pressure\":0.5624414011836052,\"wetness\":0.4644936012104154,\"bubbleSize\":0.616222942341119,\"duration\":0.662898476049304},\"generator\":\"*\",\"selectedGenerator\":\"generate_springy_goo\",\"renderSeed\":0.45527112716808915},{\"synth\":\"Machinr\",\"name\":\"Clockwork\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"mechanism\":3,\"duration\":1.2500804501120002,\"speed\":0.25342301073484125,\"load\":0.16188097409904004,\"roughness\":0.044718901589512826,\"looseness\":0.2712003634078428,\"size\":0.10492685686331242,\"startTime\":0.0047354317931458355,\"stopTime\":0.1220529631152749},\"generator\":\"*\",\"selectedGenerator\":\"generate_clockwork\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 55129,
+      "samples": "0x1.07403p-4 -0x1.5bf732p-6 0x1.12ae4ap-4 0x1.412008p-4 -0x1.b31f12p-4 0x1.3c307p-3 0x1.aa3aaep-5 0x1.cbe67cp-4 0x1.3ae774p-12 0x1.13c6a8p-6 0x1.ec3bbep-10 0x1.3b478p-7 -0x1.618222p-8 0x1.1ca50ap-8 -0x1.463cfep-8 0x1.5e2f2ap-10",
+      "rms": "0x1.52cc8p-4 0x1.4a2ba4p-4 0x1.78277ap-4 0x1.3d3daap-4 0x1.772f72p-4 0x1.621ac8p-4 0x1.6d4e26p-4 0x1.7d5ad6p-4 0x1.621966p-4 0x1.747956p-4 0x1.49af0ep-4 0x1.9134a2p-4 0x1.3c4f6ap-4 0x1.68bfbcp-4 0x1.38f582p-4 0x1.ed3ff4p-5 0x1.24ea34p-5 0x1.5dcc3p-6 0x1.27f18p-6 0x1.9e062ep-7 0x1.29ca54p-7 0x1.a94828p-8 0x1.55bba6p-8 0x1.35cd92p-5 0x1.7ddd9ep-8 0x1.b9c34ep-9 0x1.b9ca56p-9 0x1.a68ac6p-9 0x1.ab9916p-9 0x1.6301a4p-9 0x1.9fed4ap-10 0x1.426d42p-11"
+    },
+    {
+      "id": "all/random/4",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_alien_beacon"},
+        {"set":"masterVolume","value":"0x1.d9p-1"},
+        {"set":"seed","value":"0x1.55p-2"},
+        {"set":"balance","value":"0x1.c6p-3"}
+      ],
+      "generate_draws": 26,
+      "params": {
+        "masterVolume": "0x1.d9p-1",
+        "seed": "0x1.55p-2",
+        "balance": "0x1.c6p-3",
+        "sources": "[{\"synth\":\"Signlr\",\"name\":\"Broken Radio\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"encoding\":3,\"duration\":2.471576451207511,\"carrier\":0.6373511592857539,\"deviation\":0.5546069266274571,\"symbols\":0.4644936012104154,\"packets\":4,\"gap\":0.156449238024652,\"drift\":0.6424932712339797,\"corruption\":0.6048720072256402,\"interference\":0.6955153269693255,\"echo\":0.02084003750933334},\"generator\":\"*\",\"selectedGenerator\":\"generate_broken_radio\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Choirr\",\"name\":\"Ominous\",\"params\":{\"masterVolume\":0.5,\"seed\":0.590382493333891,\"harmony\":2,\"duration\":3.6761165699921547,\"pitch\":0.07414767551701516,\"voices\":7,\"vowel\":0.2641059262305498,\"detune\":0.45005158573621884,\"swell\":0.31680575244827197,\"breath\":0.08683675359934569,\"motion\":0.2782145867357031},\"generator\":\"*\",\"selectedGenerator\":\"generate_ominous\",\"renderSeed\":0.7986842156387866}]"
+      },
+      "render_draws": 0,
+      "length": 162117,
+      "samples": "-0x1.5dd2a8p-7 -0x1.7a2552p-6 0x1.8cd27ap-5 -0x1.0eb9a2p-4 -0x1.5f8118p-4 0x1.ed6526p-5 0x1.67ebc2p-3 -0x1.9ee88cp-5 0x1.cd4f6cp-3 -0x1.dd4f3ep-4 0x1.21f342p-6 0x1.175bbep-5 -0x1.964ac4p-7 -0x1.b53428p-6 -0x1.0058a8p-11 0x1.8ca984p-13",
+      "rms": "0x1.daae12p-4 0x1.0061b8p-3 0x1.84885p-5 0x1.e0150ep-4 0x1.1d373p-4 0x1.e51fe8p-4 0x1.c58312p-4 0x1.9d8f58p-4 0x1.41a17cp-3 0x1.b2563ap-4 0x1.414de8p-4 0x1.6da73p-4 0x1.3921ep-3 0x1.18e95p-3 0x1.72e71ap-4 0x1.722afp-4 0x1.d27382p-4 0x1.36c022p-3 0x1.7b595ep-4 0x1.db28aap-4 0x1.733c3cp-4 0x1.3d437ep-5 0x1.0ad23ap-5 0x1.ff511ep-6 0x1.77863ap-6 0x1.7ec648p-6 0x1.29a78ep-6 0x1.d67828p-7 0x1.9cdc02p-7 0x1.116a7ap-7 0x1.3614a8p-8 0x1.ec96e2p-10"
+    },
+    {
+      "id": "all/random/5",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_garden_lute"},
+        {"set":"masterVolume","value":"0x1.61p-1"},
+        {"set":"seed","value":"0x1.8b8p-1"},
+        {"set":"balance","value":"0x1.c2p-3"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.61p-1",
+        "seed": "0x1.8b8p-1",
+        "balance": "0x1.c2p-3",
+        "sources": "[{\"synth\":\"Pluckr\",\"name\":\"Magic Harp\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"material\":4,\"duration\":4.452627418679185,\"pitch\":0.7905133694643155,\"strings\":6,\"damping\":0.10579744048416616,\"brightness\":0.566222942341119,\"pluck\":0.3916086284443736,\"coupling\":0.9979291782714427,\"strum\":0.8093448945088312,\"tremolo\":0,\"vibrato\":0,\"tremoloRate\":4,\"inharmonic\":0.19775766348466278},\"generator\":\"*\",\"selectedGenerator\":\"generate_magic_harp\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Crittr\",\"name\":\"Tiny Dragon\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":1,\"duration\":0.5658698512008413,\"pitch\":0.6425030959537252,\"size\":0.11684247085358948,\"morph\":0.6473096580477431,\"calls\":3,\"gap\":0.21717233470641076,\"contour\":-0.5114080269704573,\"growl\":0.11068242749897764,\"breath\":0.1740240302728489,\"flutter\":0.13446119893342257},\"generator\":\"*\",\"selectedGenerator\":\"generate_tiny_dragon\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 196361,
+      "samples": "-0x1.686226p-7 0x1.551704p-5 0x1.14849ep-18 -0x1.5f200ap-19 -0x1.b9768cp-20 -0x1.260afp-20 -0x1.54eebcp-21 -0x1.12b2e8p-22 0x1.e673a4p-25 0x1.515078p-22 0x1.1a93ecp-21 0x1.787712p-21 0x1.c5d5acp-21 0x1.02cb2cp-20 0x1.1d1076p-20 0x1.32b62p-20",
+      "rms": "0x1.244424p-5 0x1.dd70dep-6 0x1.814668p-6 0x1.75d668p-6 0x1.244716p-16 0x1.125898p-18 0x1.59fdbep-19 0x1.214af2p-19 0x1.e72906p-20 0x1.9499fcp-20 0x1.49b7f6p-20 0x1.05c2cap-20 0x1.9035ap-21 0x1.206164p-21 0x1.763cd4p-22 0x1.80627p-23 0x1.8b0a96p-25 0x1.19989ep-23 0x1.13376p-22 0x1.8f7856p-22 0x1.006288p-21 0x1.33e832p-21 0x1.62b886p-21 0x1.8d3cbp-21 0x1.b3d95cp-21 0x1.d6e896p-21 0x1.f6bce2p-21 0x1.09d162p-20 0x1.16efcap-20 0x1.22d8cp-20 0x1.2da876p-20 0x1.337544p-20"
+    },
+    {
+      "id": "all/random/6",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_reality_error"},
+        {"set":"masterVolume","value":"0x1.0dp-1"},
+        {"set":"seed","value":"0x1p-9"},
+        {"set":"balance","value":"0x1.538p-1"}
+      ],
+      "generate_draws": 25,
+      "params": {
+        "masterVolume": "0x1.0dp-1",
+        "seed": "0x1p-9",
+        "balance": "0x1.538p-1",
+        "sources": "[{\"synth\":\"Riftr\",\"name\":\"Portal Tear\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"excitation\":3,\"duration\":2.765891741449013,\"pitch\":0.5405133694643155,\"bend\":0.4686621017754078,\"space\":0.7757774872705341,\"feedback\":0.8022600993979723,\"dispersion\":0.8277390856295823,\"motion\":0.9974114728393033,\"field\":0.6821084508672357,\"reverse\":0.2721970793558285},\"generator\":\"*\",\"selectedGenerator\":\"generate_portal_tear\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Glitchr\",\"name\":\"Codec Warble\",\"params\":{\"masterVolume\":0.5,\"seed\":0.42738195578567684,\"duration\":0.8544931349344551,\"pitch\":0.44674316863529384,\"fragment\":0.12357945919502528,\"repeat\":0.4578477264381945,\"chaos\":0.8835540129803121,\"dropout\":0.12146541838301346,\"crush\":0.4763494313694537,\"rate\":0.008545941999182105,\"mode\":1},\"generator\":\"*\",\"selectedGenerator\":\"generate_teleport_error\",\"renderSeed\":0.590382493333891}]"
+      },
+      "render_draws": 0,
+      "length": 121976,
+      "samples": "0x1.a51c84p-6 0x1.7a2324p-5 0x1.7444c8p-9 0x1.22ad1cp-6 0x1.bb4d9ap-5 -0x1.b65fecp-8 0x1.04a786p-5 -0x1.200f0ap-7 -0x1.ec167cp-12 0x1.cee77p-8 -0x1.f7d1e6p-9 -0x1.352a36p-7 0x1.e06a22p-8 0x1.d83092p-9 0x1.e130eap-7 0x1.2fe4d4p-7",
+      "rms": "0x1.fcb90cp-5 0x1.563088p-4 0x1.46c51ap-4 0x1.34bde4p-4 0x1.20344ep-4 0x1.49f2d6p-5 0x1.888a3ap-5 0x1.be0ffep-5 0x1.53246p-4 0x1.0f6876p-4 0x1.451f4p-6 0x1.10446ep-6 0x1.69ada4p-7 0x1.70ec3ap-7 0x1.1ef8ap-7 0x1.00fc66p-7 0x1.b3aae8p-8 0x1.8c08bap-8 0x1.6a5234p-8 0x1.4d8b1ep-8 0x1.b60b52p-8 0x1.031454p-7 0x1.03a612p-7 0x1.616f9p-7 0x1.602186p-7 0x1.bd4b2p-7 0x1.d26f02p-7 0x1.ff69a4p-7 0x1.23a9dep-6 0x1.33c35cp-6 0x1.1c0beap-6 0x1.911d16p-7"
+    },
+    {
+      "id": "all/random/7",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_soft_landing"},
+        {"set":"masterVolume","value":"0x1.8p-7"},
+        {"set":"seed","value":"0x1.f8p-5"},
+        {"set":"balance","value":"0x1.f4p-1"}
+      ],
+      "generate_draws": 19,
+      "params": {
+        "masterVolume": "0x1.8p-7",
+        "seed": "0x1.f8p-5",
+        "balance": "0x1.f4p-1",
+        "sources": "[{\"synth\":\"Bouncr\",\"name\":\"Glass on Stone\",\"params\":{\"masterVolume\":0.5,\"material\":3,\"surface\":0,\"force\":0.5144936012104153,\"duration\":1.2848407739773393,\"size\":0.34051336946431543,\"hardness\":0.7843310508877038,\"tail\":0.5882972564548254,\"seed\":0.425796952098608,\"count\":1,\"bounce\":0.65,\"gravity\":0.5,\"spin\":0},\"generator\":\"*\",\"selectedGenerator\":\"generate_marble\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Squishr\",\"name\":\"Gulp\",\"params\":{\"masterVolume\":0.5,\"seed\":0.0673698834143579,\"texture\":4,\"viscosity\":0.4466364952269941,\"stretch\":0.2486267541884445,\"pressure\":0.47112342952750624,\"wetness\":0.8495047792792321,\"bubbleSize\":0.5963479404803366,\"duration\":0.3222859738627449},\"generator\":\"*\",\"selectedGenerator\":\"generate_gulp\",\"renderSeed\":0.3946193160954863}]"
+      },
+      "render_draws": 0,
+      "length": 56661,
+      "samples": "-0x1.5d899cp-12 -0x1.bca792p-10 -0x1.7fea0ap-11 0x1.188c7ep-13 -0x1.c21458p-20 0x1.46486cp-19 -0x1.b7987ap-21 -0x1.ad5adep-22 -0x1.6308bcp-24 -0x1.3c564ep-26 0x1.14cdeep-26 0x1.fd731p-25 0x1.9bcb86p-25 0x1.2dab68p-25 0x1.f3e5p-26 0x1.504558p-26",
+      "rms": "0x1.6bbd32p-9 0x1.7c992ap-10 0x1.af9534p-11 0x1.f63292p-12 0x1.5d5b2p-11 0x1.65ba2cp-12 0x1.1679p-11 0x1.311a9p-12 0x1.f2babcp-13 0x1.474a72p-14 0x1.913c7ap-16 0x1.f77d3p-18 0x1.381abp-20 0x1.a801ep-21 0x1.53635p-21 0x1.0f9eeap-21 0x1.b2cb02p-22 0x1.5c1d54p-22 0x1.16971cp-22 0x1.be025p-23 0x1.6521f6p-23 0x1.1dcf8cp-23 0x1.c99d5p-24 0x1.6e7p-24 0x1.254f86p-24 0x1.d5b39p-25 0x1.782a2ap-25 0x1.2d436p-25 0x1.e2bf4p-26 0x1.82f79ep-26 0x1.3675c6p-26 0x1.bbb83p-27"
+    },
+    {
+      "id": "all/random/8",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_spark_impact"},
+        {"set":"masterVolume","value":"0x1.4p-3"},
+        {"set":"seed","value":"0x1.4p-1"},
+        {"set":"balance","value":"0x1.34p-2"}
+      ],
+      "generate_draws": 22,
+      "params": {
+        "masterVolume": "0x1.4p-3",
+        "seed": "0x1.4p-1",
+        "balance": "0x1.34p-2",
+        "sources": "[{\"synth\":\"Clonkr\",\"name\":\"Ceramic Crack\",\"params\":{\"masterVolume\":0.5,\"seed\":0.425796952098608,\"material\":3,\"action\":2,\"size\":0.39393630959093573,\"hollowness\":0.2920944745535962,\"hardness\":0.8562207005918027,\"damping\":0.8454664923623204,\"duration\":0.2641486282274127},\"generator\":\"*\",\"selectedGenerator\":\"generate_ceramic_crack\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Zappr\",\"name\":\"Lightning Arc\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"duration\":0.8910306539386511,\"voltage\":0.8277867166791112,\"arcs\":2,\"branching\":0.887128584459424,\"crackle\":0.08089862698689104,\"hum\":0.05869726745411753,\"spark\":0.47357945919502525,\"spread\":0.08313909057527781,\"decay\":0.9184878090862185},\"generator\":\"*\",\"selectedGenerator\":\"generate_lightning_arc\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 39294,
+      "samples": "0x1.c273b2p-5 -0x1.e61f52p-5 0x1.10fe72p-5 -0x1.73fde2p-7 -0x1.0d9da4p-8 -0x1.1351c2p-8 -0x1.2ec9ep-10 -0x1.9bd676p-12 0x1.15d7bep-10 0x1.ef82eep-13 0x1.aada76p-11 0x1.9d75fap-11 0x1.8d8d36p-12 0x1.4edb1ep-11 0x1.8a9874p-11 0x1.41a906p-11",
+      "rms": "0x1.07054p-5 0x1.15877ep-5 0x1.ec5fp-6 0x1.f62092p-6 0x1.969a62p-6 0x1.4b159cp-6 0x1.1ed23p-6 0x1.d92a6ep-7 0x1.caa99cp-7 0x1.dacc86p-8 0x1.5c70dcp-8 0x1.aed7ecp-9 0x1.a99f5ep-10 0x1.1ed862p-10 0x1.bab808p-11 0x1.a3179cp-11 0x1.7d01f2p-11 0x1.670716p-11 0x1.8ad818p-11 0x1.84f0ep-11 0x1.6cb522p-11 0x1.7a344ep-11 0x1.6a13f8p-11 0x1.5b986cp-11 0x1.846d5ap-11 0x1.661702p-11 0x1.581b8ap-11 0x1.688164p-11 0x1.617ee2p-11 0x1.56f248p-11 0x1.5e3936p-11 0x1.42f128p-11"
+    },
+    {
+      "id": "all/random/9",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_shockwave"},
+        {"set":"masterVolume","value":"0x1.96p-3"},
+        {"set":"seed","value":"0x1.b4p-1"},
+        {"set":"balance","value":"0x1.22p-3"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.96p-3",
+        "seed": "0x1.b4p-1",
+        "balance": "0x1.22p-3",
+        "sources": "[{\"synth\":\"Boomr\",\"name\":\"Meteor\",\"params\":{\"masterVolume\":0.5,\"seed\":0.15449313493445516,\"duration\":3.8577092246152462,\"size\":0.9138695428147912,\"pressure\":0.999223441851791,\"blast\":0.7865813381504267,\"debris\":0.8721970793558285,\"gas\":0.39431529024150225,\"aftershock\":0.993675579642877,\"rubbleSize\":0.8562207005918027,\"spread\":0.6986267541884444,\"tail\":0.8211234295275062,\"muffle\":0.374257168918848,\"mechanism\":3,\"space\":0.8451355442404747},\"generator\":\"*\",\"selectedGenerator\":\"generate_meteor\",\"renderSeed\":0.48914389545097947},{\"synth\":\"Breathr\",\"name\":\"Inhale\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"source\":0,\"mode\":0,\"duration\":0.6835540129803122,\"direction\":-0.8816142051713541,\"cycles\":1,\"effort\":0.3643446694128215,\"inhale\":0.42,\"hold\":0.04,\"throat\":0.32634943136945366,\"rasp\":0.006836753599345684,\"flutter\":0.10265493248356507,\"space\":0.07084589920006693},\"generator\":\"*\",\"selectedGenerator\":\"generate_inhale\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 170125,
+      "samples": "-0x1.a67314p-8 0x1.ac7d24p-6 -0x1.2dd2bep-8 -0x1.e7a132p-7 -0x1.c997b2p-9 0x1.9e0284p-10 0x1.3c736cp-9 0x1.dd9722p-7 0x1.ddecc6p-7 0x1.9e571cp-8 -0x1.1bc92p-9 -0x1.141686p-12 0x1.4d6156p-11 -0x1.3919d6p-10 -0x1.1298bap-8 0x1.55496ep-14",
+      "rms": "0x1.020d0ep-4 0x1.a7a928p-5 0x1.e37edep-5 0x1.43e64ep-5 0x1.413422p-5 0x1.564428p-5 0x1.ee9658p-6 0x1.725b56p-6 0x1.158a84p-5 0x1.acf38ap-6 0x1.b1a766p-6 0x1.6e6114p-6 0x1.32e752p-6 0x1.12ad04p-6 0x1.165336p-6 0x1.e0473cp-7 0x1.5f2362p-7 0x1.635d82p-7 0x1.2ff9p-6 0x1.9c810cp-7 0x1.dd123p-8 0x1.324f64p-7 0x1.e2aa9cp-8 0x1.296e6p-8 0x1.2bee6cp-8 0x1.2ff094p-8 0x1.84917ap-9 0x1.bc314p-9 0x1.a5260cp-9 0x1.5e426p-9 0x1.47675ep-9 0x1.3afe26p-9"
+    },
+    {
+      "id": "all/random/10",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_haunted_hardware"},
+        {"set":"masterVolume","value":"0x1.01p-1"},
+        {"set":"seed","value":"0x1.d6p-1"},
+        {"set":"balance","value":"0x1.62p-1"}
+      ],
+      "generate_draws": 21,
+      "params": {
+        "masterVolume": "0x1.01p-1",
+        "seed": "0x1.d6p-1",
+        "balance": "0x1.62p-1",
+        "sources": "[{\"synth\":\"Clonkr\",\"name\":\"Ceramic Crack\",\"params\":{\"masterVolume\":0.5,\"seed\":0.425796952098608,\"material\":3,\"action\":2,\"size\":0.39393630959093573,\"hollowness\":0.2920944745535962,\"hardness\":0.8562207005918027,\"damping\":0.8454664923623204,\"duration\":0.2641486282274127},\"generator\":\"*\",\"selectedGenerator\":\"generate_ceramic_crack\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Glitchr\",\"name\":\"Phrase Stutter\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7671080259606242,\"duration\":0.7910306539386511,\"pitch\":0.39862675418844445,\"fragment\":0.261497906036675,\"repeat\":0.81188097409904,\"chaos\":0.1040725972270593,\"dropout\":0.17228597386274486,\"crush\":0.023579459195025264,\"rate\":0.07892386321909726,\"mode\":6},\"generator\":\"*\",\"selectedGenerator\":\"generate_buffer_skip\",\"renderSeed\":0.28586167353205383}]"
+      },
+      "render_draws": 0,
+      "length": 34884,
+      "samples": "-0x1.845e5ep-5 0x1.f158a6p-4 0x1.8893fap-8 -0x1.e0f846p-6 -0x1.02cfdep-5 -0x1.4eac9ap-6 0x1.37d5e2p-5 0x1.d2e2bp-5 -0x1.8fe694p-4 0x1.145dfap-4 0x1.3bb522p-4 -0x1.e7284cp-7 -0x1.2d0c56p-10 -0x1.8ce198p-5 0x1.a86ad8p-5 0x1.40f682p-4",
+      "rms": "0x1.16752ep-4 0x1.0cc50ap-4 0x1.11126ap-4 0x1.0d0554p-4 0x1.d2fd38p-5 0x1.df17ap-5 0x1.cbba7p-5 0x1.c1614ap-5 0x1.c814a6p-5 0x1.ae854ep-5 0x1.b06fp-5 0x1.a27834p-5 0x1.a83834p-5 0x1.9bb846p-5 0x1.9c3ed2p-5 0x1.a4751cp-5 0x1.9ff66p-5 0x1.a4022ap-5 0x1.9d729cp-5 0x1.9ceeaep-5 0x1.a968cap-5 0x1.a0915ap-5 0x1.9e08ep-5 0x1.9ef738p-5 0x1.9810d8p-5 0x1.adf48ap-5 0x1.a3f55cp-5 0x1.a6605ep-5 0x1.aa56b4p-5 0x1.ac69bep-5 0x1.b33ba6p-5 0x1.642504p-5"
+    },
+    {
+      "id": "all/random/11",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_haunted"},
+        {"set":"masterVolume","value":"0x1.06p-1"},
+        {"set":"seed","value":"0x1.0f8p-1"},
+        {"set":"balance","value":"0x1.378p-1"}
+      ],
+      "generate_draws": 25,
+      "params": {
+        "masterVolume": "0x1.06p-1",
+        "seed": "0x1.0f8p-1",
+        "balance": "0x1.378p-1",
+        "sources": "[{\"synth\":\"Choirr\",\"name\":\"Robot Choir\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"harmony\":0,\"duration\":2.271576451207511,\"pitch\":0.6105133694643154,\"voices\":4,\"vowel\":0.7370613733306527,\"detune\":0.05765945129096508,\"swell\":0.07535360377281905,\"breath\":0.02487057364196517,\"motion\":0.02276355635840446},\"generator\":\"*\",\"selectedGenerator\":\"generate_robot_choir\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Riftr\",\"name\":\"Force Field\",\"params\":{\"masterVolume\":0.5,\"seed\":0.42738195578567684,\"excitation\":2,\"duration\":2.0693049617111683,\"pitch\":0.22943780317902565,\"bend\":-0.0026054650917649302,\"space\":0.060884663858450955,\"feedback\":0.8226010221848264,\"dispersion\":0.4568432103842497,\"motion\":0.3000515857362189,\"field\":0.6072620735270903,\"reverse\":0.008545941999182105},\"generator\":\"*\",\"selectedGenerator\":\"generate_force_field\",\"renderSeed\":0.590382493333891}]"
+      },
+      "render_draws": 0,
+      "length": 100177,
+      "samples": "-0x1.edb81p-8 0x1.9bacc2p-6 0x1.7198dap-6 -0x1.bb4eap-5 0x1.2502a8p-2 -0x1.08624ep-5 0x1.13b12cp-4 0x1.dc1752p-4 -0x1.7566eap-3 0x1.cf8e74p-11 -0x1.4f229cp-3 -0x1.46ae54p-7 -0x1.74ed2ep-7 -0x1.28d3aap-8 0x1.a190c2p-5 -0x1.d1abe4p-6",
+      "rms": "0x1.da241p-7 0x1.0715bap-5 0x1.96a8e2p-5 0x1.ae3882p-5 0x1.7915bp-5 0x1.797814p-5 0x1.18baecp-4 0x1.e13eaep-4 0x1.419bdp-3 0x1.548cbp-3 0x1.279426p-3 0x1.b7e0b8p-4 0x1.801a0ep-4 0x1.c2c8e2p-4 0x1.313f1ap-3 0x1.6d8f8ep-3 0x1.79a05ap-3 0x1.500788p-3 0x1.0356c4p-3 0x1.afa25ep-4 0x1.b49ca6p-4 0x1.0603e6p-3 0x1.1f557p-3 0x1.017e08p-3 0x1.7c3b5ep-4 0x1.f9596p-5 0x1.956026p-5 0x1.83431ep-5 0x1.787b2ep-5 0x1.56248ep-5 0x1.27585p-5 0x1.7c6296p-6"
+    },
+    {
+      "id": "all/random/12",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_spell_hit"},
+        {"set":"masterVolume","value":"0x1.27p-2"},
+        {"set":"seed","value":"0x1.34p-4"},
+        {"set":"balance","value":"0x1.29p-1"}
+      ],
+      "generate_draws": 24,
+      "params": {
+        "masterVolume": "0x1.27p-2",
+        "seed": "0x1.34p-4",
+        "balance": "0x1.29p-1",
+        "sources": "[{\"synth\":\"Whooshr\",\"name\":\"Fast Projectile\",\"params\":{\"masterVolume\":0.5,\"seed\":0.45527112716808915,\"duration\":0.2471576451207511,\"size\":0.193675579642877,\"air\":0.7483862260356545,\"whistle\":0.5451355442404746,\"movement\":0.9720743141137064,\"focus\":0.8277390856295823,\"flutter\":0.07958583565428853},\"generator\":\"*\",\"selectedGenerator\":\"generate_fast_projectile\",\"renderSeed\":0.48878831742331386},{\"synth\":\"Fractr\",\"name\":\"Ice Wall\",\"params\":{\"masterVolume\":0.5,\"seed\":0.042729709995910525,\"material\":1,\"duration\":1.8317397024016828,\"fragments\":35,\"fragmentSize\":0.5235794591950252,\"spread\":0.7078477264381945,\"decay\":0.5301324077881873,\"gravity\":0.3143446694128215,\"bounce\":0.25726207352709024,\"stress\":0.7913106677820906,\"shards\":0.35,\"fracture\":0.774257168918848},\"generator\":\"*\",\"selectedGenerator\":\"generate_ice_wall\",\"renderSeed\":0.42738195578567684}]"
+      },
+      "render_draws": 0,
+      "length": 80780,
+      "samples": "0x1.1f885ap-5 -0x1.3d1172p-7 0x1.5e5a58p-7 -0x1.018462p-9 0x1.4c690cp-7 0x1.1b6bfap-7 -0x1.790e16p-7 -0x1.d7c878p-9 0x1.2fd59ep-14 -0x1.1362f4p-10 -0x1.12ea0cp-10 -0x1.12ea0cp-10 -0x1.12ea0cp-10 -0x1.12ea0cp-10 -0x1.12ea0cp-10 -0x1.12ea0cp-10",
+      "rms": "0x1.edbb76p-5 0x1.9e4f12p-5 0x1.4bf752p-5 0x1.303972p-7 0x1.23775cp-7 0x1.3fb7d2p-7 0x1.0a4cc6p-7 0x1.e85306p-8 0x1.d655aep-8 0x1.136736p-7 0x1.03ffaep-7 0x1.d9b55ep-8 0x1.b4a656p-8 0x1.7478cp-8 0x1.92a3d6p-9 0x1.feafp-10 0x1.35a5dep-9 0x1.65ca18p-10 0x1.12faa8p-10 0x1.12edd2p-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.12ea0cp-10 0x1.0a773ep-10"
+    },
+    {
+      "id": "all/random/13",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_heavy_magic"},
+        {"set":"masterVolume","value":"0x1.22p-1"},
+        {"set":"seed","value":"0x1.71p-2"},
+        {"set":"balance","value":"0x1.2p-4"}
+      ],
+      "generate_draws": 29,
+      "params": {
+        "masterVolume": "0x1.22p-1",
+        "seed": "0x1.71p-2",
+        "balance": "0x1.2p-4",
+        "sources": "[{\"synth\":\"Boomr\",\"name\":\"Meteor\",\"params\":{\"masterVolume\":0.5,\"seed\":0.15449313493445516,\"duration\":3.8577092246152462,\"size\":0.9138695428147912,\"pressure\":0.999223441851791,\"blast\":0.7865813381504267,\"debris\":0.8721970793558285,\"gas\":0.39431529024150225,\"aftershock\":0.993675579642877,\"rubbleSize\":0.8562207005918027,\"spread\":0.6986267541884444,\"tail\":0.8211234295275062,\"muffle\":0.374257168918848,\"mechanism\":3,\"space\":0.8451355442404747},\"generator\":\"*\",\"selectedGenerator\":\"generate_meteor\",\"renderSeed\":0.48914389545097947},{\"synth\":\"Zappr\",\"name\":\"Static Spark\",\"params\":{\"masterVolume\":0.5,\"seed\":0.2054697866551578,\"duration\":0.19103147689718752,\"voltage\":0.8184878090862184,\"arcs\":2,\"branching\":0.028631036763545125,\"crackle\":0.008545941999182105,\"hum\":0.008547639115713537,\"spark\":0.9180764986667782,\"spread\":0.15973684312775732,\"decay\":0.03538438450545072},\"generator\":\"*\",\"selectedGenerator\":\"generate_static_spark\",\"renderSeed\":0.6581296445801854}]"
+      },
+      "render_draws": 0,
+      "length": 170125,
+      "samples": "-0x1.77d9e6p-6 0x1.1a2376p-3 -0x1.d819e6p-6 -0x1.793bcp-5 -0x1.61ff1cp-7 0x1.4047d8p-8 0x1.e99de8p-8 0x1.71778ap-5 0x1.71b9cap-5 0x1.40894ap-6 -0x1.b713a6p-8 -0x1.ab2ab6p-11 0x1.01e7b2p-9 -0x1.e46f0ap-9 -0x1.a8dbfep-7 0x1.08058cp-12",
+      "rms": "0x1.8ece92p-3 0x1.435d26p-3 0x1.703bdcp-3 0x1.e68014p-4 0x1.e714dep-4 0x1.084846p-3 0x1.7e9daap-4 0x1.1e82a8p-4 0x1.ad6a44p-4 0x1.4bd6e8p-4 0x1.4f7a38p-4 0x1.1b6eecp-4 0x1.dad85cp-5 0x1.a8fb62p-5 0x1.aea0c8p-5 0x1.738bdcp-5 0x1.0fa48cp-5 0x1.12e9bp-5 0x1.d64f72p-5 0x1.3f1da4p-5 0x1.7110b2p-6 0x1.d9ed4ap-6 0x1.7564d4p-6 0x1.cc3074p-7 0x1.d00ebep-7 0x1.d6426cp-7 0x1.2c995p-7 0x1.57a14cp-7 0x1.45cda2p-7 0x1.0ef67ap-7 0x1.fa9034p-8 0x1.e75c5ep-8"
+    },
+    {
+      "id": "all/random/14",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_phase_step"},
+        {"set":"masterVolume","value":"0x1.cbp-2"},
+        {"set":"seed","value":"0x1.b4p-2"},
+        {"set":"balance","value":"0x1.058p-1"}
+      ],
+      "generate_draws": 24,
+      "params": {
+        "masterVolume": "0x1.cbp-2",
+        "seed": "0x1.b4p-2",
+        "balance": "0x1.058p-1",
+        "sources": "[{\"synth\":\"Whooshr\",\"name\":\"Fast Projectile\",\"params\":{\"masterVolume\":0.5,\"seed\":0.45527112716808915,\"duration\":0.2471576451207511,\"size\":0.193675579642877,\"air\":0.7483862260356545,\"whistle\":0.5451355442404746,\"movement\":0.9720743141137064,\"focus\":0.8277390856295823,\"flutter\":0.07958583565428853},\"generator\":\"*\",\"selectedGenerator\":\"generate_fast_projectile\",\"renderSeed\":0.48878831742331386},{\"synth\":\"Riftr\",\"name\":\"Time Rewind\",\"params\":{\"masterVolume\":0.5,\"seed\":0.042729709995910525,\"excitation\":0,\"duration\":1.6459916241467,\"pitch\":0.5366333637386561,\"bend\":-0.5032315218122676,\"space\":0.5456575581803917,\"feedback\":0.7354950731853023,\"dispersion\":0.7578477264381945,\"motion\":0.40684321038424975,\"field\":0.7857585020596161,\"reverse\":0.9433611504896544},\"generator\":\"*\",\"selectedGenerator\":\"generate_time_rewind\",\"renderSeed\":0.42738195578567684}]"
+      },
+      "render_draws": 0,
+      "length": 72588,
+      "samples": "-0x1.8aa73cp-7 -0x1.50e64ep-7 0x1.81f514p-14 -0x1.05a04p-12 -0x1.0fe84cp-11 -0x1.600d62p-12 -0x1.3ea782p-13 -0x1.44f368p-13 -0x1.0fe0e4p-16 -0x1.68f9b8p-11 -0x1.9b8276p-9 -0x1.a12a68p-8 -0x1.f6e58ep-10 0x1.ee1f1p-9 0x1.ea94b4p-5 -0x1.a6967ep-4",
+      "rms": "0x1.e75d3cp-9 0x1.4e97ap-5 0x1.5ada0ap-4 0x1.64c002p-6 0x1.205694p-10 0x1.d46c0ep-11 0x1.4a72aep-11 0x1.936986p-12 0x1.325174p-12 0x1.f8b9b8p-13 0x1.673054p-13 0x1.4ae366p-13 0x1.319218p-13 0x1.3ca94p-13 0x1.4ecf8cp-13 0x1.825ea2p-13 0x1.c6ec3ep-13 0x1.24aad4p-12 0x1.d74e14p-12 0x1.63688p-11 0x1.f48fep-11 0x1.8d14a8p-10 0x1.ab0814p-9 0x1.157e5ep-8 0x1.85ed92p-8 0x1.509ea8p-7 0x1.e2af32p-7 0x1.1f7a76p-6 0x1.a07decp-5 0x1.0f8086p-4 0x1.1506cp-4 0x1.d53e18p-5"
+    },
+    {
+      "id": "all/random/15",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_hatchling"},
+        {"set":"masterVolume","value":"0x1.e8p-3"},
+        {"set":"seed","value":"0x1.9ep-2"},
+        {"set":"balance","value":"0x1.9cp-2"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.e8p-3",
+        "seed": "0x1.9ep-2",
+        "balance": "0x1.9cp-2",
+        "sources": "[{\"synth\":\"Fractr\",\"name\":\"Bone Snap\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"material\":6,\"duration\":0.37933810375630855,\"fragments\":7,\"fragmentSize\":0.6990289332345129,\"spread\":0.08958583565428853,\"decay\":0.08007982398848981,\"gravity\":0.8977576634846628,\"bounce\":0.016672030007466674,\"stress\":0.49242038698866963,\"shards\":0.07373242035508157,\"fracture\":0.9952566847321578},\"generator\":\"*\",\"selectedGenerator\":\"generate_bone_scatter\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Crittr\",\"name\":\"Meow\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":7,\"duration\":0.6434863372705877,\"pitch\":0.4921265790145844,\"size\":0.35049340850673616,\"morph\":0.9184878090862185,\"calls\":1,\"gap\":0.061444784088525925,\"contour\":-0.2641068897093646,\"growl\":0.014700268099550159,\"breath\":0.04419055646285415,\"flutter\":0.08494207426672802},\"generator\":\"*\",\"selectedGenerator\":\"generate_meow\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 28378,
+      "samples": "-0x1.0b5078p-6 -0x1.433782p-4 0x1.317a5ep-6 0x1.a2b5aep-6 -0x1.075612p-4 -0x1.16e9eep-5 -0x1.22c6bp-6 -0x1.c7e988p-9 0x1.68d014p-6 -0x1.6f0d1p-7 -0x1.183176p-6 -0x1.1787bcp-7 -0x1.1b80fep-7 -0x1.28cfbp-9 -0x1.d3eb28p-8 -0x1.213d4p-23",
+      "rms": "0x1.656544p-7 0x1.b51b74p-4 0x1.a50bfcp-4 0x1.73e4fp-5 0x1.1fce7p-5 0x1.d584dap-6 0x1.fe8f06p-6 0x1.6e5d82p-5 0x1.928512p-5 0x1.12518ap-5 0x1.a14da8p-6 0x1.91364ep-6 0x1.0d6e02p-5 0x1.3888f4p-5 0x1.d7a6b6p-6 0x1.6840cp-6 0x1.4b873cp-6 0x1.6f428cp-6 0x1.adc3b2p-6 0x1.a8ffa8p-6 0x1.66bf4ap-6 0x1.2fc526p-6 0x1.2ef42cp-6 0x1.4a7068p-6 0x1.09a4dp-6 0x1.edbc4ap-7 0x1.edce2ap-7 0x1.6b417ep-7 0x1.c84e64p-8 0x1.b5957ep-9 0x1.d8fe04p-17 0x1.0725e6p-23"
+    },
+    {
+      "id": "all/random/16",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_sacred_treasure"},
+        {"set":"masterVolume","value":"0x1.438p-1"},
+        {"set":"seed","value":"0x1.28p-3"},
+        {"set":"balance","value":"0x1.81p-1"}
+      ],
+      "generate_draws": 26,
+      "params": {
+        "masterVolume": "0x1.438p-1",
+        "seed": "0x1.28p-3",
+        "balance": "0x1.81p-1",
+        "sources": "[{\"synth\":\"Jinglr\",\"name\":\"Failure\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893138931389315,\"instrumentSeed\":83106,\"phrase\":\"[{\\\"degree\\\":7,\\\"beats\\\":0.5},{\\\"degree\\\":4,\\\"beats\\\":0.5},{\\\"degree\\\":1,\\\"beats\\\":0.5},{\\\"degree\\\":0,\\\"beats\\\":1}]\",\"instrument\":7,\"key\":9,\"scale\":1,\"contour\":1,\"rhythm\":0,\"noteCount\":4,\"octave\":3,\"tempo\":108.82972564548254,\"swing\":0,\"brightness\":0.4981880309875123,\"decay\":0.2638177817920223,\"echo\":0.05865459809079766},\"generator\":\"*\",\"selectedGenerator\":\"generate_failure\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Choirr\",\"name\":\"Ominous\",\"params\":{\"masterVolume\":0.5,\"seed\":0.590382493333891,\"harmony\":2,\"duration\":3.6761165699921547,\"pitch\":0.07414767551701516,\"voices\":7,\"vowel\":0.2641059262305498,\"detune\":0.45005158573621884,\"swell\":0.31680575244827197,\"breath\":0.08683675359934569,\"motion\":0.2782145867357031},\"generator\":\"*\",\"selectedGenerator\":\"generate_ominous\",\"renderSeed\":0.7986842156387866}]"
+      },
+      "render_draws": 0,
+      "length": 162117,
+      "samples": "0x1.10355p-6 -0x1.5a71aep-5 0x1.65c236p-6 -0x1.6cf56ep-4 0x1.8c2704p-5 0x1.0b38f6p-5 -0x1.099a4ep-3 -0x1.2b6692p-5 0x1.503cf6p-4 -0x1.15a9f6p-5 0x1.63c9bep-6 0x1.440c6ap-4 -0x1.d749b8p-6 -0x1.fb250ap-5 -0x1.295adap-10 0x1.cc1e18p-12",
+      "rms": "0x1.e0ac78p-7 0x1.b5286cp-6 0x1.af3a64p-6 0x1.17ffbp-5 0x1.230e96p-5 0x1.990f94p-5 0x1.948d22p-5 0x1.068852p-4 0x1.10e5f8p-4 0x1.2b130ep-4 0x1.4414ap-4 0x1.53f708p-4 0x1.541ce2p-4 0x1.87d41cp-4 0x1.423b8ap-4 0x1.9a752ep-4 0x1.70987ep-4 0x1.66b0dp-4 0x1.6672ap-4 0x1.407d4ep-4 0x1.536c2p-4 0x1.59f498p-4 0x1.358166p-4 0x1.288e96p-4 0x1.b39924p-5 0x1.bc021cp-5 0x1.594574p-5 0x1.10ddbp-5 0x1.dee7eap-6 0x1.3d27bap-6 0x1.67af72p-7 0x1.1db1fep-8"
+    },
+    {
+      "id": "all/random/17",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_pocket_rattle"},
+        {"set":"masterVolume","value":"0x1.5a8p-1"},
+        {"set":"seed","value":"0x1.8ap-3"},
+        {"set":"balance","value":"0x1.1p-1"}
+      ],
+      "generate_draws": 21,
+      "params": {
+        "masterVolume": "0x1.5a8p-1",
+        "seed": "0x1.8ap-3",
+        "balance": "0x1.1p-1",
+        "sources": "[{\"synth\":\"Rustlr\",\"name\":\"Item Slide\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"material\":3,\"gesture\":2,\"duration\":0.4517782535357401,\"grain\":0.2558979457989335,\"density\":0.8215948809683323,\"motion\":0.034705984080210306,\"pressure\":0.47348111610859633,\"folds\":3,\"brightness\":0.5093448945088311},\"generator\":\"*\",\"selectedGenerator\":\"generate_item_slide\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Clonkr\",\"name\":\"Metal Clang\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7671080259606242,\"material\":2,\"action\":0,\"size\":0.45425716891884804,\"hollowness\":0.1040725972270593,\"hardness\":0.8212003634078429,\"damping\":0.06684247085358948,\"duration\":1.015695452876389},\"generator\":\"*\",\"selectedGenerator\":\"generate_metal_clang\",\"renderSeed\":0.28586167353205383}]"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "-0x1.dc1312p-4 -0x1.30cc62p-5 0x1.2ead7ep-4 -0x1.1e9972p-4 0x1.0755aep-4 0x1.025d5p-7 0x1.274ecap-8 0x1.18b9p-9 -0x1.8ca97ap-7 0x1.012e88p-8 -0x1.0e33e6p-7 0x1.d58766p-9 -0x1.79901p-10 0x1.f1795ep-13 0x1.1ff468p-9 -0x1.e7047p-11",
+      "rms": "0x1.f88538p-4 0x1.d69c68p-4 0x1.a12054p-4 0x1.5c478cp-4 0x1.2378a6p-4 0x1.f7be36p-5 0x1.b070fap-5 0x1.6f6886p-5 0x1.384166p-5 0x1.0b5bcep-5 0x1.c9bf62p-6 0x1.8447eep-6 0x1.4833c6p-6 0x1.17e302p-6 0x1.df2942p-7 0x1.9803aap-7 0x1.583214p-7 0x1.26b74ap-7 0x1.f7b10cp-8 0x1.ad02b8p-8 0x1.6b7c76p-8 0x1.33ff04p-8 0x1.08d3ecp-8 0x1.c2d4aep-9 0x1.7f21fcp-9 0x1.44d9c2p-9 0x1.16c46p-9 0x1.dc88a8p-10 0x1.9360d8p-10 0x1.57e632p-10 0x1.24a0e8p-10 0x1.efa3cap-11"
+    },
+    {
+      "id": "all/random/18",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_demolition"},
+        {"set":"masterVolume","value":"0x1.98p-2"},
+        {"set":"seed","value":"0x1.35p-1"},
+        {"set":"balance","value":"0x1.0d8p-1"}
+      ],
+      "generate_draws": 30,
+      "params": {
+        "masterVolume": "0x1.98p-2",
+        "seed": "0x1.35p-1",
+        "balance": "0x1.0d8p-1",
+        "sources": "[{\"synth\":\"Fractr\",\"name\":\"Bone Snap\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"material\":6,\"duration\":0.37933810375630855,\"fragments\":7,\"fragmentSize\":0.6990289332345129,\"spread\":0.08958583565428853,\"decay\":0.08007982398848981,\"gravity\":0.8977576634846628,\"bounce\":0.016672030007466674,\"stress\":0.49242038698866963,\"shards\":0.07373242035508157,\"fracture\":0.9952566847321578},\"generator\":\"*\",\"selectedGenerator\":\"generate_bone_scatter\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Boomr\",\"name\":\"Barrel\",\"params\":{\"masterVolume\":0.5,\"seed\":0.6581296445801854,\"duration\":1.2858616735320538,\"size\":0.45726207352709025,\"pressure\":0.5149553984985686,\"blast\":0.828214586735703,\"debris\":0.8566338726668619,\"gas\":0.8212003634078429,\"aftershock\":0.11347397668287158,\"rubbleSize\":0.3683857948286459,\"spread\":0.46947368625551467,\"tail\":0.5532044548075646,\"muffle\":0.15136744666378946,\"mechanism\":1,\"space\":0.48013240778818733},\"generator\":\"*\",\"selectedGenerator\":\"generate_barrel\",\"renderSeed\":0.5460823616012931}]"
+      },
+      "render_draws": 0,
+      "length": 56706,
+      "samples": "-0x1.11ec44p-4 -0x1.5838cap-5 0x1.500f2cp-7 -0x1.03838ap-7 0x1.ccae7p-6 0x1.3c5174p-10 -0x1.baf716p-7 -0x1.1ec3ecp-6 -0x1.8b5534p-8 0x1.e2bb74p-8 -0x1.37cde8p-7 0x1.01f738p-11 0x1.366302p-8 0x1.3b3902p-8 -0x1.d9e966p-8 0x1.af03dap-8",
+      "rms": "0x1.8e969ep-4 0x1.782c9cp-4 0x1.dee7f2p-5 0x1.056412p-4 0x1.f988c4p-5 0x1.cdeb1p-5 0x1.467396p-5 0x1.54a7e6p-5 0x1.6c50aep-5 0x1.627856p-5 0x1.162092p-5 0x1.adf544p-6 0x1.de4016p-6 0x1.b9df96p-6 0x1.ce266cp-6 0x1.590efp-6 0x1.188fd2p-6 0x1.f8f34ap-7 0x1.1d1c3ap-6 0x1.e78022p-7 0x1.8346cap-7 0x1.5a9ffp-7 0x1.4a361ap-7 0x1.60273ap-7 0x1.7a6bap-7 0x1.30cffep-7 0x1.c98ba6p-8 0x1.72c212p-8 0x1.c48ab4p-8 0x1.a4c5acp-8 0x1.90804ep-8 0x1.2f67b4p-8"
+    },
+    {
+      "id": "all/random/19",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_clockwork_familiar"},
+        {"set":"masterVolume","value":"0x1.ep-5"},
+        {"set":"seed","value":"0x1.4fp-2"},
+        {"set":"balance","value":"0x1.cfp-2"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.ep-5",
+        "seed": "0x1.4fp-2",
+        "balance": "0x1.cfp-2",
+        "sources": "[{\"synth\":\"Machinr\",\"name\":\"Engine Trouble\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"mechanism\":4,\"duration\":3.462101934943348,\"speed\":0.5382998223393225,\"load\":0.7124414011836052,\"roughness\":0.883851658180356,\"looseness\":0.7243344135116785,\"size\":0.7703187808394432,\"startTime\":0.6474114728393033,\"stopTime\":0.4503991199424491},\"generator\":\"*\",\"selectedGenerator\":\"generate_engine_trouble\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Birdr\",\"name\":\"Warbler\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":1,\"duration\":0.8356429222971201,\"pitch\":0.4370783523842693,\"syllables\":5,\"gap\":0.09482137435115874,\"sweep\":-0.08430454712361096,\"arch\":0.420529631152749,\"trill\":0.40005158573621885,\"trill_rate\":0.2858931102906354,\"duet\":0.4670918839983642,\"rasp\":0.04,\"breath\":0.03,\"rhythm\":0.4361529973335564,\"variation\":0.5636909778928384},\"generator\":\"*\",\"selectedGenerator\":\"generate_warbler\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 152679,
+      "samples": "-0x1.d12642p-8 0x1.24076cp-12 -0x1.6c5328p-7 -0x1.3f0504p-7 -0x1.bf91e6p-8 0x1.beb332p-7 -0x1.5c77e2p-7 -0x1.3f8ed8p-9 -0x1.afdda2p-7 0x1.e0bf04p-8 0x1.49ea3ep-7 0x1.78e4ccp-12 -0x1.dec4cep-9 -0x1.0cab6cp-7 -0x1.2aa66cp-7 -0x1.18ba0ep-9",
+      "rms": "0x1.21717ep-7 0x1.c5eca8p-8 0x1.105bfap-7 0x1.2a0d12p-7 0x1.0802eep-7 0x1.58d17ap-7 0x1.51a4dp-7 0x1.262f32p-7 0x1.c906acp-8 0x1.b9d522p-8 0x1.e1fbeep-8 0x1.c7c074p-8 0x1.e66d98p-8 0x1.bb0e1cp-8 0x1.836d98p-8 0x1.ca466ap-8 0x1.9dae4p-8 0x1.c87426p-8 0x1.bd060ep-8 0x1.d0a92p-8 0x1.00efep-7 0x1.c156d6p-8 0x1.ad0746p-8 0x1.8a6e6ep-8 0x1.a1904cp-8 0x1.e1d21ep-8 0x1.f85a84p-8 0x1.d9dc46p-8 0x1.70f3d2p-8 0x1.2e502cp-8 0x1.3dda4ep-9 0x1.4be7e8p-10"
+    },
+    {
+      "id": "all/random/20",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_crystal_prize"},
+        {"set":"masterVolume","value":"0x1.818p-1"},
+        {"set":"seed","value":"0x1.8ap-2"},
+        {"set":"balance","value":"0x1.32p-1"}
+      ],
+      "generate_draws": 23,
+      "params": {
+        "masterVolume": "0x1.818p-1",
+        "seed": "0x1.8ap-2",
+        "balance": "0x1.32p-1",
+        "sources": "[{\"synth\":\"Jinglr\",\"name\":\"Failure\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893138931389315,\"instrumentSeed\":83106,\"phrase\":\"[{\\\"degree\\\":7,\\\"beats\\\":0.5},{\\\"degree\\\":4,\\\"beats\\\":0.5},{\\\"degree\\\":1,\\\"beats\\\":0.5},{\\\"degree\\\":0,\\\"beats\\\":1}]\",\"instrument\":7,\"key\":9,\"scale\":1,\"contour\":1,\"rhythm\":0,\"noteCount\":4,\"octave\":3,\"tempo\":108.82972564548254,\"swing\":0,\"brightness\":0.4981880309875123,\"decay\":0.2638177817920223,\"echo\":0.05865459809079766},\"generator\":\"*\",\"selectedGenerator\":\"generate_failure\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Clonkr\",\"name\":\"Glass Ping\",\"params\":{\"masterVolume\":0.5,\"seed\":0.19087357842363417,\"material\":1,\"action\":0,\"size\":0.13804590118117632,\"hollowness\":0.2769479533657432,\"hardness\":0.8183857948286458,\"damping\":0.1957505249325186,\"duration\":0.685810087795835},\"generator\":\"*\",\"selectedGenerator\":\"generate_glass_ping\",\"renderSeed\":0.042729709995910525}]"
+      },
+      "render_draws": 0,
+      "length": 121530,
+      "samples": "0x1.730d2cp-6 -0x1.f66bb2p-6 -0x1.0552cep-4 -0x1.9bea42p-4 -0x1.11df8cp-5 -0x1.2b5cb8p-5 0x1.4d4bd6p-10 0x1.07396ep-8 0x1.6215c4p-12 0x1.2be67ep-10 0x1.d5819p-13 -0x1.c8a02cp-14 -0x1.f00818p-13 -0x1.70887ep-13 0x1.d8f148p-24 0x1.d8f148p-24",
+      "rms": "0x1.b6a55cp-4 0x1.907928p-4 0x1.30104p-4 0x1.017c9ap-4 0x1.ab12d4p-5 0x1.6efc6ep-5 0x1.3c8e7p-5 0x1.d972eep-5 0x1.6a9104p-6 0x1.0ef98ep-6 0x1.71f1fcp-5 0x1.c76d24p-6 0x1.6a9f92p-5 0x1.b34ddap-6 0x1.a1980ap-9 0x1.77435ap-9 0x1.10e4b2p-9 0x1.1475d2p-9 0x1.5504cep-10 0x1.c695cep-11 0x1.607a8cp-11 0x1.10c512p-11 0x1.a8bbb4p-12 0x1.4694p-12 0x1.f923cap-13 0x1.871bc2p-13 0x1.2ec48ep-13 0x1.79a7eap-14 0x1.27de5ap-22 0x1.d8f148p-24 0x1.d8f148p-24 0x1.cf54a6p-24"
+    },
+    {
+      "id": "all/random/21",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_cyber_bird"},
+        {"set":"masterVolume","value":"0x1.bbp-2"},
+        {"set":"seed","value":"0x1.cap-2"},
+        {"set":"balance","value":"0x1.22p-2"}
+      ],
+      "generate_draws": 31,
+      "params": {
+        "masterVolume": "0x1.bbp-2",
+        "seed": "0x1.cap-2",
+        "balance": "0x1.22p-2",
+        "sources": "[{\"synth\":\"Birdr\",\"name\":\"Parrot\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"voice\":2,\"duration\":0.7905254837358371,\"pitch\":0.4733593586250208,\"syllables\":1,\"gap\":0.2725677721202373,\"sweep\":-0.023405487090349175,\"arch\":0.512898476049304,\"trill\":0.3987057364196517,\"trill_rate\":0.4,\"duet\":0.28658133815042675,\"rasp\":0.49663649522699416,\"breath\":0.12084003750933335,\"rhythm\":0.12,\"variation\":0.25},\"generator\":\"*\",\"selectedGenerator\":\"generate_parrot\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Bfxr\",\"name\":\"Laser/Shoot\",\"params\":{\"masterVolume\":0.5,\"waveType\":1,\"attackTime\":0,\"sustainTime\":0.21807649866677822,\"sustainPunch\":0.06164093599654734,\"decayTime\":0.31947368625551464,\"compressionAmount\":0,\"frequency_start\":0.2973096580477431,\"frequency_slide\":-0.43575850205961614,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0.07671080259606243,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0.021364854997955263,\"dutySweep\":0.08547639115713537,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0},\"generator\":\"*\",\"selectedGenerator\":\"generate_laser_shoot\",\"renderSeed\":0.758442840538919}]"
+      },
+      "render_draws": 0,
+      "length": 34862,
+      "samples": "-0x1.6e4bd4p-5 0x1.968756p-4 -0x1.f6e568p-4 0x1.012894p-3 0x1.35eeaep-3 0x1.73fdcap-5 0x1.0e8646p-4 0x1.31b166p-3 0x1.111612p-5 -0x1.d43778p-4 0x1.7de4bp-5 -0x1.d590e8p-9 -0x1.9eab4ap-24 -0x1.9eab4ap-24 -0x1.9eab4ap-24 -0x1.9eab4ap-24",
+      "rms": "0x1.7e127cp-5 0x1.5bec14p-4 0x1.3314ap-4 0x1.53f5e6p-4 0x1.71c95ep-4 0x1.7c353ap-4 0x1.6ce23p-4 0x1.7fb226p-4 0x1.abef3p-4 0x1.b57ed8p-4 0x1.9d5d54p-4 0x1.9a05eap-4 0x1.b8f292p-4 0x1.b8aff6p-4 0x1.9524d4p-4 0x1.75536ep-4 0x1.8402dap-4 0x1.80828ap-4 0x1.5effacp-4 0x1.0b7fe4p-4 0x1.9b731ep-5 0x1.0a9932p-5 0x1.ad5c24p-7 0x1.8535bap-10 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.9eab4ap-24 0x1.80816cp-24"
+    },
+    {
+      "id": "all/random/22",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_goo_machine"},
+        {"set":"masterVolume","value":"0x1.3e8p-1"},
+        {"set":"seed","value":"0x1.e4p-3"},
+        {"set":"balance","value":"0x1.cep-3"}
+      ],
+      "generate_draws": 22,
+      "params": {
+        "masterVolume": "0x1.3e8p-1",
+        "seed": "0x1.e4p-3",
+        "balance": "0x1.cep-3",
+        "sources": "[{\"synth\":\"Squishr\",\"name\":\"Springy Goo\",\"params\":{\"masterVolume\":0.5,\"seed\":0.9948229456786066,\"texture\":5,\"viscosity\":0.8433678386150859,\"stretch\":0.9920944745535962,\"pressure\":0.5624414011836052,\"wetness\":0.4644936012104154,\"bubbleSize\":0.616222942341119,\"duration\":0.662898476049304},\"generator\":\"*\",\"selectedGenerator\":\"generate_springy_goo\",\"renderSeed\":0.45527112716808915},{\"synth\":\"Machinr\",\"name\":\"Clockwork\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"mechanism\":3,\"duration\":1.2500804501120002,\"speed\":0.25342301073484125,\"load\":0.16188097409904004,\"roughness\":0.044718901589512826,\"looseness\":0.2712003634078428,\"size\":0.10492685686331242,\"startTime\":0.0047354317931458355,\"stopTime\":0.1220529631152749},\"generator\":\"*\",\"selectedGenerator\":\"generate_clockwork\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 55129,
+      "samples": "0x1.2dc3c6p-4 -0x1.dccad4p-6 0x1.555c54p-4 0x1.7d3b24p-4 -0x1.12b40ap-3 0x1.7d3d7cp-3 0x1.0c0f5cp-4 0x1.129d98p-3 0x1.1fa54ep-9 0x1.0f5a8ap-6 0x1.6fcb76p-8 0x1.fed97p-8 -0x1.39ab9ep-9 0x1.e61e14p-10 -0x1.16935ap-9 0x1.2b05eap-11",
+      "rms": "0x1.8e0d68p-4 0x1.98507ap-4 0x1.cb88aep-4 0x1.87f1d8p-4 0x1.cad6bap-4 0x1.b23dp-4 0x1.bf6842p-4 0x1.bec35ep-4 0x1.a521d8p-4 0x1.c8ca5ep-4 0x1.921accp-4 0x1.eadb7p-4 0x1.8674cep-4 0x1.bbdd38p-4 0x1.7aa896p-4 0x1.080e6cp-4 0x1.5e5b9ap-5 0x1.b8b0c6p-6 0x1.5e5508p-6 0x1.efed24p-7 0x1.57c9b6p-7 0x1.c582c8p-8 0x1.4ebc52p-8 0x1.0af548p-6 0x1.462616p-9 0x1.78e6fcp-10 0x1.793eeep-10 0x1.68cf44p-10 0x1.6d207cp-10 0x1.2f240ap-10 0x1.632932p-11 0x1.13522cp-12"
+    },
+    {
+      "id": "all/random/23",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_alien_beacon"},
+        {"set":"masterVolume","value":"0x1.7cp-4"},
+        {"set":"seed","value":"0x1.18p-4"},
+        {"set":"balance","value":"0x1.438p-1"}
+      ],
+      "generate_draws": 26,
+      "params": {
+        "masterVolume": "0x1.7cp-4",
+        "seed": "0x1.18p-4",
+        "balance": "0x1.438p-1",
+        "sources": "[{\"synth\":\"Signlr\",\"name\":\"Broken Radio\",\"params\":{\"masterVolume\":0.5,\"seed\":0.40374476509168744,\"encoding\":3,\"duration\":2.471576451207511,\"carrier\":0.6373511592857539,\"deviation\":0.5546069266274571,\"symbols\":0.4644936012104154,\"packets\":4,\"gap\":0.156449238024652,\"drift\":0.6424932712339797,\"corruption\":0.6048720072256402,\"interference\":0.6955153269693255,\"echo\":0.02084003750933334},\"generator\":\"*\",\"selectedGenerator\":\"generate_broken_radio\",\"renderSeed\":0.24752389639616013},{\"synth\":\"Choirr\",\"name\":\"Ominous\",\"params\":{\"masterVolume\":0.5,\"seed\":0.590382493333891,\"harmony\":2,\"duration\":3.6761165699921547,\"pitch\":0.07414767551701516,\"voices\":7,\"vowel\":0.2641059262305498,\"detune\":0.45005158573621884,\"swell\":0.31680575244827197,\"breath\":0.08683675359934569,\"motion\":0.2782145867357031},\"generator\":\"*\",\"selectedGenerator\":\"generate_ominous\",\"renderSeed\":0.7986842156387866}]"
+      },
+      "render_draws": 0,
+      "length": 162117,
+      "samples": "0x1.011b04p-13 -0x1.75ec9cp-10 0x1.a8951ep-8 -0x1.93f79ap-7 0x1.1c8f52p-11 0x1.938946p-8 -0x1.4e5132p-8 -0x1.9459c8p-8 0x1.39a9f8p-6 -0x1.27acfap-7 0x1.931316p-9 0x1.3fd7p-7 -0x1.d12ad6p-9 -0x1.f48ef4p-8 -0x1.257e3ep-13 0x1.c6245ap-15",
+      "rms": "0x1.69ee24p-8 0x1.902bfp-8 0x1.adbee8p-9 0x1.aebc82p-8 0x1.573c16p-8 0x1.ebfc1cp-8 0x1.0488cep-7 0x1.22314ap-7 0x1.64494cp-7 0x1.3fb86ap-7 0x1.4c4b8ep-7 0x1.645c6ap-7 0x1.a3261p-7 0x1.a91c9cp-7 0x1.580464p-7 0x1.a3e0cep-7 0x1.907c94p-7 0x1.9b9766p-7 0x1.796126p-7 0x1.6a9d42p-7 0x1.656ebcp-7 0x1.563264p-7 0x1.317c66p-7 0x1.24b4ap-7 0x1.adf0ecp-8 0x1.b63deep-8 0x1.54c98ap-8 0x1.0d527ep-8 0x1.d8afb4p-9 0x1.39094ap-9 0x1.63039cp-10 0x1.19fc26p-11"
+    },
+    {
+      "id": "all/random/24",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_garden_lute"},
+        {"set":"masterVolume","value":"0x1.54p-2"},
+        {"set":"seed","value":"0x1.ed8p-1"},
+        {"set":"balance","value":"0x1.2dp-2"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.54p-2",
+        "seed": "0x1.ed8p-1",
+        "balance": "0x1.2dp-2",
+        "sources": "[{\"synth\":\"Pluckr\",\"name\":\"Magic Harp\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"material\":4,\"duration\":4.452627418679185,\"pitch\":0.7905133694643155,\"strings\":6,\"damping\":0.10579744048416616,\"brightness\":0.566222942341119,\"pluck\":0.3916086284443736,\"coupling\":0.9979291782714427,\"strum\":0.8093448945088312,\"tremolo\":0,\"vibrato\":0,\"tremoloRate\":4,\"inharmonic\":0.19775766348466278},\"generator\":\"*\",\"selectedGenerator\":\"generate_magic_harp\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Crittr\",\"name\":\"Tiny Dragon\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"voice\":1,\"duration\":0.5658698512008413,\"pitch\":0.6425030959537252,\"size\":0.11684247085358948,\"morph\":0.6473096580477431,\"calls\":3,\"gap\":0.21717233470641076,\"contour\":-0.5114080269704573,\"growl\":0.11068242749897764,\"breath\":0.1740240302728489,\"flutter\":0.13446119893342257},\"generator\":\"*\",\"selectedGenerator\":\"generate_tiny_dragon\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 196361,
+      "samples": "-0x1.489ac6p-8 0x1.b8b702p-6 0x1.e2009cp-20 -0x1.32068ap-20 -0x1.80c29ap-21 -0x1.004664p-21 -0x1.292462p-22 -0x1.ded4d4p-24 0x1.a7f868p-26 0x1.25fd16p-23 0x1.ec90b6p-23 0x1.481c5ap-22 0x1.8b8aeep-22 0x1.c31b54p-22 0x1.f0e648p-22 0x1.0b5104p-21",
+      "rms": "0x1.4de3f4p-6 0x1.1b4b66p-6 0x1.e1b2fap-7 0x1.d97928p-7 0x1.fe9356p-18 0x1.de3768p-20 0x1.2d8d0ep-20 0x1.f84528p-21 0x1.a8967ep-21 0x1.60a21ap-21 0x1.1f5e58p-21 0x1.c8476cp-22 0x1.5cce2ap-22 0x1.f6ae0cp-23 0x1.462b5cp-23 0x1.4f0352p-24 0x1.584d1p-26 0x1.eadaa8p-25 0x1.dfbbbcp-24 0x1.5c293p-23 0x1.bee874p-23 0x1.0c5bc6p-22 0x1.3528cap-22 0x1.5a36f6p-22 0x1.7bde04p-22 0x1.9a6c6ep-22 0x1.b62a24p-22 0x1.cf59dp-22 0x1.e637e4p-22 0x1.fafa94p-22 0x1.06e982p-21 0x1.0bf79ap-21"
+    },
+    {
+      "id": "all/random/25",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_reality_error"},
+        {"set":"masterVolume","value":"0x1.32p-1"},
+        {"set":"seed","value":"0x1.a88p-1"},
+        {"set":"balance","value":"0x1.268p-1"}
+      ],
+      "generate_draws": 25,
+      "params": {
+        "masterVolume": "0x1.32p-1",
+        "seed": "0x1.a88p-1",
+        "balance": "0x1.268p-1",
+        "sources": "[{\"synth\":\"Riftr\",\"name\":\"Portal Tear\",\"params\":{\"masterVolume\":0.5,\"seed\":0.13893358339555562,\"excitation\":3,\"duration\":2.765891741449013,\"pitch\":0.5405133694643155,\"bend\":0.4686621017754078,\"space\":0.7757774872705341,\"feedback\":0.8022600993979723,\"dispersion\":0.8277390856295823,\"motion\":0.9974114728393033,\"field\":0.6821084508672357,\"reverse\":0.2721970793558285},\"generator\":\"*\",\"selectedGenerator\":\"generate_portal_tear\",\"renderSeed\":0.40374476509168744},{\"synth\":\"Glitchr\",\"name\":\"Codec Warble\",\"params\":{\"masterVolume\":0.5,\"seed\":0.42738195578567684,\"duration\":0.8544931349344551,\"pitch\":0.44674316863529384,\"fragment\":0.12357945919502528,\"repeat\":0.4578477264381945,\"chaos\":0.8835540129803121,\"dropout\":0.12146541838301346,\"crush\":0.4763494313694537,\"rate\":0.008545941999182105,\"mode\":1},\"generator\":\"*\",\"selectedGenerator\":\"generate_teleport_error\",\"renderSeed\":0.590382493333891}]"
+      },
+      "render_draws": 0,
+      "length": 121976,
+      "samples": "0x1.2d5ce4p-5 0x1.0260fap-4 0x1.2be448p-8 0x1.9fa48ep-6 0x1.5a91b4p-5 -0x1.3a6142p-7 0x1.75db22p-5 -0x1.9d297ap-7 -0x1.60e676p-11 0x1.4bf89cp-7 -0x1.69505ap-8 -0x1.bb6f3cp-7 0x1.58875ep-7 0x1.52a15ep-8 0x1.5915ecp-6 0x1.b3dfdp-7",
+      "rms": "0x1.1ec8d8p-4 0x1.85229ap-4 0x1.829ab4p-4 0x1.6f3b82p-4 0x1.510222p-4 0x1.cbe836p-5 0x1.eb6c4ap-5 0x1.f9546ep-5 0x1.603816p-4 0x1.16fca8p-4 0x1.d25266p-6 0x1.86832cp-6 0x1.03608ep-6 0x1.089292p-6 0x1.9b9a26p-7 0x1.709828p-7 0x1.387042p-7 0x1.1c03fp-7 0x1.03d692p-7 0x1.de668cp-8 0x1.3a2496p-7 0x1.7398d6p-7 0x1.7469ep-7 0x1.faeea2p-7 0x1.f90f86p-7 0x1.3f577ap-6 0x1.4e809ap-6 0x1.6ec24ep-6 0x1.a25514p-6 0x1.b96c88p-6 0x1.976844p-6 0x1.1fa87ep-6"
+    },
+    {
+      "id": "all/random/26",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_soft_landing"},
+        {"set":"masterVolume","value":"0x1.06p-1"},
+        {"set":"seed","value":"0x1.7c8p-1"},
+        {"set":"balance","value":"0x1.05p-1"}
+      ],
+      "generate_draws": 19,
+      "params": {
+        "masterVolume": "0x1.06p-1",
+        "seed": "0x1.7c8p-1",
+        "balance": "0x1.05p-1",
+        "sources": "[{\"synth\":\"Bouncr\",\"name\":\"Glass on Stone\",\"params\":{\"masterVolume\":0.5,\"material\":3,\"surface\":0,\"force\":0.5144936012104153,\"duration\":1.2848407739773393,\"size\":0.34051336946431543,\"hardness\":0.7843310508877038,\"tail\":0.5882972564548254,\"seed\":0.425796952098608,\"count\":1,\"bounce\":0.65,\"gravity\":0.5,\"spin\":0},\"generator\":\"*\",\"selectedGenerator\":\"generate_marble\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Squishr\",\"name\":\"Gulp\",\"params\":{\"masterVolume\":0.5,\"seed\":0.0673698834143579,\"texture\":4,\"viscosity\":0.4466364952269941,\"stretch\":0.2486267541884445,\"pressure\":0.47112342952750624,\"wetness\":0.8495047792792321,\"bubbleSize\":0.5963479404803366,\"duration\":0.3222859738627449},\"generator\":\"*\",\"selectedGenerator\":\"generate_gulp\",\"renderSeed\":0.3946193160954863}]"
+      },
+      "render_draws": 0,
+      "length": 56661,
+      "samples": "-0x1.a6923p-6 -0x1.8e2ca6p-5 -0x1.83d18ep-6 -0x1.e63cb2p-11 -0x1.3a1146p-9 -0x1.4aa86p-10 -0x1.881962p-11 -0x1.7ef706p-12 -0x1.3cac96p-14 -0x1.1a2882p-16 0x1.edcb32p-17 0x1.c667d4p-15 0x1.6f4d64p-15 0x1.0d135p-15 0x1.bde21p-16 0x1.2bf03p-16",
+      "rms": "0x1.09bedep-4 0x1.0da438p-5 0x1.5a3792p-6 0x1.a59ee8p-7 0x1.03d456p-6 0x1.2c66e8p-7 0x1.949006p-7 0x1.c95b2ap-8 0x1.86ee5p-8 0x1.3cb502p-9 0x1.825962p-10 0x1.2c421cp-10 0x1.d9592ap-11 0x1.7a31f4p-11 0x1.2eb7fp-11 0x1.e48beap-12 0x1.83d0c2p-12 0x1.368092p-12 0x1.f0fac4p-13 0x1.8dd1d4p-13 0x1.3e8bc4p-13 0x1.fddc34p-14 0x1.982bd2p-14 0x1.46d87p-14 0x1.059ea2p-14 0x1.a2f3cp-15 0x1.4f858ep-15 0x1.0cb686p-15 0x1.ae969ap-16 0x1.592836p-16 0x1.14ea8ap-16 0x1.8bc708p-17"
+    },
+    {
+      "id": "all/random/27",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_spark_impact"},
+        {"set":"masterVolume","value":"0x1.9dp-2"},
+        {"set":"seed","value":"0x1.bp-6"},
+        {"set":"balance","value":"0x1.6p-6"}
+      ],
+      "generate_draws": 22,
+      "params": {
+        "masterVolume": "0x1.9dp-2",
+        "seed": "0x1.bp-6",
+        "balance": "0x1.6p-6",
+        "sources": "[{\"synth\":\"Clonkr\",\"name\":\"Ceramic Crack\",\"params\":{\"masterVolume\":0.5,\"seed\":0.425796952098608,\"material\":3,\"action\":2,\"size\":0.39393630959093573,\"hollowness\":0.2920944745535962,\"hardness\":0.8562207005918027,\"damping\":0.8454664923623204,\"duration\":0.2641486282274127},\"generator\":\"*\",\"selectedGenerator\":\"generate_ceramic_crack\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Zappr\",\"name\":\"Lightning Arc\",\"params\":{\"masterVolume\":0.5,\"seed\":0.28586167353205383,\"duration\":0.8910306539386511,\"voltage\":0.8277867166791112,\"arcs\":2,\"branching\":0.887128584459424,\"crackle\":0.08089862698689104,\"hum\":0.05869726745411753,\"spark\":0.47357945919502525,\"spread\":0.08313909057527781,\"decay\":0.9184878090862185},\"generator\":\"*\",\"selectedGenerator\":\"generate_lightning_arc\",\"renderSeed\":0.19087357842363417}]"
+      },
+      "render_draws": 0,
+      "length": 39294,
+      "samples": "0x1.ca1604p-3 -0x1.6820a2p-3 0x1.1db2f4p-3 -0x1.4c759ep-5 -0x1.85f6a8p-6 -0x1.126528p-8 0x1.0e172ap-11 -0x1.2176ecp-12 0x1.99d16cp-13 0x1.6d709p-15 0x1.3acdeap-13 0x1.30ed68p-13 0x1.2531bep-14 0x1.ede998p-14 0x1.2303a2p-13 0x1.da72e8p-14",
+      "rms": "0x1.c8c678p-4 0x1.e98134p-4 0x1.a920c8p-4 0x1.a2daacp-4 0x1.4ec3d4p-4 0x1.0f04ap-4 0x1.e3c2bcp-5 0x1.95b84p-5 0x1.76b016p-5 0x1.66443cp-6 0x1.090e48p-7 0x1.8f8a9cp-9 0x1.334d42p-10 0x1.e35b32p-12 0x1.c30408p-13 0x1.03b1bep-13 0x1.bd18p-14 0x1.08c86cp-13 0x1.233292p-13 0x1.1ed80cp-13 0x1.0cf8c8p-13 0x1.16ecfap-13 0x1.0b0854p-13 0x1.005a02p-13 0x1.1e770cp-13 0x1.08175ep-13 0x1.fb8f06p-14 0x1.09df6ep-13 0x1.04b3fap-13 0x1.f9d892p-14 0x1.024a32p-13 0x1.dc56e6p-14"
+    },
+    {
+      "id": "all/random/28",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_shockwave"},
+        {"set":"masterVolume","value":"0x1.b7p-2"},
+        {"set":"seed","value":"0x1.698p-1"},
+        {"set":"balance","value":"0x1.798p-1"}
+      ],
+      "generate_draws": 27,
+      "params": {
+        "masterVolume": "0x1.b7p-2",
+        "seed": "0x1.698p-1",
+        "balance": "0x1.798p-1",
+        "sources": "[{\"synth\":\"Boomr\",\"name\":\"Meteor\",\"params\":{\"masterVolume\":0.5,\"seed\":0.15449313493445516,\"duration\":3.8577092246152462,\"size\":0.9138695428147912,\"pressure\":0.999223441851791,\"blast\":0.7865813381504267,\"debris\":0.8721970793558285,\"gas\":0.39431529024150225,\"aftershock\":0.993675579642877,\"rubbleSize\":0.8562207005918027,\"spread\":0.6986267541884444,\"tail\":0.8211234295275062,\"muffle\":0.374257168918848,\"mechanism\":3,\"space\":0.8451355442404747},\"generator\":\"*\",\"selectedGenerator\":\"generate_meteor\",\"renderSeed\":0.48914389545097947},{\"synth\":\"Breathr\",\"name\":\"Inhale\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986842156387866,\"source\":0,\"mode\":0,\"duration\":0.6835540129803122,\"direction\":-0.8816142051713541,\"cycles\":1,\"effort\":0.3643446694128215,\"inhale\":0.42,\"hold\":0.04,\"throat\":0.32634943136945366,\"rasp\":0.006836753599345684,\"flutter\":0.10265493248356507,\"space\":0.07084589920006693},\"generator\":\"*\",\"selectedGenerator\":\"generate_inhale\",\"renderSeed\":0.29486987087875605}]"
+      },
+      "render_draws": 0,
+      "length": 170125,
+      "samples": "0x1.a92f9ap-8 -0x1.6b3734p-3 0x1.7fa654p-5 -0x1.42b794p-7 -0x1.2ed69cp-9 0x1.11feb4p-10 0x1.a2dbfcp-10 0x1.3c12b2p-7 0x1.3c4b6p-7 0x1.1236bp-8 -0x1.779f84p-10 -0x1.6d6f32p-13 0x1.b9446cp-12 -0x1.9e6cdep-11 -0x1.6b75d8p-9 0x1.c3bb8ap-15",
+      "rms": "0x1.fc81b8p-5 0x1.91dfa4p-4 0x1.fb405cp-4 0x1.dd7f32p-4 0x1.7c651ap-4 0x1.5993c4p-5 0x1.47525cp-6 0x1.ea35c6p-7 0x1.6f5b94p-6 0x1.1be222p-6 0x1.1efedap-6 0x1.e4f1fap-7 0x1.9638eep-7 0x1.6b90b2p-7 0x1.706538p-7 0x1.3dda16p-7 0x1.d0c5a2p-8 0x1.d65df4p-8 0x1.9257cap-7 0x1.10ff9ap-7 0x1.3bbab6p-8 0x1.956fd6p-8 0x1.3f6eb4p-8 0x1.89af3cp-9 0x1.8cfe6ap-9 0x1.924ca6p-9 0x1.012852p-9 0x1.25f852p-9 0x1.16b82ep-9 0x1.cf9bdp-10 0x1.b15b54p-10 0x1.a0edeap-10"
+    },
+    {
+      "id": "all/random/29",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_haunted_hardware"},
+        {"set":"masterVolume","value":"0x1.bp-3"},
+        {"set":"seed","value":"0x1.34p-3"},
+        {"set":"balance","value":"0x1.41p-2"}
+      ],
+      "generate_draws": 21,
+      "params": {
+        "masterVolume": "0x1.bp-3",
+        "seed": "0x1.34p-3",
+        "balance": "0x1.41p-2",
+        "sources": "[{\"synth\":\"Clonkr\",\"name\":\"Ceramic Crack\",\"params\":{\"masterVolume\":0.5,\"seed\":0.425796952098608,\"material\":3,\"action\":2,\"size\":0.39393630959093573,\"hollowness\":0.2920944745535962,\"hardness\":0.8562207005918027,\"damping\":0.8454664923623204,\"duration\":0.2641486282274127},\"generator\":\"*\",\"selectedGenerator\":\"generate_ceramic_crack\",\"renderSeed\":0.9948229456786066},{\"synth\":\"Glitchr\",\"name\":\"Phrase Stutter\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7671080259606242,\"duration\":0.7910306539386511,\"pitch\":0.39862675418844445,\"fragment\":0.261497906036675,\"repeat\":0.81188097409904,\"chaos\":0.1040725972270593,\"dropout\":0.17228597386274486,\"crush\":0.023579459195025264,\"rate\":0.07892386321909726,\"mode\":6},\"generator\":\"*\",\"selectedGenerator\":\"generate_buffer_skip\",\"renderSeed\":0.28586167353205383}]"
+      },
+      "render_draws": 0,
+      "length": 34884,
+      "samples": "0x1.b4de68p-8 0x1.4bf3f8p-4 -0x1.c5236cp-6 -0x1.720ca4p-7 -0x1.82b06p-7 -0x1.a40c68p-8 0x1.e13dacp-8 0x1.620aep-7 -0x1.313ea6p-6 0x1.a53fb4p-7 0x1.e13688p-7 -0x1.734586p-9 -0x1.cade6p-13 -0x1.2e786ep-7 0x1.4374ccp-7 0x1.e93934p-7",
+      "rms": "0x1.61e49p-5 0x1.763a9p-5 0x1.163cb2p-5 0x1.66904ep-5 0x1.0da8e8p-5 0x1.f8962ap-6 0x1.68fbc6p-6 0x1.8de3fcp-6 0x1.5a83ap-6 0x1.3a05d4p-6 0x1.c6849ep-7 0x1.5f818cp-7 0x1.4302c6p-7 0x1.3c10d6p-7 0x1.3ac316p-7 0x1.406a16p-7 0x1.3ce2c8p-7 0x1.401caap-7 0x1.3b1a42p-7 0x1.3ab40cp-7 0x1.443656p-7 0x1.3d7954p-7 0x1.3b8b1ep-7 0x1.3c40c2p-7 0x1.36fe92p-7 0x1.47ad4p-7 0x1.400edap-7 0x1.41e69cp-7 0x1.44eba8p-7 0x1.46805ep-7 0x1.4bb2f6p-7 0x1.0f6cap-7"
+    },
+    {
+      "id": "all/random/30",
+      "seed": 1,
+      "steps": [
+        {"call":"generate_haunted"},
+        {"set":"masterVolume","value":"0x1.b9p-1"},
+        {"set":"seed","value":"0x1.bep-1"},
+        {"set":"balance","value":"0x1.b8p-2"}
+      ],
+      "generate_draws": 25,
+      "params": {
+        "masterVolume": "0x1.b9p-1",
+        "seed": "0x1.bep-1",
+        "balance": "0x1.b8p-2",
+        "sources": "[{\"synth\":\"Choirr\",\"name\":\"Robot Choir\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"harmony\":0,\"duration\":2.271576451207511,\"pitch\":0.6105133694643154,\"voices\":4,\"vowel\":0.7370613733306527,\"detune\":0.05765945129096508,\"swell\":0.07535360377281905,\"breath\":0.02487057364196517,\"motion\":0.02276355635840446},\"generator\":\"*\",\"selectedGenerator\":\"generate_robot_choir\",\"renderSeed\":0.13893358339555562},{\"synth\":\"Riftr\",\"name\":\"Force Field\",\"params\":{\"masterVolume\":0.5,\"seed\":0.42738195578567684,\"excitation\":2,\"duration\":2.0693049617111683,\"pitch\":0.22943780317902565,\"bend\":-0.0026054650917649302,\"space\":0.060884663858450955,\"feedback\":0.8226010221848264,\"dispersion\":0.4568432103842497,\"motion\":0.3000515857362189,\"field\":0.6072620735270903,\"reverse\":0.008545941999182105},\"generator\":\"*\",\"selectedGenerator\":\"generate_force_field\",\"renderSeed\":0.590382493333891}]"
+      },
+      "render_draws": 0,
+      "length": 100177,
+      "samples": "0x1.1593dcp-6 0x1.0e4978p-5 0x1.9ecabap-5 -0x1.34e26ap-5 0x1.97961p-2 0x1.ce4728p-5 0x1.4c00bap-3 0x1.011f52p-2 -0x1.14e8ep-2 -0x1.2b75f8p-3 -0x1.16adf4p-2 -0x1.de9cd6p-4 0x1.cd826cp-5 -0x1.c0fd92p-6 0x1.fd8e16p-4 -0x1.1d6198p-4",
+      "rms": "0x1.f656b8p-6 0x1.c60a32p-5 0x1.37b178p-4 0x1.4fbc8ep-4 0x1.47d264p-4 0x1.573e2cp-4 0x1.b6e72p-4 0x1.4886e4p-3 0x1.a66c58p-3 0x1.c7ea7p-3 0x1.aedf8ap-3 0x1.87c544p-3 0x1.8a655cp-3 0x1.b6810cp-3 0x1.03774ep-2 0x1.20355p-2 0x1.29bd4ap-2 0x1.1629f2p-2 0x1.e7ea14p-3 0x1.c27c2cp-3 0x1.af5538p-3 0x1.c0d21cp-3 0x1.bf34ecp-3 0x1.917d0ep-3 0x1.449f4cp-3 0x1.028316p-3 0x1.d574ecp-4 0x1.cd1704p-4 0x1.c36382p-4 0x1.a323fap-4 0x1.69ff5p-4 0x1.d23a9ep-5"
+    },
+    {
+      "id": "limit/longest",
+      "seed": 1,
+      "steps": [
+        {
+          "set": "sources",
+          "value": "[{\"synth\":\"Jinglr\",\"params\":{\"tempo\":60,\"instrument\":2,\"phrase\":\"[{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2}]\"}}]"
+        }
+      ],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[{\"synth\":\"Jinglr\",\"name\":\"Jinglr\",\"params\":{\"masterVolume\":0.5,\"seed\":0.5000050000500005,\"instrumentSeed\":42731,\"phrase\":\"[{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2},{\\\"degree\\\":0,\\\"beats\\\":2}]\",\"instrument\":2,\"key\":0,\"scale\":0,\"contour\":0,\"rhythm\":0,\"noteCount\":4,\"octave\":4,\"tempo\":60,\"swing\":0,\"brightness\":0.55,\"decay\":0.45,\"echo\":0.12}}]"
+      },
+      "render_draws": 0,
+      "length": 529200,
+      "samples": "0x1.e77254p-5 0x1.1013aep-8 0x1.22d67ap-12 0x1.e74a62p-10 0x1.e82462p-14 -0x1.d0c51ap-3 -0x1.37786ep-5 -0x1.5d1e54p-9 0x1.1ba67ep-4 0x1.3dbfcap-8 0x1.56379ep-12 0x1.e8d26ap-10 0x1.e8da1ap-14 -0x1.9697bp-3 -0x1.0acce6p-5 -0x1.2b193cp-9",
+      "rms": "0x1.1e1314p-3 0x1.cfd49cp-5 0x1.80156p-6 0x1.04cccep-8 0x1.ac968ap-10 0x1.24f4a8p-3 0x1.67c9bp-4 0x1.29ba54p-5 0x1.de0c38p-8 0x1.4ce742p-9 0x1.d52bdep-4 0x1.eef8c2p-4 0x1.91f034p-5 0x1.070d5cp-6 0x1.c2df2cp-9 0x1.25689p-10 0x1.485c52p-3 0x1.0e18fap-4 0x1.c08f9p-6 0x1.30f8ccp-8 0x1.f50adcp-10 0x1.254c22p-3 0x1.683bcap-4 0x1.2a191cp-5 0x1.deae14p-8 0x1.4d5732p-9 0x1.9c9622p-4 0x1.acc1dep-4 0x1.58ae36p-5 0x1.c28476p-7 0x1.81fa38p-9 0x1.f635aep-11"
+    },
+    {
+      "id": "limit/shortest",
+      "seed": 1,
+      "steps": [{"set":"sources","value":"[{\"synth\":\"Bfxr\",\"params\":{\"attackTime\":0,\"sustainTime\":0,\"decayTime\":0.03}}]"}],
+      "generate_draws": 0,
+      "params": {
+        "sources": "[{\"synth\":\"Bfxr\",\"name\":\"Bfxr\",\"params\":{\"masterVolume\":0.5,\"waveType\":0,\"attackTime\":0,\"sustainTime\":0,\"sustainPunch\":0,\"decayTime\":0.03,\"compressionAmount\":0,\"frequency_start\":0.3,\"frequency_slide\":0,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0}}]"
+      },
+      "render_draws": 0,
+      "length": 4410,
+      "samples": "0x1.8p-4 0x1.c55378p-4 0x1.783634p-4 0x1.2b6076p-4 0x1.bc8664p-5 0x1.22dae8p-5 0x1.1140cp-6 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x1.fe20c2p-4 0x1.f6677ap-4 0x1.d5e882p-4 0x1.b2546ep-4 0x1.88e6f6p-4 0x1.632e5p-4 0x1.3efd44p-4 0x1.162456p-4 0x1.e2900ep-5 0x1.949d9p-5 0x1.485b6ep-5 0x1.fb1cep-6 0x1.5f1beap-6 0x1.924032p-7 0x1.e17bb8p-9 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "limit/clamped",
+      "seed": 1,
+      "steps": [
+        {
+          "set": "sources",
+          "value": "[{\"synth\":\"Bfxr\",\"params\":{\"masterVolume\":1}},{\"synth\":\"Birdr\",\"params\":{\"masterVolume\":1}}]"
+        },
+        {"set":"masterVolume","value":"0x1p+0"},
+        {"set":"balance","value":"0x0p+0"}
+      ],
+      "generate_draws": 0,
+      "params": {
+        "masterVolume": "0x1p+0",
+        "balance": "0x0p+0",
+        "sources": "[{\"synth\":\"Bfxr\",\"name\":\"Bfxr\",\"params\":{\"masterVolume\":1,\"waveType\":0,\"attackTime\":0,\"sustainTime\":0.3,\"sustainPunch\":0,\"decayTime\":0.4,\"compressionAmount\":0,\"frequency_start\":0.3,\"frequency_slide\":0,\"frequency_acceleration\":0,\"min_frequency_relative_to_starting_frequency\":0,\"vibratoDepth\":0,\"vibratoSpeed\":0,\"pitch_jump_repeat_speed\":0,\"pitch_jump_amount\":0,\"pitch_jump_onset_percent\":0,\"pitch_jump_2_amount\":0,\"pitch_jump_onset2_percent\":0,\"overtones\":0,\"overtoneFalloff\":0,\"squareDuty\":0,\"dutySweep\":0,\"repeatSpeed\":0,\"flangerOffset\":0,\"flangerSweep\":0,\"lpFilterCutoff\":1,\"lpFilterCutoffSweep\":0,\"lpFilterResonance\":0,\"hpFilterCutoff\":0,\"hpFilterCutoffSweep\":0,\"bitCrush\":0,\"bitCrushSweep\":0}},{\"synth\":\"Birdr\",\"name\":\"Birdr\",\"params\":{\"masterVolume\":1,\"seed\":0.5,\"voice\":0,\"duration\":0.8,\"pitch\":0.58,\"syllables\":3,\"gap\":0.3,\"sweep\":-0.3,\"arch\":0.45,\"trill\":0.15,\"trill_rate\":0.4,\"duet\":0.1,\"rasp\":0.04,\"breath\":0.03,\"rhythm\":0.12,\"variation\":0.25}}]"
+      },
+      "render_draws": 0,
+      "length": 35280,
+      "samples": "0x1p+0 0x1p+0 0x1p+0 0x1p+0 0x1.e28be2p-1 0x1.9c07cep-1 0x1.5583bap-1 0x1.0effa6p-1 -0x1.90f724p-2 -0x1.03eefcp-2 -0x1.db9b54p-4 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0",
+      "rms": "0x1.fd524cp-1 0x1.fd8ea4p-1 0x1.fd8e12p-1 0x1.fd8ea4p-1 0x1.fd8e12p-1 0x1.fd8ea4p-1 0x1.fd8e12p-1 0x1.fd8ea4p-1 0x1.f16a8cp-1 0x1.ced386p-1 0x1.abbdfep-1 0x1.88a9f2p-1 0x1.65957p-1 0x1.428294p-1 0x1.1f6fd4p-1 0x1.f8be88p-2 0x1.b2ap-2 0x1.6c895cp-2 0x1.267c74p-2 0x1.c10cb6p-3 0x1.3582e8p-3 0x1.56b39p-4 0x1.7033e2p-6 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
     }
   ]
 }

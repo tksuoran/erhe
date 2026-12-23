@@ -180,7 +180,9 @@ loader follows `tests/helpers/synth-context.js`, with `Math.random`
 replaced by mulberry32 as `tools/render/bfxr_context.js` does). Cases per
 synth: defaults; every preset with seeds 1 - 3; Randomize and Mutate with
 seeds 1 - 5; each parameter alone at its minimum and at its maximum, each
-choice of each selector, each curve of each transition. A case is its
+choice of each selector, each curve of each transition; all parameters
+together (all at the minimum, all at the maximum, seeded random values), and
+hand-made cases for limits the others miss. A case is its
 seed, the resulting parameters as hexadecimal floats, the buffer length
 and a fingerprint (16 evenly spaced samples and 32 segment RMS values,
 hexadecimal floats). Committed under `src/erhe/bfxr/test/golden/`. With
@@ -338,7 +340,9 @@ Every unit reads the JavaScript files it names in `<bfxr2 clone>` and
 ports them statement by statement under B3 and B4; a port keeps the
 structure and names of the source so that a reviewer can read both side by
 side. A unit's own check is listed; nothing else is run (U27 runs all).
-"Core build" is the target `erhe_bfxr_tests` in a tree with tests on.
+"Core build" is the target `erhe_bfxr_tests` in a tree with tests on. The
+filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
+quotes its line of sample differences.
 
 - U4 Bfxr (`Bfxr.js`, `Bfxr_DSP.js`, `AKWF.js`): DSP starting from
   `tools/bfxr_native/src/` (same licence, already held to 1e-5 against
@@ -364,7 +368,8 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   C++ are read back by the JavaScript through the tool and compare equal. A
   test decodes a `.bfxr` text of every synth to samples through B11 alone,
   in an empty working directory, and on two threads at once.
-- U14 Collection model, in `src/bfxr/` with a test target of its own (I38 and the non-DOM logic of `Tab.js`:
+- U14 (Mixr's `set_source()` with a synth, "Mix this sound", has no golden
+  case: this unit adds one.) Collection model, in `src/bfxr/` with a test target of its own (I38 and the non-DOM logic of `Tab.js`:
   `find_unique_filename`, `create_new_sound_from_params`, `template_clicked`,
   `parameter_changed`, apply, revert, duplicate, delete, rename, lock
   toggling, `mix_sound`). Behavior cases follow
@@ -380,7 +385,9 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   `shell`. Check: `--only-shell` (starts, switches all 23 tabs,
   screenshots at 100 and 200 percent).
 - U20 Parameter panel (I12 - I16), driven by the definitions, and the
-  input check (B10). An edit calls the collection model at the edit (no
+  input check (B10). The golden cases gain what `param_is_disabled()`,
+  `param_is_hidden()` and Transfxr's `format_transition_value()` give, which
+  no case covers. An edit calls the collection model at the edit (no
   per-frame compare). Check: `--only-inputs`; it fails with one parameter
   removed from the panel.
 - U21 Sound list (I17). Check: `--only-files` (rename, duplicate,
@@ -479,9 +486,6 @@ medium effort, in the worktree of this branch.
   this plan's labels and the clone path, and none of the orchestrator's
   conclusions. Findings are fixed by one `opus` coder in one commit; a
   finding about behavior is confirmed by a failing test first.
-  - C1 after U3: `js_math` against B3; whether the definition check and
-    the parity test can fail (cases, tolerance, skip logic); whether U3 is
-    a pattern safe to copy; R4's measurements.
   - C2 after U14: three synth ports read against their JavaScript for what
     goldens cannot see (branches no case reaches, NaN and out-of-range
     reads, call order of `Random`); Footsteppr's runtime; Mixr's seeding;

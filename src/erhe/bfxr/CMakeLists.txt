@@ -138,10 +138,20 @@ target_sources(${_target} PRIVATE "${_embedded_data}")
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-# A fused multiply-add gives other bits than JavaScript (doc/erhe/bfxr.md "Numbers"); MSVC does not fuse
-if (NOT MSVC)
-    target_compile_options(${_target} PRIVATE -ffp-contract=off)
+# Arithmetic gives the bits of JavaScript (doc/erhe/bfxr.md "Numbers"). /fp:precise replaces the /fp:fast of the
+# toolchain file. A fused multiply-add gives other bits; clang and GCC fuse unless told not to, MSVC cl does not.
+set(_bfxr_fp_options "")
+if (MSVC)
+    list(APPEND _bfxr_fp_options /fp:precise)
 endif ()
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    if (CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        list(APPEND _bfxr_fp_options /clang:-ffp-contract=off)
+    else ()
+        list(APPEND _bfxr_fp_options -ffp-contract=off)
+    endif ()
+endif ()
+target_compile_options(${_target} PRIVATE ${_bfxr_fp_options})
 
 target_link_libraries(${_target}
     PUBLIC

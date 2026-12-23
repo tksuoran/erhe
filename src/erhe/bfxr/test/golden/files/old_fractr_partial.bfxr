@@ -1,0 +1,9 @@
+{
+  "synth_type": "Fractr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "material": 4,
+    "fragments": 7.6
+  }
+}

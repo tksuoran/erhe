@@ -7,8 +7,11 @@ const vm = require('node:vm');
 
 const c_sample_count = 16;
 const c_rms_count = 32;
-const c_preset_seeds = [1, 2, 3];
-const c_change_seeds = [1, 2, 3, 4, 5];
+const seeds_to = last => Array.from({length: last}, (entry, i) => i + 1);
+// The presets of Bfxr are code with many branches; the other synths have recipes.
+const preset_seeds = name => seeds_to((name === 'Bfxr') ? 8 : 3);
+const change_seeds = name => seeds_to((name === 'Bfxr') ? 12 : 5);
+const c_random_case_count = 30;
 
 // ---- Numbers and text ----
 
@@ -57,6 +60,17 @@ function format_json(value, indent = '') {
             .map(([key, entry]) => inner + ascii_json(key) + ': ' + format_json(entry, inner));
     const [open, close] = Array.isArray(value) ? '[]' : '{}';
     return open + '\n' + items.join(',\n') + '\n' + indent + close;
+}
+
+// With the integer seed as its state, as tools/render/bfxr_context.js.
+function mulberry32(state) {
+    let a = state | 0;
+    return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
 }
 
 // ---- The page ----
@@ -120,16 +134,12 @@ class Page {
 
     run(code) { return vm.runInContext(code, this.context); }
 
-    // mulberry32 with the integer seed as its state, as tools/render/bfxr_context.js.
     seed(state) {
-        let a = state | 0;
+        const random = mulberry32(state);
         this.draws = 0;
         this.math.random = () => {
             this.draws++;
-            a = (a + 0x6D2B79F5) | 0;
-            let t = Math.imul(a ^ (a >>> 15), 1 | a);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            return random();
         };
     }
 
@@ -309,6 +319,58 @@ function fingerprint(buffer) {
     return {length, samples: hex_list(samples), rms: hex_list(rms)};
 }
 
+const set_all = values => Object.entries(values).map(([name, value]) => ({set: name, value}));
+
+const mix = (...sources) => set_all({sources: JSON.stringify(sources)});
+
+// Settings that reach a limit or branch the other cases miss: [id, steps, seed]. Numbers are encoded later.
+const c_limit_cases = {
+    Bfxr: [
+        ['low_laser', [{call: 'generate_laser_shoot'}], 17],
+        ['rectify/low_filter', [...set_all({waveType: 11, attackTime: 0, sustainTime: 0, decayTime: 0.03, frequency_start: 0.9,
+            frequency_slide: 0.4, lpFilterCutoff: 0.05, lpFilterCutoffSweep: -0.5}), {lock: ['frequency_start']}, {call: 'mutate_params'}]],
+        ['rectify/square', [...set_all({waveType: 0, squareDuty: 0.95, frequency_start: 0.1, frequency_slide: -0.4}),
+            {lock: ['frequency_start']}, {call: 'mutate_params'}]]
+    ],
+    Birdr: [
+        ...[0, 3, 4].map(voice => ['short_syllables/' + voice, set_all({voice, duration: 0.15, syllables: 16, gap: 0.85, rhythm: 1})]),
+        ...[0, 1].map(voice => ['frequency_cap/' + voice, set_all({voice, pitch: 1, sweep: 1, arch: 1, variation: 1, duet: 1})])
+    ],
+    Crittr: [
+        ...[0, 6, 7].map(voice => ['short_calls/' + voice, set_all({voice, duration: 0.15, calls: 12, gap: 0.85})]),
+        ['resonance_cap', set_all({voice: 3, size: 0, morph: 1, calls: 4})]
+    ],
+    Fractr: [['split_after_the_end', set_all({material: 7, duration: 0.15, stress: 1})]],
+    Glitchr: [['uncrushed_bit_errors', set_all({mode: 3, crush: 0, chaos: 1})]],
+    Jinglr: [
+        ...[0, 1, 2, 3, 4, 5, 6, 7].map(instrument => ['short_high_notes/' + instrument, set_all({instrument, octave: 6, key: 11, tempo: 220,
+            swing: 0.6, decay: 0, brightness: 1, phrase: '[{"degree":14,"beats":0.25},{"degree":13,"beats":0.25},{"degree":0,"beats":0.25}]'})]),
+        ['edited_phrase', set_all({phrase: '[{"degree":-7,"beats":0.1},{"degree":null,"beats":1},{"degree":99,"beats":9},{"degree":-99},'
+            + '{"beats":0.6},null,3,{"degree":2.5,"beats":0.375},{"degree":-0.5,"beats":0.25},{"degree":"x","beats":"y"},{},[],{"degree":1}]'})],
+        // A preset that gives the melody it finds searches for another one.
+        ['repeated_preset', [{call: 'generate_confirm'}, {call: 'generate_confirm'}], 9],
+        ['unreadable_phrase', set_all({phrase: 'not json'})],
+        ['empty_phrase', set_all({phrase: '[]'})]
+    ],
+    Mixr: [
+        ['longest', mix({synth: 'Jinglr', params: {tempo: 60, instrument: 2, phrase: JSON.stringify(Array(12).fill({degree: 0, beats: 2}))}})],
+        ['shortest', mix({synth: 'Bfxr', params: {attackTime: 0, sustainTime: 0, decayTime: 0.03}})],
+        ['clamped', [...mix({synth: 'Bfxr', params: {masterVolume: 1}}, {synth: 'Birdr', params: {masterVolume: 1}}),
+            ...set_all({masterVolume: 1, balance: 0})]]
+    ],
+    Pluckr: [['shortest_string', set_all({material: 4, pitch: 1, strings: 8, inharmonic: 1, seed: 0.53125})]],
+    Riftr: [
+        ['largest_gain', set_all({seed: 0.125, excitation: 4, duration: 0.3, pitch: 0.328125, bend: 0.5, space: 1, feedback: 0.5,
+            dispersion: 0.5, motion: 0.125, field: 0.5, reverse: 0.5})],
+        ['no_gain', set_all({seed: 0.125, excitation: 1, duration: 1.05, pitch: 0.234375, bend: -0.75, space: 0.25, feedback: 1,
+            dispersion: 0.375, motion: 0.75, field: 0.75})]
+    ],
+    Signlr: [
+        ['frequency_cap', set_all({encoding: 2, carrier: 1, deviation: 1, drift: -1, corruption: 1, symbols: 1})],
+        ['frequency_floor', set_all({encoding: 2, carrier: 0, deviation: 1, drift: 1, corruption: 1})]
+    ]
+};
+
 // Inputs of the phrase and mix editors, and a choice only old files hold.
 function editor_cases(page, name) {
     if (name === 'Jinglr') {
@@ -328,6 +390,9 @@ function editor_cases(page, name) {
         ...sources.map((source, i) => ['editor/source/' + source, [{call: 'set_generator', args: [i % 2, source, '*']}]]),
         ['editor/regenerate_source', [...both, {call: 'regenerate_source', args: [1]}]],
         ['editor/regenerate_both', [...both, {call: 'regenerate_both'}]],
+        ['editor/named_generator', [{call: 'set_generator', args: [0, 'Birdr', 'generate_crow']}, {call: 'regenerate_source', args: [0]}]],
+        ['editor/regenerate_copied_sound', [copied, {call: 'regenerate_source', args: [0]}, {call: 'regenerate_both'}]],
+        ['editor/mutate_beside_empty_slot', [both[1], {call: 'mutate_params'}]],
         ['editor/empty_slot', [...both, {call: 'set_source', args: [0, null]}]]];
 }
 
@@ -354,6 +419,42 @@ function set_steps(synth) {
     return result;
 }
 
+// One step per parameter; pick(info) gives a value for a normalized parameter.
+function steps_for_all(synth, pick) {
+    return Array.from(synth.param_info).filter(info => info.type !== 'TEXT').map(info => {
+        const entry = synth.get_param_normalized(info);
+        return {set: entry.name, value: encode_value(info, pick(entry, info))};
+    });
+}
+
+// Cases that set every parameter, for the limits and branches that need several at once.
+function combined_cases(synth, name) {
+    // Without its two sources a mix is silent.
+    const start = index => (name === 'Mixr') ? [{call: synth.templates[index % synth.recipes.length][2]}] : [];
+    const extreme = field => steps_for_all(synth, (entry, info) => {
+        if (entry.name === 'masterVolume') return entry.max_value;
+        if (entry.type === 'BUTTONSELECT') return info.values.at((field === 'min_value') ? 0 : -1)[2];
+        if (entry.type === 'KNOB_TRANSITION') return {start: entry[field], end: entry[field], curve: info.default_tween};
+        return entry[field];
+    });
+    const result = [['all/min', [...start(0), ...extreme('min_value')]], ['all/max', [...start(0), ...extreme('max_value')]]];
+    for (let index = 1; index <= c_random_case_count; index++) {
+        const random = mulberry32(index);
+        const choose = list => list[Math.floor(random() * list.length)];
+        // Multiples of 1/1024 keep the hexadecimal text short.
+        const number = entry => Math.min(entry.max_value, Math.max(entry.min_value,
+            Math.round((entry.min_value + random() * (entry.max_value - entry.min_value)) * 1024) / 1024));
+        result.push(['all/random/' + index, [...start(index), ...steps_for_all(synth, (entry, info) => {
+            if (entry.type === 'BUTTONSELECT') return choose(info.values)[2];
+            if (entry.type === 'KNOB_TRANSITION') return {start: number(entry), end: number(entry), curve: choose(info.curves)};
+            return number(entry);
+        })]]);
+    }
+    const limits = (c_limit_cases[name] || []).map(([id, steps, seed]) => ['limit/' + id,
+        steps.map(step => step.set ? {...step, value: encode_value(parameter_info(synth, step.set), step.value)} : step), seed]);
+    return [...result, ...limits];
+}
+
 function synth_cases(page, name, log) {
     const cases = [];
     const same_as_defaults = [];
@@ -363,12 +464,12 @@ function synth_cases(page, name, log) {
 
     add('defaults', 1, []);
     const defaults = cases[0];
-    for (const seed of c_preset_seeds) add('start/' + seed, seed, [{call: 'create_random_template'}]);
+    for (const seed of seeds_to(3)) add('start/' + seed, seed, [{call: 'create_random_template'}]);
     const presets = Array.from(synth.templates, entry => entry[2]).filter(entry => !['randomize_params', 'mutate_params'].includes(entry));
-    for (const preset of presets) for (const seed of c_preset_seeds) add(`preset/${preset}/${seed}`, seed, [{call: preset}]);
+    for (const preset of presets) for (const seed of preset_seeds(name)) add(`preset/${preset}/${seed}`, seed, [{call: preset}]);
     const mutate = [{call: 'create_random_template'}, {call: 'mutate_params'}];
-    for (const seed of c_change_seeds) add('randomize/' + seed, seed, [{call: 'randomize_params'}]);
-    for (const seed of c_change_seeds) add('mutate/' + seed, seed, mutate);
+    for (const seed of change_seeds(name)) add('randomize/' + seed, seed, [{call: 'randomize_params'}]);
+    for (const seed of change_seeds(name)) add('mutate/' + seed, seed, mutate);
 
     // Locks change which random numbers are drawn and which values are kept.
     const lock = {lock: Object.keys(synth.params).filter((entry, i) => ((i % 2) === 1) && !synth.permalocked.includes(entry))};
@@ -410,6 +511,7 @@ function synth_cases(page, name, log) {
         cases.push(entry);
     }
     for (const [id, extra] of editor_cases(page, name)) add(id, 1, extra);
+    for (const [id, extra, seed] of combined_cases(synth, name)) add(id, seed || 1, extra);
     return {cases, same_as_defaults};
 }
 
@@ -448,6 +550,24 @@ function buffer_record(page, golden_dir, full_id) {
 }
 
 // ---- Files ----
+
+// What a migration sets where that is not the default.
+const c_migrated_values = {Transfxr: {waveTo: [-1, 7]}, Breathr: {mode: [1]}};
+
+// Gives each parameter that holds what a migration would set another value, so that the migration is seen.
+function leave_migrated_values(synth) {
+    const defaults = synth.default_params();
+    for (const info of synth.param_info) {
+        const {name, type, min_value, max_value} = synth.get_param_normalized(info);
+        const value = synth.params[name];
+        const migrated = (c_migrated_values[synth.name] || {})[name] || [defaults[name]];
+        if ((type === 'TEXT') || !migrated.some(entry => JSON.stringify(entry) === JSON.stringify(value))) continue;
+        const middle = (min_value + max_value) / 2;
+        if (type === 'BUTTONSELECT') synth.set_param(name, info.values.find(option => !migrated.includes(option[2]))[2]);
+        else if (type === 'RANGE') synth.set_param(name, (value + ((value < middle) ? max_value : min_value)) / 2);
+        else synth.set_param(name, {start: middle, end: middle, curve: info.curves.find(curve => curve !== value.curve)});
+    }
+}
 
 // What the page holds after it opened a .bfxr or .bcol text.
 function load_text(page, text, is_collection) {
@@ -507,6 +627,32 @@ function old_sound_texts(page) {
         ['boomr_no_mechanism', 'Boomr', without(snapshot('Boomr'), ['gas', 'aftershock', 'rubbleSize', 'mechanism', 'space'])],
         ['bouncr_no_surface', 'Bouncr', without(snapshot('Bouncr'), ['surface', 'force', 'tail'])],
         ['glitchr_no_mode', 'Glitchr', without(snapshot('Glitchr'), ['mode'])],
+        // A noise that is silent, not needed or no transition is not a morph.
+        ['transfxr_noise_end_only', 'Transfxr', without(snapshot('Transfxr'), ['waveTo', 'morph'], {noise: {...noise, start: 0}})],
+        ['transfxr_noise_silent', 'Transfxr', without(snapshot('Transfxr'), ['waveTo', 'morph'], {noise: {...noise, start: 0, end: 0}})],
+        ['transfxr_noise_and_morph', 'Transfxr', without(snapshot('Transfxr'), [], {waveTo: 3, noise})],
+        ['transfxr_noise_number', 'Transfxr', without(snapshot('Transfxr'), ['waveTo', 'morph'], {noise: 0.5})],
+        ['transfxr_no_morph', 'Transfxr', without(snapshot('Transfxr'), ['morph'])],
+        // Some files hold a part of the later parameters, and each one is filled in on its own.
+        ['breathr_no_direction', 'Breathr', without(snapshot('Breathr'), ['mode', 'direction'], {source: 2})],
+        ['pluckr_no_vibrato', 'Pluckr', without(snapshot('Pluckr'), ['vibrato'], {material: 2, tremolo: 0.5, tremoloRate: 3})],
+        ['pluckr_gravity_tremolo', 'Pluckr', without(snapshot('Pluckr'), [], {material: 5, tremolo: 0.75, tremoloRate: null})],
+        ['boomr_no_gas', 'Boomr', without(snapshot('Boomr'), ['gas', 'aftershock', 'rubbleSize'], {mechanism: 3, space: 0.75})],
+        ['bouncr_no_tail', 'Bouncr', without(snapshot('Bouncr'), ['tail'], {surface: 2, force: 0.25})],
+        // A text without all of the early parameters is an edit, which leaves the others as they are.
+        ...[['transfxr', {tone: noise}], ['jinglr', {seed: 0.5, instrument: 3}], ['breathr', {effort: 0.25}],
+            ['pluckr', {material: 5, pitch: 0.25}], ['fractr', {material: 4, fragments: 7.6}], ['boomr', {size: 0.25}],
+            ['bouncr', {count: 3.4}], ['glitchr', {pitch: 0.25}]
+        ].map(([name, params]) => [name + '_partial', name[0].toUpperCase() + name.slice(1), params]),
+        ['jinglr_bad_values', 'Jinglr', {seed: 'x', instrumentSeed: 7.6, noteCount: 'x', phrase: 5}],
+        ['transfxr_partial_noise', 'Transfxr', {noise}],
+        ['mixr_generators', 'Mixr', {sources: JSON.stringify([
+            {synth: 'Birdr', generator: '*', selectedGenerator: 'generate_crow', params: {pitch: 7}, renderSeed: -1},
+            {synth: 'Clonkr', name: 7, generator: 'generate_none', selectedGenerator: 'generate_crow', params: {unknown: 1}, renderSeed: 'x'},
+            {synth: 'Birdr', name: 'Third', params: {}}])}],
+        ['mixr_unknown_generator', 'Mixr', {sources: JSON.stringify([null,
+            {synth: 'Birdr', name: 'x'.repeat(70), generator: '*', selectedGenerator: 'generate_none'}])}],
+        ['mixr_unreadable_sources', 'Mixr', {balance: 0.25, sources: '[{'}],
         ['mixr_unknown_source', 'Mixr', {masterVolume: 0.5, seed: 0.25, balance: 0.75, sources: JSON.stringify([
             {synth: 'Chattr', name: 'Gone', params: {}},
             {synth: 'Fractr', name: 'Old', params: without(snapshot('Fractr'), ['shards', 'stress', 'fracture']), renderSeed: 2}])}],
@@ -544,6 +690,14 @@ function collection_texts(page) {
     const renamed = {Pluckr: {...record([['String', sounds.pluckr_gravity]], 0), create_new_sound: true, play_on_change: true, locked_params: {}},
         active_tab_name: 'Stackr', active_tab_index: 3};
     return [['collection_current', current], ['collection_old', JSON.stringify(old)], ['collection_retired_active_tab', JSON.stringify(renamed)]];
+}
+
+function to_fixed_fixtures() {
+    const random = mulberry32(1);
+    const values = [0, -0, 0.04, -0.04, 0.05, 0.15, 0.25, 0.35, 0.75, 0.95, 1.05, 1.25, -1.25, 1.45, 2.5, 9.95, 9.96875, 99.95, 1000.25, 15.999,
+        0.5, 1.5, 1e20, 1e21, 123456789.25, 5e-324, NaN, Infinity, ...Array.from({length: 40}, () => random() * 16),
+        ...Array.from({length: 40}, () => Math.round(random() * 640) / 40)];
+    return values.flatMap(value => [0, 1, 2].map(digits => ({value: to_hex_float(value), digits, text: value.toFixed(digits)})));
 }
 
 function silhouette_fixtures(page) {
@@ -602,9 +756,11 @@ function write_files(page, commit) {
     for (const name of page.synth_names()) files[`files/${name}.bfxr`] = page.tab(name).serialize_params();
     for (const [name, text] of old_sound_texts(page)) files[`files/old_${name}.bfxr`] = text;
     for (const [name, text] of collection_texts(page)) files[`files/${name}.bcol`] = text;
-    // The start state of seed 9 is the page every fixture is opened in.
+    // The start state of seed 9 is the page every fixture is opened in; an old sound also finds no value that its migration sets.
     for (const [file, text] of Object.entries(files)) {
         page.restart(9);
+        const tab = file.startsWith('files/old_') && Array.from(page.names.tabs).find(entry => entry.name === JSON.parse(text).synth_type);
+        if (tab) leave_migrated_values(tab.synth);
         (file.endsWith('.bcol') ? collections : sounds).push({file: file.slice(6), ...load_text(page, text, file.endsWith('.bcol'))});
     }
     const header = {source_commit: commit};
@@ -612,6 +768,7 @@ function write_files(page, commit) {
     files['files/collections.json'] = format_json({...header, collections}) + '\n';
     files['files/silhouette.json'] = format_json({...header, silhouettes: silhouette_fixtures(page)}) + '\n';
     files['files/random.json'] = format_json({...header, ...random_fixtures(page)}) + '\n';
+    files['files/to_fixed.json'] = format_json({...header, values: to_fixed_fixtures()}) + '\n';
     files['files/puredata.json'] = format_json({...header, ...puredata_fixtures(page)}) + '\n';
     files['files/template_bounds.json'] = format_json({...header, templates: page.names.TEMPLATES_JSON}) + '\n';
     return files;

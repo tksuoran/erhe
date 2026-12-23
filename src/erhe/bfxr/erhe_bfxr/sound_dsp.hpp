@@ -17,7 +17,7 @@ class Sound_dsp
 public:
     static constexpr double rate = 44100.0;
 
-    [[nodiscard]] static auto clamp(double value, double low, double high) -> double;
+    [[nodiscard]] static auto clamp(double x, double low, double high) -> double;
     [[nodiscard]] static auto rng  (double seed) -> Random;
 
     // The value() or v() helper most of the DSPs define: clamped, or the fallback when it is no finite number

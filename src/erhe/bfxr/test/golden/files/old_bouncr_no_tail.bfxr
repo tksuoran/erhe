@@ -1,0 +1,19 @@
+{
+  "synth_type": "Bouncr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "masterVolume": 0.5,
+    "material": 2,
+    "surface": 2,
+    "force": 0.25,
+    "duration": 0.703009293298237,
+    "size": 0.1724107007891871,
+    "hardness": 0.9933678386150859,
+    "seed": 0.7207431411370635,
+    "count": 1,
+    "bounce": 0.65,
+    "gravity": 0.5,
+    "spin": 0.6064194303005934
+  }
+}

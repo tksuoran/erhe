@@ -1,0 +1,12 @@
+{
+  "synth_type": "Transfxr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "tone": {
+      "start": 0.2,
+      "end": 0.6,
+      "curve": "Linear"
+    }
+  }
+}

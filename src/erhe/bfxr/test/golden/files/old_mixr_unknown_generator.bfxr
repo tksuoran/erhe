@@ -1,0 +1,8 @@
+{
+  "synth_type": "Mixr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "sources": "[null,{\"synth\":\"Birdr\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"generator\":\"*\",\"selectedGenerator\":\"generate_none\"}]"
+  }
+}

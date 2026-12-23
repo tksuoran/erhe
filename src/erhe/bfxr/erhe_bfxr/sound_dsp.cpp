@@ -7,9 +7,9 @@
 
 namespace erhe::bfxr {
 
-auto Sound_dsp::clamp(const double value, const double low, const double high) -> double
+auto Sound_dsp::clamp(const double x, const double low, const double high) -> double
 {
-    return js::max(low, js::min(high, value));
+    return js::clamp(x, low, high);
 }
 
 auto Sound_dsp::rng(const double seed) -> Random
@@ -36,16 +36,16 @@ auto Sound_dsp::finish(std::vector<float> buffer, const double volume, const Buf
 {
     const double length = static_cast<double>(buffer.size());
     double       mean   = 0.0;
-    for (const float value : buffer) {
-        mean += js::is_finite(value) ? static_cast<double>(value) : 0.0;
+    for (const float sample : buffer) {
+        mean += js::is_finite(sample) ? static_cast<double>(sample) : 0.0;
     }
     mean /= js::max(1.0, length);
     const double fade_length = js::max(1.0, js::min(220.0, js::floor(length / 2.0)));
     for (std::size_t i = 0; i < buffer.size(); ++i) {
         const double position = static_cast<double>(i);
-        const double value    = js::is_finite(buffer[i]) ? (static_cast<double>(buffer[i]) - mean) : 0.0;
+        const double centered = js::is_finite(buffer[i]) ? (static_cast<double>(buffer[i]) - mean) : 0.0;
         const double fade     = (ends == Buffer_ends::loop) ? 1.0 : js::min(1.0, position / fade_length, (length - 1.0 - position) / fade_length);
-        buffer[i] = js::fround(js::tanh(value) * clamp(volume, 0.0, 1.0) * 0.95 * fade);
+        buffer[i] = js::fround(js::tanh(centered) * clamp(volume, 0.0, 1.0) * 0.95 * fade);
     }
     return buffer;
 }

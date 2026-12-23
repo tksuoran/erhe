@@ -1,0 +1,11 @@
+{
+  "synth_type": "Jinglr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "seed": "x",
+    "instrumentSeed": 7.6,
+    "noteCount": "x",
+    "phrase": 5
+  }
+}

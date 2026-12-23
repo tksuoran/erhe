@@ -78,7 +78,7 @@ public:
     // The sound is kept until generate_sound() is called again
     void               generate_sound  (Random& math_random);
     [[nodiscard]] auto get_sound       () const -> const std::shared_ptr<const std::vector<float>>&;
-    [[nodiscard]] auto is_sound_current() const -> bool; // no parameter was set since generate_sound()
+    [[nodiscard]] auto is_sound_current() const -> bool; // no parameter was set or differs since generate_sound()
 
     [[nodiscard]] auto get_definition () const -> const Synth_definition&;
     [[nodiscard]] auto get_name       () const -> const std::string&;
@@ -125,7 +125,7 @@ private:
     Locked_params                             m_locked_params;
     std::vector<Named_generator>              m_generators;
     std::shared_ptr<const std::vector<float>> m_sound;
-    std::optional<Params>                     m_sound_params;
+    std::optional<std::string>                m_sound_params; // JSON text, in which NaN equals NaN
 };
 
 } // namespace erhe::bfxr

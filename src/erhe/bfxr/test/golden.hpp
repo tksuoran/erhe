@@ -25,6 +25,9 @@ namespace erhe::bfxr::test {
 [[nodiscard]] auto to_floats       (const std::vector<double>& values) -> std::vector<float>;
 [[nodiscard]] auto decode_parameter(const Parameter_definition& info, const nlohmann::ordered_json& json) -> Parameter_value;
 
+// Sets the parameters of an object of the golden files; a name the synth does not have is a number
+void decode_params(const Synth_definition& definition, const nlohmann::ordered_json& json, Params& params);
+
 class Golden_case
 {
 public:

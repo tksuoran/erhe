@@ -1,0 +1,8 @@
+{
+  "synth_type": "Mixr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "sources": "[{\"synth\":\"Birdr\",\"generator\":\"*\",\"selectedGenerator\":\"generate_crow\",\"params\":{\"pitch\":7},\"renderSeed\":-1},{\"synth\":\"Clonkr\",\"name\":7,\"generator\":\"generate_none\",\"selectedGenerator\":\"generate_crow\",\"params\":{\"unknown\":1},\"renderSeed\":\"x\"},{\"synth\":\"Birdr\",\"name\":\"Third\",\"params\":{}}]"
+  }
+}

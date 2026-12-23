@@ -5,6 +5,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -13,6 +14,15 @@ namespace erhe::bfxr::js {
 
 // String(x)
 [[nodiscard]] auto number_to_string(double x) -> std::string;
+
+// x.toFixed(digits)
+[[nodiscard]] auto to_fixed(double x, int digits) -> std::string;
+
+// Arrays and objects inside each other; the functions below recurse, so text from an asset has to stay within it
+inline constexpr int max_nesting = 64;
+
+// JSON.parse(text) for text from an asset. Text that is no JSON or is nested deeper gives no value and a message.
+[[nodiscard]] auto parse(std::string_view text, std::string& out_error) -> std::optional<nlohmann::ordered_json>;
 
 // JSON.stringify(json)
 [[nodiscard]] auto stringify(const nlohmann::ordered_json& json) -> std::string;

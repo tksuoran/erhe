@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 #include <charconv>
+#include <cmath>
+#include <limits>
 
 namespace erhe::bfxr::js {
 
@@ -100,6 +102,43 @@ auto number_to_string(const double x) -> std::string
         return sign + digits + std::string(static_cast<std::size_t>(point - digit_count), '0');
     }
     return sign + digits.substr(0, static_cast<std::size_t>(point)) + "." + digits.substr(static_cast<std::size_t>(point));
+}
+
+auto to_fixed(const double x, const int digits) -> std::string
+{
+    if (!is_finite(x) || (js::abs(x) >= 1e21)) {
+        return number_to_string(x);
+    }
+    double magnitude = js::abs(x);
+    // fmt rounds the exact value and gives a tie to the even digit, JavaScript to the larger number
+    const double scaled = std::ldexp(magnitude, digits + 1);
+    const bool   is_tie = js::mod(scaled, 2.0) == 1.0;
+    if (is_tie) {
+        magnitude = std::nextafter(magnitude, std::numeric_limits<double>::infinity());
+    }
+    return fmt::format("{}{:.{}f}", (x < 0.0) ? "-" : "", magnitude, digits);
+}
+
+auto parse(const std::string_view text, std::string& out_error) -> std::optional<nlohmann::ordered_json>
+{
+    bool       is_too_deep = false;
+    using Event = nlohmann::ordered_json::parse_event_t;
+    // depth counts the arrays and objects around the one that starts
+    const auto check_depth = [&is_too_deep](const int depth, const Event event, nlohmann::ordered_json&) -> bool {
+        const bool is_start = (event == Event::object_start) || (event == Event::array_start);
+        is_too_deep = is_too_deep || (is_start && (depth >= max_nesting));
+        return !is_too_deep;
+    };
+    try {
+        nlohmann::ordered_json json = nlohmann::ordered_json::parse(text, check_depth);
+        if (!is_too_deep) {
+            return json;
+        }
+        out_error = fmt::format("JSON nested deeper than {} levels", max_nesting);
+    } catch (const nlohmann::ordered_json::exception& e) {
+        out_error = e.what();
+    }
+    return {};
 }
 
 auto stringify(const nlohmann::ordered_json& json) -> std::string

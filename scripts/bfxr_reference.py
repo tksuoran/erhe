@@ -10,7 +10,7 @@ the clone. scripts/bfxr_reference.js is the part that runs in node.
     cases         <golden>/cases/<Synth>.json
     files         <golden>/files/: .bfxr and .bcol texts with what the page holds
                   after opening them, silhouettes, random numbers,
-                  PureData operators, collated template bounds
+                  toFixed(), PureData operators, collated template bounds
     buffer        all samples of the named cases
     load          what the page holds after opening a .bfxr or .bcol file
 
@@ -38,6 +38,13 @@ segments from floor(i length / 32) to floor((i + 1) length / 32), as float32;
 both are empty when length is 0.
 A set case whose value is silent at the defaults has a step before it that makes
 it heard. same_as_defaults names the set cases that equal "defaults".
+all/min, all/max and all/random/<n> set every parameter (all/min and all/max have
+the volume at 1; a mix starts from a preset). limit/<name> are hand-made settings
+that reach a limit or branch of a synth that the others miss (c_limit_cases).
+
+Old sounds. files/old_*.bfxr are texts of earlier versions and damaged ones, at
+least one for each branch of each apply_params(). sounds.json has the parameters
+the page held before and after; before, none has the value a migration sets.
 
 Buffers. "buffer Birdr/defaults" writes one record, "buffer Birdr" one for each
 case of the synth in file order, to standard output or --output. A record is:

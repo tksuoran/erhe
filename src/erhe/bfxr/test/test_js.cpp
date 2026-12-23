@@ -1,3 +1,5 @@
+#include "golden.hpp"
+
 #include "erhe_bfxr/js_json.hpp"
 #include "erhe_bfxr/js_math.hpp"
 
@@ -70,6 +72,41 @@ TEST(Js_json, numbers_print_as_in_javascript)
     EXPECT_EQ(js::number_to_string(1e20), "100000000000000000000");
     EXPECT_EQ(js::number_to_string(1e21), "1e+21");
     EXPECT_EQ(js::number_to_string(1.7976931348623157e308), "1.7976931348623157e+308");
+}
+
+TEST(Js_json, to_fixed_matches_javascript)
+{
+    const nlohmann::ordered_json file = read_json(get_golden_directory() / "files" / "to_fixed.json");
+    ASSERT_FALSE(file.at("values").empty());
+    for (const nlohmann::ordered_json& entry : file.at("values")) {
+        const std::string value  = entry.at("value" ).get<std::string>();
+        const int         digits = entry.at("digits").get<int>();
+        EXPECT_EQ(js::to_fixed(from_hex_float(value), digits), entry.at("text").get<std::string>()) << value << ", " << digits << " digits";
+    }
+}
+
+TEST(Js_json, parse_gives_an_error_for_what_it_cannot_take)
+{
+    const auto nested = [](const std::size_t depth, const std::string& inner) {
+        return std::string(depth, '[') + inner + std::string(depth, ']');
+    };
+    constexpr std::size_t limit = js::max_nesting;
+    std::string           error;
+    for (const std::string& text : {nested(limit, ""), nested(limit, "1"), nested(limit - 1, "{\"a\":\"[[[[\"}")}) {
+        const std::optional<nlohmann::ordered_json> json = js::parse(text, error);
+        ASSERT_TRUE(json.has_value()) << error;
+        EXPECT_EQ(js::stringify(json.value()), text);
+    }
+    for (const std::string& text : {nested(limit + 1, ""), nested(limit, "{}"), nested(1000000, "1"), std::string(1000000, '[')}) {
+        error.clear();
+        EXPECT_FALSE(js::parse(text, error).has_value());
+        EXPECT_FALSE(error.empty());
+    }
+    for (const char* const text : {"", "{", "[1,]", "{\"a\":1} x", "nan", "1e999", "\"\xff\""}) {
+        error.clear();
+        EXPECT_FALSE(js::parse(text, error).has_value()) << text;
+        EXPECT_FALSE(error.empty()) << text;
+    }
 }
 
 TEST(Js_json, stringify_keeps_order_and_escapes)

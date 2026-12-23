@@ -7,10 +7,15 @@ add_executable(${_target}
     parity.hpp
     reference_tool.cpp
     reference_tool.hpp
+    required_synths.cpp
+    required_synths.hpp
     test_decoder.cpp
     test_definitions.cpp
     test_file_formats.cpp
     test_js.cpp
+    test_log.cpp
+    test_log.hpp
+    test_old_files.cpp
     test_parity.cpp
     test_puredata.cpp
     test_random.cpp
@@ -27,6 +32,9 @@ target_link_libraries(${_target}
         GTest::gtest
         nlohmann_json::nlohmann_json
 )
+
+# The tests use the inline functions of js_math.hpp
+target_compile_options(${_target} PRIVATE ${_bfxr_fp_options})
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 target_compile_definitions(${_target} PRIVATE

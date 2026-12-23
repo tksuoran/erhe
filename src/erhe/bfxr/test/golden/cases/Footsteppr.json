@@ -341,6 +341,582 @@
       "length": 4410,
       "samples": "0x1.bf9caap-8 0x1.0fe84cp-6 0x1.42d896p-5 0x1.0694bp-5 0x1.d43b7p-6 0x1.37589ep-5 0x1.03f4cep-10 -0x1.ab7b36p-7 -0x1.02843cp-10 0x1.466f3ap-9 -0x1.adccd6p-11 0x1.9f847ep-12 0x1.63ab0ep-5 -0x1.0124fp-5 0x1.a4e18ap-10 0x1.4ae0dep-12",
       "rms": "0x1.56ce92p-7 0x1.68f9d6p-6 0x1.da03f2p-6 0x1.56fc96p-5 0x1.26ce44p-5 0x1.8b7e6cp-5 0x1.a54ffp-5 0x1.1593c8p-5 0x1.f09d4ap-6 0x1.a9df14p-6 0x1.319fd6p-6 0x1.bc87b8p-7 0x1.b61b46p-7 0x1.86a0fep-6 0x1.c866cp-7 0x1.abf802p-7 0x1.16dbfp-6 0x1.4a11f6p-6 0x1.05a97p-6 0x1.7109ap-7 0x1.50e176p-7 0x1.02c456p-7 0x1.3750a4p-7 0x1.cb598ep-7 0x1.3141ecp-6 0x1.16405ep-6 0x1.3519bcp-6 0x1.64eff8p-6 0x1.e3eed6p-8 0x1.84b44ep-8 0x1.14e33ep-10 0x1.490e74p-12"
+    },
+    {
+      "id": "all/min",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1p+0"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x0p+0"},
+        {"set":"roll","value":"0x0p+0"},
+        {"set":"ball","value":"0x0p+0"},
+        {"set":"swiftness","value":"0x0p+0"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1p+0","heel":"0x0p+0","roll":"0x0p+0","ball":"0x0p+0","swiftness":"0x0p+0"},
+      "render_draws": 70560,
+      "length": 35280,
+      "samples": "-0x0p+0 -0x0p+0 0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 0x0p+0",
+      "rms": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "all/max",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1p+0"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1p+0"},
+        {"set":"roll","value":"0x1p+0"},
+        {"set":"ball","value":"0x1p+0"},
+        {"set":"swiftness","value":"0x1p+0"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1p+0","terrain":4,"heel":"0x1p+0","roll":"0x1p+0","ball":"0x1p+0","swiftness":"0x1p+0"},
+      "render_draws": 8820,
+      "length": 4410,
+      "samples": "-0x1.2c0f0ap-6 -0x1.19da8cp-6 0x1.60e028p-5 0x1.112e76p-7 -0x1.3f828cp-4 0x1.90d71p-5 -0x1.88c418p-6 -0x1.e15a2p-5 0x1.807c9p-8 0x1.d1fb94p-5 -0x1.4033c4p-5 -0x1.22634p-3 -0x1.a011f4p-4 0x1.80e76p-3 0x1.1136c8p-7 -0x1.a21672p-6",
+      "rms": "0x1.67ca02p-7 0x1.a59b8p-6 0x1.c55d52p-5 0x1.6a031ap-4 0x1.2b19eep-5 0x1.f2eadap-4 0x1.03302p-3 0x1.6fa062p-5 0x1.2e0796p-5 0x1.030ceep-4 0x1.fb955p-6 0x1.ba12dep-5 0x1.8ba28ep-4 0x1.9a8bd2p-6 0x1.c30e0ap-6 0x1.10dfe4p-4 0x1.841e36p-5 0x1.0d567cp-3 0x1.e036f2p-5 0x1.12518ep-4 0x1.12307cp-5 0x1.eab81p-5 0x1.cc551p-4 0x1.1499dap-3 0x1.4e308p-3 0x1.ff7424p-5 0x1.26c3b6p-3 0x1.0b6facp-3 0x1.84c9bep-5 0x1.6e6a06p-5 0x1.2cc44cp-5 0x1.a1ade8p-7"
+    },
+    {
+      "id": "all/random/1",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.41p-1"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.0ep-1"},
+        {"set":"roll","value":"0x1.f68p-1"},
+        {"set":"ball","value":"0x1.fp-1"},
+        {"set":"swiftness","value":"0x1.2p-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.41p-1","heel":"0x1.0ep-1","roll":"0x1.f68p-1","ball":"0x1.fp-1","swiftness":"0x1.2p-2"},
+      "render_draws": 53194,
+      "length": 26597,
+      "samples": "0x1.1e715p-10 -0x1.d57326p-11 0x1.76c8e8p-8 0x1.fc743p-9 -0x1.a5b1eep-9 -0x1.d009e4p-7 0x1.00957ep-6 0x1.1a54a8p-3 0x1.0c3da4p-7 0x1.c12b84p-7 0x1.1c0dfep-7 -0x1.1df9e2p-4 0x1.6dde46p-7 0x1.4407a6p-6 -0x1.ba0006p-5 -0x1.8430bap-11",
+      "rms": "0x1.3be89ap-7 0x1.069aa2p-6 0x1.489434p-6 0x1.5efa8cp-6 0x1.11ba2p-5 0x1.a77494p-5 0x1.dc29ecp-5 0x1.b676aep-5 0x1.18be9ep-4 0x1.bfbb72p-5 0x1.b4ab7cp-5 0x1.1c50fp-4 0x1.2157cp-4 0x1.1381eep-4 0x1.f54cfap-5 0x1.f5b0c4p-5 0x1.da2e84p-5 0x1.970c8cp-5 0x1.927564p-5 0x1.1e849cp-5 0x1.730412p-6 0x1.a7e7aep-6 0x1.8277b6p-5 0x1.140658p-4 0x1.2cfc7p-4 0x1.64e5e8p-4 0x1.d002d2p-5 0x1.af1f14p-5 0x1.d3fa52p-6 0x1.1a388ap-6 0x1.587a9cp-8 0x1.0f353p-10"
+    },
+    {
+      "id": "all/random/2",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.78p-1"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.24p-2"},
+        {"set":"roll","value":"0x1.138p-1"},
+        {"set":"ball","value":"0x1.cp-1"},
+        {"set":"swiftness","value":"0x1.43p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.78p-1","terrain":1,"heel":"0x1.24p-2","roll":"0x1.138p-1","ball":"0x1.cp-1","swiftness":"0x1.43p-1"},
+      "render_draws": 15805,
+      "length": 15805,
+      "samples": "0x1.7717d8p-20 -0x1.8ef978p-20 0x1.4107e2p-13 0x1.a545dap-12 -0x1.c6b62ep-11 0x1.331a28p-12 -0x1.932ac2p-9 -0x1.e0e6dep-12 -0x1.2f04dep-13 -0x1.2f3ae4p-10 -0x1.66a4d2p-6 -0x1.c3055ep-18 0x1.e5509cp-8 0x1.02f12cp-11 -0x1.c82aeap-10 -0x1.86c4dcp-20",
+      "rms": "0x1.4634c8p-10 0x1.66c708p-8 0x1.9d0a34p-8 0x1.ae774p-8 0x1.4466p-7 0x1.ae958ep-7 0x1.f00dd2p-7 0x1.da3836p-8 0x1.308e16p-6 0x1.6eff94p-7 0x1.2bb7bcp-6 0x1.1049c2p-6 0x1.6e1d58p-6 0x1.a25584p-7 0x1.316582p-7 0x1.2fa2f6p-7 0x1.cd254p-7 0x1.0e74ep-6 0x1.84d986p-8 0x1.ab0c32p-8 0x1.c94b98p-7 0x1.51c6bp-7 0x1.56d5d4p-6 0x1.2f55fcp-6 0x1.94a0f4p-6 0x1.e4905p-6 0x1.595a7ap-6 0x1.727e2ap-6 0x1.909412p-7 0x1.86a92cp-8 0x1.3358dcp-8 0x1.ba8482p-10"
+    },
+    {
+      "id": "all/random/3",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.71p-1"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.d3p-2"},
+        {"set":"roll","value":"0x1.34p-4"},
+        {"set":"ball","value":"0x1.868p-1"},
+        {"set":"swiftness","value":"0x1.edp-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.71p-1","heel":"0x1.d3p-2","roll":"0x1.34p-4","ball":"0x1.868p-1","swiftness":"0x1.edp-2"},
+      "render_draws": 40834,
+      "length": 20417,
+      "samples": "0x1.00d8b8p-7 0x1.8652a4p-8 0x1.c0b34ep-7 -0x1.2b2c8cp-5 0x1.cd333ep-11 0x1.d52cd6p-9 0x1.a022dcp-8 -0x1.0fad4p-9 0x1.a99bfep-9 0x1.291024p-13 0x1.9b49bap-17 -0x1.aaa7a6p-7 -0x1.437fb2p-4 -0x1.6f33aap-7 -0x1.73eb96p-5 0x1.aef52ep-11",
+      "rms": "0x1.2e73e8p-7 0x1.240e96p-6 0x1.39db66p-6 0x1.be6498p-6 0x1.ae81e2p-6 0x1.3e40b2p-6 0x1.589b9p-6 0x1.963c2p-7 0x1.00ac8p-7 0x1.2ede1ap-8 0x1.865606p-9 0x1.663264p-9 0x1.5f7b46p-9 0x1.15f662p-9 0x1.4cdb68p-9 0x1.1daf36p-9 0x1.659de8p-9 0x1.17b552p-9 0x1.f3c95ep-10 0x1.474548p-10 0x1.77494ep-10 0x1.0f6a18p-8 0x1.42f62ap-6 0x1.1f403p-5 0x1.78fce8p-5 0x1.caf34p-5 0x1.431c6ep-5 0x1.14e826p-5 0x1.4a432ep-6 0x1.de2d9p-7 0x1.0b54c8p-8 0x1.d9d95cp-11"
+    },
+    {
+      "id": "all/random/4",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.d9p-1"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.c6p-3"},
+        {"set":"roll","value":"0x1.5p-4"},
+        {"set":"ball","value":"0x1.ep-3"},
+        {"set":"swiftness","value":"0x1.048p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.d9p-1","terrain":1,"heel":"0x1.c6p-3","roll":"0x1.5p-4","ball":"0x1.ep-3","swiftness":"0x1.048p-1"},
+      "render_draws": 19573,
+      "length": 19573,
+      "samples": "0x1.7945aep-21 -0x1.c9bdc4p-9 0x1.91836cp-5 -0x1.59382cp-16 0x1.48bf94p-19 -0x1.476fc8p-14 -0x1.121d14p-19 -0x1.ec1726p-20 -0x1.57b0bep-13 -0x1.7531fep-11 -0x1.2c02dep-13 -0x1.2d2f68p-18 0x1.0f6a9ep-15 -0x1.ed743ap-13 -0x1.4517dap-18 -0x1.e77e54p-28",
+      "rms": "0x1.000c62p-9 0x1.7f97d8p-8 0x1.54a94ap-8 0x1.fe856p-8 0x1.3f7c02p-7 0x1.b8664p-8 0x1.25718ap-7 0x1.359c0ep-8 0x1.5889ap-8 0x1.1f1a34p-8 0x1.6579e8p-9 0x1.1281cap-9 0x1.0dcaep-9 0x1.5a33f2p-9 0x1.c959bap-9 0x1.e74aep-10 0x1.03bacep-8 0x1.968d8ep-9 0x1.479c2cp-9 0x1.9a3fcep-10 0x1.b1d65ap-10 0x1.6af352p-10 0x1.3de3a4p-8 0x1.511ff4p-8 0x1.c2799ap-8 0x1.649d84p-7 0x1.7c8b42p-8 0x1.ca79b4p-8 0x1.08ca62p-9 0x1.c7a8bep-10 0x1.3ad862p-10 0x1.63fe2cp-12"
+    },
+    {
+      "id": "all/random/5",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.61p-1"},
+        {"set":"terrain","value":3},
+        {"set":"heel","value":"0x1.c2p-3"},
+        {"set":"roll","value":"0x1.3fp-1"},
+        {"set":"ball","value":"0x1.5cp-4"},
+        {"set":"swiftness","value":"0x1.2fp-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.61p-1","terrain":3,"heel":"0x1.c2p-3","roll":"0x1.3fp-1","ball":"0x1.5cp-4","swiftness":"0x1.2fp-1"},
+      "render_draws": 17011,
+      "length": 17011,
+      "samples": "-0x1.36ff54p-10 0x1.244058p-6 0x1.7dd292p-7 -0x1.b7949ep-12 0x1.4cc41cp-8 -0x1.b7b158p-3 0x1.2391d6p-7 -0x1.677464p-9 -0x1.49876ap-8 -0x1.7c13c6p-4 -0x1.3309fp-9 0x1.504a12p-8 0x1.6af762p-9 -0x1.322a78p-9 0x1.09a246p-9 -0x1.4703eep-14",
+      "rms": "0x1.146562p-8 0x1.45ef46p-6 0x1.91bfeap-7 0x1.eb5a8cp-6 0x1.d8f4fep-6 0x1.e0de34p-6 0x1.406d5ep-6 0x1.47a134p-4 0x1.1e9b3cp-5 0x1.676286p-4 0x1.148484p-4 0x1.10ea8cp-3 0x1.dc2d36p-5 0x1.7b727p-6 0x1.c2cfa6p-6 0x1.2d15c6p-4 0x1.345216p-4 0x1.1d8358p-6 0x1.3bfb8cp-4 0x1.29416p-4 0x1.2b486ap-6 0x1.e19e4p-5 0x1.35ef2cp-5 0x1.27f22ep-5 0x1.b40c9cp-6 0x1.25ae8ep-6 0x1.85ebc2p-8 0x1.2ae2b2p-9 0x1.55eb96p-8 0x1.3e7ddcp-8 0x1.d382ap-10 0x1.18d32ap-12"
+    },
+    {
+      "id": "all/random/6",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.0dp-1"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.538p-1"},
+        {"set":"roll","value":"0x1.9ep-3"},
+        {"set":"ball","value":"0x1.158p-1"},
+        {"set":"swiftness","value":"0x1.2p-4"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.0dp-1","heel":"0x1.538p-1","roll":"0x1.9ep-3","ball":"0x1.158p-1","swiftness":"0x1.2p-4"},
+      "render_draws": 66218,
+      "length": 33109,
+      "samples": "0x1.47f1fp-11 0x1.f9c478p-8 0x1.9a0052p-6 -0x1.6018fap-5 -0x1.a84ba8p-6 0x1.84d654p-11 0x1.253072p-8 -0x1.db0dfcp-10 0x1.732b6p-9 0x1.31a9c6p-9 -0x1.26c56p-9 -0x1.ab4084p-5 0x1.1e8fecp-8 0x1.5bf538p-7 0x1.12dae6p-9 0x1.6ae4b8p-12",
+      "rms": "0x1.02ca96p-7 0x1.08840ep-6 0x1.59deb8p-6 0x1.f8c67cp-6 0x1.033acp-5 0x1.0caccap-5 0x1.d46d7ep-6 0x1.4e2db2p-6 0x1.b24fap-7 0x1.05295ep-7 0x1.68c7dcp-8 0x1.9d1ee8p-8 0x1.aba04ep-8 0x1.5d29f4p-8 0x1.ad289p-8 0x1.67561ep-8 0x1.0c221cp-8 0x1.3ffef4p-8 0x1.0144a2p-8 0x1.8286aap-9 0x1.73df3cp-9 0x1.3d955ap-8 0x1.bb4edp-7 0x1.2d1c96p-6 0x1.8da2acp-6 0x1.94f008p-6 0x1.aadb7p-6 0x1.0bafbcp-6 0x1.799aep-7 0x1.7f7258p-8 0x1.1d61bap-9 0x1.2789d8p-11"
+    },
+    {
+      "id": "all/random/7",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.8p-7"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.f4p-1"},
+        {"set":"roll","value":"0x1.66p-1"},
+        {"set":"ball","value":"0x1.0bp-1"},
+        {"set":"swiftness","value":"0x1.9fp-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.8p-7","heel":"0x1.f4p-1","roll":"0x1.66p-1","ball":"0x1.0bp-1","swiftness":"0x1.9fp-2"},
+      "render_draws": 45538,
+      "length": 22769,
+      "samples": "-0x1.bf9ff4p-14 0x1.9e053p-12 -0x1.01b07cp-8 0x1.256526p-14 0x1.c16de4p-13 0x1.b40344p-14 0x1.2a5986p-10 -0x1.57a218p-9 0x1.1a251p-11 0x1.1f1a7cp-13 0x1.0c5178p-13 0x1.fdaddcp-11 0x1.5114a4p-11 0x1.52b768p-11 0x1.14f65ep-14 0x1.ec8328p-16",
+      "rms": "0x1.d6133cp-12 0x1.678bap-11 0x1.0e424ap-10 0x1.34be58p-10 0x1.1a9fb6p-10 0x1.bf6ec2p-10 0x1.693ba4p-10 0x1.83af8p-10 0x1.d1ebep-11 0x1.8fa32p-11 0x1.8d53b6p-11 0x1.84b8dep-11 0x1.8754c6p-11 0x1.7085bep-11 0x1.556a66p-11 0x1.9568dap-11 0x1.56c752p-11 0x1.ff8898p-12 0x1.021aa8p-11 0x1.09e72ap-11 0x1.113f6p-12 0x1.50c85cp-12 0x1.666c54p-12 0x1.ef4fa6p-12 0x1.254d9ap-11 0x1.0802bp-11 0x1.174e3ap-11 0x1.ebec6cp-12 0x1.ca06bp-13 0x1.c1dc72p-14 0x1.46a6ecp-15 0x1.3f5188p-17"
+    },
+    {
+      "id": "all/random/8",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.4p-3"},
+        {"set":"terrain","value":3},
+        {"set":"heel","value":"0x1.34p-2"},
+        {"set":"roll","value":"0x1.648p-1"},
+        {"set":"ball","value":"0x1.2b8p-1"},
+        {"set":"swiftness","value":"0x1.ccp-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.4p-3","terrain":3,"heel":"0x1.34p-2","roll":"0x1.648p-1","ball":"0x1.2b8p-1","swiftness":"0x1.ccp-2"},
+      "render_draws": 21412,
+      "length": 21412,
+      "samples": "-0x1.a44e16p-8 0x1.2687dcp-9 0x1.1c216ap-10 -0x1.7b5f86p-10 -0x1.5c4a18p-6 0x1.79788p-7 0x1.7372c4p-7 0x1.e0675p-6 0x1.5f2ab8p-9 0x1.b05d7cp-7 -0x1.5d1b58p-11 -0x1.2d2fd6p-7 0x1.c8dbb4p-10 0x1.28f17ap-8 -0x1.715e34p-10 -0x1.2bf75p-12",
+      "rms": "0x1.16a18ap-9 0x1.48525ep-8 0x1.741a04p-8 0x1.1869c2p-7 0x1.9e197ep-8 0x1.cf553p-8 0x1.188b7p-6 0x1.438d02p-6 0x1.3abac8p-6 0x1.81f7aap-6 0x1.83c0aep-7 0x1.bfbcccp-8 0x1.414e8cp-6 0x1.1664ecp-6 0x1.3707bep-6 0x1.b7554ep-6 0x1.271762p-6 0x1.7cb6ecp-6 0x1.1b778cp-6 0x1.cde36ap-7 0x1.60d5dap-7 0x1.0806dep-8 0x1.9aa09ep-7 0x1.3dab68p-6 0x1.55c3e6p-7 0x1.bc0cdp-7 0x1.a72e24p-8 0x1.ae7002p-7 0x1.e1f21cp-9 0x1.9ab4c6p-9 0x1.0e982cp-10 0x1.9c2928p-13"
+    },
+    {
+      "id": "all/random/9",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.96p-3"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1.22p-3"},
+        {"set":"roll","value":"0x1.a48p-1"},
+        {"set":"ball","value":"0x1.728p-1"},
+        {"set":"swiftness","value":"0x1.608p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.96p-3","terrain":4,"heel":"0x1.22p-3","roll":"0x1.a48p-1","ball":"0x1.728p-1","swiftness":"0x1.608p-1"},
+      "render_draws": 28052,
+      "length": 14026,
+      "samples": "-0x1.6c464cp-9 0x1.1e06aep-7 -0x1.e5ed3ep-7 -0x1.2cc89p-9 0x1.a1d8dep-5 0x1.b292bp-8 -0x1.c8f3f6p-7 0x1.efddfcp-7 -0x1.56746p-6 -0x1.fc9be2p-6 0x1.5b2146p-7 0x1.01f218p-6 0x1.76223ap-7 0x1.5579dp-6 -0x1.476664p-6 0x1.c9b7e6p-10",
+      "rms": "0x1.b57896p-11 0x1.8d2926p-9 0x1.17448cp-8 0x1.6af73ap-7 0x1.2779cp-7 0x1.e8242ep-7 0x1.a4dd08p-6 0x1.814f62p-6 0x1.08fbf8p-5 0x1.e5e62cp-6 0x1.faa8b6p-7 0x1.a778p-7 0x1.8c74a4p-6 0x1.5d974p-6 0x1.654486p-6 0x1.05e56p-6 0x1.c973cap-7 0x1.57476ap-6 0x1.39ebf6p-6 0x1.597c4ep-6 0x1.ad9ee8p-7 0x1.4d506ap-7 0x1.049a64p-7 0x1.0187dcp-6 0x1.dbd7b2p-6 0x1.6ac046p-6 0x1.455e88p-6 0x1.c12b36p-6 0x1.2f8ddap-6 0x1.5006dcp-6 0x1.085154p-7 0x1.e366cep-9"
+    },
+    {
+      "id": "all/random/10",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.01p-1"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1.62p-1"},
+        {"set":"roll","value":"0x1.9a8p-1"},
+        {"set":"ball","value":"0x1.d4p-2"},
+        {"set":"swiftness","value":"0x1.cbp-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.01p-1","terrain":4,"heel":"0x1.62p-1","roll":"0x1.9a8p-1","ball":"0x1.d4p-2","swiftness":"0x1.cbp-2"},
+      "render_draws": 42884,
+      "length": 21442,
+      "samples": "0x1.784c86p-9 0x1.336c8p-6 -0x1.27abf4p-5 0x1.14fbbep-6 -0x1.fa1c18p-7 0x1.6e376ap-4 0x1.32bf5cp-4 -0x1.123374p-5 -0x1.a4a4bap-5 -0x1.4cf84ep-5 0x1.b40fe8p-7 0x1.f01674p-6 -0x1.13e9d8p-11 -0x1.514a32p-6 0x1.1e88ap-6 -0x1.49a37cp-11",
+      "rms": "0x1.b2cbb4p-8 0x1.f6ea5cp-6 0x1.8f057ep-6 0x1.8a1ba8p-6 0x1.8f600ep-5 0x1.10bcccp-4 0x1.ba9206p-5 0x1.668ee6p-4 0x1.2f3ac8p-4 0x1.2ce1dep-4 0x1.458156p-5 0x1.060a94p-4 0x1.bcccecp-5 0x1.85a942p-5 0x1.75ba68p-5 0x1.4f3c88p-4 0x1.bab88p-5 0x1.40f564p-5 0x1.53f9e4p-5 0x1.b2156ep-6 0x1.081efap-5 0x1.8b085ap-5 0x1.5fcd54p-5 0x1.6fc794p-5 0x1.8de91cp-6 0x1.02710ap-6 0x1.f8621ap-6 0x1.1ad646p-5 0x1.c2aa1ep-6 0x1.63d5fp-6 0x1.383af4p-6 0x1.fbd53ap-8"
+    },
+    {
+      "id": "all/random/11",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.06p-1"},
+        {"set":"terrain","value":2},
+        {"set":"heel","value":"0x1.378p-1"},
+        {"set":"roll","value":"0x1.2ep-1"},
+        {"set":"ball","value":"0x1.b38p-1"},
+        {"set":"swiftness","value":"0x1.138p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.06p-1","terrain":2,"heel":"0x1.378p-1","roll":"0x1.2ep-1","ball":"0x1.b38p-1","swiftness":"0x1.138p-1"},
+      "render_draws": 18669,
+      "length": 18669,
+      "samples": "0x1.58981ep-10 0x1.1439f4p-7 0x1.3997dp-8 0x1.4709e2p-7 -0x1.8af4e8p-5 -0x1.a79888p-8 -0x1.a12ee6p-11 -0x1.702424p-6 -0x1.f38106p-5 0x1.c2d3aep-8 0x1.99df48p-5 0x1.105216p-12 0x1.365744p-6 0x1.db2702p-6 0x1.0c31cp-6 -0x1.6d911ap-8",
+      "rms": "0x1.6f96fcp-6 0x1.605eb6p-6 0x1.521f92p-6 0x1.c39a2cp-8 0x1.48333ap-6 0x1.9a671ap-6 0x1.01a47p-5 0x1.00b65cp-5 0x1.0405bcp-5 0x1.ff3e18p-6 0x1.bba9ecp-7 0x1.1ebc8ap-6 0x1.9fe67cp-6 0x1.de7488p-6 0x1.8d1cc8p-6 0x1.b2ad86p-6 0x1.d2164cp-6 0x1.f7e4f8p-6 0x1.b55aa8p-6 0x1.8e440ap-6 0x1.31b7ep-6 0x1.7c546p-6 0x1.4694a4p-7 0x1.e48ed2p-6 0x1.4ffe2p-6 0x1.1d8428p-6 0x1.6f7792p-6 0x1.8703ecp-6 0x1.d37a9ep-6 0x1.c2d32ap-6 0x1.d9dedep-7 0x1.f97408p-6"
+    },
+    {
+      "id": "all/random/12",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.27p-2"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.29p-1"},
+        {"set":"roll","value":"0x1.e2p-1"},
+        {"set":"ball","value":"0x1.38p-3"},
+        {"set":"swiftness","value":"0x1.cp-7"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.27p-2","heel":"0x1.29p-1","roll":"0x1.e2p-1","ball":"0x1.38p-3","swiftness":"0x1.cp-7"},
+      "render_draws": 69714,
+      "length": 34857,
+      "samples": "0x1.6346d8p-13 0x1.f9d254p-7 0x1.770872p-6 0x1.34fb5cp-7 -0x1.000436p-5 0x1.03df32p-6 0x1.a444c8p-9 0x1.3dbbbap-7 0x1.6f3a4p-6 -0x1.43ef4ap-5 0x1.f7d4eep-10 -0x1.008522p-7 0x1.53b3a8p-11 -0x1.9765dep-11 0x1.822dc8p-12 0x1.d651e2p-14",
+      "rms": "0x1.ed8f08p-9 0x1.051c66p-7 0x1.45e5c4p-7 0x1.894284p-7 0x1.240baap-6 0x1.bdcf02p-6 0x1.14b834p-5 0x1.8bc5f2p-6 0x1.87939ap-6 0x1.a67894p-6 0x1.bf565ep-6 0x1.c64086p-6 0x1.fb63bep-6 0x1.d4effp-6 0x1.957e34p-6 0x1.9901dcp-6 0x1.79d372p-6 0x1.7eb2f8p-6 0x1.201f4p-6 0x1.c764a4p-7 0x1.942f2ap-7 0x1.50e22ap-7 0x1.fea368p-8 0x1.d2ee9cp-8 0x1.908d1ep-8 0x1.498f54p-8 0x1.60ee3ep-9 0x1.df7fb2p-10 0x1.238698p-10 0x1.6eff2ap-11 0x1.2cc89cp-12 0x1.4ffd02p-14"
+    },
+    {
+      "id": "all/random/13",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.22p-1"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.2p-4"},
+        {"set":"roll","value":"0x1.88p-5"},
+        {"set":"ball","value":"0x1.3p-5"},
+        {"set":"swiftness","value":"0x1.cp-8"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.22p-1","terrain":1,"heel":"0x1.2p-4","roll":"0x1.88p-5","ball":"0x1.3p-5","swiftness":"0x1.cp-8"},
+      "render_draws": 35068,
+      "length": 35068,
+      "samples": "-0x1.47b20ep-22 -0x1.b30c0ap-13 -0x1.4b81cep-19 0x1.52a69ep-14 -0x1.40bcap-20 -0x1.7ef09cp-18 -0x1.ec2b14p-24 -0x1.4d256ep-19 -0x1.16f462p-20 -0x1.765a12p-26 -0x1.6a93c8p-26 -0x1.300bdap-13 -0x1.9f1f16p-21 -0x1.79c4ap-23 -0x1.138beep-19 -0x1.2bc96p-19",
+      "rms": "0x1.12fcf2p-11 0x1.f86b86p-11 0x1.73587p-10 0x1.9198d2p-10 0x1.cb239ap-10 0x1.1c9c3cp-9 0x1.1aad6ap-10 0x1.93d026p-10 0x1.dcff28p-11 0x1.89fb4ap-10 0x1.f3177cp-11 0x1.0cb09ap-10 0x1.c6552ep-11 0x1.098e76p-10 0x1.f8c68ap-11 0x1.c99bbap-11 0x1.066652p-11 0x1.6cb2aep-11 0x1.e788ep-12 0x1.2b997p-11 0x1.21974cp-11 0x1.2d8ee4p-11 0x1.01adc2p-10 0x1.00df78p-10 0x1.e73602p-11 0x1.ae857ap-11 0x1.d562c8p-11 0x1.1e156cp-11 0x1.87cba4p-12 0x1.3692b2p-12 0x1.957b5cp-14 0x1.bd6854p-17"
+    },
+    {
+      "id": "all/random/14",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.cbp-2"},
+        {"set":"terrain","value":2},
+        {"set":"heel","value":"0x1.058p-1"},
+        {"set":"roll","value":"0x1.6ap-2"},
+        {"set":"ball","value":"0x1.8ep-3"},
+        {"set":"swiftness","value":"0x1.b4p-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.cbp-2","terrain":2,"heel":"0x1.058p-1","roll":"0x1.6ap-2","ball":"0x1.8ep-3","swiftness":"0x1.b4p-2"},
+      "render_draws": 22136,
+      "length": 22136,
+      "samples": "0x1.6ef7f6p-6 -0x1.fad83cp-11 0x1.02c07ap-8 -0x1.34dc28p-5 -0x1.b252f6p-9 0x1.146c5p-8 0x1.7a4f6ep-7 0x1.ec5f66p-7 0x1.9fbc4p-10 -0x1.c2c536p-11 -0x1.4af384p-8 0x1.47953ap-6 -0x1.eb406ap-8 0x1.94675cp-7 -0x1.c0d722p-7 0x1.ad68c4p-9",
+      "rms": "0x1.2ef688p-6 0x1.3aba64p-6 0x1.b6693ap-7 0x1.b3f922p-7 0x1.4a3594p-6 0x1.c4458ap-6 0x1.ab7418p-6 0x1.f789fep-6 0x1.d30484p-7 0x1.df26e4p-8 0x1.fe8a68p-7 0x1.7d4b6p-6 0x1.5dcc6cp-6 0x1.a1b87p-7 0x1.da9fa6p-6 0x1.6417d4p-6 0x1.101acep-6 0x1.406baap-6 0x1.02c27ep-6 0x1.48c5a2p-6 0x1.1aa08cp-6 0x1.7935d2p-7 0x1.0df16ep-6 0x1.6cac98p-6 0x1.2ee132p-6 0x1.216a16p-6 0x1.cbfbd4p-6 0x1.030c4ep-6 0x1.27a31ep-6 0x1.1eb58ep-6 0x1.025d6ap-6 0x1.2c9bd8p-6"
+    },
+    {
+      "id": "all/random/15",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.e8p-3"},
+        {"set":"terrain","value":2},
+        {"set":"heel","value":"0x1.9cp-2"},
+        {"set":"roll","value":"0x1.c9p-2"},
+        {"set":"ball","value":"0x1.c8p-3"},
+        {"set":"swiftness","value":"0x1.528p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.e8p-3","terrain":2,"heel":"0x1.9cp-2","roll":"0x1.c9p-2","ball":"0x1.c8p-3","swiftness":"0x1.528p-1"},
+      "render_draws": 14870,
+      "length": 14870,
+      "samples": "0x1.013a6ep-12 0x1.7f74b8p-11 0x1.9ef5e2p-8 -0x1.b66a16p-7 -0x1.b2479cp-9 0x1.3cf87cp-7 0x1.380112p-8 -0x1.1aa11cp-8 -0x1.292dd2p-9 -0x1.3a8d3p-6 0x1.5223bcp-6 -0x1.17fb5ap-6 0x1.b4392ap-8 -0x1.b875b2p-9 -0x1.16c366p-9 0x1.aaa18ap-9",
+      "rms": "0x1.7dfc4cp-7 0x1.e7bddp-8 0x1.577ecep-7 0x1.18ca8p-7 0x1.a4e64p-10 0x1.39dff8p-7 0x1.60a6fp-7 0x1.86a276p-8 0x1.1c8f64p-6 0x1.b8dec2p-7 0x1.5015d8p-7 0x1.3cc384p-6 0x1.62f2c4p-8 0x1.8d8bc2p-8 0x1.249c48p-7 0x1.603a6ep-7 0x1.7a0e58p-7 0x1.c9692cp-7 0x1.7838ap-7 0x1.521a68p-7 0x1.18386p-7 0x1.091f5ap-6 0x1.ea9e54p-7 0x1.651b64p-8 0x1.703adap-7 0x1.deaf8cp-8 0x1.c169ap-7 0x1.70dcf2p-9 0x1.58f792p-8 0x1.b5ff8ap-7 0x1.836098p-7 0x1.8f232ep-8"
+    },
+    {
+      "id": "all/random/16",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.438p-1"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.81p-1"},
+        {"set":"roll","value":"0x1.8ep-2"},
+        {"set":"ball","value":"0x1.5cp-2"},
+        {"set":"swiftness","value":"0x1.4p-6"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.438p-1","heel":"0x1.81p-1","roll":"0x1.8ep-2","ball":"0x1.5cp-2","swiftness":"0x1.4p-6"},
+      "render_draws": 69354,
+      "length": 34677,
+      "samples": "0x1.5ca3cp-8 -0x1.b1139cp-4 0x1.fe5b1p-5 -0x1.6e9c82p-4 -0x1.fb1e04p-8 0x1.aa3adcp-6 -0x1.66b59p-7 0x1.65c058p-8 -0x1.5092ep-12 0x1.ce46c4p-9 -0x1.43bf74p-11 0x1.06232cp-7 -0x1.11b958p-5 0x1.c0af28p-9 0x1.b2bd94p-8 -0x1.32af54p-12",
+      "rms": "0x1.6216ep-7 0x1.98ff9ep-6 0x1.e11e88p-6 0x1.31a394p-5 0x1.93cdeap-5 0x1.d79642p-5 0x1.c7a18p-5 0x1.1dba66p-5 0x1.76aeb2p-6 0x1.459d28p-6 0x1.0ce1eap-6 0x1.05802ap-6 0x1.331deep-6 0x1.0ebbe8p-6 0x1.a76c26p-7 0x1.06e768p-6 0x1.a6381ap-7 0x1.d6c844p-7 0x1.462654p-7 0x1.4095b6p-7 0x1.06f362p-7 0x1.eb1488p-8 0x1.9b1f88p-7 0x1.fbd9f6p-7 0x1.2e54ecp-6 0x1.4a5636p-6 0x1.9a12c4p-7 0x1.5ca2c8p-7 0x1.d8d69ap-8 0x1.19ece6p-8 0x1.c0906ep-10 0x1.7ee2b2p-12"
+    },
+    {
+      "id": "all/random/17",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.5a8p-1"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.1p-1"},
+        {"set":"roll","value":"0x1.52p-3"},
+        {"set":"ball","value":"0x1.68p-4"},
+        {"set":"swiftness","value":"0x1.858p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.5a8p-1","heel":"0x1.1p-1","roll":"0x1.52p-3","ball":"0x1.68p-4","swiftness":"0x1.858p-1"},
+      "render_draws": 23590,
+      "length": 11795,
+      "samples": "0x1.58d0b8p-6 0x1.b43f5ep-8 0x1.18051ap-4 0x1.20b3cep-8 0x1.a56d8ep-11 0x1.aae9ccp-8 0x1.2e5458p-7 0x1.948502p-7 0x1.6cec9cp-11 -0x1.6e332ap-7 -0x1.ca426ap-9 -0x1.43cfp-7 -0x1.9375c4p-11 0x1.cf664ep-9 -0x1.5d72b4p-10 0x1.7af01p-15",
+      "rms": "0x1.8b3488p-7 0x1.c74f5ep-6 0x1.2706e4p-5 0x1.eb10b2p-6 0x1.12e4b2p-5 0x1.e9cd76p-6 0x1.71eadp-6 0x1.a564f4p-7 0x1.35e15p-7 0x1.8c47a6p-8 0x1.81e9bap-8 0x1.6d6e44p-8 0x1.ce32d2p-8 0x1.63b2dep-8 0x1.3119a6p-7 0x1.475408p-8 0x1.6d44bep-8 0x1.82dc4p-8 0x1.4f21f4p-8 0x1.3a04ecp-8 0x1.91d8a2p-9 0x1.1c569cp-9 0x1.b7e4ccp-9 0x1.c6c67ap-9 0x1.95962cp-9 0x1.ab162ep-9 0x1.6ac57ap-9 0x1.094d9p-9 0x1.cbe7f2p-10 0x1.1ed08cp-10 0x1.154b96p-11 0x1.05511cp-13"
+    },
+    {
+      "id": "all/random/18",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.98p-2"},
+        {"set":"terrain","value":3},
+        {"set":"heel","value":"0x1.0d8p-1"},
+        {"set":"roll","value":"0x1.98p-3"},
+        {"set":"ball","value":"0x1.9b8p-1"},
+        {"set":"swiftness","value":"0x1.108p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.98p-2","terrain":3,"heel":"0x1.0d8p-1","roll":"0x1.98p-3","ball":"0x1.9b8p-1","swiftness":"0x1.108p-1"},
+      "render_draws": 18850,
+      "length": 18850,
+      "samples": "0x1.07074ep-8 0x1.30035ep-8 -0x1.9e8014p-8 -0x1.31d8fp-6 0x1.06979p-3 -0x1.9c8c8cp-8 0x1.0bcb1ap-8 0x1.4d8cdcp-6 0x1.6b8ad6p-5 -0x1.5d5194p-13 -0x1.358df4p-8 -0x1.fcdbb2p-5 -0x1.ab7bdep-11 0x1.93555ep-6 -0x1.eb29f2p-11 0x1.c4a5fep-17",
+      "rms": "0x1.62b30ap-8 0x1.c551ecp-6 0x1.07ce38p-7 0x1.8c9be8p-5 0x1.4991aap-6 0x1.79f954p-6 0x1.25c9b4p-5 0x1.7d0d7ep-6 0x1.9601dep-6 0x1.192fc4p-6 0x1.69df44p-6 0x1.3d21p-7 0x1.0a6638p-8 0x1.1ade62p-7 0x1.22bc4ap-6 0x1.30f7p-8 0x1.522eb8p-7 0x1.51603cp-6 0x1.28c1ep-8 0x1.e5eee8p-7 0x1.2e3d14p-7 0x1.7298a6p-6 0x1.7f8dbcp-6 0x1.489a24p-5 0x1.899ab2p-6 0x1.f8c3eep-7 0x1.27230cp-4 0x1.3e683ap-5 0x1.a0af88p-6 0x1.312448p-7 0x1.af4b54p-9 0x1.5795e6p-9"
+    },
+    {
+      "id": "all/random/19",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.ep-5"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.cfp-2"},
+        {"set":"roll","value":"0x1.838p-1"},
+        {"set":"ball","value":"0x1.f9p-1"},
+        {"set":"swiftness","value":"0x1.4ap-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.ep-5","terrain":1,"heel":"0x1.cfp-2","roll":"0x1.838p-1","ball":"0x1.f9p-1","swiftness":"0x1.4ap-2"},
+      "render_draws": 25331,
+      "length": 25331,
+      "samples": "-0x1.4547bp-11 0x1.8f2c12p-16 0x1.cc9fb4p-8 -0x1.a75726p-15 -0x1.33ef5ap-16 -0x1.99dbcp-19 -0x1.8b856ap-15 0x1.7b957p-13 0x1.73a60ap-14 0x1.0fb0f6p-14 -0x1.4dd7c2p-12 0x1.a115cp-14 0x1.35faa4p-19 -0x1.29d6c6p-16 0x1.4134eap-15 -0x1.381cbp-26",
+      "rms": "0x1.837cdp-12 0x1.d05af4p-12 0x1.ec0f92p-11 0x1.23032ep-10 0x1.cf377ap-11 0x1.8425ap-10 0x1.ee869ap-10 0x1.1e288p-9 0x1.670b16p-10 0x1.058dd6p-10 0x1.ac584cp-10 0x1.8b8a9ap-10 0x1.1f43e4p-9 0x1.11942cp-9 0x1.c1ace4p-10 0x1.c2a17ep-10 0x1.5bb1a4p-10 0x1.70cd28p-10 0x1.44b05p-10 0x1.381aacp-10 0x1.b57fa6p-11 0x1.a4c84p-11 0x1.967a88p-11 0x1.b77e1ap-10 0x1.d65abp-10 0x1.cba97ap-10 0x1.9a2f34p-10 0x1.cc3476p-10 0x1.1b596p-10 0x1.9c36a8p-11 0x1.584e5ap-12 0x1.163068p-13"
+    },
+    {
+      "id": "all/random/20",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.818p-1"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.32p-1"},
+        {"set":"roll","value":"0x1.26p-2"},
+        {"set":"ball","value":"0x1.b6p-2"},
+        {"set":"swiftness","value":"0x1.88p-3"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.818p-1","terrain":1,"heel":"0x1.32p-1","roll":"0x1.26p-2","ball":"0x1.b6p-2","swiftness":"0x1.88p-3"},
+      "render_draws": 29371,
+      "length": 29371,
+      "samples": "0x1.46fa7cp-15 0x1.4b98b8p-8 -0x1.d3c9ecp-25 -0x1.5e4bfap-10 0x1.8a5152p-14 -0x1.3d68bp-9 -0x1.08dd72p-10 0x1.e1d63cp-15 0x1.a47304p-6 -0x1.cac186p-20 -0x1.d11d6p-17 0x1.6207bap-13 0x1.8210b4p-13 -0x1.0c18d8p-11 -0x1.1aa9aap-12 -0x1.bc00bp-19",
+      "rms": "0x1.500d18p-8 0x1.3465d8p-7 0x1.c4b54ap-7 0x1.271bb8p-6 0x1.3fcdbap-6 0x1.52bd04p-6 0x1.73542cp-6 0x1.50eaf6p-7 0x1.1114cp-7 0x1.48172p-7 0x1.f08cf4p-8 0x1.67234cp-7 0x1.24c4fap-7 0x1.fdf1e4p-8 0x1.115f7ap-7 0x1.7b024cp-8 0x1.153814p-7 0x1.5f4e86p-8 0x1.740b5cp-8 0x1.62fd96p-9 0x1.190fbep-8 0x1.ca2882p-9 0x1.8c9912p-8 0x1.3e6478p-7 0x1.7104f8p-7 0x1.795f4cp-7 0x1.958458p-7 0x1.b80a52p-7 0x1.3655fep-7 0x1.25c638p-8 0x1.074fa8p-9 0x1.358256p-11"
+    },
+    {
+      "id": "all/random/21",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.bbp-2"},
+        {"set":"terrain","value":2},
+        {"set":"heel","value":"0x1.22p-2"},
+        {"set":"roll","value":"0x1.88p-2"},
+        {"set":"ball","value":"0x1.e8p-2"},
+        {"set":"swiftness","value":"0x1.c88p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.bbp-2","terrain":2,"heel":"0x1.22p-2","roll":"0x1.88p-2","ball":"0x1.e8p-2","swiftness":"0x1.c88p-1"},
+      "render_draws": 7756,
+      "length": 7756,
+      "samples": "-0x1.2add1ep-8 0x1.49185cp-8 0x1.92451ep-6 -0x1.c50ed4p-11 -0x1.06719ep-10 -0x1.7572eep-7 -0x1.270a86p-8 -0x1.378da4p-9 -0x1.df9f34p-6 0x1.800f8p-8 -0x1.ed0c2ap-10 0x1.9e6092p-11 -0x1.fc9152p-9 0x1.19f1cp-7 0x1.0c043ap-6 -0x1.f8d048p-8",
+      "rms": "0x1.dc7a88p-6 0x1.12e52ap-8 0x1.245334p-7 0x1.1566eap-6 0x1.65ea74p-6 0x1.f5049ep-7 0x1.5233bp-6 0x1.4a1954p-8 0x1.0e4dfcp-9 0x1.f48b4p-7 0x1.e43ac4p-7 0x1.13f956p-6 0x1.7cba86p-6 0x1.dbde1ap-7 0x1.a59372p-8 0x1.31d2e2p-6 0x1.0f2338p-5 0x1.d1f944p-6 0x1.461306p-6 0x1.7b9288p-6 0x1.b0df38p-7 0x1.2993f4p-5 0x1.e78594p-6 0x1.a48556p-8 0x1.9e5c5p-7 0x1.686caap-9 0x1.5bd954p-9 0x1.619b8ap-7 0x1.70f9bep-7 0x1.15d6e2p-6 0x1.5a6976p-6 0x1.8c2696p-6"
+    },
+    {
+      "id": "all/random/22",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.3e8p-1"},
+        {"set":"terrain","value":1},
+        {"set":"heel","value":"0x1.cep-3"},
+        {"set":"roll","value":"0x1.a4p-3"},
+        {"set":"ball","value":"0x1.75p-2"},
+        {"set":"swiftness","value":"0x1.cb8p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.3e8p-1","terrain":1,"heel":"0x1.cep-3","roll":"0x1.a4p-3","ball":"0x1.75p-2","swiftness":"0x1.cb8p-1"},
+      "render_draws": 7575,
+      "length": 7575,
+      "samples": "-0x1.f50a64p-19 -0x1.ec8088p-15 -0x1.f7f7acp-19 -0x1.1662a8p-22 -0x1.2ddf74p-10 -0x1.96d75cp-9 -0x1.88a8ccp-11 0x1.9858a2p-17 -0x1.1f729cp-6 -0x1.3e069ep-22 -0x1.f20502p-17 0x1.ddb076p-16 -0x1.1fb7acp-23 0x1.5982aap-14 0x1.b36264p-18 -0x1.641c26p-21",
+      "rms": "0x1.1be8f2p-9 0x1.03edeep-10 0x1.da44ep-8 0x1.4bf592p-8 0x1.12707cp-7 0x1.b27996p-10 0x1.249104p-10 0x1.a5bba6p-8 0x1.95dd7ep-8 0x1.489cf8p-8 0x1.d6945ap-9 0x1.472cd8p-8 0x1.da72c6p-8 0x1.5946b2p-8 0x1.952eb6p-9 0x1.ced882p-10 0x1.d28d64p-8 0x1.2f6444p-8 0x1.3a2eb8p-9 0x1.9bb8e2p-14 0x1.ba9502p-9 0x1.76566ep-9 0x1.156916p-7 0x1.bd643ap-9 0x1.d3122p-7 0x1.d8bde4p-7 0x1.85cd92p-7 0x1.79ba8cp-8 0x1.519928p-8 0x1.c0ee68p-10 0x1.5e86b6p-12 0x1.4f8f5ap-12"
+    },
+    {
+      "id": "all/random/23",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.7cp-4"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.438p-1"},
+        {"set":"roll","value":"0x1.39p-2"},
+        {"set":"ball","value":"0x1.4cp-2"},
+        {"set":"swiftness","value":"0x1.b6p-3"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.7cp-4","heel":"0x1.438p-1","roll":"0x1.39p-2","ball":"0x1.4cp-2","swiftness":"0x1.b6p-3"},
+      "render_draws": 57354,
+      "length": 28677,
+      "samples": "-0x1.bae3cp-12 0x1.c43c02p-10 -0x1.c9c588p-10 -0x1.b1d99cp-14 0x1.9d0708p-13 0x1.235b8ap-14 -0x1.eda398p-10 -0x1.65bbb2p-10 -0x1.63e4cp-9 0x1.afacacp-14 -0x1.425d92p-9 0x1.04b81ap-9 0x1.3b9ea4p-10 0x1.5107fp-11 0x1.ea42a4p-15 0x1.6613ap-13",
+      "rms": "0x1.9f47cp-10 0x1.6369eep-9 0x1.1b91dcp-8 0x1.2b70dap-8 0x1.4b725p-8 0x1.5d3524p-8 0x1.683d0cp-8 0x1.037e6ap-8 0x1.b20a58p-9 0x1.e815aep-10 0x1.92c814p-10 0x1.d0f538p-10 0x1.c658dap-10 0x1.eb4916p-10 0x1.112b1p-9 0x1.bd8f9ap-10 0x1.6f2b5ep-10 0x1.6841eep-10 0x1.38eeep-10 0x1.fdc494p-11 0x1.8dc512p-11 0x1.11d57ep-10 0x1.5216ccp-10 0x1.c503fcp-10 0x1.caa2eep-10 0x1.38df56p-9 0x1.031842p-9 0x1.8d3a72p-10 0x1.2bfe08p-10 0x1.3938e4p-11 0x1.1a7616p-12 0x1.b0c82ep-15"
+    },
+    {
+      "id": "all/random/24",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.54p-2"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1.2dp-2"},
+        {"set":"roll","value":"0x1.68p-4"},
+        {"set":"ball","value":"0x1.0dp-1"},
+        {"set":"swiftness","value":"0x1.ep-4"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.54p-2","terrain":4,"heel":"0x1.2dp-2","roll":"0x1.68p-4","ball":"0x1.0dp-1","swiftness":"0x1.ep-4"},
+      "render_draws": 63324,
+      "length": 31662,
+      "samples": "0x1.9e924p-8 0x1.9b4b12p-11 -0x1.aba1b4p-6 -0x1.02ef2cp-6 0x1.a10fe6p-9 0x1.0e9af4p-7 0x1.e7f1cap-7 -0x1.2b1be2p-7 -0x1.3eb0dap-6 -0x1.16d0ap-9 0x1.f474b4p-9 0x1.1c6522p-6 0x1.d731a6p-6 0x1.bc940ep-6 0x1.9ce7c4p-7 0x1.223efep-8",
+      "rms": "0x1.f8d7fap-9 0x1.d84facp-8 0x1.c4b3c2p-9 0x1.898f1ap-7 0x1.eadb7ap-7 0x1.2147e6p-6 0x1.f03074p-8 0x1.5f64dcp-7 0x1.075cb6p-6 0x1.298514p-7 0x1.dff71ep-7 0x1.2a3494p-7 0x1.34e1b4p-7 0x1.16c20ap-7 0x1.9a0ba2p-8 0x1.6be706p-7 0x1.c74028p-7 0x1.4d178ep-7 0x1.8672f6p-8 0x1.a5064ep-7 0x1.82b554p-8 0x1.cfa1d6p-8 0x1.0d1d28p-6 0x1.689d5ep-6 0x1.48aba4p-5 0x1.e7b504p-6 0x1.f07ccp-6 0x1.3337d8p-6 0x1.aeb7bap-6 0x1.cc0e3ep-6 0x1.9b9138p-7 0x1.82bf02p-8"
+    },
+    {
+      "id": "all/random/25",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.32p-1"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1.268p-1"},
+        {"set":"roll","value":"0x1.7dp-1"},
+        {"set":"ball","value":"0x1.18p-2"},
+        {"set":"swiftness","value":"0x1.bp-4"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.32p-1","terrain":4,"heel":"0x1.268p-1","roll":"0x1.7dp-1","ball":"0x1.18p-2","swiftness":"0x1.bp-4"},
+      "render_draws": 64048,
+      "length": 32024,
+      "samples": "-0x1.6fd51cp-6 0x1.b2ff2p-7 -0x1.3349fp-5 0x1.c5480ap-5 0x1.8db70ap-5 0x1.27d97p-5 0x1.54a8e4p-6 -0x1.8421eep-6 -0x1.e09b3p-7 -0x1.aa94e8p-4 -0x1.2e3862p-6 0x1.50320cp-10 -0x1.d4dc7p-5 -0x1.039436p-6 0x1.4695a4p-6 0x1.9298dep-7",
+      "rms": "0x1.32caep-7 0x1.39670ap-6 0x1.9f9cdp-6 0x1.a916aep-5 0x1.ece61ap-5 0x1.bd97a2p-5 0x1.118bbcp-5 0x1.13deep-4 0x1.81ce3cp-5 0x1.48cfecp-4 0x1.1f23a6p-4 0x1.40fd82p-5 0x1.bbe9aap-5 0x1.1d389ep-5 0x1.3a91cep-4 0x1.4620ep-4 0x1.9f451ep-5 0x1.0af21p-5 0x1.311486p-4 0x1.4a6192p-5 0x1.189a62p-5 0x1.a6c2e4p-6 0x1.093606p-5 0x1.02fec4p-4 0x1.544fbcp-5 0x1.867a5cp-5 0x1.1f2ea4p-5 0x1.001f44p-5 0x1.7ff906p-5 0x1.548352p-6 0x1.59bd52p-6 0x1.a2fab6p-9"
+    },
+    {
+      "id": "all/random/26",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.06p-1"},
+        {"set":"terrain","value":3},
+        {"set":"heel","value":"0x1.05p-1"},
+        {"set":"roll","value":"0x1p-9"},
+        {"set":"ball","value":"0x1.a5p-1"},
+        {"set":"swiftness","value":"0x1.14p-1"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.06p-1","terrain":3,"heel":"0x1.05p-1","roll":"0x1p-9","ball":"0x1.a5p-1","swiftness":"0x1.14p-1"},
+      "render_draws": 18639,
+      "length": 18639,
+      "samples": "0x1.43b2cap-8 0x1.3b3eacp-6 -0x1.5952bp-8 -0x1.6e2b94p-8 0x1.60ae5p-10 0x1.a729c8p-14 0x1.b982dep-16 -0x1.52a0c8p-18 0x1.f7c006p-15 -0x1.b6a7b8p-15 0x1.faf25p-16 0x1.3dac82p-12 -0x1.ca089ap-8 0x1.8f0d28p-6 0x1.bf21a4p-7 0x1.29c1aap-10",
+      "rms": "0x1.bf0968p-8 0x1.1d726p-5 0x1.345528p-7 0x1.f2beaap-5 0x1.89fb2ap-6 0x1.ad8dfep-6 0x1.158b32p-5 0x1.4ec324p-6 0x1.ef0c44p-7 0x1.b0ee6ep-8 0x1.773fccp-10 0x1.035e74p-13 0x1.bf3a7ep-15 0x1.759762p-14 0x1.770902p-13 0x1.45551cp-13 0x1.c52116p-14 0x1.1668f4p-12 0x1.4441acp-14 0x1.5daa4ep-13 0x1.12bd48p-13 0x1.2aabc8p-6 0x1.fdf796p-6 0x1.ba1414p-5 0x1.268b08p-5 0x1.55763ep-6 0x1.73639ap-4 0x1.6cabe6p-5 0x1.b03468p-6 0x1.b5d108p-6 0x1.627e6ap-8 0x1.440a8p-10"
+    },
+    {
+      "id": "all/random/27",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.9dp-2"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.6p-6"},
+        {"set":"roll","value":"0x1.5ap-3"},
+        {"set":"ball","value":"0x1.a98p-1"},
+        {"set":"swiftness","value":"0x1.ecp-3"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.9dp-2","heel":"0x1.6p-6","roll":"0x1.5ap-3","ball":"0x1.a98p-1","swiftness":"0x1.ecp-3"},
+      "render_draws": 55726,
+      "length": 27863,
+      "samples": "-0x1.71b914p-14 -0x1.53b7d4p-14 0x1.f8b2eep-11 -0x1.744344p-11 -0x1.14e0cep-9 -0x1.5054a4p-7 -0x1.d54f94p-8 0x1.ae2a34p-11 0x1.a9db3cp-9 0x1.8e83b8p-13 0x1.9d6604p-10 -0x1.c070f8p-7 0x1.116feep-8 -0x1.cbc1b8p-10 -0x1.19d1a8p-5 -0x1.894da6p-14",
+      "rms": "0x1.a79792p-13 0x1.04283ep-12 0x1.3d6e9ep-12 0x1.69cce8p-12 0x1.93b2dap-11 0x1.28d224p-10 0x1.01c5b6p-9 0x1.6d5414p-9 0x1.92c236p-9 0x1.9f3f64p-9 0x1.c46ad2p-9 0x1.b9affap-9 0x1.e91b2ap-9 0x1.c4d36p-9 0x1.d81596p-9 0x1.09a7ap-8 0x1.e01eecp-9 0x1.96f5a8p-9 0x1.117798p-9 0x1.29e98p-9 0x1.7fc92ap-10 0x1.b9dbdep-9 0x1.f2edecp-7 0x1.82eeb6p-6 0x1.ff0f06p-6 0x1.ed182ap-6 0x1.01da3cp-5 0x1.8deeb2p-6 0x1.1f9c54p-6 0x1.186346p-7 0x1.dba88cp-9 0x1.1ed2a8p-11"
+    },
+    {
+      "id": "all/random/28",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.b7p-2"},
+        {"set":"terrain","value":3},
+        {"set":"heel","value":"0x1.798p-1"},
+        {"set":"roll","value":"0x1.7e8p-1"},
+        {"set":"ball","value":"0x1.1ap-2"},
+        {"set":"swiftness","value":"0x1.23p-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.b7p-2","terrain":3,"heel":"0x1.798p-1","roll":"0x1.7e8p-1","ball":"0x1.1ap-2","swiftness":"0x1.23p-2"},
+      "render_draws": 26507,
+      "length": 26507,
+      "samples": "-0x1.c71a2p-7 -0x1.66e56p-10 0x1.a2a32cp-8 0x1.c37626p-7 0x1.22f746p-7 -0x1.51d4e2p-7 -0x1.24008cp-10 0x1.91cfdp-8 0x1.0addb2p-6 0x1.aaa8acp-6 -0x1.9f08dcp-8 -0x1.0c42c8p-7 0x1.7f6b54p-7 -0x1.54c386p-5 0x1.4a948cp-12 -0x1.48f1dap-12",
+      "rms": "0x1.8b0cep-7 0x1.9b1838p-6 0x1.b62458p-5 0x1.2646bap-5 0x1.001e68p-4 0x1.23905cp-4 0x1.0181b2p-4 0x1.9bb0a8p-4 0x1.34efcap-5 0x1.c38e6ap-6 0x1.d983a6p-5 0x1.215412p-5 0x1.4fecc8p-4 0x1.c3dd52p-5 0x1.38d0b4p-4 0x1.3a1f8ep-4 0x1.7134e4p-5 0x1.3a187ep-6 0x1.79d7bap-5 0x1.c3ecap-6 0x1.749686p-6 0x1.4491c8p-7 0x1.c77736p-6 0x1.774d62p-7 0x1.b0dcb6p-7 0x1.6e8c18p-7 0x1.30315p-6 0x1.71e952p-7 0x1.70f9e2p-7 0x1.3701bap-7 0x1.1cd264p-8 0x1.786eap-10"
+    },
+    {
+      "id": "all/random/29",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.bp-3"},
+        {"set":"terrain","value":0},
+        {"set":"heel","value":"0x1.41p-2"},
+        {"set":"roll","value":"0x1.fep-3"},
+        {"set":"ball","value":"0x1.8cp-2"},
+        {"set":"swiftness","value":"0x1.62p-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.bp-3","heel":"0x1.41p-2","roll":"0x1.fep-3","ball":"0x1.8cp-2","swiftness":"0x1.62p-2"},
+      "render_draws": 49216,
+      "length": 24608,
+      "samples": "0x1.51b1fcp-13 0x1.de8acap-11 0x1.6299fap-9 -0x1.e2e508p-8 0x1.c86da6p-9 0x1.f78d16p-12 0x1.67723cp-12 -0x1.be191ap-11 0x1.ac40f8p-11 -0x1.480d98p-12 0x1.04d29p-11 0x1.951de6p-9 0x1.7b9f9ap-7 -0x1.2b2dfcp-15 0x1.74e0fcp-15 -0x1.384492p-15",
+      "rms": "0x1.bf819cp-10 0x1.6983dcp-9 0x1.149e8p-8 0x1.af73d2p-9 0x1.41f67ap-8 0x1.3c58bp-8 0x1.344dc2p-8 0x1.40decap-8 0x1.19c1acp-8 0x1.b9b6e2p-9 0x1.23a894p-9 0x1.76f1c8p-9 0x1.71a694p-9 0x1.eb4c3p-9 0x1.72b3eap-9 0x1.018088p-8 0x1.57a312p-9 0x1.62d73cp-9 0x1.cb8cb4p-10 0x1.ade022p-10 0x1.b89a2ep-10 0x1.b1586ep-10 0x1.ec7292p-9 0x1.562252p-8 0x1.5ce698p-8 0x1.8a8f5ap-8 0x1.5e6b56p-8 0x1.d04812p-9 0x1.5adddcp-9 0x1.7f51aap-10 0x1.b04976p-11 0x1.5e63dap-14"
+    },
+    {
+      "id": "all/random/30",
+      "seed": 1,
+      "steps": [
+        {"set":"masterVolume","value":"0x1.b9p-1"},
+        {"set":"terrain","value":4},
+        {"set":"heel","value":"0x1.b8p-2"},
+        {"set":"roll","value":"0x1.74p-3"},
+        {"set":"ball","value":"0x1.46p-3"},
+        {"set":"swiftness","value":"0x1.bdp-2"}
+      ],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1.b9p-1","terrain":4,"heel":"0x1.b8p-2","roll":"0x1.74p-3","ball":"0x1.46p-3","swiftness":"0x1.bdp-2"},
+      "render_draws": 43728,
+      "length": 21864,
+      "samples": "0x1.51e8aep-7 0x1.87f00ep-8 -0x1.4bfd2cp-6 -0x1.dadbd8p-6 -0x1.c040c8p-4 -0x1.4d1abp-6 0x1.34b82ap-6 0x1.b3d60cp-7 -0x1.bbf56ep-11 0x1.b5ae26p-5 0x1.2aa5a2p-7 -0x1.182fdp-5 -0x1.caa27ep-10 0x1.1ea38ep-4 0x1.5eaf3p-5 0x1.713314p-8",
+      "rms": "0x1.9fcf9ap-6 0x1.35aaccp-5 0x1.2656dep-5 0x1.3131f4p-5 0x1.60b064p-5 0x1.0d36bcp-4 0x1.68ae9ap-4 0x1.f675d6p-5 0x1.bd855p-5 0x1.e8c678p-5 0x1.776788p-5 0x1.7f1c7p-5 0x1.0772f4p-5 0x1.ff001cp-6 0x1.d1b7e6p-5 0x1.827f0cp-5 0x1.0acc46p-5 0x1.c92f8cp-6 0x1.8e6f84p-6 0x1.ca15cp-6 0x1.31e934p-5 0x1.10815cp-5 0x1.2c732cp-5 0x1.aab594p-6 0x1.6bc1fep-6 0x1.ff02a6p-6 0x1.69ac7ap-5 0x1.7e84bcp-6 0x1.e18224p-6 0x1.d3b288p-6 0x1.4d1fc6p-6 0x1.d819e8p-10"
     }
   ]
 }

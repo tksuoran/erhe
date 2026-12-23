@@ -32,8 +32,9 @@ if (sound.has_value()) {
 - Some synths draw random numbers while they render. The same sound and seed give the same samples.
 - All functions run on any thread and side by side. The only shared state is `get_definitions()`, which is made once at
   its first use and never changes.
-- `initialize_logging()` (`bfxr_log.hpp`) comes first, after `erhe::log` and `erhe::file` are set up, as for the other
-  erhe libraries.
+- No set-up comes first. `initialize_logging()` (`bfxr_log.hpp`) is optional: it sends the library's log lines, which add
+  detail to an error value, to the sinks of `erhe::log`; without it they are dropped. It needs `erhe::log` and
+  `erhe::file` set up, as for the other erhe libraries.
 
 ## Key types
 
@@ -58,8 +59,12 @@ The sounds match those of the JavaScript, so the synths compute as it does:
 
 - `js_math.hpp` has the functions of `Math` and the integer conversions, and is used in place of `<cmath>`. Arithmetic is
   `double`; a store into a buffer is `js::fround()`.
-- The library is compiled with `-ffp-contract=off`: a fused multiply-add gives other bits.
+- The library and its tests are compiled with `-ffp-contract=off`, since a fused multiply-add gives other bits, and with
+  `/fp:precise` for MSVC, whose toolchain file sets `/fp:fast`.
 - `js_json.hpp` writes JSON text exactly as `JSON.stringify()`, since the parameters of Jinglr and Mixr hold JSON text.
+  `js::number_to_string()` is `String(x)` and `js::to_fixed()` is `x.toFixed(digits)`.
+- Text from an asset is read by `js::parse()` alone, also the `sources` of Mixr and the `phrase` of Jinglr. It gives an
+  error value for text that is no JSON or is nested deeper than `js::max_nesting`; the other functions recurse.
 
 ## Porting a synth
 
@@ -70,6 +75,17 @@ example to follow.
 - Delete `is_ported()` from the pair. The parity test then runs the synth.
 - `static DSP.render(p)` becomes `render()` with `const Params& p = get_params();`. `Sound_dsp` (`sound_dsp.hpp`) has
   `value()`, `rng()`, `make_buffer()` and `finish()`.
+- Every number is a `double`, as in JavaScript. `/` never has two integer operands: a loop index becomes `double` before
+  it enters arithmetic, `static_cast<double>(i)`. Integer types are for loop counters, array indices and choices only.
+- No subtraction of unsigned values: `length - 1`, `count - start` and the like are `double`, or signed where they are the
+  bound of a loop, since they can be negative (`output.length - start` in Fractr).
+- `>>> 0` is `js::to_uint32()` and `| 0` is `js::to_int32()`. The operand of any other `>>>` is a `std::uint32_t`; `<<`,
+  `^` and `Math.imul()` are done on those types as well.
+- A plain JavaScript array holds `double`, and so does every variable. Only a `Float32Array` is `std::vector<float>`:
+  rounding anywhere else gives other samples.
+- `Sound_dsp::value()` gives the fallback as it is. The `value` helper of Clonkr, Fractr, Riftr and Squishr clamps the
+  fallback too: read the helper of the DSP before using `Sound_dsp::value()` for it. Machinr, Transfxr, Footsteppr and Bfxr
+  have none and read the parameter.
 - `Math.random()` is `math_random()`, passed in; `SoundDSP.rng(seed)` is a `Random` of the synth's own.
 - C++ does not order the operands of an operator or the arguments of a call. An expression that draws two random numbers,
   or calls two functions that draw, becomes one statement per draw, in the order of the JavaScript.
@@ -91,15 +107,23 @@ per synth and kind:
 - `parameters`: the parameters after the steps of a case, exact, and the count of random numbers drawn. Randomize and
   Mutate of Bfxr use `Math.pow` and are held to 1e-12 relative.
 - `fingerprints`: length, draw count, 16 samples and 32 RMS values, within 1e-5.
-- `buffers`: every sample within 1e-5. It needs `ERHE_BFXR2_CLONE` (the path of a bfxr2 clone) and node, and is skipped
-  without the variable. `Definitions.match_the_clone` compares the data files with the clone in the same way.
+- `parameters_are_migrated_as_by_the_page`: the `.bfxr` fixtures of the synth, with those of older versions, through
+  `apply_params()`, exact.
+- `buffers`: every sample within 1e-5. It prints the largest difference with its case and the share of bit-equal samples.
+  It needs `ERHE_BFXR2_CLONE` (the path of a bfxr2 clone) and node, and is skipped without the variable.
+  `Definitions.match_the_clone` compares the data files with the clone in the same way.
 
 ```bash
-ERHE_BFXR2_CLONE=<bfxr2 clone> <build>/bin/erhe_bfxr_tests --gtest_filter='*Birdr*'
+BFXR_REQUIRED_SYNTHS=Birdr ERHE_BFXR2_CLONE=<bfxr2 clone> <build>/bin/erhe_bfxr_tests --gtest_filter='*Birdr*'
 ```
 
+`BFXR_REQUIRED_SYNTHS` lists synths, separated by commas, whose tests all have to run: the exit code is 1 when one is
+skipped for any reason (`is_ported()` left in place, no clone, `BFXR_PARITY_CASE`) or filtered out. The check of a port
+sets it, since a skipped test alone gives the exit code 0.
+
 `BFXR_PARITY_CASE=<part of a case id>` runs only the cases whose id holds that text, and reports the test as skipped when
-they pass. `scripts/bfxr_reference.py --help` describes the golden files.
+they pass. `scripts/bfxr_reference.py --help` describes the golden files. A limit of a DSP that no case reaches gets a case
+in `c_limit_cases` of `scripts/bfxr_reference.js`.
 
 ## Dependencies
 

@@ -291,7 +291,7 @@ void Synth::set_locked_params(Locked_params locked_params)
 void Synth::generate_sound(Random& math_random)
 {
     m_sound        = std::make_shared<const std::vector<float>>(render(math_random));
-    m_sound_params = m_params;
+    m_sound_params = js::stringify(m_params);
 }
 
 auto Synth::get_sound() const -> const std::shared_ptr<const std::vector<float>>&
@@ -301,7 +301,7 @@ auto Synth::get_sound() const -> const std::shared_ptr<const std::vector<float>>
 
 auto Synth::is_sound_current() const -> bool
 {
-    return m_sound && m_sound_params.has_value() && (m_sound_params.value() == m_params);
+    return m_sound && m_sound_params.has_value() && (m_sound_params.value() == js::stringify(m_params));
 }
 
 auto Synth::get_definition() const -> const Synth_definition&

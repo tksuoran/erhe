@@ -2,9 +2,12 @@
 
 #include "erhe_log/log.hpp"
 
+#include <spdlog/spdlog.h>
+
 namespace erhe::bfxr {
 
-std::shared_ptr<spdlog::logger> log_synth;
+// Has no sinks, and so drops its lines, until initialize_logging()
+std::shared_ptr<spdlog::logger> log_synth = std::make_shared<spdlog::logger>("erhe.bfxr.synth");
 
 void initialize_logging()
 {

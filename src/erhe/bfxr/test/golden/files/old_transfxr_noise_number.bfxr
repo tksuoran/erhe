@@ -1,0 +1,35 @@
+{
+  "synth_type": "Transfxr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "masterVolume": 0.5,
+    "waveType": 3,
+    "duration": 0.7661179113316048,
+    "pitch": {
+      "start": 0.34681844170787374,
+      "end": 0.29495428860536776,
+      "curve": "Triangle"
+    },
+    "tone": {
+      "start": 0.5078529762220568,
+      "end": 0.2862454375484958,
+      "curve": "Steps"
+    },
+    "vibrato": {
+      "start": 0.24373239213600756,
+      "end": 0.6493489197921007,
+      "curve": "Triangle"
+    },
+    "level": {
+      "start": 0.6077888551191426,
+      "end": 0.39002092718146747,
+      "curve": "Bounce"
+    },
+    "attack": 0.01755027023711124,
+    "release": 0.46074431065503085,
+    "resonance": 0.5048904853709973,
+    "echo": 0,
+    "noise": 0.5
+  }
+}

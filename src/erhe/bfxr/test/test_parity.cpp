@@ -1,10 +1,12 @@
 #include "parity.hpp"
 #include "reference_tool.hpp"
+#include "test_log.hpp"
 
 #include "erhe_bfxr/synth_registry.hpp"
 
 #include <fmt/format.h>
 #include <gtest/gtest.h>
+#include <spdlog/spdlog.h>
 
 #include <cmath>
 #include <cstdlib>
@@ -111,15 +113,19 @@ TEST_P(Parity_test, buffers)
     const std::vector<Golden_case>      cases   = load_golden_cases(get_definition());
     const std::vector<Reference_buffer> buffers = get_reference_buffers(get_definition().name);
     ASSERT_EQ(buffers.size(), cases.size());
+    Sample_statistics statistics;
     for_each_case(
         cases,
-        [this, &buffers](const Golden_case& golden, const std::size_t i) -> std::optional<std::string> {
+        [this, &buffers, &statistics](const Golden_case& golden, const std::size_t i) -> std::optional<std::string> {
             if (buffers[i].name != (get_definition().name + "/" + golden.id)) {
                 return "the reference tool gave " + buffers[i].name;
             }
-            return compare_samples(buffers[i].samples, render_case(*run_steps(get_definition(), golden).synth, golden).samples);
+            const std::vector<float> samples = render_case(*run_steps(get_definition(), golden).synth, golden).samples;
+            statistics.add(golden.id, buffers[i].samples, samples);
+            return compare_samples(buffers[i].samples, samples);
         }
     );
+    log_test->info("{}: {}", GetParam(), statistics.describe());
 }
 
 INSTANTIATE_TEST_SUITE_P(Synths, Parity_test, testing::ValuesIn(get_synth_names().begin(), get_synth_names().end()), to_test_name);
@@ -155,6 +161,14 @@ TEST(Comparison, a_length_or_a_nan_is_a_difference)
     EXPECT_TRUE (compare_samples(expected, actual).has_value());
     EXPECT_TRUE (compare_samples(actual, expected).has_value());
     EXPECT_FALSE(compare_samples(actual, actual).has_value());
+}
+
+TEST(Comparison, statistics_name_the_largest_difference)
+{
+    Sample_statistics statistics;
+    statistics.add("first",  std::vector<float>(3, 0.25f), std::vector<float>(3, 0.25f));
+    statistics.add("second", std::vector<float>{0.5f, 0.5f}, std::vector<float>{0.5f, 0.75f});
+    EXPECT_EQ(statistics.describe(), "largest sample difference 0.25 in second; 80.000 % bit-equal, 1 of 5 samples differ");
 }
 
 TEST(Comparison, parameters_are_exact_without_a_tolerance)
