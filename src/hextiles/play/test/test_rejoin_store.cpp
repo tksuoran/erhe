@@ -58,7 +58,9 @@ TEST_F(Rejoin_store_test, two_programs_keep_their_own_tickets)
     ASSERT_EQ(restarted.get_tickets().size(), 2u);
     EXPECT_TRUE(restarted.get_tickets()[0] == bob); // the newest first
     EXPECT_TRUE(restarted.get_tickets()[1] == ann);
+#if !defined(_WIN32) // it has no such bits: the directory inherits its access list
     EXPECT_EQ(std::filesystem::status(directory).permissions() & std::filesystem::perms::others_all, std::filesystem::perms::none);
+#endif
 }
 
 TEST_F(Rejoin_store_test, a_later_game_replaces_the_ticket_and_an_old_one_removes_nothing)
