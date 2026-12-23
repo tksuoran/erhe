@@ -27,7 +27,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U4 Bfxr. U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
+  - U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
     preset synths in four groups. U12 Mixr. U13 file formats. U14
     collection model. Review C2.
   - U18 audio output. U19 application shell. U20
@@ -103,7 +103,6 @@ them at run time; a part that it turns out to use is in scope.
 
 - `tools/` (inversion, matching, catalogue, surveys, `fit_bfxr_out`,
   `refine_hurt`, `targets_from_bfxr`): offline research tooling.
-  `tools/bfxr_native/` is used as a source for U4 only.
 - `lib/` (bfxrlib, the embedding library for web pages), `examples/` (web
   listening pages), `compile.js`, `gzipper`, `upload`, `insert_templates.js`
   (the web build and deployment; its template step has a native
@@ -248,7 +247,7 @@ checks every line against the source.
 
 Synths (DSP, parameters, presets, overrides):
 
-- I1 Bfxr: U4. I2 Footsteppr with the PureData runtime: U5. I3 Transfxr
+- I2 Footsteppr with the PureData runtime: U5. I3 Transfxr
   with PresetFamily, BfxrWaveforms and AKWF use: U6. I4 Jinglr: U7.
 - I5 Pluckr, Choirr, Crittr, Swarmr: U8.
 - I6 Clonkr, Bouncr, Fractr, Boomr: U9.
@@ -344,11 +343,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U4 Bfxr (`Bfxr.js`, `Bfxr_DSP.js`, `AKWF.js`): DSP starting from
-  `tools/bfxr_native/src/` (same licence, already held to 1e-5 against
-  node), restyled to this repository's rules; the template generators,
-  `rectify_params` and `param_is_disabled` from `Bfxr.js`. Check: its
-  filter.
 - U5 Footsteppr (`Footsteppr.js`, `Footsteppr_DSP.js`, `puredata.js`,
   `puredata_parser.js`, the step functions of `globals.js`): the patch
   parser and the signal operators, patches from the embedded data.
@@ -356,13 +350,15 @@ quotes its line of sample differences.
   `frac` is the whole index. Check: its filter; one test per operator
   against `golden/files/puredata.json`.
 - U6 Transfxr (`Transfxr.js`, `Transfxr_DSP.js`, `BfxrWaveforms.js`,
-  `PresetFamily.js`, `TransfxrPresets.js` as data). Depends on U4 (AKWF).
+  `PresetFamily.js`, `TransfxrPresets.js` as data).
 - U7 Jinglr (`Jinglr.js`, `Jinglr_DSP.js`): phrase composition, seeds,
   instrument generation, the setter and `apply_params` overrides.
 - U8 - U11 the groups I5 - I8, each synth from its two files.
-- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U4 - U11. The swap of
+- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U5 - U11. The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
-- U13 File formats (B7; `SaveLoad.js` without the link functions,
+- U13 File formats (B7; opened parameters are finite and in their range, as
+  `Synth::sanitize_params()` leaves them, since the page keeps raw values in
+  Bfxr and Footsteppr and a bad length would allocate without bound; `SaveLoad.js` without the link functions,
   `RealizedSound.js`, `Tab.serialize_params`). Check: its
   filter against `golden/files/`; with the clone set, files written by
   C++ are read back by the JavaScript through the tool and compare equal. A
@@ -454,25 +450,24 @@ medium effort, in the worktree of this branch.
   at most 40 lines). The orchestrator sends no file contents.
 - Models. `opus`: U5, U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
-  specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U23,
+  specification): U6, U7, U8, U9, U10, U11, U13, U14, U21, U23,
   U25, U26.
-- Order and dependencies: U4 - U11, U13,
-  U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U4 - U11.
+- Order and dependencies: U5 - U11, U13,
+  U14 depend on U2 only (U14 on U13); U12 on U5 - U11.
   U18 on U2. U19 on U18;
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U4 - U11, U13, U14 run two at a time in
+  a lane's first build is small. U5 - U11, U13, U14 run two at a time in
   the lanes; their files do not overlap, because U2 created and listed
   every file and the parity test takes its cases from the golden files.
   U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U4 - U12 their `synths/<name>.cpp` and `.hpp` (U5 also
-  `puredata*`, U6 `preset_family*` and `bfxr_waveforms*`,
-  U4 `akwf*`). U13 `file_formats*`.
+  U5 - U12 their `synths/<name>.cpp` and `.hpp` (U5 also
+  `puredata*`, U6 `preset_family*` and `bfxr_waveforms*`). U13 `file_formats*`.
   U14 `src/bfxr/collection*`.
   U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
