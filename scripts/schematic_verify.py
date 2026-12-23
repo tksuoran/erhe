@@ -2312,6 +2312,14 @@ def check_handles(editor, work):
     listed = handles()["handles"]
     check("a click in the palette adds a handle node, one entry", len(listed) == 1 and undo_depth(editor) == depth + 1, str(listed))
     node = listed[0]["node_id"]
+    for _ in range(2):
+        editor.call("imgui_click", {"window": "Schematic Palette", "label": "Distance Handle"})
+        editor.wait_idle()
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_palette_places.png")})
+    placed = [n["position"] for n in Schematic(editor, scene).nodes]
+    check("nodes of the palette lie on no other node", len(placed) == 5 and all(abs(a[0] - b[0]) >= 200.0 or abs(a[1] - b[1]) >= 200.0 for i, a in enumerate(placed) for b in placed[:i]), str(placed))
+    for _ in range(2):
+        step(editor, "undo")
     open_window(editor, scene)
     row = next(i for i in window_items(editor, "Schematic") if "(drop node)" in i["shown"])
     start = item_center(editor, "wall", window=tree)

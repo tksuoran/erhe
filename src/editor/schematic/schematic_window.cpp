@@ -25,6 +25,7 @@
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h> // ImRect
 
 #include <algorithm>
 #include <cmath>
@@ -669,21 +670,45 @@ void Schematic_window::build_palette()
     }
 }
 
+auto Schematic_window::find_free_place(const Scene_schematic& schematic) -> ImVec2
+{
+    constexpr float  step  = 40.0f; // canvas units
+    constexpr int    count = 8;
+    constexpr ImVec2 footprint{225.0f, 290.0f}; // of a node with many rows, the space around it included
+    ImVec2           view_min{};
+    ImVec2           view_max{};
+    m_node_editor->GetCanvasScreenRect(view_min, view_max);
+    const ImVec2 first = m_node_editor->ScreenToCanvas(view_min);
+    const ImVec2 last  = m_node_editor->ScreenToCanvas(view_max);
+
+    std::vector<ImRect> taken;
+    for (const std::shared_ptr<Geometry_graph_node>& node : schematic.get_nodes()) {
+        if (is_on_canvas(*node)) {
+            const ImVec2 position = get_node_position(*node);
+            const ImVec2 size     = get_node_size(*node); // zero until it is drawn
+            taken.emplace_back(position, position + ImVec2{(size.x > 0.0f) ? size.x : footprint.x, (size.y > 0.0f) ? size.y : footprint.y});
+        }
+    }
+    for (float y = first.y + step; (y + footprint.y) <= last.y; y += step) {
+        for (float x = first.x + step; (x + footprint.x) <= last.x; x += step) {
+            const ImRect place{ImVec2{x, y}, ImVec2{x, y} + footprint};
+            if (std::ranges::none_of(taken, [&place](const ImRect& rect) { return rect.Overlaps(place); })) {
+                return ImVec2{x, y};
+            }
+        }
+    }
+    // The view is full: in its corner, each a little further down than the last.
+    const float offset = step * static_cast<float>(1 + (m_spawn_count++ % count));
+    return ImVec2{first.x + offset, first.y + offset};
+}
+
 void Schematic_window::add_node_from_palette(const std::string& type_name, const ImVec2* const spawn_position)
 {
     const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock();
     if (!schematic) {
         return;
     }
-    // The palette places a node in view, each a little further down than the last.
-    constexpr float step         = 40.0f; // canvas units
-    constexpr int   step_count   = 8;
-    ImVec2          view_min{};
-    ImVec2          view_max{};
-    m_node_editor->GetCanvasScreenRect(view_min, view_max);
-    const ImVec2 corner = m_node_editor->ScreenToCanvas(view_min);
-    const float  offset = step * static_cast<float>(1 + (m_spawn_count++ % step_count));
-    const ImVec2 position = (spawn_position != nullptr) ? *spawn_position : ImVec2{corner.x + offset, corner.y + offset};
+    const ImVec2 position = (spawn_position != nullptr) ? *spawn_position : find_free_place(*schematic);
     std::string refusal;
     if (schematic->add_node_of_type(type_name, &position, refusal) == nullptr) {
         log_graph_editor->warn("Schematic: no '{}' node was added: {}", type_name, refusal);

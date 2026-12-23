@@ -83,6 +83,7 @@ private:
     void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
     void build_palette() override;
     void add_node_from_palette(const std::string& type_name, const ImVec2* spawn_position) override;
+    [[nodiscard]] auto find_free_place(const Scene_schematic& schematic) -> ImVec2; // canvas, in view, for a node of the palette
     void background_context_menu_extra_items() override;
     [[nodiscard]] auto describe_graph_location() -> std::string override;
 
