@@ -27,6 +27,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <spdlog/pattern_formatter.h>
 #include <spdlog/sinks/ostream_sink.h>
 
 #include <memory>
@@ -567,7 +568,7 @@ TEST(animation_property_channel, a_refused_channel_is_kept_and_writes_nothing)
     std::ostringstream                    logged;
     const std::shared_ptr<spdlog::logger> scene_log = erhe::scene::log;
     erhe::scene::log = std::make_shared<spdlog::logger>("captured", std::make_shared<spdlog::sinks::ostream_sink_mt>(logged));
-    erhe::scene::log->set_pattern("%v");
+    erhe::scene::log->set_formatter(std::make_unique<spdlog::pattern_formatter>("%v", spdlog::pattern_time_type::local, "\n"));
     auto first  = std::make_shared<erhe::scene::Light>("first");
     auto second = std::make_shared<erhe::scene::Light>("second");
     erhe::scene::Animation animation{"refused channels"};
