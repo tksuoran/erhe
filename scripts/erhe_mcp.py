@@ -9,12 +9,14 @@ McpClient.call() unwraps and parses it.
 # system python3) evaluates only as postponed annotations.
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
+import select
+import threading
 import time
 import urllib.error
-import urllib.request
 
 
 # Matches the editor's default preferred port; both sides honor ERHE_MCP_PORT.
@@ -24,12 +26,51 @@ DEFAULT_PORT = int(os.environ.get("ERHE_MCP_PORT", "3743"))
 # over 10 s in a Debug build. Only an editor that hangs reaches it.
 DEFAULT_TIMEOUT_S = 60.0
 
+# The server closes a connection idle for its keep-alive timeout (5 s, httplib's default). One idle for this long is
+# opened anew before a request, so that no request meets the close; a request is never sent twice.
+MAX_IDLE_S = 2.5
+
+
+class Connection:
+    """One kept HTTP connection to the server, of one thread. The server ends it after 100 requests, which it says in
+    the reply; http.client then opens the next one."""
+
+    def __init__(self, port: int) -> None:
+        self.http = http.client.HTTPConnection("127.0.0.1", port)
+        self.last_use = 0.0
+
+    def post(self, body: bytes, headers: dict, timeout_s: float) -> bytes:
+        connection = self.http
+        # Readable before a request is sent: the server has closed it, as when the editor has restarted.
+        if connection.sock is not None and ((time.monotonic() - self.last_use > MAX_IDLE_S) or select.select([connection.sock], [], [], 0)[0]):
+            connection.close()
+        connection.timeout = timeout_s
+        if connection.sock is not None:
+            connection.sock.settimeout(timeout_s)
+        try:
+            connection.request("POST", "/mcp", body, headers)
+            response = connection.getresponse()
+            data = response.read()
+        except http.client.HTTPException as error:
+            connection.close()
+            if isinstance(error, OSError):
+                raise
+            raise ConnectionError(f"{type(error).__name__}: {error}") from error
+        except BaseException:
+            connection.close()  # the late reply of this request must not answer the next one
+            raise
+        self.last_use = time.monotonic()
+        if response.status >= 400:
+            raise urllib.error.HTTPError(f"http://127.0.0.1:{connection.port}/mcp", response.status, response.reason, response.headers, None)
+        return data
+
 
 class McpClient:
     def __init__(self, port: int = DEFAULT_PORT) -> None:
         self.port = port
         self.url = f"http://127.0.0.1:{port}/mcp"
         self.next_id = 0
+        self.connections = threading.local()  # a call in one thread does not wait for that of another
         self.headers = {"Content-Type": "application/json"}
         token_path = os.path.join(os.path.expanduser("~"), ".agents", "erhe_mcp_token")
         if os.path.isfile(token_path):
@@ -38,18 +79,17 @@ class McpClient:
             if token:
                 self.headers["Authorization"] = f"Bearer {token}"
 
-    def rpc(self, method: str, params: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
+    def post(self, method: str, params: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
+        """The JSON-RPC reply as it is, an error too. Raises OSError when the server is not reached."""
         self.next_id += 1
-        request = {
-            "jsonrpc": "2.0",
-            "id": str(self.next_id),
-            "method": method,
-            "params": params,
-        }
-        data = json.dumps(request).encode("utf-8")
-        req = urllib.request.Request(self.url, data=data, headers=self.headers)
-        with urllib.request.urlopen(req, timeout=timeout_s) as response:
-            reply = json.loads(response.read().decode("utf-8"))
+        request = {"jsonrpc": "2.0", "id": str(self.next_id), "method": method, "params": params}
+        connection = getattr(self.connections, "connection", None)
+        if connection is None:
+            connection = self.connections.connection = Connection(self.port)
+        return json.loads(connection.post(json.dumps(request).encode("utf-8"), self.headers, timeout_s).decode("utf-8"))
+
+    def rpc(self, method: str, params: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
+        reply = self.post(method, params, timeout_s)
         if "error" in reply:
             raise RuntimeError(f"JSON-RPC error from {method}: {reply['error']}")
         return reply["result"]

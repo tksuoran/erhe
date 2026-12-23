@@ -39,7 +39,6 @@ import sqlite3
 import struct
 import sys
 import time
-import urllib.request
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -50,7 +49,6 @@ from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
 from verify_window_layout import Window_layout  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
-PORT = 3743
 LOG_PATH = pathlib.Path(editor_build.log_path())
 TMP_DIR = pathlib.Path(REPO_ROOT) / "logs" / "texgraph_smoke"
 CLIENT = None
@@ -61,10 +59,7 @@ RESULTS = []
 # ------------------------------------------------------------------ transport
 
 def rpc(method, params, timeout=180):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
-    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/mcp", data=body, headers=CLIENT.headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    return CLIENT.post(method, params, timeout)
 
 
 def call_once(tool, args=None, timeout=180):
@@ -5552,18 +5547,16 @@ def main():
         return verify_jobs.run_jobs(args, "texture_graph_smoke")
     groups = verify_jobs.select_groups(args, groups)
 
-    global PORT, CLIENT, LOG_PATH, TMP_DIR, WINDOW_LAYOUT
+    global CLIENT, LOG_PATH, TMP_DIR, WINDOW_LAYOUT
     working_directory = pathlib.Path(args.cwd).resolve() if args.cwd is not None else pathlib.Path(REPO_ROOT)
     LOG_PATH = pathlib.Path(editor_build.log_path(working_directory))
     TMP_DIR = working_directory / "logs" / "texgraph_smoke"
     editor = None
     if args.port != 0:
-        PORT = args.port
-        CLIENT = McpClient(PORT)
+        CLIENT = McpClient(args.port)
     else:
         editor = Editor(args.editor, working_directory)
         CLIENT = editor.client
-        PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
         if editor is not None:
             WINDOW_LAYOUT = Window_layout(editor)

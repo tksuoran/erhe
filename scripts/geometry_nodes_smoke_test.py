@@ -33,7 +33,6 @@ import re
 import sys
 import tempfile
 import time
-import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
@@ -41,7 +40,6 @@ from erhe_mcp import McpClient, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 import verify_jobs  # noqa: E402
 
-PORT = 3743
 CLIENT = None
 STRESS = False  # --stress
 SHOTS = False  # --shots
@@ -50,12 +48,7 @@ RESULTS = []
 
 
 def rpc(method, params, timeout=180):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers=CLIENT.headers
-    )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    return CLIENT.post(method, params, timeout)
 
 
 _graph_reply = None  # the get_geometry_graph reply, while it is the last call made
@@ -6563,7 +6556,7 @@ def main():
         args.jobs = min(args.jobs, len(groups))
         return verify_jobs.run_jobs(args, "geometry_nodes_smoke")
     groups = verify_jobs.select_groups(args, groups)
-    global PORT, CLIENT, LOG_PATH, STRESS, SHOTS
+    global CLIENT, LOG_PATH, STRESS, SHOTS
     STRESS = args.stress
     SHOTS = args.shots
     workdir = os.path.abspath(args.cwd) if args.cwd is not None else REPO_ROOT
@@ -6576,7 +6569,6 @@ def main():
     else:
         editor = Editor(args.editor, workdir)
         CLIENT = editor.client
-    PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
         def run_section(name, section):
             print(f"\n=== {name} ===")

@@ -72,7 +72,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 
 from erhe_mcp import wait_for_save
 from prepared_asset_verify import add_editor_arguments, editor_client, read_log
@@ -108,12 +107,7 @@ ALL_ERHE_EXTENSIONS = [
 # --------------------------------------------------------------------------
 
 def rpc(method, params, timeout=180):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
-    request = urllib.request.Request(
-        CLIENT.url, data=body, headers=CLIENT.headers
-    )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    return CLIENT.post(method, params, timeout)
 
 
 def call_once(tool, args=None, timeout=180):
