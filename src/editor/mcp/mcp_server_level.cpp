@@ -22,6 +22,7 @@
 #include "level/kit_layout_outline.hpp"
 #include "level/kit_layout_region_tool.hpp"
 #include "level/kit_piece_handle_tool.hpp"
+#include "schematic/schematic_handle_tool.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_piece.hpp"
 #include "level/kit_piece_handle_drag.hpp"
@@ -2266,19 +2267,6 @@ auto Mcp_server::action_level_set_piece_parameters(const json& args) -> std::str
 
 namespace {
 
-// A world position in the window coordinates mouse_drag takes; null when it does not project into the view.
-[[nodiscard]] auto window_position_json(const Viewport_scene_view& scene_view, const glm::vec3& position) -> json
-{
-    const std::optional<glm::vec3> projected = scene_view.project_to_viewport(position);
-    if (!projected.has_value()) {
-        return json(nullptr);
-    }
-    const erhe::math::Viewport& viewport  = scene_view.get_window_viewport();
-    const bool                  flip_y    = (scene_view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left);
-    const float                 content_y = flip_y ? (static_cast<float>(viewport.height) - projected.value().y) : projected.value().y;
-    return json::array({projected.value().x + static_cast<float>(viewport.x), content_y + static_cast<float>(viewport.y)});
-}
-
 // The handles of a piece at the given values in world space, on the mesh it shows (doc/editor/level_kit_shapes.md "Parameter handles").
 [[nodiscard]] auto piece_handles_json(const Level_kits& level_kits, const erhe::scene::Mesh& mesh, const Kit_parameter_values& values, const Viewport_scene_view* const scene_view) -> json
 {
@@ -2441,6 +2429,7 @@ auto Mcp_server::action_level_set_piece_handle_visualization(const json& args) -
         }
         scene_view->get_debug_visualizations().edit_settings().parameter_handles = show;
         m_context.kit_piece_handle_tool->on_handles_hidden();
+        m_context.schematic_handle_tool->on_handles_hidden();
         viewports.push_back(json{{"viewport", viewport_window->get_title()}, {"show", show}});
     }
     if (viewports.empty()) {

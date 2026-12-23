@@ -5,12 +5,14 @@
 #include "schematic/scene_schematic.hpp"
 #include "schematic/schematic_connector_rows.hpp"
 #include "schematic/schematic_driver.hpp"
+#include "schematic/schematic_handle_nodes.hpp"
 #include "schematic/schematic_piece_node.hpp"
 #include "schematic/test/schematic_test_host.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -560,6 +562,122 @@ TEST_F(Schematic_connections_test, a_change_reads_the_node_and_those_that_name_i
     passing->set_parent(std::shared_ptr<erhe::Hierarchy>{});
     schematic->update_connections();
     EXPECT_EQ(kits_of_schematic->connection_reads, 0u);
+}
+
+class Schematic_handle_test : public Scene_schematic_test
+{
+protected:
+    auto add_handle(const nlohmann::json& parameters) -> std::shared_ptr<Handle_distance_node>
+    {
+        std::shared_ptr<Handle_distance_node> node = std::dynamic_pointer_cast<Handle_distance_node>(add_value("handle_distance", parameters));
+        schematic->update();
+        return node;
+    }
+
+    static void expect_near(const glm::vec3& a, const glm::vec3& b)
+    {
+        EXPECT_LT(glm::distance(a, b), 1.0e-5f) << a.x << ' ' << a.y << ' ' << a.z << ", not " << b.x << ' ' << b.y << ' ' << b.z;
+    }
+};
+
+TEST_F(Schematic_handle_test, is_placed_in_the_frame_of_its_anchor)
+{
+    const std::shared_ptr<Mesh> a = place("a");
+    a->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{5.0f, 0.0f, 0.0f}) * glm::scale(glm::mat4{1.0f}, glm::vec3{1.0f, -2.0f, 1.0f}));
+    host.scene.update_node_transforms();
+    const std::shared_ptr<Handle_distance_node> node =
+        add_handle({{"anchor", a->get_gltf_uid()}, {"value", 3.0f}, {"origin", {1.0f, 0.0f, 0.0f}}, {"meters_per_unit", 0.5f}});
+    EXPECT_EQ(node->get_anchor(), a);
+    const Schematic_handle handle = node->get_handle();
+    ASSERT_EQ(handle.problem, nullptr) << handle.problem;
+    expect_near(handle.start,     glm::vec3{6.0f,  0.0f, 0.0f});
+    expect_near(handle.grip,      glm::vec3{6.0f, -3.0f, 0.0f}); // mirrored and twice as long
+    expect_near(handle.direction, glm::vec3{0.0f, -1.0f, 0.0f});
+    EXPECT_FLOAT_EQ(handle.world_per_unit,  1.0f);
+    EXPECT_FLOAT_EQ(handle.meters_per_unit, 0.5f);
+
+    a->set_parent_from_node(glm::scale(glm::mat4{1.0f}, glm::vec3{1.0f, 0.0f, 1.0f}));
+    host.scene.update_node_transforms();
+    EXPECT_NE(node->get_handle().problem, nullptr);
+    EXPECT_FALSE(node->get_warnings().empty());
+    EXPECT_FLOAT_EQ(node->get_output(0).get_float(), 3.0f); // the value stands without a handle
+}
+
+TEST_F(Schematic_handle_test, an_anchor_that_goes_leaves_no_handle_until_it_is_back)
+{
+    const std::shared_ptr<Mesh>                 a    = place("a");
+    const std::shared_ptr<Handle_distance_node> node = add_handle({{"anchor", a->get_gltf_uid()}});
+    EXPECT_EQ(node->get_handle().problem, nullptr);
+    a->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    EXPECT_NE(node->get_handle().problem, nullptr);
+    EXPECT_FALSE(node->get_anchor());
+    a->set_parent(host.scene.get_root_node());
+    EXPECT_EQ(node->get_handle().problem, nullptr);
+}
+
+TEST_F(Schematic_handle_test, an_anchor_read_before_its_scene_node_is_found_when_that_arrives)
+{
+    const std::shared_ptr<Mesh>                 a    = make_piece("a");
+    const std::shared_ptr<Handle_distance_node> node = add_handle({{"anchor", a->get_gltf_uid()}});
+    EXPECT_NE(node->get_handle().problem, nullptr);
+    place("other");
+    schematic->update();
+    EXPECT_FALSE(node->get_anchor());
+    a->set_parent(host.scene.get_root_node());
+    schematic->update();
+    EXPECT_EQ(node->get_anchor(), a);
+    node->read_parameters({{"anchor", ""}});
+    schematic->update();
+    EXPECT_EQ(node->get_handle().problem, nullptr); // in the frame of the scene
+    EXPECT_FALSE(node->get_anchor());
+}
+
+TEST_F(Schematic_handle_test, two_scene_nodes_of_the_uid_are_no_anchor)
+{
+    const std::shared_ptr<Mesh> a    = place("a");
+    const std::shared_ptr<Mesh> twin = make_piece("twin");
+    twin->set_gltf_uid(a->get_gltf_uid());
+    twin->set_parent(host.scene.get_root_node());
+    EXPECT_FALSE(add_handle({{"anchor", a->get_gltf_uid()}})->get_anchor());
+}
+
+TEST_F(Schematic_handle_test, inputs_with_a_link_beat_the_parameters)
+{
+    const std::shared_ptr<Handle_distance_node> node   = add_handle({{"value", 2.0f}, {"max", 10.0f}});
+    const std::shared_ptr<Geometry_graph_node>  origin = add_value("vector", {{"value", {0.0f, 7.0f, 0.0f}}});
+    ASSERT_TRUE(link(*origin, 0, *node, 1));
+    schematic->update();
+    expect_near(node->get_handle().grip, glm::vec3{0.0f, 9.0f, 0.0f});
+    EXPECT_EQ(node->get_value_driver(), nullptr);
+    const std::shared_ptr<Geometry_graph_node> value = add_value("float", {{"value", 40.0f}});
+    ASSERT_TRUE(link(*value, 0, *node, 0));
+    schematic->update();
+    EXPECT_NE(node->get_value_driver(), nullptr);
+    EXPECT_FLOAT_EQ(node->get_output(0).get_float(), 10.0f);
+    expect_near(node->get_handle().grip, glm::vec3{0.0f, 17.0f, 0.0f});
+}
+
+TEST_F(Schematic_handle_test, odd_values_have_a_defined_result)
+{
+    const std::shared_ptr<Handle_distance_node> no_axis = add_handle({{"axis", {0.0f, 0.0f, 0.0f}}, {"value", 2.0f}});
+    EXPECT_NE(no_axis->get_handle().problem, nullptr);
+    EXPECT_FLOAT_EQ(no_axis->get_output(0).get_float(), 2.0f);
+
+    const std::shared_ptr<Handle_distance_node> no_number = add_handle({{"value", nullptr}});
+    EXPECT_FALSE(no_number->get_output(0).has_value());
+    EXPECT_NE(no_number->get_handle().problem, nullptr);
+    nlohmann::json written;
+    no_number->write_parameters(written);
+    EXPECT_TRUE(no_number->refuse_parameters(written).empty()); // it can be undone and loaded
+
+    const std::shared_ptr<Handle_distance_node> crossed = add_handle({{"value", 5.0f}, {"min", 4.0f}, {"max", 1.0f}});
+    EXPECT_FLOAT_EQ(crossed->get_output(0).get_float(), 5.0f);
+    EXPECT_EQ(crossed->get_handle().problem, nullptr);
+    EXPECT_FALSE(crossed->get_warnings().empty());
+    EXPECT_FALSE(crossed->refuse_parameters({{"no_field", 1.0f}}).empty());
+
+    std::string refusal;
+    EXPECT_FALSE(make_geometry_graph_node(context, get_graph_mesh_kind(), "handle_distance", refusal));
 }
 
 TEST(Schematic_connector_ids, name_the_node_and_are_no_addresses)

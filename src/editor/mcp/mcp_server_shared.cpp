@@ -3,6 +3,8 @@
 
 #include "mcp/mcp_server_shared.hpp"
 
+#include "scene/viewport_scene_view.hpp"
+
 #include "app_context.hpp"
 #include "brushes/brush_tool.hpp"
 #include "level/foliage_paint_tool.hpp"
@@ -75,6 +77,18 @@ namespace editor {
 namespace mcp_server_detail {
 
 const char* const c_mcp_build_timestamp = __DATE__ " " __TIME__;
+
+auto window_position_json(const Viewport_scene_view& scene_view, const glm::vec3& position) -> json
+{
+    const std::optional<glm::vec3> projected = scene_view.project_to_viewport(position);
+    if (!projected.has_value()) {
+        return json(nullptr);
+    }
+    const erhe::math::Viewport& viewport  = scene_view.get_window_viewport();
+    const bool                  flip_y    = (scene_view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left);
+    const float                 content_y = flip_y ? (static_cast<float>(viewport.height) - projected.value().y) : projected.value().y;
+    return json::array({projected.value().x + static_cast<float>(viewport.x), content_y + static_cast<float>(viewport.y)});
+}
 
 auto get_process_id() -> long
 {

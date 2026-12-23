@@ -27,6 +27,7 @@
 #include "scene/node_raytrace.hpp"
 #include "scene/rig_properties.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_handle_tool.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -3349,10 +3350,13 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
     p.add_entry(Property_row_id::debug_parameter_handles, "Parameter Handles", [this, &app_context](){
         if (ImGui::Checkbox("##", &m_settings.parameter_handles)) {
             // In the next frame's prepare phase: the end of a drag changes the scene.
-            app_context.imgui_windows->queue([&app_context]() { app_context.kit_piece_handle_tool->on_handles_hidden(); });
+            app_context.imgui_windows->queue([&app_context]() {
+                app_context.kit_piece_handle_tool->on_handles_hidden();
+                app_context.schematic_handle_tool->on_handles_hidden();
+            });
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Handles of the selected kit piece's dimension parameters (width, height, radius, ...):\nsmall and dim until the pointer is on one.");
+            ImGui::SetTooltip("Handles of the selected kit piece's dimension parameters (width, height, radius, ...)\nand of the handle nodes of the schematic: small and dim until the pointer is on one.");
         }
     });
     p.add_entry(Property_row_id::debug_path_interval, "Path Interval", [this](){ ImGui::DragFloat("##", &m_settings.animation_path_interval, 0.01f, 0.001f, 10.0f, "%.3f s"); });

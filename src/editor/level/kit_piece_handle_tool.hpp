@@ -1,12 +1,12 @@
 #pragma once
 
+#include "level/kit_handle_drag_input.hpp"
 #include "level/kit_handle_view.hpp"
 #include "level/kit_parameter_handle.hpp"
 #include "level/kit_shape.hpp"
 #include "scene/analytic_hover_provider.hpp"
 #include "tools/tool.hpp"
 
-#include "erhe_commands/command.hpp"
 #include "erhe_message_bus/message_bus.hpp"
 
 #include <glm/glm.hpp>
@@ -34,48 +34,14 @@ struct Mesh_geometry_changed_message;
 struct Selection_message;
 struct Tool_select_message;
 
-enum class Kit_pointer_motion : unsigned int {
-    still = 0,
-    moved
-};
-
-// The press on a hovered handle, the motion and the release.
-class Kit_piece_handle_drag_command : public erhe::commands::Command
-{
-public:
-    Kit_piece_handle_drag_command(erhe::commands::Commands& commands, App_context& context);
-    void try_ready          () override;
-    auto try_call           () -> bool override; // XR: once per frame, the controller has no motion events
-    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
-    void on_inactive        () override;
-
-private:
-    [[nodiscard]] auto drag(Kit_pointer_motion motion) -> bool;
-
-    App_context& m_context;
-};
-
-// Escape during a pointer drag.
-class Kit_piece_handle_cancel_drag_command : public erhe::commands::Command
-{
-public:
-    Kit_piece_handle_cancel_drag_command(erhe::commands::Commands& commands, App_context& context);
-    auto try_call() -> bool override;
-
-private:
-    App_context& m_context;
-};
-
 // Shows, picks and drags the parameter handles of the selected kit piece (doc/editor/level_tools.md "Parameter handles").
 class Kit_piece_handle_tool
     : public Tool
     , public Analytic_hover_provider
+    , private IKit_handle_drag
 {
 public:
-    static constexpr int   c_priority          {4};
-    // 3 degrees: a drag step nearer to the direction's vanishing point is not taken, a pixel there being a large part of the
-    // distance to the piece. Below c_kit_handle_min_direction_sine, so a handle that is only just shown still drags both ways.
-    static constexpr float c_min_drag_sine     {0.05f};
+    static constexpr int c_priority{4};
 
     Kit_piece_handle_tool(
         erhe::commands::Commands& commands,
@@ -106,15 +72,17 @@ public:
     // The readout's texts (cleared, then filled) and its handle, the dragged one, else the hovered one; the change only during a drag.
     [[nodiscard]] auto get_readout(std::string& out_value, std::string& out_change) const -> std::optional<std::size_t>;
 
-    // The pointer drag, through the handle drag of Level_kits.
-    [[nodiscard]] auto on_drag_ready      () -> bool;
-    [[nodiscard]] auto on_drag            (Kit_pointer_motion motion) -> bool; // false: the drag has ended
-    void               on_drag_released   ();
-    auto               cancel_pointer_drag() -> bool; // false when none runs
+    [[nodiscard]] auto is_hovering(const Scene_view& scene_view) const -> bool; // the pointer in the view is on a handle
     // A view's Parameter Handles switch changed: a pointer drag whose view shows the handles no more is cancelled.
     void               on_handles_hidden  ();
 
 private:
+    // Implements IKit_handle_drag, through the handle drag of Level_kits
+    [[nodiscard]] auto on_drag_ready      () -> bool override;
+    [[nodiscard]] auto on_drag            (Kit_pointer_motion motion) -> bool override;
+    void               on_drag_released   () override;
+    auto               cancel_pointer_drag() -> bool override;
+
     void update_target     ();
     void on_items_removed  (const Items_removed_message& message);
     void on_close_scene    (const Close_scene_message& message);
@@ -130,35 +98,7 @@ private:
         const Kit_handle_shape&    handle_shape
     ) const -> std::optional<Kit_view_handle>;
 
-    // What a step depends on: the pointer and the modifiers.
-    class Pointer_sample
-    {
-    public:
-        [[nodiscard]] auto operator==(const Pointer_sample&) const -> bool = default;
-
-        glm::vec3 position {0.0f}; // in the viewport; XR: the control ray's origin
-        glm::vec3 direction{0.0f}; // XR: the control ray's direction
-        bool      control  {false};
-        bool      alt      {false};
-    };
-
-    // The gesture's geometry, fixed at the press; its values are in Level_kits' handle drag.
-    class Pointer_drag
-    {
-    public:
-        Scene_view*    scene_view{nullptr};
-        glm::vec3      grab      {0.0f}; // world
-        glm::vec3      direction {0.0f}; // world, unit
-        float          origin    {0.0f}; // the pointer along the direction from the grab point, where the motion starts
-        float          offset    {0.0f}; // and now
-        Pointer_sample sample;           // of the last step
-        bool           moved     {false};
-    };
-
     [[nodiscard]] auto is_pointer_drag_live() const -> bool;
-    [[nodiscard]] auto read_pointer        (Scene_view& scene_view) const -> Pointer_sample;
-    [[nodiscard]] auto measure_pointer     (const Pointer_drag& drag) const -> std::optional<float>; // along the direction, from the grab point
-    [[nodiscard]] auto get_drag_options    (const Pointer_sample& sample) const -> Kit_handle_drag_options;
     void on_hover_scene_view(Hover_scene_view_message& message);
     void render_readout     (const Render_context& context, const Kit_view_handle& handle, std::size_t handle_index);
 
@@ -173,16 +113,13 @@ private:
         std::size_t       index     {0};
         glm::vec3         position  {0.0f}; // on the control ray
     };
-    std::optional<Hovered>      m_hovered;
-    std::optional<Pointer_drag> m_pointer_drag; // from the press to the release; is_pointer_drag_live() says whether it still drags
+    std::optional<Hovered>            m_hovered;
+    std::optional<Kit_handle_pointer> m_pointer_drag; // from the press to the release; is_pointer_drag_live() says whether it still drags
 
     std::string m_readout_value; // scratch of render_readout()
     std::string m_readout_change;
 
-    Kit_piece_handle_drag_command        m_drag_command;
-    Kit_piece_handle_cancel_drag_command m_cancel_drag_command;
-    erhe::commands::Redirect_command     m_drag_redirect_update_command;
-    erhe::commands::Drag_enable_command  m_drag_enable_command;
+    Kit_handle_drag_commands m_drag_commands;
 
     erhe::message_bus::Subscription<Selection_message>             m_selection_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;

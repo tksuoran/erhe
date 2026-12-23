@@ -542,6 +542,8 @@ erhe_target_sources_grouped(
     level/kit_random.cpp
     level/kit_random.hpp
     level/kit_handle_kind.hpp
+    level/kit_handle_drag_input.cpp
+    level/kit_handle_drag_input.hpp
     level/kit_handle_view.cpp
     level/kit_handle_view.hpp
     level/kit_parameter_handle.cpp
@@ -679,6 +681,7 @@ erhe_target_sources_grouped(
     mcp/mcp_server_physics.cpp
     mcp/mcp_server_scene_action.cpp
     mcp/mcp_server_scene_query.cpp
+    mcp/mcp_server_schematic_handles.cpp
     mcp/mcp_server_shared.cpp
     mcp/mcp_server_shared.hpp
     mcp/mcp_server_skinning.cpp
@@ -773,10 +776,10 @@ erhe_target_sources_grouped(
     operations/play_gate_scope.hpp
     operations/operations_window.cpp
     operations/operations_window.hpp
+    operations/follow_up.hpp
     operations/live_edit.cpp
     operations/live_edit.hpp
     operations/operation_group.cpp
-    operations/follow_up.hpp
     operations/operation_group.hpp
     operations/operation_stack_selection.cpp
     operations/operation_stack_selection.hpp
@@ -961,6 +964,13 @@ erhe_target_sources_grouped(
     schematic/schematic_drive_operation.hpp
     schematic/schematic_driver.cpp
     schematic/schematic_driver.hpp
+    schematic/schematic_anchor_row.cpp
+    schematic/schematic_anchor_row.hpp
+    schematic/schematic_handle.hpp
+    schematic/schematic_handle_nodes.cpp
+    schematic/schematic_handle_nodes.hpp
+    schematic/schematic_handle_tool.cpp
+    schematic/schematic_handle_tool.hpp
     schematic/schematic_piece_node.cpp
     schematic/schematic_piece_node.hpp
     schematic/schematic_piece_rows.cpp

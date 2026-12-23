@@ -19,10 +19,13 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   connect-edit  connections made by a drag between connector pins and removed by the pin menu and Delete: which piece moves,
              refusals at the drag, one entry each; writes logs/schematic_connect_drag.png and others
   cut        one mouse stroke through several links in the schematic, geometry graph and texture graph windows: one entry each
+  handles    the handle nodes: palette, anchor, link, a pointer drag that the wall follows, what ends and refuses one, frames,
+             copies, save and load; writes logs/schematic_handle_hover.png, _drag.png and _views.png
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
   connection-scale  not in the full run: --pieces connected walls: load, one change, frame times
+  handle-scale  not in the full run: the frame times of a view with --pieces handles
   canvas     not in the full run: the frame times of the Schematic window over --pieces pieces
 
 Usage: python3 scripts/schematic_verify.py [--editor PATH] [--only-<group>] [--jobs N] [--cwd DIR]
@@ -37,6 +40,7 @@ import shutil
 import sys
 import tempfile
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
@@ -782,8 +786,14 @@ def check_usd(editor, work):
         schematic = Schematic(editor, name)
         for node in schematic.nodes:
             node["parameters"].pop("node", None)
+            node["parameters"].pop("anchor", None)
         return schematic.graph()
 
+    uids = {p["name"]: p["uid"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]}
+    add_value(editor, scene, "handle_distance", {"anchor": uids["untouched"], "value": 1.5, "axis": [1.0, 0.0, 0.0]}, [-600.0, 300.0])
+    add_value(editor, scene, "handle_distance", {"value": 0.5}, [-600.0, 600.0])
+    placed = lambda name: sorted((h["value"], h["anchor_name"], h["position"], h["problem"]) for h in editor.call("schematic_get_handles", {"scene_name": name})["handles"])
+    placed_before = placed(scene)
     before = state(scene)
     path = os.path.join(work, "schematic.usda")
     editor.save(scene, path)
@@ -792,8 +802,18 @@ def check_usd(editor, work):
     check("the USD file has the schematic", "erhe_schematic" in text)
     named = sorted(re.findall(r'string inputs:node = "([^"]*)"', text))
     check("it holds the linked and the moved piece by their prim paths and no other", [n.rsplit("/", 1)[-1] for n in named] == ["linked", "moved"] and all("/" in n for n in named), str(named))
+    anchors = re.findall(r'string inputs:anchor = "([^"]*)"', text)
+    check("it holds the anchor of a handle node by its prim path", sorted(a.rsplit("/", 1)[-1] for a in anchors if a) == ["untouched"] and uids["untouched"] not in text, str(anchors))
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [Schematic(editor, scene).node("untouched")["scene_node_id"]]})
+    lost_path = os.path.join(work, "schematic_lost.usda")
+    editor.save(scene, lost_path)
     editor.close(scene)
+    lost = load(editor, lost_path)
+    found = [h for h in editor.call("schematic_get_handles", {"scene_name": lost})["handles"] if h["value"] == 1.5]
+    check("a handle saved without its anchor loads as one whose anchor is not in the scene", len(found) == 1 and "not in the scene" in (found[0]["problem"] or ""), str(found))
+    editor.close(lost)
     loaded = load(editor, path)
+    check("the handles loaded from USD are at their anchors", placed(loaded) == placed_before and placed_before[1][1] == "untouched", f"{placed(loaded)}, {placed_before}")
     after = state(loaded)
     check("the schematic loaded from USD is the saved one", after == before, f"{after}\nsaved {before}")
     check_names(editor, loaded, "Schematic.shown false loads from USD", ["linked", "moved", "untouched"])
@@ -1101,6 +1121,39 @@ def check_canvas(editor, _work, count):
     frame_ms(f"{link_count} links, at zoom 1, nearly all out of view")
     editor.call("schematic_set_view", {"scene_name": scene, "zoom": 0.05})
     frame_ms(f"{link_count} links, zoomed out")
+    editor.close(scene)
+
+
+def frame_median(editor, frames=240):
+    """The median main loop tick over the frames, in ms."""
+    editor.wait_frames(10)
+    latest = editor.call("get_frame_ticks", {"max_count": 1})["latest_tick"]
+    editor.wait_frames(frames)
+    ticks = sorted(tick[2] for tick in editor.call("get_frame_ticks", {"after_tick": latest})["ticks"])
+    return ticks[len(ticks) // 2]
+
+
+def check_handle_scale(editor, _work, count):
+    """Frame times of a view that shows count handles."""
+    import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+    scene = create_scene(editor)
+    wall, = place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+    uid = editor.call("level_get_pieces", {"scene_name": scene})["pieces"][0]["uid"]
+    side = 10
+    calls = [{"tool": "schematic_add_node", "arguments": {"scene_name": scene, "type": "handle_distance"}} for _ in range(count)]
+    step(editor, "batch", {"calls": calls})
+    listed = editor.call("schematic_get_handles", {"scene_name": scene})["handles"]
+    step(editor, "batch", {"calls": [{"tool": "schematic_set_parameter", "arguments": {"scene_name": scene, "node_id": h["node_id"], "parameters": {
+        "anchor": uid, "origin": [0.5 * (i % side) - 2.25, 0.0, 0.5 * (i // side) - 2.25]}}} for i, h in enumerate(listed)]})
+    view = cv.frame_camera(editor, scene, [6.0, 6.0, 8.0], [0.0, 0.5, 0.0], [[x, y, z] for x in (-2.5, 2.5) for y in (0.0, 1.0) for z in (-2.5, 2.5)])
+    listed = editor.call("schematic_get_handles", {"scene_name": scene, "viewport": view["title"]})["handles"]
+    check(f"the view shows {count} handles", len(listed) == count and all(h["shown"] for h in listed), f"{sum(h['shown'] for h in listed)}")
+    editor.call("mouse_wheel", {"x": view["x"] + 0.5 * view["width"], "y": view["y"] + 0.9 * view["height"], "dy": 0.0})
+    times = {False: [], True: []}
+    for show in (False, True) * 3:
+        editor.call("level_set_piece_handle_visualization", {"show": show, "viewport": view["title"]})
+        times[show].append(frame_median(editor))
+    print(f"MEASURE: {count} handles, median frame ms with them {[round(t, 2) for t in times[True]]}, without {[round(t, 2) for t in times[False]]}")
     editor.close(scene)
 
 
@@ -2206,6 +2259,369 @@ def check_connection_scale(editor, work, count):
     editor.close(scene)
 
 
+def check_handles(editor, work):
+    """The handle nodes (doc/editor/schematic_view.md "Handle nodes"): from the palette to a wall that follows the pointer."""
+    import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+    import level_tools_verify as ltv  # noqa: E402 - the motion that a pointer drag is
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    title = next(v for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene)["title"]
+    wall, block = place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}), ("basic.block", "block", [6.0, 0.0, 0.0], {}))
+
+    def handles(**arguments):
+        return editor.call("schematic_get_handles", {"scene_name": scene, **arguments})
+
+    def handle(node_id, **arguments):
+        return next(h for h in handles(**arguments)["handles"] if h["node_id"] == node_id)
+
+    def height(name="wall"):
+        return next(p for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["name"] == name)["world_aabb"]["max"][1]
+
+    def set_node(node_id, **parameters):
+        step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": node_id, "parameters": parameters})
+
+    def warnings(node_id):
+        return next(n for n in Schematic(editor, scene).nodes if n["id"] == node_id).get("warnings", [])
+
+    def script(node_id, action="drag", **arguments):
+        reply = editor.call("schematic_drag_handle", {"scene_name": scene, "node_id": node_id, "action": action, **arguments})
+        editor.wait_idle()
+        return reply
+
+    def near(a, b, tolerance=1.0e-3):
+        return all(abs(x - y) < tolerance for x, y in zip(a, b)) if isinstance(a, list) else abs(a - b) < tolerance
+
+    # The user's path: palette, a drop of the wall on the anchor row, a link, the handle in the view.
+    trees = [w["display_name"] for w in editor.call("get_imgui_windows")["windows"] if w["display_name"].startswith("Scene Hierarchy")]
+    tree = next(t for t in trees if any(i["shown"] == "wall" for i in window_items(editor, t)))
+    layout = [
+        {"window": title}, {"window": "Schematic", "target": title, "direction": "left", "fraction": 0.6},
+        {"window": tree, "target": title, "direction": "down", "fraction": 0.5}, {"window": "Schematic Palette", "target": "Schematic", "direction": "down", "fraction": 0.3}]
+    editor.call("set_window_layout", {"placements": layout})
+    open_window(editor, scene)
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": []})
+    depth = undo_depth(editor)
+    editor.call("imgui_click", {"window": "Schematic Palette", "label": "Handles"})
+    editor.wait_frames(3)
+    editor.call("imgui_click", {"window": "Schematic Palette", "label": "Distance Handle"})
+    editor.wait_idle()
+    listed = handles()["handles"]
+    check("a click in the palette adds a handle node, one entry", len(listed) == 1 and undo_depth(editor) == depth + 1, str(listed))
+    node = listed[0]["node_id"]
+    open_window(editor, scene)
+    row = next(i for i in window_items(editor, "Schematic") if "(drop node)" in i["shown"])
+    start = item_center(editor, "wall", window=tree)
+    editor.call("mouse_drag", {"from": list(start), "to": [row["center_x"], row["center_y"]], "frames": 12})
+    editor.wait_idle()
+    check("the wall dropped from the hierarchy is the anchor, one entry", handle(node)["anchor_id"] == wall and undo_depth(editor) == depth + 2, str(handle(node)))
+    step(editor, "undo")
+    check("its undo leaves none", handle(node)["anchor_id"] is None and handle(node)["anchor_uid"] == "")
+    editor.call("select_items", {"scene_name": scene, "ids": [wall]})
+    editor.wait_frames(3)
+    x, y = item_center(editor, "Use Selected")
+    editor.call("mouse_click", {"x": x, "y": y})
+    editor.wait_idle()
+    check("Use Selected takes the selected scene node", handle(node)["anchor_id"] == wall, str(handle(node)))
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}, {"window": "Node Properties", "target": "Schematic", "direction": "right", "fraction": 0.4}]})
+    open_window(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [block]})
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [node]})
+    editor.wait_frames(5)
+    depth = undo_depth(editor)
+    clear = max((i for i in window_items(editor, "Node Properties") if "clear" in i["shown"]), key=lambda i: i["center_y"])  # the anchor is the last row
+    editor.call("mouse_click", {"x": clear["center_x"], "y": clear["center_y"]})
+    editor.wait_idle()
+    check("Node Properties has the anchor too: its x clears it, one entry", handle(node)["anchor_id"] is None and undo_depth(editor) == depth + 1, str(handle(node)))
+    step(editor, "undo")
+    check("whose undo gives the anchor back", handle(node)["anchor_id"] == wall)
+    editor.call("set_window_layout", {"placements": layout})
+    drive(editor, scene, node, "wall", "height")
+    check("the wall has the value of the node", near(height(), 1.0), str(height()))
+    set_node(node, value=2.0)
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+
+    def frame(eye=(4.0, 4.0, 9.0), center=(0.0, 1.0, 0.0)):
+        view = cv.frame_camera(editor, scene, list(eye), list(center), [[center[0] + x, center[1] + y, center[2]] for x in (-1.0, 1.0) for y in (-1.0, 3.0)])
+        editor.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+        return view
+
+    def point_to(position):
+        editor.call("mouse_wheel", {"x": round(position[0]), "y": round(position[1]), "dy": 0.0})
+        editor.wait_frames(3)
+
+    def pull(view, node_id, meters, **more):
+        """Holds a drag of the handle; the motion along its direction that the pixels are."""
+        at = handle(node_id, viewport=view["title"])
+        point_to(at["window_position"])
+        begin = [round(c) for c in at["window_position"]]
+        end = [round(c) for c in ltv.window_point(view, [at["position"][i] + meters * at["direction"][i] for i in range(3)])]
+        editor.call("mouse_drag", {"from": begin, "to": end, "frames": 8, "hold": True, **more})
+        editor.wait_idle()
+        return ltv.pointer_motion_along(view, begin, end, at["position"], at["direction"])
+
+    def move(position):
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": round(position[0]), "y": round(position[1])}]})
+        editor.wait_idle()
+
+    view = frame()
+    shown = handle(node, viewport=view["title"])
+    check("the view shows the handle at the top of the wall", shown["shown"] and near(shown["position"], [0.0, 2.0, 0.0]) and near(shown["direction"], [0.0, 1.0, 0.0]) and shown["problem"] is None, str(shown))
+    point_to(shown["window_position"])
+    state = handles()
+    check("the pointer on it hovers it, with its value", state["hovered"] == node and "2.000 m" in (state["readout"] or {}).get("value", ""), str(state["readout"]))
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_handle_hover.png")})
+
+    before, depth = shown_state(editor, scene), undo_depth(editor)
+    motion = pull(view, node, 0.6)
+    held, value = shown_state(editor, scene), handle(node)["value"]
+    top, depth_held = height(), undo_depth(editor)
+    check("a held drag moves the value, the wall and the handle", near(value, 2.0 + motion, 0.11) and near(top, value) and near(handle(node)["position"][1], value) and depth_held == depth, f"{motion}, {value}, {top}")
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_handle_drag.png")})
+    steps = []
+    at = handle(node, viewport=view["title"])["window_position"]
+    for dy in (-10, -20, -30, -40):
+        move([at[0], at[1] + dy])
+        steps.append((handle(node)["value"], height()))
+    check("the wall follows at every step", all(near(v, h) for v, h in steps) and len({v for v, _ in steps}) >= 3, str(steps))
+    held = shown_state(editor, scene)
+    release(editor)
+    after = shown_state(editor, scene)
+    check("the release keeps what shows, in one entry", after == held and undo_depth(editor) == depth + 1, difference(held, after))
+    step(editor, "undo")
+    check("the undo gives the start back", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    step(editor, "redo")
+    check("the redo the release", shown_state(editor, scene) == after)
+    step(editor, "undo")
+
+    def ended(label, end, expected=None, entries=0):
+        start, count = shown_state(editor, scene), undo_depth(editor)
+        pull(view, node, 0.6)
+        moved = height() > 2.05
+        end()
+        editor.wait_idle()
+        editor.wait_frames(3)
+        move([at[0], at[1] - 60])
+        release(editor)
+        state = shown_state(editor, scene)
+        check(f"{label} mid-drag gives the start back and records nothing of it", moved and (state == start if expected is None else expected()) and undo_depth(editor) == count + entries,
+              f"moved {moved}, {undo_depth(editor) - count} entries: {difference(start, state)}")
+
+    ended("Escape", lambda: editor.call("key_press", {"key": "escape"}))
+    show = lambda visible: editor.call("level_set_piece_handle_visualization", {"show": visible, "viewport": view["title"]})
+    ended("the view's Parameter Handles switched off", lambda: show(False))
+    check("the view shows and hovers no handle then", not handle(node, viewport=view["title"])["shown"])
+    show(True)
+    ended("a mesh component mode", lambda: editor.call("set_mesh_component_mode", {"mode": "face"}))
+    editor.call("set_mesh_component_mode", {"mode": "object"})
+    ended("an MCP edit", lambda: editor.call("set_item_property", {"item_id": wall, "property": SHOWN, "value": True}), entries=1)
+    ended("an undo", lambda: editor.call("undo"), entries=-1)
+    ended("the removal of the node", lambda: editor.call("schematic_remove_node", {"scene_name": scene, "node_id": node}), expected=lambda: not handles()["handles"], entries=1)
+    step(editor, "undo")
+    check("the undo of the removal brings the handle and its anchor back", handle(node)["anchor_id"] == wall and near(height(), 2.0))
+    ended("the removal of the anchor", lambda: editor.call("delete_nodes", {"scene_name": scene, "ids": [wall]}), expected=lambda: handle(node)["anchor_id"] is None, entries=1)
+    gone = handle(node, viewport=view["title"])
+    check("a handle without its anchor is not shown and says so", not gone["shown"] and "not in the scene" in gone["problem"] and any("not in the scene" in w for w in warnings(node)), str(gone))
+    step(editor, "undo")
+    check("the undo of the removal puts it back on the anchor", handle(node)["anchor_id"] == wall and near(handle(node)["position"], [0.0, 2.0, 0.0]), str(handle(node)))
+
+    # Copies.
+    uid = handle(node)["anchor_uid"]
+    editor.call("clipboard_copy_nodes", {"scene_name": scene, "node_ids": [wall]})
+    step(editor, "clipboard_paste", {"scene_name": scene})
+    check("a copy of the anchor leaves the handle at the original", handle(node)["anchor_id"] == wall and handle(node)["anchor_uid"] == uid)
+    step(editor, "undo")
+    open_window(editor, scene)
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [node]})
+    editor.wait_frames(3)
+    step(editor, "schematic_clipboard", {"scene_name": scene, "action": "duplicate"})
+    copies = [h for h in handles()["handles"] if h["node_id"] != node]
+    check("a copy of the node has the same anchor", len(copies) == 1 and copies[0]["anchor_id"] == wall, str(copies))
+    step(editor, "undo")
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+
+    # The tool, snap and range.
+    depth = undo_depth(editor)
+    reply = script(node, offset=0.37)
+    check("a scripted drag is one entry", near(reply["value"], 2.37) and near(height(), 2.37) and undo_depth(editor) == depth + 1, str(reply))
+    step(editor, "undo")
+    values = [script(node, offset=0.37, snap=0.25, release=False)["value"], script(node, "move", offset=0.37, snap=0.1, snap_mode="relative")["value"], script(node, "move", offset=500.0)["value"], script(node, "move", offset=-500.0)["value"]]
+    script(node, "cancel")
+    check("it snaps absolute and relative, and holds the range", near(values, [2.25, 2.4, 100.0, 0.0]), str(values))
+    check("its cancel gives the start back", near(height(), 2.0) and undo_depth(editor) == depth)
+    set_node(node, value=2.1, snap=0.5)
+    view = frame()
+    editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "left_control", "pressed": True, "modifiers": ["ctrl"]}]})
+    pull(view, node, 0.7, modifiers=["ctrl"])
+    snapped = handle(node)["value"]
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+    editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "left_control", "pressed": False}]})
+    pull(view, node, 0.7)
+    free = handle(node)["value"]
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+    on_step = lambda v: near(v / 0.5, round(v / 0.5), 1.0e-3)
+    check("the node's own snap step holds with the Move tool's snap on, Ctrl turns it over", on_step(snapped) != on_step(free), f"{snapped}, {free}")
+    set_node(node, value=2.0, snap=0.0)
+
+    # A linked origin that the handle's own value moves: the pointer mapping stays that of the press.
+    vector = add_value(editor, scene, "vector", {}, [-900.0, 500.0])
+    connect(editor, scene, node, vector, 1)
+    top_node = add_value(editor, scene, "handle_distance", {"anchor": uid, "value": 0.5, "axis": [1.0, 0.0, 0.0]}, [-600.0, 500.0])
+    connect(editor, scene, vector, top_node, slot_of(next(n for n in Schematic(editor, scene).nodes if n["id"] == top_node), "origin"))
+    check("a linked origin places the handle on top of the wall", near(handle(top_node)["position"], [0.5, 2.0, 0.0]), str(handle(top_node)))
+    script(node, offset=1.0, release=False)
+    check("and it moves with the wall mid-drag", near(handle(top_node)["position"], [0.5, 3.0, 0.0]), str(handle(top_node)))
+    script(node, "cancel")
+    itself = add_value(editor, scene, "float", {"value": 0.0}, [-1200.0, 700.0])
+    text = refused(editor, "schematic_connect", {"scene_name": scene, "source_node_id": vector, "source_slot": 0, "sink_node_id": node, "sink_slot": slot_of(next(n for n in Schematic(editor, scene).nodes if n["id"] == node), "origin")})
+    check("its own value cannot feed its origin inside the graph", "cycle" in text, text)
+
+    # A linked value takes no drag and says why.
+    connect(editor, scene, itself, top_node, 0)
+    view = frame()
+    linked = handle(top_node, viewport=view["title"])
+    point_to(linked["window_position"])
+    state, depth = handles(), undo_depth(editor)
+    check("a handle whose value is linked says so on hover", state["hovered"] == top_node and "Driven by Float.value" in str(state["readout"]), str(state["readout"]))
+    pull(view, top_node, 0.5)
+    release(editor)
+    check("and takes no drag", handle(top_node)["value"] == linked["value"] and undo_depth(editor) == depth and "Driven" in refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": top_node, "offset": 0.5}))
+    step(editor, "schematic_remove_node", {"scene_name": scene, "node_id": top_node})
+
+    # Frames and values with a defined result.
+    step(editor, "set_node_transform", {"scene_name": scene, "node_id": block, "translation": [6.0, 0.0, 0.0], "scale": [1.0, 2.0, -1.0]})
+    block_uid = editor.call("get_node_details", {"scene_name": scene, "node_id": block}).get("uid") or next(p["uid"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if p["id"] == block)
+    scaled = add_value(editor, scene, "handle_distance", {"anchor": block_uid, "value": 1.0}, [-600.0, 900.0])
+    at_scaled = handle(scaled)
+    check("a scaled anchor scales the way of the grip", near(at_scaled["position"], [6.0, 2.0, 0.0]) and near(at_scaled["world_per_unit"], 2.0), str(at_scaled))
+    check("a drag of it is in meters of the world", near(script(scaled, offset=1.0)["value"], 1.5))
+    set_node(scaled, axis=[0.0, 0.0, 1.0], value=1.0)
+    check("a mirrored anchor mirrors the direction", near(handle(scaled)["direction"], [0.0, 0.0, -1.0]) and near(script(scaled, offset=0.25)["value"], 1.25), str(handle(scaled)))
+    output = lambda: next(n for n in Schematic(editor, scene).nodes if n["id"] == scaled)["output_payloads"][0].get("value")
+    for label, parameters, words, has_output in (
+            ("a zero axis", {"axis": [0.0, 0.0, 0.0]}, "axis", True), ("a value that is not finite", {"value": None}, "not finite", False),
+            ("an origin that is not finite", {"origin": [None, 0.0, 0.0]}, "not finite", True), ("zero meters per unit", {"meters_per_unit": 0.0}, "zero", True)):
+        set_node(scaled, **parameters)
+        found = handle(scaled)
+        check(f"{label} leaves no handle, with a warning", words in (found["problem"] or "") and any(words in w for w in warnings(scaled)) and (output() is not None) == has_output
+              and refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": scaled, "offset": 0.5}) != "", f"{found['problem']}, {warnings(scaled)}, {output()}")
+        step(editor, "undo")
+    set_node(scaled, min=5.0, max=1.0)
+    check("min above max is no range, with a warning", near(output(), 1.25) and any("Min is above max" in w for w in warnings(scaled)) and near(script(scaled, offset=20.0)["value"], 21.25), f"{output()}, {warnings(scaled)}")
+    step(editor, "undo")
+    step(editor, "undo")
+
+    # A piece handle at the same spot wins.
+    set_node(node, value=2.0)
+    editor.call("select_items", {"scene_name": scene, "ids": [wall]})
+    view = frame()
+    pieces = editor.call("level_get_piece_handles", {"scene_name": scene, "viewport": view["title"]})
+    own = next((h for h in pieces["handles"] if h["parameter"] == "length"), None)
+    if check("the wall has a handle for its length", own is not None, str([(h["parameter"], h["side"]) for h in pieces["handles"]])):
+        same = add_value(editor, scene, "handle_distance", {"value": 0.0, "origin": own["position"]}, [-600.0, 1200.0])
+        point_to(own["window_position"])
+        piece_hover = editor.call("level_get_piece_handles", {"scene_name": scene, "viewport": view["title"]})["hovered"]
+        check("a piece handle at the same spot wins", piece_hover is not None and handles()["hovered"] is None, f"{piece_hover}, {handles()['hovered']}")
+        editor.call("select_items", {"scene_name": scene, "ids": []})
+        point_to([own["window_position"][0] + 1, own["window_position"][1]])
+        check("and without it the schematic's is hovered", handles()["hovered"] == same, str(handles()["hovered"]))
+        step(editor, "schematic_remove_node", {"scene_name": scene, "node_id": same})
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+
+    # An anchor that the value moves: a block, twice as high as made, that stands on the wall. The motion counts from the press, not from where the grip went.
+    depth = undo_depth(editor)
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": block, "connector": "base", "to_piece_id": wall, "to_connector": "top"})
+    rider = add_value(editor, scene, "handle_distance", {"anchor": block_uid, "value": 2.0, "origin": [0.0, -1.0, 0.0], "snap": 0.001}, [-600.0, 1500.0])
+    drive(editor, scene, node, "wall", "height", "schematic_disconnect")
+    drive(editor, scene, rider, "wall", "height")
+    grip = handle(rider)["position"][1]
+    view = frame(center=(0.0, 2.0, 0.0))
+    motion = pull(view, rider, 0.4)
+    first = (handle(rider)["value"], height(), handle(rider)["position"][1])
+    pressed = handle(rider, viewport=view["title"])["window_position"]
+    move([pressed[0], pressed[1] - 120])
+    far = (handle(rider)["value"], handle(rider)["position"][1])
+    editor.wait_frames(20)
+    check("a value that moves its own anchor stays with a pointer that rests", (handle(rider)["value"], handle(rider)["position"][1]) == far, f"{far}")
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+    check("its drag is the pointer's motion since the press, and its grip is where the values say", near(first[0], 2.0 + 0.5 * motion, 0.02) and near(first[1], first[0]) and near(first[2] - grip, 3.0 * (first[0] - 2.0), 3.0e-3),
+          f"{motion}, {first}, {grip}")
+    check("and its Escape gives all back", near(height(), 2.0) and near(handle(rider)["position"][1], grip))
+    for _ in range(undo_depth(editor) - depth):
+        step(editor, "undo")
+    check("the undo of it all leaves the first handle driving", [h["node_id"] for h in handles()["handles"]] == [node, scaled] and near(height(), 2.0), str(handles()["handles"]))
+
+    # Two views of the scene: each hovers its own, and a drag in one shows in both.
+    view = frame()
+    point_to([view["x"] + 0.5 * view["width"], view["y"] + 0.9 * view["height"]])
+    editor.call("key_press", {"key": "f1"})
+    editor.wait_idle()
+    second = next(v["title"] for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene and v["title"] != view["title"])
+    editor.call("set_window_layout", {"placements": [{"window": view["title"]}, {"window": second, "target": view["title"], "direction": "right", "fraction": 0.5}]})
+    editor.wait_frames(10)
+    places = [handle(node, viewport=name) for name in (view["title"], second)]
+    check("both views of the scene show the handle, each at its place", all(p["shown"] for p in places) and places[0]["window_position"][0] + 100 < places[1]["window_position"][0], str(places))
+    x, y = (round(c) for c in places[1]["window_position"])
+    point_to([x, y])
+    check("the second view hovers it", handles()["hovered"] == node, str(handles()["hovered"]))
+    editor.call("mouse_drag", {"from": [x, y], "to": [x, y - 60], "frames": 8, "hold": True})
+    editor.wait_idle()
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_handle_views.png")})
+    grips = [handle(node, viewport=name)["window_position"][1] for name in (view["title"], second)]
+    check("a drag in it moves the handle in both", handle(node)["value"] > 2.2 and all(grip < p["window_position"][1] - 20 for grip, p in zip(grips, places)), f"{grips}")
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+    check("Escape gives the start back", near(height(), 2.0), str(height()))
+    depth = undo_depth(editor)
+    editor.call("mouse_drag", {"from": [x, y], "to": [x, y - 60], "frames": 8, "hold": True})
+    editor.call("set_window_visibility", {"title": second, "visible": False})
+    editor.wait_frames(5)
+    hidden = (height(), handles()["dragging"], undo_depth(editor) - depth)
+    release(editor)
+    check("a view that is hidden mid-drag ends it as a release does", hidden[0] > 2.2 and hidden[1:] == (None, 1) and undo_depth(editor) == depth + 1 and near(height(), hidden[0]), str(hidden))
+    step(editor, "undo")
+
+    # A view of another scene, and a play.
+    other = create_scene(editor)
+    viewports = {v["scene"]: v["title"] for v in editor.call("get_viewports")["viewports"]}
+    check("a view of another scene shows none of them", not handle(node, viewport=viewports[other])["shown"])
+    editor.close(other)
+    view = frame()
+    step(editor, "physics_play", {"scene_name": scene})
+    editor.wait_frames(2)
+    point_to(handle(node, viewport=view["title"])["window_position"])
+    playing = handles()
+    text = refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": node, "offset": 0.5})
+    before_pull = handle(node)["value"]
+    pull(view, node, 0.5)
+    release(editor)
+    check("while the scene plays a handle takes no drag and says so on hover", "play" in text.lower() and "play" in str(playing["readout"]).lower() and handle(node)["value"] == before_pull, f"{text}, {playing['readout']}")
+    step(editor, "physics_stop", {"scene_name": scene, "result": "revert"})
+
+    # A held drag and a play, a save and a load, a close.
+    script(node, offset=0.5, release=False)
+    text = refused(editor, "physics_play", {"scene_name": scene})
+    check("a play is refused while a handle is dragged", "in progress" in text and near(height(), 2.5), text)
+    script(node, "release")
+    path = os.path.join(work, "handles.glb")
+    saved = [(h["name"], h["value"], h["anchor_name"], h["position"]) for h in handles()["handles"]]
+    editor.save(scene, path)
+    loaded = load(editor, path)
+    found = [(h["name"], h["value"], h["anchor_name"], h["position"]) for h in editor.call("schematic_get_handles", {"scene_name": loaded})["handles"]]
+    check("a saved scene has the handle at its anchor again", found == saved and saved[0][2] == "wall", f"{found}, {saved}")
+    editor.close(loaded)
+    view = frame()
+    pull(view, node, 0.4)
+    editor.close(scene)
+    release(editor)
+    check("a scene closes during a drag of a handle", scene not in editor.scene_names())
+    open_window(editor, first_scene)
+
+
 def attachment_text(editor, scene, node, connector, target, target_connector):
     """A Kit_piece.attachment record between two nodes that stay where they are."""
     uids = attachment_text.uids.setdefault(scene, {})
@@ -2217,14 +2633,14 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
-    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale and canvas groups")
-    for name in (*GROUPS, "scale", "canvas", "connection-scale"):
+    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale and canvas groups, the handles of handle-scale")
+    for name in (*GROUPS, "scale", "canvas", "connection-scale", "handle-scale"):
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the {name} group alone")
     verify_jobs.add_arguments(parser)
     args = parser.parse_args()
@@ -2234,13 +2650,15 @@ def main():
 
     work = tempfile.mkdtemp(prefix="schematic_verify_")
     chosen = [name for name in GROUPS if getattr(args, "only_" + name.replace("-", "_"))]
-    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas or args.only_connection_scale) else GROUPS))]
+    groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas or args.only_connection_scale or args.only_handle_scale) else GROUPS))]
     if args.only_scale:
         groups.append(("scale", check_scale, work, args.pieces))
     if args.only_canvas:
         groups.append(("canvas", check_canvas, work, args.pieces))
     if args.only_connection_scale:
         groups.append(("connection-scale", check_connection_scale, work, args.pieces))
+    if args.only_handle_scale:
+        groups.append(("handle-scale", check_handle_scale, work, args.pieces))
     start = time.monotonic()
     try:
         editor = pav.Editor(args.editor)
@@ -2251,6 +2669,7 @@ def main():
 
         verify_jobs.run_groups("schematic", verify_jobs.select_groups(args, groups), run_group, pav.REPO_ROOT)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
+        traceback.print_exc()
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:
         for launched in pav.LAUNCHED:

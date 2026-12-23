@@ -313,9 +313,9 @@ float cursor in canvas units that every line of node content advances. Node
   have.
 
 A window with links of its own on the canvas overrides `draw_links()`,
-`create_link()`, `delete_link()`, `has_selected_canvas_links()`,
-`remove_selection()`, `get_new_link_style()` and `extra_context_menus()`; the
-defaults handle the links of the graph.
+`create_link()`, `collect_selected_canvas_links()`, `remove_from_canvas()`,
+`get_new_link_style()` and `extra_context_menus()`; the defaults handle the
+links of the graph. What one frame deletes on a canvas is one undo entry.
 
 Each call sets the ImGui cursor to the line's position, snapped to a pixel,
 and ImGui places the items within the line only (`SameLine` continues it).

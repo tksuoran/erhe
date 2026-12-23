@@ -797,6 +797,8 @@ private:
     auto action_schematic_set_view            (const nlohmann::json& args) -> std::string;
     auto action_schematic_delete_selected     (const nlohmann::json& args) -> std::string;
     auto action_schematic_clipboard           (const nlohmann::json& args) -> std::string;
+    auto query_schematic_handles              (const nlohmann::json& args) -> std::string;
+    auto action_schematic_drag_handle         (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_set_view        (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_add_all         (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_select_nodes   (const nlohmann::json& args) -> std::string;

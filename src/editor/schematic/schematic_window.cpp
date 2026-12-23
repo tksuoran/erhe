@@ -11,6 +11,7 @@
 #include "operations/property_set_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_handle_nodes.hpp"
 #include "schematic/schematic_piece_node.hpp"
 #include "schematic/schematic_properties.hpp"
 #include "tools/selection_tool.hpp"
@@ -226,6 +227,9 @@ auto Schematic_window::find_graph_editor_node(const std::size_t node_id) -> std:
 auto Schematic_window::get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node>
 {
     const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
+    if (const Schematic_handle_node* const handle = dynamic_cast<const Schematic_handle_node*>(&node); handle != nullptr) {
+        return handle->get_anchor();
+    }
     return (piece != nullptr) ? piece->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
 }
 
@@ -640,6 +644,12 @@ void Schematic_window::build_palette()
                 Palette_entry{.type_name = "compare", .label = "Compare"},
                 Palette_entry{.type_name = "random",  .label = "Random"},
                 Palette_entry{.type_name = "frame",   .label = "Frame"}
+            }
+        },
+        Palette_category{
+            .name    = "Handles",
+            .entries = {
+                Palette_entry{.type_name = std::string{c_handle_distance_type_name}, .label = "Distance Handle"}
             }
         },
         Palette_category{

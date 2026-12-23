@@ -46,7 +46,7 @@ void Schematic_value_preview::step(const std::shared_ptr<Geometry_graph_node>& n
         m_context,
         [&context = m_context, node]() {
             const std::shared_ptr<Scene_schematic> schematic = get_schematic(context, *node);
-            if (!schematic || !node->is_parameter_gesture_live() || !schematic->has_links()) {
+            if (!schematic || !node->is_parameter_gesture_live()) {
                 return;
             }
             context.level_kits->show_value_step(

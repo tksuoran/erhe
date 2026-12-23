@@ -196,6 +196,17 @@ void get_kit_handle_shapes(const Kit_parameter_values& values, const erhe::math:
     }
 }
 
+auto snap_kit_handle_value(const float start, const float value, const Kit_handle_drag_options& options) -> float
+{
+    if ((options.snap == Kit_handle_snap::off) || !(options.snap_step > 0.0f)) {
+        return value;
+    }
+    const float step = options.snap_step;
+    return (options.snap == Kit_handle_snap::absolute)
+        ? (std::round(value / step) * step)
+        : (start + (std::round((value - start) / step) * step));
+}
+
 auto apply_kit_handle_drag(
     const Kit_parameter_handle&    handle,
     const Kit_parameter_values&    start_values,
@@ -223,12 +234,7 @@ auto apply_kit_handle_drag(
     }
     const float          gain          = proportional ? (start / start_reach) : (both_sides ? 2.0f : 1.0f);
     float                value         = start + (gain * offset);
-    if ((options.snap != Kit_handle_snap::off) && (options.snap_step > 0.0f)) {
-        const float step = options.snap_step;
-        value = (options.snap == Kit_handle_snap::absolute)
-            ? (std::round(value / step) * step)
-            : (start + (std::round((value - start) / step) * step));
-    }
+    value = snap_kit_handle_value(start, value, options);
     // validate() accepts a start value outside the declared range: the drag does not pull it in at once.
     value = std::clamp(value, std::min(parameter.float_min, start), std::max(parameter.float_max, start));
 

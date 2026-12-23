@@ -66,6 +66,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "scene/scene_root.hpp"
 #include "schematic/schematic_drive_operation.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_handle_nodes.hpp"
 #include "scene/variant_table.hpp"
 
 #include "app_message_bus.hpp"
@@ -2106,7 +2107,11 @@ void collect_usd_node_graphs(
     return (i == planned_paths.end()) ? std::string{} : usd_item_path_of(i->second);
 }
 
-constexpr std::string_view c_schematic_scene_node_parameter{"node"}; // Schematic_piece_node::write_parameters()
+// Whether the parameter of a schematic's node names a scene node: by its uid, as write_parameters() of the node has it.
+[[nodiscard]] auto is_schematic_scene_node_parameter(const std::string_view type_name, const std::string_view name) -> bool
+{
+    return ((type_name == c_schematic_piece_type_name) && (name == "node")) || (is_schematic_handle_type(type_name) && (name == c_schematic_anchor_parameter));
+}
 
 // The file's schematic into the scene being opened. A `NodeGraph` prim names a scene node by its prim path, as a USD
 // file holds no node uids; the piece node takes the uid of the node the prim became.
@@ -2119,14 +2124,18 @@ void open_usd_schematic(App_context& context, const erhe::usd::Usd_data& usd_dat
         erhe::usd::Usd_node_graph record = file_record;
         for (erhe::usd::Usd_node_graph_node& node : record.nodes) {
             for (erhe::usd::Usd_node_graph_parameter& parameter : node.parameters) {
-                if ((node.type_name != c_schematic_piece_type_name) || (parameter.name != c_schematic_scene_node_parameter)) {
+                if (!is_schematic_scene_node_parameter(node.type_name, parameter.name) || parameter.value.empty()) {
                     continue;
                 }
                 const std::shared_ptr<erhe::Hierarchy> prim = find_prim_hierarchy(container_node, parameter.value);
                 if (!prim) {
                     log_parsers->warn("USD schematic names '{}', and the file holds no such prim", parameter.value);
                 }
-                parameter.value = prim ? prim->get_gltf_uid() : std::string{};
+                if (prim) {
+                    parameter.value = prim->get_gltf_uid();
+                } else if (node.type_name == c_schematic_piece_type_name) {
+                    parameter.value.clear();
+                } // an anchor keeps the name, which no node has: a handle without an anchor is one at the scene's origin
             }
         }
         const std::shared_ptr<Scene_schematic> schematic = std::dynamic_pointer_cast<Scene_schematic>(scene_root.get_schematic(context).shared_from_this());
@@ -2153,8 +2162,14 @@ void name_usd_schematic_nodes(
             continue;
         }
         for (erhe::usd::Usd_node_graph_parameter& parameter : record.nodes[i].parameters) {
-            if (parameter.name == c_schematic_scene_node_parameter) {
-                parameter.value = planned_item_path(planned_paths, *node);
+            if (!is_schematic_scene_node_parameter(record.nodes[i].type_name, parameter.name)) {
+                continue;
+            }
+            const std::string prim_path = planned_item_path(planned_paths, *node);
+            if (!prim_path.empty()) {
+                parameter.value = prim_path;
+            } else {
+                log_parsers->warn("USD schematic: node '{}' names '{}', which the file does not hold", nodes[i]->get_name(), node->get_name());
             }
         }
     }

@@ -1,4 +1,5 @@
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_handle_nodes.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
@@ -41,7 +42,7 @@ auto get_schematic_kind() -> const Geometry_graph_kind&
         .offers = [](const std::string_view type_name) {
             constexpr std::array types{
                 std::string_view{"float"},   std::string_view{"integer"},      std::string_view{"vector"},     std::string_view{"bool"},
-                std::string_view{"math"},    std::string_view{"expression"},   std::string_view{"compare"},      std::string_view{"random"},     std::string_view{"frame"},
+                std::string_view{"math"},    std::string_view{"expression"},   std::string_view{"compare"},      std::string_view{"random"},     std::string_view{"frame"}, c_handle_distance_type_name,
                 std::string_view{"switch_float"}, std::string_view{"switch_int"}, std::string_view{"switch_vec3"}
             };
             return std::ranges::find(types, type_name) != types.end();
@@ -127,6 +128,7 @@ auto Scene_schematic::update() -> bool
         m_statistics.change_count = m_changes.size();
         m_statistics.apply_ms     = milliseconds_since(begin);
     }
+    find_anchors();
     if (!m_dirty_nodes.empty()) {
         const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
         evaluate();
@@ -229,6 +231,48 @@ auto Scene_schematic::get_drive_state() -> Drive_state&
 auto Scene_schematic::has_links() -> bool
 {
     return !m_graph.get_links().empty() || !m_parked_links.empty();
+}
+
+auto Scene_schematic::get_handles() const -> const std::vector<std::shared_ptr<Schematic_handle_node>>&
+{
+    return m_handles;
+}
+
+void Scene_schematic::find_anchors()
+{
+    if (m_handles.empty()) {
+        return;
+    }
+    m_shown_system->take_new_nodes(m_new_nodes);
+    if (m_dirty_nodes.empty() && m_new_nodes.empty()) {
+        return; // a node with another anchor uid is dirty
+    }
+    bool reads_scene = false;
+    m_anchorless.clear();
+    for (const std::shared_ptr<Schematic_handle_node>& handle : m_handles) {
+        if (handle->is_anchor_missing()) {
+            m_anchorless.push_back(handle);
+            reads_scene = handle->take_anchor_uid_change() || reads_scene;
+        }
+    }
+    if (m_anchorless.empty()) {
+        m_shown_system->set_awaits_nodes(false);
+        return;
+    }
+    const auto offer = [this](const Scene_node& node) -> bool {
+        for (const std::shared_ptr<Schematic_handle_node>& handle : m_anchorless) {
+            handle->offer_anchor(node);
+        }
+        return true;
+    };
+    if (reads_scene) {
+        dynamic_cast<erhe::scene::Scene_host*>(get_item_host())->get_hosted_scene()->for_each_node(offer);
+    } else {
+        std::ranges::for_each(m_new_nodes, offer);
+    }
+    m_new_nodes.clear();
+    m_shown_system->set_awaits_nodes(std::ranges::any_of(m_anchorless, [](const auto& handle) { return handle->is_anchor_missing(); }));
+    m_anchorless.clear();
 }
 
 auto Scene_schematic::get_update_statistics() const -> const Update_statistics&
@@ -522,6 +566,9 @@ void Scene_schematic::insert_node(Scene_schematic&, const std::shared_ptr<Geomet
 {
     node->set_owner(std::dynamic_pointer_cast<Scene_schematic>(shared_from_this()));
     m_nodes.push_back(node);
+    if (const std::shared_ptr<Schematic_handle_node> handle = std::dynamic_pointer_cast<Schematic_handle_node>(node); handle) {
+        m_handles.push_back(handle);
+    }
     m_graph.register_node(node.get());
     if (node->is_dirty()) { // a new node is, and told no owner
         note_dirty(*node);
@@ -545,6 +592,7 @@ void Scene_schematic::erase_node(Scene_schematic&, const std::shared_ptr<Geometr
     }
     m_graph.unregister_node(node.get());
     std::erase(m_nodes, node);
+    std::erase_if(m_handles, [&node](const std::shared_ptr<Schematic_handle_node>& handle) { return handle == node; });
     node->on_removed_from_graph();
     node->set_owner({}); // an undo entry may keep the node beyond the scene
     std::erase(m_dirty_nodes, node.get());
@@ -690,6 +738,9 @@ void Scene_schematic::finish_load()
     const std::vector<std::shared_ptr<Geometry_graph_node>> nodes = m_nodes; // a copy: erase_node() changes it
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
         note_dirty(*node); // it was before it had this owner
+        if (const std::shared_ptr<Schematic_handle_node> handle = std::dynamic_pointer_cast<Schematic_handle_node>(node); handle) {
+            m_handles.push_back(handle); // read into the graph without insert_node()
+        }
         const Piece piece = std::dynamic_pointer_cast<Schematic_piece_node>(node);
         if (piece && !m_loaded_pieces.emplace(piece->get_uid(), piece).second) {
             erase_node(*this, piece);

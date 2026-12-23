@@ -13362,6 +13362,67 @@
     "name": "schematic_clipboard"
   },
   {
+    "description": "Drag the viewport handle of a handle node (doc/editor/schematic_view.md 'Handle nodes') as the pointer does: every step shows on the pieces the value drives, the release is one undo entry. drag begins, steps to offset and releases, or holds with release false; move steps a held drag, release and cancel end it. The value is held within the node's min and max; no Move tool snap applies, only snap. Refused, changing nothing: a handle whose value input has a link, one with a problem (schematic_get_handles), while a scene plays. Any other change of a scene cancels a held drag. Replies with the handle as schematic_get_handles lists it, and held.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "drag (default), move, release or cancel",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "Id of the handle node (schematic_get_handles)",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "drag and move: meters along the handle's direction at the begin, from where the drag began",
+          "type": "number"
+        },
+        "release": {
+          "description": "drag: end it at once (default true)",
+          "type": "boolean"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "snap": {
+          "description": "Snap step in units of the value",
+          "type": "number"
+        },
+        "snap_mode": {
+          "description": "absolute (default): the value is a multiple of the step; relative: its change is",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_drag_handle"
+  },
+  {
+    "description": "The viewport handles of the handle nodes of a scene's schematic (doc/editor/schematic_view.md 'Handle nodes'): node_id, name, type, value, anchor_uid with anchor_id and anchor_name (null while the anchor is not in the scene), problem (why no view shows the handle), refusal (why it takes no drag), and in world space start (value 0), position (the grip), direction and world_per_unit. With viewport also shown and window_position. hovered and dragging are node ids; readout has the texts beside the handle.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "viewport": {
+          "description": "Title of a viewport window (get_viewports)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "schematic_get_handles"
+  },
+  {
     "description": "Set a texture graph node's canvas layout: position, requested width / height (canvas units; content is not scaled - the node gets more room; 0 = automatic, content taller/wider than the request wins), and which node edge the input / output pins are laid out on. All arguments except node_id are optional; omitted ones are left unchanged. Returns the resulting layout. Same knobs as the Node Properties window's Position / Size / Inputs / Outputs rows. A change is one undo entry.",
     "inputSchema": {
       "properties": {

@@ -1037,6 +1037,7 @@ auto Mcp_server::get_play_tools() -> std::span<const std::string_view>
         "get_transform_state",
         "get_geometry_graph",
         "get_schematic",
+        "schematic_get_handles",
         "get_geometry_graph_memory",
         "get_geometry_graph_palette",
         "get_graph_textures",
@@ -1572,6 +1573,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "schematic_set_view",             &Mcp_server::action_schematic_set_view            },
         { "schematic_delete_selected",      &Mcp_server::action_schematic_delete_selected     },
         { "schematic_clipboard",            &Mcp_server::action_schematic_clipboard           },
+        { "schematic_get_handles",          &Mcp_server::query_schematic_handles              },
+        { "schematic_drag_handle",          &Mcp_server::action_schematic_drag_handle         },
         { "create_graph_texture",           &Mcp_server::action_create_graph_texture          },
         { "texture_graph_import_material_maker", &Mcp_server::action_texture_graph_import_material_maker },
         { "set_material_texture_source",    &Mcp_server::action_set_material_texture_source   },
@@ -1634,7 +1637,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
 auto Mcp_server::ends_parameter_preview(const std::string& tool_name) -> bool
 {
     // batch dispatches its calls one by one; a save waits for the preview's end (Scene_save_service::get_busy_reason()).
-    if ((tool_name == "level_drag_piece_handle") || (tool_name == "batch") || is_allowed_during_scene_save(tool_name)) {
+    if ((tool_name == "level_drag_piece_handle") || (tool_name == "schematic_drag_handle") || (tool_name == "batch") || is_allowed_during_scene_save(tool_name)) {
         return false;
     }
     // Tools of a play that keep the poses and values they find.

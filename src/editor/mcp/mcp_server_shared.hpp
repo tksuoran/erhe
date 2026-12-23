@@ -53,6 +53,7 @@ namespace editor {
 class App_context;
 class Scene_root;
 class Tool;
+class Viewport_scene_view;
 
 using json = nlohmann::json;
 
@@ -78,6 +79,9 @@ enum class Mcp_tool : unsigned int {
 extern const char* const c_mcp_build_timestamp;
 
 [[nodiscard]] auto get_process_id() -> long;
+
+// The window pixel a world position is drawn at in the view; null when it is behind the camera.
+[[nodiscard]] auto window_position_json(const Viewport_scene_view& scene_view, const glm::vec3& position) -> json;
 
 // The id is echoed verbatim: JSON-RPC 2.0 requires the response id to have
 // the same type as the request id (a numeric id must not come back as a

@@ -121,6 +121,27 @@ void Schematic_shown_system::unfollow(const std::size_t node_id)
     m_followed.erase(node_id);
 }
 
+void Schematic_shown_system::set_awaits_nodes(const bool awaits_nodes)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_awaits_nodes = awaits_nodes;
+    if (!awaits_nodes) {
+        m_new_nodes.clear();
+    }
+}
+
+void Schematic_shown_system::take_new_nodes(std::vector<std::shared_ptr<erhe::scene::Node>>& out)
+{
+    out.clear();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::weak_ptr<erhe::scene::Node>& weak_node : m_new_nodes) {
+        if (std::shared_ptr<erhe::scene::Node> node = weak_node.lock(); node) {
+            out.push_back(std::move(node));
+        }
+    }
+    m_new_nodes.clear();
+}
+
 void Schematic_shown_system::take_changes(std::vector<Schematic_node_change>& out)
 {
     out.clear();
@@ -154,6 +175,9 @@ void Schematic_shown_system::on_node_registered(erhe::scene::Node& node)
     static_cast<void>(store_default(node, is_shown_in_schematic_by_default(node)));
     note(node, node.get_value(Schematic::shown_property) ? Schematic_presence::shown : Schematic_presence::hidden);
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (m_awaits_nodes) {
+        m_new_nodes.push_back(std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()));
+    }
     if (m_is_connection_reader_known) {
         m_connection_changes.try_emplace(
             node.get_id(), Connection_change{.node = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this()), .is_new = true}

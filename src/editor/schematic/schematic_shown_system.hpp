@@ -55,6 +55,10 @@ public:
     // The values a node shows changed without a write of its record (a parameter preview).
     void note_values_changed(erhe::scene::Node& node);
 
+    // While the reader looks for nodes by uid, the nodes new in the scene wait for it.
+    void set_awaits_nodes(bool awaits_nodes);
+    void take_new_nodes(std::vector<std::shared_ptr<erhe::scene::Node>>& out); // cleared first
+
     // Clears out and gives it, by id, the nodes whose connection records, connectors or place in the hierarchy changed since
     // the last call, those new in the scene and those gone. The first call gives none: the reader reads the whole scene.
     void take_connection_changes(std::vector<Schematic_connection_change>& out);
@@ -78,6 +82,9 @@ private:
     bool                                                   m_is_reader_known{false};
     std::unordered_map<std::size_t, Schematic_node_change> m_changes;
     std::unordered_set<std::size_t>                        m_followed;
+
+    bool                                                   m_awaits_nodes{false};
+    std::vector<std::weak_ptr<erhe::scene::Node>>          m_new_nodes;
 
     class Connection_change
     {

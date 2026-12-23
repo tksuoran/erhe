@@ -30,6 +30,7 @@ namespace editor {
 class App_context;
 class Geometry_graph_kind;
 class Kit_connection_record;
+class Schematic_handle_node;
 
 // The node types a schematic offers; the piece node is made by the schematic alone.
 [[nodiscard]] auto get_schematic_kind() -> const Geometry_graph_kind&;
@@ -94,6 +95,7 @@ public:
     };
     // False: no value can reach a piece.
     [[nodiscard]] auto has_links() -> bool;
+    [[nodiscard]] auto get_handles() const -> const std::vector<std::shared_ptr<Schematic_handle_node>>&; // the handle nodes in the graph
     [[nodiscard]] auto get_update_statistics() const -> const Update_statistics&;
 
     // The undoable edits, one entry each.
@@ -157,6 +159,8 @@ private:
     void add_to_index     (Schematic_piece_node& piece);
     void remove_from_index(Schematic_piece_node& piece);
     void drop_gone_pieces();
+    // Finds the scene nodes of anchors known by uid alone: a new uid, or a load, in the whole scene, else among the new nodes.
+    void find_anchors();
     // After a load: the hidden scene nodes of the pieces read, which the shown system does not report.
     void find_loaded_pieces(erhe::scene::Scene& scene);
     // False for a node that is neither in the graph nor a hidden piece's, which comes back with its first link.
@@ -176,6 +180,9 @@ private:
     std::vector<std::size_t>                                     m_absent;        // the pieces to drop once their scene node is gone
     std::vector<Graph_link_record<Geometry_graph_node>>          m_parked_links;
     std::vector<Geometry_graph_node*>                            m_dirty_nodes;   // in the graph
+    std::vector<std::shared_ptr<Schematic_handle_node>>          m_handles;       // in the graph
+    std::vector<std::shared_ptr<Schematic_handle_node>>          m_anchorless;    // scratch of find_anchors()
+    std::vector<Scene_node>                                      m_new_nodes;     // scratch of find_anchors()
     Drive_state                                                  m_drive_state;
     std::vector<Geometry_graph_node*>                            m_order;         // scratch of evaluate(), the last to evaluate first
     std::vector<std::pair<Geometry_graph_node*, bool>>           m_visits;        // scratch: the node, whether its sinks are in m_order

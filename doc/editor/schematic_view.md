@@ -154,6 +154,35 @@ records. A save waits for the drag; a play is refused.
 graph, is driven, drives and is saved; the canvas draws neither it nor its
 links. A hidden piece without a link is not in the graph.
 
+## Handle nodes
+
+A handle node is a value source with a handle in the viewports; dragging the
+handle sets the value. `handle_distance` gives a float: the distance of its
+grip from `origin` along `axis`.
+
+- To use one: add it from the palette's Handles, drop a scene node on its
+  Anchor row or press Use Selected, link its output, drag the handle in a view.
+  The driven pieces follow at every step (`Schematic_value_preview`); the
+  release is one undo entry and Escape restores.
+- The handle is in the frame of its anchor, a scene node known by uid, or of
+  the scene without one. `origin` and `axis` can be linked. Its place is
+  computed where it is drawn or picked; only finding the anchor of a new uid
+  reads the scene.
+- The output is held within Min and Max; the axis length and Meters per Unit
+  scale the motion. A Snap of 0 is the Move tool's step.
+- A deleted anchor hides the handle, with a warning, until an undo brings it
+  back. A copy of the anchor gets no handle; a copy of the handle node keeps
+  the anchor. glTF saves the anchor's uid, USD its prim path.
+- A zero axis or scale, or a value that is not finite, gives no handle and a
+  warning; Min above Max gives no range and a warning.
+- A handle whose value is linked, and one of a playing scene, does not drag and
+  says why on hover. The drag is cancelled by Escape, the Parameter Handles
+  toggle, a mesh component mode, another edit or undo, and the removal of the
+  node, the anchor or the scene.
+- `Schematic_handle_tool` shares its drawing (`level/kit_handle_view.hpp`) and
+  pointer input (`level/kit_handle_drag_input.hpp`) with the piece handles,
+  which win at the same spot.
+
 ## Save and load
 
 A save holds the value nodes, and the active piece nodes with a link or a
@@ -172,10 +201,12 @@ the `drivers` of a piece as `<node>.<pin>` by parameter. It lists the
 `connect_tip` of a drag; `schematic_add_node`, `schematic_remove_node`,
 `schematic_set_parameter`, `schematic_connect`, `schematic_disconnect` and
 `schematic_set_node_layout` edit it, one undo entry each.
+`schematic_get_handles` and `schematic_drag_handle` read and drag the handles.
 `open_schematic_window`, `schematic_select_nodes`, `schematic_set_view`,
 `schematic_delete_selected` and `schematic_clipboard` drive the window. A piece node goes
 with `Schematic.shown` and takes its values from its scene node, so the remove
 and parameter tools refuse it.
 
 `scripts/schematic_verify.py` checks all of this in the headless editor;
-`--only-scale` measures a scene with 3000 pieces.
+`--only-scale` measures a scene with 3000 pieces, `--only-handle-scale` one with
+many handles.

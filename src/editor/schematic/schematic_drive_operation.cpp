@@ -175,7 +175,11 @@ auto Schematic_drive_operation::is_empty() const -> bool
 auto drive_schematic(App_context& context, Scene_root& scene_root, Schematic_accepted_values* const accepted) -> std::shared_ptr<Operation>
 {
     Scene_schematic* const schematic = scene_root.find_schematic();
-    if ((schematic == nullptr) || !schematic->has_links()) {
+    if (schematic == nullptr) {
+        return {};
+    }
+    if (!schematic->has_links()) {
+        settle_schematic(scene_root);
         return {};
     }
     std::shared_ptr<Schematic_drive_operation> operation =
@@ -186,7 +190,7 @@ auto drive_schematic(App_context& context, Scene_root& scene_root, Schematic_acc
 
 void settle_schematic(Scene_root& scene_root)
 {
-    if (Scene_schematic* const schematic = scene_root.find_schematic(); (schematic != nullptr) && schematic->has_links()) {
+    if (Scene_schematic* const schematic = scene_root.find_schematic(); (schematic != nullptr) && (schematic->has_links() || !schematic->get_handles().empty())) {
         schematic->update();
     }
 }

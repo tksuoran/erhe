@@ -127,6 +127,9 @@ public:
 // Clears and fills the shapes of the handles that apply at the values, in the shape's order.
 void get_kit_handle_shapes(const Kit_parameter_values& values, const erhe::math::Aabb& bounds, std::vector<Kit_handle_shape>& out_shapes);
 
+// The value of a drag from start to value under the options' snap.
+[[nodiscard]] auto snap_kit_handle_value(float start, float value, const Kit_handle_drag_options& options) -> float;
+
 // A drag of offset meters along the handle's direction from start_values, where it had the start_reach: writes the step's values (snapped, clamped to the
 // parameter's range, the from-seed bit cleared when the value changed) and returns the piece's local translation; nullopt,
 // out_values unspecified, when validate() refuses the values.
