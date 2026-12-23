@@ -1,0 +1,99 @@
+# Bfxr
+
+Stability: experimental
+
+`src/bfxr` is the sound effect generator bfxr2 (https://github.com/increpare/bfxr2, MIT) as an erhe program: 23 synths,
+each on a tab, whose sounds are made from presets, changed with their parameters and kept as `.bfxr` and `.bcol` files.
+The synths are in the library `erhe::bfxr` ([erhe/bfxr.md](erhe/bfxr.md)), with which any program plays the files. What
+is left to do is in [plans/bfxr.md](plans/bfxr.md).
+
+## Starting
+
+`bfxr` runs from the root of the repository, or below it. It builds with every desktop configuration that has ImGui.
+
+| Option | Does |
+| --- | --- |
+| `--open <file>` | Opens a `.bfxr` or `.bcol` file; can be given more than once. The program ends with an error when one can not be opened |
+| `--seed <n>` | The random numbers of the presets, Randomize and Mutate; the same seed and actions give the same sounds. The log has the seed of a start without it |
+| `--scale <factor>` | The scale of the user interface, 0.5 to 4, in place of that of the display |
+| `--sound <device>` | `standard`, `none`, `silent` (played in real time and not heard) or `missing` (as on a computer without a sound device). `standard` is `none` with `--headless` |
+| `--headless` | Runs without a window and without a display (Vulkan and Metal); no configuration file is written |
+| `--script <file>` | Plays the steps of a JSON file and ends ("Script") |
+| `--frames <n>` | Ends after this many frames |
+| `--screenshot <file>` | With `--headless`: writes the last frame as a PNG file |
+
+The exit code is 0 unless something failed: an option, a file of `--open`, a step, a script that `--frames` cuts short, or
+the screenshot. The log (`logs/log.txt`, or `ERHE_LOG_FILE`) has the reason. With the environment variable
+`ERHE_DETERMINISTIC_CLOCK=1` each frame advances the time of the user interface by 1/60 s.
+
+`config/bfxr/` has the graphics settings and the log levels.
+
+## Sources
+
+| Files of `src/bfxr/` | Hold |
+| --- | --- |
+| `collection`, `sound_tab`, `sound_renderer`, `sound_preview` | `bfxr_model`: the state of the tabs and every action on it, and the render thread; no graphics, window, ImGui or audio device |
+| `audio_output`, `sample_player` | `bfxr_audio`: the sound device |
+| `main`, `bfxr` | The options, the devices and the main loop |
+| `main_window`, `tab_bar`, `menu_bar`, and a pair for each panel and editor | The window ("The window") |
+| `file_commands` | What happens after a file dialog has given a path, and the text of the status line |
+| `script/` | `--script` |
+
+The main loop calls `Collection_model::take_finished_renders()` once per frame, before it draws. The panels hold no state
+of the sounds: they draw what the model has and call it at the click or edit.
+
+## The window
+
+One window fills that of the system and has a fixed layout, that of the page. `Main_window` gives each panel its place
+and calls it; a panel draws the tab it is given and knows no other panel.
+
+- Over all: the menu bar (`Menu_bar`) and the tabs (`Tab_bar`), wrapped into as many rows as the width needs.
+- Left: `Templates` (`Template_panel`), as high as its buttons up to about half of the column, its options under it, and
+  `Sounds` (`Sound_list`).
+- Middle: `Header`, on the tabs whose synth has header parameters or an editor of its own (`Morph_editor`,
+  `Phrase_editor`, `Mix_editor`), then `Parameters` (`Parameter_panel`, with a `Transition_editor`).
+- Right: `Waveform` (`Waveform_panel`), `Volume` (`Volume_panel`) and `Commands` (`Command_panel`).
+- At the bottom: the status line, with the result of the last file command.
+
+A panel scrolls when its content is higher than it is, and each tab keeps its scroll positions.
+
+The font is 16 pixels at 100 percent, times the scale of the display, and the sizes of the ImGui style follow it
+(`Bfxr::set_ui_scale()`). Sizes in the code of a panel are multiples of `ImGui::GetFontSize()`, never pixels. All tabs
+and panels fit into the first size of the window, 1280 x 800, at 200 percent too.
+
+## Frame rate and power saving
+
+The window is drawn at the rate of the display, with vsync, and 30 times a second while it has no focus; any input ends
+the wait. While it can not be seen (minimized, covered, or the session is locked) nothing is drawn, but finished renders
+are taken 30 times a second, so a sound still starts. Runs with `--headless`, `--script` or `--frames` do not save power.
+
+## Script
+
+`bfxr --script <file>` plays a JSON list of steps and ends. The real input is ignored. The steps are those of
+`erhe::imgui::Input_script` ([erhe/imgui.md](erhe/imgui.md) "Input script") and these of `script/input_script.cpp`:
+
+| Step | Does |
+| --- | --- |
+| `{"open_path": "<path>"}`, `{"save_path": "<path>"}` | What the program does after a file dialog (`File_commands`); the extension, `.bfxr` or `.bcol`, tells what is read or written. The step fails when the file is refused; as `{"path": "<path>", "refused": true}` it fails when the file is not refused |
+| `{"wait": {...}}` | Waits for all of: `rendering` (any tab), `playing`, `min_play_count` (sounds started since the start, also without a device), and of the active tab: `tab` (the name of the synth, such as `Birdr`), `sound_count`, `selected_sound` (its name, or null for none), `modified` (the selected sound); `status` (text in the status line); `item` (as in `click`) |
+| `{"view": "<path>"}` | Writes the state as JSON |
+
+A sound starts when its render is finished, so wait for `"rendering": false` before `playing`. A sound can also have ended
+by then: `min_play_count` tells that it was played.
+
+A view has:
+
+- `tabs`: per synth `name`, `display_name`, `sounds` (`name`, `is_modified`), `selected_index` (-1 for none),
+  `create_new_sound`, `play_on_change`, `is_rendering`, `is_sound_current`, `sample_count` and `silhouette_size` of the
+  last finished render, `params` as in a `.bfxr` file, and the names of the `locked`, `disabled` and `hidden` parameters;
+- `active_tab`, `status`, `is_rendering`, `is_playing`, `play_count`, `device` (`closed` until the first sound, `open`,
+  `failed`) and `window_size`;
+- `panels`: the `name` and the `rect` (left, top, right, bottom) of each panel that is shown;
+- `items`: each ImGui item with a label: its `window` (the panel), `label`, `rect`, `is_visible` (false when it is scrolled
+  out of view), `is_disabled`, and `is_checked` for a check box.
+
+Panels are named `Bfxr/<panel>`, as in `{"click": {"item": "Bird", "window": "Bfxr/Tabs"}}`. The labels are the texts on
+the page; `##` and what follows it is not part of a label.
+
+`scripts/bfxr_verify.py` plays the program with these steps, a group for each part of it. The group `shell` checks the
+options and exit codes, the tabs, the layout at 100 and 200 percent, `open_path` and `save_path`.

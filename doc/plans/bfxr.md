@@ -8,8 +8,8 @@ playable samples from bfxr assets, and the executable `bfxr`, the editor of
 those assets. The source
 is a local clone, named `<bfxr2 clone>` here; its commit is in every
 definition and golden file (`scripts/bfxr_reference.py --help`).
-The library's document is `doc/erhe/bfxr.md`; the executable's (`bfxr.md`
-under `doc/`) is created by U19. They hold what is built; this plan holds what is left.
+The library's document is `doc/erhe/bfxr.md`; the executable's is
+`doc/bfxr.md`. They hold what is built; this plan holds what is left.
 
 ## Summary
 
@@ -28,8 +28,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   `src/bfxr/` is the executable, with its state and actions in the library
   `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - Review C2. U19 application shell. U20
-    parameter panel and the input check. U21 sound list. U22 commands,
+  - U20 parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
   - U26 notices and documents. U27 final pass.
@@ -296,9 +295,6 @@ Inputs that exist only in UI code (`js/Tab.js`, the editors):
 
 Main window:
 
-- I11 23 tabs in the order and display names of `index.js` and
-  `globals.js`; a tab switch plays its sound; state is built for the
-  visible tab only: U19.
 - I17 Sound list: select, rename in place, delete, modified mark, unique
   names, scroll to selected; Apply Sfx, Revert Sfx, Duplicate Sfx; Clear
   All with confirmation: U21.
@@ -349,12 +345,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U19 Application shell: `main.cpp` options (B9), window, ImGui host,
-  `config/bfxr/`, logging, the tab bar (I11), three empty panels, the
-  script hookup with bfxr steps (`wait` on playing, selected sound, sound
-  count; `open_path`, `save_path`), `scripts/bfxr_verify.py` with group
-  `shell`. Check: `--only-shell` (starts, switches all 23 tabs,
-  screenshots at 100 and 200 percent).
 - U20 Parameter panel (I12 - I16), driven by the definitions, and the
   input check (B10). The golden cases gain what `param_is_disabled()`,
   `param_is_hidden()` and Transfxr's `format_transition_value()` give, which
@@ -423,21 +413,18 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U19, U20, U22, U24.
+- Models. `opus`: U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U21, U23,
   U25, U26.
-- Order and dependencies:
-  U20 on U19; U21 on U20; U22 on U21; U23 -
+- Order and dependencies: U21 on U20; U22 on U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small.
-  U19 - U26 run one at a time in the orchestrator's
-  checkout.
+  a lane's first build is small. U21 and U23 run in a lane beside U20.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U19 - U25 the other files of `src/bfxr/`
+  U20 - U25 the other files of `src/bfxr/`
   and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick
@@ -448,10 +435,6 @@ medium effort, in the worktree of this branch.
   this plan's labels and the clone path, and none of the orchestrator's
   conclusions. Findings are fixed by one `opus` coder in one commit; a
   finding about behavior is confirmed by a failing test first.
-  - C2: three synth ports read against their JavaScript for what
-    goldens cannot see (branches no case reaches, NaN and out-of-range
-    reads, call order of `Random`); Footsteppr's runtime; Mixr's seeding;
-    old-file migrations; golden coverage per synth.
   - C3 after U25: R3 against `Tab.js` and the three editor files, input by
     input, and whether B10 would catch each one missing; audio thread and
     mutex use; that every derived value is updated at its edit; the erhe

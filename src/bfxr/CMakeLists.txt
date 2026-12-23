@@ -51,6 +51,101 @@ target_link_libraries(${_target}
 
 erhe_target_settings(${_target} "erhe-executables")
 
+# The program
+message(STATUS "Configuring executable 'bfxr'.")
+set(_target "bfxr")
+add_executable(${_target})
+erhe_target_sources_grouped(
+    ${_target} TREE "${PROJECT_SOURCE_DIR}" FILES
+    config/bfxr/erhe_graphics.json
+    config/bfxr/logging.json
+)
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    bfxr.cpp
+    bfxr.hpp
+    command_panel.cpp
+    command_panel.hpp
+    file_commands.cpp
+    file_commands.hpp
+    main.cpp
+    main_window.cpp
+    main_window.hpp
+    menu_bar.cpp
+    menu_bar.hpp
+    mix_editor.cpp
+    mix_editor.hpp
+    morph_editor.cpp
+    morph_editor.hpp
+    parameter_panel.cpp
+    parameter_panel.hpp
+    phrase_editor.cpp
+    phrase_editor.hpp
+    sound_list.cpp
+    sound_list.hpp
+    tab_bar.cpp
+    tab_bar.hpp
+    template_panel.cpp
+    template_panel.hpp
+    transition_editor.cpp
+    transition_editor.hpp
+    volume_panel.cpp
+    volume_panel.hpp
+    waveform_panel.cpp
+    waveform_panel.hpp
+    script/input_script.cpp
+    script/input_script.hpp
+    script/view_summary.cpp
+    script/view_summary.hpp
+)
+
+# Compiled here, as in the other executables: see src/hextiles/CMakeLists.txt
+set(_gfx_gen "${CMAKE_BINARY_DIR}/src/erhe/graphics/erhe_graphics/generated")
+set(_gfx_ser_sources
+    ${_gfx_gen}/graphics_config_serialization.hpp
+    ${_gfx_gen}/graphics_config.cpp
+    ${_gfx_gen}/opengl_config_serialization.hpp
+    ${_gfx_gen}/opengl_config.cpp
+    ${_gfx_gen}/vulkan_config_serialization.hpp
+    ${_gfx_gen}/vulkan_config.cpp
+    ${_gfx_gen}/metal_config_serialization.hpp
+    ${_gfx_gen}/metal_config.cpp
+)
+erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_gfx_gen}" SOURCES ${_gfx_ser_sources})
+source_group("codegen generated/graphics" FILES ${_gfx_ser_sources})
+
+if (ERHE_GRAPHICS_API_OPENGL)
+    target_link_libraries(${_target} PRIVATE erhe::gl)
+endif ()
+
+if (DEFINED ERHE_MALLOC_TARGET)
+    target_link_libraries(${_target} PUBLIC ${ERHE_MALLOC_TARGET})
+endif ()
+
+target_link_libraries(
+    ${_target}
+    PRIVATE
+        bfxr_audio
+        bfxr_model
+        cxxopts
+        erhe::bfxr
+        erhe::codegen
+        erhe::file
+        erhe::graph
+        erhe::graphics
+        erhe::imgui
+        erhe::log
+        erhe::renderer
+        erhe::rendergraph
+        erhe::verify
+        erhe::window
+        fmt::fmt
+        imgui
+        nlohmann_json::nlohmann_json
+)
+
+erhe_target_settings(${_target} "erhe-executables")
+
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     add_subdirectory(test)
 endif ()

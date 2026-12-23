@@ -129,6 +129,7 @@ void Audio_output::open_device()
 
 void Audio_output::play(const std::shared_ptr<const std::vector<float>>& samples, const Playback playback)
 {
+    ++m_play_count;
     if ((m_device_state == Device_state::closed) && (m_sound_device != Sound_device::none)) {
         open_device();
     }
@@ -150,6 +151,11 @@ auto Audio_output::get_device_state() const -> Device_state
 auto Audio_output::get_playback_state() const -> Playback_state
 {
     return m_player.get_state();
+}
+
+auto Audio_output::get_play_count() const -> int
+{
+    return m_play_count;
 }
 
 } // namespace bfxr

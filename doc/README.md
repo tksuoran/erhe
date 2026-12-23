@@ -394,6 +394,10 @@ flowchart TD
 - [editor/window_target_items.md](editor/window_target_items.md) (mostly stable): Editor windows with independent target items
 - [editor/windows.md](editor/windows.md) (stable): ImGui window implementations for the editor UI, including viewport display, property inspection, settings, and configuration
 
+### Bfxr
+
+- [bfxr.md](bfxr.md) (experimental): The sound effect generator: options, the window and its panels, the script that drives it
+
 ### Hextiles
 
 - [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it

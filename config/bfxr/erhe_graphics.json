@@ -1,0 +1,18 @@
+{
+    "initial_clear": true,
+    "renderdoc_capture_support": false,
+    "shader_monitor_enabled": false,
+    "force_disable_vsync": false,
+    "frame_pacing_tier": "s",
+    "force_disable_reverse_depth": false,
+    "use_draw_list_renderer": false,
+    "opengl": {
+        "force_bindless_textures_off": false,
+        "force_no_persistent_buffers": false,
+        "force_emulate_multi_draw_indirect": false
+    },
+    "vulkan": {
+        "vulkan_validation_layers": false,
+        "use_kosmickrisp": false
+    }
+}

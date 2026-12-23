@@ -39,6 +39,7 @@ public:
 
     [[nodiscard]] auto get_device_state  () const -> Device_state;
     [[nodiscard]] auto get_playback_state() const -> Playback_state;
+    [[nodiscard]] auto get_play_count    () const -> int; // calls of play(), also without a device
 
 private:
     class Device;
@@ -48,6 +49,7 @@ private:
     Sound_device            m_sound_device;
     Device_state            m_device_state{Device_state::closed};
     Sample_player           m_player;
+    int                     m_play_count{0};
     std::unique_ptr<Device> m_device; // its thread reads m_player
 };
 
