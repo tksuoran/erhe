@@ -591,7 +591,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` pass a
+- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `transform_part`, `repeat_part` and `switch_part` pass a
   `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry`, or the `shape_output` of a group, runs the list on one
@@ -606,6 +606,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `pieces` by point numbers or formulas of them
   (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape"); they must
   cover it once. The two ends may have slots of their own.
+- **Lofts, sweeps and bored plates**: `loft`, `sweep` and `bored_plate` ("Lofts,
+  sweeps and bored plates" below) make a part of a list of points.
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
@@ -615,6 +617,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   one around the frame's axis, along a circle or a `plan` profile;
   `switch_profile` picks one. Rows are edited on the canvas or in the JSON.
   `formula_profile` gives rows of formulas ("Formula profile" below).
+- **Point lists**: `formula_points` gives points in space by rows of formulas
+  ("Formula points" below), on the `points` pins of `distribute`.
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -716,8 +720,69 @@ types, names, and the links that follow a move or a rename. It has at most 30.
 - The slot is that of the lathe band that ends at the point (at a loop's first
   point, the band that closes it); -1, as a row without a slot, is the slot of
   the part. An outline of an extrusion does not use it.
+- `if condition: x; y` is there only at the indices where the condition is not
+  0, so one node makes a list with gaps: staves beside the hoops of a barrel, a
+  flange a pipe may lack.
+- `name = formula` is a value for the rows of points, by the rules of a row of
+  `formulas`. All of them run, in their order, before the points of an index.
+- A row that reads its own name, or one below it, reads the value of the index
+  before, 0 at the first. This carries a sum from index to index:
+  `length = length + more`, with `last = x` below the row `more = x - last`.
 - A profile has at most 256 points. More, a point that is not finite or a slot
   that is none gives no output and a warning, as for `expression`.
+
+### Formula points
+
+The `formula_points` node is a `formula_profile` whose points are `x; y; z` in
+space. It has at most 28 named inputs and gives a list on a `points` pin, after
+the points of `before`, at most 4096.
+
+- Each row of a point runs `around` times at an index, for `j` from 0 in the
+  count `m`: with `around` above 1 a row is a ring of points. The list has the
+  rows of one index after each other, and the indices after each other, which is
+  the order of the rings of a `loft`.
+- `over` takes a profile in place of `count`: the rows run once for each of its
+  points, `p.x` and `p.y`. One profile so gives a tube its radii and places, and
+  the texture its lengths.
+- A named row that depends on `j` runs for every point of a ring, and only for
+  the rows that read it. It keeps no value for the next index.
+- The payload is the `Point_cloud` of `distribute`, without normals, so
+  `instance` takes the list too. A list is not written once it is on a pin.
+
+### Lofts, sweeps and bored plates
+
+Each calls its block (`doc/editor/level_kit_shapes.md` "Building blocks") in its
+`frame`, so mesh, texture coordinates and hard edges are the block's. Points that
+make no solid, or one that is inside out, give no part and a warning.
+
+- `loft` is `add_loft()` over rings of `ring points` points, each counter-clockwise
+  seen from the last ring's end.
+  - An end is the ring's `polygon`, a `point`, `open`, or both are a `loop`. A
+    concave polygon states its convex `pieces` as an `extrusion` does.
+  - `cells` is a formula over the band `i`, the rings `n`, the point `j` and the
+    points `m` of a ring: 0 is a quad, 1 and 2 are two triangles split from the
+    cell's first or second point. Where `hard rings` over `i` and `hard lines` over
+    `j` are not 0, a ring or the line through the rings is a hard edge.
+  - `around` measures the texture around the longest ring, or by the widest cell
+    of each column; an `around length` above 0 is the length instead.
+  - `along` is the mean step from ring to ring (`middle`), the longest cell of each
+    band, on a loop scaled to whole tiles, or the length along the points of
+    `profile`.
+  - `profile` has a point for each ring, on a loop the first again at the end; its
+    slots are those of the bands that end at the rings, whatever `along` is. A
+    finer one, with k steps to each band, measures a curve closer than its rings
+    do.
+  - `seam point` -1 is the block's rule, `get_kit_loft_texture_seam_point()`.
+- `sweep` is `add_sweep()` of an open path through the points of `centers`. `sides`
+  and `ups` have a point for each center or one for all; without them the fields
+  Side and Up count. `section` holds (side, up) factors, counter-clockwise, for a
+  side to the left of the path; without it the section is the four corners of a
+  wire. `side scale` and `up scale` apply to both, and a negative side scale is for
+  a side to the right. A wire is `add_kit_wire()` with cells `diagonal_a` and
+  `along` by the longest cell.
+- `bored_plate` is `add_kit_bored_plate()` of an outline (x, z) around the frame's y,
+  between two heights. The round bore has a point in the direction of each point of
+  the outline, so an outline by an angle needs no second list.
 
 ## Groups
 
@@ -1544,6 +1609,8 @@ src/editor/geometry_graph/
     nodes/
         boolean_node                      -- CSG union / intersection / difference
         conway_node                       -- all 9 Conway operators via enum + per-operator ratio
+        extrusion_node                    -- an outline moved along an axis, as a kit part
+        formula_rows_node                 -- what formula_profile_node and formula_points_node share
         geometry_output_node              -- scene output (terminal node)
         geometry_source_nodes             -- brush / scene-mesh geometry sources
         geometry_unary_operation_node     -- triangulate / normalize / reverse / repair
@@ -1551,6 +1618,8 @@ src/editor/geometry_graph/
         group_value                       -- one instance value of a group node ("Instance values")
         instance_nodes                    -- distribute points / instance on points / realize
         join_geometry_node
+        loft_nodes                        -- loft, sweep and bored plate, as kit parts
+        outline_pieces                    -- the convex pieces of a concave outline, of extrusion and loft
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node

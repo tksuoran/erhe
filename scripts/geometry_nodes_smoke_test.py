@@ -547,7 +547,7 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -585,6 +585,48 @@ def section_part_nodes():
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
         check(S, f"{field} {value} is refused", error is not None, str(error))
     check(S, "the extrusion is as before", geometry_counts(extruded) == (8, 6), str(geometry_counts(extruded)))
+    fresh_graph()
+    outline, rings, loft, lofted, sweep, swept, rim, plate, plated = [add_node(name)["id"] for name in (
+        "formula_profile", "formula_points", "loft", "part_to_geometry", "sweep", "part_to_geometry", "formula_profile", "bored_plate", "part_to_geometry")]
+    set_param(outline, {"rows": ["1; 0", "r = 1 - i / 4", "r; i + 1"], "count": 3})
+    set_param(rings, {"around": 8, "rows": ["a = 2 * pi * j / m", "p.x * cos(a); p.y; -p.x * sin(a)"]})
+    set_param(loft, {"ring_points": 8, "along": "profile"})
+    connect(outline, 0, rings, 3)
+    check(S, "a profile with a row of values between its rows has no points of it", out_payload(outline).get("type") != "empty" and not warnings(outline), str(warnings(outline)))
+    set_param(outline, {"rows": ["r = 1 - i / 4", "if eq(i, 0): 1.1; 0", "r; i + 1"]})
+    connect(rings, 0, loft, 1)
+    connect(outline, 0, loft, 3)
+    connect(loft, 0, lofted, 0)
+    check(S, "rings over a profile are lofted", geometry_counts(lofted) == (4 * 8, 3 * 8 + 2) and not warnings(loft), f"{geometry_counts(lofted)}, {warnings(loft)}")
+    set_param(loft, {"last_end": "point", "last_point": [0.0, 4.0, 0.0], "cells": "1 + j % 2"})
+    check(S, "cells by a formula and an end in a point", geometry_counts(lofted) == (4 * 8 + 1, 3 * 16 + 1 + 8), f"{geometry_counts(lofted)}, {warnings(loft)}")
+    set_param(rings, {"around": 7})
+    check(S, "points that are no whole rings are told on the node", "no whole number of rings of 8" in str(warnings(loft)), str(warnings(loft)))
+    undo()
+    set_param(sweep, {"side_scale": -0.1})
+    path = add_node("formula_points")["id"]
+    set_param(path, {"rows": ["x = x + i", "x; 0.1 * i; 0"], "count": 5})
+    connect(path, 0, sweep, 1)
+    connect(sweep, 0, swept, 0)
+    check(S, "a wire is swept along points that carry a sum", geometry_counts(swept) == (5 * 4, 4 * 4 + 2) and not warnings(sweep), f"{geometry_counts(swept)}, {warnings(sweep)}")
+    set_param(sweep, {"side_scale": 0.1})
+    check(S, "a sweep that is inside out is told", "inside out" in str(warnings(sweep)), str(warnings(sweep)))
+    undo()
+    set_param(rim, {"rows": ["cos(2 * pi * i / n); -sin(2 * pi * i / n)"], "count": 6})
+    connect(rim, 0, plate, 1)
+    connect(plate, 0, plated, 0)
+    check(S, "a plate has a bore", geometry_counts(plated) == (4 * 6, 4 * 6) and not warnings(plate), f"{geometry_counts(plated)}, {warnings(plate)}")
+    set_param(plate, {"bore": 2.0})
+    check(S, "a bore wider than its plate is told", "The bore reaches the point 1" in str(warnings(plate)), str(warnings(plate)))
+    undo()
+    for node_id, field, value in ((rings, "rows", ["1; 2"]), (rings, "rows", ["a = a + j", "a; 0; 0"]), (loft, "cells", "k"), (loft, "hard_rings", "j"), (sweep, "along", "far"), (plate, "slot", 16)):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
+        check(S, f"{field} {value} is refused", error is not None, str(error))
+    counts, before = [geometry_counts(node_id) for node_id in (lofted, swept, plated)], graph_shape()
+    instance = group_selected([outline, rings, loft, path, sweep, rim, plate])
+    check(S, "a group of lofts, sweeps and plates gives the same meshes", [geometry_counts(node_id) for node_id in (lofted, swept, plated)] == counts, str(counts))
+    ungroup(instance["id"])
+    check(S, "its Ungroup gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
     fresh_graph()
     width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
         "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]
@@ -805,6 +847,7 @@ def section_shape_group():
         shape_group_round_trip(S)
     finally:
         close_scenes_except(kept)
+        call("set_window_visibility", {"title": "Node Properties", "visible": False})  # it covers the canvas of a later section
         call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
@@ -1395,6 +1438,8 @@ LINKED_INPUT_PARAMETERS = {
     "frame": [{"form": 1}, {"form": 2}, {"form": 3}, {"form": 4}],
     "extrusion": [{"end": "point", "pieces": [["0", "i+1", "i+2"]]}],
     "formula_profile": [{"rows": ["wide; i", "0; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
+    "formula_points": [{"rows": ["wide; i; j", "0; sides; 0"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
+    "loft": [{"first_end": "point", "last_end": "point", "pieces": [["0", "i+1", "i+2"]]}],
     "formulas": [{"rows": ["sum = wide + sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "supply": [{"property": "child.length"}],
     "group_output": [{"type": "float"}],

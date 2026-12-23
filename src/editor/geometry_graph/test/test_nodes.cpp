@@ -717,7 +717,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "extrusion", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "extrusion", "loft", "sweep", "bored_plate", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -868,6 +868,12 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
         {"repeat",       {{"count", 12}}},
         {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"type", "int"}, {"value", 2}}}}}},
+        {"formula_points", {{"rows", {"int k = i % 2", "if k: a + p.x; j; m"}}, {"count", 3}, {"around", 5}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}}}}},
+        {"loft",         {{"ring_points", 6}, {"first_end", "point"}, {"last_end", "open"}, {"first_point", {1.0f, 2.0f, 3.0f}}, {"last_point", {4.0f, 5.0f, 6.0f}}, {"map", "along"},
+                          {"around", "widest_cell"}, {"around_length", 2.5f}, {"along", "profile"}, {"seam_point", 3}, {"cells", "1 + j % 2"}, {"hard_rings", "eq(i, 1)"}, {"hard_lines", "eq(j, 0)"},
+                          {"pieces", {{0, "i+1", 3}}}, {"piece_count", 2}, {"slot", 1}, {"first_slot", 2}, {"last_slot", -1}}},
+        {"sweep",        {{"side", {1.0f, 0.0f, 0.0f}}, {"up", {0.0f, 0.0f, 1.0f}}, {"side_scale", -0.25f}, {"up_scale", 0.5f}, {"cell", "diagonal_b"}, {"shading", "smooth"}, {"along", "longest_cell"}, {"slot", 2}}},
+        {"bored_plate",  {{"bore", 0.5f}, {"low_y", -1.0f}, {"high_y", 2.0f}, {"slot", 3}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},
                           {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},

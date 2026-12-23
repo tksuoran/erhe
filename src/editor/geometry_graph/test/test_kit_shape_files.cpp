@@ -789,7 +789,7 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
         {"machine.bearing", "diameter", 0.3f}, {"light.lantern", "size", 0.3f}, {"light.lamp_post", "height", 3.0f},
         {"traversal.trestle", "height", 1.0f}, {"traversal.scaffold", "width", 2.0f}, {"industrial.truss", "length", 4.0f},
         {"industrial.vent", "width", 1.0f}, {"architecture.buttress", "height", 1.0f}, {"machine.crankshaft", "stroke", 0.15f},
-        {"harbour.crane", "height", 3.0f}
+        {"harbour.crane", "height", 3.0f}, {"industrial.pipe", "length", 1.5f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

@@ -7,7 +7,7 @@
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
-#include "geometry_graph/nodes/formula_profile_node.hpp"
+#include "geometry_graph/nodes/formula_rows_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
@@ -133,8 +133,8 @@ constexpr const char* c_unsaved_edits_refusal = "the group, or one in it, holds 
     if (const Formulas_node* const formulas = dynamic_cast<const Formulas_node*>(&node); formulas != nullptr) {
         return formulas->get_input_value(slot);
     }
-    if (const Formula_profile_node* const profile = dynamic_cast<const Formula_profile_node*>(&node); profile != nullptr) {
-        const json value = profile->get_input_value(slot);
+    if (const Formula_rows_node* const rows = dynamic_cast<const Formula_rows_node*>(&node); rows != nullptr) {
+        const json value = rows->get_input_value(slot);
         return value.is_null() ? std::nullopt : std::optional<json>{value};
     }
     const erhe::graph::Pin& pin        = node.get_input_pins().at(slot);

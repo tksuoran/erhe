@@ -77,14 +77,14 @@ are under "Decisions".
 
 ### Next steps
 
-The user paused the port on 2026-12-23 and resumes it in a new session. 35 of
+The user paused the port on 2026-12-23 and resumes it in a new session. 36 of
 the 104 C++ shapes are graph shapes, and `architecture.opening_wall`. Units 0
-to 2 are built and reviewed by Fable; unit 3 is built, and Shape Output
+to 2 are built and reviewed by Fable; units 3 and 4 are built, and Shape Output
 gives the shape's mesh. The user's own shapes in `config/editor/kit_shapes/`
 (untracked) have a `part_to_geometry` and a `group_output`; they must go on
 loading, and are never written.
 
-1. **Units 4 to 11**. A unit of solid shapes goes in batches of about seven per
+1. **Units 5 to 11**. A unit of solid shapes goes in batches of about seven per
    `sonnet` coder. The brief of a batch in short: port only with
    nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, stop
    on a shape that needs more and report what is missing, change no node and no
@@ -112,7 +112,7 @@ disk.
    - Shape Output's property mappings and detail counts, and the parameters a handle's place or condition names, become links too.
    - Math shows the incoming value of a linked input, as Box does.
 1. **Small nodes**, built: `extrusion`, `check`, `light_frame`, `detail`, and `agent` (walkability checks) and `formula_profile`, which the pilots needed. Pilots: `basic.floor_slab` and `harbour.quay_wall`; the lighthouse needs `for_each_part`. The lit shapes `light.lantern` and `light.lamp_post` are files.
-2. **`for_each_part`** and **`formulas`**, built. Pilots: `machine.gear`, `harbour.lighthouse`; the quay wall is made again with `formulas` (55 to 31 nodes). Not covered: state carried from one index to the next (rope bridge, barrel bands, cargo stack, arc length sums, arch voussoirs), which units 4 to 7 decide with their shapes. The gear and the lighthouse are over the 5 ms of D9 (18 to 21 ms), as their C++ originals are.
+2. **`for_each_part`** and **`formulas`**, built. Pilots: `machine.gear`, `harbour.lighthouse`; the quay wall is made again with `formulas` (55 to 31 nodes). State carried from one index to the next is decided in unit 4. The gear and the lighthouse are over the 5 ms of D9 (18 to 21 ms), as their C++ originals are.
    The Fable review of units 1 and 2 is done and its findings are fixed. Open: the drag steps of gear, lighthouse and quay wall were last measured beside other builds; measure them again on an idle machine.
 3. **The solid shapes** (boxes, prisms, lathes, extrusions), by the survey of unit 1:
    - built: `prop.crate`, `pot`, `table`, `market_stall`, `cart`, `well`, `architecture.timber_bay`;
@@ -120,7 +120,12 @@ disk.
    - built: `machine.pillow_block`, `bearing`; `light.lantern`, `lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`;
    - built: `architecture.buttress`; `machine.crankshaft`; `harbour.crane`;
    - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
-4. **Point lists:** a `points` pin filled by formulas over an index, then `loft`, `sweep` / wire and `bored_plate`. Pilot: `industrial.pipe`.
+4. **Point lists**, built: `formula_points`, `loft`, `sweep` (a wire too) and `bored_plate`. Pilot: `industrial.pipe`.
+   - The list is the `points` value the graph had for `distribute`: positions, ring after ring.
+   - **State carried from one index to the next** is a named row in `formula_points` or `formula_profile` that reads itself or a row below it: that gives the value of the index before, 0 at the first ("Formula profile" in `doc/editor/geometry_nodes.md`). For-each runs share nothing, so they stay free to run in any order. Arc length sums mostly need no state: the `along` of a loft or a sweep is the length of a profile. Barrel bands are rows with `if`. The foots of a cargo stack are a closed form with `select`. The arch's voussoirs are carried rows (unit 7). The loose planks of the rope bridge compare the `random` of neighboring indices, so its draws differ from the original's.
+   - By a reading of the generators, not yet by files, the nodes cover for unit 5: the torii's beams, the barrel, the string course, plinth and coping of the tower, the bridge deck's arch band, the railing's posts, the stepped platform, the stone lantern's cap and ridges, the bevel gear's teeth, spring, worm, washer, nut, cam and camshaft; and for others the garland's and the rope bridge's ropes and the broken arch and pillar.
+   - They wait for `faces` (unit 6): the tower's wall and merlons, the stone lantern's window panel, the window wall's surround, the arch, the bolt's helix, the boat and the battlement's merlons.
+   - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.

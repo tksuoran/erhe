@@ -284,6 +284,118 @@ def author_container(editor):
     return shape
 
 
+def author_pipe(editor):
+    shape = Shape_author(editor, "Pipe", part="loft")
+    shape.image_zoom = 0.4
+    form = shape.choice((0, 0), "form", "Straight, an elbow or a tee", ("straight", "elbow", "tee"))
+    diameter = shape.length((0, 420), "diameter", "Outer diameter of the pipe", 0.4, (0.1, 0.5), (0.3, 0.5, 0.1), scale="meters")
+    length = shape.length((0, 840), "length", "From start to end along the pipe's legs; a tee's branch is half of it", 2.0, (1.0, 16.0), (2.0, 4.0, 1.0))
+    angle = shape.input((0, 1260), name="bend_angle", type="float", default=90.0, description="How far an elbow turns", unit="degrees",
+                        min=15.0, max=90.0, derive={"min": 45.0, "max": 90.0, "step": 45.0})
+    flanges = shape.choice((0, 1680), "flanges", "A flange at every end", ("none", "ends"), default=1)
+    shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2100), "segments", "Points around the pipe", 10, (6, 16))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "diameter": diameter, "length": length, "bend_angle": angle, "flanged": ("int", flanges),
+                                      "segments": ("int", segments)}, [
+        "radius = 0.5 * diameter",
+        "hl = 0.5 * length",
+        "flange = 1.35 * radius",                            # its radius
+        "lip = 0.2 * radius * flanged",                      # its width along the pipe
+        "bore = 0.8 * radius",
+        "deep = 0.9 * radius",                               # of the bore, from the mouth
+        "widest = select(flanged, flange, radius)",
+        "girth = 2 * pi * widest",
+        "axis_y = widest * cos(pi / segments)",              # the widest ring rests on a side
+        "int elbow = eq(form, 1)",
+        "int bends = 7 * elbow",                             # rings of the bend, both ends included
+        "turn = select(elbow, rad(bend_angle), 0)",
+        "bend = max(min(3 * radius, 0.7 * hl / max(tan(turn / 2), 0.05)), 1.5 * radius)",  # radius of the bend's axis
+        "inset = bend * tan(turn / 2)",                      # from the corner to where the bend begins
+        "outer = 2 * (bend + radius) * sin(turn / 12)",      # a band of the bend along its outer side
+        "tail = select(elbow, 6 * outer + hl - 2 * inset, hl)",  # the end, along the pipe unrolled at the bend's outer side
+        "int first = 3 + 2 * flanged",                       # rings before the bend
+        "vec3 start_at = -hl; axis_y; 0",
+        "vec3 end_out = cos(turn); 0; -sin(turn)",
+        "vec3 end_at = hl * end_out.x; axis_y; hl * end_out.z",
+        "vec3 side_out = select(elbow, sin(turn / 2), 0); 0; select(elbow, cos(turn / 2), -1)",
+        "vec3 side_at = select(elbow, bend * sin(turn / 2) - inset + radius * side_out.x, 0); axis_y; "
+        "select(elbow, bend * (cos(turn / 2) - 1) + radius * side_out.z, select(eq(form, 2), -hl, -radius))"
+    ], width=620)
+
+    def take(*names):
+        return {name: sizes[name] for name in names}
+
+    def profile(position, inputs, rows, count=None, before=None):
+        node = shape.formula_profile(position, inputs, rows, count=count)
+        if before is not None:
+            shape.link(before, node, "before")
+        return node
+
+    # The rings from end to end: (radius, the place along the pipe). Its length is that of the texture too.
+    start = profile((1040, 0), take("radius", "hl", "flange", "lip", "bore", "deep"), [
+        "bore; deep - hl", "bore; -hl",
+        "if lip: flange; -hl", "if lip: flange; lip - hl",
+        "radius; lip - hl"
+    ])
+    bent = profile((1040, 460), take("radius", "inset", "outer"), ["radius; i * outer - inset"], count=sizes["bends"], before=start)
+    end_rows = [
+        "radius; {0} - lip",
+        "if lip: flange; {0} - lip", "if lip: flange; {0}",
+        "bore; {0}", "bore; {0} - deep"
+    ]
+    run = profile((1040, 780), take("radius", "tail", "flange", "lip", "bore", "deep"), [row.format("tail") for row in end_rows], before=bent)
+    rings = shape.formula_points((1420, 0), take("hl", "axis_y", "turn", "bend", "inset", "tail", "first", "elbow"), [
+        "k = i - first",                                     # the ring of the bend
+        "at = turn * clamp(k / 6, 0, 1)",
+        "int part = select(lt(k, 0), 0, select(and(elbow, le(k, 6)), 1, 2))",  # before the bend, in it, after it
+        "along = p.y + hl - tail",                           # after the bend, from the corner
+        "x = select(eq(part, 0), p.y, select(eq(part, 1), bend * sin(at) - inset, along * cos(turn)))",
+        "z = select(eq(part, 0), 0, select(eq(part, 1), bend * (cos(at) - 1), -along * sin(turn)))",
+        "a = pi * (2 * j + 1) / m",                          # a side faces down
+        "out = -p.x * sin(a)",
+        "x + out * sin(at); axis_y - p.x * cos(a); z + out * cos(at)"
+    ], over=run, around=segments)
+    pipe = shape.part_node("loft", (1960, 0), {"points": rings, "ring points": segments, "profile": run, "around length": sizes["girth"]}, node=shape.part,
+                           along="profile", seam_point=0)
+
+    # A tee's branch from inside the run toward -Z, in a collar when it is flanged.
+    branch = profile((1040, 1320), take("radius", "hl", "flange", "lip", "bore", "deep"), [
+        "if lip: 1.15 * radius; 0.3 * radius", "if lip: 1.15 * radius; 1.25 * radius",
+        "radius; select(lip, 1.25, 0.3) * radius",
+        *(row.format("hl") for row in end_rows)
+    ])
+    branch_rings = shape.formula_points((1420, 1320), take("axis_y"), [
+        "a = pi * (2 * j + 1) / m",
+        "-p.x * sin(a); axis_y - p.x * cos(a); -p.y"
+    ], over=branch, around=segments, width=400)
+    side = shape.part_node("loft", (1960, 1320), {"points": branch_rings, "ring points": segments, "profile": branch, "around length": sizes["girth"]},
+                           along="profile", seam_point=0)
+    tee = shape.part_node("switch_part", (2320, 1320), {"index": form, "option 2": side})
+
+    shape.shape_output(
+        (2900, 0), (2600, 0), pipe,
+        id="industrial.pipe", kit="industrial", display_name="Pipe",
+        description="Pipe piece lying on the ground from its start at -X, with open ends: straight along X, an elbow that "
+                    "turns at the origin toward -Z by the bend angle, or a tee with a branch from its middle toward -Z. "
+                    "With flanges a flange stands at every end and the pipe rests on them. Pieces chain end to start.",
+        tags=["obstacle", "decoration", "industrial", "pipe", "size:2x0.4"], material_slots=["metal"],
+        default_shading="smooth", collision="triangle_mesh", origin_rule="base_contains_origin"
+    )
+    shape.show_parts(tee)
+    shape.connector((2320, 0), "start", SIDES["-x"], at=("position", sizes["start_at"]))
+    for y, name, at, out in ((210, "end", "end_at", "end_out"), (420, "branch", "side_at", "side_out")):
+        shape.link(sizes[out], shape.connector((2320, y), name, SIDES["+x"], at=("position", sizes[at])), "outward")
+    shape.detail_count(segments)
+    over_bore = (0.5, 0.9, (0.0, None))
+    for side_name in ("+x", "-x"):
+        shape.handle(length, side_name, at=over_bore, only_if=(form, ["straight", "tee"]))
+    shape.handle(length, "-x", "proportional", at=over_bore, only_if=(form, ["elbow"]))
+    for side_name, labels in (("+z", ["straight"]), ("-z", ["straight"]), ("+z", ["elbow", "tee"])):
+        shape.handle(diameter, side_name, kind="line", at=(0.3, 0.5, 0.5), only_if=(form, labels))
+    return shape
+
+
 def author_truss(editor):
     shape = Shape_author(editor, "Truss")
     shape.image_zoom = 0.35
@@ -523,4 +635,4 @@ def author_vent(editor):
     return shape
 
 
-AUTHORS = {"industrial.truss": author_truss, "industrial.vent": author_vent, "industrial.tank": author_tank, "industrial.container": author_container}
+AUTHORS = {"industrial.pipe": author_pipe, "industrial.truss": author_truss, "industrial.vent": author_vent, "industrial.tank": author_tank, "industrial.container": author_container}

@@ -3,9 +3,11 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_frame.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
+#include "level/kit_profile.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -16,9 +18,12 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string_view>
+#include <tuple>
+#include <utility>
 
 namespace {
 
@@ -574,6 +579,468 @@ TEST(Geometry_graph_parts, a_formula_profile_without_points_says_why)
     for (const nlohmann::json& bad : {nlohmann::json{{"rows", {"1"}}}, nlohmann::json{{"rows", {"1; 2; 3; 4"}}}, nlohmann::json{{"rows", {"1; k"}}}, nlohmann::json{{"rows", {"1; "}}}, nlohmann::json{{"count", 257}}}) {
         EXPECT_FALSE(node.refuse_parameters(bad).empty()) << bad;
     }
+}
+
+// Named rows run in their order; read above its row, or by itself, a name has the value of the index before.
+TEST(Geometry_graph_parts, rows_of_values_carry_from_one_index_to_the_next)
+{
+    // The length along a curve, summed over its stations, beside the plain formula of each.
+    Part_graph           test;
+    Geometry_graph_node& sums = test.add("formula_profile", {{"count", 6}, {"rows", {
+        "x = i * i", "more = select(eq(i, 0), 0, x - last)", "length = length + more", "last = x", "length; last"
+    }}});
+    // The bands of a barrel: staves a quarter apart, but not beside a hoop.
+    Geometry_graph_node& staves = test.add("formula_profile", {{"count", 9}, {"rows", {
+        "t = i / 4 - 1", "bool is_free = gt(abs(t - 0.45), 0.1)", "if is_free: 1; t; 0", "if eq(i, 5): 2; 0.4; 1", "if (eq(i, 5)): 2; 0.5"
+    }}});
+    test.graph.evaluate();
+    ASSERT_TRUE(sums.get_output(0).get_profile()) << sums.get_evaluation_problem();
+    EXPECT_EQ(sums.get_output(0).get_profile()->points, (std::vector<glm::vec2>{{0, 0}, {1, 1}, {4, 4}, {9, 9}, {16, 16}, {25, 25}}));
+    ASSERT_TRUE(staves.get_output(0).get_profile()) << staves.get_evaluation_problem();
+    EXPECT_EQ(staves.get_output(0).get_profile()->points, (std::vector<glm::vec2>{{1, -1}, {1, -0.75f}, {1, -0.5f}, {1, -0.25f}, {1, 0}, {1, 0.25f}, {2, 0.4f}, {2, 0.5f}, {1, 0.75f}, {1, 1}}));
+    EXPECT_EQ(staves.get_output(0).get_profile()->slots,  (std::vector<int>{0, 0, 0, 0, 0, 0, 1, -1, 0, 0}));
+    nlohmann::json written = nlohmann::json::object();
+    staves.write_parameters(written);
+    EXPECT_EQ(written["rows"][2], "if is_free: 1; t; 0");
+}
+
+TEST(Geometry_graph_parts, a_row_of_formula_points_is_a_ring_at_each_index)
+{
+    Part_graph           test;
+    Geometry_graph_node& first   = test.add("formula_points", {{"rows", {"9; 8; 7"}}});
+    Geometry_graph_node& number  = test.add("integer", {{"value", 3}});
+    Geometry_graph_node& profile = test.add("profile", {{"rows", {{1.0f, 0.0f}, {2.0f, 5.0f}}}});
+    Geometry_graph_node& rings   = test.add("formula_points", {{"inputs", {{{"name", "wide"}, {"value", 10.0f}}}}, {"rows", {
+        "x = wide * p.x", "twice = 2 * j", "vec3 turned = j; j + x; twice", "x; p.y; 100 * i + j", "if eq(j, 1): m; n; turned.y + turned.z"
+    }}});
+    EXPECT_NE(rings.refuse_parameters({{"rows", {"vec3 turned = j; twice; 0", "twice = 2 * j", "0; 0; turned.y"}}}).find("'turned' depends on j and reads 'twice', which is not above it"), std::string::npos);
+    test.connect(first,   rings, 0);
+    test.connect(number,  rings, 2);
+    test.connect(profile, rings, 3);
+    test.graph.evaluate();
+    ASSERT_TRUE(rings.get_output(0).get_points()) << rings.get_evaluation_problem() << rings.get_refused_parameters();
+    EXPECT_EQ(rings.get_output(0).get_points()->positions, (std::vector<glm::vec3>{
+        {9, 8, 7}, {10, 0, 0}, {10, 0, 1}, {10, 0, 2}, {3, 2, 13}, {20, 5, 100}, {20, 5, 101}, {20, 5, 102}, {3, 2, 23}
+    }));
+    EXPECT_EQ(first.get_output(0).get_points()->positions.size(), 1u); // the list before is as it was
+}
+
+TEST(Geometry_graph_parts, formula_points_without_points_say_why)
+{
+    class Case
+    {
+    public:
+        nlohmann::json parameters;
+        const char*    problem;
+    };
+    for (const Case& entry : {
+        Case{{{"rows", {"0; i; 1 / j"}}, {"around", 2}},                       "the row 1 gives (0, 0, inf) at i = 0, j = 0"},
+        Case{{{"rows", {"0; i; 0"}}, {"count", 4096}},                         ""},
+        Case{{{"rows", {"0; i; j"}}, {"count", 100}, {"around", 50}},          "5000 points; a list of points takes at most 4096"},
+        Case{{{"rows", {"p.x; 0; 0"}}},                                        "a row reads p, the point of a profile"},
+        Case{{{"rows", {"x = 1 / (i - 1)", "x; 0; 0"}}, {"count", 2}},         "the row 'x' is inf at i = 1"},
+        Case{{{"rows", {"int k = 1e12", "k; 0; 0"}}},                          "the row 'k' is"},
+        Case{{{"rows", {"if 1 / i: 0; 0; 0"}}},                                "the condition of the row 1 is inf at i = 0"},
+        Case{{{"rows", {"i; 0; 0"}}, {"count", 0}},                            ""}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& node = test.add("formula_points", entry.parameters);
+        test.graph.evaluate();
+        EXPECT_TRUE(node.get_evaluation_problem().starts_with(entry.problem)) << node.get_evaluation_problem();
+        EXPECT_EQ(node.get_evaluation_problem().empty(), std::string_view{entry.problem}.empty()) << node.get_evaluation_problem();
+        EXPECT_EQ(node.get_output(0).has_value(), node.get_evaluation_problem().empty());
+        EXPECT_EQ(node.get_warnings().empty(), node.get_evaluation_problem().empty());
+    }
+    Part_graph           test;
+    Geometry_graph_node& node = test.add("formula_points");
+    for (const auto& [parameters, message] : std::initializer_list<std::pair<nlohmann::json, const char*>>{
+        {{{"rows", {"1; 2"}}},                      "'1; 2' is not 'x; y; z'"},
+        {{{"rows", {"1; 2; 3; 4"}}},                "is not 'x; y; z'"},
+        {{{"rows", {"if 1; 2; 3"}}},                "has no ':' after its condition"},
+        {{{"rows", {"if : 1; 2; 3"}}},              "has no condition after 'if'"},
+        {{{"rows", {"m = 1"}}},                     "two of the name 'm'"},
+        {{{"rows", {"x = 1", "x = 2"}}},            "two of the name 'x'"},
+        {{{"rows", {"x = y"}}},                     "the row 'x': "},
+        {{{"rows", {"x = x + j"}}},                 "'x' depends on j and reads 'x'"},
+        {{{"rows", {"p; 0; 0"}}},                   "'p' is a vec3"},
+        {{{"inputs", {{{"name", "around"}}}}},      "'around' is an input the node has"},
+        {{{"count", 4097}},                         "'count' must be from 0 to 4096"}
+    }) {
+        EXPECT_NE(node.refuse_parameters(parameters).find(message), std::string::npos) << parameters.dump() << ": " << node.refuse_parameters(parameters);
+    }
+}
+
+namespace {
+
+// Rings of points in one of the nodes that take them, beside the block called with the same points.
+class Loft_case
+{
+public:
+    [[nodiscard]] auto add_rings(const nlohmann::json& rows, const int count, const int around) -> Geometry_graph_node&
+    {
+        return test.add("formula_points", {{"rows", rows}, {"count", count}, {"around", around}});
+    }
+
+    [[nodiscard]] auto run(Geometry_graph_node& part) -> Bits
+    {
+        Geometry_graph_node& meshes = test.add("part_to_geometry");
+        test.connect(part, meshes, 0);
+        test.graph.evaluate();
+        EXPECT_EQ(part.get_warnings(), std::vector<std::string>{});
+        return get_bits(meshes);
+    }
+
+    Part_graph test;
+};
+
+[[nodiscard]] auto positions_of(const Geometry_graph_node& node) -> std::vector<glm::vec3>
+{
+    std::vector<glm::vec3> points = node.get_output(0).get_points() ? node.get_output(0).get_points()->positions : std::vector<glm::vec3>{};
+    for (glm::vec3& point : points) {
+        point = Kit_frame{}.at(point); // no -0
+    }
+    return points;
+}
+
+} // anonymous namespace
+
+// add_tube() of industrial.pipe: the rings of a bore, a flange and a pipe, the lengths and slots of a profile.
+TEST(Geometry_graph_parts, a_loft_takes_the_lengths_and_slots_of_a_profile)
+{
+    const nlohmann::json rows{{0.2f, 0.3f}, {0.2f, 0.0f}, {0.35f, 0.0f}, {0.35f, 0.1f}, {0.25f, 0.1f}, {0.25f, 2.0f}};
+    Loft_case            loft;
+    Geometry_graph_node& profile = loft.test.add("profile", {{"rows", rows}});
+    Geometry_graph_node& slots   = loft.test.add("formula_profile", {{"count", 0}, {"rows", {"0; 0; 1"}}});
+    Geometry_graph_node& rings   = loft.test.add("formula_points", {{"around", 9}, {"rows", {"a = pi * (2 * j + 1) / m", "p.y; -p.x * cos(a); -p.x * sin(a)"}}});
+    Geometry_graph_node& part    = loft.test.add("loft", {{"ring_points", 9}, {"along", "profile"}, {"around_length", 2.5f}, {"seam_point", 0}, {"slot", 2}});
+    loft.test.connect(profile, slots, 0);
+    loft.test.connect(profile, rings, 3);
+    loft.test.connect(rings,   part,  1);
+    loft.test.connect(slots,   part,  3);
+    const Bits bits = loft.run(part);
+    std::vector<float> along{0.0f};
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        along.push_back(along.back() + glm::distance(glm::vec2{rows[i][0].get<float>(), rows[i][1].get<float>()}, glm::vec2{rows[i - 1][0].get<float>(), rows[i - 1][1].get<float>()}));
+    }
+    const std::vector<glm::vec3> points = positions_of(rings);
+    EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+        builder.set_slot(2);
+        static_cast<void>(editor::add_loft(builder, editor::Kit_loft{.points = points, .point_count = 9, .around_length = 2.5f, .ring_t = along, .seam_point = 0}));
+    }));
+
+    // Two points of the profile to a band, and a slot to each band.
+    Loft_case            bands;
+    Geometry_graph_node& fine   = bands.test.add("formula_profile", {{"count", 7}, {"rows", {"0; i * i; i / 2"}}});
+    Geometry_graph_node& beam   = bands.add_rings({"i; 0; -0.5", "i; 1; -0.5", "i; 1; 0.5", "i; 0; 0.5"}, 4, 1);
+    Geometry_graph_node& banded = bands.test.add("loft", {{"map", "along"}, {"along", "profile"}, {"seam_point", 2}, {"last_slot", 7}});
+    bands.test.connect(beam, banded, 1);
+    bands.test.connect(fine, banded, 3);
+    const Bits                    banded_bits = bands.run(banded);
+    const std::vector<glm::vec3>  beam_points = positions_of(beam);
+    const std::array<float, 4>    beam_along{0.0f, 4.0f, 16.0f, 36.0f};
+    const std::array<uint32_t, 3> band_slots{1, 2, 3};
+    const std::array<uint32_t, 2> end_slots{1, 7};
+    EXPECT_EQ(banded.get_output(0).get_part()->get_slot_count(), 8u);
+    EXPECT_EQ(banded_bits, build([&](Kit_mesh_builder& builder) {
+        static_cast<void>(editor::add_loft(builder, editor::Kit_loft{
+            .points = beam_points, .point_count = 4, .band_slots = band_slots, .end_slots = end_slots, .map = editor::Kit_loft_map::along, .ring_t = beam_along, .seam_point = 2
+        }));
+    }));
+}
+
+// add_strip_prism(), add_railing_post() and the platform: the block's own measures, the seam by its rule, an end in a point.
+TEST(Geometry_graph_parts, a_loft_measures_its_rings_and_finds_its_seam)
+{
+    Loft_case            loft;
+    Geometry_graph_node& frame = loft.test.add("frame", {{"form", 5}, {"origin", {0.5f, 1.0f, 0.25f}}, {"direction", {1.0f, 0.0f, 0.0f}}});
+    Geometry_graph_node& apex  = loft.test.add("formulas", {{"inputs", nlohmann::json::array()}, {"rows", {"vec3 at = 0.25; 3; 0"}}});
+    Geometry_graph_node& rings = loft.add_rings({"1; 2 * i; -1", "-1; 2 * i; -1", "-1; 2 * i; 1", "1; 2 * i; 1"}, 2, 1);
+    Geometry_graph_node& part  = loft.test.add("loft", {{"last_end", "point"}, {"map", "along"}, {"first_slot", 1}});
+    loft.test.connect(frame, part, 0);
+    loft.test.connect(rings, part, 1);
+    loft.test.connect(apex,  part, 5);
+    const Bits             bits  = loft.run(part);
+    const Kit_frame        place = editor::make_kit_frame_along(glm::vec3{0.5f, 1.0f, 0.25f}, editor::kit_x_axis);
+    std::vector<glm::vec3> points;
+    for (const glm::vec3& point : positions_of(rings)) {
+        points.push_back(place.at(point));
+    }
+    const std::array<uint32_t, 2> end_slots{1, 0};
+    EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+        static_cast<void>(editor::add_loft(builder, editor::Kit_loft{
+            .points = points, .point_count = 4, .last_end = editor::Kit_loft_end::fan, .last_point = place.at(glm::vec3{0.25f, 3.0f, 0.0f}), .end_slots = end_slots,
+            .map = editor::Kit_loft_map::along, .seam_point = editor::get_kit_loft_texture_seam_point(points, 4), .flat_frame = editor::get_kit_flat_frame(place)
+        }));
+    }));
+}
+
+// The cap of the stone lantern: points at both ends, cells and hard lines that follow the sides, a hard ring.
+TEST(Geometry_graph_parts, the_cells_and_hard_edges_of_a_loft_are_formulas)
+{
+    Loft_case            loft;
+    Geometry_graph_node& rings = loft.add_rings({"r = select(eq(i, 0), 0.6, 1.2 - 0.25 * i)", "a = 2 * pi * j / m", "r * cos(a); 0.2 * i * i; -r * sin(a)"}, 4, 24);
+    Geometry_graph_node& part  = loft.test.add("loft", {
+        {"ring_points", 24}, {"first_end", "point"}, {"last_end", "point"}, {"last_point", {0.0f, 2.0f, 0.0f}}, {"along", "longest_cell"},
+        {"cells", "select(lt(2 * (j % 6), 6), 2, 1)"}, {"hard_rings", "eq(i, n - 1)"}, {"hard_lines", "eq(j % 6, 0)"}
+    });
+    loft.test.connect(rings, part, 1);
+    const Bits                   bits   = loft.run(part);
+    const std::vector<glm::vec3> points = positions_of(rings);
+    std::vector<float>           along;
+    editor::get_kit_longest_cell_t(points, 24, along);
+    const std::array<uint32_t, 1> hard_rings{3};
+    EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+        const uint32_t first = editor::add_loft(builder, editor::Kit_loft{
+            .points = points, .point_count = 24, .first_end = editor::Kit_loft_end::fan, .last_end = editor::Kit_loft_end::fan, .last_point = glm::vec3{0.0f, 2.0f, 0.0f},
+            .cell = editor::Kit_loft_cell::mirrored, .mirror_run = 6, .hard_rings = hard_rings, .ring_t = along, .seam_point = editor::get_kit_loft_texture_seam_point(points, 24)
+        });
+        for (uint32_t line = 0; line < 24; line += 6) {
+            for (uint32_t ring = 0; ring < 3; ++ring) {
+                builder.add_hard_edge(first + (ring * 24) + line, first + ((ring + 1) * 24) + line);
+            }
+        }
+    }));
+}
+
+// add_tower_string_course(), a loop, and add_tower_base(), whose concave ends have pieces.
+TEST(Geometry_graph_parts, a_loft_may_be_a_loop_or_have_ends_of_pieces)
+{
+    Loft_case            loop;
+    Geometry_graph_node& stations = loop.add_rings({"a = 2 * pi * i / n", "cos(a); 0; sin(a)", "1.2 * cos(a); 0.1; 1.2 * sin(a)", "cos(a); 0.3; sin(a)"}, 7, 1);
+    Geometry_graph_node& course   = loop.test.add("loft", {{"ring_points", 3}, {"last_end", "loop"}, {"map", "along"}, {"around", "widest_cell"}, {"along", "longest_cell"}});
+    loop.test.connect(stations, course, 1);
+    const Bits                   course_bits = loop.run(course);
+    const std::vector<glm::vec3> points      = positions_of(stations);
+    std::vector<glm::vec3>       closed      = points;
+    closed.insert(closed.end(), points.begin(), points.begin() + 3);
+    std::vector<float> along;
+    editor::get_kit_longest_cell_t(closed, 3, along);
+    const float scale = editor::get_kit_around_length(along.back()) / along.back();
+    for (float& t : along) {
+        t *= scale;
+    }
+    std::vector<float> share;
+    const float        around = editor::get_kit_widest_cell_s(points, 3, editor::Kit_loft_wrap::closed, share);
+    EXPECT_EQ(course_bits, build([&](Kit_mesh_builder& builder) {
+        static_cast<void>(editor::add_loft(builder, editor::Kit_loft{
+            .points = points, .point_count = 3, .first_end = editor::Kit_loft_end::loop, .last_end = editor::Kit_loft_end::loop, .map = editor::Kit_loft_map::along,
+            .around_length = around, .point_s = share, .ring_t = along, .seam_point = editor::get_kit_loft_texture_seam_point(points, 3)
+        }));
+    }));
+
+    Loft_case            base;
+    Geometry_graph_node& corners = base.add_rings({"0; 0; i", "2; 0; i", "2; 1; i", "1; 1; i", "1; 2; i", "0; 2; i"}, 3, 1);
+    Geometry_graph_node& number  = base.test.add("integer", {{"value", 2}});
+    Geometry_graph_node& ell     = base.test.add("loft", {{"ring_points", 6}, {"map", "along"}, {"cells", "select(eq(i, 0), 2, 0)"}, {"pieces", {{0, "1+2*i", "2+2*i", "3+2*i"}}}});
+    base.test.connect(corners, ell, 1);
+    base.test.connect(number,  ell, 8);
+    const Bits                   ell_bits   = base.run(ell);
+    const std::vector<glm::vec3> ell_points = positions_of(corners);
+    std::vector<editor::Kit_loft_cell> cells(12, editor::Kit_loft_cell::quad);
+    std::fill_n(cells.begin(), 6, editor::Kit_loft_cell::diagonal_b);
+    const std::vector<std::vector<uint32_t>> pieces{{0, 1, 2, 3}, {0, 3, 4, 5}};
+    EXPECT_EQ(ell_bits, build([&](Kit_mesh_builder& builder) {
+        static_cast<void>(editor::add_loft(builder, editor::Kit_loft{
+            .points = ell_points, .point_count = 6, .cap_pieces = pieces, .cells = cells, .map = editor::Kit_loft_map::along, .seam_point = editor::get_kit_loft_texture_seam_point(ell_points, 6)
+        }));
+    }));
+}
+
+// The wire of machine.spring and the rope of the rope bridge.
+TEST(Geometry_graph_parts, a_sweep_is_a_wire_or_a_rope)
+{
+    constexpr float      half = 0.05f;
+    Loft_case            spring;
+    Geometry_graph_node& sides   = spring.add_rings({"a = pi * i / 6", "cos(a); 0; -sin(a)"}, 25, 1);
+    Geometry_graph_node& centers = spring.add_rings({"a = pi * i / 6", "0.5 * cos(a); 0.02 * i; -0.5 * sin(a)"}, 25, 1);
+    Geometry_graph_node& scale   = spring.test.add("float", {{"value", -half}});
+    Geometry_graph_node& wire    = spring.test.add("sweep", {{"up_scale", half}, {"cell", "diagonal_a"}, {"along", "longest_cell"}, {"slot", 3}});
+    spring.test.connect(centers, wire, 1);
+    spring.test.connect(sides,   wire, 2);
+    spring.test.connect(scale,   wire, 5);
+    const Bits                             wire_bits = spring.run(wire);
+    std::vector<editor::Kit_sweep_station> stations;
+    for (std::size_t i = 0; i < 25; ++i) {
+        stations.push_back({.center = positions_of(centers)[i], .side = positions_of(sides)[i], .up = editor::kit_y_axis});
+    }
+    EXPECT_EQ(wire_bits, build([&](Kit_mesh_builder& builder) {
+        std::vector<float> along;
+        editor::get_kit_wire_station_s(stations, half, half, along);
+        builder.set_slot(3);
+        static_cast<void>(editor::add_kit_wire(builder, stations, half, half, along));
+    }));
+
+    Loft_case            bridge;
+    Geometry_graph_node& hanging = bridge.add_rings({"x = i - 3", "x; 0.1 * x * x; 0"}, 7, 1);
+    Geometry_graph_node& rope    = bridge.test.add("sweep", {{"side_scale", -half}, {"up_scale", half}, {"shading", "smooth"}});
+    bridge.test.connect(hanging, rope, 1);
+    const Bits rope_bits = bridge.run(rope);
+    stations.clear();
+    for (const glm::vec3& center : positions_of(hanging)) {
+        stations.push_back({.center = center, .side = -half * editor::kit_z_axis, .up = half * editor::kit_y_axis});
+    }
+    EXPECT_EQ(rope_bits, build([&](Kit_mesh_builder& builder) {
+        const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
+        static_cast<void>(editor::add_sweep(builder, editor::Kit_sweep{.stations = stations, .section = section, .shading = editor::Kit_loft_shading::smooth}));
+    }));
+}
+
+// add_arch_arm(): a section of its own, an up of each station, the lengths of a finer curve; in a turned frame.
+TEST(Geometry_graph_parts, a_sweep_carries_a_section_along_a_curve_of_stated_length)
+{
+    Loft_case            arch;
+    Geometry_graph_node& frame   = arch.test.add("frame", {{"form", 1}, {"origin", {1.0f, 0.0f, 2.0f}}, {"direction", {0.6f, 0.0f, 0.8f}}});
+    Geometry_graph_node& centers = arch.add_rings({"a = pi * i / 10", "cos(a); 1.5 * sin(a); 0"}, 6, 1);
+    Geometry_graph_node& ups     = arch.add_rings({"a = pi * i / 10", "cos(a); sin(a); 0"}, 6, 1);
+    Geometry_graph_node& section = arch.test.add("profile", {{"rows", {{1.0f, 0.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, 0.0f}}}});
+    Geometry_graph_node& outer   = arch.test.add("formula_profile", {{"count", 21}, {"rows", {"a = pi * i / 40", "1.3 * cos(a); 1.8 * sin(a)"}}});
+    Geometry_graph_node& arm     = arch.test.add("sweep", {{"side_scale", 0.4f}, {"up_scale", 0.3f}, {"along", "profile"}});
+    arch.test.connect(frame,   arm, 0);
+    arch.test.connect(centers, arm, 1);
+    arch.test.connect(ups,     arm, 3);
+    arch.test.connect(section, arm, 4);
+    arch.test.connect(outer,   arm, 7);
+    const Bits      bits  = arch.run(arm);
+    const Kit_frame place = editor::make_kit_frame_turned(glm::vec3{1.0f, 0.0f, 2.0f}, glm::vec3{0.6f, 0.0f, 0.8f});
+    const Kit_frame turn{.x = place.x, .y = place.y, .z = place.z};
+    std::vector<editor::Kit_sweep_station> stations;
+    std::vector<float>                     along(6, 0.0f);
+    for (std::size_t i = 0; i < 6; ++i) {
+        stations.push_back({.center = place.at(positions_of(centers)[i]), .side = turn.at(glm::vec3{0.0f, 0.0f, 0.4f}), .up = turn.at(0.3f * positions_of(ups)[i])});
+    }
+    float length = 0.0f;
+    for (std::size_t i = 1; i < 21; ++i) {
+        length += glm::distance(outer.get_output(0).get_profile()->points[i], outer.get_output(0).get_profile()->points[i - 1]);
+        if ((i % 4) == 0) {
+            along[i / 4] = length;
+        }
+    }
+    EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+        static_cast<void>(editor::add_sweep(builder, editor::Kit_sweep{.stations = stations, .section = section.get_output(0).get_profile()->points, .station_s = along}));
+    }));
+}
+
+// add_bored_prism() of machine.nut standing, and a lobe of machine.camshaft along X, whose outline starts turned.
+TEST(Geometry_graph_parts, a_bored_plate_has_a_point_of_the_bore_to_each_of_the_outline)
+{
+    for (const bool is_lying : {false, true}) {
+        const glm::vec3      origin{0.25f, 0.5f, -0.75f};
+        const int            count   = is_lying ? 16 : 12;
+        const nlohmann::json rows    = is_lying
+            ? nlohmann::json{"a = 0.4 + 2 * pi * i / n", "r = 0.5 + 0.1 * cos(2 * pi * i / n)", "r * cos(a); -r * sin(a)"}
+            : nlohmann::json{"r = select(i % 2, 0.5 * sqrt(3), 1)", "a = 2 * pi * i / n", "r * cos(a); -r * sin(a)"};
+        Loft_case            plate;
+        Geometry_graph_node& frame   = plate.test.add("frame", {{"form", is_lying ? 5 : 0}, {"origin", {origin.x, origin.y, origin.z}}, {"direction", {1.0f, 0.0f, 0.0f}}});
+        Geometry_graph_node& outline = plate.test.add("formula_profile", {{"count", count}, {"rows", rows}});
+        Geometry_graph_node& bore    = plate.test.add("float", {{"value", 0.3f}});
+        Geometry_graph_node& part    = plate.test.add("bored_plate", {{"low_y", -0.1f}, {"high_y", 0.4f}, {"slot", 1}});
+        plate.test.connect(frame,   part, 0);
+        plate.test.connect(outline, part, 1);
+        plate.test.connect(bore,    part, 2);
+        const Bits             bits  = plate.run(part);
+        const Kit_frame        place = is_lying ? editor::make_kit_frame_along(origin, editor::kit_x_axis) : Kit_frame{.origin = origin};
+        std::vector<glm::vec2> rim   = outline.get_output(0).get_profile()->points;
+        std::vector<glm::vec3> points;
+        for (const std::pair<bool, float>& ring : {std::pair<bool, float>{false, -0.1f}, {false, 0.4f}, {true, 0.4f}, {true, -0.1f}}) {
+            for (const glm::vec2& point : rim) {
+                const glm::vec2 at = ring.first ? (0.3f * glm::normalize(point)) : point;
+                points.push_back(place.at(glm::vec3{at.x, ring.second, at.y}));
+            }
+        }
+        EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+            builder.set_slot(1);
+            editor::add_kit_bored_plate(builder, points, count, editor::get_kit_texture_seam_point(place, rim), editor::get_kit_flat_frame(place));
+        })) << is_lying;
+    }
+}
+
+TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
+{
+    class Case
+    {
+    public:
+        const char*    type;
+        nlohmann::json points;
+        nlohmann::json part;
+        const char*    message;
+    };
+    const nlohmann::json box    = {"1; i; -1", "-1; i; -1", "-1; i; 1", "1; i; 1"};
+    const nlohmann::json nought = nlohmann::json::object();
+    for (const Case& entry : {
+        Case{"loft",  box,                                        nought,                              ""},
+        Case{"loft",  box,                                        {{"ring_points", 3}},                "The 8 points are no whole number of rings of 3"},
+        Case{"loft",  box,                                        {{"ring_points", 8}},                "The points make 1 ring of 8"},
+        Case{"loft",  {"1; i; 1", "-1; i; 1", "-1; i; -1", "1; i; -1"}, nought,                        "inside out"},
+        Case{"loft",  {"1; i; -1", "1; i; -1", "-1; i; 1", "1; i; 1"},  nought,                        "The points 0 and 1 of the ring 0 are one"},
+        Case{"loft",  {"1; 0; -1", "-1; i; -1", "-1; i; 1", "1; i; 1"}, nought,                        "The point 0 of the rings 0 and 1 is one"},
+        Case{"loft",  {"1; i; -1", "0; i; 0", "-1; i; 1", "1; i; 1"},   {{"seam_point", 4}},           "The seam is at the point 4 of 4"},
+        Case{"loft",  {"0.9; i; 0", "1; i; -1", "-1; i; 0", "1; i; 1"}, nought,                        "The first ring is concave"},
+        Case{"loft",  box,                                        {{"pieces", {{0, 1, 2}}}},           "The pieces do not cover the first ring once"},
+        Case{"loft",  box,                                        {{"pieces", {{0, 1, 4}}}},           "The piece 1 has the point 4 of 4"},
+        Case{"loft",  box,                                        {{"around_length", -1.0f}},          "The length around is -1"},
+        Case{"loft",  box,                                        {{"along", "profile"}},              "none is linked"},
+        Case{"loft",  box,                                        {{"cells", "3 * i + j"}},            "The cells are 3 at i = 0, j = 3"},
+        Case{"loft",  box,                                        {{"last_end", "point"}, {"last_point", {0.0f, -9.0f, 0.0f}}}, "inside out"},
+        Case{"sweep", {"i; 0; 0"},                                {{"side_scale", -0.1f}},             ""},
+        Case{"sweep", {"i; 0; 0"},                                nought,                              "inside out"},
+        Case{"sweep", {"if eq(i, 0): i; 0; 0"},                   nought,                              "The sweep has 1 stations"},
+        Case{"sweep", {"0; 0; 0"},                                nought,                              "The point 0 of the rings 0 and 1 is one"}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& points = test.add("formula_points", {{"rows", entry.points}, {"count", 2}});
+        Geometry_graph_node& part   = test.add(entry.type, entry.part);
+        test.connect(points, part, 1);
+        test.graph.evaluate();
+        EXPECT_EQ(part.get_refused_parameters(), "") << entry.message;
+        const std::vector<std::string> warnings = part.get_warnings();
+        if (std::string_view{entry.message}.empty()) {
+            EXPECT_TRUE(warnings.empty()) << warnings.front();
+            EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), 1u);
+        } else {
+            ASSERT_EQ(warnings.size(), 1u) << entry.message;
+            EXPECT_NE(warnings.front().find(entry.message), std::string::npos) << warnings.front();
+            EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), 0u);
+        }
+    }
+    for (const auto& [rows, parameters, message] : std::initializer_list<std::tuple<nlohmann::json, nlohmann::json, const char*>>{
+        {{"1; 0", "0; -1", "-1; 0", "0; 1"}, nought,                              ""},
+        {{"1; 0", "0; 1", "-1; 0", "0; -1"}, nought,                              "does not run counter-clockwise"},
+        {{"1; 0", "0; -1", "-1; 0", "0; 1"}, {{"bore", 1.0f}},                    "The bore reaches the point 1"},
+        {{"1; 0", "0; -1", "-1; 0", "0; 1"}, {{"bore", 0.0f}},                    "The bore has no radius"},
+        {{"1; 0", "0; -1", "-1; 0", "0; 1"}, {{"low_y", 1.0f}, {"high_y", 0.0f}}, "The plate has no thickness"},
+        {{"1; 0", "0; -1"},                  nought,                              "The outline has 2 points"}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& part = test.add("bored_plate", parameters);
+        test.connect(test.add("formula_profile", {{"rows", rows}}), part, 1);
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        EXPECT_EQ(warnings.empty(), std::string_view{message}.empty()) << message;
+        EXPECT_TRUE(warnings.empty() || (warnings.front().find(message) != std::string::npos)) << warnings.front();
+    }
+    // Lists of other lengths than the rings and the stations.
+    Part_graph           test;
+    Geometry_graph_node& points  = test.add("formula_points", {{"rows", box}, {"count", 3}});
+    Geometry_graph_node& profile = test.add("formula_profile", {{"rows", {"0; i"}}, {"count", 4}});
+    Geometry_graph_node& loft    = test.add("loft");
+    Geometry_graph_node& two     = test.add("formula_points", {{"rows", {"0; 0; 1"}}, {"count", 2}});
+    Geometry_graph_node& sweep   = test.add("sweep");
+    test.connect(points,  loft,  1);
+    test.connect(profile, loft,  3);
+    test.connect(points,  sweep, 1);
+    test.connect(two,     sweep, 2);
+    test.graph.evaluate();
+    ASSERT_EQ(loft.get_warnings().size(), 1u);
+    EXPECT_TRUE(loft.get_warnings().front().starts_with("The profile has 4 points; it takes 3")) << loft.get_warnings().front();
+    ASSERT_EQ(sweep.get_warnings().size(), 1u);
+    EXPECT_TRUE(sweep.get_warnings().front().starts_with("2 sides for 12 centers")) << sweep.get_warnings().front();
+    for (const nlohmann::json& bad : {
+        nlohmann::json{{"ring_points", 2}}, nlohmann::json{{"first_end", "fan"}}, nlohmann::json{{"cells", "k"}}, nlohmann::json{{"hard_rings", "j"}}, nlohmann::json{{"hard_lines", "i"}},
+        nlohmann::json{{"pieces", {{0, "k"}}}}, nlohmann::json{{"seam_point", -2}}, nlohmann::json{{"slot", -1}}, nlohmann::json{{"wrap", "open"}}
+    }) {
+        EXPECT_FALSE(loft.refuse_parameters(bad).empty()) << bad;
+    }
+    EXPECT_FALSE(sweep.refuse_parameters({{"cell", "mirrored"}}).empty());
 }
 
 // add_beam() between two points is a box in its frame.

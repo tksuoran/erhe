@@ -3771,7 +3771,7 @@ Parameters `form` (`straight`, `elbow`, `tee`; default `straight`), `diameter`
 elbow turns, 15 - 90 degrees, default 90), `flanges` (`none`, `ends`; default
 `ends`), `seed` and `segments` (points around the pipe, 6 - 16, default 10);
 slot `metal`; connectors start, end and branch; a triangle mesh body; tags
-`industrial` and `pipe`.
+`industrial` and `pipe`. Built from `res/editor/kit_shapes/industrial.pipe.json`.
 Handles: `length` as faces (x) for `straight` and `tee` on the end's ring
 above the bore and a proportional one (-x, the leg's end ring) for `elbow`;
 `diameter` as lines from the axis (z both ways for `straight`, +z for `elbow`

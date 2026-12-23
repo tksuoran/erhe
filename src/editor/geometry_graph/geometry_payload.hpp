@@ -50,9 +50,7 @@ public:
     static constexpr std::size_t kit_light_frame  = 22;
 };
 
-// Points scattered on a surface, flowing through "points" pins
-// (Distribute_points_node output). Positions and normals are parallel
-// arrays; normals may be empty when the source provides none.
+// Points on "points" pins, scattered on a surface or by formulas; normals are parallel to them, or empty.
 class Point_cloud
 {
 public:

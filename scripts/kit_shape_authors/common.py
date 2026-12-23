@@ -330,10 +330,21 @@ class Shape_author:
         return node
 
     def formula_profile(self, position, inputs, rows, count=None):
-        """rows are "x; y" or "x; y; slot" over the inputs (add_formulas()), i and n; count is the source of n, 1 without it."""
+        """rows are "x; y" or "x; y; slot" over the inputs (add_formulas()), i and n, with "if condition:" before it for a point that
+        is not always there, or "name = formula" for the rows below; count is the source of n, 1 without it."""
         node = self.add_formulas("formula_profile", position, inputs, rows=list(rows))
         if count is not None:
             self.link(count, node, "count")
+        return node
+
+    def formula_points(self, position, inputs, rows, over=None, count=None, around=None, width=460):
+        """Points in space: rows are "x; y; z" as those of formula_profile(). Each runs for j from 0 to m, the source around (1 without it),
+        at every i: a ring. over is a profile whose points are counted in place of count; the one at i is p.x and p.y."""
+        node = self.add_formulas("formula_points", position, inputs, rows=list(rows))
+        self.widths[node] = width
+        for source, pin in ((over, "over"), (count, "count"), (around, "around")):
+            if source is not None:
+                self.link(source, node, pin)
         return node
 
     def box(self, position, low, high, node=None, frame=None, **parameters):

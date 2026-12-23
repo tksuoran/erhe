@@ -63,13 +63,18 @@ with one `shape_output` node.
 - The order of the links to `shape_output` says nothing: property mappings are
   listed by property, detail counts by parameter and supplies by connector and
   property. Two detail counts on one input and two equal mappings are refused.
-- `box`, `prism`, `lathe`, `extrusion`, `transform_part`, `repeat_part` and `switch_part` make the mesh
+- `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `transform_part`,
+  `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `extrusion` takes a concave outline with its convex `pieces`, each a list of
   points counted from 0. A point may be a formula without spaces over `n`, the
   points of the outline, and `i`, from 0 to the `piece count`, for which the pieces
   repeat: `i i+1 n-2-i n-1-i` are the quads of a band whose outline runs along
   one side and back along the other, and `0 i+1 i+2` a fan.
+- `formula_points` makes the points of a `loft` or a `sweep` by formulas
+  (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
+  index to the next, such as a length summed over stations, is a named row there or
+  in `formula_profile`; the runs of a for-each group share none.
 - `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it
   passes the checks of a kit mesh; what it fails is told on the node. The part
   holds a copy no later run writes. Its edges are hard by angle, all hard, or as
@@ -265,8 +270,8 @@ drag step and placing times.
 
 `architecture.buttress`, `architecture.timber_bay`, `architecture.wall`,
 `architecture.pillar`, `basic.block`, `basic.cylinder`, `basic.floor_slab`,
-`harbour.crane`, `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.tank`,
-`industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
+`harbour.crane`, `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`,
+`industrial.pipe`, `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`,
 `machine.follower`, `machine.gear`, `machine.pillow_block`,
 `machine.piston`, `machine.pulley`, `machine.rack`, `prop.cart`,
@@ -338,6 +343,9 @@ The buttress and the crane, measured the same way:
 | crane | 17.1 | 17.8 |
 
 The crankshaft has no handle.
+
+The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
+runs.
 
 Gear and lighthouse differ from the others in their meshes, not in their graphs:
 the run of the gear's graph takes 0.35 ms and that of the lighthouse 0.21 ms,

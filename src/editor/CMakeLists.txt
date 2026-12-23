@@ -372,8 +372,12 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/for_each_index_node.hpp
     geometry_graph/nodes/formula_inputs.cpp
     geometry_graph/nodes/formula_inputs.hpp
+    geometry_graph/nodes/formula_points_node.cpp
+    geometry_graph/nodes/formula_points_node.hpp
     geometry_graph/nodes/formula_profile_node.cpp
     geometry_graph/nodes/formula_profile_node.hpp
+    geometry_graph/nodes/formula_rows_node.cpp
+    geometry_graph/nodes/formula_rows_node.hpp
     geometry_graph/nodes/formulas_node.cpp
     geometry_graph/nodes/formulas_node.hpp
     geometry_graph/nodes/frame_node.cpp
@@ -400,6 +404,10 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/material_node.hpp
     geometry_graph/nodes/lathe_nodes.cpp
     geometry_graph/nodes/lathe_nodes.hpp
+    geometry_graph/nodes/loft_nodes.cpp
+    geometry_graph/nodes/loft_nodes.hpp
+    geometry_graph/nodes/outline_pieces.cpp
+    geometry_graph/nodes/outline_pieces.hpp
     geometry_graph/nodes/math_node.cpp
     geometry_graph/nodes/math_node.hpp
     geometry_graph/nodes/mesh_box_node.cpp

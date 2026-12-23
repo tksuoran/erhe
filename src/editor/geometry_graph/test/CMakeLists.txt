@@ -101,7 +101,9 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/extrusion_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/for_each_index_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_inputs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_points_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_profile_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formula_rows_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/formulas_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_part_nodes.cpp
@@ -117,6 +119,8 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_torus_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lathe_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/loft_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/outline_pieces.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
