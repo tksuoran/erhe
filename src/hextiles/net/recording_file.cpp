@@ -207,9 +207,11 @@ private:
     {
         const bool is_exclusive = kind == Lock_kind::exclusive;
 #if defined(_WIN32)
+        // A lock of Windows blocks reads of its range: one byte that no file reaches makes it a sign only, as flock() is
         OVERLAPPED overlapped{};
+        overlapped.OffsetHigh = 0x7fffffff;
         const DWORD flags = LOCKFILE_FAIL_IMMEDIATELY | (is_exclusive ? LOCKFILE_EXCLUSIVE_LOCK : 0);
-        return LockFileEx(m_handle, flags, 0, MAXDWORD, MAXDWORD, &overlapped) != 0;
+        return LockFileEx(m_handle, flags, 0, 1, 0, &overlapped) != 0;
 #else
         return ::flock(m_fd, (is_exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) == 0;
 #endif
