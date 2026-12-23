@@ -191,6 +191,7 @@ level `error` when one fails.
 | `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
+| `{"drop_files": ["<path>"]}` | Drops these files on the window, all in one drop; a relative path is made absolute |
 | `{"screenshot": "<path>"}` | The window as a PNG file, by `Context::write_screenshot` of the program; `Device::capture_last_frame()` needs a headless window |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |

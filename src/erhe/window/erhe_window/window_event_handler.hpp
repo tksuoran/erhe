@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace erhe::xr {
     class Xr_action;
@@ -192,7 +195,8 @@ enum class Input_event_type : unsigned int {
     xr_boolean_event        = 14,
     xr_float_event          = 15,
     xr_vector2f_event       = 16,
-    window_scale_event      = 17
+    window_scale_event      = 17,
+    file_drop_event         = 18
 };
 
 class Key_event
@@ -348,6 +352,15 @@ public:
     [[nodiscard]] auto describe() const -> std::string;
 };
 
+// The files and folders of one drop on the window (doc/erhe/window.md "File drop")
+class File_drop_event
+{
+public:
+    std::vector<std::filesystem::path> paths;
+
+    [[nodiscard]] auto describe() const -> std::string;
+};
+
 class Input_event
 {
 public:
@@ -374,6 +387,7 @@ public:
         Xr_vector2f_event       xr_vector2f_event;
         bool                    dummy;
     } u;
+    std::shared_ptr<const File_drop_event> file_drop_event{}; // set for that type only; not in the union, which holds trivial types
 
     // A key, mouse button, controller button or XR boolean action going down.
     [[nodiscard]] auto is_press() const -> bool;
@@ -400,6 +414,7 @@ public:
     virtual auto on_window_close_event     (const Input_event&) -> bool { return false; }
     virtual auto on_window_refresh_event   (const Input_event&) -> bool { return false; }
     virtual auto on_window_scale_event     (const Input_event&) -> bool { return false; }
+    virtual auto on_file_drop_event        (const Input_event&) -> bool { return false; }
     virtual auto on_xr_boolean_event       (const Input_event&) -> bool { return false; }
     virtual auto on_xr_float_event         (const Input_event&) -> bool { return false; }
     virtual auto on_xr_vector2f_event      (const Input_event&) -> bool { return false; }

@@ -97,6 +97,7 @@ private:
     [[nodiscard]] auto run_wheel         (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_hold_shift    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_key           (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_drop_files    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_screenshot    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_run           (const nlohmann::json& arguments) -> Step_state;
 

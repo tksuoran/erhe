@@ -18,7 +18,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 namespace gl {
 
@@ -310,6 +312,20 @@ void window_cursor_enter_callback(GLFWwindow* glfw_window, int entered)
     }
 }
 
+void file_drop_event_callback(GLFWwindow* glfw_window, int count, const char** utf8_paths)
+{
+    const int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto* const window = reinterpret_cast<Context_window*>(glfwGetWindowUserPointer(glfw_window));
+    if (window != nullptr) {
+        std::vector<std::filesystem::path> paths;
+        for (int i = 0; i < count; ++i) {
+            const std::string_view utf8_path{utf8_paths[i]};
+            paths.emplace_back(std::u8string{utf8_path.begin(), utf8_path.end()});
+        }
+        window->handle_file_drop_event(timestamp_ns, std::move(paths));
+    }
+}
+
 } // namespace
 
 auto Context_window::get_window_configuration() const -> const Window_configuration&
@@ -521,6 +537,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     glfwSetWindowCloseCallback  (window, window_close_event_callback);
     glfwSetWindowFocusCallback  (window, window_focus_event_callback);
     glfwSetCursorEnterCallback  (window, window_cursor_enter_callback);
+    glfwSetDropCallback         (window, file_drop_event_callback);
 
     m_configuration = configuration;
     m_configuration.device_input = Device_input::accept; // until the cursors exist
@@ -973,6 +990,23 @@ void Context_window::handle_cursor_enter_event(int64_t timestamp_ns, int entered
         }
     );
     log_window_event->trace(m_input_events[m_input_event_queue_write].back().describe());
+}
+
+void Context_window::handle_file_drop_event(int64_t timestamp_ns, std::vector<std::filesystem::path>&& paths)
+{
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
+    m_input_events[m_input_event_queue_write].push_back(
+        Input_event{
+            .type = Input_event_type::file_drop_event,
+            .timestamp_ns = timestamp_ns,
+            .u = {
+                .dummy = true
+            },
+            .file_drop_event = std::make_shared<const File_drop_event>(File_drop_event{.paths = std::move(paths)})
+        }
+    );
 }
 
 void Context_window::handle_char_event(int64_t timestamp_ns, unsigned int codepoint)

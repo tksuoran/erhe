@@ -112,6 +112,7 @@ public:
     void handle_window_close_event        (int64_t timestamp_ns);
     void handle_window_focus_event        (int64_t timestamp_ns, int focused);
     void handle_cursor_enter_event        (int64_t timestamp_ns, int entered);
+    void handle_file_drop_event           (int64_t timestamp_ns, std::vector<std::filesystem::path>&& paths);
 
     void set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback);
     void inject_input_event                  (const Input_event& event);

@@ -10,6 +10,7 @@ Platform windowing abstraction over SDL and GLFW. Provides window creation, Open
 - `Window_configuration` -- Configuration struct for window creation: color depth, depth/stencil, MSAA, swap interval, fullscreen, size, title, GL version, context sharing.
 - `Input_event` -- Tagged union of all input event types with a timestamp.
 - `Input_event_handler` -- Abstract base class with virtual `on_*_event()` methods for each event type. `dispatch_input_event()` routes events to the correct handler.
+- `File_drop_event` -- The files of one drop on the window ("File drop").
 - `Key_event`, `Mouse_move_event`, `Mouse_button_event`, `Mouse_wheel_event`, `Controller_axis_event`, etc. -- Individual event data classes.
 - `Xr_boolean_event`, `Xr_float_event`, `Xr_vector2f_event` -- XR controller action events integrated into the input system.
 - `Keycode` / `Mouse_button` / `Key_modifier_mask` -- Constants for keys, mouse buttons, and modifier flags.
@@ -59,7 +60,7 @@ XR event types (`Xr_action_boolean`, etc.) are forward-declared in `window_event
 `Window_configuration::device_input` and `Context_window::set_device_input()`
 (`Device_input` `accept`, the default, or `ignore`) say whether the window
 reports what its user does. With `ignore` the mouse, keyboard, text,
-controller, cursor enter / leave and focus events produce no input events,
+controller, cursor enter / leave, focus and file drop events produce no input events,
 `get_cursor_position()` is (0, 0), the cursor over the window is the "not
 allowed" shape whatever `set_cursor()` asks, and
 `set_cursor_relative_hold()` does nothing. Resize, refresh, scale and close
@@ -68,6 +69,19 @@ having left and the focus as lost, so no hover or held key stays behind;
 switching back reports the window's actual focus and cursor. The editor's
 automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
 mode"); `erhe_window_tests` covers the SDL window.
+
+## File drop
+
+Files dropped on the window arrive as one `Input_event` of the type
+`file_drop_event` for the whole drop, however many files it has, so its
+consumer sees which files belong together. `Input_event::file_drop_event`
+points to the `File_drop_event`, whose `paths` (at least one, a file or a
+folder each, absolute) are in the order the window system gives them; it is set
+for this type only and stays valid in copies of the event.
+`Input_event_handler::on_file_drop_event()` receives it. SDL brackets the files
+of a drop between a begin and a complete event, and the event is made at the
+complete one; a drop of text and a drag that leaves the window make none. The
+null window reports injected drops only.
 
 ## Injected input events
 

@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -107,6 +108,7 @@ public:
     void handle_window_close_event        (int64_t timestamp);
     void handle_window_focus_event        (int64_t timestamp, bool focused);
     void handle_cursor_enter_event        (int64_t timestamp, bool entered);
+    void handle_file_drop_event           (int64_t timestamp, std::vector<std::filesystem::path>&& paths);
 
     void set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback);
     void inject_input_event                  (const Input_event& event);
@@ -230,6 +232,7 @@ private:
     std::vector<Joystick_info> m_joystick_info;
     int                        m_input_event_queue_write{0};
     std::vector<Input_event>   m_input_events[2];
+    std::vector<std::filesystem::path> m_drop_paths; // of the drop that is not complete yet
     std::thread                m_joystick_scan_task;
     std::function<void(Context_window& context_window)> m_input_event_synthesizer_callback;
     std::function<void()>      m_redraw_callback;

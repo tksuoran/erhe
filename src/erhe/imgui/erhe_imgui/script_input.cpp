@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
+#include <utility>
 
 namespace erhe::imgui {
 
@@ -164,6 +166,16 @@ void Script_input::enter_text(const std::string_view utf8_text)
         ++m_end_frame;
         begin = end;
     }
+    end_gesture();
+}
+
+void Script_input::drop_files(std::vector<std::filesystem::path> paths)
+{
+    begin_gesture();
+    erhe::window::Input_event event = make_event(erhe::window::Input_event_type::file_drop_event);
+    event.file_drop_event = std::make_shared<const erhe::window::File_drop_event>(erhe::window::File_drop_event{.paths = std::move(paths)});
+    add(event);
+    ++m_end_frame;
     end_gesture();
 }
 

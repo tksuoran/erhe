@@ -47,7 +47,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 namespace gl {
 
@@ -1315,6 +1317,11 @@ namespace {
         case SDL_EVENT_JOYSTICK_AXIS_MOTION:
         case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
         case SDL_EVENT_JOYSTICK_BUTTON_UP:
+        case SDL_EVENT_DROP_BEGIN:
+        case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_TEXT:
+        case SDL_EVENT_DROP_POSITION:
+        case SDL_EVENT_DROP_COMPLETE:
             return true;
         default:
             return false;
@@ -1439,6 +1446,23 @@ void Context_window::handle_sdl_event(void* sdl_event)
                 handle_window_close_event(timestamp);
                 break;
             }
+            case SDL_EVENT_DROP_BEGIN: {
+                m_drop_paths.clear();
+                break;
+            }
+            case SDL_EVENT_DROP_FILE: {
+                const std::string_view utf8_path{poll_event.drop.data};
+                m_drop_paths.emplace_back(std::u8string{utf8_path.begin(), utf8_path.end()});
+                break;
+            }
+            case SDL_EVENT_DROP_COMPLETE: {
+                // A drop of text, or a drag that left the window, has no files
+                if (!m_drop_paths.empty()) {
+                    handle_file_drop_event(timestamp, std::move(m_drop_paths));
+                    m_drop_paths.clear();
+                }
+                break;
+            }
             case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
                 //// log_window_event->info("SDL_EVENT_JOYSTICK_AXIS_MOTION axis = {} value = {}", poll_event.jaxis.axis, poll_event.jaxis.value);
                 handle_controller_axis_event(timestamp, poll_event.jaxis.which, poll_event.jaxis.axis, poll_event.jaxis.value);
@@ -1497,6 +1521,7 @@ void Context_window::set_device_input(const Device_input device_input)
         set_cursor_relative_hold(false);
         set_cursor(Mouse_cursor_NotAllowed);
         m_key_modifiers = 0;
+        m_drop_paths.clear();
         handle_cursor_enter_event(timestamp, false);
         handle_window_focus_event(timestamp, false);
         m_configuration.device_input = device_input;
@@ -1878,6 +1903,20 @@ void Context_window::handle_mouse_move(int64_t timestamp, float x, float y, floa
             }
         );
     }
+}
+
+void Context_window::handle_file_drop_event(int64_t timestamp, std::vector<std::filesystem::path>&& paths)
+{
+    m_input_events[m_input_event_queue_write].push_back(
+        Input_event{
+            .type = Input_event_type::file_drop_event,
+            .timestamp_ns = timestamp,
+            .u = {
+                .dummy = true
+            },
+            .file_drop_event = std::make_shared<const File_drop_event>(File_drop_event{.paths = std::move(paths)})
+        }
+    );
 }
 
 void Context_window::handle_controller_axis_event(int64_t timestamp, int device, int axis, int value_)

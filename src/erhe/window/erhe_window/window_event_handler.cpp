@@ -192,6 +192,7 @@ auto Input_event_handler::dispatch_input_event(erhe::window::Input_event& input_
         case Input_event_type::window_close_event     : input_event.handled = on_window_close_event     (input_event); break;
         case Input_event_type::window_refresh_event   : input_event.handled = on_window_refresh_event   (input_event); break;
         case Input_event_type::window_scale_event     : input_event.handled = on_window_scale_event     (input_event); break;
+        case Input_event_type::file_drop_event        : input_event.handled = on_file_drop_event        (input_event); break;
         case Input_event_type::xr_boolean_event       : input_event.handled = on_xr_boolean_event       (input_event); break;
         case Input_event_type::xr_float_event         : input_event.handled = on_xr_float_event         (input_event); break;
         case Input_event_type::xr_vector2f_event      : input_event.handled = on_xr_vector2f_event      (input_event); break;
@@ -229,6 +230,7 @@ auto Input_event::is_press() const -> bool
         case Input_event_type::window_close_event     : return u.window_close_event.describe();
         case Input_event_type::window_refresh_event   : return u.window_refresh_event.describe();
         case Input_event_type::window_scale_event     : return u.window_scale_event.describe();
+        case Input_event_type::file_drop_event        : return file_drop_event->describe();
         case Input_event_type::xr_boolean_event       : return u.xr_boolean_event.describe();
         case Input_event_type::xr_float_event         : return u.xr_float_event.describe();
         case Input_event_type::xr_vector2f_event      : return u.xr_vector2f_event.describe();
@@ -304,6 +306,18 @@ auto Input_event::is_press() const -> bool
 [[nodiscard]] auto Window_scale_event::describe() const -> std::string
 {
     return fmt::format("Window_scale_event scale = {}", scale);
+}
+
+[[nodiscard]] auto File_drop_event::describe() const -> std::string
+{
+    std::string text = fmt::format("File_drop_event {} paths:", paths.size());
+    for (const std::filesystem::path& path : paths) {
+        const std::u8string utf8_path = path.u8string();
+        text += " '";
+        text.append(utf8_path.begin(), utf8_path.end());
+        text += "'";
+    }
+    return text;
 }
 
 [[nodiscard]] auto Xr_boolean_event::describe() const -> std::string

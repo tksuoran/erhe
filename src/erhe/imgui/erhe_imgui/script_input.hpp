@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string_view>
 #include <vector>
 
@@ -38,6 +39,7 @@ public:
     void press_key (erhe::window::Keycode key, erhe::window::Key_modifier_mask modifier_mask = 0);
     void hold_shift(erhe::window::Key_modifier_mask modifier_mask); // Key_modifier_bit_shift presses it and 0 releases it
     void enter_text(std::string_view utf8_text);
+    void drop_files(std::vector<std::filesystem::path> paths); // all in one drop
 
     // Before the window polls its events, once per frame
     void update();

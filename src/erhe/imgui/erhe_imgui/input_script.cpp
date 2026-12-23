@@ -15,6 +15,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace erhe::imgui {
 
@@ -78,6 +79,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("wheel"         )) { return run_wheel         (step.at("wheel"         )); }
     if (step.contains("key"           )) { return run_key           (step.at("key"           )); }
     if (step.contains("hold_shift"    )) { return run_hold_shift    (step.at("hold_shift"    )); }
+    if (step.contains("drop_files"    )) { return run_drop_files    (step.at("drop_files"    )); }
     if (step.contains("screenshot"    )) { return run_screenshot    (step.at("screenshot"    )); }
     if (step.contains("quit"          )) { m_steps.resize(1); return Step_state::done; }
     if (step.contains("run"           )) { return run_run           (step.at("run"           )); }
@@ -373,6 +375,20 @@ auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
         return Step_state::failed;
     }
     m_input.press_key(key);
+    return Step_state::done;
+}
+
+auto Input_script::run_drop_files(const nlohmann::json& arguments) -> Step_state
+{
+    std::vector<std::filesystem::path> paths;
+    for (const std::string& utf8_path : arguments.get<std::vector<std::string>>()) {
+        paths.push_back(std::filesystem::absolute(std::filesystem::path{std::u8string{utf8_path.begin(), utf8_path.end()}})); // as the window system gives them
+    }
+    if (paths.empty()) {
+        m_status = "there is no file to drop";
+        return Step_state::failed;
+    }
+    m_input.drop_files(std::move(paths));
     return Step_state::done;
 }
 
