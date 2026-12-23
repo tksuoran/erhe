@@ -467,45 +467,29 @@ void Schematic_window::create_link(const ax::NodeEditor::PinId& lhs, const ax::N
     });
 }
 
-void Schematic_window::delete_link(const ax::NodeEditor::LinkId& link_id)
+void Schematic_window::collect_selected_canvas_links(std::vector<std::uintptr_t>& out)
 {
-    if (!is_connector_id(link_id.Get())) {
-        Graph_editor_window_base::delete_link(link_id);
-        return;
-    }
-    if (m_play_hold != Play_hold::playing) {
-        const std::uintptr_t id = link_id.Get();
-        queue_removal({}, {}, std::span<const std::uintptr_t>{&id, 1});
-    }
-}
-
-void Schematic_window::collect_selected_connections(std::vector<std::uintptr_t>& out_link_ids) const
-{
-    out_link_ids.clear();
     if (const std::shared_ptr<Scene_schematic> schematic = m_schematic.lock(); schematic) {
         for (const auto& [owner_id, owner] : schematic->get_connections().get_owners()) {
             for (const Schematic_connection& connection : owner.records) {
                 if (m_node_editor->IsLinkSelected(ax::NodeEditor::LinkId{connection.link_id})) {
-                    out_link_ids.push_back(connection.link_id);
+                    out.push_back(connection.link_id);
                 }
             }
         }
     }
 }
 
-auto Schematic_window::has_selected_canvas_links() -> bool
+void Schematic_window::remove_from_canvas(
+    const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+    const std::span<erhe::graph::Link* const>              links,
+    const std::span<const std::uintptr_t>                  canvas_links
+)
 {
-    collect_selected_connections(m_connection_link_ids);
-    return !m_connection_link_ids.empty();
-}
-
-void Schematic_window::remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
-{
-    collect_selected_connections(m_connection_link_ids);
-    if (m_connection_link_ids.empty()) {
+    if (canvas_links.empty()) {
         remove_items(nodes, links);
-    } else {
-        queue_removal(nodes, links, m_connection_link_ids);
+    } else if (m_play_hold != Play_hold::playing) {
+        queue_removal(nodes, links, canvas_links);
     }
 }
 

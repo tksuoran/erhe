@@ -978,19 +978,25 @@ void Texture_graph_window::reseed_all()
     if (!get_current_graph_texture()) {
         return; // empty state - no asset selected
     }
-    // Give every seeded node a fresh pattern. Each node's reseed is an
-    // individually undoable parameter change (partial {"seed": value} update).
+    // Give every seeded node a fresh pattern, as one undo entry.
+    Compound_operation::Parameters parameters;
     for (const std::shared_ptr<Texture_graph_node>& node : mutable_nodes()) {
-        Texture_descriptor_node* descriptor_node = dynamic_cast<Texture_descriptor_node*>(node.get());
-        if ((descriptor_node != nullptr) && descriptor_node->is_seeded()) {
-            nlohmann::json parameters = nlohmann::json::object();
-            parameters["seed"] = texture_graph_next_reseed_value(node->get_id());
-            std::string refusal;
-            if (set_node_parameters(node, parameters, refusal) == Operation_outcome::refused) {
-                log_graph_editor->warn("Reseed all refused: {}", refusal);
-                return; // the next nodes would be refused for the same reason
-            }
+        const Texture_descriptor_node* const descriptor_node = dynamic_cast<const Texture_descriptor_node*>(node.get());
+        if ((descriptor_node == nullptr) || !descriptor_node->is_seeded()) {
+            continue;
         }
+        std::string before = node->dump_parameters();
+        node->read_parameters(nlohmann::json{{"seed", texture_graph_next_reseed_value(node->get_id())}});
+        parameters.operations.push_back(std::make_shared<Texture_graph_parameter_operation>(node, std::move(before), node->dump_parameters()));
+    }
+    if (parameters.operations.empty()) {
+        return;
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Compound_operation>(std::move(parameters));
+    operation->set_description("Texture graph reseed all");
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        operation->undo(m_app_context); // the values are live already
+        log_graph_editor->warn("Reseed all refused: {}", operation->get_error());
     }
 }
 

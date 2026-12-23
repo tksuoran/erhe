@@ -101,10 +101,13 @@ private:
     void draw_connection(const Schematic_piece_node& owner, const Schematic_piece_node& target, const Schematic_connection& connection);
     void connector_menu(); // of the connector pin it was opened on
     [[nodiscard]] auto get_new_link_style(New_link new_link) const -> New_link_style override;
-    [[nodiscard]] auto has_selected_canvas_links() -> bool override;
-    void remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
+    void collect_selected_canvas_links(std::vector<std::uintptr_t>& out) override;
+    void remove_from_canvas(
+        const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+        std::span<erhe::graph::Link* const>                    links,
+        std::span<const std::uintptr_t>                        canvas_links
+    ) override;
     void create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) override;
-    void delete_link(const ax::NodeEditor::LinkId& link_id) override;
 
     // A connector pin of the canvas; no piece when the pin has gone or is of something else.
     class Connector_pin
@@ -129,7 +132,6 @@ private:
     void make_connector_join(std::uintptr_t start_pin_id, std::uintptr_t end_pin_id);
     [[nodiscard]] auto refuse_connector_join() -> std::string; // fills the rest of m_connector_join
     void update_connector_drag(); // before the canvas is drawn
-    void collect_selected_connections(std::vector<std::uintptr_t>& out_link_ids) const;
     // As one undo entry, in the next frame's prepare phase: what goes may be what this frame draws.
     void queue_removal(
         const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
@@ -157,7 +159,6 @@ private:
     std::uintptr_t                       m_dragged_pin_id{0}; // a connector's
     Connector_join                       m_connector_join;
     std::string                          m_connect_tip;       // of the pins under the drag at the last draw
-    std::vector<std::uintptr_t>          m_connection_link_ids; // scratch
     bool                                 m_scene_selection_changed{true};
     bool                                 m_is_empty{false}; // at the last draw
     erhe::message_bus::Subscription<Selection_message>   m_selection_subscription;

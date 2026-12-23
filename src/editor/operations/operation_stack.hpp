@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operations/follow_up.hpp"
 #include "operations/live_edit.hpp"
 #include "operations/operation.hpp"
 #include "operations/operation_group.hpp"
@@ -277,12 +278,7 @@ private:
     void begin_recording();
     void end_recording(const Operation& operation);
     void mark_prepared_status_stale();
-    enum class Follow_up : unsigned int {
-        none = 0,
-        joins_last, // the newest entry, group member or live edit part
-        is_entry    // what caused it is recorded elsewhere
-    };
-    void request_follow_up(Follow_up follow_up);
+    void request_follow_up(Follow_up follow_up, const Operation& cause);
     void run_follow_up();
     void settle();
     [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
@@ -305,6 +301,7 @@ private:
     Follow_up_hook                          m_follow_up_hook;
     Settle_hook                             m_settle_hook;
     Follow_up                               m_follow_up{Follow_up::none}; // waits for run_follow_up()
+    std::string                             m_follow_up_cause;           // describes the entry it waits for
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};
 

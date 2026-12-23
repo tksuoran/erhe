@@ -223,7 +223,6 @@ protected:
     // Pins as the canvas knows them, in the order of the drag; the base takes them for pins of the graph.
     [[nodiscard]] virtual auto is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool;
     virtual void create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs);
-    virtual void delete_link(const ax::NodeEditor::LinkId& link_id);
     virtual void on_node_double_clicked(const std::shared_ptr<Graph_editor_node>& node);
     // The scene node highlighted while the graph node is hovered; the base has none.
     [[nodiscard]] virtual auto get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node>;
@@ -356,10 +355,14 @@ protected:
     };
     [[nodiscard]] virtual auto get_new_link_style(New_link new_link) const -> New_link_style;
 
-    // For Delete: whether links are selected that only this editor's canvas has, and the removal of all that is selected as one
-    // undo step. The base has no such links, and removes the items.
-    [[nodiscard]] virtual auto has_selected_canvas_links() -> bool;
-    virtual void remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links);
+    // Links that only this editor's canvas has, by their ids there: those selected, and the removal of them with nodes and links of
+    // the graph as one undo step. The base has none, and removes the items.
+    virtual void collect_selected_canvas_links(std::vector<std::uintptr_t>& out);
+    virtual void remove_from_canvas(
+        const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+        std::span<erhe::graph::Link* const>                    links,
+        std::span<const std::uintptr_t>                        canvas_links
+    );
 
     // Makes this window the edit focus while it has the ImGui focus; call inside the window, at the top of imgui().
     void update_edit_focus(App_context& context);
@@ -496,6 +499,7 @@ private:
     void record_layout_edit(App_context& context);          // once the gesture has ended
     std::size_t                                     m_context_menu_node_id{0}; // the node the open node context menu was opened on
     std::vector<erhe::graph::Link*>                 m_selected_links_scratch;
+    std::vector<std::uintptr_t> m_selected_canvas_links_scratch;
     App_context*                                    m_edit_focus_context{nullptr}; // set by update_edit_focus(), told of the destruction
     bool                                            m_paste_pending{false};
     bool                                            m_focus_requested{false};

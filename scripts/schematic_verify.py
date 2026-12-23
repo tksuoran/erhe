@@ -18,6 +18,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
              of view, a load; writes logs/schematic_connections.png, _unfolded.png and logs/schematic_twenty_walls.png
   connect-edit  connections made by a drag between connector pins and removed by the pin menu and Delete: which piece moves,
              refusals at the drag, one entry each; writes logs/schematic_connect_drag.png and others
+  cut        one mouse stroke through several links in the schematic, geometry graph and texture graph windows: one entry each
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -2068,6 +2069,91 @@ def check_connect_edit(editor, _work):
     open_window(editor, first_scene)
 
 
+def cut_between_columns(editor, window, x=None):
+    """A cut stroke (Y held) from above to below at x, or through the widest gap between the window's node columns."""
+    items = [i for i in window_items(editor, window) if i["center_y"] > 120.0 and i["shown"] != window]
+    columns = sorted(i["center_x"] for i in items)
+    gap = max(range(1, len(columns)), key=lambda i: columns[i] - columns[i - 1])
+    x = x or 0.5 * (columns[gap] + columns[gap - 1])
+    rows = [i["center_y"] for i in items]
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": 130.0}, {"type": "key", "keycode": "y", "pressed": True}]})
+    editor.call("mouse_drag", {"from": [x, 130.0], "to": [x + 2.0, max(rows) + 80.0], "frames": 20})
+    editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "y", "pressed": False}]})
+    editor.wait_frames(5)
+    editor.wait_idle()
+
+
+def check_cut(editor, _work):
+    """One stroke that cuts several links is one undo entry in every graph window (doc/editor/graph_editor.md)."""
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+
+    def one_cut(label, window, count, state, links_left, x=None):
+        before, depth = state(), undo_depth(editor)
+        cut_between_columns(editor, window, x)
+        after = state()
+        check(f"{label}: a stroke cuts {count} links in one entry", links_left() == 0 and undo_depth(editor) == depth + 1, f"{links_left()} left, {undo_depth(editor) - depth} entries")
+        step(editor, "undo")
+        check(f"{label}: one undo gives all of them back", state() == before)
+        step(editor, "redo")
+        check(f"{label}: and one redo cuts them", state() == after)
+        step(editor, "undo")
+
+    walls = dict(zip("abc", place(editor, scene, *[("architecture.wall", name, [12.0, 0.0, 4.0 * i], {}) for i, name in enumerate("abc")])))
+    number = add_value(editor, scene, "float", {"value": 2.5}, [0.0, 200.0])
+    links = lambda: len(Schematic(editor, scene).links)
+    heights = lambda: [level_state(editor, scene)[0][name][1]["height"] for name in "abc"]
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}]})
+    for count, name in ((None, "a"), (2, "b"), (3, "c")):
+        drive(editor, scene, number, name, "height")
+        if count is not None:
+            open_window(editor, scene)
+            one_cut(f"schematic, {count} parameter links", "Schematic", count, lambda: shown_state(editor, scene), links)
+    check("the driven walls follow again after the undo", heights() == [2.5] * 3, str(heights()))
+    step(editor, "schematic_set_parameter", {"scene_name": scene, "node_id": number, "parameters": {"value": 3.5}})
+    check("with a new value too", heights() == [3.5] * 3, str(heights()))
+
+    # Connections among them.
+    far = place(editor, scene, ("architecture.wall", "far", [0.0, 0.0, 12.0], {}))[0]
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": far, "connector": "end", "to_piece_id": walls["c"], "to_connector": "start"})
+    step(editor, "schematic_set_node_layout", {"scene_name": scene, "node_id": Schematic(editor, scene).node("far")["id"], "position": [0.0, 600.0]})
+    open_window(editor, scene)
+    one_cut("schematic, parameter and connection links", "Schematic", 4, lambda: (shown_state(editor, scene), connections_of(editor, scene)),
+            lambda: links() + len(connections_of(editor, scene)))
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+
+    # The windows of the other graphs, which record through the same stack.
+    for kind, window, types in (("geometry", "Geometry Graph", ("float", "math")), ("texture", "Texture Graph", ("perlin", "blend"))):
+        asset = f"cut {kind}"
+        step(editor, "create_graph_mesh" if kind == "geometry" else "create_graph_texture", {"scene_name": scene, "name": asset})
+        editor.call(f"open_{kind}_graph_window", {"scene_name": scene, ("graph_mesh" if kind == "geometry" else "graph_texture"): asset})
+        editor.call("set_window_layout", {"placements": [{"window": window}]})
+        source, sink = (step(editor, f"{kind}_graph_add_node", {"type": type_name})["id"] for type_name in types)
+        for node_id, x in ((source, 0.0), (sink, 700.0)):
+            step(editor, f"{kind}_graph_set_node_layout", {"node_id": node_id, "position": [x, 0.0]})
+        for slot in (0, 1):
+            step(editor, f"{kind}_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": slot})
+        editor.wait_frames(10)
+        middle = next(i["center_x"] for i in window_items(editor, window) if i["shown"] == window)  # the two nodes are framed about it
+        graph_links = lambda kind=kind: sorted((l["source_node_id"], l["source_slot"], l["sink_node_id"], l["sink_slot"]) for l in editor.call(f"get_{kind}_graph")["links"])
+        one_cut(f"{kind} graph", window, 2, graph_links, lambda: len(graph_links()), middle)
+        if kind == "texture":
+            step(editor, "texture_graph_add_node", {"type": types[0]})
+            seeds = lambda: [n["parameters"].get("seed") for n in editor.call("get_texture_graph")["nodes"]]
+            before, depth = seeds(), undo_depth(editor)
+            editor.call("set_window_layout", {"placements": [{"window": window}, {"window": "Texture Graph Palette", "target": window, "direction": "left", "fraction": 0.3}]})
+            editor.call("imgui_click", {"window": "Texture Graph Palette", "label": "Reseed all"})
+            editor.wait_idle()
+            check("Reseed all of two nodes is one entry", sum(a != b for a, b in zip(before, seeds())) == 2 and undo_depth(editor) == depth + 1, f"{before}, {seeds()}, {undo_depth(editor) - depth}")
+            step(editor, "undo")
+            check("and its undo gives the seeds back", seeds() == before)
+        editor.call("set_window_visibility", {"title": window, "visible": False})
+    editor.call("set_window_visibility", {"title": "Texture Graph Palette", "visible": False})
+    editor.close(scene)
+    open_window(editor, first_scene)
+
+
 def check_connection_scale(editor, work, count):
     """The cost of count walls in rows, each connected to the one before it."""
     scene = create_scene(editor)
@@ -2131,7 +2217,7 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

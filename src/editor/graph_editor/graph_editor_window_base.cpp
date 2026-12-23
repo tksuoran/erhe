@@ -279,41 +279,44 @@ void Graph_editor_window_base::create_link(const ax::NodeEditor::PinId& lhs, con
     connect(ends.source, ends.sink);
 }
 
-// Alt+click on a link; the Delete key goes through delete_selected_items().
+// Alt+click on a link and a cut through several; the Delete key goes through delete_selected_items(). What one frame deletes
+// is one gesture, and one undo step.
 void Graph_editor_window_base::handle_deletions()
 {
+    m_selected_nodes_scratch       .clear();
+    m_selected_links_scratch       .clear();
+    m_selected_canvas_links_scratch.clear();
     if (m_node_editor->BeginDelete()) {
         ax::NodeEditor::NodeId node_id;
         while (m_node_editor->QueryDeletedNode(&node_id)) {
-            if (m_node_editor->AcceptDeletedItem()) {
-                const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(node_id.Get()));
-                if (node) {
-                    remove_items({node}, {});
+            if (m_node_editor->AcceptDeletedItem(false)) { // the links of the node are no items of their own
+                if (std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(node_id.Get())); node) {
+                    m_selected_nodes_scratch.push_back(std::move(node));
                 }
             }
         }
-        ax::NodeEditor::LinkId link_id;
+        erhe::graph::Graph* const graph = get_current_graph();
+        ax::NodeEditor::LinkId    link_id;
         while (m_node_editor->QueryDeletedLink(&link_id)) {
-            if (m_node_editor->AcceptDeletedItem()) {
-                delete_link(link_id);
+            if (!m_node_editor->AcceptDeletedItem() || (graph == nullptr)) {
+                continue;
+            }
+            const auto i = std::ranges::find_if(graph->get_links(), [&link_id](const std::unique_ptr<erhe::graph::Link>& link) {
+                return ax::NodeEditor::LinkId{link.get()} == link_id;
+            });
+            if (i != graph->get_links().end()) {
+                m_selected_links_scratch.push_back(i->get());
+            } else {
+                m_selected_canvas_links_scratch.push_back(link_id.Get());
             }
         }
     }
     m_node_editor->EndDelete();
-}
-
-void Graph_editor_window_base::delete_link(const ax::NodeEditor::LinkId& link_id)
-{
-    erhe::graph::Graph* const graph = get_current_graph();
-    if (graph == nullptr) {
+    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty() && m_selected_canvas_links_scratch.empty()) {
         return;
     }
-    for (const std::unique_ptr<erhe::graph::Link>& link : graph->get_links()) {
-        if (ax::NodeEditor::LinkId{link.get()} == link_id) {
-            disconnect(link->get_source(), link->get_sink());
-            return; // the link is gone
-        }
-    }
+    complete_node_set(m_selected_nodes_scratch);
+    remove_from_canvas(m_selected_nodes_scratch, m_selected_links_scratch, m_selected_canvas_links_scratch);
 }
 
 auto Graph_editor_window_base::can_copy(const Graph_editor_node&) const -> bool
@@ -1510,12 +1513,15 @@ void Graph_editor_window_base::update_edit_focus(App_context& context)
     }
 }
 
-auto Graph_editor_window_base::has_selected_canvas_links() -> bool
+void Graph_editor_window_base::collect_selected_canvas_links(std::vector<std::uintptr_t>&)
 {
-    return false;
 }
 
-void Graph_editor_window_base::remove_selection(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
+void Graph_editor_window_base::remove_from_canvas(
+    const std::vector<std::shared_ptr<Graph_editor_node>>& nodes,
+    const std::span<erhe::graph::Link* const>              links,
+    const std::span<const std::uintptr_t>
+)
 {
     remove_items(nodes, links);
 }
@@ -1530,10 +1536,12 @@ auto Graph_editor_window_base::delete_selected_items() -> bool
     complete_node_set(m_selected_nodes_scratch);
     m_selected_links_scratch.clear();
     collect_selected_links(m_selected_links_scratch);
-    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty() && !has_selected_canvas_links()) {
+    m_selected_canvas_links_scratch.clear();
+    collect_selected_canvas_links(m_selected_canvas_links_scratch);
+    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty() && m_selected_canvas_links_scratch.empty()) {
         return false;
     }
-    remove_selection(m_selected_nodes_scratch, m_selected_links_scratch);
+    remove_from_canvas(m_selected_nodes_scratch, m_selected_links_scratch, m_selected_canvas_links_scratch);
     m_node_editor->ClearSelection();
     return true;
 }

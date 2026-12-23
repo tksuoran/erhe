@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "operations/operation.hpp"
+#include "operations/follow_up.hpp"
 #include "operations/live_edit.hpp"
 #include "operations/operation_group.hpp"
 
@@ -39,6 +40,18 @@ auto add_executed(editor::Operation_group& group, editor::App_context& context, 
     operation->execute(context);
     group.add(operation);
     return operation;
+}
+
+TEST(operation_follow_up, two_that_wait_become_one_that_joins_the_newest_entry)
+{
+    using editor::Follow_up;
+    using editor::merge_follow_ups;
+    EXPECT_EQ(merge_follow_ups(Follow_up::none,       Follow_up::joins_last), Follow_up::joins_last);
+    EXPECT_EQ(merge_follow_ups(Follow_up::none,       Follow_up::is_entry),   Follow_up::is_entry);
+    EXPECT_EQ(merge_follow_ups(Follow_up::joins_last, Follow_up::joins_last), Follow_up::joins_last);
+    EXPECT_EQ(merge_follow_ups(Follow_up::is_entry,   Follow_up::joins_last), Follow_up::joins_last); // part of the second
+    EXPECT_EQ(merge_follow_ups(Follow_up::joins_last, Follow_up::is_entry),   Follow_up::joins_last); // part of the first
+    EXPECT_EQ(merge_follow_ups(Follow_up::is_entry,   Follow_up::is_entry),   Follow_up::is_entry);
 }
 
 TEST(operation_group, empty_group_records_nothing)

@@ -155,7 +155,7 @@ auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Oper
         if (entry) {
             m_group.add(entry);
         }
-        request_follow_up(entry ? Follow_up::joins_last : Follow_up::is_entry);
+        request_follow_up(entry ? Follow_up::joins_last : Follow_up::is_entry, *operation);
         return Operation_outcome::executed;
     }
 
@@ -311,7 +311,7 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
     }
     const std::shared_ptr<Operation> entry = make_entry(operation);
     if (!entry) {
-        request_follow_up(Follow_up::is_entry);
+        request_follow_up(Follow_up::is_entry, *operation);
         return Operation_outcome::executed;
     }
     if (m_group.is_open()) {
@@ -320,7 +320,7 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
         m_executed.push_back(entry);
         m_undone.clear();
     }
-    request_follow_up(Follow_up::joins_last);
+    request_follow_up(Follow_up::joins_last, *operation);
     return Operation_outcome::executed;
 }
 
@@ -415,7 +415,7 @@ auto Operation_stack::execute_in_live_edit(const Live_edit_token& token, const s
         return true;
     }
     m_live_edit.add(operation);
-    request_follow_up(Follow_up::joins_last);
+    request_follow_up(Follow_up::joins_last, *operation);
     return true;
 }
 
@@ -565,7 +565,7 @@ void Operation_stack::update()
             m_executed.push_back(std::move(entry));
             recorded = true;
         }
-        request_follow_up(follow_up);
+        request_follow_up(follow_up, *operation);
     }
     m_queued.clear();
     // A refused change leaves the redo history as it was.
@@ -718,14 +718,20 @@ void Operation_stack::settle()
     }
 }
 
-void Operation_stack::request_follow_up(const Follow_up follow_up)
+void Operation_stack::request_follow_up(const Follow_up follow_up, const Operation& cause)
 {
     if (!m_follow_up_hook) {
         return;
     }
-    // Of two entries in one draw of the windows the second would take the first one's; in a live edit or a group both are one entry.
-    ERHE_VERIFY((m_follow_up == Follow_up::none) || m_live_edit.is_open() || m_group.is_open());
-    m_follow_up = follow_up;
+    // Two entries in one draw of the windows; in a live edit or a group both are one entry.
+    if ((m_follow_up != Follow_up::none) && !m_live_edit.is_open() && !m_group.is_open()) {
+        log_operations->error(
+            "Two entries in one draw of the windows, '{}' and '{}': what the first one causes joins the newest entry, and its undo does not take it back",
+            m_follow_up_cause, cause.describe()
+        );
+    }
+    m_follow_up       = merge_follow_ups(m_follow_up, follow_up);
+    m_follow_up_cause = cause.describe();
     // A window that is being drawn may iterate over what the follow-up changes, and records no uploads.
     if ((m_context.imgui_windows == nullptr) || !m_context.imgui_windows->is_iterating()) {
         run_follow_up();
