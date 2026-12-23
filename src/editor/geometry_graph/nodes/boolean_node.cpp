@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/boolean_node.hpp"
 
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_graph.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
@@ -55,7 +56,7 @@ Boolean_node::Boolean_node()
     make_output_pin(Geometry_pin_key::geometry, "out");
 }
 
-void Boolean_node::evaluate(Geometry_graph&)
+void Boolean_node::evaluate(Geometry_graph& graph)
 {
     pull_inputs();
     m_problem.clear();
@@ -70,7 +71,7 @@ void Boolean_node::evaluate(Geometry_graph&)
     // Geogram reports bodies it cannot cut by an exception.
     std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>("boolean");
     try {
-        run(*lhs, *rhs, *destination);
+        run(*lhs, *rhs, *destination, graph.get_boolean_mode());
     } catch (const std::exception& exception) {
         log_graph_editor->warn("{} node: {}", get_name(), exception.what());
         m_problem = "the two bodies cannot be cut or joined as they lie; move one a little";
@@ -81,12 +82,12 @@ void Boolean_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = destination});
 }
 
-void Boolean_node::run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination) const
+void Boolean_node::run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination, const erhe::geometry::operation::Boolean_mode mode) const
 {
     switch (m_operation) {
-        case Boolean_operation::union_operation: erhe::geometry::operation::union_      (lhs, rhs, destination); break;
-        case Boolean_operation::intersection:    erhe::geometry::operation::intersection(lhs, rhs, destination); break;
-        case Boolean_operation::difference:      erhe::geometry::operation::difference  (lhs, rhs, destination); break;
+        case Boolean_operation::union_operation: erhe::geometry::operation::union_      (lhs, rhs, destination, mode); break;
+        case Boolean_operation::intersection:    erhe::geometry::operation::intersection(lhs, rhs, destination, mode); break;
+        case Boolean_operation::difference:      erhe::geometry::operation::difference  (lhs, rhs, destination, mode); break;
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 
+#include "erhe_geometry/operation/csg/boolean_mode.hpp"
 #include "erhe_property/dependency_property.hpp"
 
 #include <string>
@@ -35,7 +36,7 @@ public:
     static const erhe::property::Property<Boolean_operation> operation_property;
 
 private:
-    void run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination) const;
+    void run(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination, erhe::geometry::operation::Boolean_mode mode) const;
 
     Boolean_operation m_operation{Boolean_operation::union_operation};
     std::string       m_problem; // of the last evaluation

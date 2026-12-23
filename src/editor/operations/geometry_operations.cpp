@@ -1004,15 +1004,21 @@ Lattice_deform_operation::Lattice_deform_operation(
 ///
 
 Intersection_operation::Intersection_operation(Mesh_operation_parameters&& parameters)
-    : Binary_mesh_operation{std::move(parameters), "intersection", erhe::geometry::operation::intersection}
+    : Binary_mesh_operation{std::move(parameters), "intersection", [](const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& result) {
+        erhe::geometry::operation::intersection(lhs, rhs, result, erhe::geometry::operation::Boolean_mode::fast);
+    }}
 {
 }
 Difference_operation::Difference_operation(Mesh_operation_parameters&& parameters)
-    : Binary_mesh_operation{std::move(parameters), "difference", erhe::geometry::operation::difference}
+    : Binary_mesh_operation{std::move(parameters), "difference", [](const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& result) {
+        erhe::geometry::operation::difference(lhs, rhs, result, erhe::geometry::operation::Boolean_mode::fast);
+    }}
 {
 }
 Union_operation::Union_operation(Mesh_operation_parameters&& parameters)
-    : Binary_mesh_operation{std::move(parameters), "union", erhe::geometry::operation::union_}
+    : Binary_mesh_operation{std::move(parameters), "union", [](const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& result) {
+        erhe::geometry::operation::union_(lhs, rhs, result, erhe::geometry::operation::Boolean_mode::fast);
+    }}
 {
 }
 

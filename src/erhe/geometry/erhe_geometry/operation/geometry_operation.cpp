@@ -20,7 +20,7 @@ namespace erhe::geometry::operation {
 
 namespace {
 
-// Geogram on the calling thread alone while this lives, under geogram_lock().
+// Geogram on the calling thread alone while this lives. The count is process-wide: geogram_lock() is held.
 class Single_thread_scope
 {
 public:
@@ -74,7 +74,7 @@ void order_mesh_elements(GEO::Mesh& mesh)
 
 } // anonymous namespace
 
-void Geometry_operation::run_mesh_boolean_operation(const char* operation)
+void Geometry_operation::run_mesh_boolean_operation(const char* operation, const Boolean_mode mode)
 {
     // Geogram algorithm (mesh_boolean_operation) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
@@ -89,11 +89,15 @@ void Geometry_operation::run_mesh_boolean_operation(const char* operation)
 
     destination.get_attributes().unbind();
     destination_mesh.vertices.set_double_precision();
-    // Equal inputs give the same mesh to the bit: geogram's workers would number and triangulate it differently each run.
-    const Single_thread_scope single_thread_scope{};
+    std::optional<Single_thread_scope> single_thread_scope;
+    if (mode == Boolean_mode::repeatable) {
+        single_thread_scope.emplace(); // geogram's workers number and triangulate the mesh differently each run
+    }
     GEO::mesh_boolean_operation(destination_mesh, lhs_double, rhs_double, operation, false);
     destination_mesh.vertices.set_single_precision();
-    order_mesh_elements(destination_mesh);
+    if (mode == Boolean_mode::repeatable) {
+        order_mesh_elements(destination_mesh);
+    }
     destination.get_attributes().bind();
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_geometry/operation/csg/boolean_mode.hpp"
 #include "erhe_graph/graph.hpp"
 
 #include <cstddef>
@@ -98,6 +99,10 @@ public:
     void set_evaluation_scope(Evaluation_scope scope);
     [[nodiscard]] auto get_evaluation_scope() const -> Evaluation_scope;
 
+    // How the mesh booleans of the run go: repeatable when a node of the graph, or the graph around the group, needs it.
+    void set_outer_boolean_mode(erhe::geometry::operation::Boolean_mode mode);
+    [[nodiscard]] auto get_boolean_mode() const -> erhe::geometry::operation::Boolean_mode;
+
     // Runs the dirty and the restoring nodes with what depends on them; evaluate_if_dirty() checks for need first.
     void evaluate();
 
@@ -114,6 +119,8 @@ private:
 
     bool                               m_dirty{true};
     Evaluation_scope                   m_scope{Evaluation_scope::edits};
+    erhe::geometry::operation::Boolean_mode m_outer_boolean_mode{erhe::geometry::operation::Boolean_mode::fast};
+    erhe::geometry::operation::Boolean_mode m_boolean_mode      {erhe::geometry::operation::Boolean_mode::fast}; // of the run
     std::size_t                        m_display_node_id{0};
     std::size_t                        m_ghost_node_id{0};
     erhe::scene_renderer::Mesh_memory* m_preview_mesh_memory{nullptr};

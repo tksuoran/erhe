@@ -232,8 +232,26 @@ void Geometry_graph::evaluate_if_dirty()
     evaluate();
 }
 
+void Geometry_graph::set_outer_boolean_mode(const erhe::geometry::operation::Boolean_mode mode)
+{
+    m_outer_boolean_mode = mode;
+    m_boolean_mode       = mode;
+}
+
+auto Geometry_graph::get_boolean_mode() const -> erhe::geometry::operation::Boolean_mode
+{
+    return m_boolean_mode;
+}
+
 void Geometry_graph::evaluate()
 {
+    m_boolean_mode = m_outer_boolean_mode;
+    for (erhe::graph::Node* const node : m_nodes) {
+        const Geometry_graph_node* const geometry_graph_node = dynamic_cast<const Geometry_graph_node*>(node);
+        if ((geometry_graph_node != nullptr) && geometry_graph_node->needs_repeatable_meshes()) {
+            m_boolean_mode = erhe::geometry::operation::Boolean_mode::repeatable;
+        }
+    }
     sort();
     plan_evaluation();
     // The phases are recorded only when the trace line that lists them is written.

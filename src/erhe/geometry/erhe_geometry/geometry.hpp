@@ -60,7 +60,8 @@ namespace erhe::geometry {
 // binds) is mesh-local and does not need it. Recursive so the choke points
 // can nest (a geometry operation that calls Geometry::process()). Geogram
 // still parallelizes each call internally across cores, so serializing the
-// outer calls costs little throughput.
+// outer calls costs little throughput. It guards geogram's process-wide
+// settings too: GEO::Process::set_max_threads() is called with it held.
 [[nodiscard]] auto geogram_lock() -> std::recursive_mutex&;
 
 enum class Transform_mode : unsigned int {

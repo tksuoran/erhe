@@ -46,7 +46,7 @@ TEST(Csg, DISABLED_Union_OverlappingBoxes)
     std::unique_ptr<erhe::geometry::Geometry> lhs = make_test_box("lhs", 1.0f, 0.0f);
     std::unique_ptr<erhe::geometry::Geometry> rhs = make_test_box("rhs", 1.0f, 0.4f);
     erhe::geometry::Geometry result{"union"};
-    erhe::geometry::operation::union_(*lhs, *rhs, result);
+    erhe::geometry::operation::union_(*lhs, *rhs, result, erhe::geometry::operation::Boolean_mode::fast);
     const GEO::Mesh& mesh = result.get_mesh();
     EXPECT_GT(mesh.vertices.nb(), 0u);
     EXPECT_GT(mesh.facets.nb(), 0u);
@@ -58,7 +58,7 @@ TEST(Csg, DISABLED_Intersection_OverlappingBoxes)
     std::unique_ptr<erhe::geometry::Geometry> lhs = make_test_box("lhs", 1.0f, 0.0f);
     std::unique_ptr<erhe::geometry::Geometry> rhs = make_test_box("rhs", 1.0f, 0.4f);
     erhe::geometry::Geometry result{"intersection"};
-    erhe::geometry::operation::intersection(*lhs, *rhs, result);
+    erhe::geometry::operation::intersection(*lhs, *rhs, result, erhe::geometry::operation::Boolean_mode::fast);
     const GEO::Mesh& mesh = result.get_mesh();
     EXPECT_GT(mesh.vertices.nb(), 0u);
     EXPECT_GT(mesh.facets.nb(), 0u);
@@ -70,7 +70,7 @@ TEST(Csg, DISABLED_Difference_OverlappingBoxes)
     std::unique_ptr<erhe::geometry::Geometry> lhs = make_test_box("lhs", 1.0f, 0.0f);
     std::unique_ptr<erhe::geometry::Geometry> rhs = make_test_box("rhs", 1.0f, 0.4f);
     erhe::geometry::Geometry result{"difference"};
-    erhe::geometry::operation::difference(*lhs, *rhs, result);
+    erhe::geometry::operation::difference(*lhs, *rhs, result, erhe::geometry::operation::Boolean_mode::fast);
     const GEO::Mesh& mesh = result.get_mesh();
     EXPECT_GT(mesh.vertices.nb(), 0u);
     EXPECT_GT(mesh.facets.nb(), 0u);
@@ -89,7 +89,7 @@ TEST(Csg, EqualInputsGiveEqualMeshes)
     };
     const auto cut = [](const erhe::geometry::Geometry& wall, const erhe::geometry::Geometry& opening) -> std::vector<float> {
         erhe::geometry::Geometry result{"difference"};
-        erhe::geometry::operation::difference(wall, opening, result);
+        erhe::geometry::operation::difference(wall, opening, result, erhe::geometry::operation::Boolean_mode::repeatable);
         const GEO::Mesh&   mesh = result.get_mesh();
         std::vector<float> content;
         for (const GEO::index_t vertex : mesh.vertices) {

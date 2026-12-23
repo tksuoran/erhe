@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_geometry/operation/csg/boolean_mode.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include <geogram/mesh/mesh.h>
 
@@ -129,7 +130,7 @@ protected:
     // operation on double precision copies of both inputs and converts
     // the result back to single precision (same bridging pattern as
     // Remesh / Decimate).
-    void run_mesh_boolean_operation(const char* operation);
+    void run_mesh_boolean_operation(const char* operation, Boolean_mode mode);
 
     // Optional selection of source facets the operation should act on. When
     // nullptr, the operation processes the whole mesh (every facet is treated as

@@ -1471,6 +1471,7 @@ void Group_node::evaluate(Geometry_graph& graph)
         }
     }
     m_subgraph->graph.set_evaluation_scope(graph.get_evaluation_scope());
+    m_subgraph->graph.set_outer_boolean_mode(graph.get_boolean_mode());
     if (m_makes_inner_previews) {
         m_subgraph->graph.set_preview_mesh_memory(graph.get_preview_mesh_memory());
     }

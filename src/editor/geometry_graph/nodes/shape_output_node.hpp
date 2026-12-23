@@ -24,6 +24,7 @@ public:
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
     void properties_widgets() override;
+    [[nodiscard]] auto needs_repeatable_meshes() const -> bool override { return true; } // the canvas, the instances and each run agree
     [[nodiscard]] auto get_warnings     () const -> std::vector<std::string> override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
     void write_parameters(nlohmann::json& out) const override;

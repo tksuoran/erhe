@@ -62,6 +62,7 @@ public:
         m_graph.evaluate();
         return *m_nodes.back();
     }
+    [[nodiscard]] auto get_graph() const -> const Geometry_graph& { return m_graph; }
     [[nodiscard]] auto get_node(const std::size_t index) const -> Geometry_graph_node& { return *m_nodes[index]; }
 
 private:
@@ -79,6 +80,19 @@ void write_part(const Geometry_graph_node& node, GEO::Mesh& mesh)
 }
 
 } // anonymous namespace
+
+// The canvas of a kit shape and its instances show the same mesh; a scene's own graph takes the fast way.
+TEST(Geometry_part, a_graph_with_a_shape_output_cuts_repeatably)
+{
+    using erhe::geometry::operation::Boolean_mode;
+    Chain scene_graph{{{"mesh_box", json::object()}}};
+    scene_graph.run();
+    EXPECT_EQ(scene_graph.get_graph().get_boolean_mode(), Boolean_mode::fast);
+    Chain shape_graph{{{"mesh_box", json::object()}}};
+    shape_graph.add("shape_output");
+    shape_graph.run();
+    EXPECT_EQ(shape_graph.get_graph().get_boolean_mode(), Boolean_mode::repeatable);
+}
 
 TEST(Geometry_part, geometry_is_a_part_or_the_node_says_why)
 {
@@ -221,6 +235,7 @@ TEST(Geometry_part, a_boolean_gives_one_mesh)
         const std::size_t mesh = chain.add("part_to_geometry");
         chain.link(box, mesh, 0);
         chain.link(mesh, 2, 1);
+        chain.add("shape_output"); // the graph is that of a kit shape
         static_cast<void>(chain.run());
         EXPECT_EQ(chain.get_node(4).get_evaluation_problem(), "") << x << " " << low_y;
         GEO::Mesh result{3, true};

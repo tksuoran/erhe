@@ -135,6 +135,9 @@ public:
     // scene output.
     [[nodiscard]] virtual auto is_scene_output() const -> bool;
 
+    // Whether equal inputs must give equal meshes to the bit in the node's graph and the groups in it: that of a kit shape.
+    [[nodiscard]] virtual auto needs_repeatable_meshes() const -> bool { return false; }
+
     // The warnings the node shows, for the MCP node summary. Derived from
     // payloads, parameters and evaluation state; cold path. The base
     // reports the raymarched thumbnail status; overrides append to it.

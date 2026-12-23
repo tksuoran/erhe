@@ -118,6 +118,7 @@ auto get_facet_set(const erhe::geometry::Geometry& geometry) -> Mesh_content
 Group_instance::Group_instance(const std::shared_ptr<const Embedded_group>& definition)
     : m_node{std::make_shared<Group_node>(get_empty_context())}
 {
+    m_run.set_outer_boolean_mode(erhe::geometry::operation::Boolean_mode::repeatable); // the results are compared
     m_node->set_embedded_group(definition);
     ERHE_VERIFY(m_node->is_loaded());
 }

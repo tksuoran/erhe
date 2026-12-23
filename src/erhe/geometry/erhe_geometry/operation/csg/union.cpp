@@ -8,7 +8,7 @@ class Union : public Geometry_operation
 public:
     Union(const Geometry& lhs, const Geometry& rhs, Geometry& destination);
 
-    void build();
+    void build(Boolean_mode mode);
 };
 
 Union::Union(const Geometry& lhs, const Geometry& rhs, Geometry& destination)
@@ -16,18 +16,18 @@ Union::Union(const Geometry& lhs, const Geometry& rhs, Geometry& destination)
 {
 };
 
-void Union::build()
+void Union::build(const Boolean_mode mode)
 {
-    run_mesh_boolean_operation("A+B");
+    run_mesh_boolean_operation("A+B", mode);
 
     //post_processing();
     interpolate_mesh_attributes();
 }
 
-void union_(const Geometry& lhs, const Geometry& rhs, Geometry& destination)
+void union_(const Geometry& lhs, const Geometry& rhs, Geometry& destination, const Boolean_mode mode)
 {
     Union operation{lhs, rhs, destination};
-    operation.build();
+    operation.build(mode);
 }
 
 

@@ -8,7 +8,7 @@ class Intersection : public Geometry_operation
 public:
     Intersection(const Geometry& lhs, const Geometry& rhs, Geometry& destination);
 
-    void build();
+    void build(Boolean_mode mode);
 };
 
 Intersection::Intersection(const Geometry& lhs, const Geometry& rhs, Geometry& destination)
@@ -16,18 +16,18 @@ Intersection::Intersection(const Geometry& lhs, const Geometry& rhs, Geometry& d
 {
 }
 
-void Intersection::build()
+void Intersection::build(const Boolean_mode mode)
 {
-    run_mesh_boolean_operation("A*B");
+    run_mesh_boolean_operation("A*B", mode);
 
     //post_processing();
     interpolate_mesh_attributes();
 }
 
-void intersection(const Geometry& lhs, const Geometry& rhs, Geometry& destination)
+void intersection(const Geometry& lhs, const Geometry& rhs, Geometry& destination, const Boolean_mode mode)
 {
     Intersection operation{lhs, rhs, destination};
-    operation.build();
+    operation.build(mode);
 }
 
 
