@@ -12,7 +12,7 @@ coordinates", "Parameter handles"). The rulings U1 - U7, the source facts
 F1 - F16, the shared units S0 - S5, the data flow with its order and the
 harness are in
 [schematic_view_and_graph_shapes.md](schematic_view_and_graph_shapes.md)
-(the overview). B1 - B12 and B14 are built; the current document is
+(the overview). B1 - B14 are built; the current document is
 `doc/editor/level_kit_graph_shapes.md`.
 
 ## Requirements
@@ -469,7 +469,7 @@ filter; editor checks are groups of `scripts/kit_shape_graph_verify.py`
 | B10 | Built: `basic.cylinder`, `prism`, the normal style of payloads | M | opus | B6 |
 | B11 | Built: `traversal.ladder` | M | opus | B10 |
 | B12 | Built: `architecture.pillar`, `profile`, `lathe`, `switch_profile` | M | opus | B11 |
-| B13 | The Geometry a part holds is one no later run writes. `geometry_part` with the extended `add_mesh()` and `kit_map` (D4), with one shape that uses a geometry operator and passes the kit's checks | M | opus | B5 |
+| B13 | Built: `geometry_part`, `kit_map`, repeatable booleans, `architecture.opening_wall` | M | opus | B5 |
 | B14 | Built (`doc/editor/level_kit_graph_shapes.md` "New, copied and deleted shapes") | M | opus | B8 |
 | B15 | After the shape's D9 baseline is in the current document. By U6, after R4 for the block and after R5 for the other four: the C++ generators and definitions of the converted shapes and their D8 tests are removed; the shapes' expectation rows and library tests stay | S | sonnet | the review |
 | B16 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |

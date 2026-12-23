@@ -29,6 +29,16 @@ with one `shape_output` node.
   the shape's interface.
 - `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
+- `geometry_part` takes the mesh of ordinary geometry nodes as a part, once it
+  passes the checks of a kit mesh; what it fails is told on the node. The part
+  holds a copy no later run writes. Its edges are hard by angle, all hard, or as
+  the mesh's normals say.
+- `kit_map` gives a mesh metric texture coordinates: `planar`, each flat face in
+  its own plane, or `projected` from six sides, which has seams on a round form.
+- `mesh_boolean` may be used: in a graph with a `shape_output` it runs repeatably
+  (`doc/erhe/geogram.md`). Its result has no slots and no texture coordinates.
+  `repair` may not, as its order changes each run.
+- A shape with more triangles at its defaults than the kit's ceiling is refused.
 - `is_kit_shape_node_type()` lists the node types a shape may hold: those that
   give the same result in two instances at once. None of them calls a callback
   of a shape. A nested group is an embedded one, not a file named by path.
@@ -119,6 +129,10 @@ graph edits:
   followers are placed again when the last of them came late.
 - Nothing registers while a scene plays or a save runs. Exit writes unsaved
   edits.
+- A scene save or export first writes the graphs of the shapes its pieces and
+  layouts name whose version in use is not the file's. One that cannot be
+  written, or gives no shape, is named by a warning in the log, the status line
+  and `get_save_status`; the scene is saved all the same.
 - Layout spacing does not follow a changed extent, and a group file nested in a
   shape reaches it at its next edit.
 - Prepared scenes key kit meshes by their triangles, so an edited shape reads
@@ -139,9 +153,10 @@ New and Save As refuse an id that is taken and name a free one.
 
 - A shipped shape is edited in place, and the windows say so; where its files
   cannot be written the button makes a copy.
-- Delete Shape asks first. It is refused for a shipped shape, while an open
-  scene has pieces of the shape, and when the file cannot be read; undo writes
-  the file again. The name is a field of the graph; the id never changes.
+- Delete Shape asks first. It moves the file into the directory `deleted` of the
+  user shapes, under a number when the name is taken there; undo moves it back,
+  until a scene closes or the editor ends. It is refused for a shipped shape,
+  while an open scene has pieces of the shape, and while its graph is open. The name is a field of the graph; the id never changes.
 - Pieces of a shape without a file keep mesh and record. The Level Kit window
   lists such shapes with the piece count and the expected file, and Read File
   takes the file once it is there.
@@ -175,3 +190,7 @@ meshes anew. A handle drag step in ms (Debug, one run of two alike):
 | cylinder | 2.45 | 2.61 |
 | ladder | 4.20 | 4.31 |
 | pillar | 5.37 | 5.42 |
+
+`architecture.opening_wall`, a wall with an opening at any place, has no C++
+original. Its step takes 6.4 ms with one piece and 11.9 ms with 500 sizes, most
+of it in its two booleans.

@@ -570,6 +570,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
   parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
+- **Geometry as a part**: `geometry_part` and `kit_map`
+  (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
 - **Profiles**: `profile` makes a list of 2D points from typed rows, which its
   scale and offset pins act on, after the points of `before`; `lathe` sweeps
   one around the frame's axis, along a circle or a `plan` profile;

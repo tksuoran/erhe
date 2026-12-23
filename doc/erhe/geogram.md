@@ -210,3 +210,11 @@ deliberately, because the predicate defect is ARM-only:
 repeatedly on a device (`--flavor mobile|quest`) and watching the log for
 `Main loop: completed frame 10` (pass), `Main loop STALLED` (the watchdog's
 authoritative signal) and `MESH CORRUPT`.
+
+## Repeatable booleans
+
+`operation::union_()`, `intersection()` and `difference()` take a
+`Boolean_mode`. `fast` runs on geogram's workers, whose vertices, facets and
+triangulation can differ from run to run. `repeatable` gives equal meshes for
+equal inputs, to the bit: one thread, elements sorted, 2 to 3 times slower.
+`geogram_lock()` also guards `GEO::Process::set_max_threads()`, which is global.

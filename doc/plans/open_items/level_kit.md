@@ -85,7 +85,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1 - S5, B1 - B12, B14 and A1 - A13 are built; the reviews R0 - R6 are done; next B13, then the final passes. Open from R3 and R6: a deleted user shape is lost when a scene closes (the undo history goes, and the file's bytes with it); a scene save can write records of a shape declaration that is only in the open graph. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). No unit waits for
+  flow, waves, harness). S1 - S5, B1 - B14 and A1 - A13 are built and reviewed; next the final passes, the user's test and review, then B15. A drag step of a shape with 250 supports and 250 riders, all of different sizes, takes 40 ms (Debug). No unit waits for
   the user, who reviews the choices afterwards (ruling U8).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
@@ -100,6 +100,9 @@ one support carrying 1,000 items.
 - 10 of 128 smooth scallops of nature.shell (ribs 7 - 12, seeds 8, 9 and 12)
   fail check K6 at 1 - 3 corners near the umbo; no test pins them. The ears
   had the same fault and end in a hard edge now.
+- geogram fork: after a parallel loop the calling thread keeps a pointer to a
+  freed `Thread` (TBB manager, `basic/process.cpp`), found under `repair` with
+  ThreadSanitizer. Reset it after the loop.
 - Auto-connect grows with the square of the pieces that change together: the
   pair loop of `Level_kits::build_auto_connections()` takes 24 ms for 100 walls
   and 89 ms for 200 (Debug) at each step of a drag that changes them all. Find
