@@ -9,7 +9,6 @@ class Whooshr final : public Preset_synth
 public:
     Whooshr();
 
-    [[nodiscard]] auto is_ported() const -> bool override;
     [[nodiscard]] auto render(Random& math_random) const -> std::vector<float> override;
 };
 

@@ -27,8 +27,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U11 the last five
-    preset synths. U12 Mixr. U13 file formats. U14
+  - U12 Mixr. U13 file formats. U14
     collection model. Review C2.
   - U18 audio output. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
@@ -247,7 +246,6 @@ checks every line against the source.
 
 Synths (DSP, parameters, presets, overrides):
 
-- I8 Whooshr, Signlr, Riftr, Zappr, Glitchr: U11.
 - I9 Mixr (sources, generators, sanitize, regenerate, mutate): U12.
 - I10 SynthBase and PresetSynth (defaults, clamping setter, locks,
   Randomize, Mutate, variety weights, template bounds, recipes, lerp,
@@ -338,8 +336,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 filter of a synth runs with `BFXR_REQUIRED_SYNTHS` naming it, and the report
 quotes its line of sample differences.
 
-- U11 the group I8, each synth from its two files.
-- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U11. The swap of
+- U12 Mixr (`Mixr.js`, `Mixr_DSP.js`). The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
 - U13 File formats (B7; opened parameters are finite and in their range, as
   `Synth::sanitize_params()` leaves them, since the page keeps raw values in
@@ -435,23 +432,23 @@ medium effort, in the worktree of this branch.
   at most 40 lines). The orchestrator sends no file contents.
 - Models. `opus`: U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
-  specification): U11, U13, U14, U21, U23,
+  specification): U13, U14, U21, U23,
   U25, U26.
-- Order and dependencies: U11, U13,
-  U14 depend on U2 only (U14 on U13); U12 on U11.
+- Order and dependencies: U13,
+  U14 depend on U2 only (U14 on U13).
   U18 on U2. U19 on U18;
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U11, U13, U14 run two at a time in
+  a lane's first build is small. U13, U14 run two at a time in
   the lanes; their files do not overlap, because U2 created and listed
   every file and the parity test takes its cases from the golden files.
   U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
-  U11 and U12 their `synths/<name>.cpp` and `.hpp`.
+  U12 `synths/mixr.*`.
   U13 `file_formats*`.
   U14 `src/bfxr/collection*`.
   U18
