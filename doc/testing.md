@@ -480,7 +480,8 @@ share it.
 CI (`.github/workflows/build.yml`) configures every matrix entry with tests
 on, builds `editor` and `erhe_tests`, and runs
 `ctest --label-exclude "gpu|editor" --output-junit` through
-`scripts/ci_run_tests.py`; the runners have no GPU. One Linux entry builds
+`scripts/ci_run_tests.py`; the runners have no GPU. After the tests every
+entry but the sanitizer one builds `hextiles` and `bfxr`. One Linux entry builds
 with Clang under AddressSanitizer and UndefinedBehaviorSanitizer
 (`ERHE_USE_ASAN` / `ERHE_USE_UBSAN`, `doc/building.md`) and runs the same
 deviceless set with `UBSAN_OPTIONS=halt_on_error=1`, so an undefined

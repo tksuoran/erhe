@@ -8,7 +8,7 @@ name: build
 # high-commit repo. Open a PR against main (or trigger manually) to get CI.
 #
 # Every matrix job configures with tests enabled, builds the editor and the
-# test executables, and runs ctest. The ctest step never fails its job (the
+# test executables, runs ctest, and builds hextiles and bfxr. The ctest step never fails its job (the
 # job, and so this workflow's badge, is a build verdict); the JUnit output is
 # uploaded as a `test-results-*` artifact and the "tests" workflow
 # (tests.yml, triggered when this run completes) turns those into the test
@@ -206,6 +206,12 @@ jobs:
             test-results/${{ matrix.results || matrix.build_dir }}.xml
             test-results/${{ matrix.results || matrix.build_dir }}.log
           if-no-files-found: ignore
+
+      # After the tests, so a program that does not compile hides no test result.
+      # The sanitizer entry has no time left for it.
+      - name: Build hextiles and bfxr
+        if: ${{ !matrix.asan_options }}
+        run: cmake --build "${{ matrix.build_dir }}" --target hextiles bfxr --config "${{ matrix.config }}" --parallel
 
   # GPU tests on a software Vulkan (doc/testing.md "CI"): the tests labeled
   # "gpu" (the six erhe_*_gpu_tests targets) on Mesa lavapipe, from the Vulkan
