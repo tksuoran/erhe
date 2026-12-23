@@ -1,0 +1,658 @@
+// Node half of scripts/bfxr_reference.py; its --help describes the output.
+// Loads the unmodified page scripts of a bfxr2 clone into a node:vm context.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const c_sample_count = 16;
+const c_rms_count = 32;
+const c_preset_seeds = [1, 2, 3];
+const c_change_seeds = [1, 2, 3, 4, 5];
+
+// ---- Numbers and text ----
+
+const float_view = new DataView(new ArrayBuffer(8));
+
+function to_hex_float(value) {
+    if (typeof value !== 'number') throw new Error('Not a number: ' + value);
+    if (Number.isNaN(value)) return 'nan';
+    const sign = ((value < 0) || Object.is(value, -0)) ? '-' : '';
+    if (!Number.isFinite(value)) return sign + 'inf';
+    if (value === 0) return sign + '0x0p+0';
+    float_view.setFloat64(0, value);
+    const bits = float_view.getBigUint64(0);
+    const biased_exponent = Number((bits >> 52n) & 0x7ffn);
+    const digits = (bits & 0xfffffffffffffn).toString(16).padStart(13, '0').replace(/0+$/, '');
+    const exponent = (biased_exponent === 0) ? -1022 : (biased_exponent - 1023);
+    const lead = (biased_exponent === 0) ? '0x0' : '0x1';
+    return sign + lead + (digits ? ('.' + digits) : '') + 'p' + ((exponent < 0) ? '' : '+') + exponent;
+}
+
+function from_hex_float(text) {
+    if (text === 'nan') return NaN;
+    const match = /^(-?)(?:(inf)|0x([01])(?:\.([0-9a-f]+))?p([+-]\d+))$/.exec(text);
+    if (!match) throw new Error('Not a hexadecimal float: ' + text);
+    const sign = match[1] ? -1 : 1;
+    if (match[2]) return sign * Infinity;
+    const digits = match[4] || '';
+    const mantissa = parseInt(match[3] + digits, 16);
+    // Two steps: a subnormal's total exponent is below what one power can hold.
+    return sign * (mantissa * Math.pow(2, -4 * digits.length)) * Math.pow(2, Number(match[5]));
+}
+
+const hex_list = values => Array.from(values, to_hex_float).join(' ');
+
+const ascii_json = value => JSON.stringify(value).replace(/[\u007f-\uffff]/g,
+    c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
+// JSON with every value that fits on one line kept on one line.
+function format_json(value, indent = '') {
+    const compact = ascii_json(value);
+    if ((value === null) || (typeof value !== 'object') || ((indent.length + compact.length) <= 140)) return compact;
+    const inner = indent + '  ';
+    const items = Array.isArray(value)
+        ? value.map(entry => inner + format_json(entry, inner))
+        : Object.entries(value).filter(entry => entry[1] !== undefined)
+            .map(([key, entry]) => inner + ascii_json(key) + ': ' + format_json(entry, inner));
+    const [open, close] = Array.isArray(value) ? '[]' : '{}';
+    return open + '\n' + items.join(',\n') + '\n' + indent + close;
+}
+
+// ---- The page ----
+
+const page_scripts = new Map();
+
+function load_scripts(clone) {
+    if (page_scripts.size > 0) return page_scripts;
+    const html = fs.readFileSync(path.join(clone, 'index.html'), 'utf8');
+    for (const match of html.matchAll(/<script src="([^"?]+)[^"]*"/g)) {
+        const name = match[1];
+        if (name.startsWith('js/third_party/')) continue;
+        page_scripts.set(name, new vm.Script(fs.readFileSync(path.join(clone, name), 'utf8'), {filename: name}));
+    }
+    return page_scripts;
+}
+
+// Answers every property, call and conversion, so page code that touches the DOM runs without one.
+function make_dom_stub() {
+    const stub = new Proxy(function() {}, {
+        get(target, key) {
+            if (key === Symbol.toPrimitive) return () => 0;
+            if (key === Symbol.iterator) return () => [][Symbol.iterator]();
+            return stub;
+        },
+        set() { return true; },
+        has() { return true; },
+        apply() { return stub; },
+        construct() { return stub; }
+    });
+    return stub;
+}
+
+class Page {
+    constructor(clone) {
+        this.errors = [];
+        this.draws = 0;
+        const storage = new Map();
+        this.context = vm.createContext({
+            console: {log() {}, error: (...args) => { this.errors.push(args.join(' ')); }},
+            document: make_dom_stub(),
+            window: make_dom_stub(),
+            localStorage: {setItem(k, v) { storage.set(k, v); }, getItem(k) { return storage.get(k); }}
+        });
+        for (const script of load_scripts(clone).values()) script.runInContext(this.context);
+        this.run(`AUDIO_CONTEXT = {currentTime: 0, destination: {},
+            createBuffer(channels, length) {
+                const pcm = new Float32Array(length);
+                return {getChannelData() { return pcm; }, copyToChannel(data) { pcm.set(data); }};
+            },
+            createBufferSource() { return {connect() {}, disconnect() {}, start() {}, stop() {}}; }};
+            Tab.prototype.initialize_ui = function() {};
+            Tab.prototype.redraw_waveform = function() {};`);
+        this.math = this.run('Math');
+        this.names = this.run(`({SaveLoad, SoundDSP, RealizedSound, Tab, SynthBase, Mixr, Transfxr, tabs,
+            TEMPLATES_JSON, puredata_modules, puredata_functions, register_tabs, synth_display_name})`);
+        this.seed(0);
+        this.names.register_tabs();
+        this.start_errors = this.errors.length;
+    }
+
+    run(code) { return vm.runInContext(code, this.context); }
+
+    // mulberry32 with the integer seed as its state, as tools/render/bfxr_context.js.
+    seed(state) {
+        let a = state | 0;
+        this.draws = 0;
+        this.math.random = () => {
+            this.draws++;
+            a = (a + 0x6D2B79F5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    // Restarts the page the way a user opens it, with a given random stream.
+    restart(seed) {
+        this.names.tabs.length = 0;
+        this.names.SaveLoad.loaded_data = this.run('({})');
+        this.run('localStorage').setItem('save_data', undefined);
+        this.seed(seed);
+        this.names.register_tabs();
+    }
+
+    tab(name) {
+        const tab = Array.from(this.names.tabs).find(entry => entry.name === name);
+        if (!tab) throw new Error('Unknown synth: ' + name);
+        return tab;
+    }
+
+    make_synth(name) { return new (this.tab(name).synth.constructor)(); }
+
+    synth_names() { return Array.from(this.names.tabs, tab => tab.name); }
+}
+
+// ---- Definitions ----
+
+function check_keys(what, value, allowed) {
+    for (const key of Object.keys(value)) {
+        if (!allowed.includes(key)) throw new Error(`${what}: field "${key}" is not in the definition format`);
+    }
+}
+
+function parameter_definition(synth_name, info) {
+    if (Array.isArray(info)) {
+        if (info.length > 7) throw new Error(synth_name + ': a range parameter has more fields than expected');
+        return {type: 'RANGE', name: info[2], display_name: info[0], tooltip: info[1],
+            default: info[3], min: info[4], max: info[5], header: info[6] === true};
+    }
+    const what = synth_name + '.' + info.name;
+    const common = {type: info.type, name: info.name, display_name: info.display_name || '', tooltip: info.tooltip || ''};
+    switch (info.type) {
+        case 'TEXT':
+            check_keys(what, info, ['type', 'name', 'display_name', 'default_value', 'max_length']);
+            return {...common, default: info.default_value, max_length: info.max_length};
+        case 'BUTTONSELECT':
+            check_keys(what, info, ['type', 'name', 'display_name', 'tooltip', 'default_value', 'columns', 'header', 'values']);
+            return {...common, default: info.default_value, columns: info.columns, header: info.header === true,
+                values: Array.from(info.values, ([name, tooltip, value]) => ({name, tooltip, value}))};
+        case 'KNOB_TRANSITION':
+            check_keys(what, info, ['type', 'name', 'display_name', 'tooltip', 'default_value_l', 'default_value_r',
+                'min', 'max', 'default_tween', 'curves']);
+            return {...common, default: {start: info.default_value_l, end: info.default_value_r, curve: info.default_tween},
+                min: info.min, max: info.max, curves: info.curves};
+        default:
+            throw new Error(`${what}: unknown parameter type ${info.type}`);
+    }
+}
+
+function synth_definition(page, name) {
+    const synth = page.make_synth(name);
+    // The page replaces a synth's own display_name (Bouncr has one) by synth_display_name().
+    const known = ['name', 'display_name', 'version', 'tooltip', 'canvas_bg_logo', 'header_properties', 'permalocked', 'hide_params',
+        'param_info', 'templates', 'recipes', 'loop_preview', 'sound', 'sound_params', 'params', 'locked_params', 'batching'];
+    for (const key of Object.keys(synth)) {
+        if (!known.includes(key) && !((typeof synth[key] === 'function') && key.startsWith('generate_'))) {
+            throw new Error(`${name}: property "${key}" is not in the definition format`);
+        }
+    }
+    const parameters = Array.from(synth.param_info, info => parameter_definition(name, info));
+    const names = parameters.map(entry => entry.name);
+    const default_names = Object.keys(synth.default_params());
+    if (JSON.stringify(names) !== JSON.stringify(default_names)) {
+        throw new Error(`${name}: dumped parameters ${names} differ from default_params() ${default_names}`);
+    }
+    const definition = {
+        name, display_name: page.tab(name).synth.display_name || name, version: synth.version, tooltip: synth.tooltip,
+        loop_preview: synth.loop_preview === true,
+        header_properties: synth.header_properties, permalocked: synth.permalocked, hide_params: synth.hide_params,
+        parameters,
+        templates: Array.from(synth.templates, ([label, tooltip, generator, file_name]) => ({name: label, tooltip, generator, file_name})),
+        recipes: synth.recipes || []
+    };
+    if (name === 'Transfxr') {
+        definition.preset_families = page.names.Transfxr.preset_families;
+        definition.examples = page.names.Transfxr.examples;
+    }
+    // Behavior the port writes in C++; listed so that the definition check sees an added override.
+    definition.methods = Object.getOwnPropertyNames(Object.getPrototypeOf(synth)).filter(key => key !== 'constructor');
+    if (JSON.stringify(definition) !== JSON.stringify(JSON.parse(JSON.stringify(definition)))) throw new Error(name + ': not plain data');
+    return definition;
+}
+
+function write_definitions(page, commit) {
+    const files = {};
+    const synths = page.synth_names();
+    files['definitions/index.json'] = {source_commit: commit, synths, legacy_tabs: page.names.SaveLoad.legacy_tabs};
+    for (const name of synths) files[`definitions/${name}.json`] = {source_commit: commit, ...synth_definition(page, name)};
+    const result = Object.fromEntries(Object.entries(files).map(([name, value]) => [name, format_json(value) + '\n']));
+    // pd_compile drops the carriage returns of the patches as well.
+    for (const [name, patch] of Object.entries(page.names.puredata_modules)) {
+        result[`puredata/${name}.pd`] = patch.replace(/\r/g, '');
+    }
+    return result;
+}
+
+// ---- Cases ----
+
+function encode_value(info, value) {
+    if (typeof value === 'number') return ((info && info.type) === 'BUTTONSELECT') ? value : to_hex_float(value);
+    if ((value !== null) && (typeof value === 'object')) {
+        return {start: to_hex_float(value.start), end: to_hex_float(value.end), curve: value.curve};
+    }
+    return value;
+}
+
+function decode_value(info, value) {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'object') return {start: from_hex_float(value.start), end: from_hex_float(value.end), curve: value.curve};
+    return (info.type === 'TEXT') ? value : from_hex_float(value);
+}
+
+function parameter_info(synth, name) { return Array.from(synth.param_info).find(info => (Array.isArray(info) ? info[2] : info.name) === name); }
+
+function encode_params(synth, defaults) {
+    const result = {};
+    for (const [name, value] of Object.entries(synth.params)) {
+        if (defaults && (JSON.stringify(value) === JSON.stringify(defaults[name]))) continue;
+        result[name] = encode_value(parameter_info(synth, name), value);
+    }
+    return result;
+}
+
+function run_step(synth, step, result) {
+    if (step.set) {
+        const info = parameter_info(synth, step.set);
+        synth.set_param(step.set, decode_value(info, step.value));
+    } else if (step.lock) {
+        for (const name of step.lock) synth.set_locked_param(name, true);
+    } else {
+        const returned = synth[step.call](...(step.args || []));
+        if (step.call === 'create_random_template') result.template_name = returned[0];
+    }
+}
+
+function run_case(page, synth_name, id, seed, steps) {
+    const synth = page.make_synth(synth_name);
+    const result = {synth, id, seed, steps};
+    page.seed(seed);
+    for (const step of steps) run_step(synth, step, result);
+    result.generate_draws = page.draws;
+    page.seed(seed);
+    result.buffer = synth.render();
+    result.render_draws = page.draws;
+    if (!result.buffer) throw new Error(`${synth_name}/${id}: no buffer`);
+    return result;
+}
+
+function same_buffer(a, b) {
+    return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+}
+
+// Long and loud enough for a comparison of its samples to mean something.
+function is_audible(buffer) { return (buffer.length >= 1000) && buffer.some(value => Math.abs(value) > 0.001); }
+
+function fingerprint(buffer) {
+    const length = buffer.length;
+    if (length === 0) return {length, samples: '', rms: ''};
+    const samples = [];
+    for (let i = 0; i < c_sample_count; i++) samples.push(buffer[Math.floor(((2 * i + 1) * length) / (2 * c_sample_count))]);
+    const rms = [];
+    for (let i = 0; i < c_rms_count; i++) {
+        const begin = Math.floor((i * length) / c_rms_count);
+        const end = Math.floor(((i + 1) * length) / c_rms_count);
+        let sum = 0;
+        for (let j = begin; j < end; j++) sum += buffer[j] * buffer[j];
+        rms.push(Math.fround(Math.sqrt(sum / Math.max(1, end - begin))));
+    }
+    return {length, samples: hex_list(samples), rms: hex_list(rms)};
+}
+
+// Inputs of the phrase and mix editors, and a choice only old files hold.
+function editor_cases(page, name) {
+    if (name === 'Jinglr') {
+        return [['editor/reseed_melody', [{call: 'generate_phrase', args: [true]}]],
+            ...[0, 1, 2, 3, 4, 5, 6, 7].map(type => ['editor/reseed_instrument/' + type, [{call: 'generate_instrument', args: [type]}]])];
+    }
+    if (name === 'Fractr') return [['old_file/material/4', [{set: 'material', value: 4}]]];
+    if (name !== 'Mixr') return [];
+    const sources = Array.from(page.names.Mixr.sources(), entry => entry.name);
+    const both = [{call: 'set_generator', args: [0, 'Birdr', '*']}, {call: 'set_generator', args: [1, 'Clonkr', '*']}];
+    // A sound copied by "Mix this sound" has no render seed, so the seed parameter of the mix is heard.
+    const noise = page.make_synth('Bfxr');
+    noise.set_param('waveType', 3);
+    const copied = {set: 'sources', value: JSON.stringify([{synth: 'Bfxr', name: 'Noise', params: noise.params}])};
+    return [['editor/copied_sound/seed_min', [copied, {set: 'seed', value: to_hex_float(0)}]],
+        ['editor/copied_sound/seed_max', [copied, {set: 'seed', value: to_hex_float(1)}]],
+        ...sources.map((source, i) => ['editor/source/' + source, [{call: 'set_generator', args: [i % 2, source, '*']}]]),
+        ['editor/regenerate_source', [...both, {call: 'regenerate_source', args: [1]}]],
+        ['editor/regenerate_both', [...both, {call: 'regenerate_both'}]],
+        ['editor/empty_slot', [...both, {call: 'set_source', args: [0, null]}]]];
+}
+
+function set_steps(synth) {
+    const result = [];
+    for (const info of synth.param_info) {
+        const entry = synth.get_param_normalized(info);
+        const name = entry.name;
+        if (entry.type === 'RANGE') {
+            result.push([`set/${name}/min`, {set: name, value: to_hex_float(entry.min_value)}]);
+            result.push([`set/${name}/max`, {set: name, value: to_hex_float(entry.max_value)}]);
+        } else if (entry.type === 'BUTTONSELECT') {
+            for (const option of info.values) result.push([`set/${name}/${option[2]}`, {set: name, value: option[2]}]);
+        } else if (entry.type === 'KNOB_TRANSITION') {
+            const start = info.default_value_l, end = info.default_value_r, curve = info.default_tween;
+            const add = (id, value) => result.push([`set/${name}/${id}`, {set: name, value: encode_value(info, value)}]);
+            add('start_min', {start: info.min, end, curve});
+            add('start_max', {start: info.max, end, curve});
+            add('end_min', {start, end: info.min, curve});
+            add('end_max', {start, end: info.max, curve});
+            for (const other of info.curves) add('curve/' + other.replace(/ /g, '_'), {start, end, curve: other});
+        }
+    }
+    return result;
+}
+
+function synth_cases(page, name, log) {
+    const cases = [];
+    const same_as_defaults = [];
+    const add = (id, seed, steps) => cases.push(run_case(page, name, id, seed, steps));
+    const synth = page.make_synth(name);
+    const defaults_text = JSON.stringify(synth.params);
+
+    add('defaults', 1, []);
+    const defaults = cases[0];
+    for (const seed of c_preset_seeds) add('start/' + seed, seed, [{call: 'create_random_template'}]);
+    const presets = Array.from(synth.templates, entry => entry[2]).filter(entry => !['randomize_params', 'mutate_params'].includes(entry));
+    for (const preset of presets) for (const seed of c_preset_seeds) add(`preset/${preset}/${seed}`, seed, [{call: preset}]);
+    const mutate = [{call: 'create_random_template'}, {call: 'mutate_params'}];
+    for (const seed of c_change_seeds) add('randomize/' + seed, seed, [{call: 'randomize_params'}]);
+    for (const seed of c_change_seeds) add('mutate/' + seed, seed, mutate);
+
+    // Locks change which random numbers are drawn and which values are kept.
+    const lock = {lock: Object.keys(synth.params).filter((entry, i) => ((i % 2) === 1) && !synth.permalocked.includes(entry))};
+    add('locked/randomize', 1, [lock, {call: 'randomize_params'}]);
+    add('locked/mutate', 1, [lock, ...mutate]);
+    if (presets.length > 0) add('locked/preset', 1, [lock, {call: presets[0]}]);
+
+    // A control that is silent at the defaults gets the first other setting in which it is heard.
+    const steps = set_steps(synth);
+    const middles = Array.from(synth.param_info).filter(info => Array.isArray(info))
+        .map(info => ({set: info[2], value: to_hex_float((info[4] + info[5]) / 2)}));
+    const contexts = [...steps.filter(entry => typeof entry[1].value === 'number'), ...steps.filter(entry => typeof entry[1].value !== 'number')]
+        .map(entry => entry[1]).concat(presets.map(call => ({call})), middles);
+    const context_buffers = new Map();
+    const context_buffer = (context, i) => {
+        if (!context_buffers.has(i)) context_buffers.set(i, run_case(page, name, 'context', 1, [context]).buffer);
+        return context_buffers.get(i);
+    };
+    for (const [id, step] of steps) {
+        let entry = run_case(page, name, id, 1, [step]);
+        if (JSON.stringify(entry.synth.params) === defaults_text) {
+            same_as_defaults.push(id);
+            continue;
+        }
+        if (same_buffer(entry.buffer, defaults.buffer)) {
+            let heard = null;
+            for (let i = 0; i < contexts.length; i++) {
+                if ((contexts[i].set === step.set) || !is_audible(context_buffer(contexts[i], i))) continue;
+                const candidate = run_case(page, name, id, 1, [contexts[i], step]);
+                if (same_buffer(candidate.buffer, context_buffer(contexts[i], i))) continue;
+                heard = heard || candidate;
+                if (!is_audible(candidate.buffer)) continue;
+                heard = candidate;
+                break;
+            }
+            if (heard) entry = heard;
+            else log.push(`${name}/${id}: no setting found in which this value changes the sound`);
+        }
+        cases.push(entry);
+    }
+    for (const [id, extra] of editor_cases(page, name)) add(id, 1, extra);
+    return {cases, same_as_defaults};
+}
+
+function write_cases(page, commit, name, log) {
+    const {cases, same_as_defaults} = synth_cases(page, name, log);
+    const lines = cases.map(entry => {
+        const defaults = (entry.id === 'defaults') ? null : entry.synth.default_params();
+        if (entry.buffer.some(value => !Number.isFinite(value))) log.push(`${name}/${entry.id}: samples that are not finite`);
+        return {id: entry.id, seed: entry.seed, steps: entry.steps, template_name: entry.template_name,
+            generate_draws: entry.generate_draws, params: encode_params(entry.synth, defaults),
+            render_draws: entry.render_draws, ...fingerprint(entry.buffer)};
+    });
+    if (new Set(lines.map(entry => entry.id)).size !== lines.length) throw new Error(name + ': case ids are not unique');
+    return {[`cases/${name}.json`]: format_json({source_commit: commit, synth: name, same_as_defaults, cases: lines}) + '\n'};
+}
+
+function buffer_record(page, golden_dir, full_id) {
+    const slash = full_id.indexOf('/');
+    const name = full_id.slice(0, slash);
+    const id = full_id.slice(slash + 1);
+    if (!page_scripts.has('golden/' + name)) {
+        page_scripts.set('golden/' + name, JSON.parse(fs.readFileSync(path.join(golden_dir, 'cases', name + '.json'), 'utf8')));
+    }
+    const golden = page_scripts.get('golden/' + name).cases.find(entry => entry.id === id);
+    if (!golden) throw new Error('Unknown case: ' + full_id);
+    const entry = run_case(page, name, id, golden.seed, golden.steps);
+    const params = encode_params(entry.synth, (id === 'defaults') ? null : entry.synth.default_params());
+    if (JSON.stringify(params) !== JSON.stringify(golden.params)) throw new Error(full_id + ': parameters differ from the golden data');
+    const label = Buffer.from(full_id, 'ascii');
+    const record = Buffer.alloc(8 + label.length + 4 * entry.buffer.length);
+    record.writeUInt32LE(label.length, 0);
+    label.copy(record, 4);
+    record.writeUInt32LE(entry.buffer.length, 4 + label.length);
+    entry.buffer.forEach((value, i) => record.writeFloatLE(value, 8 + label.length + 4 * i));
+    return record;
+}
+
+// ---- Files ----
+
+// What the page holds after it opened a .bfxr or .bcol text.
+function load_text(page, text, is_collection) {
+    const SaveLoad = page.names.SaveLoad;
+    const tabs = Array.from(page.names.tabs);
+    const active = () => tabs.find(tab => tab.active).name;
+    if (!is_collection) {
+        const tab = tabs.find(entry => entry.name === JSON.parse(text).synth_type);
+        const before = tab ? encode_params(tab.synth) : undefined;
+        SaveLoad.load_serialized_synth(text);
+        if (!tab) return {synth: null, active_tab: active()};
+        const file = tab.files[tab.selected_file_index];
+        return {synth: tab.name, active_tab: active(), sound_name: file[0], before, after: encode_params(tab.synth),
+            current: file[1], saved: file[2]};
+    }
+    const data = JSON.parse(text);
+    SaveLoad.load_serialized_collection(text);
+    const synths = {};
+    for (const tab of tabs) {
+        if (!data[tab.name]) continue;
+        synths[tab.name] = {files: Array.from(tab.files, file => ({name: file[0], modified: file[1] !== file[2]})),
+            selected_file_index: tab.selected_file_index, create_new_sound: tab.create_new_sound, play_on_change: tab.play_on_change,
+            locked: Object.keys(tab.synth.locked_params).filter(key => tab.synth.locked_params[key]),
+            selected_params: encode_params(tab.synth)};
+    }
+    const saved = JSON.parse(SaveLoad.serialize_collection());
+    return {active_tab: active(), synths, saved_keys: Object.keys(saved)};
+}
+
+function sound_text(synth_type, version, file_name, params) {
+    return JSON.stringify({synth_type, version, file_name, params}, null, 2);
+}
+
+function without(params, names, changes = {}) {
+    const result = {...params};
+    for (const name of names) delete result[name];
+    return {...result, ...changes};
+}
+
+function old_sound_texts(page) {
+    const snapshot = name => {
+        const synth = page.make_synth(name);
+        page.seed(1);
+        synth.create_random_template();
+        return {...synth.params};
+    };
+    const noise = {start: 0.2, end: 0.6, curve: 'Linear'};
+    const cases = [
+        ['transfxr_noise', 'Transfxr', without(snapshot('Transfxr'), ['waveTo', 'morph'], {noise})],
+        ['transfxr_noise_no_morph_target', 'Transfxr', without(snapshot('Transfxr'), [], {waveTo: -1, noise})],
+        ['jinglr_no_instrument_seed', 'Jinglr', without(snapshot('Jinglr'), ['instrumentSeed'])],
+        ['breathr_no_mode', 'Breathr', without(snapshot('Breathr'), ['mode', 'direction', 'source'])],
+        ['pluckr_no_material', 'Pluckr', without(snapshot('Pluckr'), ['vibrato', 'tremolo', 'tremoloRate', 'material'])],
+        ['pluckr_gravity', 'Pluckr', without(snapshot('Pluckr'), ['vibrato', 'tremolo', 'tremoloRate'], {material: 5})],
+        ['fractr_no_stress', 'Fractr', without(snapshot('Fractr'), ['shards', 'stress', 'fracture'])],
+        ['fractr_pixel', 'Fractr', without(snapshot('Fractr'), ['shards'], {material: 4})],
+        ['boomr_no_mechanism', 'Boomr', without(snapshot('Boomr'), ['gas', 'aftershock', 'rubbleSize', 'mechanism', 'space'])],
+        ['bouncr_no_surface', 'Bouncr', without(snapshot('Bouncr'), ['surface', 'force', 'tail'])],
+        ['glitchr_no_mode', 'Glitchr', without(snapshot('Glitchr'), ['mode'])],
+        ['mixr_unknown_source', 'Mixr', {masterVolume: 0.5, seed: 0.25, balance: 0.75, sources: JSON.stringify([
+            {synth: 'Chattr', name: 'Gone', params: {}},
+            {synth: 'Fractr', name: 'Old', params: without(snapshot('Fractr'), ['shards', 'stress', 'fracture']), renderSeed: 2}])}],
+        ['birdr_bad_values', 'Birdr', {duration: 99, pitch: 'high', syllables: 3.4, voice: 9, unknown: 1}],
+        ['bfxr_partial_unknown_key', 'Bfxr', {waveType: 2, frequency_start: 7, unknown: 1}],
+        ['retired_synth', 'Stackr', {masterVolume: 0.5}]
+    ];
+    return cases.map(([file, synth, params]) => [file, sound_text(synth, '1.0.0', 'Old sound #1', params)]);
+}
+
+function collection_texts(page) {
+    page.restart(1);
+    const SaveLoad = page.names.SaveLoad;
+    const birdr = page.tab('Birdr');
+    birdr.set_active_tab();
+    page.seed(2);
+    for (const template of ['generate_crow', 'generate_crow', 'mutate_params']) birdr.template_clicked(template);
+    birdr.synth.set_param('pitch', 0.25);
+    birdr.parameter_changed();
+    birdr.synth.set_locked_param('pitch', true);
+    birdr.play_on_change = false;
+    page.tab('Bfxr').create_new_sound = false;
+    const current = SaveLoad.serialize_collection();
+    const sounds = Object.fromEntries(old_sound_texts(page).map(([file, text]) => [file, JSON.stringify(JSON.parse(text).params)]));
+    const record = (texts, selected) => ({files: texts.map(([name, text]) => [name, text, text]), selected_file_index: selected});
+    const old = {
+        Transfxr: {...record([['Old1', sounds.transfxr_noise], ['Old2', sounds.transfxr_noise_no_morph_target]], 1),
+            create_new_sound: true, play_on_change: false, locked_params: {masterVolume: true, noise: true}},
+        Fractr: {...record([['Rubble', sounds.fractr_no_stress]], 0), create_new_sound: false, play_on_change: true},
+        Jinglr: record([['Tune', sounds.jinglr_no_instrument_seed]], 0),
+        Zappr: {files: [], selected_file_index: -1, create_new_sound: true, play_on_change: true, locked_params: {}},
+        Stackr: {...record([['Stack', sounds.retired_synth]], 0), create_new_sound: true, play_on_change: true, locked_params: {}},
+        active_tab_index: 7
+    };
+    const renamed = {Pluckr: {...record([['String', sounds.pluckr_gravity]], 0), create_new_sound: true, play_on_change: true, locked_params: {}},
+        active_tab_name: 'Stackr', active_tab_index: 3};
+    return [['collection_current', current], ['collection_old', JSON.stringify(old)], ['collection_retired_active_tab', JSON.stringify(renamed)]];
+}
+
+function wav_fixtures(page) {
+    const arrays = {
+        empty: [], one_sample: [0.5],
+        levels: [0, -0, 0.5, -0.5, 1, -1, 1.5, -2, 0.999969482421875, 0.99999, -0.99999, 1e-5, -1e-5, 1 / 32768, -1 / 32768, 1 / 65536, -1 / 65536, NaN, Infinity, -Infinity],
+        ramp: Array.from({length: 65}, (entry, i) => (i - 32) / 32.5)
+    };
+    return Object.entries(arrays).map(([name, values]) => {
+        const samples = Float32Array.from(values);
+        const uri = page.names.RealizedSound.from_buffer(samples).getDataUri();
+        return {name, samples: hex_list(samples), wav: Buffer.from(uri.split(',')[1], 'base64').toString('hex')};
+    });
+}
+
+function silhouette_fixtures(page) {
+    const random = page.names.SoundDSP.rng(0.25);
+    const arrays = {
+        one_sample: [[0.5], 10],
+        shorter_than_height: [[0, 0.5, -0.25, 0.125, 0], 10],
+        quiet: [Array(50).fill(0.001), 10],
+        noise: [Array.from({length: 450}, (entry, i) => (random() * 2 - 1) * Math.sin(i / 143)), 200]
+    };
+    return Object.entries(arrays).map(([name, [values, height]]) => {
+        const synth = page.make_synth('Birdr');
+        const samples = Float32Array.from(values);
+        synth.sound = page.names.RealizedSound.from_buffer(samples);
+        return {name, height, samples: hex_list(samples), silhouette: hex_list(synth.generateSilhouette(height))};
+    });
+}
+
+function random_fixtures(page) {
+    const draw = random => hex_list(Array.from({length: 8}, () => random()));
+    const from_seed = [0, 0.1, 0.25, 0.5, 50000 / 99999, 0.75, 1].map(seed =>
+        ({seed: to_hex_float(seed), state: Math.floor(seed * 4294967295) >>> 0, values: draw(page.names.SoundDSP.rng(seed))}));
+    const from_state = [0, 1, 2, 5, 0xffffffff].map(state => {
+        page.seed(state);
+        return {state, values: draw(page.math.random)};
+    });
+    return {from_seed, from_state};
+}
+
+function puredata_fixtures(page) {
+    const count = 64;
+    const random = page.names.SoundDSP.rng(0.6);
+    const signal = (low, high) => Float32Array.from({length: count}, () => low + random() * (high - low));
+    const signals = {audio: signal(-1, 1), other: signal(0.1, 2), third: signal(-0.5, 0.5), low: Float32Array.from({length: count}, () => -0.3),
+        frequency: signal(-100, 6000), q: signal(-0.5, 8)};
+    const calls = [['pd_mul', 'audio', 'other'], ['pd_div', 'audio', 'other'], ['pd_add', 'audio', 'other'], ['pd_polyadd', 'audio', 'other', 'third'],
+        ['pd_clip', 'audio', 'low', 'other'], ['pd_sqrt', 'audio'], ['pd_osc', 'frequency'], ['pd_bp', 'audio', 'frequency', 'q'],
+        ['pd_lop', 'audio', 'frequency'], ['pd_hip', 'audio', 'frequency'], ['pd_vcf', 'audio', 'frequency', 'q'], ['pd_c', 0.3], ['pd_noise']];
+    page.run(`pd_set_stream_length_seconds(${count}.5 / SAMPLE_RATE)`);
+    const operators = calls.map(([name, ...args]) => {
+        page.seed(1);
+        const output = page.run(name)(...args.map(arg => (typeof arg === 'string') ? signals[arg] : arg));
+        return {name, args: args.map(arg => (typeof arg === 'string') ? arg : to_hex_float(arg)), output: hex_list(output)};
+    });
+    return {seed: 1, stream_length: count,
+        signals: Object.fromEntries(Object.entries(signals).map(([name, values]) => [name, hex_list(values)])), operators,
+        compiled: Object.fromEntries(Object.entries(page.names.puredata_functions).map(([name, compiled]) =>
+            [name, compiled.toString().split('\n').filter(line => /^(const|return)/.test(line))]))};
+}
+
+function write_files(page, commit) {
+    const files = {};
+    const sounds = [];
+    const collections = [];
+    page.restart(1);
+    for (const name of page.synth_names()) files[`files/${name}.bfxr`] = page.tab(name).serialize_params();
+    for (const [name, text] of old_sound_texts(page)) files[`files/old_${name}.bfxr`] = text;
+    for (const [name, text] of collection_texts(page)) files[`files/${name}.bcol`] = text;
+    // The start state of seed 9 is the page every fixture is opened in.
+    for (const [file, text] of Object.entries(files)) {
+        page.restart(9);
+        (file.endsWith('.bcol') ? collections : sounds).push({file: file.slice(6), ...load_text(page, text, file.endsWith('.bcol'))});
+    }
+    const header = {source_commit: commit};
+    files['files/sounds.json'] = format_json({...header, sounds}) + '\n';
+    files['files/collections.json'] = format_json({...header, collections}) + '\n';
+    files['files/wav.json'] = format_json({...header, wav: wav_fixtures(page)}) + '\n';
+    files['files/silhouette.json'] = format_json({...header, silhouettes: silhouette_fixtures(page)}) + '\n';
+    files['files/random.json'] = format_json({...header, ...random_fixtures(page)}) + '\n';
+    files['files/puredata.json'] = format_json({...header, ...puredata_fixtures(page)}) + '\n';
+    files['files/template_bounds.json'] = format_json({...header, templates: page.names.TEMPLATES_JSON}) + '\n';
+    return files;
+}
+
+// ---- Commands ----
+
+function main() {
+    const request = JSON.parse(process.argv[2]);
+    const page = new Page(request.clone);
+    if (request.command === 'buffer') {
+        const ids = request.cases.flatMap(id => id.includes('/') ? [id]
+            : JSON.parse(fs.readFileSync(path.join(request.golden_dir, 'cases', id + '.json'), 'utf8')).cases.map(entry => id + '/' + entry.id));
+        for (const id of ids) process.stdout.write(buffer_record(page, request.golden_dir, id));
+        return;
+    }
+    const log = [];
+    let files = {};
+    if (request.command === 'definitions') files = write_definitions(page, request.commit);
+    if (request.command === 'cases') files = write_cases(page, request.commit, request.synth, log);
+    if (request.command === 'files') files = write_files(page, request.commit);
+    if (request.command === 'load') {
+        page.restart(9);
+        files['load'] = format_json(load_text(page, fs.readFileSync(request.file, 'utf8'), request.file.endsWith('.bcol'))) + '\n';
+    }
+    log.push(...new Set(page.errors));
+    process.stdout.write(JSON.stringify({files, log}));
+}
+
+main();

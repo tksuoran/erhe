@@ -1,0 +1,20 @@
+{
+  "synth_type": "Fractr",
+  "version": "1.0.0",
+  "file_name": "GlassCascade",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.23455683374777436,
+    "material": 0,
+    "duration": 1.5309433820890264,
+    "fragments": 67,
+    "fragmentSize": 0.26741585867479445,
+    "spread": 0.8136422907933593,
+    "decay": 0.45852693878114226,
+    "gravity": 0.5715402543311938,
+    "bounce": 0.6841721463249997,
+    "stress": 0.07982748900540174,
+    "shards": 0.7170217679813504,
+    "fracture": 0.7930321210529655
+  }
+}

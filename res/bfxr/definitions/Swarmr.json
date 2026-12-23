@@ -1,0 +1,274 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Swarmr",
+  "display_name": "Swarms",
+  "version": "1.0.0",
+  "tooltip": "Flocks, clouds and coordinated little machines.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "kind",
+      "display_name": "Agents",
+      "tooltip": "The individual sound inside the swarm.",
+      "default": 0,
+      "columns": 3,
+      "header": true,
+      "values": [
+        {"name":"Wings","tooltip":"Independent wing strokes and rushing air.","value":0},
+        {"name":"Chirps","tooltip":"Brief calls.","value":1},
+        {"name":"Rotors","tooltip":"Small motors with rough blade wakes.","value":2},
+        {"name":"Ticks","tooltip":"Paired skittering feet and joint clicks.","value":3},
+        {"name":"Wisps","tooltip":"Soft hovering tones.","value":4},
+        {"name":"Jets","tooltip":"Tiny rushing exhausts.","value":5}
+      ]
+    },
+    {"type":"RANGE","name":"duration","display_name":"Duration","tooltip":"Seconds.","default":1.8,"min":0.25,"max":5,"header":false},
+    {
+      "type": "RANGE",
+      "name": "count",
+      "display_name": "Population",
+      "tooltip": "Number of independent emitters.",
+      "default": 14,
+      "min": 3,
+      "max": 32,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "speed",
+      "display_name": "Speed",
+      "tooltip": "Wingbeats, chirps and repeated activity.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "cohesion",
+      "display_name": "Cohesion",
+      "tooltip": "Synchronize the individual calls and movement.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "agitation",
+      "display_name": "Agitation",
+      "tooltip": "Unsteady flight and pitch.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Size",
+      "tooltip": "Larger agents have lower voices.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "movement",
+      "display_name": "Flyby",
+      "tooltip": "Approach and recede, changing pitch and level.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "scatter",
+      "display_name": "Scatter",
+      "tooltip": "Spread the agents\u2019 arrivals over time.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Nanobots","tooltip":"A cloud of busy microscopic machines.","generator":"generate_nanobots","file_name":"Nanobots"},
+    {"name":"Cave Bats","tooltip":"A startled flock leaving its roost.","generator":"generate_cave_bats","file_name":"CaveBats"},
+    {"name":"Fireflies","tooltip":"Little overlapping points of sound.","generator":"generate_fireflies","file_name":"Fireflies"},
+    {"name":"Scarabs","tooltip":"A shifting carpet of hard little feet.","generator":"generate_scarabs","file_name":"Scarabs"},
+    {"name":"Drone Patrol","tooltip":"A formation of small flying machines.","generator":"generate_drone_patrol","file_name":"DronePatrol"},
+    {
+      "name": "Fairy Flock",
+      "tooltip": "A small migrating cloud of shimmering voices.",
+      "generator": "generate_fairy_flock",
+      "file_name": "FairyFlock"
+    },
+    {"name":"Locusts","tooltip":"A dense, restless wing cloud.","generator":"generate_locusts","file_name":"Locusts"},
+    {
+      "name": "Seeking Missiles",
+      "tooltip": "Several tiny rockets rush past.",
+      "generator": "generate_seeking_missiles",
+      "file_name": "SeekingMissiles"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Nanobots",
+      "id": "nanobots",
+      "tip": "A cloud of busy microscopic machines.",
+      "values": {
+        "kind": 3,
+        "duration": [0.6,1.6],
+        "count": [16,32],
+        "speed": [0.65,1],
+        "cohesion": [0.1,0.4],
+        "agitation": [0.5,1],
+        "size": [0,0.25],
+        "movement": [0.1,0.5],
+        "scatter": [0.1,0.5]
+      }
+    },
+    {
+      "name": "Cave Bats",
+      "id": "cave_bats",
+      "tip": "A startled flock leaving its roost.",
+      "values": {
+        "kind": 0,
+        "duration": [1.2,2.6],
+        "count": [8,19],
+        "speed": [0.3,0.65],
+        "cohesion": [0.05,0.3],
+        "agitation": [0.55,0.95],
+        "size": [0.5,0.8],
+        "movement": [0.6,1],
+        "scatter": [0.25,0.8]
+      }
+    },
+    {
+      "name": "Fireflies",
+      "id": "fireflies",
+      "tip": "Little overlapping points of sound.",
+      "values": {
+        "kind": 1,
+        "duration": [1.3,3],
+        "count": [4,12],
+        "speed": [0.05,0.28],
+        "cohesion": [0.05,0.3],
+        "agitation": [0,0.2],
+        "size": [0.05,0.3],
+        "movement": [0.05,0.3],
+        "scatter": [0.1,0.65]
+      }
+    },
+    {
+      "name": "Scarabs",
+      "id": "scarabs",
+      "tip": "A shifting carpet of hard little feet.",
+      "values": {
+        "kind": 3,
+        "duration": [1,2.5],
+        "count": [15,32],
+        "speed": [0.15,0.55],
+        "cohesion": [0,0.2],
+        "agitation": [0.2,0.6],
+        "size": [0.65,1],
+        "movement": [0.05,0.4],
+        "scatter": [0.15,0.6]
+      }
+    },
+    {
+      "name": "Drone Patrol",
+      "id": "drone_patrol",
+      "tip": "A formation of small flying machines.",
+      "values": {
+        "kind": 2,
+        "duration": [1.6,3.8],
+        "count": [3,8],
+        "speed": [0.15,0.55],
+        "cohesion": [0.55,0.95],
+        "agitation": [0.02,0.25],
+        "size": [0.5,0.95],
+        "movement": [0.7,1],
+        "scatter": [0,0.3]
+      }
+    },
+    {
+      "name": "Fairy Flock",
+      "id": "fairy_flock",
+      "tip": "A small migrating cloud of shimmering voices.",
+      "values": {
+        "kind": 4,
+        "duration": [1.4,3.3],
+        "count": [6,17],
+        "speed": [0.1,0.35],
+        "cohesion": [0.4,0.85],
+        "agitation": [0.1,0.4],
+        "size": [0.1,0.5],
+        "movement": [0.15,0.65],
+        "scatter": [0.1,0.6]
+      }
+    },
+    {
+      "name": "Locusts",
+      "id": "locusts",
+      "tip": "A dense, restless wing cloud.",
+      "values": {
+        "kind": 0,
+        "duration": [1.5,3.3],
+        "count": [22,32],
+        "speed": [0.65,1],
+        "cohesion": [0,0.22],
+        "agitation": [0.65,1],
+        "size": [0.05,0.3],
+        "movement": [0.1,0.55],
+        "scatter": [0,0.3]
+      }
+    },
+    {
+      "name": "Seeking Missiles",
+      "id": "seeking_missiles",
+      "tip": "Several tiny rockets rush past.",
+      "values": {
+        "kind": 5,
+        "duration": [0.7,1.8],
+        "count": [3,7],
+        "speed": [0.6,1],
+        "cohesion": [0.2,0.65],
+        "agitation": [0.4,0.9],
+        "size": [0.2,0.7],
+        "movement": [0.8,1],
+        "scatter": [0.2,0.9]
+      }
+    }
+  ],
+  "methods": ["set_param"]
+}

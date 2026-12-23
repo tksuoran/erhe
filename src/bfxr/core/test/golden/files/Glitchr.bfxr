@@ -1,0 +1,18 @@
+{
+  "synth_type": "Glitchr",
+  "version": "1.0.0",
+  "file_name": "BufferUnderrun",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.08361326158046722,
+    "duration": 1.2807878077728674,
+    "pitch": 0.6177735361270607,
+    "fragment": 0.03713427224429324,
+    "repeat": 0.8882582006044686,
+    "chaos": 0.466460623126477,
+    "dropout": 0.3976117423269898,
+    "crush": 0.21243547974154356,
+    "rate": 0.021466750465333462,
+    "mode": 0
+  }
+}

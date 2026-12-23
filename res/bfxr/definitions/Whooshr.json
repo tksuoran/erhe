@@ -1,0 +1,177 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Whooshr",
+  "display_name": "Whoosh",
+  "version": "1.0.0",
+  "tooltip": "Swings, flybys and rushing air.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {"type":"RANGE","name":"duration","display_name":"Duration","tooltip":"Seconds.","default":0.6,"min":0.1,"max":5,"header":false},
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Size",
+      "tooltip": "Large objects push deeper air.",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {"type":"RANGE","name":"air","display_name":"Air","tooltip":"Filtered rushing turbulence.","default":0.8,"min":0,"max":1,"header":false},
+    {
+      "type": "RANGE",
+      "name": "whistle",
+      "display_name": "Whistle",
+      "tooltip": "The pitched edge of a fast object.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "movement",
+      "display_name": "Flyby",
+      "tooltip": "Pitch falls as the object passes.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "focus",
+      "display_name": "Focus",
+      "tooltip": "Concentrate the rush around its closest approach.",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "flutter",
+      "display_name": "Flutter",
+      "tooltip": "Uneven folds, feathers and trailing edges.",
+      "default": 0.1,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Sword Swing","tooltip":"Generate another sword swing.","generator":"generate_sword_swing","file_name":"SwordSwing"},
+    {"name":"Dodge","tooltip":"Generate another dodge.","generator":"generate_dodge","file_name":"Dodge"},
+    {"name":"Arrow Pass","tooltip":"Generate another arrow pass.","generator":"generate_arrow_pass","file_name":"ArrowPass"},
+    {"name":"Heavy Swing","tooltip":"Generate another heavy swing.","generator":"generate_heavy_swing","file_name":"HeavySwing"},
+    {
+      "name": "Fast Projectile",
+      "tooltip": "Generate another fast projectile.",
+      "generator": "generate_fast_projectile",
+      "file_name": "FastProjectile"
+    },
+    {"name":"Wingbeat","tooltip":"Generate another wingbeat.","generator":"generate_wingbeat","file_name":"Wingbeat"},
+    {"name":"Cloth Swipe","tooltip":"Generate another cloth swipe.","generator":"generate_cloth_swipe","file_name":"ClothSwipe"},
+    {"name":"Air Dash","tooltip":"Generate another air dash.","generator":"generate_air_dash","file_name":"AirDash"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Sword Swing",
+      "id": "sword_swing",
+      "values": {
+        "duration": [0.18,0.42],
+        "size": [0.25,0.5],
+        "air": [0.6,0.9],
+        "whistle": [0.25,0.55],
+        "movement": [0.65,1],
+        "focus": [0.5,0.85],
+        "flutter": [0,0.1]
+      }
+    },
+    {
+      "name": "Dodge",
+      "id": "dodge",
+      "values": {"duration":[0.25,0.55],"size":[0.5,0.8],"air":[0.75,1],"whistle":[0,0.1],"movement":[0.2,0.6],"focus":[0.3,0.65],"flutter":[0.1,0.3]}
+    },
+    {
+      "name": "Arrow Pass",
+      "id": "arrow_pass",
+      "values": {"duration":[0.16,0.4],"size":[0.05,0.3],"air":[0.3,0.65],"whistle":[0.5,0.9],"movement":[0.8,1],"focus":[0.65,1],"flutter":[0,0.1]}
+    },
+    {
+      "name": "Heavy Swing",
+      "id": "heavy_swing",
+      "values": {"duration":[0.4,0.9],"size":[0.8,1],"air":[0.8,1],"whistle":[0.05,0.2],"movement":[0.5,0.85],"focus":[0.3,0.6],"flutter":[0.05,0.25]}
+    },
+    {
+      "name": "Fast Projectile",
+      "id": "fast_projectile",
+      "values": {"duration":[0.1,0.25],"size":[0,0.2],"air":[0.65,1],"whistle":[0.3,0.7],"movement":[0.9,1],"focus":[0.7,1],"flutter":[0,0.08]}
+    },
+    {
+      "name": "Wingbeat",
+      "id": "wingbeat",
+      "values": {
+        "duration": [0.35,0.85],
+        "size": [0.55,0.9],
+        "air": [0.6,0.9],
+        "whistle": [0,0.08],
+        "movement": [0.1,0.4],
+        "focus": [0.15,0.45],
+        "flutter": [0.65,1]
+      }
+    },
+    {
+      "name": "Cloth Swipe",
+      "id": "cloth_swipe",
+      "values": {
+        "duration": [0.25,0.7],
+        "size": [0.4,0.75],
+        "air": [0.65,1],
+        "whistle": [0,0.04],
+        "movement": [0.1,0.4],
+        "focus": [0.25,0.55],
+        "flutter": [0.4,0.8]
+      }
+    },
+    {
+      "name": "Air Dash",
+      "id": "air_dash",
+      "values": {
+        "duration": [0.35,0.85],
+        "size": [0.3,0.65],
+        "air": [0.75,1],
+        "whistle": [0.15,0.4],
+        "movement": [0.65,1],
+        "focus": [0.1,0.35],
+        "flutter": [0.05,0.2]
+      }
+    }
+  ],
+  "methods": []
+}

@@ -1,0 +1,95 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Footsteppr",
+  "display_name": "Footsteppr",
+  "version": "1.0.0",
+  "tooltip": "Bfxr is a wonderful physical simulation of footstep sounds, originally by Obiwannabe.",
+  "loop_preview": false,
+  "header_properties": ["waveType"],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of the current sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "terrain",
+      "display_name": "Terrain",
+      "tooltip": "",
+      "default": 0,
+      "columns": 5,
+      "header": true,
+      "values": [
+        {"name":"Snow","tooltip":"Traipsing around in the snow-blanketed forest.","value":0},
+        {"name":"Grass","tooltip":"Dancing around the summer meadows.","value":1},
+        {"name":"Dirt","tooltip":"The grass is all trampled away.","value":2},
+        {"name":"Gravel","tooltip":"I hope you're not disrespecting anyone's grave!","value":3},
+        {"name":"Wood","tooltip":"Fancy wooden floor - don't scratch it with your caperings.","value":4}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "heel",
+      "display_name": "Heel",
+      "tooltip": "How hard you strike the ground with your heel.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "roll",
+      "display_name": "Roll",
+      "tooltip": "After making initial contact with the ground, how much you roll your foot to the side.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "ball",
+      "display_name": "Ball",
+      "tooltip": "At the final part of your step, how much you dig the front of your foot into the ground.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "swiftness",
+      "display_name": "Swiftness",
+      "tooltip": "How quick the step is.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {
+      "name": "Randomize",
+      "tooltip": "Talking your life into your hands... (only modifies unlocked parameters)",
+      "generator": "randomize_params",
+      "file_name": "Random"
+    },
+    {
+      "name": "Mutate",
+      "tooltip": "Modify each unlocked parameter by a small wee amount... (only modifies unlocked parameters)",
+      "generator": "mutate_params",
+      "file_name": "Mutant"
+    }
+  ],
+  "recipes": [],
+  "methods": ["generate_pickup_coin","render","generate_sound"]
+}

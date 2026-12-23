@@ -1,0 +1,20 @@
+{
+  "synth_type": "Bouncr",
+  "version": "1.0.0",
+  "file_name": "WoodonConcrete",
+  "params": {
+    "masterVolume": 0.5,
+    "material": 1,
+    "surface": 0,
+    "force": 0.757846214575693,
+    "duration": 0.4656967894174159,
+    "size": 0.3502434100024402,
+    "hardness": 0.7544191940804013,
+    "tail": 0.42713760740589346,
+    "seed": 0.22080625081434846,
+    "count": 1,
+    "bounce": 0.65,
+    "gravity": 0.5,
+    "spin": 0
+  }
+}

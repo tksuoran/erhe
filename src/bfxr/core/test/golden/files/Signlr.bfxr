@@ -1,0 +1,20 @@
+{
+  "synth_type": "Signlr",
+  "version": "1.0.0",
+  "file_name": "DerelictBeacon",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.7125751252751797,
+    "encoding": 0,
+    "duration": 1.5503856164403258,
+    "carrier": 0.4496519783255644,
+    "deviation": 0.19687824126798661,
+    "symbols": 0.021909172139130535,
+    "packets": 4,
+    "gap": 0.4336943587753922,
+    "drift": -0.1495368604362011,
+    "corruption": 0.12896973641822115,
+    "interference": 0.12384964466094972,
+    "echo": 0.46536263248417525
+  }
+}

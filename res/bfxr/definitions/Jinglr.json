@@ -1,0 +1,458 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Jinglr",
+  "display_name": "Jingles",
+  "version": "1.0.0",
+  "tooltip": "Little musical gestures for discoveries, victories, warnings and quiet moments.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume","phrase","instrument","instrumentSeed","seed"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable melody variation. Changing it makes a new unlocked phrase.",
+      "default": 0.5000050000500005,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "instrumentSeed",
+      "display_name": "Instrument seed",
+      "tooltip": "The five-digit character within this instrument family.",
+      "default": 42731,
+      "min": 0,
+      "max": 99999,
+      "header": false
+    },
+    {
+      "type": "TEXT",
+      "name": "phrase",
+      "display_name": "Phrase",
+      "tooltip": "",
+      "default": "[{\"degree\":0,\"beats\":0.5},{\"degree\":2,\"beats\":0.5},{\"degree\":4,\"beats\":0.5},{\"degree\":7,\"beats\":1}]",
+      "max_length": 4096
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "instrument",
+      "display_name": "Instrument",
+      "tooltip": "The voice playing each note.",
+      "default": 0,
+      "columns": 4,
+      "header": true,
+      "values": [
+        {"name":"Pluck","tooltip":"A small string instrument.","value":0},
+        {"name":"Bell","tooltip":"Sparkling, inharmonic chimes.","value":1},
+        {"name":"Chip","tooltip":"A bright arcade pulse.","value":2},
+        {"name":"Flute","tooltip":"A soft breathy pipe.","value":3},
+        {"name":"Keys","tooltip":"Hammered, tine and electric keyboard tones.","value":4},
+        {"name":"Reed","tooltip":"Woody and buzzy wind instruments.","value":5},
+        {"name":"FM","tooltip":"Glassy, metallic and rubbery digital voices.","value":6},
+        {"name":"Strings","tooltip":"Soft bowed and shimmering ensemble tones.","value":7}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "key",
+      "display_name": "Key",
+      "tooltip": "The root note of the phrase.",
+      "default": 0,
+      "columns": 6,
+      "header": false,
+      "values": [
+        {"name":"C","tooltip":"Root note C","value":0},
+        {"name":"C\u266f","tooltip":"Root note C\u266f","value":1},
+        {"name":"D","tooltip":"Root note D","value":2},
+        {"name":"D\u266f","tooltip":"Root note D\u266f","value":3},
+        {"name":"E","tooltip":"Root note E","value":4},
+        {"name":"F","tooltip":"Root note F","value":5},
+        {"name":"F\u266f","tooltip":"Root note F\u266f","value":6},
+        {"name":"G","tooltip":"Root note G","value":7},
+        {"name":"G\u266f","tooltip":"Root note G\u266f","value":8},
+        {"name":"A","tooltip":"Root note A","value":9},
+        {"name":"A\u266f","tooltip":"Root note A\u266f","value":10},
+        {"name":"B","tooltip":"Root note B","value":11}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "scale",
+      "display_name": "Scale",
+      "tooltip": "Notes stay within this scale when you change key.",
+      "default": 0,
+      "columns": 4,
+      "header": false,
+      "values": [
+        {"name":"Major","tooltip":"Bright and settled.","value":0},
+        {"name":"Minor","tooltip":"Somber and mysterious.","value":1},
+        {"name":"Pentatonic","tooltip":"Five easygoing notes.","value":2},
+        {"name":"Dorian","tooltip":"A gently hopeful minor scale.","value":3}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "contour",
+      "display_name": "Contour",
+      "tooltip": "Choose a new shape for the unlocked phrase.",
+      "default": 0,
+      "columns": 5,
+      "header": false,
+      "values": [
+        {"name":"Rise","tooltip":"Climb towards the last note.","value":0},
+        {"name":"Fall","tooltip":"Settle downwards.","value":1},
+        {"name":"Arch","tooltip":"Rise and return.","value":2},
+        {"name":"Wander","tooltip":"A little melodic ramble.","value":3},
+        {"name":"Call","tooltip":"Repeat a short call.","value":4}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "rhythm",
+      "display_name": "Rhythm",
+      "tooltip": "Choose new note lengths for the unlocked phrase.",
+      "default": 0,
+      "columns": 4,
+      "header": false,
+      "values": [
+        {"name":"Even","tooltip":"A steady sequence.","value":0},
+        {"name":"Dotted","tooltip":"Long-short pairs.","value":1},
+        {"name":"Skipping","tooltip":"Quick notes and pauses.","value":2},
+        {"name":"Held","tooltip":"Room for each note to ring.","value":3}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "noteCount",
+      "display_name": "Notes",
+      "tooltip": "Number of notes in a newly generated phrase. Changing it makes a new unlocked phrase.",
+      "default": 4,
+      "min": 2,
+      "max": 12,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "octave",
+      "display_name": "Octave",
+      "tooltip": "The register of the root note.",
+      "default": 4,
+      "min": 3,
+      "max": 6,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "tempo",
+      "display_name": "Tempo",
+      "tooltip": "Quarter-note beats per minute.",
+      "default": 140,
+      "min": 60,
+      "max": 220,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "swing",
+      "display_name": "Swing",
+      "tooltip": "Delay every second note while preserving the length of each pair.",
+      "default": 0,
+      "min": 0,
+      "max": 0.6,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "brightness",
+      "display_name": "Brightness",
+      "tooltip": "How much sparkle the instrument has.",
+      "default": 0.55,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "decay",
+      "display_name": "Decay",
+      "tooltip": "How long each note holds and rings.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "echo",
+      "display_name": "Echo",
+      "tooltip": "Three soft musical repeats.",
+      "default": 0.12,
+      "min": 0,
+      "max": 0.8,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Confirm","tooltip":"A quick, bright yes.","generator":"generate_confirm","file_name":"Confirm"},
+    {"name":"Message","tooltip":"A small, soft arrival.","generator":"generate_message","file_name":"Message"},
+    {"name":"Dismiss","tooltip":"A short downward reply.","generator":"generate_dismiss","file_name":"Dismiss"},
+    {"name":"Denied","tooltip":"A compact, low refusal.","generator":"generate_denied","file_name":"Denied"},
+    {"name":"Discovery","tooltip":"An inquisitive rising sparkle.","generator":"generate_discovery","file_name":"Discovery"},
+    {"name":"Victory","tooltip":"A brisk, bright upward fanfare.","generator":"generate_victory","file_name":"Victory"},
+    {"name":"Failure","tooltip":"A drooping little minor-key defeat.","generator":"generate_failure","file_name":"Failure"},
+    {"name":"Secret","tooltip":"An elusive chime from somewhere nearby.","generator":"generate_secret","file_name":"Secret"},
+    {"name":"Warning","tooltip":"An urgent repeated arcade call.","generator":"generate_warning","file_name":"Warning"},
+    {"name":"Checkpoint","tooltip":"A small reassuring arrival.","generator":"generate_checkpoint","file_name":"Checkpoint"},
+    {
+      "name": "Puzzle Solved",
+      "tooltip": "A curious idea resolving into a bright finish.",
+      "generator": "generate_puzzle_solved",
+      "file_name": "PuzzleSolved"
+    },
+    {"name":"Lullaby","tooltip":"A soft wandering tune with time to breathe.","generator":"generate_lullaby","file_name":"Lullaby"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Confirm",
+      "id": "confirm",
+      "tip": "A quick, bright yes.",
+      "values": {
+        "instrument": [0,1,4,6],
+        "scale": 0,
+        "contour": 0,
+        "rhythm": 0,
+        "noteCount": 2,
+        "tempo": [200,220],
+        "octave": [4,5],
+        "brightness": [0.35,0.8],
+        "decay": [0.04,0.2],
+        "echo": 0
+      }
+    },
+    {
+      "name": "Message",
+      "id": "message",
+      "tip": "A small, soft arrival.",
+      "values": {
+        "instrument": [0,1,3,4],
+        "scale": 2,
+        "contour": [0,4],
+        "rhythm": 1,
+        "noteCount": 2,
+        "tempo": [180,220],
+        "octave": [4,5],
+        "brightness": [0.15,0.55],
+        "decay": [0.06,0.24],
+        "echo": 0
+      }
+    },
+    {
+      "name": "Dismiss",
+      "id": "dismiss",
+      "tip": "A short downward reply.",
+      "values": {
+        "instrument": [0,2,4],
+        "scale": [0,2],
+        "contour": 1,
+        "rhythm": 0,
+        "noteCount": 2,
+        "tempo": [195,220],
+        "octave": [3,4],
+        "brightness": [0.15,0.6],
+        "decay": [0.02,0.14],
+        "echo": 0
+      }
+    },
+    {
+      "name": "Denied",
+      "id": "denied",
+      "tip": "A compact, low refusal.",
+      "values": {
+        "instrument": [2,5,6],
+        "scale": 1,
+        "contour": 1,
+        "rhythm": 1,
+        "noteCount": 2,
+        "tempo": [200,220],
+        "octave": 3,
+        "brightness": [0.2,0.6],
+        "decay": [0.01,0.12],
+        "echo": 0
+      }
+    },
+    {
+      "name": "Discovery",
+      "id": "discovery",
+      "tip": "An inquisitive rising sparkle.",
+      "values": {
+        "instrument": [0,1,4],
+        "scale": [0,2],
+        "key": [0,2,5,7,9],
+        "contour": 0,
+        "rhythm": [0,1],
+        "noteCount": [4,7],
+        "tempo": [130,185],
+        "octave": [4,5],
+        "brightness": [0.5,0.9],
+        "decay": [0.3,0.65],
+        "echo": [0.1,0.3]
+      }
+    },
+    {
+      "name": "Victory",
+      "id": "victory",
+      "tip": "A brisk, bright upward fanfare.",
+      "values": {
+        "instrument": [1,2,5],
+        "scale": 0,
+        "key": [0,2,4,5,7],
+        "contour": 0,
+        "rhythm": [0,1],
+        "noteCount": [5,9],
+        "tempo": [155,215],
+        "octave": [4,5],
+        "brightness": [0.7,1],
+        "decay": [0.35,0.6],
+        "echo": [0.1,0.3]
+      }
+    },
+    {
+      "name": "Failure",
+      "id": "failure",
+      "tip": "A drooping little minor-key defeat.",
+      "values": {
+        "instrument": [0,2,7],
+        "scale": 1,
+        "key": [0,2,5,7,9],
+        "contour": 1,
+        "rhythm": [0,3],
+        "noteCount": [3,5],
+        "tempo": [80,120],
+        "octave": [3,4],
+        "brightness": [0.15,0.5],
+        "decay": [0.15,0.4],
+        "echo": [0,0.12]
+      }
+    },
+    {
+      "name": "Secret",
+      "id": "secret",
+      "tip": "An elusive chime from somewhere nearby.",
+      "values": {
+        "instrument": [1,6],
+        "scale": [1,3],
+        "key": [1,3,6,8,10],
+        "contour": [2,3],
+        "rhythm": [1,2],
+        "noteCount": [4,7],
+        "tempo": [95,145],
+        "octave": [4,5],
+        "brightness": [0.4,0.85],
+        "decay": [0.55,0.85],
+        "echo": [0.3,0.55]
+      }
+    },
+    {
+      "name": "Warning",
+      "id": "warning",
+      "tip": "An urgent repeated arcade call.",
+      "values": {
+        "instrument": [2,5],
+        "scale": 1,
+        "key": [0,1,3,6,8],
+        "contour": 4,
+        "rhythm": [0,2],
+        "noteCount": [4,8],
+        "tempo": [160,220],
+        "octave": [4,5],
+        "brightness": [0.7,1],
+        "decay": [0.05,0.25],
+        "echo": [0,0.08]
+      }
+    },
+    {
+      "name": "Checkpoint",
+      "id": "checkpoint",
+      "tip": "A small reassuring arrival.",
+      "values": {
+        "instrument": [0,3,4],
+        "scale": [0,2],
+        "key": [0,2,5,7,9],
+        "contour": 2,
+        "rhythm": 0,
+        "noteCount": [3,5],
+        "tempo": [120,160],
+        "octave": [4,5],
+        "brightness": [0.3,0.65],
+        "decay": [0.35,0.65],
+        "echo": [0.05,0.2]
+      }
+    },
+    {
+      "name": "Puzzle Solved",
+      "id": "puzzle_solved",
+      "tip": "A curious idea resolving into a bright finish.",
+      "values": {
+        "instrument": [0,1,6],
+        "scale": [0,2],
+        "key": [0,2,4,5,7,9],
+        "contour": 0,
+        "rhythm": [1,2],
+        "noteCount": [6,10],
+        "tempo": [115,165],
+        "octave": [4,5],
+        "brightness": [0.45,0.8],
+        "decay": [0.45,0.7],
+        "echo": [0.18,0.35]
+      }
+    },
+    {
+      "name": "Lullaby",
+      "id": "lullaby",
+      "tip": "A soft wandering tune with time to breathe.",
+      "values": {
+        "instrument": [0,3,7],
+        "scale": [0,2,3],
+        "key": [0,2,5,7,9],
+        "contour": [2,3],
+        "rhythm": 3,
+        "noteCount": [4,7],
+        "tempo": [65,100],
+        "octave": [4,5],
+        "brightness": [0.05,0.35],
+        "decay": [0.65,0.95],
+        "echo": [0.12,0.3]
+      }
+    }
+  ],
+  "methods": [
+    "create_editor",
+    "set_param",
+    "apply_params",
+    "generate_recipe",
+    "reseed_sound",
+    "after_recipe",
+    "generate_instrument",
+    "generate_phrase",
+    "melody_matches_seed",
+    "compose_phrase",
+    "randomize_params",
+    "mutate_params"
+  ]
+}

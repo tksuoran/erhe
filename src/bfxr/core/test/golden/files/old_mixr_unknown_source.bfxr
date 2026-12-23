@@ -1,0 +1,11 @@
+{
+  "synth_type": "Mixr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.25,
+    "balance": 0.75,
+    "sources": "[{\"synth\":\"Chattr\",\"name\":\"Gone\",\"params\":{}},{\"synth\":\"Fractr\",\"name\":\"Old\",\"params\":{\"masterVolume\":0.5,\"seed\":0.48878831742331386,\"material\":2,\"duration\":5.420944745535962,\"fragments\":26,\"fragmentSize\":0.36449360121041535,\"spread\":0.9441486282274127,\"decay\":0.7990289332345129,\"gravity\":0.09948229456786067,\"bounce\":0.1801596479769796},\"renderSeed\":2}]"
+  }
+}

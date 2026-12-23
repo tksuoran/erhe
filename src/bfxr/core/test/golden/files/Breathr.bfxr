@@ -1,0 +1,21 @@
+{
+  "synth_type": "Breathr",
+  "version": "1.0.0",
+  "file_name": "Inhale",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.5455937671940774,
+    "source": 0,
+    "mode": 0,
+    "duration": 0.7071210868423805,
+    "direction": -0.9789399046683684,
+    "cycles": 1,
+    "effort": 0.30658939806744456,
+    "inhale": 0.42,
+    "hold": 0.04,
+    "throat": 0.5342280930839479,
+    "rasp": 0.04422752667218447,
+    "flutter": 0.13905081130331381,
+    "space": 0.035236885165795685
+  }
+}

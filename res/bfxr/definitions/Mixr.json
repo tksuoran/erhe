@@ -1,0 +1,234 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Mixr",
+  "display_name": "Mixfxr",
+  "version": "1.0.0",
+  "tooltip": "Two sounds together.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume","seed","sources"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "balance",
+      "display_name": "Balance",
+      "tooltip": "Balance between the two sounds.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {"type":"TEXT","name":"sources","display_name":"","tooltip":"","default":"[]","max_length":60000}
+  ],
+  "templates": [
+    {"name":"Clockwork Aviary","tooltip":"Motors \u00d7 Bird.","generator":"generate_clockwork_familiar","file_name":"ClockworkAviary"},
+    {"name":"Treasure Box","tooltip":"Jingles \u00d7 Tangs.","generator":"generate_crystal_prize","file_name":"TreasureBox"},
+    {"name":"Cyber Bird","tooltip":"Bird \u00d7 Bfxr.","generator":"generate_cyber_bird","file_name":"CyberBird"},
+    {"name":"Wetware","tooltip":"Squishy \u00d7 Motors.","generator":"generate_goo_machine","file_name":"Wetware"},
+    {"name":"Alien Broadcast","tooltip":"Sonar \u00d7 Choir.","generator":"generate_alien_beacon","file_name":"AlienBroadcast"},
+    {"name":"Garden Lute","tooltip":"Plucked \u00d7 Beasts.","generator":"generate_garden_lute","file_name":"GardenLute"},
+    {"name":"Reality Error","tooltip":"Sci-fi \u00d7 Glitches.","generator":"generate_reality_error","file_name":"RealityError"},
+    {"name":"Goo Collision","tooltip":"Bonks \u00d7 Squishy.","generator":"generate_soft_landing","file_name":"GooCollision"},
+    {"name":"Live Wire","tooltip":"Tangs \u00d7 Zapper.","generator":"generate_spark_impact","file_name":"LiveWire"},
+    {"name":"Shockwaves","tooltip":"Boomer \u00d7 Breath.","generator":"generate_shockwave","file_name":"Shockwaves"},
+    {"name":"Brain Zaps","tooltip":"Tangs \u00d7 Glitches.","generator":"generate_haunted_hardware","file_name":"BrainZaps"},
+    {"name":"Otherworld","tooltip":"Choir \u00d7 Sci-fi.","generator":"generate_haunted","file_name":"Otherworld"},
+    {"name":"Shatterstorm","tooltip":"Whoosh \u00d7 Cracker.","generator":"generate_spell_hit","file_name":"Shatterstorm"},
+    {"name":"Thunderworks","tooltip":"Boomer \u00d7 Zapper.","generator":"generate_heavy_magic","file_name":"Thunderworks"},
+    {"name":"Phase Shift","tooltip":"Whoosh \u00d7 Sci-fi.","generator":"generate_phase_step","file_name":"PhaseShift"},
+    {"name":"Monster Hatchery","tooltip":"Cracker \u00d7 Beasts.","generator":"generate_hatchling","file_name":"MonsterHatchery"},
+    {"name":"Arcane Reward","tooltip":"Jingles \u00d7 Choir.","generator":"generate_sacred_treasure","file_name":"ArcaneReward"},
+    {"name":"Pocket Rattle","tooltip":"Rustler \u00d7 Tangs.","generator":"generate_pocket_rattle","file_name":"PocketRattle"},
+    {"name":"Demolition","tooltip":"Cracker \u00d7 Boomer.","generator":"generate_demolition","file_name":"Demolition"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "id": "clockwork_familiar",
+      "name": "Clockwork Aviary",
+      "pair": ["Machinr","Birdr"],
+      "balance": [0.31,0.49],
+      "tip": "Motors \u00d7 Bird.",
+      "values": {"balance":[0.31,0.49]}
+    },
+    {
+      "id": "crystal_prize",
+      "name": "Treasure Box",
+      "pair": ["Jinglr","Clonkr"],
+      "balance": [0.5,0.68],
+      "tip": "Jingles \u00d7 Tangs.",
+      "values": {"balance":[0.5,0.68]}
+    },
+    {
+      "id": "cyber_bird",
+      "name": "Cyber Bird",
+      "pair": ["Birdr","Bfxr"],
+      "balance": [0.37,0.55],
+      "tip": "Bird \u00d7 Bfxr.",
+      "values": {"balance":[0.37,0.55]}
+    },
+    {
+      "id": "goo_machine",
+      "name": "Wetware",
+      "pair": ["Squishr","Machinr"],
+      "balance": [0.44,0.62],
+      "tip": "Squishy \u00d7 Motors.",
+      "values": {"balance":[0.44,0.62]}
+    },
+    {
+      "id": "alien_beacon",
+      "name": "Alien Broadcast",
+      "pair": ["Signlr","Choirr"],
+      "balance": [0.44,0.62],
+      "tip": "Sonar \u00d7 Choir.",
+      "values": {"balance":[0.44,0.62]}
+    },
+    {
+      "id": "garden_lute",
+      "name": "Garden Lute",
+      "pair": ["Pluckr","Crittr"],
+      "balance": [0.11,0.29],
+      "tip": "Plucked \u00d7 Beasts.",
+      "values": {"balance":[0.11,0.29]}
+    },
+    {
+      "id": "reality_error",
+      "name": "Reality Error",
+      "pair": ["Riftr","Glitchr"],
+      "balance": [0.37,0.55],
+      "tip": "Sci-fi \u00d7 Glitches.",
+      "values": {"balance":[0.37,0.55]}
+    },
+    {
+      "id": "soft_landing",
+      "name": "Goo Collision",
+      "pair": ["Bouncr","Squishr"],
+      "balance": [0.33,0.51],
+      "tip": "Bonks \u00d7 Squishy.",
+      "values": {"balance":[0.33,0.51]}
+    },
+    {
+      "id": "spark_impact",
+      "name": "Live Wire",
+      "pair": ["Clonkr","Zappr"],
+      "balance": [0.52,0.7],
+      "tip": "Tangs \u00d7 Zapper.",
+      "values": {"balance":[0.52,0.7]}
+    },
+    {
+      "id": "shockwave",
+      "name": "Shockwaves",
+      "pair": ["Boomr","Breathr"],
+      "balance": [0.2,0.5],
+      "tip": "Boomer \u00d7 Breath.",
+      "values": {"balance":[0.2,0.5]}
+    },
+    {
+      "id": "haunted_hardware",
+      "name": "Brain Zaps",
+      "pair": ["Clonkr","Glitchr"],
+      "balance": [0.5,0.68],
+      "tip": "Tangs \u00d7 Glitches.",
+      "values": {"balance":[0.5,0.68]}
+    },
+    {
+      "id": "haunted",
+      "name": "Otherworld",
+      "pair": ["Choirr","Riftr"],
+      "balance": [0.5,0.68],
+      "tip": "Choir \u00d7 Sci-fi.",
+      "values": {"balance":[0.5,0.68]}
+    },
+    {
+      "id": "spell_hit",
+      "name": "Shatterstorm",
+      "pair": ["Whooshr","Fractr"],
+      "balance": [0.57,0.75],
+      "tip": "Whoosh \u00d7 Cracker.",
+      "values": {"balance":[0.57,0.75]}
+    },
+    {
+      "id": "heavy_magic",
+      "name": "Thunderworks",
+      "pair": ["Boomr","Zappr"],
+      "balance": [0.26,0.44],
+      "tip": "Boomer \u00d7 Zapper.",
+      "values": {"balance":[0.26,0.44]}
+    },
+    {
+      "id": "phase_step",
+      "name": "Phase Shift",
+      "pair": ["Whooshr","Riftr"],
+      "balance": [0.38,0.56],
+      "tip": "Whoosh \u00d7 Sci-fi.",
+      "values": {"balance":[0.38,0.56]}
+    },
+    {
+      "id": "hatchling",
+      "name": "Monster Hatchery",
+      "pair": ["Fractr","Crittr"],
+      "balance": [0.21,0.39],
+      "tip": "Cracker \u00d7 Beasts.",
+      "values": {"balance":[0.21,0.39]}
+    },
+    {
+      "id": "sacred_treasure",
+      "name": "Arcane Reward",
+      "pair": ["Jinglr","Choirr"],
+      "balance": [0.43,0.61],
+      "tip": "Jingles \u00d7 Choir.",
+      "values": {"balance":[0.43,0.61]}
+    },
+    {
+      "id": "pocket_rattle",
+      "name": "Pocket Rattle",
+      "pair": ["Rustlr","Clonkr"],
+      "balance": [0.12,0.3],
+      "tip": "Rustler \u00d7 Tangs.",
+      "values": {"balance":[0.12,0.3]}
+    },
+    {
+      "id": "demolition",
+      "name": "Demolition",
+      "pair": ["Fractr","Boomr"],
+      "balance": [0.37,0.55],
+      "tip": "Cracker \u00d7 Boomer.",
+      "values": {"balance":[0.37,0.55]}
+    }
+  ],
+  "methods": [
+    "create_editor",
+    "create_random_template",
+    "get_sources",
+    "set_param",
+    "set_source",
+    "set_generator",
+    "regenerate_source",
+    "regenerate_both",
+    "after_recipe",
+    "randomize_params",
+    "mutate_params"
+  ]
+}

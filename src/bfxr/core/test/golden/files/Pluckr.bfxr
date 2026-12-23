@@ -1,0 +1,22 @@
+{
+  "synth_type": "Pluckr",
+  "version": "1.0.0",
+  "file_name": "BassPluck",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.8686861454043537,
+    "material": 3,
+    "duration": 2.277329886704683,
+    "pitch": 0.1446938794106245,
+    "strings": 1,
+    "damping": 0.3797209436655976,
+    "brightness": 0.26357281018514184,
+    "pluck": 0.5801514862803743,
+    "coupling": 0.07296113180927932,
+    "strum": 0,
+    "tremolo": 0,
+    "vibrato": 0,
+    "tremoloRate": 4,
+    "inharmonic": 0.014339280668646096
+  }
+}

@@ -1,0 +1,277 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Squishr",
+  "display_name": "Squishy",
+  "version": "1.0.0",
+  "tooltip": "Slime, bubbles, suction, and springy goo: tactile sounds from soft and liquid things.",
+  "loop_preview": false,
+  "header_properties": ["texture"],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "texture",
+      "display_name": "Texture",
+      "tooltip": "The liquid or soft-body gesture.",
+      "default": 0,
+      "columns": 3,
+      "header": true,
+      "values": [
+        {"name":"Slime","tooltip":"Sticky noise with scattered little squelches.","value":0},
+        {"name":"Bubbles","tooltip":"Rounded rising bubble resonances.","value":1},
+        {"name":"Suction","tooltip":"Pulling pressure followed by a release pop.","value":2},
+        {"name":"Splat","tooltip":"A noisy impact and scattered droplets.","value":3},
+        {"name":"Gulp","tooltip":"Repeated pairs of descending liquid resonances.","value":4},
+        {"name":"Spring","tooltip":"Stretchy, bouncing jelly oscillations.","value":5}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "viscosity",
+      "display_name": "Viscosity",
+      "tooltip": "Thin, bright liquid to thick, muffled goo.",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "stretch",
+      "display_name": "Stretch",
+      "tooltip": "Length and wobble of the soft-body deformation.",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pressure",
+      "display_name": "Pressure",
+      "tooltip": "Force, bubble activity, and pitch movement.",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "wetness",
+      "display_name": "Wetness",
+      "tooltip": "Dry soft-body motion to prominent wet bubbles.",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "bubbleSize",
+      "display_name": "Bubble Size",
+      "tooltip": "Tiny high droplets to large, low liquid cavities.",
+      "default": 0.55,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length of the gesture in seconds.",
+      "default": 0.65,
+      "min": 0.1,
+      "max": 3,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Slime Step","tooltip":"A sticky footstep through a puddle of goo.","generator":"generate_slime_step","file_name":"SlimeStep"},
+    {"name":"Bubble Pop","tooltip":"A small rounded bubble bursting.","generator":"generate_bubble_pop","file_name":"BubblePop"},
+    {"name":"Suction Cup","tooltip":"Stretch the seal, then pop it free.","generator":"generate_suction_cup","file_name":"SuctionCup"},
+    {"name":"Wet Splat","tooltip":"A wet impact spraying small droplets.","generator":"generate_wet_splat","file_name":"WetSplat"},
+    {"name":"Gulp","tooltip":"A low, hollow swallow of liquid.","generator":"generate_gulp","file_name":"Gulp"},
+    {"name":"Springy Goo","tooltip":"Elastic slime springing back into shape.","generator":"generate_springy_goo","file_name":"SpringyGoo"},
+    {
+      "name": "Bubbling Potion",
+      "tooltip": "An active cauldron of uneven rounded bubbles.",
+      "generator": "generate_bubbling_potion",
+      "file_name": "BubblingPotion"
+    },
+    {"name":"Mud Pull","tooltip":"Slowly pull something out of thick, sticky mud.","generator":"generate_mud_pull","file_name":"MudPull"},
+    {"name":"Water Drop","tooltip":"A light high droplet falling into water.","generator":"generate_water_drop","file_name":"WaterDrop"},
+    {
+      "name": "Jelly Wobble",
+      "tooltip": "A large soft jelly shaking from side to side.",
+      "generator": "generate_jelly_wobble",
+      "file_name": "JellyWobble"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Slime Step",
+      "id": "slime_step",
+      "tip": "A sticky footstep through a puddle of goo.",
+      "values": {
+        "texture": 0,
+        "viscosity": [0.65,0.95],
+        "stretch": [0.25,0.6],
+        "pressure": [0.5,0.85],
+        "wetness": [0.65,1],
+        "bubbleSize": [0.55,0.85],
+        "duration": [0.28,0.55]
+      }
+    },
+    {
+      "name": "Bubble Pop",
+      "id": "bubble_pop",
+      "tip": "A small rounded bubble bursting.",
+      "values": {
+        "texture": 1,
+        "viscosity": [0.25,0.55],
+        "stretch": [0.02,0.25],
+        "pressure": [0.5,0.9],
+        "wetness": [0.8,1],
+        "bubbleSize": [0.15,0.4],
+        "duration": [0.1,0.2]
+      }
+    },
+    {
+      "name": "Suction Cup",
+      "id": "suction_cup",
+      "tip": "Stretch the seal, then pop it free.",
+      "values": {
+        "texture": 2,
+        "viscosity": [0.55,0.9],
+        "stretch": [0.55,0.95],
+        "pressure": [0.55,0.9],
+        "wetness": [0.4,0.8],
+        "bubbleSize": [0.45,0.7],
+        "duration": [0.35,0.8]
+      }
+    },
+    {
+      "name": "Wet Splat",
+      "id": "wet_splat",
+      "tip": "A wet impact spraying small droplets.",
+      "values": {
+        "texture": 3,
+        "viscosity": [0.1,0.4],
+        "stretch": [0.02,0.25],
+        "pressure": [0.75,1],
+        "wetness": [0.75,1],
+        "bubbleSize": [0.3,0.65],
+        "duration": [0.18,0.4]
+      }
+    },
+    {
+      "name": "Gulp",
+      "id": "gulp",
+      "tip": "A low, hollow swallow of liquid.",
+      "values": {
+        "texture": 4,
+        "viscosity": [0.3,0.6],
+        "stretch": [0.2,0.55],
+        "pressure": [0.35,0.65],
+        "wetness": [0.8,1],
+        "bubbleSize": [0.55,0.85],
+        "duration": [0.2,0.45]
+      }
+    },
+    {
+      "name": "Springy Goo",
+      "id": "springy_goo",
+      "tip": "Elastic slime springing back into shape.",
+      "values": {
+        "texture": 5,
+        "viscosity": [0.5,0.85],
+        "stretch": [0.75,1],
+        "pressure": [0.45,0.85],
+        "wetness": [0.25,0.6],
+        "bubbleSize": [0.4,0.7],
+        "duration": [0.45,0.95]
+      }
+    },
+    {
+      "name": "Bubbling Potion",
+      "id": "bubbling_potion",
+      "tip": "An active cauldron of uneven rounded bubbles.",
+      "values": {
+        "texture": 1,
+        "viscosity": [0.5,0.85],
+        "stretch": [0.2,0.65],
+        "pressure": [0.65,1],
+        "wetness": [0.8,1],
+        "bubbleSize": [0.35,0.8],
+        "duration": [1.4,2.7]
+      }
+    },
+    {
+      "name": "Mud Pull",
+      "id": "mud_pull",
+      "tip": "Slowly pull something out of thick, sticky mud.",
+      "values": {
+        "texture": 2,
+        "viscosity": [0.85,1],
+        "stretch": [0.7,1],
+        "pressure": [0.3,0.65],
+        "wetness": [0.35,0.7],
+        "bubbleSize": [0.75,1],
+        "duration": [0.9,1.8]
+      }
+    },
+    {
+      "name": "Water Drop",
+      "id": "water_drop",
+      "tip": "A light high droplet falling into water.",
+      "values": {
+        "texture": 1,
+        "viscosity": [0.02,0.25],
+        "stretch": [0.02,0.15],
+        "pressure": [0.15,0.45],
+        "wetness": [0.85,1],
+        "bubbleSize": [0.02,0.25],
+        "duration": [0.1,0.18]
+      }
+    },
+    {
+      "name": "Jelly Wobble",
+      "id": "jelly_wobble",
+      "tip": "A large soft jelly shaking from side to side.",
+      "values": {
+        "texture": 5,
+        "viscosity": [0.75,1],
+        "stretch": [0.6,0.95],
+        "pressure": [0.2,0.5],
+        "wetness": [0.05,0.3],
+        "bubbleSize": [0.7,1],
+        "duration": [0.8,1.5]
+      }
+    }
+  ],
+  "methods": []
+}

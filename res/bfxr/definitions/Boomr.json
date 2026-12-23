@@ -1,0 +1,421 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Boomr",
+  "display_name": "Boomer",
+  "version": "1.0.0",
+  "tooltip": "Pressure waves, fireballs and falling fragments.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {"type":"RANGE","name":"duration","display_name":"Duration","tooltip":"Seconds.","default":1.5,"min":0.12,"max":5,"header":false},
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Size",
+      "tooltip": "Larger blasts have a deeper pressure body and slower, darker fireballs.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pressure",
+      "display_name": "Pressure",
+      "tooltip": "The low shock front of the explosion.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "blast",
+      "display_name": "Blast",
+      "tooltip": "The initial turbulent fireball.",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "debris",
+      "display_name": "Debris",
+      "tooltip": "Sharp grit and dull rubble contacts after the blast.",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "gas",
+      "display_name": "Gas",
+      "tooltip": "Sustained escaping gas, rising after the initial rupture.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "aftershock",
+      "display_name": "Aftershock",
+      "tooltip": "Delayed ground pulses and secondary pressure fronts.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "rubbleSize",
+      "display_name": "Rubble Size",
+      "tooltip": "Fine shrapnel at the left; heavy, low chunks at the right.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "spread",
+      "display_name": "Scatter",
+      "tooltip": "Spread the fragments through the tail.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "tail",
+      "display_name": "Aftermath",
+      "tooltip": "Length and weight of the rolling decay.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "muffle",
+      "display_name": "Muffle",
+      "tooltip": "Lose sharp detail behind walls or underwater.",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "mechanism",
+      "display_name": "Explosion",
+      "tooltip": "How the stored energy is released.",
+      "default": 0,
+      "columns": 3,
+      "header": false,
+      "values": [
+        {"name":"Detonation","tooltip":"A sudden pressure front with turbulent air.","value":0},
+        {"name":"Fuel","tooltip":"A swelling fire bloom and hollow shell.","value":1},
+        {"name":"Underwater","tooltip":"Deep pressure and rebounding cavitation bubbles.","value":2},
+        {"name":"Impact","tooltip":"Ground transmission and an ejecta cone.","value":3},
+        {"name":"Collapse","tooltip":"Successive structural failures.","value":4},
+        {"name":"Pop","tooltip":"A tiny, dry rupture.","value":5},
+        {"name":"Gas Rupture","tooltip":"A pressure vessel opens into a turbulent jet.","value":6},
+        {"name":"Implosion","tooltip":"Inward suction gives way to a dense collapse.","value":7}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "space",
+      "display_name": "Space",
+      "tooltip": "Diffuse pressure reflections and a spacious rolling tail.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Grenade","tooltip":"A sharp pressure thump and loose shrapnel.","generator":"generate_grenade","file_name":"Grenade"},
+    {"name":"Barrel","tooltip":"A hollow fuel drum erupting.","generator":"generate_barrel","file_name":"Barrel"},
+    {"name":"Rocket","tooltip":"A hard detonation with a tearing fireball.","generator":"generate_rocket","file_name":"Rocket"},
+    {
+      "name": "Depth Charge",
+      "tooltip": "An immense muffled underwater pressure wave.",
+      "generator": "generate_depth_charge",
+      "file_name": "DepthCharge"
+    },
+    {"name":"Fireball","tooltip":"A bloom of flame with a rolling hot tail.","generator":"generate_fireball","file_name":"Fireball"},
+    {"name":"Meteor","tooltip":"A massive impact and scattered incandescent rubble.","generator":"generate_meteor","file_name":"Meteor"},
+    {
+      "name": "Demolition",
+      "tooltip": "A heavy charge followed by falling structure.",
+      "generator": "generate_demolition",
+      "file_name": "Demolition"
+    },
+    {"name":"Tiny Pop","tooltip":"A miniature comic detonation.","generator":"generate_tiny_pop","file_name":"TinyPop"},
+    {"name":"Gas Tank","tooltip":"A vessel ruptures, then vents a long rough jet.","generator":"generate_gas_tank","file_name":"GasTank"},
+    {
+      "name": "Implosion",
+      "tooltip": "A short inward rush and deep, crumpling structural failure.",
+      "generator": "generate_implosion",
+      "file_name": "Implosion"
+    },
+    {
+      "name": "Distant Charge",
+      "tooltip": "A deep distant thud with separated ground shocks and settling rubble.",
+      "generator": "generate_distant_charge",
+      "file_name": "DistantCharge"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Grenade",
+      "id": "grenade",
+      "tip": "A sharp pressure thump and loose shrapnel.",
+      "values": {
+        "gas": [0.03,0.15],
+        "aftershock": [0.05,0.22],
+        "rubbleSize": [0.05,0.35],
+        "mechanism": 0,
+        "space": [0.08,0.35],
+        "duration": [0.65,1.5],
+        "size": [0.25,0.55],
+        "pressure": [0.65,1],
+        "blast": [0.45,0.8],
+        "debris": [0.55,0.95],
+        "spread": [0.3,0.7],
+        "tail": [0.2,0.5],
+        "muffle": [0.03,0.25]
+      }
+    },
+    {
+      "name": "Barrel",
+      "id": "barrel",
+      "tip": "A hollow fuel drum erupting.",
+      "values": {
+        "gas": [0.65,1],
+        "aftershock": [0.1,0.3],
+        "rubbleSize": [0.25,0.55],
+        "mechanism": 1,
+        "space": [0.25,0.55],
+        "duration": [1,2],
+        "size": [0.4,0.7],
+        "pressure": [0.5,0.85],
+        "blast": [0.7,1],
+        "debris": [0.65,1],
+        "spread": [0.15,0.55],
+        "tail": [0.45,0.8],
+        "muffle": [0.1,0.35]
+      }
+    },
+    {
+      "name": "Rocket",
+      "id": "rocket",
+      "tip": "A hard detonation with a tearing fireball.",
+      "values": {
+        "gas": [0.25,0.6],
+        "aftershock": [0.25,0.6],
+        "rubbleSize": [0.05,0.3],
+        "mechanism": 0,
+        "space": [0.2,0.5],
+        "duration": [0.7,1.6],
+        "size": [0.3,0.65],
+        "pressure": [0.8,1],
+        "blast": [0.8,1],
+        "debris": [0.2,0.5],
+        "spread": [0.05,0.3],
+        "tail": [0.3,0.65],
+        "muffle": [0,0.18]
+      }
+    },
+    {
+      "name": "Depth Charge",
+      "id": "depth_charge",
+      "tip": "An immense muffled underwater pressure wave.",
+      "values": {
+        "gas": [0,0.04],
+        "aftershock": [0.7,1],
+        "rubbleSize": [0.7,1],
+        "mechanism": 2,
+        "space": [0.4,0.85],
+        "duration": [1.8,3.6],
+        "size": [0.8,1],
+        "pressure": [0.85,1],
+        "blast": [0.4,0.8],
+        "debris": [0,0.15],
+        "spread": [0.4,0.8],
+        "tail": [0.65,1],
+        "muffle": [0.75,1]
+      }
+    },
+    {
+      "name": "Fireball",
+      "id": "fireball",
+      "tip": "A bloom of flame with a rolling hot tail.",
+      "values": {
+        "gas": [0.7,1],
+        "aftershock": [0.02,0.15],
+        "rubbleSize": [0.1,0.3],
+        "mechanism": 1,
+        "space": [0.35,0.75],
+        "duration": [1.3,2.8],
+        "size": [0.45,0.8],
+        "pressure": [0.3,0.6],
+        "blast": [0.85,1],
+        "debris": [0.02,0.22],
+        "spread": [0.2,0.55],
+        "tail": [0.7,1],
+        "muffle": [0.2,0.5]
+      }
+    },
+    {
+      "name": "Meteor",
+      "id": "meteor",
+      "tip": "A massive impact and scattered incandescent rubble.",
+      "values": {
+        "gas": [0.1,0.4],
+        "aftershock": [0.8,1],
+        "rubbleSize": [0.8,1],
+        "mechanism": 3,
+        "space": [0.6,1],
+        "duration": [2.2,4.5],
+        "size": [0.85,1],
+        "pressure": [0.85,1],
+        "blast": [0.65,0.95],
+        "debris": [0.75,1],
+        "spread": [0.65,1],
+        "tail": [0.7,1],
+        "muffle": [0.3,0.6]
+      }
+    },
+    {
+      "name": "Demolition",
+      "id": "demolition",
+      "tip": "A heavy charge followed by falling structure.",
+      "values": {
+        "gas": [0.08,0.22],
+        "aftershock": [0.5,0.9],
+        "rubbleSize": [0.6,1],
+        "mechanism": 4,
+        "space": [0.5,0.9],
+        "duration": [1.6,3.8],
+        "size": [0.65,0.95],
+        "pressure": [0.65,0.9],
+        "blast": [0.4,0.7],
+        "debris": [0.85,1],
+        "spread": [0.7,1],
+        "tail": [0.45,0.85],
+        "muffle": [0.15,0.4]
+      }
+    },
+    {
+      "name": "Tiny Pop",
+      "id": "tiny_pop",
+      "tip": "A miniature comic detonation.",
+      "values": {
+        "gas": 0,
+        "aftershock": 0,
+        "rubbleSize": [0,0.2],
+        "mechanism": 5,
+        "space": [0,0.08],
+        "duration": [0.12,0.35],
+        "size": [0,0.2],
+        "pressure": [0.55,0.85],
+        "blast": [0.1,0.4],
+        "debris": [0,0.12],
+        "spread": [0,0.25],
+        "tail": [0,0.18],
+        "muffle": [0,0.12]
+      }
+    },
+    {
+      "name": "Gas Tank",
+      "id": "gas_tank",
+      "tip": "A vessel ruptures, then vents a long rough jet.",
+      "values": {
+        "mechanism": 6,
+        "duration": [1.3,3.4],
+        "size": [0.25,0.7],
+        "pressure": [0.3,0.65],
+        "blast": [0.2,0.5],
+        "gas": [0.8,1],
+        "aftershock": [0,0.08],
+        "debris": [0.02,0.2],
+        "rubbleSize": [0.15,0.4],
+        "spread": [0.3,0.6],
+        "tail": [0.4,0.8],
+        "muffle": [0,0.2],
+        "space": [0.05,0.25]
+      }
+    },
+    {
+      "name": "Implosion",
+      "id": "implosion",
+      "tip": "A short inward rush and deep, crumpling structural failure.",
+      "values": {
+        "mechanism": 7,
+        "duration": [0.8,2.1],
+        "size": [0.6,1],
+        "pressure": [0.8,1],
+        "blast": [0.2,0.45],
+        "gas": [0.03,0.12],
+        "aftershock": [0.15,0.4],
+        "debris": [0.6,1],
+        "rubbleSize": [0.7,1],
+        "spread": [0.15,0.45],
+        "tail": [0.15,0.4],
+        "muffle": [0.25,0.5],
+        "space": [0.1,0.35]
+      }
+    },
+    {
+      "name": "Distant Charge",
+      "id": "distant_charge",
+      "tip": "A deep distant thud with separated ground shocks and settling rubble.",
+      "values": {
+        "mechanism": 0,
+        "duration": [2,4.5],
+        "size": [0.85,1],
+        "pressure": [0.65,1],
+        "blast": [0.03,0.15],
+        "gas": [0,0.1],
+        "aftershock": [0.7,1],
+        "debris": [0.1,0.35],
+        "rubbleSize": [0.8,1],
+        "spread": [0.6,1],
+        "tail": [0.7,1],
+        "muffle": [0.65,0.9],
+        "space": [0.7,1]
+      }
+    }
+  ],
+  "methods": ["randomize_params","apply_params"]
+}

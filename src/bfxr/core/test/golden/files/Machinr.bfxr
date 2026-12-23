@@ -1,0 +1,18 @@
+{
+  "synth_type": "Machinr",
+  "version": "1.0.0",
+  "file_name": "WindupToy",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.6425433335825801,
+    "mechanism": 6,
+    "duration": 2.497628332860768,
+    "speed": 0.6935033222660423,
+    "load": 0.256378820585087,
+    "roughness": 0.4104475212632679,
+    "looseness": 0.5068004762288183,
+    "size": 0.29710503530688587,
+    "startTime": 0.047805614240933214,
+    "stopTime": 0.640821301471442
+  }
+}

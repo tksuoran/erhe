@@ -1,0 +1,40 @@
+{
+  "synth_type": "Transfxr",
+  "version": "1.0.0",
+  "file_name": "WaveringCalls",
+  "params": {
+    "masterVolume": 0.5,
+    "waveType": 1,
+    "duration": 0.9839751330301356,
+    "pitch": {
+      "start": 0.5263743694451093,
+      "end": 0.46995429746885,
+      "curve": "Smooth"
+    },
+    "tone": {
+      "start": 0.6300204337879218,
+      "end": 0.5986672424095797,
+      "curve": "Smooth"
+    },
+    "vibrato": {
+      "start": 0.7487651489088312,
+      "end": 0.7313052414497361,
+      "curve": "Linear"
+    },
+    "level": {
+      "start": 0.8,
+      "end": 0.65,
+      "curve": "Smooth"
+    },
+    "attack": 0.025,
+    "release": 0.3690828771586629,
+    "resonance": 0.22518427806653057,
+    "echo": 0,
+    "waveTo": 7,
+    "morph": {
+      "start": 0.020161242492039325,
+      "end": 0.047682185120001344,
+      "curve": "Linear"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "from_seed": [
+    {
+      "seed": "0x0p+0",
+      "state": 0,
+      "values": "0x1.10d2d188p-2 0x1.59c37p-12 0x1.c942d84p-3 0x1.2b6c082p-3 0x1.de8b2f5p-2 0x1.1710ac62p-1 0x1.3b023abep-1 0x1.4c47cfccp-1"
+    },
+    {
+      "seed": "0x1.999999999999ap-4",
+      "state": 429496729,
+      "values": "0x1.a51c7dc2p-1 0x1.6a54106p-4 0x1.72b3b064p-1 0x1.2f89d41cp-1 0x1.483e55ap-2 0x1.720dca52p-1 0x1.4711c854p-1 0x1.2b98933ep-1"
+    },
+    {
+      "seed": "0x1p-2",
+      "state": 1073741823,
+      "values": "0x1.9094568p-2 0x1.8a3ee264p-2 0x1.df84be9p-1 0x1.9ceffadep-1 0x1.231a06e4p-2 0x1.e0e29dc2p-1 0x1.924ca064p-2 0x1.eed08394p-2"
+    },
+    {
+      "seed": "0x1p-1",
+      "state": 2147483647,
+      "values": "0x1.b7657d44p-2 0x1.045f7c6p-3 0x1.8a862f3cp-2 0x1.95e7c174p-2 0x1.e9fe7d9p-4 0x1.e8083468p-1 0x1.5c827cbap-1 0x1.fdd6f12p-1"
+    },
+    {
+      "seed": "0x1.0000a7c61a3aep-1",
+      "state": 2147505122,
+      "values": "0x1.3d2f41cp-6 0x1.08e8c62p-2 0x1.49284ff8p-2 0x1.ee510b9ap-1 0x1.be347e28p-3 0x1.a14cd33ep-1 0x1.91432b3p-4 0x1.98b6155cp-1"
+    },
+    {
+      "seed": "0x1.8p-1",
+      "state": 3221225471,
+      "values": "0x1.6b38da9p-1 0x1.4301c6p-4 0x1.2dca4e04p-2 0x1.f1604f6cp-2 0x1.8abaf86cp-2 0x1.ad65cfdap-1 0x1.df99d6dcp-1 0x1.d317b426p-1"
+    },
+    {
+      "seed": "0x1p+0",
+      "state": 4294967295,
+      "values": "0x1.caf7e7a6p-1 0x1.840d2d2p-3 0x1.6e6a072p-1 0x1.e35bd208p-1 0x1.b0c2d45ep-1 0x1.140a286ep-1 0x1.5c6a331ap-1 0x1.e6fc5f24p-2"
+    }
+  ],
+  "from_state": [
+    {
+      "state": 0,
+      "values": "0x1.10d2d188p-2 0x1.59c37p-12 0x1.c942d84p-3 0x1.2b6c082p-3 0x1.de8b2f5p-2 0x1.1710ac62p-1 0x1.3b023abep-1 0x1.4c47cfccp-1"
+    },
+    {
+      "state": 1,
+      "values": "0x1.410fd5e6p-1 0x1.669392p-9 0x1.0e0d89d6p-1 0x1.f64c4ffap-1 0x1.efcf3a56p-1 0x1.1fd998cp-2 0x1.39c603ep-1 0x1.71053eb8p-1"
+    },
+    {
+      "state": 2,
+      "values": "0x1.77efbd62p-1 0x1.4ccc6398p-2 0x1.2424a62cp-2 0x1.136edbcp-1 0x1.c025bde6p-1 0x1.42fc967ap-1 0x1.ff2eb284p-2 0x1.6dd18b04p-2"
+    },
+    {
+      "state": 5,
+      "values": "0x1.612a2d58p-1 0x1.8ba5019ep-1 0x1.c2131bfp-3 0x1.3f114b6ap-1 0x1.5cb8d37p-4 0x1.2f303e38p-1 0x1.70b13dd6p-1 0x1.d519454cp-2"
+    },
+    {
+      "state": 4294967295,
+      "values": "0x1.caf7e7a6p-1 0x1.840d2d2p-3 0x1.6e6a072p-1 0x1.e35bd208p-1 0x1.b0c2d45ep-1 0x1.140a286ep-1 0x1.5c6a331ap-1 0x1.e6fc5f24p-2"
+    }
+  ]
+}

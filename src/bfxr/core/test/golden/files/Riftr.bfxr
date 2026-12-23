@@ -1,0 +1,19 @@
+{
+  "synth_type": "Riftr",
+  "version": "1.0.0",
+  "file_name": "TimeRewind",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.6401378537993878,
+    "excitation": 0,
+    "duration": 1.4547472391277552,
+    "pitch": 0.7880636603571475,
+    "bend": -0.06216577887535102,
+    "space": 0.5665020284242928,
+    "feedback": 0.7297604826278984,
+    "dispersion": 0.66545333545655,
+    "motion": 0.3496079567819834,
+    "field": 0.7711874902248382,
+    "reverse": 0.9408858562796377
+  }
+}

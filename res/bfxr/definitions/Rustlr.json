@@ -1,0 +1,288 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Rustlr",
+  "display_name": "Rustler",
+  "version": "1.0.0",
+  "tooltip": "Paper, fabric and small inventory-handling gestures.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "material",
+      "display_name": "Material",
+      "tooltip": "The surface being handled.",
+      "default": 0,
+      "columns": 3,
+      "header": false,
+      "values": [
+        {"name":"Paper","tooltip":"Dry fibers and crisp creases.","value":0},
+        {"name":"Cloth","tooltip":"Soft fabric friction.","value":1},
+        {"name":"Leather","tooltip":"A low, leathery rub.","value":2},
+        {"name":"Plastic","tooltip":"Light, crackly film.","value":3},
+        {"name":"Foil","tooltip":"Bright metallic wrinkles.","value":4},
+        {"name":"Zip","tooltip":"Closely spaced zipper teeth.","value":5}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "gesture",
+      "display_name": "Gesture",
+      "tooltip": "How the movement develops.",
+      "default": 1,
+      "columns": 4,
+      "header": false,
+      "values": [
+        {"name":"Flick","tooltip":"A quick movement that falls away.","value":0},
+        {"name":"Turn","tooltip":"A broad bending movement.","value":1},
+        {"name":"Slide","tooltip":"Sustained contact along a surface.","value":2},
+        {"name":"Crumple","tooltip":"Repeated pinches and releases.","value":3}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Complete movement length in seconds.",
+      "default": 0.65,
+      "min": 0.08,
+      "max": 3,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "grain",
+      "display_name": "Grain",
+      "tooltip": "From tiny surface grains to broad rubbing contacts.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "density",
+      "display_name": "Density",
+      "tooltip": "The number and overlap of surface microcontacts.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "motion",
+      "display_name": "Motion",
+      "tooltip": "Emphasize the start or the arrival of the movement.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pressure",
+      "display_name": "Pressure",
+      "tooltip": "Contact force, elastic loading and friction releases.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "folds",
+      "display_name": "Folds",
+      "tooltip": "Number of distinct bends or creases.",
+      "default": 3,
+      "min": 1,
+      "max": 12,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "brightness",
+      "display_name": "Brightness",
+      "tooltip": "Detail in the upper friction frequencies.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {
+      "name": "Card Flick",
+      "tooltip": "A small card or inventory tile flicks into place.",
+      "generator": "generate_card_flick",
+      "file_name": "CardFlick"
+    },
+    {"name":"Page Turn","tooltip":"A paper page bends and settles.","generator":"generate_page_turn","file_name":"PageTurn"},
+    {"name":"Bag Open","tooltip":"A soft pouch pulls open.","generator":"generate_bag_open","file_name":"BagOpen"},
+    {
+      "name": "Equip Gear",
+      "tooltip": "Leather and fabric settle around an equipped item.",
+      "generator": "generate_equip_gear",
+      "file_name": "EquipGear"
+    },
+    {"name":"Item Slide","tooltip":"An item slides across a surface.","generator":"generate_item_slide","file_name":"ItemSlide"},
+    {"name":"Cloth Fold","tooltip":"A soft inventory bundle folds into place.","generator":"generate_cloth_fold","file_name":"ClothFold"},
+    {"name":"Wrapper","tooltip":"A thin wrapper wrinkles and unfolds.","generator":"generate_wrapper","file_name":"Wrapper"},
+    {"name":"Zip Pouch","tooltip":"A short zipper pulls through its teeth.","generator":"generate_zip_pouch","file_name":"ZipPouch"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Card Flick",
+      "id": "card_flick",
+      "tip": "A small card or inventory tile flicks into place.",
+      "values": {
+        "material": 0,
+        "gesture": 0,
+        "duration": [0.12,0.24],
+        "grain": [0.12,0.36],
+        "density": [0.4,0.7],
+        "motion": [-0.4,0.2],
+        "pressure": [0.35,0.65],
+        "folds": [1,2],
+        "brightness": [0.52,0.85]
+      }
+    },
+    {
+      "name": "Page Turn",
+      "id": "page_turn",
+      "tip": "A paper page bends and settles.",
+      "values": {
+        "material": 0,
+        "gesture": 1,
+        "duration": [0.45,0.85],
+        "grain": [0.35,0.68],
+        "density": [0.5,0.83],
+        "motion": [-0.25,0.45],
+        "pressure": [0.3,0.6],
+        "folds": [2,4],
+        "brightness": [0.38,0.7]
+      }
+    },
+    {
+      "name": "Bag Open",
+      "id": "bag_open",
+      "tip": "A soft pouch pulls open.",
+      "values": {
+        "material": [1,2],
+        "gesture": 1,
+        "duration": [0.38,0.8],
+        "grain": [0.55,0.88],
+        "density": [0.55,0.9],
+        "motion": [0.1,0.7],
+        "pressure": [0.45,0.8],
+        "folds": [2,5],
+        "brightness": [0.22,0.55]
+      }
+    },
+    {
+      "name": "Equip Gear",
+      "id": "equip_gear",
+      "tip": "Leather and fabric settle around an equipped item.",
+      "values": {
+        "material": 2,
+        "gesture": [1,3],
+        "duration": [0.3,0.65],
+        "grain": [0.35,0.68],
+        "density": [0.48,0.8],
+        "motion": [-0.25,0.35],
+        "pressure": [0.62,0.9],
+        "folds": [3,6],
+        "brightness": [0.4,0.7]
+      }
+    },
+    {
+      "name": "Item Slide",
+      "id": "item_slide",
+      "tip": "An item slides across a surface.",
+      "values": {
+        "material": [0,2,3],
+        "gesture": 2,
+        "duration": [0.2,0.46],
+        "grain": [0.18,0.45],
+        "density": [0.65,0.93],
+        "motion": [-0.65,0.3],
+        "pressure": [0.35,0.64],
+        "folds": [1,3],
+        "brightness": [0.35,0.7]
+      }
+    },
+    {
+      "name": "Cloth Fold",
+      "id": "cloth_fold",
+      "tip": "A soft inventory bundle folds into place.",
+      "values": {
+        "material": 1,
+        "gesture": 1,
+        "duration": [0.32,0.72],
+        "grain": [0.65,0.95],
+        "density": [0.65,1],
+        "motion": [-0.2,0.55],
+        "pressure": [0.62,0.95],
+        "folds": [2,4],
+        "brightness": [0.25,0.6]
+      }
+    },
+    {
+      "name": "Wrapper",
+      "id": "wrapper",
+      "tip": "A thin wrapper wrinkles and unfolds.",
+      "values": {
+        "material": [3,4],
+        "gesture": 3,
+        "duration": [0.38,0.85],
+        "grain": [0.18,0.48],
+        "density": [0.4,0.75],
+        "motion": [-0.25,0.4],
+        "pressure": [0.42,0.72],
+        "folds": [4,9],
+        "brightness": [0.6,0.93]
+      }
+    },
+    {
+      "name": "Zip Pouch",
+      "id": "zip_pouch",
+      "tip": "A short zipper pulls through its teeth.",
+      "values": {
+        "material": 5,
+        "gesture": 2,
+        "duration": [0.25,0.62],
+        "grain": [0.06,0.27],
+        "density": [0.24,0.58],
+        "motion": [-0.45,0.65],
+        "pressure": [0.48,0.8],
+        "folds": [1,3],
+        "brightness": [0.45,0.8]
+      }
+    }
+  ],
+  "methods": ["set_param"]
+}

@@ -1,0 +1,305 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Machinr",
+  "display_name": "Motors",
+  "version": "1.0.0",
+  "tooltip": "Motors, gears, shutters and stubborn mechanisms. Each category builds a new machine.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "mechanism",
+      "display_name": "Mechanism",
+      "tooltip": "The moving parts inside the machine.",
+      "default": 0,
+      "columns": 4,
+      "header": false,
+      "values": [
+        {"name":"Motor","tooltip":"An electric rotor and bearings.","value":0},
+        {"name":"Gears","tooltip":"Meshing teeth and a strained winch.","value":1},
+        {"name":"Shutter","tooltip":"A fast spring, latch and winding motor.","value":2},
+        {"name":"Clock","tooltip":"An alternating escapement.","value":3},
+        {"name":"Engine","tooltip":"Uneven combustion and exhaust.","value":4},
+        {"name":"Servo","tooltip":"A small motor seeking a position.","value":5},
+        {"name":"Toy","tooltip":"A winding spring and chattering gears.","value":6},
+        {"name":"Door","tooltip":"A heavy hinge, sliding body and closing latch.","value":7}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length of the complete movement, in seconds.",
+      "default": 1.8,
+      "min": 0.12,
+      "max": 6,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "speed",
+      "display_name": "Speed",
+      "tooltip": "Rotation rate or repetition speed of the moving parts.",
+      "default": 0.55,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "load",
+      "display_name": "Load",
+      "tooltip": "Resistance against the mechanism: slower, strained and heavier.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "roughness",
+      "display_name": "Roughness",
+      "tooltip": "Worn bearings, friction and irregular running.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "looseness",
+      "display_name": "Gear Looseness",
+      "tooltip": "Loose parts add rattling and uneven tooth contacts.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Size",
+      "tooltip": "From tiny bright parts to a large, deep machine.",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "startTime",
+      "display_name": "Start Time",
+      "tooltip": "Seconds taken to engage and reach working speed.",
+      "default": 0.08,
+      "min": 0,
+      "max": 2,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "stopTime",
+      "display_name": "Stop Time",
+      "tooltip": "Seconds spent slowing down and stopping.",
+      "default": 0.16,
+      "min": 0,
+      "max": 2,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Tiny Motor","tooltip":"A fresh little electric motor spinning up.","generator":"generate_tiny_motor","file_name":"TinyMotor"},
+    {
+      "name": "Rusty Winch",
+      "tooltip": "Slow, strained gears with a different creak each time.",
+      "generator": "generate_rusty_winch",
+      "file_name": "RustyWinch"
+    },
+    {
+      "name": "Camera Shutter",
+      "tooltip": "A quick spring release, double click and winding tail.",
+      "generator": "generate_camera_shutter",
+      "file_name": "CameraShutter"
+    },
+    {
+      "name": "Clockwork",
+      "tooltip": "A new tiny escapement, ticking against its gears.",
+      "generator": "generate_clockwork",
+      "file_name": "Clockwork"
+    },
+    {
+      "name": "Engine Trouble",
+      "tooltip": "An engine coughing under uneven load.",
+      "generator": "generate_engine_trouble",
+      "file_name": "EngineTrouble"
+    },
+    {"name":"Servo","tooltip":"A high motor whine seeking a new position.","generator":"generate_servo","file_name":"Servo"},
+    {
+      "name": "Windup Toy",
+      "tooltip": "A loose little spring-powered mechanism winding down.",
+      "generator": "generate_windup_toy",
+      "file_name": "WindupToy"
+    },
+    {
+      "name": "Heavy Door",
+      "tooltip": "A deep hinge creak with a weighty closing latch.",
+      "generator": "generate_heavy_door",
+      "file_name": "HeavyDoor"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Tiny Motor",
+      "id": "tiny_motor",
+      "tip": "A fresh little electric motor spinning up.",
+      "values": {
+        "mechanism": 0,
+        "duration": [0.6,1.8],
+        "speed": [0.65,0.95],
+        "load": [0.05,0.3],
+        "roughness": [0.02,0.2],
+        "looseness": [0.02,0.2],
+        "size": [0.03,0.25],
+        "startTime": [0.03,0.2],
+        "stopTime": [0.08,0.35]
+      }
+    },
+    {
+      "name": "Rusty Winch",
+      "id": "rusty_winch",
+      "tip": "Slow, strained gears with a different creak each time.",
+      "values": {
+        "mechanism": 1,
+        "duration": [1.4,3.7],
+        "speed": [0.12,0.4],
+        "load": [0.65,1],
+        "roughness": [0.6,0.95],
+        "looseness": [0.55,0.95],
+        "size": [0.55,0.9],
+        "startTime": [0.12,0.4],
+        "stopTime": [0.1,0.4]
+      }
+    },
+    {
+      "name": "Camera Shutter",
+      "id": "camera_shutter",
+      "tip": "A quick spring release, double click and winding tail.",
+      "values": {
+        "mechanism": 2,
+        "duration": [0.16,0.42],
+        "speed": [0.65,1],
+        "load": [0.05,0.35],
+        "roughness": [0.02,0.15],
+        "looseness": [0.1,0.4],
+        "size": [0.12,0.4],
+        "startTime": [0,0.004],
+        "stopTime": [0.02,0.07]
+      }
+    },
+    {
+      "name": "Clockwork",
+      "id": "clockwork",
+      "tip": "A new tiny escapement, ticking against its gears.",
+      "values": {
+        "mechanism": 3,
+        "duration": [1,2.8],
+        "speed": [0.1,0.48],
+        "load": [0.1,0.35],
+        "roughness": [0.02,0.18],
+        "looseness": [0.1,0.45],
+        "size": [0.08,0.45],
+        "startTime": [0,0.012],
+        "stopTime": [0.03,0.15]
+      }
+    },
+    {
+      "name": "Engine Trouble",
+      "id": "engine_trouble",
+      "tip": "An engine coughing under uneven load.",
+      "values": {
+        "mechanism": 4,
+        "duration": [1.5,3.5],
+        "speed": [0.18,0.55],
+        "load": [0.6,1],
+        "roughness": [0.7,1],
+        "looseness": [0.4,0.85],
+        "size": [0.6,1],
+        "startTime": [0.15,0.65],
+        "stopTime": [0.2,0.75]
+      }
+    },
+    {
+      "name": "Servo",
+      "id": "servo",
+      "tip": "A high motor whine seeking a new position.",
+      "values": {
+        "mechanism": 5,
+        "duration": [0.35,1.3],
+        "speed": [0.45,0.95],
+        "load": [0.1,0.55],
+        "roughness": [0.01,0.15],
+        "looseness": [0.01,0.2],
+        "size": [0.1,0.4],
+        "startTime": [0.008,0.06],
+        "stopTime": [0.025,0.12]
+      }
+    },
+    {
+      "name": "Windup Toy",
+      "id": "windup_toy",
+      "tip": "A loose little spring-powered mechanism winding down.",
+      "values": {
+        "mechanism": 6,
+        "duration": [1.2,3.2],
+        "speed": [0.55,0.95],
+        "load": [0.15,0.45],
+        "roughness": [0.2,0.55],
+        "looseness": [0.5,1],
+        "size": [0.02,0.32],
+        "startTime": [0.01,0.08],
+        "stopTime": [0.3,0.9]
+      }
+    },
+    {
+      "name": "Heavy Door",
+      "id": "heavy_door",
+      "tip": "A deep hinge creak with a weighty closing latch.",
+      "values": {
+        "mechanism": 7,
+        "duration": [1.1,3.2],
+        "speed": [0.1,0.45],
+        "load": [0.65,1],
+        "roughness": [0.5,0.95],
+        "looseness": [0.3,0.85],
+        "size": [0.75,1],
+        "startTime": [0.1,0.45],
+        "stopTime": [0.04,0.2]
+      }
+    }
+  ],
+  "methods": []
+}

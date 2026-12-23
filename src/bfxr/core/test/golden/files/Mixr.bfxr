@@ -1,0 +1,11 @@
+{
+  "synth_type": "Mixr",
+  "version": "1.0.0",
+  "file_name": "TreasureBox",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.7671080259606242,
+    "balance": 0.5710314768971876,
+    "sources": "[{\"synth\":\"Jinglr\",\"name\":\"Denied\",\"params\":{\"masterVolume\":0.5,\"seed\":0.7986879868798687,\"instrumentSeed\":72218,\"phrase\":\"[{\\\"degree\\\":6,\\\"beats\\\":0.75},{\\\"degree\\\":-1,\\\"beats\\\":1}]\",\"instrument\":2,\"key\":0,\"scale\":1,\"contour\":1,\"rhythm\":1,\"noteCount\":2,\"octave\":3,\"tempo\":200.8545941999182,\"swing\":0,\"brightness\":0.37095278231427076,\"decay\":0.07494207426672801,\"echo\":0},\"generator\":\"*\",\"selectedGenerator\":\"generate_denied\",\"renderSeed\":0.2054697866551578},{\"synth\":\"Clonkr\",\"name\":\"Rubber Thud\",\"params\":{\"masterVolume\":0.5,\"seed\":0.770413824589923,\"material\":4,\"action\":0,\"size\":0.7684329446405173,\"hollowness\":0.6792214202694595,\"hardness\":0.13205978841055183,\"damping\":0.5883790927007795,\"duration\":0.5543612073408439},\"generator\":\"*\",\"selectedGenerator\":\"generate_rubber_thud\",\"renderSeed\":0.9945340014528483}]"
+  }
+}

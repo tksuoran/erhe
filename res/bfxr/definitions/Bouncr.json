@@ -1,0 +1,290 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Bouncr",
+  "display_name": "Bonks",
+  "version": "1.0.0",
+  "tooltip": "An object of one material striking a surface of another.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume","count","bounce","gravity","spin"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "material",
+      "display_name": "Object",
+      "tooltip": "The material of the object arriving at the surface.",
+      "default": 0,
+      "columns": 3,
+      "header": true,
+      "values": [
+        {"name":"Rubber","tooltip":"Soft elastic body.","value":0},
+        {"name":"Wood","tooltip":"Dry, hollow knock.","value":1},
+        {"name":"Metal","tooltip":"Dense ringing body.","value":2},
+        {"name":"Glass","tooltip":"Bright, brittle resonances.","value":3},
+        {"name":"Stone","tooltip":"Heavy, granular body.","value":4}
+      ]
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "surface",
+      "display_name": "Surface",
+      "tooltip": "The receiving surface has its own resonance and absorbs the object differently.",
+      "default": 0,
+      "columns": 3,
+      "header": true,
+      "values": [
+        {"name":"Concrete","tooltip":"Dense, short clack.","value":0},
+        {"name":"Wood","tooltip":"Hollow board resonance.","value":1},
+        {"name":"Metal","tooltip":"Long ringing panel.","value":2},
+        {"name":"Glass","tooltip":"Thin bright pane.","value":3},
+        {"name":"Earth","tooltip":"Loose, grainy absorption.","value":4},
+        {"name":"Fabric","tooltip":"Soft, muffled landing.","value":5}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "force",
+      "display_name": "Force",
+      "tooltip": "Strike velocity changes contact compression and transferred energy.",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length of the rendered sound in seconds.",
+      "default": 2,
+      "min": 0.2,
+      "max": 5,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Mass / Size",
+      "tooltip": "Larger, heavier objects excite lower body and surface modes.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "hardness",
+      "display_name": "Hardness",
+      "tooltip": "Contact stiffness: a soft thud through to a sharp strike.",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "tail",
+      "display_name": "Tail",
+      "tooltip": "Damping and resonant decay after the impact.",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "count",
+      "display_name": "Contacts",
+      "tooltip": "One impact, or optional diminishing rebounds.",
+      "default": 1,
+      "min": 1,
+      "max": 20,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "bounce",
+      "display_name": "Elasticity",
+      "tooltip": "Body resilience and energy retained by optional rebounds.",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "gravity",
+      "display_name": "Gravity",
+      "tooltip": "Stronger gravity shortens the gap between optional rebounds.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "spin",
+      "display_name": "Spin",
+      "tooltip": "An angled collision adds rubbing and a settling rattle.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Rubber on Wood","tooltip":"Generate another rubber on wood.","generator":"generate_rubber_ball","file_name":"RubberonWood"},
+    {
+      "name": "Steel on Concrete",
+      "tooltip": "Generate another steel on concrete.",
+      "generator": "generate_metal_ball",
+      "file_name": "SteelonConcrete"
+    },
+    {"name":"Wood on Metal","tooltip":"Generate another wood on metal.","generator":"generate_wooden_dice","file_name":"WoodonMetal"},
+    {
+      "name": "Heavy Soft Landing",
+      "tooltip": "Generate another heavy soft landing.",
+      "generator": "generate_basketball",
+      "file_name": "HeavySoftLanding"
+    },
+    {"name":"Glass on Stone","tooltip":"Generate another glass on stone.","generator":"generate_marble","file_name":"GlassonStone"},
+    {"name":"Coin on Glass","tooltip":"Generate another coin on glass.","generator":"generate_coin_spin","file_name":"CoinonGlass"},
+    {
+      "name": "Wood on Concrete",
+      "tooltip": "Generate another wood on concrete.",
+      "generator": "generate_cartoon_bounce",
+      "file_name": "WoodonConcrete"
+    },
+    {
+      "name": "Stone into Earth",
+      "tooltip": "Generate another stone into earth.",
+      "generator": "generate_heavy_tumble",
+      "file_name": "StoneintoEarth"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Rubber on Wood",
+      "id": "rubber_ball",
+      "values": {
+        "material": 0,
+        "surface": 1,
+        "duration": [0.5,1.2],
+        "count": 1,
+        "size": [0.35,0.75],
+        "hardness": [0.15,0.45],
+        "bounce": [0.5,0.9],
+        "force": [0.35,0.8],
+        "tail": [0.2,0.55]
+      }
+    },
+    {
+      "name": "Steel on Concrete",
+      "id": "metal_ball",
+      "values": {
+        "material": 2,
+        "surface": 0,
+        "duration": [0.5,1.4],
+        "count": 1,
+        "size": [0.4,0.8],
+        "hardness": [0.7,1],
+        "force": [0.5,1],
+        "tail": [0.2,0.6],
+        "spin": [0,0.25]
+      }
+    },
+    {
+      "name": "Wood on Metal",
+      "id": "wooden_dice",
+      "values": {
+        "material": 1,
+        "surface": 2,
+        "duration": [0.8,1.8],
+        "count": 1,
+        "size": [0.2,0.6],
+        "hardness": [0.45,0.85],
+        "force": [0.4,0.85],
+        "tail": [0.4,0.85],
+        "spin": [0,0.25]
+      }
+    },
+    {
+      "name": "Heavy Soft Landing",
+      "id": "basketball",
+      "values": {"material":[0,4],"surface":5,"duration":[0.4,1.1],"count":1,"size":[0.7,1],"hardness":[0.15,0.45],"force":[0.65,1],"tail":[0.1,0.45]}
+    },
+    {
+      "name": "Glass on Stone",
+      "id": "marble",
+      "values": {"material":3,"surface":0,"duration":[0.5,1.3],"count":1,"size":[0.05,0.35],"hardness":[0.7,1],"force":[0.3,0.65],"tail":[0.3,0.7]}
+    },
+    {
+      "name": "Coin on Glass",
+      "id": "coin_spin",
+      "values": {
+        "material": 2,
+        "surface": 3,
+        "duration": [0.7,1.8],
+        "count": 1,
+        "size": [0.03,0.3],
+        "hardness": [0.65,1],
+        "force": [0.2,0.6],
+        "tail": [0.45,0.9],
+        "spin": [0.3,0.8]
+      }
+    },
+    {
+      "name": "Wood on Concrete",
+      "id": "cartoon_bounce",
+      "values": {
+        "material": 1,
+        "surface": 0,
+        "duration": [0.4,1.1],
+        "count": 1,
+        "size": [0.25,0.65],
+        "hardness": [0.45,0.8],
+        "force": [0.4,0.85],
+        "tail": [0.15,0.5]
+      }
+    },
+    {
+      "name": "Stone into Earth",
+      "id": "heavy_tumble",
+      "values": {
+        "material": 4,
+        "surface": 4,
+        "duration": [0.5,1.5],
+        "count": 1,
+        "size": [0.75,1],
+        "hardness": [0.35,0.75],
+        "force": [0.55,1],
+        "tail": [0.2,0.6],
+        "spin": [0.25,0.8]
+      }
+    }
+  ],
+  "methods": ["apply_params","set_param"]
+}

@@ -1,0 +1,16 @@
+{
+  "synth_type": "Clonkr",
+  "version": "1.0.0",
+  "file_name": "DraggedCrate",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.7206749657634646,
+    "material": 0,
+    "action": 1,
+    "size": 0.6511121783871204,
+    "hollowness": 0.6231884232722223,
+    "hardness": 0.4113402388058603,
+    "damping": 0.8444880039314739,
+    "duration": 0.9632319102413022
+  }
+}

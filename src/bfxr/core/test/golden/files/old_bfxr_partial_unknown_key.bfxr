@@ -1,0 +1,10 @@
+{
+  "synth_type": "Bfxr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "waveType": 2,
+    "frequency_start": 7,
+    "unknown": 1
+  }
+}

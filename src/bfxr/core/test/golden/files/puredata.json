@@ -1,0 +1,210 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "seed": 1,
+  "stream_length": 64,
+  "signals": {
+    "audio": "-0x1.c9355p-1 0x1.43df96p-3 0x1.5bc492p-1 0x1.49d7ep-5 0x1.49f292p-3 -0x1.8e8456p-1 -0x1.4ddb28p-1 0x1.ab54ep-1 0x1.49f4b2p-1 -0x1.6ad0ep-2 0x1.8a796ap-3 0x1.3ca00ep-2 -0x1.fb640ap-1 -0x1.1fc30cp-1 -0x1.9e4318p-2 -0x1.ec8554p-2 -0x1.ea7b1p-5 -0x1.89b71ap-1 -0x1.7c85c6p-3 0x1.29e4aap-2 -0x1.b32edap-1 -0x1.8f7e9ep-2 -0x1.000436p-3 -0x1.0b233p-3 0x1.a0af9cp-2 0x1.c97322p-2 -0x1.b53548p-1 0x1.634332p-1 0x1.b77d1cp-1 -0x1.b6e9f2p-2 0x1.ad3004p-1 0x1.ba35e6p-2 0x1.d36508p-2 -0x1.4f2db2p-1 -0x1.f36cbap-1 0x1.5c7962p-2 0x1.14548ep-1 0x1.367044p-1 0x1.921f56p-1 -0x1.d387a8p-1 -0x1.0caa02p-2 -0x1.5caadep-1 0x1.33c5dap-2 0x1.5c816ap-1 -0x1.d2ad9cp-2 -0x1.b6d5a4p-1 -0x1.29dbdap-3 0x1.2532fp-1 -0x1.38ef74p-1 -0x1.dcc0c4p-6 0x1.b2e1d4p-3 -0x1.433034p-2 0x1.2848c2p-1 0x1.2a7d4cp-1 0x1.899b5ap-2 -0x1.237486p-2 0x1.9c74d6p-2 0x1.bef3e4p-1 -0x1.3bd12p-1 0x1.b9ba8cp-2 -0x1.af9874p-1 -0x1.d3bc0ap-3 0x1.4501a8p-3 -0x1.24fd3ap-1",
+    "other": "0x1.7b7b12p-2 0x1.90d6bep+0 0x1.9d451ep-4 0x1.b991eep-2 0x1.e88c26p-1 0x1.f6132cp-3 0x1.b9dcfp+0 0x1.de378ep-1 0x1.d3ba88p+0 0x1.e4a0fcp+0 0x1.0b234ap-1 0x1.e9e8e8p-2 0x1.20f7c6p-1 0x1.6ec9aap-1 0x1.815a84p-1 0x1.334c06p-2 0x1.41bbd2p+0 0x1.7c084ep+0 0x1.5b4baap+0 0x1.c261dcp+0 0x1.bb6c7ep+0 0x1.7b99a4p-2 0x1.1a54eep+0 0x1.2d01b4p+0 0x1.f117d2p+0 0x1.e5478ap+0 0x1.4d7e98p+0 0x1.55b0e8p+0 0x1.09f37ap+0 0x1.741c8ap-2 0x1.028c9ep+0 0x1.00b9cep-1 0x1.039396p+0 0x1.bb7b16p+0 0x1.dcdcf8p+0 0x1.e975d6p-1 0x1.5530ccp+0 0x1.bcfd3cp+0 0x1.e5e3d6p+0 0x1.3d65d2p+0 0x1.de08d6p+0 0x1.ae98p-1 0x1.43c73ap+0 0x1.ea5f4p-1 0x1.b9507cp+0 0x1.3bb364p+0 0x1.b5520cp-1 0x1.498dc8p+0 0x1.1f65bep-1 0x1.1fb7ccp+0 0x1.aa591p-1 0x1.6d9c5p+0 0x1.4d9122p-1 0x1.25f68ap-2 0x1.48000ap+0 0x1.819e48p+0 0x1.7d79f6p-1 0x1.153deap-1 0x1.959472p-1 0x1.a6d03ap+0 0x1.ff3f12p-1 0x1.d3d506p-3 0x1.121eaep+0 0x1.b3459cp-1",
+    "third": "-0x1.3cfdfep-3 -0x1.eca45p-6 0x1.af2af2p-3 -0x1.fd199ap-3 -0x1.34461ap-5 -0x1.ae26ecp-3 -0x1.359368p-2 -0x1.089ae8p-4 0x1.64b5dp-4 0x1.7adc36p-2 -0x1.84832cp-4 -0x1.8e08c2p-2 -0x1.2307bep-5 -0x1.2a5d4p-14 0x1.6f7bc2p-2 -0x1.bb1632p-3 -0x1.1036b2p-2 -0x1.8e4ae6p-3 -0x1.7c1294p-3 -0x1.c54f14p-2 -0x1.15fc12p-2 0x1.8b7e16p-2 -0x1.9b8c04p-3 0x1.d21b9cp-3 -0x1.d0d5a8p-4 0x1.ddf9c6p-2 -0x1.8121a6p-3 -0x1.54ff3ap-3 0x1.d1f6p-2 0x1.92cbdep-2 -0x1.c97f64p-5 -0x1.d5e748p-2 0x1.1becc6p-2 0x1.bf5e3ep-4 -0x1.0b9d9ep-3 -0x1.5b875ap-2 -0x1.6771a8p-2 -0x1.11f598p-2 0x1.18dd24p-4 -0x1.9068fap-2 -0x1.8c65e6p-5 -0x1.58670ep-2 0x1.b4f7aep-2 0x1.902b78p-2 -0x1.f7d5bp-2 -0x1.1bfe38p-2 0x1.0a5688p-2 0x1.3e2c4ap-3 -0x1.378538p-3 0x1.aaf484p-2 0x1.64acfcp-2 0x1.252c6cp-2 -0x1.51e74p-3 -0x1.42d7f4p-2 -0x1.7e6d9ap-2 0x1.d875c6p-2 -0x1.0b340ap-5 0x1.cd03f4p-2 0x1.aeb79cp-2 -0x1.807f9ap-2 0x1.99a626p-2 -0x1.82bedep-2 -0x1.7cb152p-2 0x1.fe7d66p-3",
+    "low": "-0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2",
+    "frequency": "0x1.1b052ap+12 0x1.6aac0ep+11 0x1.7e4ebap+9 0x1.304dbep+12 0x1.3232c6p+12 0x1.d3bc96p+11 0x1.968c8ap+11 0x1.675ebp+10 0x1.fa9118p+10 0x1.e66fb2p+11 0x1.720666p+12 0x1.6e5d8cp+11 0x1.60203ep+12 0x1.33ceb4p+11 0x1.6af59cp+12 0x1.52c666p+10 0x1.862bc6p+10 0x1.728b68p+12 0x1.5ecd76p+11 0x1.2e9582p+12 0x1.3aaf9cp+9 0x1.23240ep+12 0x1.5c055ap+11 0x1.156fbp+12 0x1.a563dcp+10 0x1.12e85cp+11 0x1.024f3p+12 0x1.2eeeacp+8 0x1.b27f3p+10 0x1.1fae0ep+12 0x1.4cde7ap+11 0x1.af407ep+8 0x1.4a831ap+12 0x1.df69cap+11 0x1.e00328p+11 0x1.01c1dp+12 0x1.073c52p+12 0x1.cca4bp+11 0x1.1430dep+10 0x1.9bbbdcp+11 0x1.cc27ap+11 0x1.d60678p+11 0x1.1abffcp+12 0x1.666898p+12 0x1.9ef9c4p+10 0x1.26034p+12 0x1.abf41ep+11 0x1.f450e2p+11 0x1.d6915ep+9 0x1.219ea2p+12 0x1.525d18p+11 0x1.ad9d86p+9 0x1.daf274p+9 0x1.079d12p+8 0x1.888f48p+11 0x1.44fcf4p+12 0x1.f5903cp+9 0x1.74dd8ep+12 0x1.410cb4p+11 0x1.1dff28p+6 -0x1.027f32p+2 0x1.3f61bp+11 0x1.1fe23cp+11 0x1.507dc8p+12",
+    "q": "0x1.4e5c2cp+1 0x1.806acp+2 0x1.5d490ep+0 0x1.621476p+2 0x1.5cfd6cp+2 0x1.99d86ep+2 0x1.6dbd84p+1 0x1.a06ae8p+2 0x1.a33b26p+2 0x1.0afe72p-3 0x1.669932p+2 0x1.d3da6ep+2 0x1.72f60cp+2 0x1.7583ap+0 0x1.1af746p+1 -0x1.a997f8p-7 0x1.3b72ap-1 0x1.d4949p+1 0x1.d02ab4p-1 0x1.510288p+2 0x1.4897e4p+2 0x1.88c608p+2 0x1.763f9cp+2 0x1.87530cp+2 0x1.e1702p-2 0x1.6b64aep+2 0x1.d9c2f2p+1 0x1.1f1ap+2 0x1.fcef44p+2 0x1.e0b8c8p-4 0x1.95b564p+2 0x1.54fd48p+2 0x1.4234ccp+1 0x1.1fef82p+2 0x1.e0e264p+2 0x1.971046p+0 0x1.999d1ep+2 0x1.e4eb34p+2 0x1.66a52p+1 0x1.be7c0ep+2 0x1.406e0cp-2 -0x1.6b5362p-3 0x1.1f89c6p+1 0x1.087312p+2 0x1.2160a8p+2 0x1.67fbfcp+1 -0x1.f4c2e6p-4 0x1.e61e26p+2 0x1.2fd82cp+1 0x1.92fd5cp+2 0x1.badd44p+1 0x1.e20a86p+0 0x1.bb0c3p-3 0x1.1a861ep+0 0x1.572a5p-2 0x1.0fca2cp+0 0x1.0848bcp-2 0x1.4c5ec4p+2 0x1.708ef4p+2 0x1.bc8724p-2 0x1.3751e2p+2 0x1.52f2dep+1 0x1.a699f4p+1 0x1.98298ep-2"
+  },
+  "operators": [
+    {
+      "name": "pd_mul",
+      "args": ["audio","other"],
+      "output": "-0x1.52dedep-2 0x1.fb1d08p-3 0x1.18b502p-4 0x1.1c7874p-6 0x1.3ad584p-3 -0x1.86caacp-3 -0x1.201f54p+0 0x1.8f229cp-1 0x1.2d6ce6p+0 -0x1.576b88p-1 0x1.9ba302p-4 0x1.2ef6e6p-3 -0x1.1e5ddp-1 -0x1.9c4b8ap-2 -0x1.37cabp-2 -0x1.279b14p-3 -0x1.343614p-4 -0x1.243c48p+0 -0x1.021ce6p-2 0x1.060aeap-1 -0x1.78e54p+0 -0x1.28301cp-3 -0x1.1a5992p-3 -0x1.3a1a26p-3 0x1.948ddap-1 0x1.b1937ap-1 -0x1.1cc742p+0 0x1.da2e02p-1 0x1.c8928p-1 -0x1.3efe7p-3 0x1.b17624p-1 0x1.bb76dap-3 0x1.d9ecacp-2 -0x1.22529ep+0 -0x1.d126ap+0 0x1.4d2222p-2 0x1.70494ep-1 0x1.0dcee6p+0 0x1.7d9dap+0 -0x1.21d478p+0 -0x1.f5aeb6p-2 -0x1.253b04p-1 0x1.854226p-2 0x1.4dc8bp-1 -0x1.923fe6p-1 -0x1.0e9632p+0 -0x1.fcd3c2p-4 0x1.7970d8p-1 -0x1.5f50d2p-2 -0x1.0be932p-5 0x1.6a218cp-3 -0x1.cd911p-2 0x1.820e9cp-2 0x1.56c0dep-3 0x1.f84f1ap-2 -0x1.b70672p-2 0x1.334f32p-2 0x1.e409fep-2 -0x1.f458fap-2 0x1.6cc868p-1 -0x1.aef5d2p-1 -0x1.ab629ep-5 0x1.5c02b8p-3 -0x1.f229f4p-2"
+    },
+    {
+      "name": "pd_div",
+      "args": ["audio","other"],
+      "output": "-0x1.346f7ap+1 0x1.9db0bcp-4 0x1.aed974p+2 0x1.7e73f2p-4 0x1.59c95cp-3 -0x1.966518p+1 -0x1.82d95ep-2 0x1.c98512p-1 0x1.692fdp-2 -0x1.7f4ea8p-3 0x1.7a07p-2 0x1.4ae6e6p-1 -0x1.c180ep+0 -0x1.91b008p-1 -0x1.133464p-1 -0x1.9a4df4p+0 -0x1.86452cp-5 -0x1.093794p-1 -0x1.187e1p-3 0x1.52a60cp-3 -0x1.f67c1ap-2 -0x1.0d6aacp+0 -0x1.d0472ap-4 -0x1.c663cep-4 0x1.ad2e82p-3 0x1.e2a34ep-3 -0x1.4f9d12p-1 0x1.0a2afep-1 0x1.a70b5cp-1 -0x1.2df53p+0 0x1.a8f4aep-1 0x1.b8f5dap-1 0x1.ccf46cp-2 -0x1.82f6f2p-2 -0x1.0c1caap-1 0x1.6c857cp-2 0x1.9eab38p-2 0x1.652ffap-2 0x1.a7bb26p-2 -0x1.791728p-1 -0x1.1fc0dap-3 -0x1.9e95c6p-1 0x1.e6b0b4p-3 0x1.6be05cp-1 -0x1.0eb692p-2 -0x1.63d938p-1 -0x1.5cb914p-3 0x1.c784bep-2 -0x1.16bf7cp+0 -0x1.a83224p-6 0x1.051fd6p-2 -0x1.c49788p-3 0x1.c6c61cp-1 0x1.03f11cp+1 0x1.333488p-2 -0x1.82f9ep-3 0x1.14ca3ap-1 0x1.9cb536p+0 -0x1.8eaf22p-1 0x1.0b73dep-2 -0x1.b03b54p-1 -0x1.ffe4a8p-1 0x1.2f85dep-3 -0x1.58a2dep-1"
+    },
+    {
+      "name": "pd_add",
+      "args": ["audio","other"],
+      "output": "-0x1.0b77c8p-1 0x1.b952bp+0 0x1.8f6d36p-1 0x1.e2cceap-2 0x1.1d8466p+0 -0x1.10ff8cp-1 0x1.12ef5cp+0 0x1.c4c638p+0 0x1.3c5a7p+1 0x1.89ecc4p+0 0x1.6dc1a4p-1 0x1.93447cp-1 -0x1.b4d888p-2 0x1.3c1a78p-3 0x1.6471fp-2 -0x1.72729cp-3 0x1.3267fap+0 0x1.6e5982p-1 0x1.2bbaf2p+0 0x1.066d84p+1 0x1.c3aa22p-1 -0x1.3e4fap-6 0x1.f4a8cep-1 0x1.0b9d4ep+0 0x1.2ca1dcp+1 0x1.2bd22ap+1 0x1.cb8fdp-2 0x1.03a94p+1 0x1.e5b208p+0 -0x1.0b35ap-4 0x1.d924ap+0 0x1.ddd4cp-1 0x1.786cd8p+0 0x1.13e43cp+0 0x1.c64d36p-1 0x1.4bd944p+0 0x1.df5b14p+0 0x1.2c1abp+1 0x1.5779cp+1 0x1.4e87f8p-2 0x1.9ade56p+0 0x1.47b488p-3 0x1.90b8bp+0 0x1.a37054p+0 0x1.44a514p+0 0x1.812248p-2 0x1.6adb16p-1 0x1.dc274p+0 -0x1.989b6p-5 0x1.1844c8p+0 0x1.0b88c2p+0 0x1.1cd044p+0 0x1.3aecf2p+0 0x1.bd789p-1 0x1.aa66ep+0 0x1.38c126p+0 0x1.25da3p+0 0x1.6a18e8p+0 0x1.670d48p-3 0x1.0a9f6ep+1 0x1.3e9a78p-3 0x1.8fcp-15 0x1.3abee4p+0 0x1.1c90c4p-2"
+    },
+    {
+      "name": "pd_polyadd",
+      "args": ["audio","other","third"],
+      "output": "-0x1.5ab748p-1 0x1.b1a01ep+0 0x1.fb37f2p-1 0x1.c8803ap-3 0x1.13e236p+0 -0x1.7c8948p-1 0x1.8b1504p-1 0x1.b43c8ap+0 0x1.47801ep+1 0x1.e8a3d2p+0 0x1.3d313ep-1 0x1.988036p-2 -0x1.d9398p-2 0x1.3bf52cp-3 0x1.69f6d8p-1 -0x1.96c468p-2 0x1.dcb49cp-1 0x1.0ac6c8p-1 0x1.f8714p-1 0x1.9b8744p+0 0x1.38ac18p-1 0x1.77991cp-2 0x1.8dc5ccp-1 0x1.45e0c2p+0 0x1.1e1b2ep+1 0x1.679162p+1 0x1.0afefcp-2 0x1.dcb298p+0 0x1.2d17c4p+1 0x1.4ffe76p-2 0x1.cad8a4p+0 0x1.e5c238p-2 0x1.bf680ap+0 0x1.2fda2p+0 0x1.8365cep-1 0x1.e9eedcp-1 0x1.857eaap+0 0x1.09dbfcp+1 0x1.6040aap+1 -0x1.078408p-4 0x1.8e7b26p+0 -0x1.691994p-3 0x1.fdf69cp+0 0x1.03bd98p+1 0x1.8d5f5p-1 0x1.94904p-4 0x1.f0065ap-1 0x1.01f664p+1 -0x1.9dac1p-3 0x1.8301e8p+0 0x1.64b4p+0 0x1.661b6p+0 0x1.10b00ap+0 0x1.1c0c96p-1 0x1.4acb7ap+0 0x1.aede98p+0 0x1.1d809p+0 0x1.dd59e4p+0 0x1.311f2p-1 0x1.b51ef6p+0 0x1.1c79bp-1 -0x1.82b26p-2 0x1.b7252p-1 0x1.0de7bcp-1"
+    },
+    {
+      "name": "pd_clip",
+      "args": ["audio","low","other"],
+      "output": "-0x1.333334p-2 0x1.43df96p-3 0x1.9d451ep-4 0x1.49d7ep-5 0x1.49f292p-3 -0x1.333334p-2 -0x1.333334p-2 0x1.ab54ep-1 0x1.49f4b2p-1 -0x1.333334p-2 0x1.8a796ap-3 0x1.3ca00ep-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.ea7b1p-5 -0x1.333334p-2 -0x1.7c85c6p-3 0x1.29e4aap-2 -0x1.333334p-2 -0x1.333334p-2 -0x1.000436p-3 -0x1.0b233p-3 0x1.a0af9cp-2 0x1.c97322p-2 -0x1.333334p-2 0x1.634332p-1 0x1.b77d1cp-1 -0x1.333334p-2 0x1.ad3004p-1 0x1.ba35e6p-2 0x1.d36508p-2 -0x1.333334p-2 -0x1.333334p-2 0x1.5c7962p-2 0x1.14548ep-1 0x1.367044p-1 0x1.921f56p-1 -0x1.333334p-2 -0x1.0caa02p-2 -0x1.333334p-2 0x1.33c5dap-2 0x1.5c816ap-1 -0x1.333334p-2 -0x1.333334p-2 -0x1.29dbdap-3 0x1.2532fp-1 -0x1.333334p-2 -0x1.dcc0c4p-6 0x1.b2e1d4p-3 -0x1.333334p-2 0x1.2848c2p-1 0x1.25f68ap-2 0x1.899b5ap-2 -0x1.237486p-2 0x1.9c74d6p-2 0x1.153deap-1 -0x1.333334p-2 0x1.b9ba8cp-2 -0x1.333334p-2 -0x1.d3bc0ap-3 0x1.4501a8p-3 -0x1.333334p-2"
+    },
+    {
+      "name": "pd_sqrt",
+      "args": ["audio"],
+      "output": "nan 0x1.9736c4p-2 0x1.a5f7dap-1 0x1.9af328p-3 0x1.9b03c8p-2 nan nan 0x1.d3c102p-1 0x1.9b051ap-1 nan 0x1.c16962p-2 0x1.1cb416p-1 nan nan nan nan nan nan nan 0x1.14274p-1 nan nan nan nan 0x1.469b3p-1 0x1.56358ep-1 nan 0x1.aa7da4p-1 0x1.da5c6p-1 nan 0x1.d4c4c6p-1 0x1.5075fap-1 0x1.59e8b4p-1 nan nan 0x1.2aadeep-1 0x1.7823c6p-1 0x1.8eadbp-1 0x1.c5bf54p-1 nan nan nan 0x1.18b2p-1 0x1.a66a5cp-1 nan nan nan 0x1.837352p-1 nan nan 0x1.d7de46p-2 nan 0x1.857bdp-1 0x1.86ee3p-1 0x1.3d6eb4p-1 nan 0x1.44f1c2p-1 0x1.de5f3cp-1 nan 0x1.50470ap-1 nan nan 0x1.97ecf6p-2 nan"
+    },
+    {
+      "name": "pd_osc",
+      "args": ["frequency"],
+      "output": "-0x1.995cf2p-1 -0x1.f5fdeep-2 -0x1.9372a6p-2 0x1.233bbap-2 0x1.ab7326p-1 0x1.ff4dc6p-1 0x1.d556f6p-1 0x1.a1b26ep-1 0x1.3c3c44p-1 0x1.c3785cp-4 -0x1.56ac36p-1 -0x1.d36fc8p-1 -0x1.dacf42p-1 -0x1.7c6b8ap-1 -0x1.2d96bp-7 0x1.76dd9ep-3 0x1.9372a6p-2 0x1.e6288ep-1 0x1.fe5f3ap-1 0x1.6f8caap-1 0x1.4e6cacp-1 0x1.91f66p-5 -0x1.5ee274p-2 -0x1.a9b662p-1 -0x1.e100ccp-1 -0x1.ffa72ep-1 -0x1.b3e4d4p-1 -0x1.a7f586p-1 -0x1.5455p-1 -0x1.20c968p-4 0x1.35410cp-2 0x1.708854p-2 0x1.cd7d98p-1 0x1.fd88dap-1 0x1.995cf2p-1 0x1.530d88p-2 -0x1.0804ep-2 -0x1.6b25cep-1 -0x1.9ef43ep-1 -0x1.f9bed8p-1 -0x1.ddb13cp-1 -0x1.3d7824p-1 -0x1.5fd4d2p-6 0x1.6d5afep-1 0x1.b72834p-1 0x1.fbc162p-1 0x1.a1b26ep-1 0x1.7f24dep-2 0x1.f7b748p-3 -0x1.993716p-2 -0x1.6e7446p-1 -0x1.9777fp-1 -0x1.bd7c0ap-1 -0x1.c678b4p-1 -0x1.ffc252p-1 -0x1.84b712p-1 -0x1.50cc0ap-1 0x1.0d64dcp-3 0x1.e83e0ep-2 0x1.f3405ap-2 0x1.f0819p-2 0x1.87c4p-1 0x1.dd1ffp-1 0x1.d86c48p-1"
+    },
+    {
+      "name": "pd_bp",
+      "args": ["audio","frequency","q"],
+      "output": "-0x1.0ecfe8p-1 -0x1.8ef66p-4 -0x1.b9558ap-6 -0x1.3f7e74p-8 0x1.439eeap-3 0x1.ba5cbp-5 -0x1.1d6b5cp-4 -0x1.9eda46p-8 0x1.707b7p-8 -0x1.6ad0ep-1 -0x1.77c266p-4 0x1.f32472p-11 -0x1.4d60eep-3 -0x1.8b233ap-2 -0x1.f5d242p-1 -0x1.ec8554p-1 -0x1.64d44cp-6 -0x1.c6135ep-3 -0x1.b58944p-2 -0x1.adf2cap-5 -0x1.4a2aecp-9 -0x1.5ef64cp-3 -0x1.67534ap-4 -0x1.81ae06p-3 -0x1.5c31bep-2 0x1.c0ad6p-6 0x1.b1be6cp-4 0x1.0a297p-10 0x1.3a6e5p-5 -0x1.b6e9f2p-1 -0x1.8827dcp-4 -0x1.40f306p-8 -0x1.96a7e2p-1 -0x1.db97ecp-4 -0x1.27e12p-4 -0x1.0e2458p-3 0x1.af82ccp-4 0x1.61e0fap-3 0x1.888c4p-4 0x1.1b7c7ep-2 -0x1.0caa02p-1 -0x1.5caadep+0 -0x1.2c6408p-3 0x1.00b97ep-2 0x1.213616p-5 0x1.ef194ep-5 -0x1.29dbdap-2 0x1.2a6e9cp-6 -0x1.1d2808p-9 -0x1.9580c4p-5 -0x1.b47832p-6 -0x1.8403a8p-7 0x1.9e51b8p-3 0x1.dc1efcp-8 0x1.899b5ap-1 -0x1.4bb446p-2 0x1.22c566p-4 0x1.551fecp-2 0x1.18ad0ep-4 0x1.89638ep-9 0x1.bf783ap-20 0x1.030e98p-3 0x1.631b8ap-5 -0x1.24fd3ap+0"
+    },
+    {
+      "name": "pd_lop",
+      "args": ["audio","frequency"],
+      "output": "-0x1.c9355p-1 -0x1.d57a5p-2 -0x1.568feap-2 -0x1.314f16p-4 0x1.706abap-4 -0x1.7debe6p-2 -0x1.012d38p-1 -0x1.d3f0cep-3 0x1.816924p-6 -0x1.7cdb46p-3 0x1.11255ap-3 0x1.a7853cp-3 -0x1.826636p-1 -0x1.5fcb12p-1 -0x1.d03288p-2 -0x1.d5aa6ep-2 -0x1.7add26p-2 -0x1.69fd5ep-1 -0x1.fe92ep-2 0x1.78b0b8p-5 -0x1.19749ep-5 -0x1.14f8dcp-2 -0x1.b3c364p-3 -0x1.491dc4p-3 -0x1.8f8ae2p-6 0x1.f8c3dp-4 -0x1.cf031p-2 -0x1.9c5c8ap-2 -0x1.7264ecp-4 -0x1.3fb638p-2 0x1.fd0c3cp-4 0x1.253a06p-3 0x1.844d84p-2 -0x1.7c611cp-3 -0x1.3c4ff6p-1 -0x1.c12748p-5 0x1.352f46p-2 0x1.d8d648p-2 0x1.06802cp-1 -0x1.4066fp-3 -0x1.b22d58p-3 -0x1.da5ff2p-2 0x1.dc44cep-6 0x1.1f76b6p-1 0x1.489782p-2 -0x1.dfe30cp-2 -0x1.3e7374p-2 0x1.8b1a4ep-3 0x1.5c8ecap-4 0x1.3defb8p-7 0x1.67db28p-4 0x1.3b16aap-5 0x1.c90226p-4 0x1.08c3e8p-3 0x1.f287dep-3 -0x1.2ea6e8p-3 -0x1.1aff7p-4 0x1.76992ep-1 0x1.e7ce66p-3 0x1.ebd632p-3 0x1.ebd632p-3 0x1.1d0aa6p-4 0x1.94cce2p-4 -0x1.a9e9fep-2"
+    },
+    {
+      "name": "pd_hip",
+      "args": ["audio","frequency"],
+      "output": "-0x1.b794bcp-3 0x1.0b5e68p-1 0x1.65ea22p-1 -0x1.e16a16p-5 0x1.ef397p-5 -0x1.4a737ap-1 -0x1.05b10ep-2 0x1.dfc346p-1 0x1.178cd4p-1 -0x1.0a8c9cp-1 0x1.2040b8p-3 0x1.79134p-3 -0x1.961286p-1 -0x1.9a9964p-3 0x1.496a88p-2 -0x1.5132ep-2 0x1.1ac5a4p-3 -0x1.8704d2p-5 0x1.1a09dap-3 0x1.08dc42p-1 -0x1.a297aap-1 0x1.6e037ap-4 0x1.bb73bep-4 0x1.165cecp-3 0x1.b4471ap-2 0x1.55d442p-2 -0x1.ab3d44p-1 0x1.691892p-1 0x1.765d06p-1 -0x1.65948cp-1 0x1.6cccf4p-1 0x1.7d997p-2 -0x1.085e8p-2 -0x1.8a58aap-1 -0x1.2a02a6p-1 0x1.68ec3p-1 0x1.b71384p-2 0x1.07254cp-2 0x1.342324p-1 -0x1.3c2d7ap+0 -0x1.2c9d7p-3 -0x1.7e12d2p-2 0x1.21d01cp-1 0x1.996fb4p-2 -0x1.168882p-1 -0x1.328c6ap-1 0x1.960e62p-3 0x1.494e48p-1 -0x1.38d8fcp-1 0x1.01da38p-3 0x1.b8c9b2p-3 -0x1.3e375ap-2 0x1.217d72p-1 0x1.1d4ffcp-1 -0x1.395a8cp-5 -0x1.376dccp-1 0x1.854384p-2 0x1.4c3dd4p-2 -0x1.9000a4p-1 0x1.b7c704p-2 -0x1.af9874p-1 -0x1.3a2646p-2 0x1.000b5cp-3 -0x1.bf22bap-2"
+    },
+    {
+      "name": "pd_vcf",
+      "args": ["audio","frequency","q"],
+      "output": "-0x1.61c32ap-2 -0x1.35b396p-2 -0x1.827098p-3 -0x1.04024ap-4 0x1.0cdc7ap-3 0x1.0b386ep-3 0x1.c3f12cp-8 0x1.231028p-4 0x1.22b754p-3 -0x1.8104bcp-2 -0x1.130ec6p-2 -0x1.d91442p-4 -0x1.707cbcp-4 -0x1.40ee7cp-3 -0x1.4eb0b6p-3 -0x1.e94d2cp-2 -0x1.53f086p-2 -0x1.01963p-1 -0x1.508f88p-2 -0x1.fffa04p-5 -0x1.95b184p-5 0x1.0e4cf8p-3 0x1.08665cp-2 0x1.93c1ecp-2 0x1.d4a964p-2 0x1.ee77b2p-2 0x1.03c458p-3 0x1.f69d9ep-4 0x1.633eep-4 -0x1.cf3e14p-2 -0x1.58d5eap-2 -0x1.41fbd2p-2 0x1.672032p-4 0x1.5228aep-4 0x1.db2ef8p-5 0x1.1a999cp-2 0x1.861aaep-2 0x1.8fadeap-2 0x1.9900cep-2 0x1.0a427ap-3 -0x1.310322p-2 -0x1.3abab8p-1 -0x1.396062p-2 0x1.52761ep-3 0x1.b1f67p-3 0x1.9cb3f2p-6 -0x1.16773ep-3 -0x1.8e5538p-5 -0x1.70e112p-4 -0x1.5a61acp-5 0x1.57dfc6p-5 0x1.716924p-6 0x1.a52026p-2 0x1.b3c442p-2 0x1.c2184ap-2 -0x1.141654p-3 0x1.74fe76p-3 0x1.7e0112p-2 0x1.cfa58ep-3 0x1.d78d8cp-3 0x1.d78d8cp-3 0x1.04d80ep-4 -0x1.00a092p-7 -0x1.55ad82p-1"
+    },
+    {
+      "name": "pd_c",
+      "args": ["0x1.3333333333333p-2"],
+      "output": "0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2 0x1.333334p-2"
+    },
+    {
+      "name": "pd_noise",
+      "args": [],
+      "output": "0x1.043f58p-2 -0x1.fd32d8p-1 0x1.c1b13ap-5 0x1.ec98ap-1 0x1.df9e74p-1 -0x1.c04ccep-2 0x1.ce302p-3 0x1.c414fap-2 -0x1.2fef88p-3 0x1.fab2dep-1 -0x1.6e6b3ep-4 -0x1.6f6268p-6 -0x1.71bb66p-1 -0x1.8a42eep-3 -0x1.028918p-1 -0x1.61cc8ep-1 -0x1.63bb9cp-6 -0x1.bb0364p-1 -0x1.afa3a8p-3 0x1.1184c4p-1 -0x1.b68e28p-2 -0x1.3c8ba2p-1 -0x1.d43eaap-1 -0x1.29718ap-3 0x1.7234eap-3 0x1.31da46p-1 -0x1.a41b44p-2 -0x1.2d9954p-1 0x1.43d97ap-2 0x1.7981b8p-4 0x1.08a53ep-1 -0x1.3a8ef6p-1 0x1.c4803ep-2 -0x1.77b7bep-4 0x1.14e75cp-1 0x1.fa672p-1 -0x1.0aec34p-1 0x1.072b58p-1 -0x1.630cf2p-1 -0x1.69d11cp-2 -0x1.638b92p-3 -0x1.00ce66p-1 -0x1.6442f8p-1 0x1.cf100cp-2 0x1.38b1dp-3 -0x1.7dbc6ep-1 -0x1.e1fb3p-2 -0x1.ce1b7p-1 0x1.f49dp-3 0x1.768cf4p-1 -0x1.0bc82cp-1 0x1.f51f6p-1 0x1.bf16c2p-2 -0x1.903016p-3 -0x1.94bd8cp-2 0x1.6aefacp-2 0x1.cf7e9ep-1 0x1.b17dbap-1 0x1.8abd4p-2 0x1.acefdep-1 0x1.5672bp-1 0x1.bc401ap-1 -0x1.8a7062p-1 -0x1.d79af2p-1"
+    }
+  ],
+  "compiled": {
+    "dirt": [
+      "const s_32 = pd_noise();",
+      "const s_31 = pd_lop(s_32,pd_c(80));",
+      "const s_30 = pd_mul(s_31,pd_c(70));",
+      "const s_29 = envelope_signal;",
+      "const s_28 = pd_add(s_29,pd_c(0.3));",
+      "const s_27 = pd_mul(s_28,s_30);",
+      "const s_26 = pd_mul(s_27,pd_c(70));",
+      "const s_25 = pd_add(s_26,pd_c(70));",
+      "const s_24 = pd_osc(s_25);",
+      "const s_23 = pd_hip(s_24,pd_c(200));",
+      "const s_22 = pd_clip(s_23,pd_c(-1),pd_c(1));",
+      "const s_21 = pd_mul(s_22,pd_c(0.04));",
+      "const s_18 = pd_mul(s_29,s_29);",
+      "const s_14 = pd_mul(s_18,s_18);",
+      "const s_6 = pd_mul(s_14,pd_c(500));",
+      "const s_5 = pd_add(s_6,pd_c(40));",
+      "const s_4 = pd_osc(s_5);",
+      "const s_3 = pd_mul(s_4,s_14);",
+      "const s_2 = pd_mul(s_3,pd_c(0.5));",
+      "const s_1 = pd_add(s_2,s_21);",
+      "const s_0 = s_1;",
+      "return s_0;"
+    ],
+    "grass": [
+      "const s_60 = pd_noise();",
+      "const s_59 = pd_lop(s_60,pd_c(16));",
+      "const s_58 = pd_mul(s_59,pd_c(23800));",
+      "const s_57 = pd_add(s_58,pd_c(3400));",
+      "const s_56 = pd_clip(s_57,pd_c(2000),pd_c(10000));",
+      "const s_54 = pd_lop(s_60,pd_c(2000));",
+      "const s_52 = pd_lop(s_60,pd_c(300));",
+      "const s_51 = pd_div(s_52,s_54);",
+      "const s_50 = pd_hip(s_51,pd_c(2500));",
+      "const s_43 = pd_mul(s_50,s_50);",
+      "const s_29 = pd_mul(s_43,s_43);",
+      "const s_28 = pd_mul(s_29,pd_c(1e-05));",
+      "const s_27 = pd_clip(s_28,pd_c(-0.9),pd_c(0.9));",
+      "const s_26 = pd_vcf(s_27,s_56,pd_c(1));",
+      "const s_25 = pd_hip(s_26,pd_c(900));",
+      "const s_24 = pd_mul(s_25,pd_c(0.3));",
+      "const s_23 = envelope_signal;",
+      "const s_22 = pd_mul(s_23,s_24);",
+      "const s_19 = pd_mul(s_23,s_23);",
+      "const s_15 = pd_mul(s_19,s_19);",
+      "const s_7 = pd_mul(s_15,pd_c(600));",
+      "const s_6 = pd_add(s_7,pd_c(30));",
+      "const s_5 = pd_osc(s_6);",
+      "const s_4 = pd_clip(s_5,pd_c(0),pd_c(0.5));",
+      "const s_3 = pd_mul(s_4,s_15);",
+      "const s_2 = pd_mul(s_3,pd_c(0.8));",
+      "const s_1 = pd_add(s_2,s_22);",
+      "const s_0 = s_1;",
+      "return s_0;"
+    ],
+    "gravel": [
+      "const s_27 = envelope_signal;",
+      "const s_26 = pd_mul(s_27,pd_c(1000));",
+      "const s_25 = pd_noise();",
+      "const s_24 = pd_lop(s_25,pd_c(50));",
+      "const s_23 = pd_mul(s_24,pd_c(50000));",
+      "const s_22 = pd_add(s_23,s_26);",
+      "const s_21 = pd_clip(s_22,pd_c(500),pd_c(10000));",
+      "const s_19 = pd_lop(s_25,pd_c(2000));",
+      "const s_17 = pd_lop(s_25,pd_c(300));",
+      "const s_16 = pd_div(s_17,s_19);",
+      "const s_15 = pd_hip(s_16,pd_c(400));",
+      "const s_8 = pd_mul(s_15,s_15);",
+      "const s_7 = pd_mul(s_8,pd_c(0.01));",
+      "const s_6 = pd_clip(s_7,pd_c(-0.9),pd_c(0.9));",
+      "const s_5 = pd_vcf(s_6,s_21,pd_c(3));",
+      "const s_4 = pd_hip(s_5,pd_c(200));",
+      "const s_3 = pd_mul(s_4,pd_c(2));",
+      "const s_1 = pd_mul(s_27,s_3);",
+      "const s_0 = s_1;",
+      "return s_0;"
+    ],
+    "snow": [
+      "const s_29 = envelope_signal;",
+      "const s_27 = pd_mul(s_29,pd_c(9000));",
+      "const s_26 = pd_add(s_27,pd_c(700));",
+      "const s_25 = pd_noise();",
+      "const s_24 = pd_lop(s_25,pd_c(10));",
+      "const s_23 = pd_mul(s_24,pd_c(17));",
+      "const s_19 = pd_mul(s_23,s_23);",
+      "const s_18 = pd_add(s_19,pd_c(0.5));",
+      "const s_16 = pd_lop(s_25,pd_c(70));",
+      "const s_14 = pd_lop(s_25,pd_c(50));",
+      "const s_13 = pd_div(s_14,s_16);",
+      "const s_12 = pd_noise();",
+      "const s_11 = pd_lop(s_12,pd_c(900));",
+      "const s_9 = pd_lop(s_12,pd_c(110));",
+      "const s_8 = pd_div(s_9,s_11);",
+      "const s_7 = pd_mul(s_8,s_13);",
+      "const s_6 = pd_mul(s_7,s_18);",
+      "const s_5 = pd_clip(s_6,pd_c(-1),pd_c(1));",
+      "const s_4 = pd_hip(s_5,pd_c(300));",
+      "const s_3 = pd_vcf(s_4,s_26,pd_c(0.5));",
+      "const s_2 = pd_mul(s_3,s_29);",
+      "const s_1 = pd_mul(s_2,pd_c(0.2));",
+      "const s_0 = s_1;",
+      "return s_0;"
+    ],
+    "wood": [
+      "const s_29 = pd_noise();",
+      "const s_28 = pd_bp(s_29,pd_c(201),pd_c(70));",
+      "const s_26 = pd_bp(s_29,pd_c(189),pd_c(90));",
+      "const s_24 = pd_bp(s_29,pd_c(156),pd_c(90));",
+      "const s_22 = pd_bp(s_29,pd_c(123),pd_c(20));",
+      "const s_21 = pd_mul(pd_polyadd(s_22,s_24,s_26,s_28),pd_c(8));",
+      "const s_20 = envelope_signal;",
+      "const s_18 = pd_mul(s_20,s_20);",
+      "const s_17 = pd_mul(s_18,pd_c(2));",
+      "const s_16 = pd_mul(s_17,s_21);",
+      "const s_15 = pd_mul(s_16,pd_c(0.6));",
+      "const s_14 = pd_noise();",
+      "const s_13 = pd_bp(s_14,pd_c(154),pd_c(90));",
+      "const s_11 = pd_bp(s_14,pd_c(139),pd_c(90));",
+      "const s_9 = pd_bp(s_14,pd_c(134),pd_c(90));",
+      "const s_7 = pd_bp(s_14,pd_c(95),pd_c(90));",
+      "const s_6 = pd_mul(pd_polyadd(s_7,s_9,s_11,s_13),pd_c(6));",
+      "const s_4 = pd_sqrt(s_20);",
+      "const s_3 = pd_mul(s_4,s_6);",
+      "const s_2 = pd_mul(s_3,pd_c(0.5));",
+      "const s_1 = pd_add(s_2,s_15);",
+      "const s_0 = s_1;",
+      "return s_0;"
+    ]
+  }
+}

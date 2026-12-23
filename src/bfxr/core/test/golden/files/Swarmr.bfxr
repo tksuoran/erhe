@@ -1,0 +1,18 @@
+{
+  "synth_type": "Swarmr",
+  "version": "1.0.0",
+  "file_name": "FairyFlock",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.9540082972962409,
+    "kind": 4,
+    "duration": 2.6377425452927126,
+    "count": 7,
+    "speed": 0.22704263220075516,
+    "cohesion": 0.6354565317044034,
+    "agitation": 0.1635519201634452,
+    "size": 0.41687939614057545,
+    "movement": 0.2761708234669641,
+    "scatter": 0.5958269265480339
+  }
+}

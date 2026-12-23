@@ -1,0 +1,277 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Glitchr",
+  "display_name": "Glitches",
+  "version": "1.0.0",
+  "tooltip": "Lost buffers, codec warble, tape scrubbing and torn digital audio.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length in seconds.",
+      "default": 0.7,
+      "min": 0.08,
+      "max": 4,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch",
+      "display_name": "Pitch",
+      "tooltip": "Pitch of the captured sound or data carrier.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "fragment",
+      "display_name": "Fragment",
+      "tooltip": "Length of the damaged buffer, packet or grain.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "repeat",
+      "display_name": "Repeat",
+      "tooltip": "Hold the same captured fragment before taking fresh audio.",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "chaos",
+      "display_name": "Chaos",
+      "tooltip": "Read-head jumps, packet damage and unstable playback speed.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "dropout",
+      "display_name": "Dropout",
+      "tooltip": "Lose complete packets of audio.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "crush",
+      "display_name": "Crush",
+      "tooltip": "Quantize amplitude with fewer usable bits.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "rate",
+      "display_name": "Sample Hold",
+      "tooltip": "Lower the damaged output sample rate.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "mode",
+      "display_name": "Failure",
+      "tooltip": "Each failure uses a different processing mechanism.",
+      "default": 0,
+      "columns": 2,
+      "header": true,
+      "values": [
+        {"name":"Underrun","tooltip":"A stalled read buffer repeats, then jumps ahead.","value":0},
+        {"name":"Codec Warble","tooltip":"Coarsely coded frequency bands flutter and smear.","value":1},
+        {"name":"Tape Scrub","tooltip":"An unstable read head scrubs backward and forward.","value":2},
+        {"name":"Bit Rot","tooltip":"Decimated samples lose resolution and flip bits.","value":3},
+        {"name":"Data Squeal","tooltip":"Binary data leaks into the audio carrier.","value":4},
+        {"name":"Granular Tear","tooltip":"Overlapping fragments scatter and reverse.","value":5},
+        {"name":"Stutter","tooltip":"A captured phrase is retriggered in short bursts.","value":6},
+        {"name":"Spectral Freeze","tooltip":"Captured partials hang and change in blocks.","value":7}
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "name": "Buffer Underrun",
+      "tooltip": "Generate another buffer underrun.",
+      "generator": "generate_save_corruption",
+      "file_name": "BufferUnderrun"
+    },
+    {"name":"Codec Warble","tooltip":"Generate another codec warble.","generator":"generate_teleport_error","file_name":"CodecWarble"},
+    {"name":"Bit Rot","tooltip":"Generate another bit rot.","generator":"generate_bit_rot","file_name":"BitRot"},
+    {"name":"Phrase Stutter","tooltip":"Generate another phrase stutter.","generator":"generate_buffer_skip","file_name":"PhraseStutter"},
+    {"name":"Data Squeal","tooltip":"Generate another data squeal.","generator":"generate_corrupt_pickup","file_name":"DataSqueal"},
+    {
+      "name": "Spectral Freeze",
+      "tooltip": "Generate another spectral freeze.",
+      "generator": "generate_broken_terminal",
+      "file_name": "SpectralFreeze"
+    },
+    {"name":"Tape Scrub","tooltip":"Generate another tape scrub.","generator":"generate_rewind_burst","file_name":"TapeScrub"},
+    {"name":"Granular Tear","tooltip":"Generate another granular tear.","generator":"generate_digital_death","file_name":"GranularTear"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Buffer Underrun",
+      "id": "save_corruption",
+      "values": {
+        "mode": 0,
+        "duration": [0.5,1.4],
+        "pitch": [0.25,0.65],
+        "fragment": [0.03,0.3],
+        "repeat": [0.6,0.95],
+        "chaos": [0.25,0.65],
+        "dropout": [0.2,0.55],
+        "crush": [0.1,0.4],
+        "rate": [0,0.2]
+      }
+    },
+    {
+      "name": "Codec Warble",
+      "id": "teleport_error",
+      "values": {
+        "mode": 1,
+        "duration": [0.7,1.7],
+        "pitch": [0.3,0.6],
+        "fragment": [0.1,0.45],
+        "repeat": [0.3,0.7],
+        "chaos": [0.5,1],
+        "dropout": [0.05,0.3],
+        "crush": [0.4,0.8],
+        "rate": [0,0.2]
+      }
+    },
+    {
+      "name": "Bit Rot",
+      "id": "bit_rot",
+      "values": {
+        "mode": 3,
+        "duration": [0.6,1.6],
+        "pitch": [0.15,0.5],
+        "fragment": [0.15,0.6],
+        "repeat": [0.15,0.6],
+        "chaos": [0.2,0.7],
+        "dropout": [0.1,0.45],
+        "crush": [0.65,1],
+        "rate": [0.55,1]
+      }
+    },
+    {
+      "name": "Phrase Stutter",
+      "id": "buffer_skip",
+      "values": {
+        "mode": 6,
+        "duration": [0.4,1.2],
+        "pitch": [0.35,0.7],
+        "fragment": [0.1,0.5],
+        "repeat": [0.75,1],
+        "chaos": [0.05,0.4],
+        "dropout": [0.05,0.3],
+        "crush": [0,0.35],
+        "rate": [0,0.2]
+      }
+    },
+    {
+      "name": "Data Squeal",
+      "id": "corrupt_pickup",
+      "values": {
+        "mode": 4,
+        "duration": [0.2,0.8],
+        "pitch": [0.4,0.85],
+        "fragment": [0.05,0.4],
+        "repeat": [0.25,0.7],
+        "chaos": [0.45,0.95],
+        "dropout": [0.05,0.3],
+        "crush": [0.25,0.7],
+        "rate": [0,0.2]
+      }
+    },
+    {
+      "name": "Spectral Freeze",
+      "id": "broken_terminal",
+      "values": {
+        "mode": 7,
+        "duration": [0.8,2.2],
+        "pitch": [0.25,0.65],
+        "fragment": [0.3,0.85],
+        "repeat": [0.5,0.9],
+        "chaos": [0.3,0.8],
+        "dropout": [0.05,0.3],
+        "crush": [0.1,0.5],
+        "rate": [0,0.15]
+      }
+    },
+    {
+      "name": "Tape Scrub",
+      "id": "rewind_burst",
+      "values": {
+        "mode": 2,
+        "duration": [0.5,1.5],
+        "pitch": [0.3,0.65],
+        "fragment": [0.05,0.6],
+        "repeat": [0.25,0.75],
+        "chaos": [0.4,1],
+        "dropout": [0,0.15],
+        "crush": [0,0.2],
+        "rate": [0,0.1]
+      }
+    },
+    {
+      "name": "Granular Tear",
+      "id": "digital_death",
+      "values": {
+        "mode": 5,
+        "duration": [0.6,1.8],
+        "pitch": [0.2,0.65],
+        "fragment": [0.08,0.55],
+        "repeat": [0.2,0.7],
+        "chaos": [0.65,1],
+        "dropout": [0.05,0.3],
+        "crush": [0.2,0.6],
+        "rate": [0.05,0.35]
+      }
+    }
+  ],
+  "methods": ["apply_params"]
+}

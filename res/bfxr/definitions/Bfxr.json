@@ -1,0 +1,444 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Bfxr",
+  "display_name": "Bfxr",
+  "version": "1.0.4",
+  "tooltip": "Bfxr is a simple sound effect generator, based on DrPetter's Sfxr.",
+  "loop_preview": false,
+  "header_properties": ["waveType"],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of the current sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "waveType",
+      "display_name": "",
+      "tooltip": "",
+      "default": 0,
+      "columns": 4,
+      "header": true,
+      "values": [
+        {
+          "name": "Triangle",
+          "tooltip": "Triangle waves are robust at all frequencies, stand out quite well in most situations, and have a clear, resonant quality.",
+          "value": 4
+        },
+        {
+          "name": "Sin",
+          "tooltip": "Sin waves are the most elementary of all wave-types.  However, they can be sensitive to context (background noise or accoustics can drown them out sometimes), so be careful.",
+          "value": 2
+        },
+        {
+          "name": "Square",
+          "tooltip": "quare waves can be quite powerful.  They have two extra properties, Square Duty and Duty Sweep, that can further control the timbre of the wave.",
+          "value": 0
+        },
+        {"name":"Saw","tooltip":"Saw waves are pretty raspy","value":1},
+        {
+          "name": "Breaker",
+          "tooltip": "These are defined by a quadratic equation (a=t*t%1, giving a toothed-shaped), making them a little more hi-fi than other wave-types on this list.  For the most part, like a smoother, slicker triangle wave.",
+          "value": 8
+        },
+        {
+          "name": "Tan",
+          "tooltip": "A potentially crazy wave.  Does strange things.  Tends to produce plenty of distortion\t (because the basic shape goes outside of the standard waveform range).",
+          "value": 6
+        },
+        {
+          "name": "Whistle",
+          "tooltip": "A sin wave with an additional sine wave overlayed at a lower amplitude and 20x the frequency.  It can end up sounding buzzy, hollow, resonant, or breathy.",
+          "value": 7
+        },
+        {
+          "name": "White",
+          "tooltip": "White noise is your bog standard random number stream.  Quite hard-sounding, compared to pink noise.",
+          "value": 3
+        },
+        {"name":"Voice","tooltip":"A digital voice sample.","value":11},
+        {"name":"Bitnoise","tooltip":"Periodic 1-bit \"white\" noise. Useful for glitchy and punky sound effects.","value":9},
+        {"name":"Rasp","tooltip":"Periodic 1-bit noise with a shortened period. It makes a nice digital buzz or clang sound.","value":5},
+        {"name":"FMSyn","tooltip":"A pretty dense mix of lots of waveforms.  Breathier/distorteder than the classic ones.","value":10}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "attackTime",
+      "display_name": "Attack Time",
+      "tooltip": "Length of the volume envelope attack.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "sustainTime",
+      "display_name": "Sustain Time",
+      "tooltip": "Length of the volume envelope sustain.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "sustainPunch",
+      "display_name": "Punch",
+      "tooltip": "Tilts the sustain envelope for more 'pop'.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "decayTime",
+      "display_name": "Decay Time",
+      "tooltip": "Length of the volume envelope decay (yes, I know it's called release).",
+      "default": 0.4,
+      "min": 0.03,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "compressionAmount",
+      "display_name": "Compression",
+      "tooltip": "Pushes amplitudes together into a narrower range to make them stand out more.  Very good for sound effects, where you want them to stick out against background music. If unlocked, this is set to zero during randomization.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "frequency_start",
+      "display_name": "Frequency",
+      "tooltip": "Base note of the sound.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "frequency_slide",
+      "display_name": "Frequency Slide",
+      "tooltip": "Slides the frequency up or down.",
+      "default": 0,
+      "min": -0.5,
+      "max": 0.5,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "frequency_acceleration",
+      "display_name": "Delta Slide",
+      "tooltip": "Accelerates the frequency.  Can be used to get the frequency to change direction.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "min_frequency_relative_to_starting_frequency",
+      "display_name": "Frequency Cutoff",
+      "tooltip": "If sliding, the sound will stop at this frequency, to prevent really low notes.  0 means no cuttoff, 1 refers to the starting frequency of the sound. Ignores vibrato.  If the sound trajectory only goes up, this is disabled.",
+      "default": 0,
+      "min": 0,
+      "max": 0.99,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "vibratoDepth",
+      "display_name": "Vibrato Depth",
+      "tooltip": "Strength of the vibrato effect.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "vibratoSpeed",
+      "display_name": "Vibrato Speed",
+      "tooltip": "Speed of the vibrato effect (i.e. frequency).",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch_jump_repeat_speed",
+      "display_name": "Pitch Jump Repeat Speed",
+      "tooltip": "Larger Values means more pitch jumps, which can be useful for arpeggiation. 0 means a single jump in the whole sound, 1 means 50 jumps a second.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch_jump_amount",
+      "display_name": "Pitch Jump Amount 1",
+      "tooltip": "Jump in pitch, either up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch_jump_onset_percent",
+      "display_name": "Pitch Jump Onset 1",
+      "tooltip": "When the first pitch-jump happens.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch_jump_2_amount",
+      "display_name": "Pitch Jump Amount 2",
+      "tooltip": "Second jump in pitch, either up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch_jump_onset2_percent",
+      "display_name": "Pitch Jump Onset 2",
+      "tooltip": "When the second pitch-jump happens.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "overtones",
+      "display_name": "Harmonics",
+      "tooltip": "Overlays copies of the waveform with copies and multiples of its frequency.  Good for bulking out or otherwise enriching the texture of the sounds (warning: this is the number 1 cause of bfxr slowdown!).",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "overtoneFalloff",
+      "display_name": "Harmonics Falloff",
+      "tooltip": "The rate at which higher overtones should decay.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "squareDuty",
+      "display_name": "Square Duty",
+      "tooltip": "Square waveform only : Controls the ratio between the up and down states of the square wave, changing the timbre.",
+      "default": 0,
+      "min": 0,
+      "max": 0.99,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "dutySweep",
+      "display_name": "Duty Sweep",
+      "tooltip": "Square waveform only : Sweeps the duty up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "repeatSpeed",
+      "display_name": "Repeat Speed",
+      "tooltip": "Speed of the note repeating - certain variables are reset each time (sweeps, pitch slide, delta slide, etc. - doesn't apply to pitch jumps which have their own repeat parameter). 0 means no repeat, 1 means 10 repeats a second.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "flangerOffset",
+      "display_name": "Flanger Offset",
+      "tooltip": "Offsets a second copy of the wave by a small phase, changing the timbre.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "flangerSweep",
+      "display_name": "Flanger Sweep",
+      "tooltip": "Sweeps the phase up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "lpFilterCutoff",
+      "display_name": "Low-pass Filter Cutoff",
+      "tooltip": "Frequency at which the low-pass filter starts attenuating higher frequencies.  Named most likely to result in 'Huh why can't I hear anything?' at her high-school grad. ",
+      "default": 1,
+      "min": 0.01,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "lpFilterCutoffSweep",
+      "display_name": "Low-pass Filter Cutoff Sweep",
+      "tooltip": "Sweeps the low-pass cutoff up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "lpFilterResonance",
+      "display_name": "Low-pass Filter Resonance",
+      "tooltip": "Changes the attenuation rate for the low-pass filter, changing the timbre.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "hpFilterCutoff",
+      "display_name": "High-pass Filter Cutoff",
+      "tooltip": "Frequency at which the high-pass filter starts attenuating lower frequencies.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "hpFilterCutoffSweep",
+      "display_name": "High-pass Filter Cutoff Sweep",
+      "tooltip": "Sweeps the high-pass cutoff up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "bitCrush",
+      "display_name": "Bit Crush",
+      "tooltip": "Resamples the audio at a lower frequency.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "bitCrushSweep",
+      "display_name": "Bit Crush Sweep",
+      "tooltip": "Sweeps the Bit Crush filter up or down.",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {
+      "name": "Pickup/Coin",
+      "tooltip": "Blips and baleeps.  Try messing with the wave-forms to get your own sound.",
+      "generator": "generate_pickup_coin",
+      "file_name": "Pickup"
+    },
+    {
+      "name": "Laser/Shoot",
+      "tooltip": "Pew pew.  Try playing about with the Frequency properties (slide + delta slide especially).  If you want to add some texture, try adding some light, high-frequency vibrato.",
+      "generator": "generate_laser_shoot",
+      "file_name": "Shoot"
+    },
+    {
+      "name": "Explosion",
+      "tooltip": "Boom.  To make this louder, try increasing compression, or fiddling with the frequency parameters.  To make this softer, try switching to pink noise or decreasing the frequency.  If you're hearing nothing after messing with parameters, try fiddling with 'frequency cutoff'.",
+      "generator": "generate_explosion",
+      "file_name": "Boom"
+    },
+    {
+      "name": "Powerup",
+      "tooltip": "Whoo.  Try messing with the slide + delta slide parameters to make these less unreservedly exhuberant.  Or how about increasing the decay and playing with the Pitch Jump/Onset parameters?",
+      "generator": "generate_powerup",
+      "file_name": "PowerUp"
+    },
+    {
+      "name": "Hit/Hurt",
+      "tooltip": "If you want something more crackly, try out a tan wave here.",
+      "generator": "generate_hit_hurt",
+      "file_name": "Hit"
+    },
+    {"name":"Jump","tooltip":"Try turn your jump into a soggy kiss with some bitcrush.","generator":"generate_jump","file_name":"Jump"},
+    {
+      "name": "Blip/Select",
+      "tooltip": "You might want to make a variation of this with longer decay for blips that accompany fadeouts or animations.",
+      "generator": "generate_blip_select",
+      "file_name": "Blip"
+    },
+    {
+      "name": "Randomize",
+      "tooltip": "Talking your life into your hands... (only modifies unlocked parameters)",
+      "generator": "randomize_params",
+      "file_name": "Random"
+    },
+    {
+      "name": "Mutate",
+      "tooltip": "Modify each unlocked parameter by a small wee amount... (only modifies unlocked parameters)",
+      "generator": "mutate_params",
+      "file_name": "Mutant"
+    }
+  ],
+  "recipes": [],
+  "methods": [
+    "generate_sin",
+    "generate_pickup_coin",
+    "generate_laser_shoot",
+    "generate_explosion",
+    "generate_powerup",
+    "generate_hit_hurt",
+    "generate_jump",
+    "generate_blip_select",
+    "select_random_wave_type",
+    "generate_random_centered_around_x",
+    "randomize_params",
+    "mutate_params",
+    "rectify_params",
+    "render",
+    "generate_sound",
+    "param_is_disabled"
+  ]
+}

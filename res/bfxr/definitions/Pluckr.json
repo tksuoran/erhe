@@ -1,0 +1,326 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Pluckr",
+  "display_name": "Plucked",
+  "version": "1.0.0",
+  "tooltip": "Plucked strings, sympathetic bridges and small magical instruments.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "material",
+      "display_name": "String",
+      "tooltip": "String material changes the excitation, loss and wave dispersion.",
+      "default": 0,
+      "columns": 3,
+      "header": false,
+      "values": [
+        {"name":"Nylon","tooltip":"A smooth, flexible string with a rounded ring.","value":0},
+        {"name":"Steel","tooltip":"Bright wire with stiff, persistent upper partials.","value":1},
+        {"name":"Gut","tooltip":"A soft fibre string with warm, uneven loss.","value":2},
+        {"name":"Rubber","tooltip":"A thick elastic string that rapidly absorbs vibration.","value":3},
+        {"name":"Glass","tooltip":"An impossible rigid filament with dispersing partials.","value":4}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Total string ring, in seconds.",
+      "default": 1.8,
+      "min": 0.15,
+      "max": 5,
+      "header": false
+    },
+    {"type":"RANGE","name":"pitch","display_name":"Pitch","tooltip":"Root string tuning.","default":0.5,"min":0,"max":1,"header":false},
+    {
+      "type": "RANGE",
+      "name": "strings",
+      "display_name": "Strings",
+      "tooltip": "Strings in the open chord.",
+      "default": 3,
+      "min": 1,
+      "max": 8,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "damping",
+      "display_name": "Damping",
+      "tooltip": "How quickly vibration is absorbed.",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "brightness",
+      "display_name": "Brightness",
+      "tooltip": "Excitation and feedback-loop high frequencies.",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pluck",
+      "display_name": "Pluck Point",
+      "tooltip": "Where along the string the finger pulls.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "coupling",
+      "display_name": "Coupling",
+      "tooltip": "Energy exchanged through a common bridge.",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "strum",
+      "display_name": "Strum",
+      "tooltip": "Delay between successive string releases.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "tremolo",
+      "display_name": "Tremolo Volume",
+      "tooltip": "Depth of the pulsing string volume; does not change pitch.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "vibrato",
+      "display_name": "Vibrato Pitch",
+      "tooltip": "Depth of the gentle pitch wobble, up to about three quarters of a semitone.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "tremoloRate",
+      "display_name": "Motion Speed",
+      "tooltip": "Pulses per second for both tremolo and vibrato.",
+      "default": 4,
+      "min": 0.2,
+      "max": 12,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "inharmonic",
+      "display_name": "Loose Tuning",
+      "tooltip": "Independent imperfections in string tuning.",
+      "default": 0.05,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Harp","tooltip":"A clear open chord with a long ring.","generator":"generate_harp","file_name":"Harp"},
+    {"name":"Kalimba","tooltip":"A small bright thumb-piano tine.","generator":"generate_kalimba","file_name":"Kalimba"},
+    {"name":"Muted Guitar","tooltip":"A short palm-muted chord.","generator":"generate_muted_guitar","file_name":"MutedGuitar"},
+    {
+      "name": "Metal String",
+      "tooltip": "A hard, bright wire with a persistent ring.",
+      "generator": "generate_metal_string",
+      "file_name": "MetalString"
+    },
+    {"name":"Magic Harp","tooltip":"A cascade of high sympathetic strings.","generator":"generate_magic_harp","file_name":"MagicHarp"},
+    {"name":"Bass Pluck","tooltip":"One thick string with a round body.","generator":"generate_bass_pluck","file_name":"BassPluck"},
+    {
+      "name": "Broken String",
+      "tooltip": "A loose, mismatched chord dying unevenly.",
+      "generator": "generate_broken_string",
+      "file_name": "BrokenString"
+    },
+    {
+      "name": "Quest Pluck",
+      "tooltip": "A compact upward chord for a discovered clue.",
+      "generator": "generate_quest_pluck",
+      "file_name": "QuestPluck"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Harp",
+      "id": "harp",
+      "tip": "A clear open chord with a long ring.",
+      "values": {
+        "material": [0,2],
+        "duration": [2,4],
+        "pitch": [0.35,0.65],
+        "strings": [3,6],
+        "damping": [0.05,0.25],
+        "brightness": [0.25,0.55],
+        "pluck": [0.2,0.6],
+        "coupling": [0.1,0.35],
+        "strum": [0.3,0.65],
+        "inharmonic": [0.01,0.08]
+      }
+    },
+    {
+      "name": "Kalimba",
+      "id": "kalimba",
+      "tip": "A small bright thumb-piano tine.",
+      "values": {
+        "material": [1,4],
+        "duration": [0.7,1.6],
+        "pitch": [0.5,0.8],
+        "strings": [1,2],
+        "damping": [0.25,0.5],
+        "brightness": [0.55,0.9],
+        "pluck": [0.1,0.4],
+        "coupling": [0.05,0.2],
+        "strum": [0.05,0.2],
+        "inharmonic": [0.02,0.14]
+      }
+    },
+    {
+      "name": "Muted Guitar",
+      "id": "muted_guitar",
+      "tip": "A short palm-muted chord.",
+      "values": {
+        "material": [0,2,3],
+        "duration": [0.4,0.9],
+        "pitch": [0.2,0.48],
+        "strings": [3,6],
+        "damping": [0.7,0.94],
+        "brightness": [0.12,0.38],
+        "pluck": [0.25,0.65],
+        "coupling": [0.15,0.45],
+        "strum": [0.08,0.22],
+        "inharmonic": [0.03,0.15]
+      }
+    },
+    {
+      "name": "Metal String",
+      "id": "metal_string",
+      "tip": "A hard, bright wire with a persistent ring.",
+      "values": {
+        "material": 1,
+        "duration": [1.4,3.5],
+        "pitch": [0.3,0.7],
+        "strings": [1,3],
+        "damping": [0.02,0.18],
+        "brightness": [0.8,1],
+        "pluck": [0.02,0.2],
+        "coupling": [0.1,0.4],
+        "strum": [0.04,0.2],
+        "inharmonic": [0.1,0.3]
+      }
+    },
+    {
+      "name": "Magic Harp",
+      "id": "magic_harp",
+      "tip": "A cascade of high sympathetic strings.",
+      "values": {
+        "material": 4,
+        "duration": [2,4.5],
+        "pitch": [0.5,0.8],
+        "strings": [5,8],
+        "damping": [0.02,0.16],
+        "brightness": [0.35,0.65],
+        "pluck": [0.2,0.65],
+        "coupling": [0.6,1],
+        "strum": [0.65,1],
+        "inharmonic": [0.1,0.3]
+      }
+    },
+    {
+      "name": "Bass Pluck",
+      "id": "bass_pluck",
+      "tip": "One thick string with a round body.",
+      "values": {
+        "material": [0,2,3],
+        "duration": [0.8,2.4],
+        "pitch": [0.02,0.2],
+        "strings": 1,
+        "damping": [0.15,0.4],
+        "brightness": [0.08,0.3],
+        "pluck": [0.3,0.6],
+        "coupling": [0.05,0.25],
+        "strum": 0,
+        "inharmonic": [0.01,0.12]
+      }
+    },
+    {
+      "name": "Broken String",
+      "id": "broken_string",
+      "tip": "A loose, mismatched chord dying unevenly.",
+      "values": {
+        "material": [2,3],
+        "duration": [0.6,1.5],
+        "pitch": [0.12,0.5],
+        "strings": [2,5],
+        "damping": [0.45,0.8],
+        "brightness": [0.5,0.95],
+        "pluck": [0.02,0.9],
+        "coupling": [0.4,0.9],
+        "strum": [0.2,0.7],
+        "inharmonic": [0.8,1]
+      }
+    },
+    {
+      "name": "Quest Pluck",
+      "id": "quest_pluck",
+      "tip": "A compact upward chord for a discovered clue.",
+      "values": {
+        "material": [0,1,4],
+        "duration": [0.8,1.8],
+        "pitch": [0.45,0.7],
+        "strings": [3,5],
+        "damping": [0.15,0.35],
+        "brightness": [0.45,0.8],
+        "pluck": [0.2,0.55],
+        "coupling": [0.2,0.5],
+        "strum": [0.4,0.7],
+        "inharmonic": [0.02,0.12]
+      }
+    }
+  ],
+  "methods": ["apply_params","set_param"]
+}

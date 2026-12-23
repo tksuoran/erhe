@@ -1,0 +1,18 @@
+{
+  "synth_type": "Rustlr",
+  "version": "1.0.0",
+  "file_name": "Wrapper",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.7623960969503969,
+    "material": 3,
+    "gesture": 3,
+    "duration": 0.7994471284397877,
+    "grain": 0.3377634292189032,
+    "density": 0.5497415867401287,
+    "motion": 0.1961437377729453,
+    "pressure": 0.5234516741288826,
+    "folds": 5,
+    "brightness": 0.7768931093090214
+  }
+}

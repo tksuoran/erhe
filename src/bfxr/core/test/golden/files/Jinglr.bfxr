@@ -1,0 +1,23 @@
+{
+  "synth_type": "Jinglr",
+  "version": "1.0.0",
+  "file_name": "Confirm",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.4022940229402294,
+    "instrumentSeed": 72968,
+    "phrase": "[{\"degree\":0,\"beats\":0.5},{\"degree\":5,\"beats\":1}]",
+    "instrument": 4,
+    "key": 0,
+    "scale": 0,
+    "contour": 0,
+    "rhythm": 0,
+    "noteCount": 2,
+    "octave": 4,
+    "tempo": 217.31544131878763,
+    "swing": 0,
+    "brightness": 0.7952198695624247,
+    "decay": 0.15492881972342729,
+    "echo": 0
+  }
+}

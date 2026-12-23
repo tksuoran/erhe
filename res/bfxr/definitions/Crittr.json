@@ -1,0 +1,369 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Crittr",
+  "display_name": "Beasts",
+  "version": "1.0.0",
+  "tooltip": "Nonverbal beasts, tiny companions and impossible wildlife.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "voice",
+      "display_name": "Anatomy",
+      "tooltip": "The source and throat shape of the creature.",
+      "default": 0,
+      "columns": 3,
+      "header": false,
+      "values": [
+        {"name":"Throat","tooltip":"A warm, pulsing throat.","value":0},
+        {"name":"Beak","tooltip":"A sharp, ringing chirp.","value":1},
+        {"name":"Gills","tooltip":"A hollow, bubbling voice.","value":2},
+        {"name":"Chitin","tooltip":"A thin, buzzing stridulation.","value":3},
+        {"name":"Spirit","tooltip":"A soft, airy singing call.","value":4},
+        {"name":"Clockwork","tooltip":"A metallic artificial throat.","value":5},
+        {"name":"Dog","tooltip":"A chesty bark with a fast breath attack.","value":6},
+        {"name":"Cat","tooltip":"A voiced meow with a closing mouth.","value":7}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length of the complete call, in seconds.",
+      "default": 1.2,
+      "min": 0.15,
+      "max": 5,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch",
+      "display_name": "Pitch",
+      "tooltip": "The vibration rate of the creature's voice.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "size",
+      "display_name": "Throat Size",
+      "tooltip": "Small throats ring high; large throats resonate deeply.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "morph",
+      "display_name": "Evolution",
+      "tooltip": "How far the throat opens and changes during each call.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "calls",
+      "display_name": "Calls",
+      "tooltip": "Number of separate vocal gestures.",
+      "default": 2,
+      "min": 1,
+      "max": 12,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "gap",
+      "display_name": "Call Gap",
+      "tooltip": "The portion of each gesture left for a pause.",
+      "default": 0.2,
+      "min": 0,
+      "max": 0.85,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "contour",
+      "display_name": "Pitch Bend",
+      "tooltip": "Falling grunts to rising yelps within each gesture.",
+      "default": 0.25,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "growl",
+      "display_name": "Growl",
+      "tooltip": "Adds slower vocal folds below the main pitch.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "breath",
+      "display_name": "Breath",
+      "tooltip": "Air and rasp passing through the throat.",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "flutter",
+      "display_name": "Flutter",
+      "tooltip": "From a steady voice to rapid trills and trembling.",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {"name":"Woof","tooltip":"A short bark, from a small yap to a chesty woof.","generator":"generate_woof","file_name":"Woof"},
+    {"name":"Meow","tooltip":"A rising, nasal meow relaxing into a rounded vowel.","generator":"generate_meow","file_name":"Meow"},
+    {"name":"Tiny Dragon","tooltip":"A little chirrup with a smoky throat.","generator":"generate_tiny_dragon","file_name":"TinyDragon"},
+    {"name":"Cave Beast","tooltip":"A huge, uneven rumble from the dark.","generator":"generate_cave_beast","file_name":"CaveBeast"},
+    {
+      "name": "Alien Purr",
+      "tooltip": "A small contented creature with too many vocal folds.",
+      "generator": "generate_alien_purr",
+      "file_name": "AlienPurr"
+    },
+    {"name":"Insect Call","tooltip":"A bright wing rasp in short phrases.","generator":"generate_insect_call","file_name":"InsectCall"},
+    {
+      "name": "Ghost Whale",
+      "tooltip": "A long, hollow voice rising out of the deep.",
+      "generator": "generate_ghost_whale",
+      "file_name": "GhostWhale"
+    },
+    {
+      "name": "Clockwork Pet",
+      "tooltip": "An eager little mechanical companion.",
+      "generator": "generate_clockwork_pet",
+      "file_name": "ClockworkPet"
+    },
+    {
+      "name": "Forest Spirit",
+      "tooltip": "A breathy, flickering woodland call.",
+      "generator": "generate_forest_spirit",
+      "file_name": "ForestSpirit"
+    },
+    {"name":"Angry Blob","tooltip":"An indignant, rubbery bubbling protest.","generator":"generate_angry_blob","file_name":"AngryBlob"},
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Woof",
+      "id": "woof",
+      "tip": "A short bark, from a small yap to a chesty woof.",
+      "values": {
+        "voice": 6,
+        "duration": [0.23,0.65],
+        "pitch": [0.18,0.43],
+        "size": [0.4,0.85],
+        "morph": [0.45,0.85],
+        "calls": 1,
+        "gap": [0.06,0.18],
+        "contour": [-0.7,-0.25],
+        "growl": [0.18,0.5],
+        "breath": [0.14,0.35],
+        "flutter": [0.01,0.13]
+      }
+    },
+    {
+      "name": "Meow",
+      "id": "meow",
+      "tip": "A rising, nasal meow relaxing into a rounded vowel.",
+      "values": {
+        "voice": 7,
+        "duration": [0.35,0.95],
+        "pitch": [0.48,0.66],
+        "size": [0.24,0.52],
+        "morph": [0.65,1],
+        "calls": 1,
+        "gap": [0.03,0.14],
+        "contour": [-0.35,0.1],
+        "growl": [0.01,0.12],
+        "breath": [0.01,0.09],
+        "flutter": [0.02,0.13]
+      }
+    },
+    {
+      "name": "Tiny Dragon",
+      "id": "tiny_dragon",
+      "tip": "A little chirrup with a smoky throat.",
+      "values": {
+        "voice": 1,
+        "duration": [0.45,1.2],
+        "pitch": [0.53,0.76],
+        "size": [0.1,0.35],
+        "morph": [0.45,0.95],
+        "calls": [1,3],
+        "gap": [0.16,0.36],
+        "contour": [-0.75,0.5],
+        "growl": [0.1,0.35],
+        "breath": [0.08,0.3],
+        "flutter": [0.04,0.2]
+      }
+    },
+    {
+      "name": "Cave Beast",
+      "id": "cave_beast",
+      "tip": "A huge, uneven rumble from the dark.",
+      "values": {
+        "voice": 0,
+        "duration": [1.1,2.9],
+        "pitch": [0.04,0.26],
+        "size": [0.7,1],
+        "morph": [0.5,1],
+        "calls": [1,2],
+        "gap": [0.05,0.25],
+        "contour": [-0.55,0.1],
+        "growl": [0.65,1],
+        "breath": [0.18,0.5],
+        "flutter": [0.08,0.3]
+      }
+    },
+    {
+      "name": "Alien Purr",
+      "id": "alien_purr",
+      "tip": "A small contented creature with too many vocal folds.",
+      "values": {
+        "voice": 2,
+        "duration": [1,2.4],
+        "pitch": [0.26,0.49],
+        "size": [0.25,0.65],
+        "morph": [0.2,0.55],
+        "calls": [1,3],
+        "gap": [0.02,0.16],
+        "contour": [-0.15,0.15],
+        "growl": [0.4,0.8],
+        "breath": [0.02,0.16],
+        "flutter": [0.65,0.95]
+      }
+    },
+    {
+      "name": "Insect Call",
+      "id": "insect_call",
+      "tip": "A bright wing rasp in short phrases.",
+      "values": {
+        "voice": 3,
+        "duration": [0.6,1.9],
+        "pitch": [0.7,0.94],
+        "size": [0.02,0.26],
+        "morph": [0.05,0.4],
+        "calls": [3,8],
+        "gap": [0.25,0.65],
+        "contour": [-0.12,0.17],
+        "growl": [0,0.05],
+        "breath": [0.1,0.3],
+        "flutter": [0.6,1]
+      }
+    },
+    {
+      "name": "Ghost Whale",
+      "id": "ghost_whale",
+      "tip": "A long, hollow voice rising out of the deep.",
+      "values": {
+        "voice": 4,
+        "duration": [2.3,4.5],
+        "pitch": [0.22,0.43],
+        "size": [0.68,1],
+        "morph": [0.65,1],
+        "calls": [1,2],
+        "gap": [0.02,0.15],
+        "contour": [0.45,0.95],
+        "growl": [0.12,0.4],
+        "breath": [0.12,0.32],
+        "flutter": [0.03,0.2]
+      }
+    },
+    {
+      "name": "Clockwork Pet",
+      "id": "clockwork_pet",
+      "tip": "An eager little mechanical companion.",
+      "values": {
+        "voice": 5,
+        "duration": [0.4,1.25],
+        "pitch": [0.45,0.72],
+        "size": [0.12,0.45],
+        "morph": [0.2,0.7],
+        "calls": [2,5],
+        "gap": [0.15,0.4],
+        "contour": [0.2,0.8],
+        "growl": [0.03,0.18],
+        "breath": [0,0.09],
+        "flutter": [0.12,0.45]
+      }
+    },
+    {
+      "name": "Forest Spirit",
+      "id": "forest_spirit",
+      "tip": "A breathy, flickering woodland call.",
+      "values": {
+        "voice": 4,
+        "duration": [0.9,2.3],
+        "pitch": [0.48,0.77],
+        "size": [0.2,0.5],
+        "morph": [0.4,0.85],
+        "calls": [2,4],
+        "gap": [0.16,0.4],
+        "contour": [-0.3,0.5],
+        "growl": [0.02,0.18],
+        "breath": [0.35,0.7],
+        "flutter": [0.25,0.6]
+      }
+    },
+    {
+      "name": "Angry Blob",
+      "id": "angry_blob",
+      "tip": "An indignant, rubbery bubbling protest.",
+      "values": {
+        "voice": 2,
+        "duration": [0.45,1.4],
+        "pitch": [0.14,0.38],
+        "size": [0.45,0.85],
+        "morph": [0.65,1],
+        "calls": [2,5],
+        "gap": [0.15,0.35],
+        "contour": [-0.85,-0.3],
+        "growl": [0.5,0.9],
+        "breath": [0.03,0.18],
+        "flutter": [0.15,0.5]
+      }
+    }
+  ],
+  "methods": ["randomize_params","set_param"]
+}

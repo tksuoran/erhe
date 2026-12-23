@@ -1,0 +1,16 @@
+{
+  "synth_type": "Squishr",
+  "version": "1.0.0",
+  "file_name": "MudPull",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.4291691514663398,
+    "texture": 2,
+    "viscosity": 0.8575865450780839,
+    "stretch": 0.7625881108222529,
+    "pressure": 0.5211027165292762,
+    "wetness": 0.5760864920797757,
+    "bubbleSize": 0.7574780934373848,
+    "duration": 1.1936512493295595
+  }
+}

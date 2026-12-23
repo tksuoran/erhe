@@ -1,0 +1,1124 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "synth": "Clonkr",
+  "same_as_defaults": ["set/material/0","set/action/0"],
+  "cases": [
+    {
+      "id": "defaults",
+      "seed": 1,
+      "steps": [],
+      "generate_draws": 0,
+      "params": {
+        "masterVolume": "0x1p-1",
+        "seed": "0x1p-1",
+        "material": 0,
+        "action": 0,
+        "size": "0x1p-1",
+        "hollowness": "0x1.6666666666666p-2",
+        "hardness": "0x1.4cccccccccccdp-1",
+        "damping": "0x1.6666666666666p-2",
+        "duration": "0x1.6666666666666p-1"
+      },
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.933b9ap-3 -0x1.fe8b04p-5 -0x1.6b1902p-4 -0x1.cdac5cp-6 0x1.f29e1ep-6 0x1.370b6ap-5 0x1.52883p-6 0x1.9012fcp-10 -0x1.877c74p-8 -0x1.257d6ap-8 -0x1.e9ea9p-12 0x1.b746bcp-10 0x1.ae455ap-10 0x1.428d06p-11 -0x1.346c94p-13 -0x1.6ba5dcp-12",
+      "rms": "0x1.853efep-3 0x1.98fdd4p-3 0x1.4d6bf4p-3 0x1.139128p-3 0x1.beca52p-4 0x1.65bd36p-4 0x1.1e31ap-4 0x1.c17e8p-5 0x1.6c509ap-5 0x1.201ed4p-5 0x1.d30376p-6 0x1.735fdap-6 0x1.24bb92p-6 0x1.d40e5cp-7 0x1.6e41eap-7 0x1.27a2d8p-7 0x1.d8351cp-8 0x1.792578p-8 0x1.2eefep-8 0x1.d82d2ep-9 0x1.7bf728p-9 0x1.2937d6p-9 0x1.e14b36p-10 0x1.8049a4p-10 0x1.32e03cp-10 0x1.eaedccp-11 0x1.7f58f4p-11 0x1.348d56p-11 0x1.e3d90ap-12 0x1.89cc84p-12 0x1.39bdc4p-12 0x1.d472d2p-13"
+    },
+    {
+      "id": "start/1",
+      "seed": 1,
+      "steps": [{"call":"create_random_template"}],
+      "template_name": "RubberThud",
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.39c603ep-1",
+        "material": 4,
+        "size": "0x1.1a2907d4p-1",
+        "hollowness": "0x1.20a05e849999ap-1",
+        "hardness": "0x1.6129356d66666p-2",
+        "damping": "0x1.5fec7dbcp-1",
+        "duration": "0x1.e7eeb7fp-2"
+      },
+      "render_draws": 0,
+      "length": 10185,
+      "samples": "0x1.6d0558p-2 -0x1.83093cp-3 0x1.04a51ap-5 0x1.7a467ep-7 -0x1.bf792cp-5 0x1.4ea3b6p-5 -0x1.949192p-6 0x1.9b2d7ap-7 -0x1.250368p-9 -0x1.95b0aep-10 0x1.183edcp-9 -0x1.4ddb74p-9 0x1.16f34ap-10 -0x1.bb601ep-11 -0x1.f21f0ap-15 -0x1.24b402p-13",
+      "rms": "0x1.72fd24p-4 0x1.e49298p-3 0x1.e65fe6p-3 0x1.58bbeap-3 0x1.35fc18p-3 0x1.b46dc6p-4 0x1.77057ap-4 0x1.3c7ee4p-4 0x1.a273a4p-5 0x1.8559bep-5 0x1.f96432p-6 0x1.dc1a6cp-6 0x1.65a378p-6 0x1.ea6d1cp-7 0x1.cbd804p-7 0x1.2ff4ccp-7 0x1.1d2d66p-7 0x1.83f844p-8 0x1.2f05eap-8 0x1.0a24fep-8 0x1.777908p-9 0x1.4e5b1ep-9 0x1.984bf4p-10 0x1.80c184p-10 0x1.3d2e52p-10 0x1.e43ba8p-11 0x1.87e5bcp-11 0x1.bba91ep-12 0x1.060b48p-11 0x1.cfd104p-12 0x1.86be3ep-12 0x1.7a1c08p-14"
+    },
+    {
+      "id": "start/2",
+      "seed": 2,
+      "steps": [{"call":"create_random_template"}],
+      "template_name": "LooseBolts",
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.ff2eb284p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.018920268f5c2p-2",
+        "hollowness": "0x1.2424a62cp-4",
+        "hardness": "0x1.b907a85333333p-1",
+        "damping": "0x1.852acc20a3d71p-1",
+        "duration": "0x1.980aec5cb3334p-1"
+      },
+      "render_draws": 0,
+      "length": 92050,
+      "samples": "-0x1.569efep-3 -0x1.dd51f2p-5 -0x1.ab7334p-5 0x1.f5e062p-3 0x1.c648fep-4 -0x1.16583ap-4 -0x1.748cdp-5 0x1.21e5bep-6 0x1.cbeb7ap-7 -0x1.690d96p-8 -0x1.7aad62p-8 0x1.29530ep-9 0x1.1d08dep-11 -0x1.2ae37p-11 -0x1.94bffp-13 0x1.404aep-14",
+      "rms": "0x1.3d56acp-3 0x1.4bdc98p-3 0x1.b34064p-3 0x1.58c296p-3 0x1.c6c33ep-3 0x1.d5c5acp-3 0x1.84bb28p-3 0x1.4da874p-3 0x1.a936f6p-4 0x1.e0e04p-4 0x1.d0629ep-4 0x1.d557a2p-4 0x1.64e75cp-4 0x1.f12776p-5 0x1.59ad8ep-5 0x1.e0c23ep-6 0x1.4e7422p-6 0x1.d11432p-7 0x1.43a09p-7 0x1.c42a7cp-8 0x1.3bcd4p-8 0x1.b77ed8p-9 0x1.32e9eap-9 0x1.adf20ep-10 0x1.2bdf1ep-10 0x1.a2e37cp-11 0x1.25f994p-11 0x1.9cee74p-12 0x1.21e8bcp-12 0x1.983b56p-13 0x1.2199ep-13 0x1.9882cap-14"
+    },
+    {
+      "id": "start/3",
+      "seed": 3,
+      "steps": [{"call":"create_random_template"}],
+      "template_name": "LooseBolts",
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.f2693cd4p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.820f4374a3d7p-3",
+        "hollowness": "0x1.d3240bdp-4",
+        "hardness": "0x1.71e8b071p-1",
+        "damping": "0x1.72c553599999ap-1",
+        "duration": "0x1.6de680fc33334p-1"
+      },
+      "render_draws": 0,
+      "length": 88400,
+      "samples": "-0x1.ee217cp-4 -0x1.9c8d54p-4 -0x1.f07b26p-6 0x1.971d2ap-8 -0x1.5e700ap-5 -0x1.4aba0cp-8 0x1.4d39d2p-9 0x1.8a0f9ap-11 -0x1.39436p-11 -0x1.46b7b2p-12 0x1.ddacdp-11 0x1.fe7b4p-11 0x1.5de64cp-11 0x1.6517ecp-12 0x1.063fb2p-13 0x1.0f06cep-15",
+      "rms": "0x1.041354p-3 0x1.99af14p-4 0x1.c7f526p-5 0x1.50b142p-4 0x1.dca52p-5 0x1.2b78c6p-4 0x1.3f2e4ep-4 0x1.d4d8eap-5 0x1.17cdd4p-4 0x1.4cd6a2p-5 0x1.64c6bep-5 0x1.991108p-5 0x1.1f9602p-5 0x1.94417ep-6 0x1.1ca6dcp-6 0x1.91203cp-7 0x1.1b0982p-7 0x1.8fe756p-8 0x1.1ae13ep-8 0x1.900b5p-9 0x1.1af09ep-9 0x1.903404p-10 0x1.1b315cp-10 0x1.911688p-11 0x1.1c7146p-11 0x1.9469dep-12 0x1.201606p-12 0x1.9c34dep-13 0x1.28d6c2p-13 0x1.b0f71cp-14 0x1.42bbfp-14 0x1.e7ebaap-15"
+    },
+    {
+      "id": "preset/generate_teacup/1",
+      "seed": 1,
+      "steps": [{"call":"generate_teacup"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 3,
+        "size": "0x1.1237a24aa3d71p-2",
+        "hollowness": "0x1.4d385f789999ap-1",
+        "hardness": "0x1.5d1cfc0f1999ap-1",
+        "damping": "0x1.436941e8e147bp-2",
+        "duration": "0x1.c583a70d1999ap-1"
+      },
+      "render_draws": 0,
+      "length": 58205,
+      "samples": "-0x1.50e2fp-4 0x1.68c34cp-4 -0x1.7e3ddap-4 0x1.2c337ap-4 -0x1.5ab88cp-5 0x1.976facp-6 -0x1.e215dcp-7 0x1.864de8p-8 -0x1.7e4f18p-11 -0x1.f10f3cp-11 0x1.702708p-10 -0x1.798bcep-10 0x1.37d79cp-10 -0x1.982c42p-11 0x1.f58a34p-12 -0x1.2e2abp-12",
+      "rms": "0x1.64451ap-3 0x1.463cap-3 0x1.09d86cp-3 0x1.b165cap-4 0x1.5c279p-4 0x1.195b06p-4 0x1.c1df5p-5 0x1.6a1714p-5 0x1.21c6a6p-5 0x1.d02beep-6 0x1.744622p-6 0x1.28b628p-6 0x1.dd1e56p-7 0x1.7bae2ap-7 0x1.31aae8p-7 0x1.e6d62p-8 0x1.86cddcp-8 0x1.37ed12p-8 0x1.f31e56p-9 0x1.8ffb86p-9 0x1.3f3868p-9 0x1.007a6ep-9 0x1.98616cp-10 0x1.4859a4p-10 0x1.053c6cp-10 0x1.a42976p-11 0x1.4f00aap-11 0x1.0c99cp-11 0x1.add632p-12 0x1.57109ap-12 0x1.137932p-12 0x1.a88ce4p-13"
+    },
+    {
+      "id": "preset/generate_teacup/2",
+      "seed": 2,
+      "steps": [{"call":"generate_teacup"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 3,
+        "size": "0x1.21950c1133333p-2",
+        "hollowness": "0x1.7eb842239999ap-1",
+        "hardness": "0x1.3e1e2e5f1999ap-1",
+        "damping": "0x1.bf2e5afae147bp-3",
+        "duration": "0x1.b010fbdab3334p-1"
+      },
+      "render_draws": 0,
+      "length": 62435,
+      "samples": "0x1.39b5e8p-3 0x1.315938p-3 0x1.1b6feap-4 -0x1.b9656ep-9 -0x1.0d6e82p-5 -0x1.d18b66p-6 -0x1.bb028p-7 -0x1.374572p-11 0x1.417e18p-8 0x1.2c64ecp-8 0x1.10648cp-9 0x1.5cbdp-13 -0x1.9ccebcp-11 -0x1.961624p-11 -0x1.850882p-12 -0x1.dcbfccp-17",
+      "rms": "0x1.5b5f14p-3 0x1.3a0c6cp-3 0x1.004b34p-3 0x1.9fc90ep-4 0x1.4ff3acp-4 0x1.0e9288p-4 0x1.b2c254p-5 0x1.5c8e56p-5 0x1.171f8ap-5 0x1.bed104p-6 0x1.65d03cp-6 0x1.1e7a84p-6 0x1.cb0794p-7 0x1.6fc08ep-7 0x1.266c1p-7 0x1.d722dep-8 0x1.78c14p-8 0x1.2d5718p-8 0x1.e24116p-9 0x1.82349p-9 0x1.356422p-9 0x1.ef8424p-10 0x1.8cba2ap-10 0x1.3d5b22p-10 0x1.fb94eep-11 0x1.95d33ap-11 0x1.44b79ep-11 0x1.03fb16p-11 0x1.a07f3p-12 0x1.4dba8ap-12 0x1.0b1644p-12 0x1.9e13dap-13"
+    },
+    {
+      "id": "preset/generate_teacup/3",
+      "seed": 3,
+      "steps": [{"call":"generate_teacup"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 3,
+        "size": "0x1.1f925bb30a3d7p-2",
+        "hollowness": "0x1.52bd0ed9ccccdp-1",
+        "hardness": "0x1.53fe1b139999ap-1",
+        "damping": "0x1.dd1e7f2d1eb86p-4",
+        "duration": "0x1.96324a02ccccdp-1"
+      },
+      "render_draws": 0,
+      "length": 65747,
+      "samples": "0x1.02522ap-3 0x1.2d9476p-3 -0x1.7a39fp-5 -0x1.ece946p-5 0x1.5070cep-6 0x1.b2e77p-6 -0x1.06fbcap-7 -0x1.54aea8p-7 0x1.a7c7a4p-9 0x1.29caa8p-8 -0x1.6ac7ap-10 -0x1.cd4a62p-10 0x1.992cc2p-12 0x1.92f5a2p-11 -0x1.edfa62p-13 -0x1.3bb24ep-12",
+      "rms": "0x1.68d72ap-3 0x1.4660e4p-3 0x1.0b567p-3 0x1.b06e48p-4 0x1.5d8642p-4 0x1.19c97ap-4 0x1.c56032p-5 0x1.6b7bc2p-5 0x1.228b12p-5 0x1.d3367ap-6 0x1.76b004p-6 0x1.2afc68p-6 0x1.dee9fp-7 0x1.7fc588p-7 0x1.33c0e4p-7 0x1.ec1c74p-8 0x1.88c3b4p-8 0x1.3b820ep-8 0x1.f98eeap-9 0x1.938f2ap-9 0x1.42ececp-9 0x1.02c404p-9 0x1.9f22dp-10 0x1.4bbfdp-10 0x1.08e43ep-10 0x1.a95caep-11 0x1.54cf64p-11 0x1.102bc4p-11 0x1.b3726cp-12 0x1.5cf694p-12 0x1.1815cp-12 0x1.b1cc2ep-13"
+    },
+    {
+      "id": "preset/generate_glass_ping/1",
+      "seed": 1,
+      "steps": [{"call":"generate_glass_ping"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 1,
+        "size": "0x1.4d908586e147bp-3",
+        "hollowness": "0x1.011edc74ccccdp-2",
+        "hardness": "0x1.b76a76269999ap-1",
+        "damping": "0x1.e425847651eb8p-3",
+        "duration": "0x1.2123595bf3333p+0"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "0x1.1b8c92p-3 0x1.ba2be4p-4 -0x1.49556ep-6 -0x1.63fd4p-5 -0x1.033aacp-6 0x1.14778ep-7 0x1.da5402p-7 0x1.24e934p-10 -0x1.80de36p-8 -0x1.2bc916p-9 0x1.35e09ep-10 0x1.879cfap-10 0x1.a6b278p-12 -0x1.21746p-11 -0x1.989c54p-12 0x1.9fd81cp-14",
+      "rms": "0x1.12b9e4p-3 0x1.d26904p-4 0x1.7c1a08p-4 0x1.3469a6p-4 0x1.f3a388p-5 0x1.93f47cp-5 0x1.46911ap-5 0x1.0791a4p-5 0x1.a93e66p-6 0x1.56fdeep-6 0x1.14a302p-6 0x1.be69f2p-7 0x1.67f26p-7 0x1.224f68p-7 0x1.d3e928p-8 0x1.794e1p-8 0x1.305acep-8 0x1.eae2eep-9 0x1.8be0b8p-9 0x1.3f0096p-9 0x1.014466p-9 0x1.9efc5p-10 0x1.4ec534p-10 0x1.0df506p-10 0x1.b31f54p-11 0x1.5ee3e4p-11 0x1.1af8bep-11 0x1.c8a788p-12 0x1.70303ap-12 0x1.28cb66p-12 0x1.dea3b4p-13 0x1.7d619cp-13"
+    },
+    {
+      "id": "preset/generate_glass_ping/2",
+      "seed": 2,
+      "steps": [{"call":"generate_glass_ping"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 1,
+        "size": "0x1.7513033c51eb8p-3",
+        "hollowness": "0x1.851e8e3cccccdp-2",
+        "hardness": "0x1.9238b28699999p-1",
+        "damping": "0x1.37baa7028f5c2p-3",
+        "duration": "0x1.11a5ddb78ccccp+0"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "0x1.fff0d6p-4 -0x1.709692p-4 0x1.f73dacp-5 -0x1.6b03ecp-5 0x1.e82808p-6 -0x1.391d2cp-6 0x1.a534a6p-7 -0x1.26586ep-7 0x1.8a1458p-8 -0x1.0ac3a2p-8 0x1.5e699p-9 -0x1.d1cb88p-10 0x1.35a4ecp-10 -0x1.9e229ep-11 0x1.0cb3b8p-11 -0x1.677ddap-12",
+      "rms": "0x1.f88d48p-4 0x1.aed87p-4 0x1.6110b6p-4 0x1.212ba2p-4 0x1.d7b05p-5 0x1.8117c8p-5 0x1.39706p-5 0x1.ff0aacp-6 0x1.9f94c6p-6 0x1.52884cp-6 0x1.133796p-6 0x1.c04dcap-7 0x1.6c56f4p-7 0x1.28ae4ap-7 0x1.e241bp-8 0x1.88a5c2p-8 0x1.3f256cp-8 0x1.03ca92p-8 0x1.a664ep-9 0x1.57c97ep-9 0x1.1784f6p-9 0x1.c6f42cp-10 0x1.71e22ep-10 0x1.2d0fb6p-10 0x1.e98b18p-11 0x1.8e5ed8p-11 0x1.43f316p-11 0x1.0793a4p-11 0x1.acc1e6p-12 0x1.5cc67ap-12 0x1.1bb958p-12 0x1.c7d5d2p-13"
+    },
+    {
+      "id": "preset/generate_glass_ping/3",
+      "seed": 3,
+      "steps": [{"call":"generate_glass_ping"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 1,
+        "size": "0x1.6fe786dc7ae14p-3",
+        "hollowness": "0x1.0fd60578p-2",
+        "hardness": "0x1.ac789b5f33333p-1",
+        "damping": "0x1.071caa57d70a4p-4",
+        "duration": "0x1.fded9e1acccccp-1"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "-0x1.1d4b36p-4 -0x1.eed5aep-4 0x1.352db6p-5 0x1.87fdb4p-5 -0x1.6bce48p-7 -0x1.7835ccp-6 0x1.3fdc4cp-12 0x1.7f5344p-7 -0x1.468efp-11 -0x1.458b4cp-8 0x1.c67674p-13 0x1.02354cp-9 0x1.7be91p-12 -0x1.dd957p-11 -0x1.c9cefp-13 0x1.c7243ep-12",
+      "rms": "0x1.137dbp-3 0x1.d8b1e2p-4 0x1.864cd2p-4 0x1.40e83ap-4 0x1.074152p-4 0x1.afabdcp-5 0x1.617b02p-5 0x1.210b2ep-5 0x1.d883c6p-6 0x1.825efp-6 0x1.3be04ap-6 0x1.0219a4p-6 0x1.a58e68p-7 0x1.586f38p-7 0x1.199232p-7 0x1.cc0a8p-8 0x1.779656p-8 0x1.32da4ap-8 0x1.f5ae8ap-9 0x1.99c858p-9 0x1.4e92b4p-9 0x1.115bc8p-9 0x1.bed42p-10 0x1.6d17ccp-10 0x1.2a20d6p-10 0x1.e70098p-11 0x1.8e0c64p-11 0x1.454ca6p-11 0x1.09a092p-11 0x1.b1dbc8p-12 0x1.62a14p-12 0x1.1e28b2p-12"
+    },
+    {
+      "id": "preset/generate_wood_knock/1",
+      "seed": 1,
+      "steps": [{"call":"generate_wood_knock"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "size": "0x1.1f0f4ebp-1",
+        "hollowness": "0x1.0142b80366666p-2",
+        "hardness": "0x1.11b7f03e19999p-1",
+        "damping": "0x1.6d0ce026bd70ap-1",
+        "duration": "0x1.2cb94a88cccccp-1"
+      },
+      "render_draws": 0,
+      "length": 15550,
+      "samples": "0x1.6424c6p-6 -0x1.685162p-5 -0x1.4e2d94p-4 -0x1.254ca4p-4 -0x1.951158p-5 -0x1.076efcp-5 -0x1.ccef42p-7 -0x1.9afebp-8 0x1.2f187cp-11 0x1.b5081ep-10 0x1.51cc0ap-9 0x1.bafa78p-10 0x1.53cd3cp-10 0x1.298e2cp-11 0x1.27f034p-12 -0x1.416d46p-20",
+      "rms": "0x1.1e371ep-3 0x1.ae1416p-3 0x1.5bb3fap-3 0x1.19d53ep-3 0x1.d1724p-4 0x1.681cb4p-4 0x1.175d94p-4 0x1.ce2c3ap-5 0x1.6e0536p-5 0x1.14ce2p-5 0x1.be8064p-6 0x1.6ee8aep-6 0x1.1b64e6p-6 0x1.b877cap-7 0x1.661872p-7 0x1.1b9fcp-7 0x1.b57a92p-8 0x1.5bf724p-8 0x1.1459f4p-8 0x1.a9e1fep-9 0x1.4f2a6cp-9 0x1.0e12ap-9 0x1.a4a46ap-10 0x1.46ae22p-10 0x1.081b2p-10 0x1.a7c06cp-11 0x1.496d46p-11 0x1.055b0ep-11 0x1.a5dbf2p-12 0x1.4c95d4p-12 0x1.04e464p-12 0x1.5cb61cp-13"
+    },
+    {
+      "id": "preset/generate_wood_knock/2",
+      "seed": 2,
+      "steps": [{"call":"generate_wood_knock"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "size": "0x1.309ea300a3d71p-1",
+        "hollowness": "0x1.95c2600466666p-2",
+        "hardness": "0x1.cca66d5c33333p-2",
+        "damping": "0x1.191c37b51eb85p-1",
+        "duration": "0x1.19a8b25cp-1"
+      },
+      "render_draws": 0,
+      "length": 19815,
+      "samples": "0x1.9652b6p-5 -0x1.3dd01cp-4 0x1.35fec4p-4 -0x1.320074p-5 0x1.5d92c6p-8 0x1.250ceap-8 -0x1.64fd2ep-10 -0x1.71dcecp-11 -0x1.2396dap-13 0x1.78c9acp-10 -0x1.98f9e2p-10 0x1.fba8c8p-11 -0x1.2ad924p-11 0x1.598846p-12 -0x1.785fap-12 0x1.c8cb42p-13",
+      "rms": "0x1.71b12ap-3 0x1.a8f634p-3 0x1.78ec5ep-3 0x1.29eedep-3 0x1.e6b376p-4 0x1.882c16p-4 0x1.36454ap-4 0x1.eb8834p-5 0x1.8fe48ap-5 0x1.3128f2p-5 0x1.feef2ep-6 0x1.814094p-6 0x1.3ea5c4p-6 0x1.ef8978p-7 0x1.854052p-7 0x1.3d5388p-7 0x1.e10ae4p-8 0x1.8ff8b2p-8 0x1.3051b2p-8 0x1.f22692p-9 0x1.835da6p-9 0x1.38b37p-9 0x1.e84cc6p-10 0x1.8ad586p-10 0x1.2d10c4p-10 0x1.fb9336p-11 0x1.757764p-11 0x1.3dbc0ep-11 0x1.d4339ep-12 0x1.97f874p-12 0x1.2be63cp-12 0x1.bb5a46p-13"
+    },
+    {
+      "id": "preset/generate_wood_knock/3",
+      "seed": 3,
+      "steps": [{"call":"generate_wood_knock"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "size": "0x1.2e526bb99999ap-1",
+        "hollowness": "0x1.11d0c627p-2",
+        "hardness": "0x1.04f31baacccccp-1",
+        "damping": "0x1.82c9e9d5e147ap-2",
+        "duration": "0x1.02a9db6333333p-1"
+      },
+      "render_draws": 0,
+      "length": 23536,
+      "samples": "-0x1.172e64p-2 0x1.8d289p-3 -0x1.5ba9b4p-4 0x1.95050ep-6 0x1.30c94ap-8 -0x1.29c9e4p-6 0x1.52538ep-6 -0x1.c2c3f2p-7 0x1.ee1b9p-9 0x1.1ed802p-9 -0x1.bc8d2ap-9 0x1.255e38p-9 -0x1.fd028ep-11 0x1.48f474p-13 0x1.2e6b24p-13 -0x1.2d505ep-12",
+      "rms": "0x1.735178p-3 0x1.965752p-3 0x1.65dfeap-3 0x1.155d2ap-3 0x1.c198b6p-4 0x1.72e744p-4 0x1.1f7f88p-4 0x1.dcf6f4p-5 0x1.76e918p-5 0x1.22e342p-5 0x1.dc0a64p-6 0x1.6a418ep-6 0x1.29a8cap-6 0x1.df9cacp-7 0x1.6edaa6p-7 0x1.34065p-7 0x1.c829a6p-8 0x1.788652p-8 0x1.28bc84p-8 0x1.cf848cp-9 0x1.84911ap-9 0x1.23e18ap-9 0x1.e125bcp-10 0x1.782a4p-10 0x1.22d866p-10 0x1.e6271ep-11 0x1.7419e2p-11 0x1.2f9598p-11 0x1.e0cfb6p-12 0x1.754712p-12 0x1.32ddb6p-12 0x1.adebfcp-13"
+    },
+    {
+      "id": "preset/generate_dungeon_gate/1",
+      "seed": 1,
+      "steps": [{"call":"generate_dungeon_gate"}],
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.39c603ep-1",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.8fab0bfc47ae2p-1",
+        "hollowness": "0x1.91b7f03e19999p-1",
+        "hardness": "0x1.49e3b197ccccdp-1",
+        "damping": "0x1.7dff0530147aep-2",
+        "duration": "0x1.6cc51e8cccccdp+0"
+      },
+      "render_draws": 0,
+      "length": 217188,
+      "samples": "-0x1.ce27ep-4 0x1.73f274p-4 -0x1.e3a83p-3 0x1.8df352p-2 -0x1.810078p-2 0x1.51e38p-3 0x1.01a12cp-3 -0x1.121feap-3 0x1.988a88p-5 0x1.bb1d62p-6 -0x1.3a971ep-5 0x1.85878ep-7 0x1.1f9e0ep-8 -0x1.5a7b24p-7 0x1.ae6666p-9 0x1.0c6c3p-10",
+      "rms": "0x1.0dc13p-2 0x1.085108p-2 0x1.a7cd7cp-3 0x1.532bfep-3 0x1.137d16p-2 0x1.2d1946p-2 0x1.28d5p-2 0x1.33451cp-2 0x1.248b24p-2 0x1.222eb8p-2 0x1.ee504ep-3 0x1.a26b78p-3 0x1.5be48ep-3 0x1.1b4b8ep-3 0x1.cd4972p-4 0x1.732a6ep-4 0x1.27b74p-4 0x1.dd9e76p-5 0x1.7f6418p-5 0x1.306aeap-5 0x1.e72c1ep-6 0x1.83a754p-6 0x1.34e6dap-6 0x1.f12dc4p-7 0x1.8b192cp-7 0x1.393522p-7 0x1.f740cap-8 0x1.90b588p-8 0x1.3f2fd2p-8 0x1.002c4p-8 0x1.965562p-9 0x1.40521cp-9"
+    },
+    {
+      "id": "preset/generate_dungeon_gate/2",
+      "seed": 2,
+      "steps": [{"call":"generate_dungeon_gate"}],
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.ff2eb284p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.b3f7c3467ae15p-1",
+        "hollowness": "0x1.665336ae19999p-1",
+        "hardness": "0x1.05d4752p-1",
+        "damping": "0x1.69065dcb9999ap-2",
+        "duration": "0x1.b46508fd9999ap+0"
+      },
+      "render_draws": 0,
+      "length": 229526,
+      "samples": "0x1.fd8b1ap-3 -0x1.a83f62p-2 0x1.26323cp-3 -0x1.9ff2dp-2 0x1.b8e028p-2 -0x1.525922p-2 0x1.f7abdap-3 -0x1.9b31c8p-3 0x1.2c2454p-3 -0x1.7c901cp-4 0x1.d3a25p-5 -0x1.50e788p-5 0x1.e721c4p-6 -0x1.363b52p-6 0x1.7545c4p-7 -0x1.e6e43ep-8",
+      "rms": "0x1.fe6b52p-3 0x1.49c7fap-2 0x1.58b854p-2 0x1.cef662p-3 0x1.a256cap-3 0x1.2eb2ap-2 0x1.5328a2p-2 0x1.629c52p-2 0x1.5481fcp-2 0x1.4f9094p-2 0x1.29de98p-2 0x1.074a1ep-2 0x1.c85a56p-3 0x1.85468ap-3 0x1.4aba56p-3 0x1.1417d4p-3 0x1.cda93ep-4 0x1.806264p-4 0x1.3c1d44p-4 0x1.07eab6p-4 0x1.af23fep-5 0x1.663376p-5 0x1.25c772p-5 0x1.e48274p-6 0x1.8e84fp-6 0x1.48fb7p-6 0x1.0d06a6p-6 0x1.bf80eep-7 0x1.6b8f2cp-7 0x1.2f28c2p-7 0x1.ed209ep-8 0x1.94ac9ap-8"
+    },
+    {
+      "id": "preset/generate_dungeon_gate/3",
+      "seed": 3,
+      "steps": [{"call":"generate_dungeon_gate"}],
+      "generate_draws": 7,
+      "params": {
+        "seed": "0x1.f2693cd4p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.93b704105c29p-1",
+        "hollowness": "0x1.84f31baacccccp-1",
+        "hardness": "0x1.7d6afa7b99999p-2",
+        "damping": "0x1.4fbad7b9eb852p-2",
+        "duration": "0x1.95bee9719999ap+0"
+      },
+      "render_draws": 0,
+      "length": 224247,
+      "samples": "-0x1.a2f2cp-7 -0x1.9bfecep-3 -0x1.d9726cp-4 0x1.faa56cp-3 -0x1.9582f6p-5 -0x1.40951ep-2 0x1.2c919ep-5 0x1.1202cp-3 -0x1.71f5e2p-5 -0x1.bfc626p-5 0x1.9ac512p-6 0x1.46fe18p-6 -0x1.bdf246p-7 -0x1.f99faep-8 0x1.026dep-7 0x1.3cf19p-9",
+      "rms": "0x1.fd432cp-3 0x1.6b5002p-3 0x1.0ba16ep-2 0x1.3b3752p-2 0x1.14a00cp-2 0x1.2a76ep-2 0x1.fe3ddcp-3 0x1.c16994p-3 0x1.27669cp-2 0x1.0fe05cp-2 0x1.d171bep-3 0x1.8fb75p-3 0x1.50ce32p-3 0x1.1917cep-3 0x1.d6953p-4 0x1.86abeep-4 0x1.403a04p-4 0x1.083d3ep-4 0x1.b65d88p-5 0x1.669192p-5 0x1.2489bp-5 0x1.e4bbe4p-6 0x1.8f0562p-6 0x1.43f03ep-6 0x1.0a86a4p-6 0x1.b94af2p-7 0x1.67b472p-7 0x1.2594f2p-7 0x1.e5874ep-8 0x1.8eef74p-8 0x1.44f26cp-8 0x1.092658p-8"
+    },
+    {
+      "id": "preset/generate_metal_clang/1",
+      "seed": 1,
+      "steps": [{"call":"generate_metal_clang"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 2,
+        "size": "0x1.22e0e92128f5cp-1",
+        "hollowness": "0x1.a171a0cb33334p-5",
+        "hardness": "0x1.ab5189d7b3333p-1",
+        "damping": "0x1.2e595b3033333p-2",
+        "duration": "0x1.798617559999ap+0"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "0x1.ca8f8ep-6 -0x1.23655ap-4 -0x1.2cca18p-3 0x1.7634e4p-5 -0x1.09070cp-7 0x1.867baep-6 0x1.547a22p-6 0x1.8e7274p-9 0x1.202452p-5 0x1.da214cp-7 0x1.500fc2p-7 0x1.4d4cc2p-7 0x1.cebfc6p-9 0x1.7a51d4p-8 0x1.312d22p-10 -0x1.327392p-11",
+      "rms": "0x1.5f1b94p-3 0x1.41546cp-3 0x1.1b77cep-3 0x1.ead1f2p-4 0x1.aa8df6p-4 0x1.783f7ep-4 0x1.45acfap-4 0x1.164d94p-4 0x1.e637fp-5 0x1.a61ffp-5 0x1.69ecdap-5 0x1.37e77ep-5 0x1.0f49bp-5 0x1.d85e4p-6 0x1.9132a6p-6 0x1.5d6ab8p-6 0x1.302da6p-6 0x1.0437d2p-6 0x1.c041a8p-7 0x1.88322ep-7 0x1.538e5cp-7 0x1.216e52p-7 0x1.f8ccdep-8 0x1.b879eep-8 0x1.77a698p-8 0x1.450beep-8 0x1.1bdde2p-8 0x1.eb67ecp-9 0x1.a54b6p-9 0x1.6f3cb4p-9 0x1.3f7a44p-9 0x1.0ed46ep-9"
+    },
+    {
+      "id": "preset/generate_metal_clang/2",
+      "seed": 2,
+      "steps": [{"call":"generate_metal_clang"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 2,
+        "size": "0x1.3357482cc28f6p-1",
+        "hollowness": "0x1.4f5bdf50ccccep-3",
+        "hardness": "0x1.7fecd047b3333p-1",
+        "damping": "0x1.79d5422666666p-3",
+        "duration": "0x1.66757f28ccccdp+0"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "0x1.47afe6p-6 -0x1.1b4f6cp-3 0x1.79e2d2p-4 0x1.d71dfep-8 -0x1.e8fd26p-5 0x1.63914ep-5 0x1.1010bep-5 -0x1.115374p-6 0x1.a3bf9ep-8 0x1.e32ca2p-9 -0x1.f8079p-7 0x1.acd954p-11 0x1.88acd4p-8 -0x1.7296fcp-8 0x1.3715cp-14 0x1.31707ap-8",
+      "rms": "0x1.7a47ep-3 0x1.5f0946p-3 0x1.3b206ep-3 0x1.16b9a8p-3 0x1.ef0838p-4 0x1.b1448ep-4 0x1.80599ep-4 0x1.522faap-4 0x1.2b9066p-4 0x1.039e1p-4 0x1.c671c2p-5 0x1.90b032p-5 0x1.608b6cp-5 0x1.34996cp-5 0x1.0ca8fap-5 0x1.d53c1p-6 0x1.9b628ep-6 0x1.6b29eap-6 0x1.3eb6cp-6 0x1.133e46p-6 0x1.e2d29ep-7 0x1.a9f9ecp-7 0x1.7584eep-7 0x1.46bdc2p-7 0x1.1c22ep-7 0x1.f224a6p-8 0x1.b4f538p-8 0x1.83856ep-8 0x1.4fc9f4p-8 0x1.2487c4p-8 0x1.0111dap-8 0x1.c084fcp-9"
+    },
+    {
+      "id": "preset/generate_metal_clang/3",
+      "seed": 3,
+      "steps": [{"call":"generate_metal_clang"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 2,
+        "size": "0x1.312fd45a28f5cp-1",
+        "hollowness": "0x1.0439dff0ccccdp-4",
+        "hardness": "0x1.9e8cb54466666p-1",
+        "damping": "0x1.1986ba68ccccdp-4",
+        "duration": "0x1.4f76a83p+0"
+      },
+      "render_draws": 0,
+      "length": 155453,
+      "samples": "-0x1.fae45cp-4 -0x1.70d51ap-10 -0x1.c15cc6p-5 0x1.c420b6p-4 -0x1.467f3ap-6 0x1.240b18p-5 0x1.f746b2p-6 0x1.4b9d04p-11 0x1.8d180ep-5 0x1.f7b98ap-8 0x1.959552p-6 0x1.cb4ff4p-7 0x1.59fcdcp-8 0x1.80bc56p-7 0x1.d4c666p-10 0x1.80f402p-8",
+      "rms": "0x1.66d0bep-3 0x1.4dbac4p-3 0x1.2dfdb4p-3 0x1.0b92cap-3 0x1.da041cp-4 0x1.a7f556p-4 0x1.79dee4p-4 0x1.4914p-4 0x1.24407cp-4 0x1.059832p-4 0x1.c75b32p-5 0x1.908fdep-5 0x1.64d19ep-5 0x1.3ac35cp-5 0x1.125058p-5 0x1.e3aaa8p-6 0x1.b02c24p-6 0x1.78eefcp-6 0x1.4956bp-6 0x1.2568c6p-6 0x1.02ee4cp-6 0x1.c5d542p-7 0x1.8d5bcp-7 0x1.61a684p-7 0x1.398a74p-7 0x1.0f8342p-7 0x1.e120aap-8 0x1.ad8088p-8 0x1.766cd2p-8 0x1.4804d6p-8 0x1.241846p-8 0x1.fa3f1ep-9"
+    },
+    {
+      "id": "preset/generate_ceramic_crack/1",
+      "seed": 1,
+      "steps": [{"call":"generate_ceramic_crack"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 3,
+        "action": 2,
+        "size": "0x1.1f664b747ae15p-2",
+        "hollowness": "0x1.9f33e7e19999ap-5",
+        "hardness": "0x1.cf9c4ec466667p-1",
+        "damping": "0x1.e3c7cde9e6666p-1",
+        "duration": "0x1.41342bd07ae14p-2"
+      },
+      "render_draws": 0,
+      "length": 20730,
+      "samples": "-0x1.40fd8ap-3 0x1.291aaap-4 0x1.2c7bfap-5 0x1.0e9582p-3 -0x1.437be2p-4 -0x1.7cfb7ap-8 0x1.77c904p-3 0x1.850234p-7 -0x1.a2fce4p-5 -0x1.07ff86p-4 0x1.9da96p-9 -0x1.3fa60ap-10 0x1.fa895ap-13 -0x1.bf2b4p-13 -0x1.f54c42p-15 -0x1.baf146p-14",
+      "rms": "0x1.f33032p-4 0x1.a542a6p-4 0x1.6d483ep-4 0x1.305fd8p-4 0x1.994602p-4 0x1.b01548p-4 0x1.915226p-4 0x1.65cca6p-4 0x1.9d644cp-4 0x1.ebffa8p-5 0x1.9eaf74p-4 0x1.860c6cp-4 0x1.847c86p-4 0x1.5b297cp-4 0x1.569ac4p-5 0x1.38def2p-6 0x1.ec577cp-5 0x1.ce1ff4p-5 0x1.0ece2p-5 0x1.7669p-6 0x1.62ed38p-7 0x1.6cd742p-8 0x1.5b7ff8p-9 0x1.6ebcc2p-10 0x1.6ee69cp-11 0x1.8508fap-12 0x1.aaddbap-13 0x1.1e664ep-13 0x1.cdaf8ep-14 0x1.a455d8p-14 0x1.9ac2a4p-14 0x1.692fd4p-14"
+    },
+    {
+      "id": "preset/generate_ceramic_crack/2",
+      "seed": 2,
+      "steps": [{"call":"generate_ceramic_crack"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 3,
+        "action": 2,
+        "size": "0x1.4284f415c28f6p-2",
+        "hollowness": "0x1.0ccc983266666p-3",
+        "hardness": "0x1.b6d0770466667p-1",
+        "damping": "0x1.a686e44ae147bp-1",
+        "duration": "0x1.2e2393a3ae148p-2"
+      },
+      "render_draws": 0,
+      "length": 23023,
+      "samples": "0x1.3a9372p-4 -0x1.cbf9cep-3 -0x1.4d5168p-6 -0x1.435e1p-5 0x1.ec7a2ep-3 0x1.979974p-5 -0x1.32259cp-8 -0x1.88454p-5 0x1.cfe736p-6 -0x1.88d51p-7 0x1.80f3a8p-8 -0x1.2a5278p-9 0x1.facd46p-12 -0x1.9ad358p-13 -0x1.a9646ap-14 -0x1.376458p-14",
+      "rms": "0x1.141778p-3 0x1.de1f16p-4 0x1.278cdap-3 0x1.22903p-3 0x1.1d22e8p-3 0x1.d8ed98p-5 0x1.48283ap-4 0x1.bccf68p-4 0x1.a15428p-4 0x1.c4e0fap-4 0x1.b88822p-4 0x1.60abcp-4 0x1.290974p-5 0x1.ddf6e6p-5 0x1.724e48p-5 0x1.9912f2p-5 0x1.57082cp-5 0x1.a2a076p-6 0x1.f375ep-7 0x1.31d212p-7 0x1.6c5346p-8 0x1.bd2beap-9 0x1.0bfecap-9 0x1.42c6e4p-10 0x1.8e1f84p-11 0x1.e12d4p-12 0x1.30abap-12 0x1.86e852p-13 0x1.1d079ep-13 0x1.d7ee7p-14 0x1.a81d2ep-14 0x1.6601ccp-14"
+    },
+    {
+      "id": "preset/generate_ceramic_crack/3",
+      "seed": 3,
+      "steps": [{"call":"generate_ceramic_crack"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 3,
+        "action": 2,
+        "size": "0x1.3dec8587ae148p-2",
+        "hollowness": "0x1.e8c7b4f19999ap-5",
+        "hardness": "0x1.c8506794ccccdp-1",
+        "damping": "0x1.66849ecc1999ap-1",
+        "duration": "0x1.1724bcaae147bp-2"
+      },
+      "render_draws": 0,
+      "length": 24858,
+      "samples": "0x1.f8c288p-3 -0x1.819794p-3 0x1.e2e282p-3 0x1.c1aedep-6 -0x1.b6d74p-4 0x1.900116p-4 -0x1.a5c67ap-5 0x1.93ef16p-4 -0x1.9e9834p-6 0x1.16ee4ep-6 -0x1.123b6cp-8 0x1.453d14p-9 -0x1.a8a3b8p-11 0x1.0ba236p-12 -0x1.e73182p-13 -0x1.198714p-15",
+      "rms": "0x1.16a0dcp-3 0x1.fdd882p-4 0x1.1705a2p-3 0x1.6d21f4p-3 0x1.71c964p-3 0x1.47c61ep-3 0x1.31d506p-3 0x1.06febp-3 0x1.152c74p-3 0x1.15019ep-3 0x1.1618cap-3 0x1.df0c62p-4 0x1.380926p-4 0x1.9e678cp-4 0x1.5046aep-4 0x1.bc31fp-5 0x1.1f527cp-5 0x1.7dbcd8p-6 0x1.e6daeep-7 0x1.40330ep-7 0x1.9ae042p-8 0x1.1125ap-8 0x1.60e49ap-9 0x1.d224b4p-10 0x1.2a2244p-10 0x1.8e3214p-11 0x1.059964p-11 0x1.5f3ae4p-12 0x1.d3e2b6p-13 0x1.578b0ep-13 0x1.097876p-13 0x1.8eb14ap-14"
+    },
+    {
+      "id": "preset/generate_rubber_thud/1",
+      "seed": 1,
+      "steps": [{"call":"generate_rubber_thud"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 4,
+        "size": "0x1.9a06558f33333p-1",
+        "hollowness": "0x1.3499c6c533333p-2",
+        "hardness": "0x1.c77f42f15c28ep-3",
+        "damping": "0x1.6284ecca66666p-1",
+        "duration": "0x1.925073d9e6667p-1"
+      },
+      "render_draws": 0,
+      "length": 12545,
+      "samples": "0x1.45eb1p-2 0x1.3ae212p-2 0x1.533fd4p-3 0x1.fa0428p-6 -0x1.3d387p-6 -0x1.acd0f8p-6 -0x1.680f96p-6 -0x1.eff202p-7 -0x1.016dfap-7 -0x1.171ffep-9 0x1.e5d32ep-11 0x1.a817aep-10 0x1.15a564p-10 0x1.0cc6dep-12 -0x1.465f6ep-12 -0x1.30dfe8p-11",
+      "rms": "0x1.6a7c4cp-3 0x1.c31d82p-3 0x1.9f5882p-3 0x1.5c4976p-3 0x1.fc7652p-4 0x1.0447d8p-3 0x1.5909aap-4 0x1.469ef4p-4 0x1.bee31ep-5 0x1.80e788p-5 0x1.040c08p-5 0x1.bf6c38p-6 0x1.3c81aep-6 0x1.fc51a4p-7 0x1.b317f8p-7 0x1.3cf8c6p-7 0x1.1eeed8p-7 0x1.ba47f4p-8 0x1.50fd54p-8 0x1.2611d4p-8 0x1.744f88p-9 0x1.695088p-9 0x1.ad42d8p-10 0x1.b82d2p-10 0x1.334bbp-10 0x1.05445p-10 0x1.11e26ep-10 0x1.07d09ep-11 0x1.ec07f6p-11 0x1.06f3dap-12 0x1.a28af4p-11 0x1.28ef26p-12"
+    },
+    {
+      "id": "preset/generate_rubber_thud/2",
+      "seed": 2,
+      "steps": [{"call":"generate_rubber_thud"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 4,
+        "size": "0x1.aff97ef4p-1",
+        "hollowness": "0x1.d99964ff33333p-2",
+        "hardness": "0x1.4198e917c28f6p-3",
+        "damping": "0x1.07c5f18p-1",
+        "duration": "0x1.7cddc8a78p-1"
+      },
+      "render_draws": 0,
+      "length": 15958,
+      "samples": "0x1.95a76ap-4 0x1.8d32a8p-5 0x1.85ef46p-6 0x1.5bcf0ap-7 0x1.798decp-9 -0x1.b1dba2p-12 -0x1.aed25cp-10 -0x1.0e1fd4p-9 -0x1.fa3126p-10 -0x1.bab9bcp-10 -0x1.6ba414p-10 -0x1.28f588p-10 -0x1.eca00ep-11 -0x1.9beaaep-11 -0x1.620accp-11 -0x1.3a3da2p-11",
+      "rms": "0x1.95cae2p-3 0x1.e87224p-3 0x1.c00282p-3 0x1.4d5362p-3 0x1.2fa5c8p-3 0x1.b3925ap-4 0x1.882e94p-4 0x1.1796aep-4 0x1.edfd42p-5 0x1.64a31cp-5 0x1.3448e6p-5 0x1.c521aap-6 0x1.7f365cp-6 0x1.207398p-6 0x1.d97dc4p-7 0x1.7088f6p-7 0x1.237adep-7 0x1.d9d9bep-8 0x1.630032p-8 0x1.340ed4p-8 0x1.aa6608p-9 0x1.9611cp-9 0x1.f45c12p-10 0x1.120a92p-9 0x1.1a29a6p-10 0x1.7e131ep-10 0x1.2f0ff2p-11 0x1.156aa8p-10 0x1.4d5134p-12 0x1.a8de72p-11 0x1.0b024cp-12 0x1.3feb82p-11"
+    },
+    {
+      "id": "preset/generate_rubber_thud/3",
+      "seed": 3,
+      "steps": [{"call":"generate_rubber_thud"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 4,
+        "size": "0x1.ad1a39db33333p-1",
+        "hollowness": "0x1.46feba0933333p-2",
+        "hardness": "0x1.a01895bd1eb84p-3",
+        "damping": "0x1.51e3f8a4ccccdp-2",
+        "duration": "0x1.62ff16cf9999ap-1"
+      },
+      "render_draws": 0,
+      "length": 19105,
+      "samples": "-0x1.6fa866p-3 -0x1.b2e712p-3 -0x1.17025ep-7 0x1.0740fcp-3 -0x1.a118d6p-7 -0x1.4def48p-5 -0x1.30df3cp-8 0x1.21cf7ep-6 0x1.09a3e6p-9 -0x1.e168p-8 -0x1.662acap-10 0x1.0b8394p-9 0x1.4dab3p-11 -0x1.5923b2p-10 -0x1.2a304cp-11 0x1.7b849cp-15",
+      "rms": "0x1.7151dcp-3 0x1.cfb75p-3 0x1.d1233ap-3 0x1.64b3f8p-3 0x1.d60f5p-4 0x1.d5f1e8p-4 0x1.6e3988p-4 0x1.2b81b2p-4 0x1.b47102p-5 0x1.45a924p-5 0x1.4c6db8p-5 0x1.cc038ap-6 0x1.4d9926p-6 0x1.145a12p-6 0x1.cbbaap-7 0x1.9951fcp-7 0x1.047718p-7 0x1.a91918p-8 0x1.7fd284p-8 0x1.20c14ap-8 0x1.d6a214p-9 0x1.2982p-9 0x1.3268dcp-9 0x1.000c66p-9 0x1.342f1ap-10 0x1.3b7ac2p-10 0x1.833166p-11 0x1.a4dd46p-11 0x1.6ccb1ap-11 0x1.feeaeap-13 0x1.1bf19ap-11 0x1.a0a1b2p-13"
+    },
+    {
+      "id": "preset/generate_loose_bolts/1",
+      "seed": 1,
+      "steps": [{"call":"generate_loose_bolts"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.459653e0147aep-2",
+        "hollowness": "0x1.669392p-11",
+        "hardness": "0x1.b76a76269999ap-1",
+        "damping": "0x1.967ed1e99999ap-1",
+        "duration": "0x1.f7186015b3334p-1"
+      },
+      "render_draws": 0,
+      "length": 105510,
+      "samples": "-0x1.ab6c3ap-3 0x1.f5f6eap-4 -0x1.69408cp-5 0x1.286112p-3 0x1.cc71f8p-4 0x1.3d0de4p-4 0x1.ab1c22p-10 -0x1.08daa2p-5 -0x1.857c14p-6 -0x1.168554p-7 -0x1.1d1aa6p-10 0x1.0cd4e6p-10 0x1.0f2cf2p-10 0x1.ed0c62p-12 0x1.7559f2p-14 -0x1.fe414ep-15",
+      "rms": "0x1.2753d2p-3 0x1.da1dbap-4 0x1.642ad6p-4 0x1.d27896p-4 0x1.1d4956p-3 0x1.5c4f88p-3 0x1.45d46cp-3 0x1.10f492p-3 0x1.b80fa2p-4 0x1.83ac58p-4 0x1.84cd1ap-4 0x1.f59972p-5 0x1.36ef08p-4 0x1.dac96p-5 0x1.438d82p-5 0x1.beed7p-6 0x1.306d7ap-6 0x1.a5b9bcp-7 0x1.1f9142p-7 0x1.8ecdfp-8 0x1.10c0b4p-8 0x1.798686p-9 0x1.0283aep-9 0x1.658e36p-10 0x1.e9fc34p-11 0x1.538f06p-11 0x1.d25b7p-12 0x1.43ce76p-12 0x1.bffe7cp-13 0x1.386422p-13 0x1.b9a26ep-14 0x1.376516p-14"
+    },
+    {
+      "id": "preset/generate_loose_bolts/2",
+      "seed": 2,
+      "steps": [{"call":"generate_loose_bolts"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.5dbb67cef5c29p-2",
+        "hollowness": "0x1.4ccc6398p-4",
+        "hardness": "0x1.9238b28699999p-1",
+        "damping": "0x1.4de608e147ae2p-1",
+        "duration": "0x1.dce18ed81999ap-1"
+      },
+      "render_draws": 0,
+      "length": 127543,
+      "samples": "0x1.dc7cb4p-4 -0x1.34f154p-4 0x1.c8be4ap-6 0x1.6da9a4p-4 -0x1.7a93c8p-4 0x1.39d814p-4 -0x1.035876p-5 0x1.28b726p-7 -0x1.ce7a68p-12 -0x1.25364p-9 0x1.277b98p-9 -0x1.b40542p-10 0x1.f9bd44p-11 -0x1.0bfba8p-11 0x1.ac79f6p-13 -0x1.998eb6p-14",
+      "rms": "0x1.38dc96p-3 0x1.03fedap-3 0x1.8957b8p-4 0x1.690b36p-3 0x1.d4619cp-3 0x1.b3c504p-3 0x1.2adcbep-3 0x1.9afdecp-4 0x1.04835cp-3 0x1.76c2b8p-4 0x1.2041b8p-4 0x1.9b7e8ap-5 0x1.275de6p-5 0x1.a0dccp-6 0x1.2d523p-6 0x1.aa0326p-7 0x1.338dccp-7 0x1.b6fd94p-8 0x1.3b28cep-8 0x1.c614f6p-9 0x1.44c69ap-9 0x1.d632c4p-10 0x1.50c69cp-10 0x1.e72b6ep-11 0x1.5eaaf2p-11 0x1.fa0a7ep-12 0x1.6dce3p-12 0x1.077cfap-12 0x1.7ec594p-13 0x1.14676p-13 0x1.91f486p-14 0x1.21f532p-14"
+    },
+    {
+      "id": "preset/generate_loose_bolts/3",
+      "seed": 3,
+      "steps": [{"call":"generate_loose_bolts"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.5a929bcd47ae2p-2",
+        "hollowness": "0x1.3cb86d6p-7",
+        "hardness": "0x1.ac789b5f33333p-1",
+        "damping": "0x1.020944bcccccdp-1",
+        "duration": "0x1.bd432742p-1"
+      },
+      "render_draws": 0,
+      "length": 146140,
+      "samples": "-0x1.6f3eb2p-7 0x1.4165bap-5 0x1.432812p-5 0x1.bb205p-3 0x1.6a57bcp-7 -0x1.80b7e4p-5 -0x1.1fbf06p-8 0x1.00dd14p-6 0x1.d55512p-13 -0x1.0a2ea2p-8 -0x1.07c2f2p-12 0x1.3c6014p-10 0x1.75475ep-15 -0x1.689d38p-12 -0x1.36f3b8p-15 0x1.57bc4ap-14",
+      "rms": "0x1.3bc84p-3 0x1.4924cep-4 0x1.f13c4p-4 0x1.42e85ap-3 0x1.cbe03p-4 0x1.b75402p-4 0x1.048654p-3 0x1.8169f4p-4 0x1.0f0814p-4 0x1.903cd2p-5 0x1.2586dp-5 0x1.b2731ap-6 0x1.41e2b8p-6 0x1.d898eep-7 0x1.5b9c08p-7 0x1.0186a4p-7 0x1.7d66f2p-8 0x1.18981ap-8 0x1.9db588p-9 0x1.335d8cp-9 0x1.c7af02p-10 0x1.4f8a4ep-10 0x1.f0676ap-11 0x1.71687ap-11 0x1.11bbbcp-11 0x1.94090ap-12 0x1.2bc69cp-12 0x1.bf278cp-13 0x1.4c3084p-13 0x1.ecc8cap-14 0x1.70f22ep-14 0x1.13744ep-14"
+    },
+    {
+      "id": "preset/generate_dragged_crate/1",
+      "seed": 1,
+      "steps": [{"call":"generate_dragged_crate"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "action": 1,
+        "size": "0x1.ad1e59c5p-1",
+        "hollowness": "0x1.1a2907d4p-1",
+        "hardness": "0x1.38d2372266667p-1",
+        "damping": "0x1.afcde8cab3333p-1",
+        "duration": "0x1.91e8d54f4p+0"
+      },
+      "render_draws": 0,
+      "length": 89784,
+      "samples": "-0x1.19483p-3 -0x1.29c218p-5 0x1.375006p-3 -0x1.a635ecp-4 0x1.ea802ep-4 0x1.58a692p-2 0x1.83ba5cp-3 0x1.573a2ep-3 -0x1.9680a2p-3 0x1.d46d2ep-3 0x1.01ccp-3 -0x1.2363fap-4 -0x1.c47678p-5 0x1.9a1b9p-7 0x1.af0c86p-12 -0x1.a130e8p-14",
+      "rms": "0x1.8a708ap-3 0x1.d578b2p-4 0x1.c70b48p-4 0x1.4c6f5cp-3 0x1.3797cep-3 0x1.aad2dap-3 0x1.2691e2p-3 0x1.c01826p-4 0x1.cb42p-4 0x1.172d38p-3 0x1.8c65d8p-3 0x1.9f34b8p-3 0x1.d19d06p-4 0x1.84ee38p-3 0x1.446858p-3 0x1.228cf8p-3 0x1.c37c4p-4 0x1.7f9b9ep-3 0x1.8f6964p-3 0x1.175d6p-3 0x1.4d4b18p-4 0x1.a6d4d4p-3 0x1.517606p-3 0x1.1f06fep-3 0x1.689482p-4 0x1.47d2fp-5 0x1.eb84ecp-7 0x1.757f2cp-8 0x1.25d664p-9 0x1.c6e824p-11 0x1.732242p-12 0x1.74cf46p-13"
+    },
+    {
+      "id": "preset/generate_dragged_crate/2",
+      "seed": 2,
+      "steps": [{"call":"generate_dragged_crate"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "action": 1,
+        "size": "0x1.bd94b8d099999p-1",
+        "hollowness": "0x1.5c28e0b8p-1",
+        "hardness": "0x1.073a87a266667p-1",
+        "damping": "0x1.6066cce99999ap-1",
+        "duration": "0x1.7b45209a0cccdp+0"
+      },
+      "render_draws": 0,
+      "length": 95700,
+      "samples": "-0x1.90eb82p-4 0x1.3a3f96p-5 0x1.4b75b8p-3 0x1.1a7a92p-2 0x1.852a14p-2 0x1.1880e8p-3 -0x1.ac423p-2 0x1.ceb55p-6 0x1.769bf2p-4 -0x1.574668p-4 -0x1.877aep-3 0x1.4b5d94p-4 -0x1.2fcd9p-6 0x1.e8ab94p-9 -0x1.8dc4ecp-11 -0x1.2ad516p-14",
+      "rms": "0x1.9d377cp-3 0x1.1f5432p-3 0x1.42a112p-3 0x1.4c845ep-3 0x1.4b3598p-3 0x1.5a001ep-3 0x1.9417e6p-3 0x1.f6a2dcp-3 0x1.995758p-3 0x1.4b6a76p-3 0x1.de8eap-3 0x1.4bd3cp-3 0x1.2ddbf8p-2 0x1.fb1fd8p-3 0x1.0a4888p-3 0x1.3e3946p-3 0x1.067becp-3 0x1.22ecfp-3 0x1.d188ap-4 0x1.7711bp-4 0x1.48e3f2p-4 0x1.1cbbd8p-3 0x1.5ed138p-4 0x1.64e698p-5 0x1.62d57ap-6 0x1.6bdf68p-7 0x1.623078p-8 0x1.6efecep-9 0x1.637b12p-10 0x1.76785p-11 0x1.818fc6p-12 0x1.950998p-13"
+    },
+    {
+      "id": "preset/generate_dragged_crate/3",
+      "seed": 3,
+      "steps": [{"call":"generate_dragged_crate"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "action": 1,
+        "size": "0x1.bb6d44fep-1",
+        "hollowness": "0x1.21849c559999ap-1",
+        "hardness": "0x1.2a3a68c333334p-1",
+        "damping": "0x1.0d6d5661b3333p-1",
+        "duration": "0x1.5ff681529999ap+0"
+      },
+      "render_draws": 0,
+      "length": 99668,
+      "samples": "-0x1.f87c44p-3 -0x1.0a7024p-5 0x1.55cbe6p-5 0x1.a0c5p-4 -0x1.6c4b02p-3 0x1.d7166p-3 0x1.0e11ap-2 0x1.d49adep-4 0x1.14181p-5 -0x1.7a9cb8p-4 -0x1.83748ep-6 -0x1.1205p-7 -0x1.aea22ap-9 -0x1.35e39cp-11 0x1.17b612p-12 0x1.2050fap-12",
+      "rms": "0x1.a055a2p-3 0x1.09de32p-3 0x1.53d21cp-3 0x1.c8bc72p-3 0x1.30f604p-2 0x1.f29524p-3 0x1.924234p-3 0x1.72fa6ap-3 0x1.601eeep-3 0x1.c4e3fep-3 0x1.a03a34p-3 0x1.3bf8p-3 0x1.44571ep-3 0x1.657fp-3 0x1.60e37ap-3 0x1.39c956p-3 0x1.77a46p-3 0x1.b92432p-3 0x1.9bc2eap-3 0x1.718bb8p-4 0x1.761254p-5 0x1.99caf4p-6 0x1.e3341ap-7 0x1.0ed858p-7 0x1.2f5514p-8 0x1.66d29p-9 0x1.90ef52p-10 0x1.c76574p-11 0x1.0756ep-11 0x1.369bp-12 0x1.8326c8p-13 0x1.15e5c4p-13"
+    },
+    {
+      "id": "preset/generate_coin_drop/1",
+      "seed": 1,
+      "steps": [{"call":"generate_coin_drop"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.1fd998cp-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.c8c8c9f970a3ep-4",
+        "hollowness": "0x1.669392p-11",
+        "hardness": "0x1.cf9c4ec466667p-1",
+        "damping": "0x1.304a17fe33333p-1",
+        "duration": "0x1.056202240a3d7p-1"
+      },
+      "render_draws": 0,
+      "length": 78655,
+      "samples": "-0x1.4ee3d6p-4 -0x1.838dcp-4 0x1.725d8cp-4 -0x1.a8d8ccp-5 -0x1.1941bcp-6 -0x1.16fcaep-6 -0x1.c40ceep-9 0x1.eb720cp-11 0x1.bdf3d4p-10 0x1.3147d2p-10 0x1.30871p-12 -0x1.80ad32p-14 -0x1.d2688ap-13 -0x1.793ecap-13 -0x1.d63f36p-14 -0x1.d9065cp-15",
+      "rms": "0x1.0c4712p-3 0x1.fb9a1ep-4 0x1.536184p-3 0x1.0ccabep-3 0x1.1fd38p-3 0x1.fa1ef4p-4 0x1.f023fep-4 0x1.148362p-3 0x1.b77e4ap-4 0x1.3b5596p-4 0x1.c377ep-5 0x1.481b5p-5 0x1.d198eep-6 0x1.51deaep-6 0x1.e301fap-7 0x1.5b5152p-7 0x1.f7b9p-8 0x1.67411cp-8 0x1.06a242p-8 0x1.77adb8p-9 0x1.1193fcp-9 0x1.8c4d84p-10 0x1.1dedb2p-10 0x1.a3454p-11 0x1.2d7d2ap-11 0x1.bb2d06p-12 0x1.41314cp-12 0x1.d57f2cp-13 0x1.598768p-13 0x1.f883d6p-14 0x1.7a4e9ap-14 0x1.1375aep-14"
+    },
+    {
+      "id": "preset/generate_coin_drop/2",
+      "seed": 2,
+      "steps": [{"call":"generate_coin_drop"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.42fc967ap-1",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.00ed4dffc28f6p-3",
+        "hollowness": "0x1.4ccc6398p-4",
+        "hardness": "0x1.b6d0770466667p-1",
+        "damping": "0x1.d875b70ccccccp-2",
+        "duration": "0x1.ee2b2004e147cp-2"
+      },
+      "render_draws": 0,
+      "length": 88329,
+      "samples": "-0x1.226102p-3 -0x1.f4ce3ap-3 0x1.044e8cp-6 0x1.22d21ap-5 0x1.c010d6p-7 -0x1.58d98p-6 0x1.b7eb6ap-8 0x1.8d816ap-8 -0x1.71f6b8p-8 0x1.6b19fap-10 0x1.0b2f0ep-11 -0x1.3fa15ap-11 0x1.49ba92p-13 -0x1.c9398p-15 -0x1.589bcep-18 -0x1.1bf80ep-15",
+      "rms": "0x1.1adbdp-3 0x1.12b28ep-3 0x1.1a48d2p-3 0x1.7f7ee6p-4 0x1.d6a93cp-4 0x1.841ddcp-4 0x1.4bf828p-5 0x1.a53652p-5 0x1.2fea7ap-5 0x1.b9c74cp-6 0x1.413f06p-6 0x1.d01db6p-7 0x1.52ae8cp-7 0x1.eeee5cp-8 0x1.67da16p-8 0x1.079fcep-8 0x1.8285fap-9 0x1.1b242ep-9 0x1.a02ac2p-10 0x1.31f674p-10 0x1.c3785ep-11 0x1.4c8a36p-11 0x1.eb082p-12 0x1.6c484cp-12 0x1.0d4a66p-12 0x1.906bb8p-13 0x1.2b2daap-13 0x1.bfde66p-14 0x1.52ad04p-14 0x1.0418d8p-14 0x1.98439ep-15 0x1.41d76ep-15"
+    },
+    {
+      "id": "preset/generate_coin_drop/3",
+      "seed": 3,
+      "steps": [{"call":"generate_coin_drop"}],
+      "generate_draws": 6,
+      "params": {
+        "seed": "0x1.ecba8f38p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.fa62e858a3d71p-4",
+        "hollowness": "0x1.3cb86d6p-7",
+        "hardness": "0x1.c8506794ccccdp-1",
+        "damping": "0x1.4a37c74866666p-2",
+        "duration": "0x1.cbacdd8fae148p-2"
+      },
+      "render_draws": 0,
+      "length": 95966,
+      "samples": "0x1.aa79eep-5 -0x1.eebbbep-3 0x1.bf4d9ap-3 0x1.c0ee94p-5 -0x1.6a8d5ep-8 -0x1.f90dc8p-6 0x1.81cf12p-6 0x1.781b0ep-9 -0x1.30d802p-7 0x1.13bfc2p-10 0x1.6cd48ep-9 -0x1.734e04p-10 -0x1.3c258ap-12 0x1.02daacp-11 -0x1.a3a758p-14 -0x1.4a0814p-13",
+      "rms": "0x1.1a5a4ap-3 0x1.2bd2fcp-3 0x1.47805ap-3 0x1.7baf9p-3 0x1.39ee22p-3 0x1.236df6p-3 0x1.ca09f2p-4 0x1.5d8512p-4 0x1.098d1ep-4 0x1.92fep-5 0x1.30c6b6p-5 0x1.cc8c8ep-6 0x1.5c659p-6 0x1.07a588p-6 0x1.8f0cbcp-7 0x1.2d54c4p-7 0x1.c8b708p-8 0x1.5a2fd6p-8 0x1.05474ap-8 0x1.8c8ed6p-9 0x1.2ca3fap-9 0x1.c65ffcp-10 0x1.58b9bap-10 0x1.059bc4p-10 0x1.8c3e66p-11 0x1.2c373p-11 0x1.c81a6ap-12 0x1.5a63fp-12 0x1.06bf2cp-12 0x1.90262ap-13 0x1.31953cp-13 0x1.c9cb34p-14"
+    },
+    {
+      "id": "randomize/1",
+      "seed": 1,
+      "steps": [{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {
+        "seed": "0x1.669392p-9",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.efcf3a56p-1",
+        "hollowness": "0x1.1fd998cp-2",
+        "hardness": "0x1.39c603ep-1",
+        "damping": "0x1.71053eb8p-1",
+        "duration": "0x1.d16a4f7666666p-1"
+      },
+      "render_draws": 0,
+      "length": 111713,
+      "samples": "0x1.1efb02p-2 -0x1.9ce7b8p-4 0x1.c039f6p-3 -0x1.ecb77ap-4 -0x1.4eec48p-4 0x1.00f80cp-3 -0x1.067ap-4 -0x1.bfd774p-6 0x1.26fd48p-6 0x1.fd03cap-9 -0x1.51ddfp-8 -0x1.7700b6p-12 0x1.38dd0ep-10 -0x1.77d628p-13 -0x1.5f099p-12 0x1.466444p-16",
+      "rms": "0x1.88f852p-3 0x1.4c740ep-3 0x1.2e9932p-3 0x1.cd03ap-3 0x1.74b734p-3 0x1.3361fcp-3 0x1.0a17c2p-4 0x1.21e6a2p-4 0x1.d11e8p-4 0x1.30edep-4 0x1.5c0c6ep-4 0x1.72f49ap-4 0x1.e1c69cp-5 0x1.676226p-5 0x1.d26b3p-6 0x1.664328p-6 0x1.d89ca4p-7 0x1.558d18p-7 0x1.d1e2d8p-8 0x1.57a244p-8 0x1.d504bep-9 0x1.4c3684p-9 0x1.d7fb46p-10 0x1.4f6552p-10 0x1.d6772ep-11 0x1.4ab1acp-11 0x1.e898fep-12 0x1.4a054cp-12 0x1.eaeccep-13 0x1.6780aep-13 0x1.0734c2p-13 0x1.921db4p-14"
+    },
+    {
+      "id": "randomize/2",
+      "seed": 2,
+      "steps": [{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {
+        "seed": "0x1.4ccc6398p-2",
+        "material": 1,
+        "action": 1,
+        "size": "0x1.c025bde6p-1",
+        "hollowness": "0x1.42fc967ap-1",
+        "hardness": "0x1.ff2eb284p-2",
+        "damping": "0x1.6dd18b04p-2",
+        "duration": "0x1.95c3ccccb3333p+0"
+      },
+      "render_draws": 0,
+      "length": 224250,
+      "samples": "0x1.3c500ep-2 0x1.91a46p-3 0x1.63b9a4p-2 -0x1.e23e14p-2 -0x1.dd6dfap-2 -0x1.3ad342p-2 -0x1.51311ap-5 0x1.6cab5cp-4 0x1.0b4d8ep-3 0x1.119844p-4 0x1.b2d35cp-10 -0x1.0e4bbp-6 -0x1.cba396p-7 -0x1.eb6eb4p-8 -0x1.56cd9p-10 0x1.0084a4p-9",
+      "rms": "0x1.a57734p-3 0x1.216ap-2 0x1.955266p-3 0x1.1a92a4p-2 0x1.c4615ep-3 0x1.15c3bcp-2 0x1.8fb8e8p-2 0x1.98a026p-2 0x1.87e1b6p-2 0x1.71ca18p-2 0x1.56a5fep-2 0x1.2a1ec2p-2 0x1.f61ffep-3 0x1.9b7438p-3 0x1.4a63b4p-3 0x1.05662p-3 0x1.98cf82p-4 0x1.3d478ep-4 0x1.eae3dcp-5 0x1.7b36acp-5 0x1.246c48p-5 0x1.c2a5e6p-6 0x1.5b51ep-6 0x1.0bf3e2p-6 0x1.9d4e4cp-7 0x1.3e2834p-7 0x1.e9252p-8 0x1.781fcp-8 0x1.21932cp-8 0x1.be699ap-9 0x1.581c3cp-9 0x1.073d2cp-9"
+    },
+    {
+      "id": "randomize/3",
+      "seed": 3,
+      "steps": [{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {
+        "seed": "0x1.3cb86d6p-5",
+        "material": 2,
+        "size": "0x1.86a8a478p-1",
+        "hollowness": "0x1.ecba8f38p-2",
+        "hardness": "0x1.f2693cd4p-2",
+        "damping": "0x1.4b5e187p-3",
+        "duration": "0x1.334bb2da99999p-1"
+      },
+      "render_draws": 0,
+      "length": 120681,
+      "samples": "0x1.f40beep-4 0x1.60617ep-6 -0x1.e123cep-4 0x1.3461c2p-4 -0x1.1096fep-11 -0x1.1cc0bap-5 0x1.99fb04p-6 0x1.26c516p-12 -0x1.12ff98p-7 0x1.450378p-8 -0x1.2edb02p-10 -0x1.2638fp-10 0x1.728538p-10 -0x1.7d42b2p-11 -0x1.aa28dep-14 0x1.e00882p-12",
+      "rms": "0x1.be288p-3 0x1.904a1ap-3 0x1.4be968p-3 0x1.0b8438p-3 0x1.b5635p-4 0x1.63b776p-4 0x1.1e26f2p-4 0x1.d47514p-5 0x1.6defb8p-5 0x1.25921p-5 0x1.de3ce4p-6 0x1.7e1698p-6 0x1.32934ep-6 0x1.e95b46p-7 0x1.839e14p-7 0x1.3961cep-7 0x1.fd356p-8 0x1.91a5f2p-8 0x1.42b38cp-8 0x1.017ac2p-8 0x1.9c917p-9 0x1.4e5bbap-9 0x1.0bf6d4p-9 0x1.a66e2ap-10 0x1.54621cp-10 0x1.12f27cp-10 0x1.b5834cp-11 0x1.630468p-11 0x1.18bfbcp-11 0x1.bf3c2p-12 0x1.6c0d1p-12 0x1.1db002p-12"
+    },
+    {
+      "id": "randomize/4",
+      "seed": 4,
+      "steps": [{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {
+        "seed": "0x1.5509faap-2",
+        "material": 1,
+        "size": "0x1.df39f248p-3",
+        "hollowness": "0x1.0459b31ep-1",
+        "hardness": "0x1.3cfedb8p-4",
+        "damping": "0x1.f29e0798p-1",
+        "duration": "0x1.4828b628e6667p+0"
+      },
+      "render_draws": 0,
+      "length": 27233,
+      "samples": "-0x1.1c48a8p-10 0x1.0d8f64p-9 -0x1.24244cp-10 0x1.7cc2b8p-15 0x1.ef781p-12 -0x1.8a79f2p-12 0x1.1397dp-15 0x1.d25716p-14 -0x1.a00dfp-14 0x1.578aeap-17 0x1.caf538p-17 -0x1.0c3e3ep-15 0x1.71b7a2p-23 -0x1.ffee84p-19 -0x1.e5f268p-17 -0x1.78ce88p-18",
+      "rms": "0x1.b7cc2ap-8 0x1.33afbap-9 0x1.e6d79p-10 0x1.86068p-10 0x1.3634ep-10 0x1.eaa0fep-11 0x1.88f744p-11 0x1.38abep-11 0x1.ef12aep-12 0x1.8c2ee6p-12 0x1.3b232ep-12 0x1.f3fbfp-13 0x1.8fe69p-13 0x1.3df076p-13 0x1.f99a94p-14 0x1.947f36p-14 0x1.42082ap-14 0x1.00e572p-14 0x1.9bdcep-15 0x1.4a7476p-15 0x1.0a1e7p-15 0x1.aeadc8p-16 0x1.62333cp-16 0x1.25f418p-16 0x1.ec24bap-17 0x1.ace5b6p-17 0x1.7c2f1ep-17 0x1.54dbp-17 0x1.40675ep-17 0x1.30d4cep-17 0x1.22f2dp-17 0x1.04eae2p-17"
+    },
+    {
+      "id": "randomize/5",
+      "seed": 5,
+      "steps": [{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {
+        "seed": "0x1.8ba5019ep-1",
+        "material": 1,
+        "action": 1,
+        "size": "0x1.5cb8d37p-4",
+        "hollowness": "0x1.2f303e38p-1",
+        "hardness": "0x1.70b13dd6p-1",
+        "damping": "0x1.d519454cp-2",
+        "duration": "0x1.d21823e5p+0"
+      },
+      "render_draws": 0,
+      "length": 234643,
+      "samples": "0x1.dcb4f2p-4 0x1.868dbep-2 0x1.50968cp-3 -0x1.d2e2acp-2 0x1.7cd832p-3 0x1.3ec984p-4 -0x1.7d681cp-3 0x1.0bb696p-4 0x1.08b5d8p-5 -0x1.730e66p-5 0x1.fdf2b6p-7 0x1.cd13aap-9 -0x1.b88dap-8 0x1.d1289ap-9 0x1.d43efap-12 -0x1.589224p-10",
+      "rms": "0x1.92e00ep-4 0x1.617408p-3 0x1.b904f2p-3 0x1.451582p-2 0x1.79e6dp-2 0x1.6036e2p-2 0x1.7f24cp-2 0x1.7f5582p-2 0x1.3353fcp-2 0x1.0cb778p-2 0x1.0c07f4p-2 0x1.a61724p-3 0x1.500336p-3 0x1.05977ap-3 0x1.90795cp-4 0x1.2feaa2p-4 0x1.cad84ep-5 0x1.597778p-5 0x1.03baep-5 0x1.86b1e4p-6 0x1.257cb6p-6 0x1.b963d4p-7 0x1.4bf9ccp-7 0x1.f39632p-8 0x1.783404p-8 0x1.1b84d2p-8 0x1.ab05c6p-9 0x1.420bf6p-9 0x1.e5a7e4p-10 0x1.6e5fp-10 0x1.14984cp-10 0x1.9ea118p-11"
+    },
+    {
+      "id": "mutate/1",
+      "seed": 1,
+      "steps": [{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "RubberThud",
+      "generate_draws": 18,
+      "params": {
+        "seed": "0x1.377bbeaeccccdp-1",
+        "material": 4,
+        "size": "0x1.1a2907d4p-1",
+        "hollowness": "0x1.20a05e849999ap-1",
+        "hardness": "0x1.6129356d66666p-2",
+        "damping": "0x1.5fec7dbcp-1",
+        "duration": "0x1.e7eeb7fp-2"
+      },
+      "render_draws": 0,
+      "length": 10185,
+      "samples": "0x1.6a1944p-2 -0x1.82f51cp-3 0x1.c35804p-7 0x1.5f413ep-6 -0x1.c98df2p-5 0x1.7c7c64p-5 -0x1.600f14p-6 0x1.21ee8p-7 -0x1.26a2b8p-10 -0x1.d5798ep-9 0x1.80edbcp-9 -0x1.396dccp-9 0x1.0b51bp-10 -0x1.0cacc2p-11 -0x1.1a3078p-12 -0x1.03b7b2p-17",
+      "rms": "0x1.6eb9bcp-4 0x1.e42b7ep-3 0x1.e5a73cp-3 0x1.5950f4p-3 0x1.35fd94p-3 0x1.bfb686p-4 0x1.68041p-4 0x1.3e7872p-4 0x1.ac5198p-5 0x1.837632p-5 0x1.011b82p-5 0x1.c75ca6p-6 0x1.6f77c8p-6 0x1.f32a64p-7 0x1.cbfd9cp-7 0x1.28327ap-7 0x1.166dd2p-7 0x1.9eac3cp-8 0x1.2466dp-8 0x1.0e67b6p-8 0x1.6318d4p-9 0x1.4e6e34p-9 0x1.cb004ep-10 0x1.5bc132p-10 0x1.4256c4p-10 0x1.ca7c58p-11 0x1.9597ap-11 0x1.f287cp-12 0x1.bb7bbap-12 0x1.be570ap-12 0x1.7023eep-12 0x1.f12fa2p-14"
+    },
+    {
+      "id": "mutate/2",
+      "seed": 2,
+      "steps": [{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "LooseBolts",
+      "generate_draws": 20,
+      "params": {
+        "seed": "0x1.d7a8c54266666p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.018920268f5c2p-2",
+        "hollowness": "0x1.4573b64a66666p-4",
+        "hardness": "0x1.b907a85333333p-1",
+        "damping": "0x1.7e5795bd70a3ep-1",
+        "duration": "0x1.6b3755ec66667p-1"
+      },
+      "render_draws": 0,
+      "length": 84442,
+      "samples": "-0x1.2845e6p-6 0x1.bfd33cp-3 -0x1.c885e4p-6 0x1.b1e8f4p-4 -0x1.4e527ep-5 0x1.c9053ap-5 0x1.41bc2p-5 0x1.da684ap-8 0x1.af852cp-8 0x1.a43bf4p-10 0x1.296f0ep-13 -0x1.1b94f4p-11 -0x1.0d7deap-11 -0x1.0ba55p-12 -0x1.3a2f84p-13 -0x1.df0194p-15",
+      "rms": "0x1.3119fep-3 0x1.579378p-3 0x1.448b2ap-3 0x1.0f8e62p-3 0x1.6807c6p-4 0x1.4ebac8p-4 0x1.8e641cp-4 0x1.1596b2p-3 0x1.26403p-3 0x1.3013bp-4 0x1.b06e0cp-5 0x1.90a454p-5 0x1.12d254p-5 0x1.7e00cep-6 0x1.059626p-6 0x1.67b946p-7 0x1.f84656p-8 0x1.6038bep-8 0x1.e7999p-9 0x1.55267ep-9 0x1.e08e92p-10 0x1.50166ap-10 0x1.d5ad8ap-11 0x1.4b3a6cp-11 0x1.d36e62p-12 0x1.47c41ap-12 0x1.ce53aep-13 0x1.49d02cp-13 0x1.d7f646p-14 0x1.543b8p-14 0x1.f90192p-15 0x1.7ea718p-15"
+    },
+    {
+      "id": "mutate/3",
+      "seed": 3,
+      "steps": [{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "LooseBolts",
+      "generate_draws": 19,
+      "params": {
+        "seed": "0x1.f2693cd4p-2",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.820f4374a3d7p-3",
+        "hollowness": "0x1.c99bcddb33333p-4",
+        "hardness": "0x1.855a7444ccccdp-1",
+        "damping": "0x1.72c553599999ap-1",
+        "duration": "0x1.5927b899e147cp-1"
+      },
+      "render_draws": 0,
+      "length": 83674,
+      "samples": "-0x1.8e796p-3 -0x1.809e5p-6 0x1.e82b32p-4 0x1.2d7e6cp-3 0x1.b06c54p-4 0x1.be0e9ep-5 0x1.ca16ccp-5 0x1.3d21d2p-5 0x1.c66314p-7 0x1.627a28p-8 0x1.a01ee4p-9 0x1.df3e14p-10 0x1.7dc816p-11 0x1.29d49ep-13 0x1.87ad98p-15 0x1.ac3816p-18",
+      "rms": "0x1.12bc3cp-3 0x1.1b6c4p-3 0x1.471944p-3 0x1.dc91b6p-4 0x1.28fdd4p-3 0x1.18acap-3 0x1.10f97ep-3 0x1.deefp-4 0x1.aee344p-4 0x1.f4ae5ap-4 0x1.95f76ep-4 0x1.234216p-4 0x1.a28e3ap-5 0x1.25b17ep-5 0x1.a36276p-6 0x1.29297p-6 0x1.a30282p-7 0x1.2bcf4cp-7 0x1.a5eceap-8 0x1.2c7f2cp-8 0x1.ab8e4p-9 0x1.2e0bap-9 0x1.b007cap-10 0x1.31c2a6p-10 0x1.b363f8p-11 0x1.36c3c8p-11 0x1.b9972cp-12 0x1.3d2c56p-12 0x1.c784c6p-13 0x1.4b82bap-13 0x1.ec73dcp-14 0x1.6f5414p-14"
+    },
+    {
+      "id": "mutate/4",
+      "seed": 4,
+      "steps": [{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "CoinDrop",
+      "generate_draws": 22,
+      "params": {
+        "seed": "0x1.aad403ap-4",
+        "material": 2,
+        "action": 2,
+        "size": "0x1.38010367ae148p-4",
+        "hollowness": "0x1.85dec548p-5",
+        "hardness": "0x1.a1fb036333334p-1",
+        "damping": "0x1.a730a4e066666p-2",
+        "duration": "0x1.77ea396f1eb86p-2"
+      },
+      "render_draws": 0,
+      "length": 72625,
+      "samples": "0x1.c7bdc4p-4 -0x1.c357ap-4 -0x1.9f9b88p-3 0x1.5463e6p-4 0x1.58a9f6p-6 -0x1.1be082p-5 -0x1.40a98ep-14 0x1.aec1eap-7 -0x1.2c3144p-9 -0x1.013fa6p-8 0x1.0fdbdep-10 0x1.efa86p-11 -0x1.19414ap-11 -0x1.ed109cp-13 0x1.99e416p-13 0x1.3771b8p-16",
+      "rms": "0x1.d2b396p-4 0x1.c5d9d6p-4 0x1.3ccb7cp-3 0x1.ef3658p-4 0x1.ee8d14p-4 0x1.35fe2ap-4 0x1.597cc6p-4 0x1.250f14p-4 0x1.bae536p-5 0x1.4f0514p-5 0x1.fb07b6p-6 0x1.7eb5e8p-6 0x1.20a0cp-6 0x1.b301d2p-7 0x1.494b0cp-7 0x1.f01c3cp-8 0x1.75e766p-8 0x1.1a6972p-8 0x1.aa8f12p-9 0x1.41a4c2p-9 0x1.e4673ap-10 0x1.6e86cp-10 0x1.14759p-10 0x1.a0e39ap-11 0x1.3a926ep-11 0x1.dbc562p-12 0x1.677d86p-12 0x1.0f0994p-12 0x1.9ad7a6p-13 0x1.37dbcp-13 0x1.daeb5p-14 0x1.63312cp-14"
+    },
+    {
+      "id": "mutate/5",
+      "seed": 5,
+      "steps": [{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "RubberThud",
+      "generate_draws": 20,
+      "params": {
+        "seed": "0x1.62d6d01fp-1",
+        "material": 4,
+        "size": "0x1.9ef729a366666p-1",
+        "hollowness": "0x1.a3b7fa2f33333p-2",
+        "hardness": "0x1.fc6ed69133332p-3",
+        "damping": "0x1.4060114799999p-2",
+        "duration": "0x1.516010e4fae14p-1"
+      },
+      "render_draws": 0,
+      "length": 18916,
+      "samples": "-0x1.b2036cp-3 -0x1.3b2d94p-3 0x1.96e712p-3 -0x1.c6dfbp-5 -0x1.226a02p-5 0x1.7aaa24p-5 -0x1.74ab3cp-7 -0x1.35a39ep-7 0x1.48a41ep-7 -0x1.0f5e58p-9 -0x1.78b2cep-9 0x1.195802p-9 -0x1.ee94ap-12 -0x1.07f75cp-10 0x1.6fc1aap-12 -0x1.083908p-12",
+      "rms": "0x1.6e3fdcp-3 0x1.f5fb0ep-3 0x1.bb15c8p-3 0x1.48f194p-3 0x1.13f33p-3 0x1.f0b6d4p-4 0x1.55b43p-4 0x1.1af7bcp-4 0x1.0204dcp-4 0x1.50ee24p-5 0x1.1d67f6p-5 0x1.056aa2p-5 0x1.479d1p-6 0x1.1faedp-6 0x1.0614a6p-6 0x1.3d18bap-7 0x1.23261ap-7 0x1.050ab8p-7 0x1.323466p-8 0x1.2833b6p-8 0x1.039972p-8 0x1.251d9cp-9 0x1.314c94p-9 0x1.029ceap-9 0x1.129646p-10 0x1.43e468p-10 0x1.05bdb4p-10 0x1.f7f6a2p-12 0x1.6d18aep-11 0x1.185928p-11 0x1.fcd79cp-13 0x1.c95d52p-12"
+    },
+    {
+      "id": "locked/randomize",
+      "seed": 1,
+      "steps": [{"lock":["seed","action","hollowness","damping"]},{"call":"randomize_params"}],
+      "generate_draws": 9,
+      "params": {"material":2,"size":"0x1.efcf3a56p-1","hardness":"0x1.39c603ep-1","duration":"0x1.d16a4f7666666p-1"},
+      "render_draws": 0,
+      "length": 142426,
+      "samples": "-0x1.4ccb7ap-3 0x1.43840ap-3 -0x1.5cb66p-4 0x1.5f4224p-4 -0x1.43a6cap-5 0x1.15ef4p-6 -0x1.ee8fb8p-8 -0x1.39dc1ep-8 0x1.967704p-9 -0x1.1973c4p-8 0x1.d621cep-9 -0x1.ebfe42p-10 0x1.8fc514p-10 -0x1.164edep-11 0x1.6612d4p-13 -0x1.85d1bcp-17",
+      "rms": "0x1.9f4c44p-3 0x1.7b1e4ep-3 0x1.2c1264p-3 0x1.e60598p-4 0x1.89bee2p-4 0x1.46ef56p-4 0x1.05e2f4p-4 0x1.a1859ep-5 0x1.52415ep-5 0x1.06656cp-5 0x1.a9bed6p-6 0x1.533efcp-6 0x1.198086p-6 0x1.ba5e08p-7 0x1.5cc662p-7 0x1.17c29cp-7 0x1.bc0daap-8 0x1.6b2d28p-8 0x1.1f8f22p-8 0x1.d9cf7ap-9 0x1.711788p-9 0x1.2697ap-9 0x1.d646d4p-10 0x1.7cf156p-10 0x1.3620eap-10 0x1.e6fdccp-11 0x1.8d5d92p-11 0x1.35542p-11 0x1.f747bap-12 0x1.908d3ap-12 0x1.47102ap-12 0x1.00237p-12"
+    },
+    {
+      "id": "locked/mutate",
+      "seed": 1,
+      "steps": [{"lock":["seed","action","hollowness","damping"]},{"call":"create_random_template"},{"call":"mutate_params"}],
+      "template_name": "RubberThud",
+      "generate_draws": 18,
+      "params": {"material":4,"size":"0x1.1a2907d4p-1","hardness":"0x1.6129356d66666p-2","duration":"0x1.e7eeb7fp-2"},
+      "render_draws": 0,
+      "length": 15507,
+      "samples": "-0x1.36941ap-2 0x1.24856ep-3 -0x1.1ad456p-6 -0x1.4dc568p-4 0x1.09b5fap-4 -0x1.f0f38ap-6 0x1.e84204p-7 0x1.9a089ep-11 -0x1.10af5ap-7 0x1.7b81b2p-8 -0x1.b56478p-9 0x1.275896p-10 0x1.643748p-12 -0x1.e5413ep-11 0x1.c922c8p-12 -0x1.ae846ep-12",
+      "rms": "0x1.411a9ap-3 0x1.efb54cp-3 0x1.7fb52p-3 0x1.6ac82ep-3 0x1.04ea44p-3 0x1.a42456p-4 0x1.6474f8p-4 0x1.08482ap-4 0x1.d53d94p-5 0x1.4dc0dp-5 0x1.04c8fcp-5 0x1.c7621ap-6 0x1.451ae6p-6 0x1.1d75b8p-6 0x1.9d155p-7 0x1.3f32ccp-7 0x1.1d7728p-7 0x1.8d89bep-8 0x1.5aaf5ep-8 0x1.fc160ap-9 0x1.8a913ap-9 0x1.6319d4p-9 0x1.ea3824p-10 0x1.a05fccp-10 0x1.3b6a0cp-10 0x1.ec176cp-11 0x1.c1bda4p-11 0x1.32aa5ep-11 0x1.f4de0ep-12 0x1.8ce8fap-12 0x1.46a65cp-12 0x1.f1db34p-13"
+    },
+    {
+      "id": "locked/preset",
+      "seed": 1,
+      "steps": [{"lock":["seed","action","hollowness","damping"]},{"call":"generate_teacup"}],
+      "generate_draws": 6,
+      "params": {"material":3,"size":"0x1.1237a24aa3d71p-2","hardness":"0x1.5d1cfc0f1999ap-1","duration":"0x1.c583a70d1999ap-1"},
+      "render_draws": 0,
+      "length": 55798,
+      "samples": "0x1.af0c3ap-4 -0x1.6066a4p-7 -0x1.203356p-5 0x1.680a6ep-5 -0x1.1f8b3cp-5 0x1.6b09c4p-6 -0x1.5ad398p-7 0x1.0aafbp-8 0x1.3e1488p-12 -0x1.b55e9ep-10 0x1.094a62p-9 -0x1.ac8608p-10 0x1.0c8f7p-10 -0x1.1b0bcap-11 0x1.53a8f4p-13 -0x1.df2ff6p-17",
+      "rms": "0x1.3ec6e6p-3 0x1.239e6ep-3 0x1.d9428ep-4 0x1.7ecaeap-4 0x1.35155ep-4 0x1.ee9d0ep-5 0x1.8eb57ep-5 0x1.3e0f76p-5 0x1.ff05c2p-6 0x1.989858p-6 0x1.46855ap-6 0x1.062eep-6 0x1.a1645cp-7 0x1.4fc52cp-7 0x1.0b25a4p-7 0x1.ad0f12p-8 0x1.567242p-8 0x1.11b9cp-8 0x1.b7249ap-9 0x1.5d859ep-9 0x1.192ec6p-9 0x1.bf1d8p-10 0x1.67612p-10 0x1.1ea5d8p-10 0x1.cab326p-11 0x1.6f9418p-11 0x1.24f784p-11 0x1.d72dcap-12 0x1.77087p-12 0x1.2d23d6p-12 0x1.e0f4b4p-13 0x1.742232p-13"
+    },
+    {
+      "id": "set/masterVolume/min",
+      "seed": 1,
+      "steps": [{"set":"masterVolume","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x0p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 -0x0p+0 -0x0p+0 -0x0p+0 0x0p+0 0x0p+0 0x0p+0 -0x0p+0 -0x0p+0",
+      "rms": "0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0 0x0p+0"
+    },
+    {
+      "id": "set/masterVolume/max",
+      "seed": 1,
+      "steps": [{"set":"masterVolume","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"masterVolume":"0x1p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.933b9ap-2 -0x1.fe8b04p-4 -0x1.6b1902p-3 -0x1.cdac5cp-5 0x1.f29e1ep-5 0x1.370b6ap-4 0x1.52883p-5 0x1.9012fcp-9 -0x1.877c74p-7 -0x1.257d6ap-7 -0x1.e9ea9p-11 0x1.b746bcp-9 0x1.ae455ap-9 0x1.428d06p-10 -0x1.346c94p-12 -0x1.6ba5dcp-11",
+      "rms": "0x1.853efep-2 0x1.98fdd4p-2 0x1.4d6bf4p-2 0x1.139128p-2 0x1.beca52p-3 0x1.65bd36p-3 0x1.1e31ap-3 0x1.c17e8p-4 0x1.6c509ap-4 0x1.201ed4p-4 0x1.d30376p-5 0x1.735fdap-5 0x1.24bb92p-5 0x1.d40e5cp-6 0x1.6e41eap-6 0x1.27a2d8p-6 0x1.d8351cp-7 0x1.792578p-7 0x1.2eefep-7 0x1.d82d2ep-8 0x1.7bf728p-8 0x1.2937d6p-8 0x1.e14b36p-9 0x1.8049a4p-9 0x1.32e03cp-9 0x1.eaedccp-10 0x1.7f58f4p-10 0x1.348d56p-10 0x1.e3d90ap-11 0x1.89cc84p-11 0x1.39bdc4p-11 0x1.d472d2p-12"
+    },
+    {
+      "id": "set/seed/min",
+      "seed": 1,
+      "steps": [{"set":"seed","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"seed":"0x0p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.ab69bcp-3 -0x1.931d18p-6 -0x1.98f0c6p-4 -0x1.1c232ap-4 -0x1.49035ap-6 0x1.2be4ecp-7 0x1.0865aap-6 0x1.33ecd2p-7 0x1.02c7c8p-10 -0x1.9ea1b4p-9 -0x1.ca43eap-9 -0x1.f22a9p-10 -0x1.085498p-12 0x1.1f4b44p-11 0x1.456a6ap-11 0x1.730eb2p-12",
+      "rms": "0x1.85818cp-3 0x1.9a0454p-3 0x1.4cb192p-3 0x1.120a4ap-3 0x1.c181p-4 0x1.62108cp-4 0x1.22d4f6p-4 0x1.c27e22p-5 0x1.6bc8a2p-5 0x1.2095f2p-5 0x1.c9a30ep-6 0x1.74e66p-6 0x1.245006p-6 0x1.d96a8ep-7 0x1.75047ap-7 0x1.267358p-7 0x1.d70474p-8 0x1.728628p-8 0x1.2a6a1p-8 0x1.de8068p-9 0x1.7a766ep-9 0x1.337ddcp-9 0x1.dd3c5ep-10 0x1.8147fep-10 0x1.2de002p-10 0x1.e164ap-11 0x1.83d942p-11 0x1.32e2fep-11 0x1.f0b594p-12 0x1.897442p-12 0x1.37c976p-12 0x1.cd4786p-13"
+    },
+    {
+      "id": "set/seed/max",
+      "seed": 1,
+      "steps": [{"set":"seed","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"seed":"0x1p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.6b80b6p-3 -0x1.68b90cp-4 -0x1.da132ap-4 -0x1.6329f6p-4 -0x1.c2febcp-6 0x1.c108cep-7 0x1.4ba024p-6 0x1.72b0f4p-7 0x1.4d8c8ap-9 -0x1.342512p-9 -0x1.ab4c4ep-9 -0x1.b83bcep-10 -0x1.2a70bp-13 0x1.fc6d4ap-12 0x1.fa0b4cp-12 0x1.cf87cep-13",
+      "rms": "0x1.84cef6p-3 0x1.9452dcp-3 0x1.4d6b68p-3 0x1.16ef5ap-3 0x1.b658b4p-4 0x1.6d1b22p-4 0x1.1aa0bep-4 0x1.cc3e82p-5 0x1.65d56ep-5 0x1.229d2cp-5 0x1.ca6f9cp-6 0x1.74bdd4p-6 0x1.2373ep-6 0x1.dd63d6p-7 0x1.6f58fap-7 0x1.2a12cp-7 0x1.d0b19p-8 0x1.770deap-8 0x1.28e2aap-8 0x1.dfe89cp-9 0x1.7c4382p-9 0x1.31dd5p-9 0x1.dd636p-10 0x1.7f62a8p-10 0x1.2e029cp-10 0x1.e2c0a2p-11 0x1.83e9dap-11 0x1.353e36p-11 0x1.f02986p-12 0x1.8a645cp-12 0x1.36da54p-12 0x1.ceefp-13"
+    },
+    {
+      "id": "set/material/1",
+      "seed": 1,
+      "steps": [{"set":"material","value":1}],
+      "generate_draws": 0,
+      "params": {"material":1},
+      "render_draws": 0,
+      "length": 89066,
+      "samples": "-0x1.214a68p-3 0x1.543a32p-3 -0x1.16cbcep-4 -0x1.51da68p-6 0x1.60217ep-5 -0x1.8a236ep-6 0x1.4209b6p-11 0x1.41a5acp-7 -0x1.dfb2c2p-8 0x1.6d855p-10 0x1.e5fb52p-10 -0x1.0aa41p-9 0x1.796f6ep-11 0x1.0cbc4cp-12 -0x1.0a321cp-11 0x1.144bcap-12",
+      "rms": "0x1.5ae42ep-3 0x1.3066bcp-3 0x1.f1bcf2p-4 0x1.9464bap-4 0x1.45735p-4 0x1.06a816p-4 0x1.a6689cp-5 0x1.521b7p-5 0x1.10032cp-5 0x1.b3d196p-6 0x1.5c9576p-6 0x1.183d32p-6 0x1.c03cb4p-7 0x1.66c5d2p-7 0x1.204c58p-7 0x1.cca9fap-8 0x1.71287cp-8 0x1.28771p-8 0x1.d9875ap-9 0x1.7bcf54p-9 0x1.30cd9ep-9 0x1.e6d138p-10 0x1.86e1c8p-10 0x1.39537ap-10 0x1.f4a31p-11 0x1.924b4ep-11 0x1.42130cp-11 0x1.018618p-11 0x1.9e0a78p-12 0x1.4b1888p-12 0x1.09160ap-12 0x1.a0b748p-13"
+    },
+    {
+      "id": "set/material/2",
+      "seed": 1,
+      "steps": [{"set":"material","value":2}],
+      "generate_draws": 0,
+      "params": {"material":2},
+      "render_draws": 0,
+      "length": 111628,
+      "samples": "-0x1.618b06p-7 -0x1.3630c4p-4 -0x1.20325p-4 -0x1.06a35cp-6 0x1.8b694cp-6 0x1.e3d638p-6 0x1.82bf3ap-7 -0x1.70cc62p-8 -0x1.308f3p-7 -0x1.159248p-8 0x1.bf723p-11 0x1.370bd6p-9 0x1.543592p-10 -0x1.78a2dap-17 -0x1.f52afap-12 -0x1.61441p-12",
+      "rms": "0x1.858484p-3 0x1.54d57cp-3 0x1.19cdbcp-3 0x1.cbb87ep-4 0x1.7244dep-4 0x1.2828bap-4 0x1.db1bfep-5 0x1.7e31b8p-5 0x1.33c49ep-5 0x1.ed9a14p-6 0x1.8990cp-6 0x1.3a04ecp-6 0x1.f61112p-7 0x1.93228ap-7 0x1.437ae2p-7 0x1.02c3ecp-7 0x1.9d5aecp-8 0x1.4a2c46p-8 0x1.08d34p-8 0x1.a8cd8ep-9 0x1.5476f2p-9 0x1.102fbcp-9 0x1.b321f6p-10 0x1.5cb68ep-10 0x1.17b13cp-10 0x1.c0ca3ep-11 0x1.6712p-11 0x1.1f13fep-11 0x1.cb9f88p-12 0x1.70f776p-12 0x1.286028p-12 0x1.d27988p-13"
+    },
+    {
+      "id": "set/material/3",
+      "seed": 1,
+      "steps": [{"set":"material","value":3}],
+      "generate_draws": 0,
+      "params": {"material":3},
+      "render_draws": 0,
+      "length": 45875,
+      "samples": "0x1.1adaecp-3 0x1.45a2a8p-3 0x1.0116e6p-3 0x1.219294p-5 0x1.649fd8p-6 -0x1.8c57ep-7 -0x1.c61618p-7 -0x1.6e1868p-7 -0x1.1cc038p-7 -0x1.254ca8p-9 -0x1.4dc6fp-11 0x1.101a2ap-10 0x1.3fcfe4p-10 0x1.92601ap-11 0x1.0ba564p-11 0x1.8ca4c8p-14",
+      "rms": "0x1.7af734p-3 0x1.6c0566p-3 0x1.2be406p-3 0x1.e433d4p-4 0x1.866888p-4 0x1.3c9f16p-4 0x1.fc58e6p-5 0x1.93f582p-5 0x1.41e0dap-5 0x1.02b904p-5 0x1.9e8d98p-6 0x1.49c9eap-6 0x1.077d6ap-6 0x1.a7b4cp-7 0x1.52ffbcp-7 0x1.0d01c4p-7 0x1.abdd1ep-8 0x1.56fb2cp-8 0x1.127efep-8 0x1.b4617ep-9 0x1.5b801ep-9 0x1.16ad16p-9 0x1.becc9ap-10 0x1.63e606p-10 0x1.1c0946p-10 0x1.c8054cp-11 0x1.6d0898p-11 0x1.223b22p-11 0x1.cde86cp-12 0x1.71b404p-12 0x1.2816ecp-12 0x1.c3b6eep-13"
+    },
+    {
+      "id": "set/material/4",
+      "seed": 1,
+      "steps": [{"set":"material","value":4}],
+      "generate_draws": 0,
+      "params": {"material":4},
+      "render_draws": 0,
+      "length": 18800,
+      "samples": "0x1.c29776p-3 -0x1.24aa32p-4 -0x1.cfb81ap-4 0x1.91bdd4p-4 -0x1.6da458p-5 0x1.4bdce2p-6 -0x1.4aaf88p-9 -0x1.788cb6p-7 0x1.39d1d2p-7 -0x1.1a6724p-8 0x1.b5829ep-10 0x1.eed0e4p-14 -0x1.54b892p-10 0x1.dc35f4p-11 -0x1.eb85f2p-12 0x1.d8b4ecp-15",
+      "rms": "0x1.52466cp-3 0x1.d8668cp-3 0x1.799d5p-3 0x1.32ee7ap-3 0x1.fa458ap-4 0x1.9292dp-4 0x1.49e9eep-4 0x1.ea9952p-5 0x1.981622p-5 0x1.510974p-5 0x1.d61e9cp-6 0x1.a550ccp-6 0x1.44f94cp-6 0x1.ed9c3ap-7 0x1.9ba60ep-7 0x1.39bbc6p-7 0x1.04e5a8p-7 0x1.83eb78p-8 0x1.374fe2p-8 0x1.0794f6p-8 0x1.7553f8p-9 0x1.40131ap-9 0x1.fe151ep-10 0x1.7fea1ap-10 0x1.438058p-10 0x1.dfa0c2p-11 0x1.98364p-11 0x1.391132p-11 0x1.d3f8eep-12 0x1.a1a9d8p-12 0x1.3a561ep-12 0x1.b42648p-13"
+    },
+    {
+      "id": "set/action/1",
+      "seed": 1,
+      "steps": [{"set":"action","value":1}],
+      "generate_draws": 0,
+      "params": {"action":1},
+      "render_draws": 0,
+      "length": 60171,
+      "samples": "0x1.68ab08p-5 0x1.6387cep-7 0x1.9af42ep-3 0x1.221c92p-6 0x1.44f03cp-8 0x1.607e3p-6 0x1.f94d9p-3 -0x1.25275ap-5 -0x1.99aa4p-3 -0x1.6bbe7ap-8 0x1.25285ap-5 0x1.be9294p-9 -0x1.81dce2p-8 -0x1.f41b26p-11 0x1.a4f896p-11 0x1.19a46ap-13",
+      "rms": "0x1.957bccp-3 0x1.8e08bep-3 0x1.14834cp-3 0x1.09e00ap-3 0x1.748bcep-3 0x1.a1ca34p-3 0x1.2b2998p-3 0x1.992936p-4 0x1.690738p-4 0x1.ce5c26p-4 0x1.717f4ep-4 0x1.3d3262p-3 0x1.1f8024p-3 0x1.6dee26p-3 0x1.30c34cp-3 0x1.3da8b2p-3 0x1.68affep-3 0x1.f0ef46p-4 0x1.40f4fep-4 0x1.9ff1d2p-5 0x1.0c4f8p-5 0x1.55566ep-6 0x1.b032fep-7 0x1.147852p-7 0x1.642d0ap-8 0x1.c684e4p-9 0x1.1f70cep-9 0x1.6e2bf2p-10 0x1.d7f5cp-11 0x1.2fa59ep-11 0x1.8583ep-12 0x1.f48a84p-13"
+    },
+    {
+      "id": "set/action/2",
+      "seed": 1,
+      "steps": [{"set":"action","value":2}],
+      "generate_draws": 0,
+      "params": {"action":2},
+      "render_draws": 0,
+      "length": 60171,
+      "samples": "-0x1.1f7b44p-4 0x1.339e12p-5 0x1.bf97bep-3 -0x1.56e67cp-4 -0x1.38cc74p-6 -0x1.657606p-3 0x1.6f02d8p-5 -0x1.0136b4p-4 -0x1.2a20bap-5 -0x1.b6ef32p-7 -0x1.246a6cp-9 0x1.c680d6p-11 0x1.2e7e66p-10 0x1.c2f138p-12 0x1.ff0804p-25 -0x1.0888c4p-13",
+      "rms": "0x1.90371cp-3 0x1.dd2c0ap-3 0x1.a9813cp-3 0x1.96a3fap-3 0x1.5efb02p-3 0x1.13b6cp-3 0x1.28a396p-3 0x1.17fb9ep-3 0x1.91a532p-4 0x1.1d42d4p-3 0x1.40e928p-3 0x1.1e4bfcp-4 0x1.988636p-5 0x1.5a7d62p-4 0x1.321882p-4 0x1.2e71c4p-4 0x1.865102p-5 0x1.f1fc1ep-6 0x1.3aedc8p-6 0x1.8d3776p-7 0x1.f61c3p-8 0x1.3ff856p-8 0x1.9a5864p-9 0x1.06b348p-9 0x1.4ea1fp-10 0x1.a8efdp-11 0x1.0e77e8p-11 0x1.5bc0bep-12 0x1.c8d9eap-13 0x1.3705aap-13 0x1.c20552p-14 0x1.59a768p-14"
+    },
+    {
+      "id": "set/size/min",
+      "seed": 1,
+      "steps": [{"set":"size","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"size":"0x0p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "-0x1.28ee02p-6 0x1.feed16p-8 0x1.399dfcp-6 0x1.64c7cep-6 0x1.5d940ap-6 0x1.00a5aep-6 0x1.58e4d6p-7 0x1.b1162p-8 0x1.f06accp-9 0x1.11ce2p-9 0x1.1ea9a4p-10 0x1.0f536p-11 0x1.92a362p-14 -0x1.5eca22p-15 -0x1.9b60c4p-14 -0x1.c68d52p-14",
+      "rms": "0x1.96b2f6p-4 0x1.950ceap-4 0x1.4582c8p-4 0x1.04d99cp-4 0x1.a13de6p-5 0x1.4d4c06p-5 0x1.09ffc2p-5 0x1.a84fd6p-6 0x1.525dfcp-6 0x1.0dc2c8p-6 0x1.ae0a9ep-7 0x1.56c5f6p-7 0x1.1130b6p-7 0x1.b3715p-8 0x1.5b0418p-8 0x1.14939ep-8 0x1.b8701ep-9 0x1.5ee7e6p-9 0x1.179714p-9 0x1.bd8606p-10 0x1.62fe36p-10 0x1.1ae2aap-10 0x1.c2e4ep-11 0x1.674158p-11 0x1.1e78d2p-11 0x1.c8dbb6p-12 0x1.6c5d8ep-12 0x1.22b1b8p-12 0x1.d00b6p-13 0x1.72a962p-13 0x1.286722p-13 0x1.bcd9fap-14"
+    },
+    {
+      "id": "set/size/max",
+      "seed": 1,
+      "steps": [{"set":"size","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"size":"0x1p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "-0x1.56fe2p-3 -0x1.d62d04p-5 -0x1.13af66p-4 -0x1.1f2946p-4 -0x1.591aa6p-6 -0x1.823a9p-6 -0x1.0973c2p-6 -0x1.56ebap-8 -0x1.c0dee2p-8 -0x1.37a3f4p-8 -0x1.3ae2e2p-9 -0x1.342f0ep-9 -0x1.724814p-10 -0x1.b0a0c2p-11 -0x1.73846p-11 -0x1.bcc8e2p-12",
+      "rms": "0x1.8eba78p-3 0x1.a8fa24p-3 0x1.5a7482p-3 0x1.1675a2p-3 0x1.bbcbecp-4 0x1.6beccap-4 0x1.2fe9dcp-4 0x1.e2711ep-5 0x1.7434bep-5 0x1.22d178p-5 0x1.cf5ecp-6 0x1.7dd042p-6 0x1.34958ep-6 0x1.de72cp-7 0x1.72526ap-7 0x1.235a3p-7 0x1.db72acp-8 0x1.889454p-8 0x1.38c092p-8 0x1.e3d832p-9 0x1.77b6fp-9 0x1.2bb34cp-9 0x1.edc892p-10 0x1.9273ecp-10 0x1.3bcb66p-10 0x1.e92d76p-11 0x1.7fe44p-11 0x1.38b7f6p-11 0x1.02a74ap-11 0x1.a33008p-12 0x1.4c5104p-12 0x1.a83286p-13"
+    },
+    {
+      "id": "set/hollowness/min",
+      "seed": 1,
+      "steps": [{"set":"hollowness","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"hollowness":"0x0p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.b2d964p-3 -0x1.0d5fe2p-6 -0x1.93e588p-5 -0x1.8b517p-7 0x1.f263b6p-6 0x1.0e8154p-5 0x1.2a1958p-6 0x1.0c6b54p-9 -0x1.0eaf5ap-8 -0x1.a02c5ep-9 -0x1.101cd6p-14 0x1.9049f2p-10 0x1.766fbp-10 0x1.1dd98p-11 -0x1.8aa142p-14 -0x1.1af97cp-12",
+      "rms": "0x1.53cd2ep-3 0x1.66b6eap-3 0x1.1f4276p-3 0x1.d9c644p-4 0x1.7cd99ap-4 0x1.2f5f52p-4 0x1.e524dep-5 0x1.7986ep-5 0x1.3352e4p-5 0x1.e12af8p-6 0x1.86d6b8p-6 0x1.35a8e4p-6 0x1.e6236ap-7 0x1.8674f8p-7 0x1.2ef98p-7 0x1.eb1dfap-8 0x1.868d96p-8 0x1.36f4b6p-8 0x1.f58056p-9 0x1.8348f8p-9 0x1.3a4a6ap-9 0x1.e7127ap-10 0x1.8c12f4p-10 0x1.3b2ad8p-10 0x1.f62f7ap-11 0x1.93078p-11 0x1.388d48p-11 0x1.fa7bb2p-12 0x1.8a4f34p-12 0x1.42274p-12 0x1.004b88p-12 0x1.7dd5d8p-13"
+    },
+    {
+      "id": "set/hollowness/max",
+      "seed": 1,
+      "steps": [{"set":"hollowness","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"hollowness":"0x1p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.682824p-3 -0x1.ee1d9cp-4 -0x1.1b4c18p-3 -0x1.93249ep-5 0x1.f2eabcp-6 0x1.6c1e0cp-5 0x1.878a9ap-6 0x1.b958fep-11 -0x1.12f6acp-7 -0x1.95827ap-8 -0x1.04d498p-10 0x1.ea6ae4p-10 0x1.f782d2p-10 0x1.72b17cp-11 -0x1.c62b96p-13 -0x1.d5785cp-12",
+      "rms": "0x1.c6c054p-3 0x1.dcc5ep-3 0x1.8d48fcp-3 0x1.4a1996p-3 0x1.0e02dep-3 0x1.b30202p-4 0x1.5c4062p-4 0x1.13e0fcp-4 0x1.bcf44p-5 0x1.6335f4p-5 0x1.1eecf2p-5 0x1.c9a492p-6 0x1.6a0728p-6 0x1.1ffbe2p-6 0x1.c61ac8p-7 0x1.6cdd02p-7 0x1.245d24p-7 0x1.d410ap-8 0x1.7660d6p-8 0x1.2621e6p-8 0x1.d58608p-9 0x1.7253p-9 0x1.2a7a84p-9 0x1.dde262p-10 0x1.7e4098p-10 0x1.30bc2cp-10 0x1.debf42p-11 0x1.7ef282p-11 0x1.2e1ae6p-11 0x1.e9e9cap-12 0x1.86bcc8p-12 0x1.243a92p-12"
+    },
+    {
+      "id": "set/hardness/min",
+      "seed": 1,
+      "steps": [{"set":"hardness","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"hardness":"0x0p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "0x1.0a0326p-2 -0x1.1b70f8p-4 -0x1.054a4p-3 0x1.81b854p-7 0x1.b6cc5ep-5 0x1.276864p-11 -0x1.58754ep-6 -0x1.0b159ep-9 0x1.1d8ac2p-7 0x1.eba2c6p-10 -0x1.9c4826p-9 -0x1.09ce42p-10 0x1.3fb298p-10 0x1.15228p-11 -0x1.d03d2ap-12 -0x1.26fe04p-12",
+      "rms": "0x1.6ece78p-3 0x1.86cec2p-3 0x1.3d7b68p-3 0x1.04afbcp-3 0x1.acaa4p-4 0x1.533de6p-4 0x1.0d2e46p-4 0x1.b222fap-5 0x1.5e77e2p-5 0x1.17cf66p-5 0x1.b52032p-6 0x1.5e6082p-6 0x1.1c6cb2p-6 0x1.c35ea6p-7 0x1.638decp-7 0x1.19ab96p-7 0x1.c8fd96p-8 0x1.6e2ecap-8 0x1.1e928cp-8 0x1.c72424p-9 0x1.6edc26p-9 0x1.278dc6p-9 0x1.d19af4p-10 0x1.6d5016p-10 0x1.281922p-10 0x1.dbe412p-11 0x1.78575p-11 0x1.28efbcp-11 0x1.d876aap-12 0x1.82213cp-12 0x1.31f8cap-12 0x1.bd32p-13"
+    },
+    {
+      "id": "set/hardness/max",
+      "seed": 1,
+      "steps": [{"set":"hardness","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"hardness":"0x1p+0"},
+      "render_draws": 0,
+      "length": 30404,
+      "samples": "-0x1.57ff4cp-4 -0x1.ffcfep-4 0x1.972b74p-6 0x1.3a97aep-5 -0x1.f4e82p-6 -0x1.e55448p-6 0x1.26d77p-8 0x1.5ff34ap-8 -0x1.aeef4cp-8 -0x1.f461f4p-9 0x1.dc4742p-10 0x1.093fccp-10 -0x1.dba2f2p-11 -0x1.7d3b3cp-12 0x1.bd3e64p-12 0x1.89099p-13",
+      "rms": "0x1.5bbb6ap-3 0x1.6f4042p-3 0x1.2658d2p-3 0x1.e3bad2p-4 0x1.7e955ep-4 0x1.3391cep-4 0x1.ff9cdcp-5 0x1.7fe4p-5 0x1.38ab5p-5 0x1.fb2368p-6 0x1.8d70f8p-6 0x1.3af10ap-6 0x1.ebb184p-7 0x1.938f06p-7 0x1.3f94d2p-7 0x1.ef199ep-8 0x1.9145bp-8 0x1.3e5a8ap-8 0x1.01209ep-8 0x1.8d536ep-9 0x1.3b323cp-9 0x1.055058p-9 0x1.931e26p-10 0x1.40ad44p-10 0x1.00b83p-10 0x1.995c44p-11 0x1.4b4f0ep-11 0x1.faf1fap-12 0x1.9b373p-12 0x1.4fad8ap-12 0x1.03906ep-12 0x1.84c5fp-13"
+    },
+    {
+      "id": "set/damping/min",
+      "seed": 1,
+      "steps": [{"set":"damping","value":"0x0p+0"}],
+      "generate_draws": 0,
+      "params": {"damping":"0x0p+0"},
+      "render_draws": 0,
+      "length": 43000,
+      "samples": "0x1.120d88p-2 0x1.0de37ep-3 0x1.08dc72p-3 0x1.acf35ep-4 0x1.0e1b82p-5 0x1.b6829p-11 0x1.0895c4p-10 -0x1.4c956ap-9 -0x1.0c5b54p-7 -0x1.a23adep-8 -0x1.85853ep-9 -0x1.00b944p-9 -0x1.7537d2p-10 -0x1.02a0d4p-11 0x1.824236p-15 0x1.5a0a26p-14",
+      "rms": "0x1.9f3a78p-3 0x1.90e448p-3 0x1.4ce3b8p-3 0x1.0e6104p-3 0x1.b4f60ap-4 0x1.6703aap-4 0x1.1baa4p-4 0x1.c91b44p-5 0x1.71ec7p-5 0x1.2487e8p-5 0x1.d3d2ep-6 0x1.78b5e4p-6 0x1.2ac304p-6 0x1.daa312p-7 0x1.7df986p-7 0x1.2f063p-7 0x1.e0de08p-8 0x1.83a726p-8 0x1.339d5cp-8 0x1.e80148p-9 0x1.8b2d7ep-9 0x1.391a9ep-9 0x1.f22ac6p-10 0x1.93c418p-10 0x1.3f63e2p-10 0x1.fe32cap-11 0x1.9ad4dp-11 0x1.466fap-11 0x1.03844ap-11 0x1.a27498p-12 0x1.4ae2bp-12 0x1.f7c33ap-13"
+    },
+    {
+      "id": "set/damping/max",
+      "seed": 1,
+      "steps": [{"set":"damping","value":"0x1p+0"}],
+      "generate_draws": 0,
+      "params": {"damping":"0x1p+0"},
+      "render_draws": 0,
+      "length": 7011,
+      "samples": "-0x1.563d72p-13 0x1.93f3a8p-4 0x1.a4ca86p-4 0x1.865c8p-4 0x1.4b6836p-5 -0x1.319d9ap-9 -0x1.f2779ap-8 -0x1.96e6ap-7 -0x1.854c82p-8 -0x1.fd2332p-10 0x1.f99e24p-14 0x1.154b2ap-10 0x1.4d3e38p-11 0x1.c2f442p-13 -0x1.a5a696p-14 -0x1.0e9f08p-12",
+      "rms": "0x1.89d4c4p-14 0x1.7a89b6p-3 0x1.83f638p-3 0x1.3be462p-3 0x1.e7eca2p-4 0x1.8dbbbp-4 0x1.421b68p-4 0x1.cdaeeap-5 0x1.58adb4p-5 0x1.1591e4p-5 0x1.a406eep-6 0x1.4072bp-6 0x1.ed31fap-7 0x1.89db38p-7 0x1.408ffcp-7 0x1.ded6f4p-8 0x1.613cd8p-8 0x1.16a1b2p-8 0x1.a7d7fp-9 0x1.3ac824p-9 0x1.e70c68p-10 0x1.80c8bep-10 0x1.33fcb4p-10 0x1.dc2e7cp-11 0x1.6cbbdp-11 0x1.21b5ecp-11 0x1.c80faep-12 0x1.690d86p-12 0x1.2cec62p-12 0x1.055cf2p-12 0x1.d8d6dep-13 0x1.3ebe2ap-13"
+    },
+    {
+      "id": "set/duration/min",
+      "seed": 1,
+      "steps": [{"set":"duration","value":"0x1.999999999999ap-4"}],
+      "generate_draws": 0,
+      "params": {"duration":"0x1.999999999999ap-4"},
+      "render_draws": 0,
+      "length": 11617,
+      "samples": "-0x1.70caf8p-3 0x1.096be8p-3 -0x1.4343fap-4 0x1.9fff4p-5 -0x1.53dab2p-5 0x1.e0035ep-6 -0x1.febe0ap-7 0x1.97d83cp-8 -0x1.85d9aap-9 0x1.03021cp-9 -0x1.a8fb9ep-10 0x1.00106ep-10 -0x1.80e48ep-11 0x1.38c564p-12 -0x1.11417ep-12 0x1.617878p-18",
+      "rms": "0x1.94c004p-4 0x1.c017bcp-3 0x1.5a7c32p-3 0x1.2d69d6p-3 0x1.c972bcp-4 0x1.849a78p-4 0x1.1a8aeep-4 0x1.eb07e6p-5 0x1.55b67ep-5 0x1.2f46c2p-5 0x1.a53962p-6 0x1.6f58ccp-6 0x1.05c11cp-6 0x1.bcb62p-7 0x1.44d576p-7 0x1.110c7ap-7 0x1.906866p-8 0x1.530378p-8 0x1.f3c5ep-9 0x1.a32b9ep-9 0x1.320e62p-9 0x1.04d8b6p-9 0x1.7bae72p-10 0x1.3f8abep-10 0x1.c3c0cep-11 0x1.8d175ap-11 0x1.23810ep-11 0x1.df17dcp-12 0x1.5aaa46p-12 0x1.361c7cp-12 0x1.e78c6ap-13 0x1.2df1c2p-13"
+    },
+    {
+      "id": "set/duration/max",
+      "seed": 1,
+      "steps": [{"set":"duration","value":"0x1p+1"}],
+      "generate_draws": 0,
+      "params": {"duration":"0x1p+1"},
+      "render_draws": 0,
+      "length": 71108,
+      "samples": "-0x1.d4288ap-3 -0x1.511068p-7 0x1.057c76p-3 -0x1.7490fp-4 0x1.26745ap-5 -0x1.ef5522p-7 0x1.ba9298p-10 0x1.4400dep-7 -0x1.7080f2p-7 0x1.608704p-8 -0x1.e495bep-11 -0x1.0b0ae2p-11 0x1.c85fbp-11 -0x1.0af6d2p-10 0x1.507062p-11 -0x1.59f5bep-13",
+      "rms": "0x1.b21458p-3 0x1.8a7b98p-3 0x1.497756p-3 0x1.0b95aap-3 0x1.b5940ap-4 0x1.5e9dbep-4 0x1.1ccae6p-4 0x1.c3ba02p-5 0x1.6c0a66p-5 0x1.261a3cp-5 0x1.ce3d36p-6 0x1.7852dcp-6 0x1.2bd8c8p-6 0x1.db17eep-7 0x1.81ee4p-7 0x1.318ecp-7 0x1.eb513cp-8 0x1.88372cp-8 0x1.39badcp-8 0x1.f808fep-9 0x1.8e95acp-9 0x1.43bcacp-9 0x1.0108dp-9 0x1.992e2cp-10 0x1.4cab6ap-10 0x1.05ea08p-10 0x1.a6dcb6p-11 0x1.53128cp-11 0x1.0d83fp-11 0x1.b347ep-12 0x1.58cd6ap-12 0x1.0f0018p-12"
+    }
+  ]
+}

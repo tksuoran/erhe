@@ -1,0 +1,22 @@
+{
+  "synth_type": "Jinglr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.13893138931389315,
+    "phrase": "[{\"degree\":-1,\"beats\":0.75},{\"degree\":0,\"beats\":0.25},{\"degree\":0,\"beats\":0.75},{\"degree\":0,\"beats\":0.25},{\"degree\":2,\"beats\":0.75},{\"degree\":4,\"beats\":1}]",
+    "instrument": 1,
+    "key": 10,
+    "scale": 3,
+    "contour": 3,
+    "rhythm": 1,
+    "noteCount": 6,
+    "octave": 4,
+    "tempo": 131.03715705685318,
+    "swing": 0,
+    "brightness": 0.847670325555373,
+    "decay": 0.6865813381504268,
+    "echo": 0.4221970793558285
+  }
+}

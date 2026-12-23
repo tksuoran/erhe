@@ -1,0 +1,330 @@
+{
+  "source_commit": "00fb15eaa2a8daabe2e887e8f3315463c38f48d8",
+  "name": "Riftr",
+  "display_name": "Sci-fi",
+  "version": "1.0.0",
+  "tooltip": "Warped spaces, force fields and reversals through a moving resonant field.",
+  "loop_preview": false,
+  "header_properties": [],
+  "permalocked": ["masterVolume"],
+  "hide_params": ["masterVolume"],
+  "parameters": [
+    {
+      "type": "RANGE",
+      "name": "masterVolume",
+      "display_name": "Sound Volume",
+      "tooltip": "Overall volume of this sound.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "seed",
+      "display_name": "Variation",
+      "tooltip": "A repeatable variation of the texture. Preset buttons choose a fresh one.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "BUTTONSELECT",
+      "name": "excitation",
+      "display_name": "Excitation",
+      "tooltip": "What enters the resonant field.",
+      "default": 0,
+      "columns": 5,
+      "header": false,
+      "values": [
+        {"name":"Pulse","tooltip":"A short tonal impulse.","value":0},
+        {"name":"Arc","tooltip":"A swelling electrical arc.","value":1},
+        {"name":"Drone","tooltip":"A sustained, pulsing field.","value":2},
+        {"name":"Tear","tooltip":"A noisy rupture with a low body.","value":3},
+        {"name":"Quanta","tooltip":"Separated packets of phase-shifted tone.","value":4}
+      ]
+    },
+    {
+      "type": "RANGE",
+      "name": "duration",
+      "display_name": "Duration",
+      "tooltip": "Length of the complete effect, in seconds.",
+      "default": 1.8,
+      "min": 0.15,
+      "max": 6,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "pitch",
+      "display_name": "Pitch",
+      "tooltip": "Pitch of the signal entering the field.",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "bend",
+      "display_name": "Bend",
+      "tooltip": "Pitch travel from falling to rising.",
+      "default": -0.2,
+      "min": -1,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "space",
+      "display_name": "Space",
+      "tooltip": "Propagation distance inside the field; larger spaces echo more slowly.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "feedback",
+      "display_name": "Feedback",
+      "tooltip": "How much energy returns through the field.",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "dispersion",
+      "display_name": "Dispersion",
+      "tooltip": "Allpass delays scatter the field into a smeared, metallic tail.",
+      "default": 0.55,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "motion",
+      "display_name": "Motion",
+      "tooltip": "Moving delay taps bend the field\u2019s phase and pitch.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "field",
+      "display_name": "Field Mix",
+      "tooltip": "Blend between the source and its resonant field.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "header": false
+    },
+    {
+      "type": "RANGE",
+      "name": "reverse",
+      "display_name": "Reverse",
+      "tooltip": "Blend the finished field with time running backwards.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "header": false
+    }
+  ],
+  "templates": [
+    {
+      "name": "Gravity Well",
+      "tooltip": "A descending tone trapped in a tightening field.",
+      "generator": "generate_gravity_well",
+      "file_name": "GravityWell"
+    },
+    {
+      "name": "Time Rewind",
+      "tooltip": "A dispersed impact pulling itself back together.",
+      "generator": "generate_time_rewind",
+      "file_name": "TimeRewind"
+    },
+    {
+      "name": "Phase Dash",
+      "tooltip": "A short upward arc slipping through a small space.",
+      "generator": "generate_phase_dash",
+      "file_name": "PhaseDash"
+    },
+    {
+      "name": "Force Field",
+      "tooltip": "An energized barrier humming through its resonant geometry.",
+      "generator": "generate_force_field",
+      "file_name": "ForceField"
+    },
+    {
+      "name": "Portal Tear",
+      "tooltip": "A ragged opening scattering sound through a large space.",
+      "generator": "generate_portal_tear",
+      "file_name": "PortalTear"
+    },
+    {
+      "name": "Teleport Arrive",
+      "tooltip": "A reversed field gathering into a bright arrival.",
+      "generator": "generate_teleport_arrive",
+      "file_name": "TeleportArrive"
+    },
+    {
+      "name": "Black Hole",
+      "tooltip": "A low drone falling into a deep resonant cavity.",
+      "generator": "generate_black_hole",
+      "file_name": "BlackHole"
+    },
+    {
+      "name": "Reality Glitch",
+      "tooltip": "Phase packets echoing forwards and backwards.",
+      "generator": "generate_reality_glitch",
+      "file_name": "RealityGlitch"
+    },
+    {"name":"Randomize","tooltip":"Explore all unlocked controls.","generator":"randomize_params","file_name":"Random"},
+    {"name":"Mutate","tooltip":"Nudge the unlocked controls of this sound.","generator":"mutate_params","file_name":"Mutant"}
+  ],
+  "recipes": [
+    {
+      "name": "Gravity Well",
+      "id": "gravity_well",
+      "tip": "A descending tone trapped in a tightening field.",
+      "values": {
+        "excitation": 1,
+        "duration": [1.5,3],
+        "pitch": [0.35,0.6],
+        "bend": [-1,-0.55],
+        "space": [0.45,0.8],
+        "feedback": [0.65,0.9],
+        "dispersion": [0.4,0.8],
+        "motion": [0.15,0.5],
+        "field": [0.6,0.9],
+        "reverse": [0,0.12]
+      }
+    },
+    {
+      "name": "Time Rewind",
+      "id": "time_rewind",
+      "tip": "A dispersed impact pulling itself back together.",
+      "values": {
+        "excitation": 0,
+        "duration": [1,2.6],
+        "pitch": [0.45,0.8],
+        "bend": [-0.65,0.3],
+        "space": [0.35,0.75],
+        "feedback": [0.72,0.95],
+        "dispersion": [0.6,1],
+        "motion": [0.1,0.5],
+        "field": [0.7,1],
+        "reverse": [0.93,1]
+      }
+    },
+    {
+      "name": "Phase Dash",
+      "id": "phase_dash",
+      "tip": "A short upward arc slipping through a small space.",
+      "values": {
+        "excitation": 1,
+        "duration": [0.18,0.5],
+        "pitch": [0.25,0.65],
+        "bend": [0.35,0.95],
+        "space": [0.03,0.25],
+        "feedback": [0.15,0.5],
+        "dispersion": [0.15,0.5],
+        "motion": [0.55,1],
+        "field": [0.35,0.7],
+        "reverse": [0,0.15]
+      }
+    },
+    {
+      "name": "Force Field",
+      "id": "force_field",
+      "tip": "An energized barrier humming through its resonant geometry.",
+      "values": {
+        "excitation": 2,
+        "duration": [1.5,3.8],
+        "pitch": [0.18,0.5],
+        "bend": [-0.12,0.12],
+        "space": [0.04,0.35],
+        "feedback": [0.72,0.98],
+        "dispersion": [0.15,0.55],
+        "motion": [0.2,0.55],
+        "field": [0.55,0.85],
+        "reverse": [0,0.2]
+      }
+    },
+    {
+      "name": "Portal Tear",
+      "id": "portal_tear",
+      "tip": "A ragged opening scattering sound through a large space.",
+      "values": {
+        "excitation": 3,
+        "duration": [1,2.8],
+        "pitch": [0.25,0.55],
+        "bend": [0.3,0.9],
+        "space": [0.5,0.95],
+        "feedback": [0.55,0.9],
+        "dispersion": [0.7,1],
+        "motion": [0.5,1],
+        "field": [0.5,0.9],
+        "reverse": [0.15,0.4]
+      }
+    },
+    {
+      "name": "Teleport Arrive",
+      "id": "teleport_arrive",
+      "tip": "A reversed field gathering into a bright arrival.",
+      "values": {
+        "excitation": 0,
+        "duration": [0.45,1.2],
+        "pitch": [0.6,0.95],
+        "bend": [-0.7,-0.1],
+        "space": [0.15,0.5],
+        "feedback": [0.55,0.85],
+        "dispersion": [0.3,0.8],
+        "motion": [0.1,0.6],
+        "field": [0.45,0.8],
+        "reverse": [0.78,1]
+      }
+    },
+    {
+      "name": "Black Hole",
+      "id": "black_hole",
+      "tip": "A low drone falling into a deep resonant cavity.",
+      "values": {
+        "excitation": 2,
+        "duration": [2.5,5],
+        "pitch": [0.05,0.25],
+        "bend": [-1,-0.45],
+        "space": [0.65,1],
+        "feedback": [0.85,1],
+        "dispersion": [0.65,1],
+        "motion": [0.05,0.3],
+        "field": [0.55,0.9],
+        "reverse": [0,0.18]
+      }
+    },
+    {
+      "name": "Reality Glitch",
+      "id": "reality_glitch",
+      "tip": "Phase packets echoing forwards and backwards.",
+      "values": {
+        "excitation": 4,
+        "duration": [0.65,1.9],
+        "pitch": [0.45,0.95],
+        "bend": [-0.8,0.9],
+        "space": [0.08,0.55],
+        "feedback": [0.45,0.85],
+        "dispersion": [0.25,0.9],
+        "motion": [0.7,1],
+        "field": [0.4,0.8],
+        "reverse": [0.25,0.75]
+      }
+    }
+  ],
+  "methods": []
+}

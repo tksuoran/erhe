@@ -1,0 +1,12 @@
+{
+  "synth_type": "Birdr",
+  "version": "1.0.0",
+  "file_name": "Old sound #1",
+  "params": {
+    "duration": 99,
+    "pitch": "high",
+    "syllables": 3.4,
+    "voice": 9,
+    "unknown": 1
+  }
+}

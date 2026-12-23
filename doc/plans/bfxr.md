@@ -4,7 +4,8 @@ Status: in progress
 
 Ports bfxr2 (https://github.com/increpare/bfxr2, MIT, a JavaScript sound
 effect generator) into this repository as the executable `bfxr`. The source
-is a local clone, named `<bfxr2 clone>` here; its commit is recorded by U1.
+is a local clone, named `<bfxr2 clone>` here; its commit is in every
+definition and golden file (`scripts/bfxr_reference.py --help`).
 The program's own document (`bfxr.md` under `doc/`) is created by U2 and
 holds what is built; this plan holds what is left.
 
@@ -22,13 +23,12 @@ holds what is built; this plan holds what is left.
   files; no graphics, window or ImGui) with `bfxr_core_tests` beside it;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U1 reference tool and golden data. U2 core model, definition check
+  - U2 core model, definition check
     and parity test. U3 Birdr, the pattern synth. Review C1.
   - U4 Bfxr. U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
     preset synths in four groups. U12 Mixr. U13 file formats. U14
     collection model. Review C2.
-  - U16 file drop event. U17 file
-    dialogs with filters. U18 audio output. U19 application shell. U20
+  - U18 audio output. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
     menus, shortcuts, dialogs. U23 waveform display. U24 transition and
     morph editors. U25 phrase and mix editors. Review C3.
@@ -107,8 +107,8 @@ what `hextiles` links for window, graphics and ImGui. Tests need
 `-DERHE_BUILD_TESTS=ON`; `bfxr_core_tests` registers with `erhe_tests`.
 Config is `config/bfxr/`, resources are `res/bfxr/`. No new CMake option.
 
-B2. Definitions are data, and the definition check. U1 dumps from the
-JavaScript, per synth, to `res/bfxr/definitions/<Synth>.json`: name,
+B2. Definitions are data, and the definition check. `scripts/bfxr_reference.py`
+dumps from the JavaScript, per synth, to `res/bfxr/definitions/<Synth>.json`: name,
 display name, tooltip, version, the parameter list in order (range, button
 select, text, transition; label, tooltip, default, minimum, maximum,
 choices with their values, columns, header flag, transition curves and
@@ -147,9 +147,11 @@ clock; tests and the verify script give the seed (`--seed`).
 
 B5. Parity has three levels:
 
-- Exact: parameters produced by presets, Randomize, Mutate, templates and
+- Exact, except where Bfxr generation calls `Math.pow` (Randomize and
+  Mutate; within 1e-12 relative): parameters produced by presets,
+  Randomize, Mutate, templates and
   Mixr generators from a seed (only `+ - * /`, floor and comparisons are
-  involved); buffer lengths; the random stream; WAV bytes for given
+  involved elsewhere); buffer lengths; the random stream; WAV bytes for given
   samples.
 - Within a tolerance: samples. `max |c++ - js| <= 1e-5` on the float32
   buffers (the bound `tools/tests/test_native_parity.py` holds for the
@@ -164,7 +166,7 @@ synth: defaults; every preset with seeds 1 - 3; Randomize and Mutate with
 seeds 1 - 5; each parameter alone at its minimum and at its maximum, each
 choice of each selector, each curve of each transition. A case is its
 seed, the resulting parameters as hexadecimal floats, the buffer length
-and a fingerprint (64 evenly spaced samples and 32 segment RMS values,
+and a fingerprint (16 evenly spaced samples and 32 segment RMS values,
 hexadecimal floats). Committed under `src/bfxr/core/test/golden/`. With
 `ERHE_BFXR2_CLONE` set, the test also asks the tool for the full buffer of
 every case and compares all samples; without it that part reports as
@@ -183,7 +185,9 @@ B7. Files:
   kept and written back. Parameters of older files pass through each
   synth's `apply_params` migration.
 - WAV: 44100 Hz, mono, 16 bit, as `RealizedSound.getDataUri()` with
-  `js/audio/riffwave.js`.
+  `js/audio/riffwave.js`. That file is GPL v2: U13 writes the format from
+  its public definition and the golden bytes, and nobody ports or copies
+  `riffwave.js`. A sample of exactly +1.0 becomes -32768.
 
 B8. Playback and threads. Sounds are rendered on the main thread, at the
 edit (slider release, button, preset), as the JavaScript does (R5).
@@ -271,11 +275,9 @@ Main window:
   U22 (audio U18).
 - I21 Export WAV (Ctrl+E); Export All with the progress dialog (a zip
   with one folder per synth, through miniz): U22 (logic U13).
-- I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22 (dialogs
-  U17, logic U13).
+- I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22 (logic U13).
 - I23 Copy and Paste of a sound (Ctrl+C, Ctrl+V): U22.
-- I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22
-  (event U16).
+- I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22.
 - I25 Menu bar File, Edit, Sound, Help with the commands of
   `desktop/renderer.js`; keys ignored while a text field has focus: U22.
 - I26 About with the Shortcuts list, credits and notices: U22 (texts U26).
@@ -312,18 +314,15 @@ follow the recommendation of each line (R5).
 
 ## Units
 
+The `methods` list of each definition file names the behavior that is code
+and not data; the unit of the synth ports it.
+
 Every unit reads the JavaScript files it names in `<bfxr2 clone>` and
 ports them statement by statement under B3 and B4; a port keeps the
 structure and names of the source so that a reviewer can read both side by
 side. A unit's own check is listed; nothing else is run (U27 runs all).
 "Core build" is the target `bfxr_core_tests` in a tree with tests on.
 
-- U1 Reference tool and data. `scripts/bfxr_reference.py` with its node
-  helper (R5): `definitions`, `cases`, `buffer <case>`, `files` (fixture
-  `.bfxr` and `.bcol` texts old and new, WAV bytes of fixed sample arrays,
-  silhouette values, taken through the JavaScript). Writes B2 and B6 data
-  and the clone's commit id. Check: two runs give identical bytes; the
-  dumped parameter names of each synth equal the `default_params()` keys.
 - U2 Core model. `src/bfxr/` CMake, `bfxr_core`: `js_math`, `Random`,
   parameter and definition types, `Synth` base with I10, `Sound_dsp::finish`,
   template loading (I40), the registry of 23 synths with one stub source
@@ -345,7 +344,9 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U5 Footsteppr (`Footsteppr.js`, `Footsteppr_DSP.js`, `puredata.js`,
   `puredata_parser.js`, the step functions of `globals.js`): the patch
   parser and the signal operators, patches read from `res/bfxr/puredata/`.
-  Check: its filter; one test per operator against values from the tool.
+  `pd_vcf`'s "union" is none in JavaScript: its table index is always 0 and
+  `frac` is the whole index. Check: its filter; one test per operator
+  against `golden/files/puredata.json`.
 - U6 Transfxr (`Transfxr.js`, `Transfxr_DSP.js`, `BfxrWaveforms.js`,
   `PresetFamily.js`, `TransfxrPresets.js` as data). Depends on U4 (AKWF).
 - U7 Jinglr (`Jinglr.js`, `Jinglr_DSP.js`): phrase composition, seeds,
@@ -354,8 +355,8 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U12 Mixr (`Mixr.js`, `Mixr_DSP.js`): after U3 - U11. The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
 - U13 File formats (B7; `SaveLoad.js` without the link functions,
-  `riffwave.js`, `RealizedSound.js`, `Tab.serialize_params`). Check: its
-  filter against the U1 fixtures; with the clone set, files written by
+  `RealizedSound.js`, `Tab.serialize_params`; not `riffwave.js`, B7). Check: its
+  filter against `golden/files/`; with the clone set, files written by
   C++ are read back by the JavaScript through the tool and compare equal.
 - U14 Collection model (I38 and the non-DOM logic of `Tab.js`:
   `find_unique_filename`, `create_new_sound_from_params`, `template_clicked`,
@@ -363,15 +364,6 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   toggling, `mix_sound`). Behavior cases follow
   `tests/sound-deletion.test.js` and `tests/startup-lazy-tabs.test.js`.
   Check: its filter.
-- U16 File drop event in `erhe::window` (SDL `SDL_EVENT_DROP_FILE`),
-  delivered like the other input events. Check: build of `editor`,
-  `hextiles`, `example`, `hello_swap`; a script step that injects the
-  event. `CHANGELOG.md` line.
-- U17 File dialogs: `erhe::file::select_file_for_read` and
-  `select_file_for_write` take filters and a default name (existing callers
-  pass none). Check: the same builds; `CHANGELOG.md` line. A dialog is
-  not driven headless: script steps `open_path` and `save_path` enter the
-  code that runs after the dialog.
 - U18 Audio output (B8). Check: a test with the `silent` device plays,
   loops, replaces and stops a buffer and reads the frame position; the
   slowest preset render of a Debug build is logged (R5).
@@ -387,13 +379,19 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   removed from the panel.
 - U21 Sound list (I17). Check: `--only-files` (rename, duplicate,
   delete, apply, revert, clear all).
-- U22 Commands (I19 - I26). Check: `--only-commands` (exported WAV bytes
+- U22 Commands (I19 - I26). Open and Save use `SDL_ShowOpenFileDialog` and
+  `SDL_ShowSaveFileDialog` as the editor does (`Operations::load_scene()`),
+  with filters and a proposed name; the callback may come later and on
+  another thread, so it hands the path over under a mutex, and a headless
+  run opens no dialog. The script steps `open_path` and `save_path` (U19)
+  enter the code that runs after the dialog. The files of one drop come as
+  one event (`doc/erhe/window.md` "File drop"). Check: `--only-commands` (exported WAV bytes
   equal the core's; save and open round trip of `.bfxr` and `.bcol`;
   copy and paste through the script clipboard; each key; drop; Export All
   zip contents; Mix this sound). The script step `key` of
   `erhe::imgui::Input_script` gains modifiers here, for the Ctrl keys.
 - U23 Waveform display (I18): `generateSilhouette` and `drawWaveform` on
-  an `ImDrawList`. Check: silhouette values against the U1 fixtures;
+  an `ImDrawList`. Check: silhouette values against `golden/files/`;
   `--only-waveform` screenshot.
 - U24 Transition and morph editors (I28, I29; `TransitionEditor.js`,
   `MorphEditor` in `Transfxr.js`). Check: `--only-transition`, and the
@@ -418,6 +416,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   by Brad Roy; credited.
 - PureData objects in `puredata.js` follow Pure Data's C code (BSD
   3-clause); credited. The terrain patches: R5.
+- `js/audio/riffwave.js` (GPL v2): not ported, not bundled (B7).
 - System95 fonts of `desktop/assets/` (CC BY-SA 3.0), bootstrap-slider,
   input-knobs, jszip: not used, not bundled.
 - miniaudio, miniz, nlohmann_json: already dependencies.
@@ -441,31 +440,28 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U1, U2, U3, U5, U12, U16, U17, U18, U19, U20, U24.
+- Models. `opus`: U2, U3, U5, U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
-  specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U22, U23,
+  specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U23,
   U25, U26.
-- Order and dependencies: U1, U2, U3, then C1. After C1, U4 - U11, U13,
+- Order and dependencies: U2, U3, then C1. After C1, U4 - U11, U13,
   U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U3 - U11.
-  U16, U17 depend on nothing here. U18 on U2. U19 on U18;
-  U20 on U19 and U14; U21 on U20; U22 on U12, U13, U16, U17, U21; U23 -
+  U18 on U2. U19 on U18;
+  U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `bfxr_core_tests`, so
   a lane's first build is small. U4 - U11, U13, U14 run two at a time in
   the lanes; their files do not overlap, because U2 created and listed
-  every file and the parity test takes its cases from the golden files.
-  U16 and U17 may take a lane while a synth unit takes the other; they need
-  the full tree. U12 and U18 - U26 run one at a time in the orchestrator's
+  every file and the parity test takes its cases from the golden files.  U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
-- Files owned: U1 `scripts/bfxr_reference*`, `res/bfxr/`,
-  `src/bfxr/core/test/golden/`. U2 `src/bfxr/CMakeLists.txt`,
+- Files owned: U2 `src/bfxr/CMakeLists.txt`,
   `src/bfxr/core/` except `synths/`, one line in `src/CMakeLists.txt`.
   U3 - U12 their `core/synths/<name>.cpp` and `.hpp` (U5 also
   `core/puredata*`, U6 `core/preset_family*` and `core/bfxr_waveforms*`,
   U4 `core/akwf*`). U13 `core/file_formats*`, `core/wav*`, `core/zip*`.
   U14 `core/collection*`.
-  U16 `src/erhe/window/`. U17 `src/erhe/file/`. U18
+  U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
   outside `core/`, `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
@@ -487,7 +483,7 @@ medium effort, in the worktree of this branch.
   - C3 after U25: R3 against `Tab.js` and the three editor files, input by
     input, and whether B10 would catch each one missing; audio thread and
     mutex use; that every derived value is updated at its edit; the erhe
-    API changes (input script, U16, U17) and their callers. Then "User checks".
+    API changes (input script, file drop) and their callers. Then "User checks".
 - Final pass, U27, in this order, stopping at the first failure: build
   `bfxr`, `editor`, `hextiles`, `example`, `hello_swap` and `erhe_tests`
   in the Vulkan tree and the OpenGL tree; check each binary is newer than

@@ -1,0 +1,13 @@
+{
+  "synth_type": "Footsteppr",
+  "version": "1.0.0",
+  "file_name": "Random",
+  "params": {
+    "masterVolume": 0.5,
+    "terrain": 0,
+    "heel": 0.40374476509168744,
+    "roll": 0.24752389639616013,
+    "ball": 0.15449313493445516,
+    "swiftness": 0.48914389545097947
+  }
+}
