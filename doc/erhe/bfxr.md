@@ -11,8 +11,8 @@ samples with what it has.
 
 ## Status
 
-`Synth::is_ported()` tells which of the 23 synths render. `parse_sound()`, `serialize_sound()` and `parse_collection()`
-are declared and give an error until the file formats are written. The remaining work is in `doc/plans/bfxr.md`.
+`Synth::is_ported()` tells which of the 23 synths render. Files of all 23 are read and written. The remaining work is in
+`doc/plans/bfxr.md`.
 
 ## Decoding a sound
 
@@ -28,6 +28,8 @@ if (sound.has_value()) {
 }
 ```
 
+- `parse_collection()` gives the current state of every sound of a `.bcol` text, and `serialize_sound()` the text of a
+  `.bfxr` file.
 - A bad asset gives no value and a message in `error`. A parameter out of its range is clamped, an unknown one ignored.
 - Some synths draw random numbers while they render. The same sound and seed give the same samples.
 - All functions run on any thread and side by side. The only shared state is `get_definitions()` and the
@@ -35,6 +37,23 @@ if (sound.has_value()) {
 - No set-up comes first. `initialize_logging()` (`bfxr_log.hpp`) is optional: it sends the library's log lines, which add
   detail to an error value, to the sinks of `erhe::log`; without it they are dropped. It needs `erhe::log` and
   `erhe::file` set up, as for the other erhe libraries.
+
+## Files
+
+A `.bfxr` text is one sound: `{synth_type, version, file_name, params}`, written as `Tab.serialize_params()` of bfxr2
+writes it. A `.bcol` text is what `SaveLoad.serialize_collection()` writes: per synth the sounds with their current and
+saved state, the selection, the two flags and the locks, and the active tab. `file_formats.hpp` gives all of it as a
+`Collection`, for an editor.
+
+- The reader brings parameters into the form `Synth::sanitize_params()` leaves them in: every parameter of the synth,
+  migrated from older versions, finite and in range. The page keeps the raw values of a file in Bfxr and Footsteppr, so
+  a file written from a `Collection` can differ from the one read.
+- A record of a synth that no longer exists is kept and written back. `key_order` keeps the keys of a loaded file in
+  their places.
+- The active tab comes from `active_tab_name`, else from `active_tab_index`, which counts the `legacy_tabs` of the
+  definitions; a retired name stands for the synth that replaced it.
+- A synth record needs `files`. A `selected_file_index` that names none of them selects nothing, and an absent flag is
+  off, both as after Open Data of the page. `locked_params` is what the file has: an editor puts it over the locks its synth holds.
 
 ## Key types
 

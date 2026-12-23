@@ -27,7 +27,7 @@ under `doc/`) is created by U19. They hold what is built; this plan holds what i
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U12 Mixr. U13 file formats. U14
+  - U12 Mixr. U14
     collection model. Review C2.
   - U18 audio output. U19 application shell. U20
     parameter panel and the input check. U21 sound list. U22 commands,
@@ -288,7 +288,7 @@ Main window:
 - I18 Waveform display: U23.
 - I19 Play, Play loop and Stop (`loop_preview`), keys Space and Enter:
   U22 (audio U18).
-- I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22 (logic U13).
+- I22 Save .bfxr (Ctrl+S), Save .bcol, Open Data (Ctrl+O): U22.
 - I23 Copy and Paste of a sound (Ctrl+C, Ctrl+V): U22.
 - I24 Drop of one `.bcol` or several `.bfxr` files on the window: U22.
 - I25 Menu bar File, Edit, Sound, Help with the commands of
@@ -297,8 +297,6 @@ Main window:
 
 Files:
 
-- I33 `.bfxr` read and write. I34 `.bcol` read and write, partial and old
-  collections, retired synths kept: U13.
 - I38 Tab state (files, selection, locks, flags), unique file names, new
   sound from parameters, delete, rename: U14.
 - I40 Templates from `.bcol` files: compiled into the library, which replaces `insert_templates.js` and `js/synths/templates.js`:
@@ -338,14 +336,6 @@ quotes its line of sample differences.
 
 - U12 Mixr (`Mixr.js`, `Mixr_DSP.js`). The swap of
   `Math.random` in `render_source` becomes a `Random` made from the seed.
-- U13 File formats (B7; opened parameters are finite and in their range, as
-  `Synth::sanitize_params()` leaves them, since the page keeps raw values in
-  Bfxr and Footsteppr and a bad length would allocate without bound; `SaveLoad.js` without the link functions,
-  `RealizedSound.js`, `Tab.serialize_params`). Check: its
-  filter against `golden/files/`; with the clone set, files written by
-  C++ are read back by the JavaScript through the tool and compare equal. A
-  test decodes a `.bfxr` text of every synth to samples through B11 alone,
-  in an empty working directory, and on two threads at once.
 - U14 (Mixr's `set_source()` with a synth, "Mix this sound", has no golden
   case: this unit adds one.) Collection model, in `src/bfxr/` with a test target of its own (I38 and the non-DOM logic of `Tab.js`:
   `find_unique_filename`, `create_new_sound_from_params`, `template_clicked`,
@@ -430,26 +420,22 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U12, U18, U19, U20, U22, U24.
+- Models. `opus`: U12, U14, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
-  specification): U13, U14, U21, U23,
+  specification): U21, U23,
   U25, U26.
-- Order and dependencies: U13,
-  U14 depend on U2 only (U14 on U13).
+- Order and dependencies: U14 depends on nothing here.
   U18 on U2. U19 on U18;
-  U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
+  U20 on U19 and U14; U21 on U20; U22 on U12, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
   (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
-  a lane's first build is small. U13, U14 run two at a time in
-  the lanes; their files do not overlap, because U2 created and listed
-  every file and the parity test takes its cases from the golden files.
+  a lane's first build is small. U12 runs in a lane beside U14.
   U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
 - Files owned: U2 `src/erhe/bfxr/`
   except the synth pairs.
   U12 `synths/mixr.*`.
-  U13 `file_formats*`.
   U14 `src/bfxr/collection*`.
   U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
