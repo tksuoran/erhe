@@ -6542,7 +6542,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
     {
         ERHE_PROFILE_SCOPE("initialize logging");
         erhe::file::initialize_logging();
-        erhe::file::log_program_directories();
+        erhe::file::log_program_directories(erhe::version::get_version_line("editor"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         gl::initialize_logging();
         gl_helpers::initialize_logging();

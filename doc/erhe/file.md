@@ -31,7 +31,7 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.
 - `ensure_directory_exists(path)` -- Create directory tree if needed.
-- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_resource_root_kind()`, `log_program_directories()` -- see "Program directories".
+- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_resource_root_kind()`, `log_program_directories(version_line)` -- see "Program directories".
 - `select_file_for_read()` / `select_file_for_write()` -- Native file dialogs returning optional paths.
 
 ## Program directories
@@ -74,8 +74,9 @@ not check that the file exists. `erhe::codegen::load_config()`, `Imgui_host` (th
 `Imgui_renderer` (the fonts), `Text_renderer` and `Debug_renderer` call them; `read()` does not, since it takes the paths
 of the user too. A program makes a relative path of its command line absolute before it enters its directories.
 
-`log_program_directories()` writes both roots and the executable; a program calls it right after
-`erhe::file::initialize_logging()`, so that it is the first line of the log.
+`log_program_directories(version_line)` writes the version line of the program ([version.md](version.md) "Version
+line"), both roots and the executable; a program calls it right after `erhe::file::initialize_logging()`, so that it
+is the first line of the log. `erhe::file` takes the text from the program and does not depend on `erhe::version`.
 
 ## Writing several files
 

@@ -149,6 +149,7 @@ target_link_libraries(
         erhe::renderer
         erhe::rendergraph
         erhe::verify
+        erhe::version
         erhe::window
         fmt::fmt
         imgui

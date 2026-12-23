@@ -54,6 +54,7 @@
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
 #include "erhe_scene_renderer/shader_variant_cache.hpp"
 #include "erhe_ui/ui_log.hpp"
+#include "erhe_version/version.hpp"
 //#include "erhe_verify/verify.hpp"
 #include "erhe_window/renderdoc_capture.hpp"
 #include "erhe_window/window.hpp"
@@ -694,7 +695,7 @@ auto run_example() -> int
         }
     }
     erhe::file::initialize_logging();
-    erhe::file::log_program_directories();
+    erhe::file::log_program_directories(erhe::version::get_version_line("example"));
 
     example::initialize_logging();
 #if defined(ERHE_GRAPHICS_API_OPENGL)

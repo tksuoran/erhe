@@ -28,6 +28,9 @@ polls the session once per frame. The windows use the session while they draw, s
 leave (`Game::request_join()` and the like), and the next `update()` carries the last request out. `Player_control` answers "what can this unit do" with the rules of `core/` on a
 `Known_state`, a game state made of the view.
 
+`hextiles --help` lists the options of the program; `hextiles --version` writes its version line
+([erhe/version.md](erhe/version.md) "Version line"). The window title has the version.
+
 ## Playing on two or more computers
 
 1. Build the target `hextiles` from the same commit on each computer ([building.md](building.md)); operating systems and

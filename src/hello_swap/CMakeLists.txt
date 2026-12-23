@@ -53,6 +53,7 @@ target_link_libraries(
         erhe::math
         erhe::utility
         erhe::verify
+        erhe::version
         erhe::window
 )
 

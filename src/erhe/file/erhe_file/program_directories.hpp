@@ -57,8 +57,8 @@ enum class Enter_result : unsigned int
 // Makes the user root the working directory. When it is not entered, stderr has the reason.
 [[nodiscard]] auto enter_program_directories(std::string_view program) -> Enter_result;
 
-// The first line of the log; after initialize_logging()
-void log_program_directories();
+// The first line of the log, which starts with version_line; after initialize_logging()
+void log_program_directories(std::string_view version_line);
 
 // A file or directory that the program only reads, such as "res/shaders"
 [[nodiscard]] auto get_resource_path(const std::filesystem::path& path) -> std::filesystem::path;

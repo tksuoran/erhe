@@ -1,6 +1,6 @@
 # Writes the erhe_version translation unit (script mode, run by the
 # erhe_version_stamp target at every build and once at configure time):
-#   cmake -DERHE_VERSION_OUTPUT=<version.cpp> -DERHE_PROJECT_VERSION=<x.y>
+#   cmake -DERHE_VERSION_OUTPUT=<version.cpp> -DERHE_PROJECT_VERSION=<x.y.z>
 #         -DERHE_SOURCE_DIR=<source tree> -P generate_version.cmake
 # The file is replaced only when its content changes (configure_file
 # COPYONLY), so a build with an unchanged commit recompiles nothing.

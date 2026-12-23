@@ -55,6 +55,7 @@ target_link_libraries(${_target}
         erhe::log
         erhe::net
         erhe::verify
+        erhe::version
         fmt::fmt
         hextiles_agent_lib
 )

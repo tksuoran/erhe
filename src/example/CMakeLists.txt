@@ -69,6 +69,7 @@ target_link_libraries(
         erhe::scene_renderer
         erhe::ui
         erhe::verify
+        erhe::version
         erhe::window
 )
 

@@ -50,6 +50,7 @@
 #include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"
 #include "erhe_ui/ui_log.hpp"
+#include "erhe_version/version.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -67,6 +68,11 @@
 namespace hextiles {
 
 namespace {
+
+[[nodiscard]] auto get_window_name() -> std::string
+{
+    return std::string{"erhe HexTiles "} + erhe::version::get_project_version() + " by Timo Suoranta";
+}
 
 [[nodiscard]] auto get_run_kind(const Run_options& options) -> Run_kind
 {
@@ -119,7 +125,7 @@ public:
                 .mode                     = options.window_mode,
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
                 .size                     = glm::ivec2{1920, 1080},
-                .title                    = "erhe HexTiles by Timo Suoranta",
+                .title                    = get_window_name(),
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
             }
         }
@@ -191,7 +197,7 @@ public:
         m_tile_renderer.request_terrain_set(m_menu_window.get_game().get_view_settings().tile_set); // loaded at the start of the first frame
 
         m_window.set_title(
-            erhe::window::format_window_title("erhe HexTiles by Timo Suoranta", m_graphics_device.get_info().api_info)
+            erhe::window::format_window_title(get_window_name().c_str(), m_graphics_device.get_info().api_info)
         );
 
         //// auto& root_event_handler = m_window.get_root_window_event_handler();
@@ -760,7 +766,7 @@ auto run_hextiles(const Run_options& options) -> int
         }
     }
     erhe::file::initialize_logging();
-    erhe::file::log_program_directories();
+    erhe::file::log_program_directories(erhe::version::get_version_line("hextiles"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     gl::initialize_logging();
 #endif

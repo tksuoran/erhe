@@ -17,7 +17,7 @@ set(CMAKE_WARN_DEPRECATED FALSE)
 
 project(
     erhe
-    VERSION      1.0
+    VERSION      0.1.0
     HOMEPAGE_URL "https://github.com/tksuoran/erhe"
     LANGUAGES    C CXX
 )

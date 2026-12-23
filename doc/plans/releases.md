@@ -107,9 +107,10 @@ P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release
 `animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened). Windows: the three
 programs and `erhe_tests` build in Debug with fixes that are on the Windows clone only; Release is not built and
 no program was run there. The map of hextiles has not run on OpenGL.
-P16. Version: `project(erhe VERSION 1.0)` and `erhe::version` (`doc/erhe/version.md`), which the editor logs;
-hextiles and bfxr do not link it, and no program shows a version or has `--version`. No `v*` tag exists.
-`CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs.
+P16. Version: `project(erhe VERSION 0.1.0)`; the editor, hextiles and bfxr have `--version`, every program's first
+log line has the version, and the title of hextiles and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
+tag exists. `CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs. The Android package
+has its own `versionName "1.0"` (`android-project/app/build.gradle`).
 
 ### Licences
 
@@ -350,12 +351,11 @@ that the user starts.
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
 2. Assets: apply D12. Left: `res/editor/models/` and the test scenes out of the package set, Footsteppr.
-3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6 but for the
-   version). Not verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
+3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6). Not
+   verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
 4. Done on Linux: directories for the editor (R5) and `--mcp` (D9). Not verified: Windows, macOS and Android are not built;
    a fetch was run without a network only (its staging directory is in the user root); the USD parts are compiled, not run.
-5. Version: `project(VERSION)` per D2, `--version` and the first log line in the three programs, the version in
-   the window title of hextiles and in bfxr's About. Check: the three `--version` outputs.
+5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
 6b. The code of P21: written anew, credited or deleted, one commit per row or group, with the table of licences brought up to date.
    Check: for a shader, images of a scene that uses it before and after (`render_scene_image`), equal but for rounding; for the hash,

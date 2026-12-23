@@ -5,6 +5,7 @@
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
+#include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
 
@@ -133,11 +134,16 @@ auto main(int argc, char** argv) -> int
             ("no-shader-analytics", "Do not analyze the programs the editor builds with the Mali / PowerVR offline compilers in background tasks (the Android behavior); --shader-analytics still loads")
             ("no-headset-culling", "Draw the headset's color passes unculled for this session (A/B against the culled draws)")
             ("fix-spot-lights", "Fix up spot lights when loading glTF assets: full color value, intensity 1000, doubled outer cone angle, inner cone angle taken from the original outer cone angle")
+            ("version",  "Print the version")
             ("h,help",   "Print usage");
         options.allow_unrecognised_options();
         const cxxopts::ParseResult result = options.parse(argc, argv);
         if (result.count("help") != 0) {
             std::printf("%s\n", options.help().c_str());
+            return 0;
+        }
+        if (result.count("version") != 0) {
+            std::printf("%s\n", erhe::version::get_version_line("editor").c_str());
             return 0;
         }
         startup_commands_path.read(result, "commands");

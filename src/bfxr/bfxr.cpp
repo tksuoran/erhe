@@ -33,6 +33,7 @@
 #include "erhe_rendergraph/rendergraph.hpp"
 #include "erhe_rendergraph/rendergraph_log.hpp"
 #include "erhe_verify/verify.hpp"
+#include "erhe_version/version.hpp"
 #include "erhe_window/clipboard.hpp"
 #include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"
@@ -415,7 +416,7 @@ auto run_bfxr(const Run_options& options) -> int
         erhe::log::load_log_configuration(logging_config.value());
     }
     erhe::file::initialize_logging();
-    erhe::file::log_program_directories();
+    erhe::file::log_program_directories(erhe::version::get_version_line("bfxr"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     gl::initialize_logging();
 #endif

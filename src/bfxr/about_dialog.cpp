@@ -4,12 +4,14 @@
 #include "erhe_bfxr/embedded_data.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_verify/verify.hpp"
+#include "erhe_version/version.hpp"
 
 #include <imgui/imgui.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <string_view>
 
 namespace bfxr {
@@ -65,7 +67,9 @@ void draw_link(const char* const label, const char* const url)
 
 void draw_about()
 {
+    static const std::string version_line = erhe::version::get_version_line("bfxr");
     draw_paragraph("Make sound effects for your games!");
+    draw_paragraph(version_line);
     draw_paragraph("Bfxr is an open-source tool based on DrPetter's sfxr, written by your friendly neighbourhood increpare. This program is a port of bfxr2 to C++.");
     draw_paragraph("Footsteppr is a port of obiwannabe's footstep generator, originally written in puredata.");
     draw_link("increpare",                     "https://increpare.com/");

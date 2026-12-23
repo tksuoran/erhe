@@ -310,10 +310,11 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
 #endif
 }
 
-void log_program_directories()
+void log_program_directories(const std::string_view version_line)
 {
     log_file->info(
-        "Resource root '{}', user root '{}', executable '{}'",
+        "{}: resource root '{}', user root '{}', executable '{}'",
+        version_line,
         to_string(s_program_directories.resource_root),
         to_string(s_program_directories.user_root),
         to_string(s_program_directories.executable)

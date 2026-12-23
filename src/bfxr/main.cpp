@@ -2,6 +2,7 @@
 
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
 
@@ -56,10 +57,15 @@ auto main(int argc, char** argv) -> int
             ("seed",       "The same seed and actions give the same sounds (default: another seed at each start)", cxxopts::value<std::uint32_t>())
             ("open",       "Open this .bfxr or .bcol file; can be given more than once", cxxopts::value<std::string>())
             ("scale",      "Scale of the user interface (0: that of the display)", cxxopts::value<float>()->default_value("0"))
+            ("version",    "Print the version")
             ("h,help",     "Print usage");
         const cxxopts::ParseResult result = options.parse(argc, argv);
         if (result.count("help") != 0) {
             std::printf("%s\n", options.help().c_str());
+            return EXIT_SUCCESS;
+        }
+        if (result.count("version") != 0) {
+            std::printf("%s\n", erhe::version::get_version_line("bfxr").c_str());
             return EXIT_SUCCESS;
         }
         if (!result.unmatched().empty()) {

@@ -22,6 +22,7 @@ is left to do is in [plans/bfxr.md](plans/bfxr.md).
 | `--script <file>` | Plays the steps of a JSON file and ends ("Script") |
 | `--frames <n>` | Ends after this many frames |
 | `--screenshot <file>` | With `--headless`: writes the last frame as a PNG file |
+| `--version` | Writes the version line ([erhe/version.md](erhe/version.md) "Version line") and ends; About shows the same line |
 
 The exit code is 0 unless something failed: an option, a file of `--open`, a step, a script that `--frames` cuts short, or
 the screenshot. The log (`logs/log.txt`, or `ERHE_LOG_FILE`) has the reason. With the environment variable

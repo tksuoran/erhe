@@ -1,6 +1,7 @@
 #include "hextiles.hpp"
 
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
 
@@ -52,10 +53,15 @@ auto main(int argc, char** argv) -> int
             ("port",       "With --continue: the port of the lobby (0: the one of the last hosted game)", cxxopts::value<int>()->default_value("0"))
             ("script",     "Play the steps of this JSON file and exit; the exit code is 0 when all succeed (doc/hextiles.md)", cxxopts::value<std::string>()->default_value(""))
             ("sound",      "Sound: standard, none, silent (mixed and not played) or missing (as on a computer without a sound device); standard is none with --headless", cxxopts::value<std::string>()->default_value("standard"))
+            ("version",    "Print the version")
             ("h,help",     "Print usage");
         const cxxopts::ParseResult result = options.parse(argc, argv);
         if (result.count("help") != 0) {
             std::printf("%s\n", options.help().c_str());
+            return EXIT_SUCCESS;
+        }
+        if (result.count("version") != 0) {
+            std::printf("%s\n", erhe::version::get_version_line("hextiles").c_str());
             return EXIT_SUCCESS;
         }
         if (result.count("headless") != 0) {

@@ -11,6 +11,7 @@
 #include "erhe_file/file_log.hpp"
 #include "erhe_file/program_directories.hpp"
 #include "erhe_log/log.hpp"
+#include "erhe_version/version.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -116,7 +117,7 @@ void initialize_logging(const std::string& name, const erhe::file::Enter_result 
     }
     erhe::file::initialize_logging();
     if (directories == erhe::file::Enter_result::entered) {
-        erhe::file::log_program_directories();
+        erhe::file::log_program_directories(erhe::version::get_version_line("hextiles_agent"));
     }
     hextiles::initialize_core_logging();
     hextiles::initialize_agent_logging();

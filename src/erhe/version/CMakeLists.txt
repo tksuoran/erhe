@@ -24,12 +24,13 @@ add_custom_target(
 )
 set_property(TARGET erhe_version_stamp PROPERTY FOLDER "erhe")
 
-add_library(${_target} "${ERHE_VERSION_CPP}")
+add_library(${_target} "${ERHE_VERSION_CPP}" version_line.cpp)
 add_library(erhe::version ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_version/version.hpp
     generate_version.cmake
+    version_line.cpp
 )
 add_dependencies(${_target} erhe_version_stamp)
 

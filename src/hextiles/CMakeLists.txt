@@ -170,6 +170,7 @@ target_link_libraries(
         erhe::ui
         erhe::utility
         erhe::verify
+        erhe::version
         erhe::window
         hextiles_core
         hextiles_net
