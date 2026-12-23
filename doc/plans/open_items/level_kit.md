@@ -83,7 +83,7 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Level kit shapes as geometry graphs, 62 of 104 remain: read
+- **52.** Level kit shapes as geometry graphs, 60 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
@@ -93,19 +93,16 @@ one support carrying 1,000 items.
   `usd_conversions.hpp`): cones of USD files come in half as wide as they are.
   The glTF side had the same fault and is fixed. The fix widens the cones of USD
   scenes saved before: the user decides.
-- `scripts/kit_shape_files_verify.py --shapes` with `machine.pillow_block`,
-  `traversal.trestle` or `industrial.vent` alone, or with `industrial.pipe`
-  alone or beside others: the export makes one mesh more
-  than the check "makes the meshes and BVHs of the near shapes alone" counts,
-  and with `architecture.buttress` or `machine.crankshaft` two more. The C++
-  shapes of trestle, buttress and crankshaft write the same number of meshes as
-  their files; find which meshes differ in geometry alone.
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
   no valid hull and was not attached", so the tank has no collision. Other
   shapes log the hull message too (55 to 152 points; a full
-  `level_tools_verify.py` run shows them). Start with
+  `level_tools_verify.py` run shows them), and a `machine.washer` of the form
+  `lock`, diameter 0.5, thickness 0.002 gets a hull of 0 vertices. Start with
   `box3d_hull_builder.cpp` and the edge limit in `doc/erhe/box3d_physics.md`.
+- Geometry Graph window: a node added at (320, 0) came back at (0, 0) after undo
+  and redo, seen in `kit_shape_graph_verify.py --only-interface`; the cause is not
+  traced.
 - Kit shapes with two vertices that almost meet at some values
   (`get_kit_near_miss_shapes()`): architecture.roof, light.garland,
   nature.bamboo, nature.palm_shrub, prop.cart, ruin.cracked_floor. Make the

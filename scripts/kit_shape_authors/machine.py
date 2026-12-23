@@ -1215,9 +1215,251 @@ def author_bevel_gear(editor):
         shape.link(marks[f"up_{q}"], connector, "up")
     return shape
 
+def author_spring(editor):
+    shape = Shape_author(editor, "Spring", part="sweep")
+    shape.image_zoom = 0.35
+    form = shape.choice((0, 0), "form", "Compression, extension or torsion", ("compression", "extension", "torsion"))
+    diameter = shape.length((0, 420), "diameter", "Diameter of the coil at the wire's middle", 0.2, (0.04, 2.0), (0.15, 0.3, 0.05), scale="meters")
+    wire = shape.length((0, 840), "wire", "Thickness of the wire", 0.02, (0.004, 0.1), (0.015, 0.03, 0.005), scale="meters")
+    coils = shape.seeded_int((0, 1260), "coils", "Coils, a compression spring's two end coils among them", 8, (3, 16), (5, 10))
+    length = shape.length((0, 1680), "length", "Height of a compression spring; at least its closed height", 0.4, (0.05, 4.0), (0.3, 0.6, 0.05), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "diameter": diameter, "wire": wire, "coils_in": ("int", coils), "length": length}, [
+        "bool compression = eq(form, 0)",
+        "bool extension = eq(form, 1)",
+        "bool torsion = eq(form, 2)",
+        "int coils = clamp(coils_in, 3, 16)",
+        "int total = 12 * coils",                            # stretches of the coil
+        "r = diameter / 2",                                  # of the coil's middle
+        "half = wire / 2",
+        "minus_half = -half",
+        "pitch = 1.08 * wire",                               # of a closed coil
+        # A compression spring is its length high, at least its closed height; the others are wound tight.
+        "high = select(compression, max(length, pitch * (coils + 1)), pitch * coils + wire)",
+        "axis_y = (r + half) * cos(pi / 12)",                # a lying spring's lowest sides are on the ground
+        "top = high - half",
+        "second = half + pitch",
+        "leg = 3 * r",
+        "coil_half = pitch * coils / 2",                     # of an extension spring
+        "reach = coil_half + r",                             # of its hooks' far points
+        "int stations = total + 1 + 2 * torsion",
+        "int hooked = total + 17",
+        "vec3 start_at = select(extension, -reach, torsion * r); select(extension, axis_y, torsion * half); torsion * leg",
+        "vec3 end_at = select(extension, reach, torsion * r); select(extension, axis_y, select(torsion, top, high)); -torsion * leg",
+        "vec3 start_out = -extension; -compression; torsion",
+        "vec3 end_out = extension; compression; -torsion",
+        "vec3 up = 0; not(compression); compression"
+    ], width=620)
+
+    def take(*names, **typed):
+        return {**{name: sizes[name] for name in names}, **{name: (type_name, sizes[name]) for name, type_name in typed.items()}}
+
+    # About Y from +X toward -Z: a flat coil on the ground, then the coils up to the top; a torsion spring has a leg more at each end.
+    station = [
+        "k = i - torsion",
+        "bool first = and(torsion, eq(i, 0))",
+        "bool last = and(torsion, eq(k, total + 1))",
+        "bool leg_end = or(first, last)",
+        "angle = 2 * pi * k / 12"
+    ]
+    centers = shape.formula_points((1100, 0), take("r", "half", "second", "top", "pitch", "leg", total="int", torsion="bool", compression="bool"), station + [
+        "opened = select(gt(k, total - 12), top, second + (top - pitch - second) * (k - 12) / max(total - 24, 1))",
+        "tight = second + (top - second) * (k - 12) / (total - 12)",
+        "y = select(lt(k, 12), half, select(compression, opened, tight))",
+        "x = select(leg_end, r, r * cos(angle))",
+        "z = select(leg_end, (first - last) * leg, -r * sin(angle))",
+        "x; select(first, half, select(last, top, y)); z"
+    ], count=sizes["stations"], width=620)
+    sides = shape.formula_points((1100, 800), take(total="int", torsion="bool"), station + [
+        "select(leg_end, 1, cos(angle)); 0; select(leg_end, 0, -sin(angle))"
+    ], count=sizes["stations"])
+    coil = shape.part_node("sweep", (1900, 0), {"centers": centers, "sides": sides, "side scale": sizes["minus_half"], "up scale": sizes["half"]},
+                           node=shape.part, cell="diagonal_a", along="longest_cell", up=[0.0, 1.0, 0.0])
+
+    # Along X: a hook of eight stretches, the coil, and a hook. No point of a coil lies straight under the axis.
+    station = [
+        "bool hook = or(lt(i, 8), gt(i, total + 8))",
+        "end = select(lt(i, 8), -1, 1)",
+        "hook_k = select(lt(i, 8), 8 - i, i - 8 - total)",   # stretches from the coil's end
+        "hook_angle = pi * (hook_k / 8 - 0.5)",
+        "turn = (i - 8) / 12",
+        "angle = 2 * pi * (turn + 0.5 / 12)",
+        "out_x = hook * end * cos(hook_angle)",
+        "out_y = select(hook, sin(hook_angle) * cos(pi / 12), -cos(angle))",  # a hook stands toward the coil's end point, from the axis
+        "out_z = select(hook, sin(hook_angle) * sin(pi / 12), -sin(angle))"
+    ]
+    centers = shape.formula_points((1100, 1500), take("r", "coil_half", "pitch", "axis_y", total="int"), station + [
+        "x = select(hook, end * coil_half, pitch * turn - coil_half)",
+        "x + r * out_x; axis_y + r * out_y; r * out_z"
+    ], count=sizes["hooked"], width=620)
+    sides = shape.formula_points((1100, 2200), take(total="int"), station + ["out_x; out_y; out_z"], count=sizes["hooked"], width=620)
+    # The joints are mitred between the coil's frame and the hook's.
+    ups = shape.formula_points((1100, 2800), take(total="int"), [
+        "bool joint = or(eq(i, 8), eq(i, total + 8))",
+        "bool hook = or(lt(i, 8), gt(i, total + 8))",
+        "bool across = or(hook, joint)",
+        "not(hook); -across * sin(pi / 12); across * cos(pi / 12)"
+    ], count=sizes["hooked"], width=620)
+    hooked = shape.part_node("sweep", (1900, 1500), {"centers": centers, "sides": sides, "ups": ups, "side scale": sizes["minus_half"],
+                                                     "up scale": sizes["half"]}, cell="diagonal_a", along="longest_cell")
+    chosen = shape.part_node("switch_part", (2250, 0), {"index": form, "option 0": coil, "option 1": hooked, "option 2": coil})
+
+    machine_shape_output(
+        shape, chosen, (2950, 0), (2600, 0),
+        id="machine.spring", display_name="Spring",
+        description="Coil spring, its wire along a helix of twelve stretches to a coil. Compression: standing on the origin, "
+                    "its length high, its two end coils closed and flat. Extension: lying along X, wound tight, with a hook at "
+                    "each end. Torsion: standing, wound tight, with a leg from each end, toward +Z on the ground and toward "
+                    "-Z at the top. Start and end are its two ends.",
+        tags=["decoration", "machine", "spring", "size:0.2x0.4"], material_slots=["steel"],
+        collision="convex_hull", origin_rule="base_contains_origin"
+    )
+    for y, name, at, out in ((500, "start", "start_at", "start_out"), (710, "end", "end_at", "end_out")):
+        connector = shape.connector((2250, y), name, SIDES["+x"], at=("position", sizes[at]))
+        shape.link(sizes[out], connector, "outward")
+        shape.link(sizes["up"], connector, "up")
+    shape.handle(length, "+y", "from_base", at=(0.95, 0.5, 0.5), only_if=(form, ["compression"]))
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, "proportional", at=(0.5, 0.04, 0.5), only_if=(form, ["compression", "torsion"]))  # on the end coil
+    for side in ("+z", "-z"):
+        shape.handle(diameter, side, "proportional", only_if=(form, ["extension"]))
+    return shape
+
+
+def author_worm(editor):
+    shape = Shape_author(editor, "Worm", part="lathe")
+    shape.image_zoom = 0.35
+    form = shape.choice((0, 0), "form", "The worm or its wheel", ("worm", "wheel"))
+    module = shape.length((0, 420), "module", "Pitch over kit_pi: the wheel's pitch diameter for each tooth", 0.03, (0.005, 0.2), (0.02, 0.04, 0.01), scale="meters")
+    diameter = shape.length((0, 840), "diameter", "Pitch diameter of the worm; at least three modules", 0.12, (0.02, 1.0), (0.1, 0.16, 0.02), scale="meters")
+    starts = shape.seeded_int((0, 1260), "starts", "Threads of the worm", 1, (1, 3), (1, 2))
+    turns = shape.seeded_int((0, 1680), "turns", "Turns of each thread", 4, (2, 6), (3, 5))
+    teeth = shape.seeded_int((0, 2100), "teeth", "Teeth of the wheel", 24, (16, 40), (20, 30))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "module": module, "diameter": diameter, "starts_in": ("int", starts), "turns_in": ("int", turns)}, [
+        "bool wheel = eq(form, 1)",
+        "int starts = clamp(starts_in, 1, 3)",
+        "int turns = clamp(turns_in, 2, 6)",
+        "radius = max(diameter / 2, 1.5 * module)",          # of the pitch cylinder
+        "lead = pi * module * starts",                       # the thread's advance in a turn
+        # The thread reaches a module out of the pitch cylinder and 1.25 modules into it, like a rack's tooth.
+        "half = module / 2",
+        "minus_depth = -1.125 * module",
+        "middle = radius - 0.125 * module",
+        "shaft = (radius - 1.15 * module) * cos(pi / 12)",   # under a wheel's tooth tips
+        "axis_y = (radius + module) * cos(pi / 12)",         # a lying worm rests on its thread
+        # The thread crosses the top a quarter of the axial pitch from a gap's middle, where a joined wheel's tooth stands.
+        "phase = 0.25 - starts * 11 / 24 + starts * turns / 2",
+        "shift = pi * module * (phase - round(phase))",
+        "first = shift - lead * turns / 2",
+        "reach = lead * turns / 2 + 2 * shaft + abs(shift)",
+        "long = 2 * reach",
+        "int stations = 12 * turns + 1",
+        "int threads = select(wheel, 0, starts)",
+        "vec3 bar_at = -reach; axis_y; 0"
+    ], width=460)
+    wheel = shape.formulas((340, 1300), {"wheel": ("bool", sizes["wheel"]), "module": module, "teeth_in": ("int", teeth), "radius": sizes["radius"], "lead": sizes["lead"]}, [
+        "int teeth = clamp(teeth_in, 16, 40)",
+        "int cut = select(wheel, teeth, 0)",
+        "int segments = clamp(2 * teeth, 16, 48)",
+        "pitch = module * teeth / 2",
+        "width = 1.2 * radius",
+        "lean = lead / (2 * pi * radius)",                   # of the teeth: the thread's lead over the worm's pitch circumference
+        "root = pitch - 1.25 * module",
+        "bore = 0.15 * root",
+        "bush_in = 0.7 * bore",
+        "bush_out = 1.4 * bore",
+        "bush_top = 1.25 * width"
+    ], width=460)
+
+    # A frame with x = +Y and y = +X: the frame along +Y as a beam, turned a quarter about Y.
+    beam = shape.part_node("frame", (900, -420), {}, form=6, direction=[0.0, 1.0, 0.0])
+    place = shape.part_node("frame", (900, -160), {"origin": sizes["bar_at"]}, form=1, direction=[0.0, 0.0, 1.0])
+    bar = shape.part_node("prism", (1280, -420), {"frame": beam, "radius": sizes["shaft"], "high y": sizes["long"]}, segments=12, low_y=0.0, slot=1)
+    shaft = shape.part_node("transform_part", (1640, -420), {"in": bar, "matrix": place})
+
+    with shape.for_each((1280, 160), "Threads", "sweep", sizes["threads"], starts=("int", sizes["starts"]), stations=("int", sizes["stations"]),
+                        **{name: sizes[name] for name in ("first", "lead", "middle", "axis_y", "half", "minus_depth")}) as each:
+        stations = (each.inputs["stations"], 0)
+        turn = [
+            "turn = i / 12",
+            "angle = 2 * pi * (turn + 0.5 / 12 + start / starts)"   # no point of a turn lies straight under the axis
+        ]
+        threads = {"start": ("int", each.i), "starts": ("int", each.inputs["starts"])}
+        centers = shape.formula_points((340, 340), {**threads, **{name: each.inputs[name] for name in ("first", "lead", "middle", "axis_y")}}, turn + [
+            "first + lead * turn; axis_y - middle * cos(angle); -middle * sin(angle)"
+        ], count=stations, width=520)
+        sides = shape.formula_points((340, 860), threads, turn + ["0; -cos(angle); -sin(angle)"], count=stations, width=520)
+        shape.part_node("sweep", (980, 340), {"centers": centers, "sides": sides, "side scale": each.inputs["minus_depth"], "up scale": each.inputs["half"]},
+                        node=each.part, cell="diagonal_a", along="longest_cell", up=[1.0, 0.0, 0.0])
+        shape.placed[each.output] = (1360, 340)
+    threads = each.node
+
+    body = shape.formula_profile((900, 1300), {name: wheel[name] for name in ("bore", "root", "width")}, ring_rows("bore", "root", "0", "width"))
+    rim = turned(shape, (1280, 1300), {"profile": body, "segments": wheel["segments"]}, node=shape.part, bottom="loop", top="loop")
+    bush = shape.formula_profile((900, 1700), {name: wheel[name] for name in ("bush_in", "bush_out", "bush_top")}, ring_rows("bush_in", "bush_out", "0", "bush_top"))
+    bush = ring(shape, (1280, 1700), bush, 12, slot=1)
+    with shape.for_each((1280, 2100), "Teeth", "loft", wheel["cut"], module=module, **{name: wheel[name] for name in ("pitch", "width", "lean")}) as each:
+        # Ring 0 is the foot. Its corners stand out along (x, z) and lean along (z, -x), centered halfway up.
+        points = shape.formula_points((340, 340), {"tooth": ("int", each.i), "teeth": ("int", each.n), **{name: each.inputs[name] for name in ("module", "pitch", "width", "lean")}}, [
+            "angle = 2 * pi * (tooth - 0.25) / teeth",       # a quarter pitch before the mesh connector on +X
+            "x = cos(angle)",
+            "z = -sin(angle)",
+            "shift = (i - 0.5) * width * lean",
+            *(row for c, (out, along) in enumerate(((-1.4, "-1.05"), (0, "-pi / 4"), (1, "-0.4"), (1, "0.4"), (0, "pi / 4"), (-1.4, "1.05"))) for row in (
+                f"out_{c} = pitch + {out} * module",
+                f"along_{c} = {along} * module + shift"
+            )),
+            *(f"out_{c} * x + along_{c} * z; i * width; out_{c} * z - along_{c} * x" for c in range(6))
+        ], count=2, width=520)
+        shape.part_node("loft", (980, 340), {"points": points}, node=each.part, ring_points=6, seam_point=0)
+        shape.placed[each.output] = (1360, 340)
+
+    chosen = shape.part_node("switch_part", (2000, 0), {"index": form})
+    shape.join_option(chosen, 0, shaft, threads)
+    shape.join_option(chosen, 1, rim, bush, each.node)
+
+    machine_shape_output(
+        shape, chosen, (2750, 0), (2400, 0),
+        id="machine.worm", display_name="Worm",
+        description="Worm: a shaft (slot steel) along X with a helical thread of twelve stretches to a turn, lying on its"
+                    " thread; its lead is kit_pi times the module for each start. Or the worm wheel it drives, lying flat"
+                    " with a bush (slot steel) in its bore: its pitch diameter is its teeth times the module.",
+        tags=["decoration", "machine", "gear", "worm", "size:0.5x0.15"], material_slots=["metal", "steel"],
+        collision="triangle_mesh", origin_rule="base_contains_origin"
+    )
+
+    # The worm's axis lies along X and its mesh connector is on top; the wheel lies flat and has four, at the teeth nearest the quarter turns.
+    marks = shape.formulas((1640, 700), {"wheel": ("bool", sizes["wheel"]), **{name: sizes[name] for name in ("reach", "axis_y", "radius")},
+                                         "teeth": ("int", wheel["teeth"]), **{name: wheel[name] for name in ("pitch", "width", "bush_top")}}, [
+        "vec3 axis = select(wheel, 0, reach); select(wheel, bush_top, axis_y); 0",
+        "vec3 axis_out = not(wheel); wheel; 0",
+        "vec3 axis_up = 0; not(wheel); wheel",
+        "vec3 mesh = wheel * pitch; select(wheel, width / 2, axis_y + radius); 0",
+        "vec3 mesh_out = wheel; not(wheel); 0",
+        "vec3 mesh_up = 0; wheel; not(wheel)",
+        *(row for q in (2, 3, 4) for row in (
+            f"turn_{q} = 2 * pi * floor({q - 1} * teeth / 4) / teeth",
+            f"vec3 out_{q} = cos(turn_{q}); 0; -sin(turn_{q})",
+            f"vec3 at_{q} = pitch * out_{q}.x; width / 2; pitch * out_{q}.z"
+        ))
+    ], width=460)
+    shape.connector((2240, 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for y, name in ((630, "axis"), (840, "mesh")):
+        connector = shape.connector((2240, y), name, SIDES["+x"], at=("position", marks[name]))
+        shape.link(marks[f"{name}_out"], connector, "outward")
+        shape.link(marks[f"{name}_up"], connector, "up")
+    for q in (2, 3, 4):
+        connector = shape.connector((2240, 630 + 210 * q), f"mesh_{q}", SIDES["+x"], at=("position", marks[f"at_{q}"]), only_if=sizes["wheel"])
+        shape.link(marks[f"out_{q}"], connector, "outward")
+    return shape
+
+
 AUTHORS = {"machine.crankshaft": author_crankshaft, "machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing, 
     "machine.gear": author_gear, "machine.rack": author_rack, "machine.piston": author_piston, "machine.connecting_rod": author_connecting_rod,
     "machine.follower": author_follower, "machine.washer": author_washer, "machine.nut": author_nut,
     "machine.cam": author_cam, "machine.camshaft": author_camshaft, "machine.bevel_gear": author_bevel_gear,
-    "machine.pulley": author_pulley, "machine.cylinder": author_cylinder
+    "machine.pulley": author_pulley, "machine.cylinder": author_cylinder, "machine.spring": author_spring, "machine.worm": author_worm
 }

@@ -75,6 +75,16 @@ public:
     Kit_connector_types types{};
 };
 
+// What a shape states of a connector whether or not its values have it.
+class Kit_connector_declaration
+{
+public:
+    std::string         name;
+    Kit_connector_types types{};
+
+    [[nodiscard]] auto operator==(const Kit_connector_declaration&) const -> bool = default;
+};
+
 // K1.4, K13: the types a join of the two sets can be made over: the ones both accept, rail only between a host and a rider.
 [[nodiscard]] constexpr auto get_join_types(const Kit_connector_types a, const Kit_connector_types b) -> Kit_connector_types
 {

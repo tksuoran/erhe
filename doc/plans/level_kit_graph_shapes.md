@@ -77,22 +77,13 @@ are under "Decisions".
 
 ### Next steps
 
-42 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+44 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
 Units 0 to 4 are built (0 to 2 reviewed by Fable), and the first batch of
 unit 5. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
-1. **Two gaps of unit 5's first batch**, an `opus` unit:
-   - `connector` gets an `only if` input, as `handle` has: `machine.worm` has
-     three connectors and its wheel six.
-   - `machine.spring` matches its original, but `kit_shape_files_verify.py`
-     compares the count of a hull's source points, which differs by the last bit
-     of `cosf` / `sinf` at four stations. Either the formulas get a
-     single-precision `cos` and `sin`, or that check compares the hull and not
-     its source points; a graph need not repeat the last bit (D8). The entry and
-     its file are kept in `build/skipped_shapes/` of the worktree.
-2. **The rest of unit 5**: `architecture.torii`, `railing`, `bridge_deck`,
+1. **The rest of unit 5**: `architecture.torii`, `railing`, `bridge_deck`,
    `stepped_platform`, `stone_lantern`, `tower`, and by the survey of unit 4
    `light.garland`, `traversal.rope_bridge`, `ruin.broken_arch` and
    `broken_pillar`. The tower's wall and merlons and the stone lantern's window
@@ -147,9 +138,7 @@ disk.
    - They wait for `faces` (unit 6): the tower's wall and merlons, the stone lantern's window panel, the window wall's surround, the arch, the bolt's helix, the boat and the battlement's merlons.
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
-   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`; `prop.barrel`;
-   - `machine.spring` waits for a single-precision `cos` and `sin` in the formulas: the C++ takes `cosf` / `sinf` of its stations, which differ from the rounded double at a few angles. `Kit_shape_match` passes, but the collision hull counts other source points than the C++ shape's, which `kit_shape_files_verify.py` refuses;
-   - `machine.worm` waits for an "only if" input on the `connector` node: a worm has three connectors and a wheel six.
+   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping. Pilot: `architecture.door_wall`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
@@ -338,7 +327,7 @@ and slot). Nothing touches a mesh until a sink.
 | `get_ceiling_scale`, `collision` and `get_collision`, `get_seam_sides` | inputs of `shape_output` |
 | `mesh_kind`, `origin_rule`, `mirror_planes`, `randomness` | fields of `shape_output`; `randomness` is `seeded` when the graph holds a `random` node |
 | `generator` | input `mesh` of `shape_output` |
-| `get_connectors` | the `connector` nodes: name, accepted types, rail end, a place in the order; inputs `position`, `outward`, `up` |
+| `get_connectors` | the `connector` nodes: name, accepted types, rail end, a place in the order; inputs `position`, `outward`, `up`, `only if` |
 | `handles` | the `handle` nodes (D7), in their stated order |
 | `get_light_frames` | the `light_frame` nodes |
 | `check_combination`, `check_walkability` | the `check` nodes: a bool input and a message |
@@ -347,10 +336,9 @@ and slot). Nothing touches a mesh until a sink.
 | `foliage_radius`, `wind` | fields of `shape_output`; wind data per vertex is "Later" |
 | `detail_counts`, `detail_response` | field of `shape_output`; `finish_kit_shape_definition()`, factored out of the library's constructor (overview F12), adds `shading`, `detail` and the detail wrappers to C++ and graph shapes alike |
 
-A shape's connectors and handles are the same list at every value: the
-registration refuses a `connector` or `handle` node whose inputs depend
-on a `switch` that changes which nodes exist; values may change, the
-list may not.
+A shape's handles are the same list at every value, each with its condition.
+Its connectors are one declared list, of which the values have those whose
+`only if` is true (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
 
 ### D4 Part nodes, texture coordinates and shared points
 

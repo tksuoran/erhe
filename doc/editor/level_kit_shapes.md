@@ -4112,7 +4112,8 @@ thread, 4, 2 - 6; derived 3 - 5), `teeth` (of the wheel, 24, 16 - 40; derived
 20 - 30) and `seed`; slots `metal` and `steel`; a triangle mesh body; origin
 rule `base_contains_origin`; tags `decoration`, `machine`, `gear` and `worm`.
 Handles: none. `diameter` is the worm's pitch diameter, which changes nothing
-under three modules, and the wheel's width; `module` locates nothing.
+under three modules, and the wheel's width; `module` locates nothing. Built from
+`res/editor/kit_shapes/machine.worm.json`.
 
 - `worm`: a shaft (slot `steel`) along X under `starts` helical threads (slot
   `metal`), each a wire twelve stretches to a turn whose section is a module
@@ -4281,7 +4282,8 @@ convex hull body; origin rule `base_contains_origin`; tags `decoration`,
 Handles: a face of `length` (+y, on the top coil) for `compression`, and
 proportional ones of `diameter` across the coil: x on the lowest coil for
 `compression` and `torsion`, z for `extension`. The length of the torsion and
-the extension spring follows their coils and has none; `wire` is a thickness.
+the extension spring follows their coils and has none; `wire` is a thickness. Built from
+`res/editor/kit_shapes/machine.spring.json`.
 
 - `compression`: standing on the origin, its length high; its first coil
   lies flat on the ground and its last flat at the top, the coils between

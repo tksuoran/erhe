@@ -70,8 +70,9 @@ R-numbers). The build order is in
   a position, a unit outward axis (away from the piece) and a unit up axis
   normal to it. `Kit_shape_definition::get_connectors` computes them from the
   current values, so a frame follows its parameters (a wall's end moves with
-  its length, the stairs' top with rise and run); the names and their order are
-  the same at every value. A side connector has up +Y; "top" (+Y) and "base"
+  its length, the stairs' top with rise and run); a name is one
+  connector at every value, in one order; a shape whose forms differ
+  (`machine.worm`) leaves out those a form has not. A side connector has up +Y; "top" (+Y) and "base"
   (-Y, at the origin) have up +Z, so stacking keeps the heading. A shape
   lists first the connector a new piece of it most often attaches by (base for
   what stands on a surface, start for a wall, bottom for a climb), which the

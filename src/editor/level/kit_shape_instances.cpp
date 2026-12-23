@@ -130,15 +130,17 @@ public:
         }
         const std::vector<const Connector_node*>& connectors = members.connectors;
         const std::vector<const Supply_node*>&    supplies   = members.supplies;
-        result.connectors.resize(connectors.size());
         for (std::size_t i = 0, end = connectors.size(); i < end; ++i) {
-            if (std::string refusal = connectors[i]->make_connector(connector_names[i], result.connectors[i]); !refusal.empty() && result.error.empty()) {
+            if (std::string refusal = connectors[i]->add_connector(connector_names[i], result.connectors); !refusal.empty() && result.error.empty()) {
                 result.error              = std::move(refusal);
                 result.problem_node_index = get_asset_node_index(connectors[i]);
             }
         }
         const std::vector<std::string>& slots = output->get_fields().material_slots;
         for (std::size_t i = 0, end = supplies.size(); i < end; ++i) {
+            if (find_connector(result.connectors, supply_connector_names[i]) == nullptr) {
+                continue; // the values have not its connector
+            }
             const Kit_supply_fields& fields      = supplies[i]->get_fields();
             const bool               is_material = get_kind(fields.property) == Kit_property_kind::material;
             result.supply.push_back(

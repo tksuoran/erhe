@@ -165,6 +165,25 @@ namespace {
     return box;
 }
 
+// How far the hull of a body reaches both ways along the axes, the edge and the corner directions of a cube, in meters: equal
+// hulls reach as far, whatever points they were made of. Null when the shape is no hull.
+[[nodiscard]] auto hull_reach_json(const erhe::physics::ICollision_shape* const shape) -> json
+{
+    json reaches = json::array();
+    for (int i = 0; i < 27; ++i) {
+        const glm::vec3 direction{static_cast<float>((i % 3) - 1), static_cast<float>(((i / 3) % 3) - 1), static_cast<float>((i / 9) - 1)};
+        if (direction == glm::vec3{0.0f}) {
+            continue;
+        }
+        const std::optional<float> reach = (shape != nullptr) ? shape->get_hull_reach(glm::normalize(direction)) : std::nullopt;
+        if (!reach.has_value()) {
+            return json(nullptr);
+        }
+        reaches.push_back(reach.value());
+    }
+    return reaches;
+}
+
 [[nodiscard]] auto world_aabb_json(const erhe::scene::Node& node) -> json
 {
     const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(&node);
@@ -2194,6 +2213,7 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
             {"motion_mode",     physics.has_value() ? motion_mode_to_string(physics.value().motion_mode) : std::string{"none"}},
             {"collision_shape", collision_shape ? collision_shape->describe() : std::string{}},
             {"box",             aabb_json(get_body_box(collision_shape.get()))},
+            {"hull_reach",      hull_reach_json(collision_shape.get())},
             {"has_body",        get_node_rigid_body(*node) != nullptr}
         };
         piece["pass_through"] = (node->get_flag_bits() & Editor_item_flags::pass_through) != 0;

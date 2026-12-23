@@ -2302,8 +2302,8 @@ connectors.
   indicator frames and queues `Kit_piece_connectors_changed_message`; the
   Connect rows and the Properties rows read the piece again on it. A drag
   gathers the switches at its start.
-- Shape changes: the names are the same at every parameter value (D1.12),
-  so a parameter change keeps the switches. Replace keeps the switch of each
+- Shape changes: a parameter change keeps the switches, also that of a
+  connector the new values have not (a worm that was a wheel, D1.12). Replace keeps the switch of each
   listed name the new shape also has and clears the others in the replace's
   undo entry; a new shape without connectors also clears
   `connectors_enabled`. Undo of the replace gives both values back.

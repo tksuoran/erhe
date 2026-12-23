@@ -39,6 +39,13 @@ void add_member_warning(const Geometry_graph_node& node, const std::string& refu
     }
 }
 
+// The row of a condition that only a link gives.
+void show_only_if_row(const Geometry_graph_node& node, const std::size_t slot)
+{
+    const erhe::graph::Pin& pin = node.get_input_pins()[slot];
+    graph_input_row(pin, !is_linked(pin) ? "always" : (node.get_input(slot).get_bool(true) ? "true" : "false"));
+}
+
 // The name of the input linked to a pin, or what is there in its place.
 [[nodiscard]] auto get_input_text(const Geometry_graph_node& node, const std::size_t slot) -> std::string
 {
@@ -75,6 +82,7 @@ Connector_node::Connector_node()
     make_input_pin(Geometry_pin_key::float_value, "z");
     make_input_pin(Geometry_pin_key::vec3_value,  "outward");
     make_input_pin(Geometry_pin_key::vec3_value,  "up");
+    make_input_pin(Geometry_pin_key::bool_value,  "only if");
     make_output_pin(Geometry_pin_key::kit_connector, "connector");
 }
 
@@ -88,23 +96,31 @@ auto Connector_node::get_fields() const -> const Kit_connector_fields&
     return m_fields;
 }
 
-auto Connector_node::make_connector(const char* const name, Kit_connector& out_connector) const -> std::string
+auto Connector_node::add_connector(const char* const name, std::vector<Kit_connector>& io_connectors) const -> std::string
 {
+    if (!get_input(c_only_if_slot).get_bool(true)) {
+        return {};
+    }
     glm::vec3 position = get_input(c_position_slot).get_vec3(m_fields.position);
     for (glm::length_t i = 0; i < 3; ++i) {
         position[i] = get_input(c_first_component_slot + static_cast<std::size_t>(i)).get_float(position[i]);
     }
-    return make_kit_connector(
-        name, m_fields.types, position, get_input(c_outward_slot).get_vec3(m_fields.outward), get_input(c_up_slot).get_vec3(m_fields.up), out_connector
+    Kit_connector connector;
+    std::string   refusal = make_kit_connector(
+        name, m_fields.types, position, get_input(c_outward_slot).get_vec3(m_fields.outward), get_input(c_up_slot).get_vec3(m_fields.up), connector
     );
+    if (refusal.empty()) {
+        io_connectors.push_back(connector);
+    }
+    return refusal;
 }
 
 void Connector_node::make_shown(Shown& out) const
 {
     out.title = fmt::format("{}: {}", m_fields.order, m_fields.name.empty() ? "(no name)" : m_fields.name.c_str());
     add_member_warning(*this, {}, out.warnings);
-    Kit_connector connector;
-    for (std::string warning : {check_kit_connector_fields({m_fields}), make_connector(m_fields.name.c_str(), connector)}) {
+    std::vector<Kit_connector> connectors;
+    for (std::string warning : {check_kit_connector_fields({m_fields}), add_connector(m_fields.name.c_str(), connectors)}) {
         if (!warning.empty()) {
             out.warnings.push_back(std::move(warning));
         }
@@ -128,6 +144,7 @@ auto Connector_node::inputs_imgui() -> bool
     const erhe::graph::Pin& up_pin      = get_input_pins()[c_up_slot];
     is_changed = graph_input_row(outward_pin, "outward", m_fields.outward, get_input(c_outward_slot).get_vec3(m_fields.outward)) || is_changed;
     is_changed = graph_input_row(up_pin,      "up",      m_fields.up,      get_input(c_up_slot     ).get_vec3(m_fields.up))      || is_changed;
+    show_only_if_row(*this, c_only_if_slot);
     return is_changed;
 }
 
@@ -659,8 +676,7 @@ void Check_node::imgui()
             is_changed = graph_input_row(pin, &m_fields.values[slot], is_linked(pin) ? &values[slot] : nullptr, 1) || is_changed;
         }
     }
-    const erhe::graph::Pin& only_if = get_input_pins()[c_only_if_slot];
-    graph_input_row(only_if, !is_linked(only_if) ? "always" : (is_asked() ? "true" : "false"));
+    show_only_if_row(*this, c_only_if_slot);
     if (is_changed) {
         mark_dirty();
     }
@@ -794,8 +810,7 @@ auto Light_frame_node::inputs_imgui() -> bool
     const erhe::graph::Pin& direction_pin = get_input_pins()[c_direction_slot];
     const glm::vec3         direction     = get_input(c_direction_slot).get_vec3(m_fields.direction);
     is_changed = graph_input_row(direction_pin, &m_fields.direction.x, is_linked(direction_pin) ? &direction.x : nullptr, 3) || is_changed;
-    const erhe::graph::Pin& only_if = get_input_pins()[c_only_if_slot];
-    graph_input_row(only_if, !is_linked(only_if) ? "always" : (get_input(c_only_if_slot).get_bool(true) ? "true" : "false"));
+    show_only_if_row(*this, c_only_if_slot);
     return is_changed;
 }
 

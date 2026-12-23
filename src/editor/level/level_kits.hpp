@@ -1655,18 +1655,13 @@ private:
     void gather_attachments(const Scene_root& scene_root, std::vector<Attached_piece>& out_attached) const;
     // K11.2 (C6.5): the record writes (not executed) dropping each connection of a replaced piece (at its new values) whose
     // connector the new shape lacks or whose types no longer meet the other end's; each drop is listed on its pieces.
-    // The records of the connections of the carried pieces, by new name, less those the new connectors cannot keep.
-    class Carried_piece
-    {
-    public:
-        std::shared_ptr<erhe::scene::Node>            node;
-        std::shared_ptr<const std::vector<Kit_connector>> connectors; // at the new values
-    };
+    // The records of the connections of the shape's pieces, by new name, less those the connectors it declares cannot keep.
     void append_shape_connection_carry(
-        const Scene_root&                        scene_root,
-        std::span<const Carried_piece>           pieces,
-        std::span<const Kit_rename>              renames,
-        std::vector<std::shared_ptr<Operation>>& out_operations
+        const Scene_root&                                   scene_root,
+        const Kit_shape_definition&                         new_shape,
+        std::span<const std::shared_ptr<erhe::scene::Node>> pieces,
+        std::span<const Kit_rename>                         renames,
+        std::vector<std::shared_ptr<Operation>>&            out_operations
     ) const;
     void append_replace_connection_drops(const Scene_root& scene_root, Kit_replace_result& result, std::vector<std::shared_ptr<Operation>>& out_operations) const;
     // Joins the followers of the change in dependency order (see build_attachment_follow_ups()); a node first moved here

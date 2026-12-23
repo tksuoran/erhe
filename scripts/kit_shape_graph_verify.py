@@ -763,6 +763,33 @@ def run_interface(exe, work, _screenshot):
     check_run(editor, State, edits, states, "a run of edits of the declaration")
     check("in which each edit but those of the names changed the pieces", len({state.thumbnail for state in states}) >= 8, str([state.thumbnail for state in states])[:900])
 
+    # A connector that only some values have: its connection and its switch wait for it, also while the declaration changes.
+    count = undo_depth(editor)
+    is_low = editor.call("geometry_graph_add_node", {"type": "compare"})["id"]
+    editor.call("geometry_graph_set_parameter", {"node_id": is_low, "parameters": {"operation": 1, "b": 1.5}})
+    only_if = next(entry["slot"] for entry in connectors["top"]["inputs"] if entry["name"] == "only if")
+    editor.call("geometry_graph_connect", {"source_node_id": session.input("height")["id"], "source_slot": 0, "sink_node_id": is_low, "sink_slot": 0})
+    editor.call("geometry_graph_connect", {"source_node_id": is_low, "source_slot": 0, "sink_node_id": connectors["top"]["id"], "sink_slot": only_if})
+    editor.wait_idle()
+    has_top = lambda name: any(entry["name"] in ("top", "crown") for entry in editor.call("level_get_connectors", {"scene_name": first, "node_ids": [ids[name]]})["pieces"][0]["connectors"])
+    check("a condition on a connector changes no piece that has it", has_top("plain") and connections("top") == [("base", "plain", "top", True)] and follows() and not problems(editor, first), json.dumps(connections("top")))
+    old = {name: values(first, name)["height"] for name in ("plain", "wide")}
+    for name in old:
+        step(editor, "level_set_piece_parameters", {"scene_name": first, "node_id": ids[name], "parameters": {"height": 2.0}})
+    check("a piece without the connector keeps the record of its connection and its switch", not has_top("plain") and not has_top("wide") and connections("top") == [("base", "plain", "top", False)] and switched_off() == ["back", "top"], json.dumps([connections("top"), switched_off()]))
+    session.set(output, description="Another text")
+    editor.wait_idle()
+    check("also when the declaration changes", connections("top") == [("base", "plain", "top", False)] and switched_off() == ["back", "top"], json.dumps([connections("top"), switched_off()]))
+    session.set(connectors["top"], name="crown")
+    editor.wait_idle()
+    check("and with a new name", connections("top") == [("base", "plain", "crown", False)] and switched_off() == ["back", "crown"], json.dumps([connections("top"), switched_off()]))
+    for name, height in old.items():
+        step(editor, "level_set_piece_parameters", {"scene_name": first, "node_id": ids[name], "parameters": {"height": height}})
+    check("which work again once the values have it", has_top("plain") and connections("top") == [("base", "plain", "crown", True)] and switched_off() == ["back", "crown"] and follows(), json.dumps([connections("top"), switched_off()]))
+    while undo_depth(editor) > count:
+        step(editor, "undo")
+    check("and the undo gives all of it back", State() == start, start.difference(State()))
+
     # A drive at once after the declaration changed, before every piece has its new mesh.
     many = make_scene(editor, [{"shape": SHAPE, "name": f"b{i}", "position": [2.0 * (i % 25), 0.0, 2.0 * (i // 25)], "parameters": {"width": 0.5 + 0.002 * i}} for i in range(600)])
     last = add_value(editor, many, "float", {"value": 2.0}, [-600.0, 0.0])

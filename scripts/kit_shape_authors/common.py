@@ -266,13 +266,16 @@ class Shape_author:
         """A line handle from the base to the side."""
         self.handle(parameter, side, "from_base", kind="line", at=at, **parameters)
 
-    def connector(self, position, name, outward, up=(0.0, 1.0, 0.0), at=None, **parameters):
-        """at is (axis, source node); without it the connector is at the origin."""
+    def connector(self, position, name, outward, up=(0.0, 1.0, 0.0), at=None, only_if=None, **parameters):
+        """at is (axis, source node); without it the connector is at the origin. only_if is a bool source: where it is false the piece has
+        not the connector."""
         node = self.add("connector", position, name=name, order=self.connector_count, outward=list(outward), up=list(up), **parameters)
         self.connector_count += 1
         self.link(node, self.output, "connectors")
         if at is not None:
             self.link(at[1], node, at[0])
+        if only_if is not None:
+            self.link(only_if, node, "only if")
         return node
 
     def handle(self, parameter, side, span="centered", at=(0.5, 0.5, 0.5), only_if=None, starts_at=None, **parameters):

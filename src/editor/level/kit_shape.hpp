@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/kit_connector.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_parameter_handle.hpp"
 #include "level/kit_standard_property.hpp"
@@ -19,7 +20,6 @@ namespace erhe::math { class Aabb; }
 
 namespace editor {
 
-class Kit_connector;
 class Kit_light_frame;
 class Kit_shape_definition;
 
@@ -356,7 +356,8 @@ public:
     Kit_randomness             randomness             {Kit_randomness::none};
     Kit_origin_rule            origin_rule            {Kit_origin_rule::base_center}; // an unseeded shape's; a seeded one's is always base_contains_origin
     std::vector<Kit_mirror_plane> mirror_planes;       // empty: no exact mirror image (D1.10)
-    Kit_connectors_function    get_connectors;         // optional: the connectors at the values, the same names at every value (D1.12)
+    Kit_connectors_function    get_connectors;         // optional: the connectors the values have; the others of the shape keep their order (D1.12)
+    std::vector<Kit_connector_declaration> connector_declarations; // a graph shape: all its connectors, in order; empty for a C++ shape
     Kit_light_frames_function  get_light_frames;       // optional: at most four light frames at the values (D3.15)
     Kit_generator              generator;
     Kit_values_check           check_combination;      // optional: limits between parameters
@@ -376,7 +377,7 @@ public:
 };
 
 // Whether both state the same but for the mesh, its triangle count and the numbers their callbacks give at each value: the pieces, values and
-// records of one are those of the other. Two shapes of one id; compared at their defaults where a callback states names.
+// records of one are those of the other. Two graph shapes of one id.
 [[nodiscard]] auto is_same_kit_shape_declaration(const Kit_shape_definition& a, const Kit_shape_definition& b) -> bool;
 
 // The mesh revision of the shape; 0 without one.

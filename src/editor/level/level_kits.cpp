@@ -4288,10 +4288,9 @@ void Level_kits::append_shape_carry(
     class Carried
     {
     public:
-        std::string                                       problem; // the record does not read: the piece is as it was
-        Kit_parameter_values                              values;
-        std::string                                       parameters;
-        std::shared_ptr<const std::vector<Kit_connector>> connectors;
+        std::string          problem; // the record does not read: the piece is as it was
+        Kit_parameter_values values;
+        std::string          parameters;
     };
     std::vector<std::optional<std::size_t>> matches;
     match_material_slots(old_shape.material_slots, new_shape.material_slots, matches, renames.slots);
@@ -4326,16 +4325,13 @@ void Level_kits::append_shape_carry(
                     ++defaulted_count;
                 }
                 carried.parameters = carried.values.to_canonical_text();
-                std::shared_ptr<std::vector<Kit_connector>> connectors = std::make_shared<std::vector<Kit_connector>>();
-                get_shape_connectors(carried.values, *connectors);
-                carried.connectors = std::move(connectors);
             }
             return carried;
         };
         Palette_material_resolver                        resolver{m_context, scene_root->get_content_library()};
         std::vector<std::shared_ptr<Operation>>          piece_operations;
         std::vector<Kit_record_change_operation::Change> changes;
-        std::vector<Carried_piece>                       pieces;
+        std::vector<std::shared_ptr<erhe::scene::Node>>  pieces;
         scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
             if (carries_kit_layout(*node)) {
                 std::vector<Kit_layout_item> items;
@@ -4372,7 +4368,7 @@ void Level_kits::append_shape_carry(
             if (!carried.problem.empty()) {
                 return true;
             }
-            pieces.push_back(Carried_piece{.node = node, .connectors = carried.connectors});
+            pieces.push_back(node);
             const std::shared_ptr<Brush> brush  = makes_meshes ? get_brush(carried.values, Kit_tangents::final) : std::shared_ptr<Brush>{};
             const Brush::Scaled* const   scaled = brush ? brush->get_scaled(1.0) : nullptr;
             // One with other primitives than its slots keeps its loaded mesh, as in a Replace, and has the new record.
@@ -4396,7 +4392,7 @@ void Level_kits::append_shape_carry(
                 std::vector<std::string> names;
                 for (const std::string& name : parse_connector_names(disabled.value())) {
                     const std::string new_name{find_name_after(renames.connectors, name)};
-                    if (find_connector(*carried.connectors, new_name) != nullptr) {
+                    if (std::ranges::find(new_shape.connector_declarations, new_name, &Kit_connector_declaration::name) != new_shape.connector_declarations.end()) {
                         names.push_back(new_name);
                     }
                 }
@@ -4411,7 +4407,7 @@ void Level_kits::append_shape_carry(
             out_operations.push_back(std::make_shared<Kit_record_change_operation>(std::move(changes)));
         }
         if (!pieces.empty() && has_attachments(*scene_root)) {
-            append_shape_connection_carry(*scene_root, pieces, renames.connectors, out_operations);
+            append_shape_connection_carry(*scene_root, new_shape, pieces, renames.connectors, out_operations);
         }
     }
     if (defaulted_count > 0) {

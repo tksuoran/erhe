@@ -49,6 +49,19 @@ with one `shape_output` node.
   input `only if` is true or unlinked: several with one name and the opposite
   conditions are one light that changes its kind. Two of one name at the same
   values are an error at those values; at the defaults the shape is refused.
+- A `connector` is there only if its input `only if` is true or unlinked. Where
+  it is not, `get_connectors` leaves it out, its frame is not looked at and a
+  supply over it gives nothing; the others keep their order. A name is one
+  connector: two of one name are refused, whatever their conditions, and one
+  whose place follows the values takes it from `select`.
+  - The shape declares all its connectors
+    (`Kit_shape_definition::connector_declarations`: name and types), so a new
+    name or type of one that the defaults have not is a changed declaration, and a
+    new condition is not.
+  - A piece whose values have not a connector keeps the records that name it, as
+    for a C++ shape: a connection waits (`dormant`) and the switch stays listed, and
+    both work again with the connector. An edit of the shape drops them only when
+    no connector of the name is declared.
 - `agent` gives the values of the `Kit_agent` a walkability check is asked for,
   with the clear width and height it needs. Only a check of the kind
   `walkability` may depend on it, since the mesh is of the parameters alone.
@@ -266,7 +279,9 @@ shape. Mesh keys are the id and the parameter text, so a conversion with equal
 meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
 loading, failure and the switch from C++ to a file in the headless editor;
 `--shapes <id>` compares the named shapes alone, and `--measure` prints the
-drag step and placing times.
+drag step and placing times. The hull of a body is compared by its reach along 26
+directions and its vertex count, not by the count of points it was made of, which
+depends on the last bit of points that nearly coincide.
 
 `architecture.buttress`, `architecture.timber_bay`, `architecture.wall`,
 `architecture.pillar`, `basic.block`, `basic.cylinder`, `basic.floor_slab`,
@@ -274,7 +289,8 @@ drag step and placing times.
 `industrial.pipe`, `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`, `machine.connecting_rod`,
 `machine.crankshaft`, `machine.cylinder`, `machine.follower`, `machine.gear`, `machine.nut`,
-`machine.pillow_block`, `machine.piston`, `machine.pulley`, `machine.rack`, `machine.washer`,
+`machine.pillow_block`, `machine.piston`, `machine.pulley`, `machine.rack`, `machine.spring`, `machine.washer`,
+`machine.worm`,
 `prop.barrel`, `prop.cart`, `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
 are files. Block, floor slab, wall and
@@ -344,13 +360,14 @@ The buttress and the crane, measured the same way:
 
 The crankshaft has no handle.
 
-The washer, nut, cam, camshaft and barrel, measured the same way (the bevel
-gear has no handle):
+The washer, nut, cam, camshaft, spring and barrel, measured the same way (the
+bevel gear and the worm have no handle):
 
 | Shape | C++ | File |
 |---|---|---|
 | nut | 4.76 | 4.47 |
 | washer | 5.11 | 6.05 |
+| spring | 9.47 | 10.8 |
 | cam | 11.5 | 10.8 |
 | barrel | 15.2 | 15.6 |
 | camshaft | 30.0 | 22.5 |

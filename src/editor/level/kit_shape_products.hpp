@@ -36,8 +36,8 @@ public:
     Kit_collision                        collision    {Kit_collision::convex_hull};
     float                                ceiling_scale{1.0f};
     std::vector<Kit_side>                seam_sides;
-    std::vector<Kit_connector>           connectors;
-    std::vector<Kit_shape_supply>        supply;
+    std::vector<Kit_connector>           connectors; // those the values have
+    std::vector<Kit_shape_supply>        supply;     // over them
     std::vector<Kit_light_frame>         light_frames;
     std::string                          combination_failure; // the message of the first check that fails, else empty
     std::string                          walkability_failure; // the same for the agent of the run

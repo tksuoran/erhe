@@ -394,6 +394,79 @@ TEST(Kit_graph_shape, a_connector_without_a_frame_gives_a_message)
     EXPECT_NE(block.refuse().find("the up axis of the connector 'odd' is along its outward axis"), std::string::npos) << block.refuse();
 }
 
+// machine.worm: a wheel has connectors that a worm has not.
+TEST(Kit_graph_shape, a_connector_is_there_only_if)
+{
+    const auto make_block = [](const json& changes) {
+        Block_builder     block   = make_full_block();
+        const std::size_t is_tall = block.builder.add_node("compare", {{"operation", 2}, {"b", 2.0f}});
+        block.builder.add_link(block.height, is_tall, 0);
+        json fields{{"name", "tall"}, {"order", 7}};
+        fields.update(changes);
+        block.builder.add_link(is_tall, block.add_member("connector", fields), 6);
+        block.add_member("connector", {{"name", "last"}, {"order", 8}});
+        // It has no direction where it is not there.
+        const std::size_t over = block.builder.add_node("formulas", {{"inputs", {{{"name", "h"}}}}, {"rows", {"over = max(h - 2, 0)", "vec3 out = over; 0; 0"}}});
+        block.builder.add_link(block.height, over, 0);
+        block.builder.add_link(over, block.connectors["tall"], 1);
+        block.builder.add_link(over, block.connectors["tall"], 4, 1);
+        block.builder.add_link(over, block.add_member("supply", {{"connector", "tall"}, {"property", "room.height"}}), 1);
+        block.add_member("supply", {{"connector", "last"}, {"property", "room.height"}, {"length", 5.0f}});
+        return block;
+    };
+    const Kit_shape_definition shape  = make_shape(make_block(json::object()), 1);
+    const auto                 supply = [&shape](const Kit_parameter_values& values, const char* const name) {
+        Kit_supply_list list;
+        shape.get_supply(Kit_piece_view{.values = &values, .slot_materials = {}}, name, list);
+        const Kit_supplied_value* const value = list.find(Kit_standard_property::room_height);
+        return (value != nullptr) ? value->length : -1.0f;
+    };
+    const Kit_parameter_values low  = make_values(shape, 1.0f, 1.0f, 1.0f);
+    const Kit_parameter_values tall = make_values(shape, 1.0f, 6.0f, 1.0f);
+    std::vector<Kit_connector> connectors;
+    EXPECT_EQ(low.validate(), "");
+    get_shape_connectors(low, connectors);
+    EXPECT_EQ(connector_names_text(connectors), "base, top, front, back, left, right, last");
+    EXPECT_EQ(supply(low, "tall"), -1.0f);
+    EXPECT_EQ(supply(low, "last"), 5.0f);
+    get_shape_connectors(tall, connectors);
+    ASSERT_EQ(connector_names_text(connectors), "base, top, front, back, left, right, tall, last");
+    EXPECT_EQ(connectors[6].position.x, 4.0f);
+    EXPECT_EQ(supply(tall, "tall"), 4.0f);
+
+    // Its name and types are of the declaration, though the defaults have it not; its condition is not.
+    EXPECT_TRUE (is_same_kit_shape_declaration(shape, make_shape(make_block(json::object()), 1)));
+    EXPECT_TRUE (is_same_kit_shape_declaration(shape, make_shape(make_block({{"outward", {1, 0, 0}}}), 1)));
+    EXPECT_FALSE(is_same_kit_shape_declaration(shape, make_shape(make_block({{"types", {"wall"}}}), 1)));
+    Block_builder renamed = make_full_block();
+    renamed.add_member("connector", {{"name", "high"}, {"order", 7}});
+    renamed.add_member("connector", {{"name", "last"}, {"order", 8}});
+    EXPECT_FALSE(is_same_kit_shape_declaration(shape, make_shape(renamed, 1)));
+}
+
+// A name is one connector, whose place may follow the values; no condition makes two of it.
+TEST(Kit_graph_shape, a_condition_allows_no_second_connector_of_a_name_or_order)
+{
+    for (const auto& [fields, cause] : {
+        std::pair<json, const char*>{{{"name", "side"}, {"order", 8}}, "it has two connectors 'side'"},
+        std::pair<json, const char*>{{{"name", "odd"},  {"order", 7}}, "the connectors 'side' and 'odd' have the same order 7"}
+    }) {
+        Block_builder block = make_full_block();
+        for (const auto& [parameters, operation] : {std::pair<json, int>{{{"name", "side"}, {"order", 7}}, 2}, std::pair<json, int>{fields, 1}}) {
+            const std::size_t condition = block.builder.add_node("compare", {{"operation", operation}, {"b", 2.0f}});
+            block.builder.add_link(block.height, condition, 0);
+            block.builder.add_link(condition, block.add_member("connector", parameters), 6);
+        }
+        EXPECT_NE(block.refuse().find(cause), std::string::npos) << block.refuse();
+    }
+    // Where it is there it needs a frame, at the defaults too.
+    Block_builder     block     = make_full_block();
+    const std::size_t condition = block.builder.add_node("compare", {{"operation", 1}, {"b", 2.0f}});
+    block.builder.add_link(block.height, condition, 0);
+    block.builder.add_link(condition, block.add_member("connector", {{"name", "odd"}, {"order", 7}, {"outward", {0, 0, 0}}}), 6);
+    EXPECT_NE(block.refuse().find("the outward axis of the connector 'odd' has no direction"), std::string::npos) << block.refuse();
+}
+
 TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
 {
     class Member

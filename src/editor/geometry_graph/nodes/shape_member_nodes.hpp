@@ -25,6 +25,7 @@ public:
     static constexpr std::size_t c_first_component_slot = 1; // x, y, z: each over the position's
     static constexpr std::size_t c_outward_slot  = 4;
     static constexpr std::size_t c_up_slot       = 5;
+    static constexpr std::size_t c_only_if_slot  = 6;
 
     Connector_node();
 
@@ -36,8 +37,9 @@ public:
     void read_parameters (const nlohmann::json& in) override;
 
     [[nodiscard]] auto get_fields() const -> const Kit_connector_fields&;
-    // From the inputs of the last evaluation; name as make_kit_connector(). Returns why there is none, else empty.
-    [[nodiscard]] auto make_connector(const char* name, Kit_connector& out_connector) const -> std::string;
+    // Adds the connector at the inputs of the last evaluation, or none where the values have none; name as make_kit_connector().
+    // Returns why there is no frame, else empty.
+    [[nodiscard]] auto add_connector(const char* name, std::vector<Kit_connector>& io_connectors) const -> std::string;
 
 private:
     [[nodiscard]] auto inputs_imgui() -> bool; // the rows of the input pins; true on a change

@@ -137,6 +137,9 @@ public:
     [[nodiscard]] virtual auto get_scale       () const -> std::optional<glm::vec3>                    { return std::nullopt; }
     [[nodiscard]] virtual auto get_offset      () const -> std::optional<glm::vec3>                    { return std::nullopt; }
     [[nodiscard]] virtual auto get_inner_shape () const -> std::shared_ptr<ICollision_shape>           { return {}; }
+    // How far a convex hull reaches along a direction from its origin: the greatest dot product with a point of it. Nothing for
+    // another shape, and where the backend keeps no hull.
+    [[nodiscard]] virtual auto get_hull_reach  (glm::vec3 direction) const -> std::optional<float>       { static_cast<void>(direction); return std::nullopt; }
     [[nodiscard]] virtual auto get_children    () const -> const std::vector<Compound_child>&          { static const std::vector<Compound_child> empty; return empty; }
 
     // Whether the backend represents the shape under `scale` exactly (Jolt: a sphere takes only a uniform scale, a

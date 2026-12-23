@@ -15,6 +15,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <vector>
 
 namespace {
 
@@ -237,4 +238,22 @@ TEST(Penetration_depth, a_capsule_core_inside_a_box_is_measured_to_the_nearest_f
     ASSERT_TRUE(shallow.has_value());
     EXPECT_NEAR(inside.value(), 0.45f, 5.0e-3f);
     EXPECT_NEAR(shallow.value(), 0.1f, 5.0e-3f);
+}
+
+// Of the hull and not of the points it is made of: one inside, or twice, changes nothing.
+TEST(hull_reach, is_the_farthest_point_of_a_hull)
+{
+    const std::array<glm::vec3, 8> corners = make_box_corners(glm::vec3{1.0f, 2.0f, 3.0f}, at(glm::vec3{10.0f, 0.0f, 0.0f}));
+    std::vector<glm::vec3>         points{corners.begin(), corners.end()};
+    points.push_back(glm::vec3{10.0f, 0.5f, 0.0f});
+    points.push_back(corners[0]);
+    const std::shared_ptr<ICollision_shape> hull =
+        ICollision_shape::create_convex_hull_shape_shared(&points.front().x, static_cast<int>(points.size()), sizeof(glm::vec3));
+    ASSERT_TRUE(hull);
+    const auto reach = [&hull](const glm::vec3 direction) { return hull->get_hull_reach(direction).value_or(0.0f); };
+    EXPECT_NEAR(reach(glm::vec3{ 1.0f,  0.0f, 0.0f}), 11.0f, 1.0e-5f);
+    EXPECT_NEAR(reach(glm::vec3{-1.0f,  0.0f, 0.0f}), -9.0f, 1.0e-5f);
+    EXPECT_NEAR(reach(glm::vec3{ 0.0f, -1.0f, 0.0f}),  2.0f, 1.0e-5f);
+    EXPECT_NEAR(reach(glm::vec3{ 0.0f,  0.6f, 0.8f}),  3.6f, 1.0e-5f);
+    EXPECT_FALSE(ICollision_shape::create_box_shape_shared(glm::vec3{1.0f})->get_hull_reach(glm::vec3{1.0f, 0.0f, 0.0f}).has_value());
 }

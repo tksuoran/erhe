@@ -24,8 +24,10 @@ Exit code 0 = pass.
 import argparse
 import base64
 import concurrent.futures
+import hashlib
 import json
 import os
+import re
 import shutil
 import statistics
 import struct
@@ -382,6 +384,16 @@ SWITCH_SHAPES = [
                  [{}, {"teeth": 8, "cone": 30.0}, {"teeth": 32, "cone": 60.0, "module": 0.2}, {"teeth": 17, "face_width": 1.0, "bore": 1.0},
                   {"seed": 17, "derive": ["teeth", "module", "face_width", "bore"]}, {"shading": "faceted"}],
                  {"teeth": 12, "cone": 30.0}, ("axis", "base"), {"teeth": 20}, "face_width", near=True, drag_from=0.02, has_handles=False),
+    Switch_shape("machine.spring",
+                 [{}, {"form": "extension"}, {"form": "torsion"}, {"coils": 3, "length": 4.0, "diameter": 2.0, "wire": 0.1}, {"coils": 16, "length": 0.05, "wire": 0.03},
+                  {"form": "torsion", "coils": 16, "diameter": 2.0}, {"form": "extension", "coils": 3, "diameter": 0.04, "wire": 0.004},
+                  {"seed": 17, "derive": ["form", "diameter", "wire", "coils", "length"]}, {"shading": "faceted"}],
+                 {"length": 0.55, "coils": 6}, ("start", "end"), {"form": "extension"}, "length", near=True, drag_from=0.3),
+    Switch_shape("machine.worm",
+                 [{}, {"form": "wheel"}, {"starts": 3, "turns": 6}, {"form": "wheel", "teeth": 40, "module": 0.2, "diameter": 1.0, "starts": 3}, {"form": "wheel", "teeth": 17},
+                  {"module": 0.005, "diameter": 1.0, "turns": 2, "starts": 2}, {"seed": 17, "derive": ["form", "module", "diameter", "starts", "turns", "teeth"]},
+                  {"form": "wheel", "shading": "faceted"}],
+                 {"form": "wheel", "teeth": 20}, ("mesh", "axis"), {"form": "wheel"}, "module", near=True, drag_from=0.02, has_handles=False),
     Switch_shape("prop.barrel",
                  [{}, {"pose": "lying"}, {"hoops": 2, "segments": 8}, {"hoops": 3, "bulge": 0.0, "pose": "lying", "segments": 9},
                   {"height": 2.0, "radius": 1.0, "bulge": 0.2, "segments": 24}, {"detail": 0.5, "segments": 20},
@@ -394,7 +406,8 @@ GRAPH_SHAPES = {"architecture.opening_wall"}  # files without a code shape to co
 
 
 def read_meshes(path):
-    """(node name, [(attribute name, component type, bytes)]) of each mesh of a saved scene, by the node that has it."""
+    """(node name, [(attribute name, component type, bytes)], [digest of a primitive's whole data]) of each mesh of a saved scene, by the node
+    that has it. A primitive lists its positions, and its extension the other attributes of its geometry, normals among them."""
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
     buffers = []
@@ -414,14 +427,26 @@ def read_meshes(path):
         data = buffers[view["buffer"]]
         return name, entry["componentType"], b"".join(data[begin + i * stride:begin + i * stride + size] for i in range(entry["count"]))
 
+    def primitive_digest(own, geometry):
+        digest = hashlib.sha256()
+        for name, _, data in own:
+            digest.update(name.encode() + data)
+        keys = ("facet_vertex_counts", "facet_vertex_indices", "edge_vertices")
+        for name, index in [(key, geometry[key]) for key in keys] + [(f"{entry['name']} {entry['element']}", entry["buffer_view"]) for entry in geometry["attributes"]]:
+            view  = document["bufferViews"][index]
+            begin = view.get("byteOffset", 0)
+            digest.update(name.encode() + buffers[view["buffer"]][begin:begin + view["byteLength"]])
+        return digest.digest()
+
     meshes = []
     for node in document["nodes"]:
         if "mesh" in node:
-            accessors = []
+            accessors, digests = [], []
             for primitive in document["meshes"][node["mesh"]]["primitives"]:
-                accessors += [accessor(name, index) for name, index in sorted(primitive["attributes"].items())]
-                accessors.append(accessor("indices", primitive["indices"]))
-            meshes.append((node.get("name", ""), accessors))
+                own = [accessor(name, index) for name, index in sorted(primitive["attributes"].items())] + [accessor("indices", primitive["indices"])]
+                accessors += own
+                digests.append(primitive_digest(own, primitive["extensions"]["ERHE_geometry"]))
+            meshes.append((node.get("name", ""), accessors, digests))
     return meshes
 
 
@@ -446,25 +471,14 @@ def mesh_difference(a, b):
 def compare_meshes(expected, other):
     """The first differences of the meshes of two scenes in file order, with the shapes of the pieces; equal bytes unless the shape is near."""
     near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-    if [name for name, _ in expected] != [name for name, _ in other]:
+    if [name for name, _, _ in expected] != [name for name, _, _ in other]:
         return ["other nodes with a mesh"]
     differences = []
-    for (name, a), (_, b) in zip(expected, other):
+    for (name, a, _), (_, b, _) in zip(expected, other):
         difference = "" if a == b else (mesh_difference(a, b) if is_near_mesh(name, near) else "other bytes")
         if difference:
             differences.append(f"{name}: {difference}")
     return differences[:5]
-
-
-def primitive_data(accessors):
-    """The bytes of each primitive of a mesh of read_meshes(), which a prepared asset has an item of its own for."""
-    primitives, data = [], b""
-    for name, _, part in accessors:
-        data += part
-        if name == "indices":
-            primitives.append(data)
-            data = b""
-    return primitives
 
 
 # The display names, which layout pieces have, that do not follow from the id.
@@ -532,6 +546,12 @@ def describe_scene(editor, scene):
             session = ("node", "scene_name")  # the uid a schematic node names its piece by
             return {key: without_ids(entry) for key, entry in value.items() if not key.endswith("id") and not key.endswith("ids") and key not in session}
         return [without_ids(entry) for entry in value] if isinstance(value, list) else value
+
+    # The hull is compared by its reach along 26 directions; which equal points it was made of is no matter of the shape.
+    for piece in pieces:
+        piece["physics"]["collision_shape"] = re.sub(r"source points = \d+, ", "", piece["physics"]["collision_shape"])
+        if "convex_hull" in piece["physics"]["collision_shape"] and piece["physics"]["hull_reach"] is None and "hull vertices = 0" not in piece["physics"]["collision_shape"]:
+            raise RuntimeError(f"no reach of the hull of '{piece['name']}': {piece['physics']['collision_shape']}")
 
     order = lambda entry: json.dumps(entry, sort_keys=True)
     handles = [without_ids(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})) for piece in pieces if piece["name"].endswith((" edited", " dragged"))]
@@ -636,7 +656,7 @@ def run_switch(exe, work, shapes, is_measured):
     loaded_scene = describe_scene(editor, loaded)
     status = editor.status(loaded)
     near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-    near_count = len({data for name, accessors in read_meshes(code_path) if is_near_mesh(name, near) for data in primitive_data(accessors)})
+    near_count = len({digest for name, _, digests in read_meshes(code_path) if is_near_mesh(name, near) for digest in digests})
     exported = editor.export(loaded)
     counts = exported["export"]["counts"]
     check("an export with the file makes the meshes and BVHs of the near shapes alone",

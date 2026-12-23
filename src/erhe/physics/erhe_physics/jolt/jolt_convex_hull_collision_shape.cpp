@@ -1,5 +1,8 @@
 #include "erhe_physics/jolt/jolt_convex_hull_collision_shape.hpp"
+#include "erhe_physics/jolt/glm_conversions.hpp"
 #include "erhe_physics/physics_log.hpp"
+
+#include <algorithm>
 
 namespace erhe::physics {
 
@@ -66,6 +69,17 @@ auto Jolt_convex_hull_collision_shape::describe() const -> std::string
 auto Jolt_convex_hull_collision_shape::get_shape_type() const -> Collision_shape_type
 {
     return Collision_shape_type::e_convex_hull;
+}
+
+auto Jolt_convex_hull_collision_shape::get_hull_reach(const glm::vec3 direction) const -> std::optional<float>
+{
+    const JPH::ConvexHullShape& hull = static_cast<const JPH::ConvexHullShape&>(*m_jolt_shape.GetPtr());
+    std::optional<float> reach;
+    for (JPH::uint i = 0, end = hull.GetNumPoints(); i < end; ++i) {
+        const float along = glm::dot(direction, from_jolt(hull.GetCenterOfMass() + hull.GetPoint(i))); // its points are from its center of mass
+        reach = reach.has_value() ? std::max(reach.value(), along) : along;
+    }
+    return reach;
 }
 
 //    std::vector<JPH::Vec3> points;

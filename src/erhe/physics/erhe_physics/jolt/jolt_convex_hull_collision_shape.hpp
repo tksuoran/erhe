@@ -16,6 +16,7 @@ public:
     [[nodiscard]] auto get_shape_settings() -> JPH::ShapeSettings&         override;
     [[nodiscard]] auto describe          () const -> std::string            override;
     [[nodiscard]] auto get_shape_type    () const -> Collision_shape_type   override;
+    [[nodiscard]] auto get_hull_reach    (glm::vec3 direction) const -> std::optional<float> override;
 
 private:
     JPH::Ref<JPH::ConvexHullShapeSettings> m_shape_settings;

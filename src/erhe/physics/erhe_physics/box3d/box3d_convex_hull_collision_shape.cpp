@@ -1,6 +1,11 @@
 #include "erhe_physics/box3d/box3d_convex_hull_collision_shape.hpp"
+#include "erhe_physics/box3d/glm_conversions.hpp"
 
 #include <fmt/format.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <span>
 
 namespace erhe::physics {
 
@@ -45,6 +50,18 @@ auto Box3d_convex_hull_collision_shape::describe() const -> std::string
         m_source_point_count,
         m_hull.is_valid() ? m_hull.get()->vertexCount : 0
     );
+}
+
+auto Box3d_convex_hull_collision_shape::get_hull_reach(const glm::vec3 direction) const -> std::optional<float>
+{
+    std::optional<float> reach;
+    if (m_hull.is_valid()) {
+        for (const b3Vec3& point : std::span<const b3Vec3>{b3GetHullPoints(m_hull.get()), static_cast<std::size_t>(m_hull.get()->vertexCount)}) {
+            const float along = glm::dot(direction, from_box3d(point));
+            reach = reach.has_value() ? std::max(reach.value(), along) : along;
+        }
+    }
+    return reach;
 }
 
 auto ICollision_shape::create_convex_hull_shape(

@@ -1,0 +1,1211 @@
+{
+    "label": "Spring",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "form",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "diameter",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "wire",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "coils_in",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "length",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "r",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "r",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "half",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "half",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "second",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "second",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "top",
+            "sink_slot": 7,
+            "source_node": 7,
+            "source_pin": "top",
+            "source_slot": 11
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "pitch",
+            "sink_slot": 8,
+            "source_node": 7,
+            "source_pin": "pitch",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "leg",
+            "sink_slot": 9,
+            "source_node": 7,
+            "source_pin": "leg",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "total",
+            "sink_slot": 10,
+            "source_node": 7,
+            "source_pin": "total",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "torsion",
+            "sink_slot": 11,
+            "source_node": 7,
+            "source_pin": "torsion",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "compression",
+            "sink_slot": 12,
+            "source_node": 7,
+            "source_pin": "compression",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "stations",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "total",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "total",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "torsion",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "torsion",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "stations",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "centers",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "sides",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "side scale",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "minus_half",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "up scale",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "half",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "r",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "r",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "coil_half",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "coil_half",
+            "source_slot": 14
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "pitch",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "pitch",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "axis_y",
+            "sink_slot": 7,
+            "source_node": 7,
+            "source_pin": "axis_y",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "total",
+            "sink_slot": 8,
+            "source_node": 7,
+            "source_pin": "total",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "hooked",
+            "source_slot": 17
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "total",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "total",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "hooked",
+            "source_slot": 17
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "total",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "total",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "hooked",
+            "source_slot": 17
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "centers",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "sides",
+            "sink_slot": 2,
+            "source_node": 11,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "ups",
+            "sink_slot": 3,
+            "source_node": 12,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "side scale",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "minus_half",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "up scale",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "half",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "index",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "option 0",
+            "sink_slot": 1,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "option 1",
+            "sink_slot": 2,
+            "source_node": 13,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "option 2",
+            "sink_slot": 3,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 16,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "start_at",
+            "source_slot": 18
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "outward",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "start_out",
+            "source_slot": 20
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "up",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "up",
+            "source_slot": 22
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 17,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "end_at",
+            "source_slot": 19
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "outward",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "end_out",
+            "source_slot": 21
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "up",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "up",
+            "source_slot": 22
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 18,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 19,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 20,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 21,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 22,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "along": "longest_cell",
+                "cell": "diagonal_a",
+                "shading": "by_angle",
+                "side": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "side_scale": 0.05000000074505806,
+                "slot": 0,
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "up_scale": 0.05000000074505806
+            },
+            "type": "sweep",
+            "x": 1900.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "Compression, extension or torsion",
+                "labels": [
+                    "compression",
+                    "extension",
+                    "torsion"
+                ],
+                "name": "form",
+                "order": 0,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.2,
+                "derive": {
+                    "max": 0.3,
+                    "min": 0.15,
+                    "step": 0.05
+                },
+                "description": "Diameter of the coil at the wire's middle",
+                "max": 2.0,
+                "min": 0.04,
+                "name": "diameter",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.02,
+                "derive": {
+                    "max": 0.03,
+                    "min": 0.015,
+                    "step": 0.005
+                },
+                "description": "Thickness of the wire",
+                "max": 0.1,
+                "min": 0.004,
+                "name": "wire",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 8,
+                "derive": {
+                    "max": 10,
+                    "min": 5
+                },
+                "description": "Coils, a compression spring's two end coils among them",
+                "max": 16,
+                "min": 3,
+                "name": "coils",
+                "order": 3,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 0.4,
+                "derive": {
+                    "max": 0.6,
+                    "min": 0.3,
+                    "step": 0.05
+                },
+                "description": "Height of a compression spring; at least its closed height",
+                "max": 4.0,
+                "min": 0.05,
+                "name": "length",
+                "order": 4,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "diameter",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "wire",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "coils_in",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "bool compression = eq(form, 0)",
+                    "bool extension = eq(form, 1)",
+                    "bool torsion = eq(form, 2)",
+                    "int coils = clamp(coils_in, 3, 16)",
+                    "int total = 12 * coils",
+                    "r = diameter / 2",
+                    "half = wire / 2",
+                    "minus_half = -half",
+                    "pitch = 1.08 * wire",
+                    "high = select(compression, max(length, pitch * (coils + 1)), pitch * coils + wire)",
+                    "axis_y = (r + half) * cos(pi / 12)",
+                    "top = high - half",
+                    "second = half + pitch",
+                    "leg = 3 * r",
+                    "coil_half = pitch * coils / 2",
+                    "reach = coil_half + r",
+                    "int stations = total + 1 + 2 * torsion",
+                    "int hooked = total + 17",
+                    "vec3 start_at = select(extension, -reach, torsion * r); select(extension, axis_y, torsion * half); torsion * leg",
+                    "vec3 end_at = select(extension, reach, torsion * r); select(extension, axis_y, select(torsion, top, high)); -torsion * leg",
+                    "vec3 start_out = -extension; -compression; torsion",
+                    "vec3 end_out = extension; compression; -torsion",
+                    "vec3 up = 0; not(compression); compression"
+                ]
+            },
+            "type": "formulas",
+            "width": 620.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "r",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "second",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "top",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "pitch",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "leg",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "torsion",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "compression",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "k = i - torsion",
+                    "bool first = and(torsion, eq(i, 0))",
+                    "bool last = and(torsion, eq(k, total + 1))",
+                    "bool leg_end = or(first, last)",
+                    "angle = 2 * pi * k / 12",
+                    "opened = select(gt(k, total - 12), top, second + (top - pitch - second) * (k - 12) / max(total - 24, 1))",
+                    "tight = second + (top - second) * (k - 12) / (total - 12)",
+                    "y = select(lt(k, 12), half, select(compression, opened, tight))",
+                    "x = select(leg_end, r, r * cos(angle))",
+                    "z = select(leg_end, (first - last) * leg, -r * sin(angle))",
+                    "x; select(first, half, select(last, top, y)); z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "torsion",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "k = i - torsion",
+                    "bool first = and(torsion, eq(i, 0))",
+                    "bool last = and(torsion, eq(k, total + 1))",
+                    "bool leg_end = or(first, last)",
+                    "angle = 2 * pi * k / 12",
+                    "select(leg_end, 1, cos(angle)); 0; select(leg_end, 0, -sin(angle))"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1100.0,
+            "y": 800.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "r",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "coil_half",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "pitch",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "axis_y",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "bool hook = or(lt(i, 8), gt(i, total + 8))",
+                    "end = select(lt(i, 8), -1, 1)",
+                    "hook_k = select(lt(i, 8), 8 - i, i - 8 - total)",
+                    "hook_angle = pi * (hook_k / 8 - 0.5)",
+                    "turn = (i - 8) / 12",
+                    "angle = 2 * pi * (turn + 0.5 / 12)",
+                    "out_x = hook * end * cos(hook_angle)",
+                    "out_y = select(hook, sin(hook_angle) * cos(pi / 12), -cos(angle))",
+                    "out_z = select(hook, sin(hook_angle) * sin(pi / 12), -sin(angle))",
+                    "x = select(hook, end * coil_half, pitch * turn - coil_half)",
+                    "x + r * out_x; axis_y + r * out_y; r * out_z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1100.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "bool hook = or(lt(i, 8), gt(i, total + 8))",
+                    "end = select(lt(i, 8), -1, 1)",
+                    "hook_k = select(lt(i, 8), 8 - i, i - 8 - total)",
+                    "hook_angle = pi * (hook_k / 8 - 0.5)",
+                    "turn = (i - 8) / 12",
+                    "angle = 2 * pi * (turn + 0.5 / 12)",
+                    "out_x = hook * end * cos(hook_angle)",
+                    "out_y = select(hook, sin(hook_angle) * cos(pi / 12), -cos(angle))",
+                    "out_z = select(hook, sin(hook_angle) * sin(pi / 12), -sin(angle))",
+                    "out_x; out_y; out_z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1100.0,
+            "y": 2200.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "bool joint = or(eq(i, 8), eq(i, total + 8))",
+                    "bool hook = or(lt(i, 8), gt(i, total + 8))",
+                    "bool across = or(hook, joint)",
+                    "not(hook); -across * sin(pi / 12); across * cos(pi / 12)"
+                ]
+            },
+            "type": "formula_points",
+            "width": 620.0,
+            "x": 1100.0,
+            "y": 2800.0
+        },
+        {
+            "parameters": {
+                "along": "longest_cell",
+                "cell": "diagonal_a",
+                "shading": "by_angle",
+                "side": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "side_scale": 0.05000000074505806,
+                "slot": 0,
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "up_scale": 0.05000000074505806
+            },
+            "type": "sweep",
+            "x": 1900.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "index": 0
+            },
+            "type": "switch_part",
+            "x": 2250.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "convex_hull",
+                "default_shading": "smooth",
+                "description": "Coil spring, its wire along a helix of twelve stretches to a coil. Compression: standing on the origin, its length high, its two end coils closed and flat. Extension: lying along X, wound tight, with a hook at each end. Torsion: standing, wound tight, with a leg from each end, toward +Z on the ground and toward -Z at the top. Start and end are its two ends.",
+                "display_name": "Spring",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "machine.spring",
+                "kit": "machine",
+                "material_slots": [
+                    "steel"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_contains_origin",
+                "seam_sides": [],
+                "tags": [
+                    "decoration",
+                    "machine",
+                    "spring",
+                    "size:0.2x0.4"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2950.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "start",
+                "order": 0,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2250.0,
+            "y": 500.0
+        },
+        {
+            "parameters": {
+                "name": "end",
+                "order": 1,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2250.0,
+            "y": 710.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.949999988079071
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [
+                    "compression"
+                ],
+                "kind": "face",
+                "order": 0,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 2600.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.03999999910593033
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [
+                    "compression",
+                    "torsion"
+                ],
+                "kind": "face",
+                "order": 1,
+                "side": "+x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2600.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.03999999910593033
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [
+                    "compression",
+                    "torsion"
+                ],
+                "kind": "face",
+                "order": 2,
+                "side": "-x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2600.0,
+            "y": 240.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [
+                    "extension"
+                ],
+                "kind": "face",
+                "order": 3,
+                "side": "+z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2600.0,
+            "y": 360.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [
+                    "extension"
+                ],
+                "kind": "face",
+                "order": 4,
+                "side": "-z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2600.0,
+            "y": 480.0
+        }
+    ],
+    "version": 1
+}

@@ -455,6 +455,9 @@ public:
             return refusal;
         }
     }
+    for (const Kit_connector_fields& fields : members.connectors) {
+        io_shape.connector_declarations.push_back(Kit_connector_declaration{.name = fields.name, .types = fields.types});
+    }
     for (const Kit_handle_fields& fields : members.handles) {
         io_shape.handles.push_back(fields.handle);
     }

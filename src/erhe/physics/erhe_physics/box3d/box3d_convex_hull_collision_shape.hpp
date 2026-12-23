@@ -17,6 +17,7 @@ public:
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type    override { return Collision_shape_type::e_convex_hull; }
     [[nodiscard]] auto describe         () const -> std::string             override;
+    [[nodiscard]] auto get_hull_reach   (glm::vec3 direction) const -> std::optional<float> override;
 
 private:
     int        m_source_point_count{0};
