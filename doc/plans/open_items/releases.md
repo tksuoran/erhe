@@ -9,7 +9,7 @@ and `doc/cmake_conventions.md`.
 
 ## An agent can close
 
-- Steps 3 - 8, 10 and 11 of `doc/plans/releases.md`, in its order, and D11 of step 2 (TetGen and Triangle off).
+- Steps 3 - 8, 10 and 11 of `doc/plans/releases.md`, in its order.
 
 ## Needs another platform or hardware
 

@@ -119,10 +119,8 @@ hextiles and bfxr do not link it, and no program shows a version or has `--versi
 ### Licences
 
 P17. `License.txt` names 8 of about 55 fetched dependencies, misattributes Mango's contact, and names no asset.
-P18. Geogram is built with `GEOGRAM_WITH_TETGEN ON` and `GEOGRAM_WITH_TRIANGLE ON` (`CMakeLists.txt:430`):
-TetGen is under the GNU Affero GPL 3 and Triangle forbids use in commercial products without an arrangement.
-Both are compiled into `libgeogram`, which every program loads. erhe calls neither (its Delaunay is `BDEL`,
-`src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
+P18. Geogram is built without TetGen (GNU Affero GPL 3) and Triangle (no commercial use without an arrangement),
+D11; erhe calls neither (its Delaunay is `BDEL`, `src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
 P19. Assets with a stated licence: the Source fonts (`res/fonts/OFL.txt`), the texture graph library
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
 shader headers (`res/shaders/pnanovdb/openvdb_license.txt`), bfxr's material (`src/erhe/bfxr/LICENSE`).
@@ -188,8 +186,8 @@ behavior. Reason: P8, a listening port with file tools in a program other people
 D10. Companions of hextiles. Recommended: the first release holds `hextiles` only; `hextiles_agent` and the
 launcher scripts stay in the repository. Reason: they need Python, a signed-in `claude` command and a host
 without invitation (P7), and the agent is not built on Windows yet (P15).
-D11. TetGen and Triangle (P18). Recommended: switch both off in every build. Reason: nothing calls them, and
-with them every binary is distributed under the Affero GPL and Triangle's terms.
+D11. TetGen and Triangle (P18). Both are off in every build. Reason: nothing calls them, and with
+them every binary is distributed under the Affero GPL and Triangle's terms.
 D12. The assets of P20 that are not the user's. Recommended:
 - Johnson solids: make `johnson.json` anew from the Netlib files 45 - 136, credit Netlib, and delete the unused
   files of `res/editor/polyhedra/`. Reason: Hart's terms exclude commercial use, which a licence of erhe cannot promise.
@@ -331,11 +329,11 @@ Each step is one coder. A step is checked with its own checks only; `ctest` and 
 step 12. A step that needs Windows or macOS is built there by a session on that platform, or through a CI run
 that the user starts.
 
-1. CI builds the three programs. `build.yml` builds `editor`, `hextiles` and `bfxr`; fix what does not compile
+1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
    on Windows and macOS (P15). Check: the build run. This closes the first items of
    `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
-2. Rulings (D12's origins are open). Apply D11 and D12 (Geogram options, files removed or licensed, `res/NOTICES.md`).
-   Check: the geometry tests and `--target editor` on one tree.
+2. Assets: apply D12 (files removed, replaced or licensed, `res/NOTICES.md`). Check: `--target editor` on one tree, the
+   Johnson solids and the icons seen in the editor.
 3. Directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6): the functions in
    `erhe::file` with unit tests, the read sites of P4. Check: `erhe_file_tests`; one group of each verify script
    from a clone; each program started by hand from a copied directory with another working directory.
@@ -408,8 +406,6 @@ package and its test, before the workflow), and in step 12 before the first tag.
   run by hand.
 - Which GCC and Clang versions an Ubuntu 22.04 runner has, should D6 ask for an older floor.
 - Availability and price of Windows code signing for an individual (D5).
-- That erhe needs neither TetGen nor Triangle through Geogram's own code paths (D11): build and run the
-  geometry tests with both off.
 - The MSVC instruction set floor (P12 is measured for clang and GCC only): `dumpbin /headers` and Jolt's options.
 - The licence facts of P18 and P20 are read from the files in the dependency cache and the tree, not from legal
   advice.
