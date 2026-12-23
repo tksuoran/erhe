@@ -3,11 +3,13 @@
 Status: in progress
 
 Ports bfxr2 (https://github.com/increpare/bfxr2, MIT, a JavaScript sound
-effect generator) into this repository as the executable `bfxr`. The source
+effect generator) into this repository as the library `erhe::bfxr`, which makes
+playable samples from bfxr assets, and the executable `bfxr`, the editor of
+those assets. The source
 is a local clone, named `<bfxr2 clone>` here; its commit is in every
 definition and golden file (`scripts/bfxr_reference.py --help`).
-The program's own document (`bfxr.md` under `doc/`) is created by U2 and
-holds what is built; this plan holds what is left.
+The library's document (`bfxr.md` under `doc/erhe/`) is created by U2, and
+the executable's (`bfxr.md` under `doc/`) by U19; they hold what is built; this plan holds what is left.
 
 ## Summary
 
@@ -19,8 +21,10 @@ holds what is built; this plan holds what is left.
   links, browser storage, the Electron shell. "Outside the port" lists
   what is not editor UI; "Lower priority" lists page features that do not
   shape, save, load or export sound, with a recommendation each.
-- Code: `src/bfxr/core/` is the library `bfxr_core` (synths, parameters,
-  files; no graphics, window or ImGui) with `bfxr_core_tests` beside it;
+- Any erhe program plays bfxr assets through the library, with no WAV
+  files and no other files than the asset (R7).
+- Code: `src/erhe/bfxr/` is the library `erhe::bfxr` (synths, parameters,
+  files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
   - U2 core model, definition check
@@ -86,6 +90,12 @@ R6. No WAV writer (user, 2026-12-23: "We dont need wav writer, it can be
 dropped"). Export WAV and Export All, which zips WAV files, are out of
 scope with it; sounds leave the program as `.bfxr` and `.bcol` files.
 
+R7. Decoder library (user, 2026-12-23: "We want there to be a decoder
+library target which can create playable audio waveforms from bfxr assets
+... no wavs in filesystem, but apps can play bfxr using the decoder
+library"). `erhe::bfxr` reads and writes the assets and renders them
+(B11).
+
 ## Outside the port
 
 These are not the editor UI and are not ported. The editor UI uses none of
@@ -103,32 +113,34 @@ them at run time; a part that it turns out to use is in scope.
 
 ## Design
 
-B1. Layout. `src/bfxr/CMakeLists.txt` is added from `src/CMakeLists.txt`
-under the condition of hextiles (desktop, `ERHE_GUI_LIBRARY` imgui), which
-also provides `miniaudio`. `bfxr_core` links `erhe::log`, `erhe::file`,
-`erhe::verify` and `nlohmann_json`. `bfxr` links `bfxr_core` and
-what `hextiles` links for window, graphics and ImGui. Tests need
-`-DERHE_BUILD_TESTS=ON`; `bfxr_core_tests` registers with `erhe_tests`.
-Config is `config/bfxr/`, resources are `res/bfxr/`. No new CMake option.
+B1. Layout. The library `erhe::bfxr` (target `erhe_bfxr`, tests
+`erhe_bfxr_tests`) is in `src/erhe/bfxr/` and is built like the other erhe
+libraries. `src/bfxr/CMakeLists.txt`, the executable, is added from
+`src/CMakeLists.txt` under the condition of hextiles (desktop,
+`ERHE_GUI_LIBRARY` imgui), which also provides `miniaudio`; it links
+`erhe::bfxr` and what `hextiles` links for window, graphics and ImGui.
+Tests need `-DERHE_BUILD_TESTS=ON`. Its config is `config/bfxr/`. No new
+CMake option.
 
 B2. Definitions are data, and the definition check. `scripts/bfxr_reference.py`
-dumps from the JavaScript, per synth, to `res/bfxr/definitions/<Synth>.json`: name,
+dumps from the JavaScript, per synth, a definition file `<Synth>.json`: name,
 display name, tooltip, version, the parameter list in order (range, button
 select, text, transition; label, tooltip, default, minimum, maximum,
 choices with their values, columns, header flag, transition curves and
 default curve), hidden, header and permanently locked parameters, the
 preset recipes in key order, the template list, and the Transfxr families
-and examples. `res/bfxr/templates/` holds the `.bcol` templates and
-`res/bfxr/puredata/` the five terrain patches, copied. C++ reads these
-files and holds behavior only: the DSPs and the methods a synth overrides.
+and examples. The data of the library also holds the `.bcol` templates and
+the five terrain patches, copied. The build compiles these files into the
+library, so a program ships none of them. C++ code holds behavior only: the
+DSPs and the methods a synth overrides.
 Key order is kept everywhere (`nlohmann::ordered_json`), because
 generation consumes random numbers in that order. The definition check is
-a test of `bfxr_core_tests`: with `ERHE_BFXR2_CLONE` set it runs the dump
+a test of `erhe_bfxr_tests`: with `ERHE_BFXR2_CLONE` set it runs the dump
 again and compares it with the committed files value by value, and it
 compares `default_params()` of every C++ synth with the JavaScript one. A
 parameter added, removed or changed in either place fails it.
 
-B3. JavaScript number semantics live in one header, `core/js_math.hpp`,
+B3. JavaScript number semantics live in one header, `js_math.hpp`,
 and every port uses it and nothing from `<cmath>` directly:
 
 - Arithmetic is `double`. A `Float32Array` store is a `float` store; a read
@@ -142,7 +154,7 @@ and every port uses it and nothing from `<cmath>` directly:
   `hypot` are the only transcendental calls (R4 says what is behind
   them). The build has no fast-math flag.
 
-B4. Random numbers. `core/random.hpp` has `Random`, the mulberry32 of
+B4. Random numbers. `random.hpp` has `Random`, the mulberry32 of
 `js/audio/SoundDSP.js` (`rng(seed)` from a number in 0 - 1). Every function
 that calls `Math.random` in the JavaScript takes a `Random&`, in the same
 call order. The seeded DSPs make their own `Random` from the `seed`
@@ -170,7 +182,7 @@ seeds 1 - 5; each parameter alone at its minimum and at its maximum, each
 choice of each selector, each curve of each transition. A case is its
 seed, the resulting parameters as hexadecimal floats, the buffer length
 and a fingerprint (16 evenly spaced samples and 32 segment RMS values,
-hexadecimal floats). Committed under `src/bfxr/core/test/golden/`. With
+hexadecimal floats). Committed under `src/erhe/bfxr/test/golden/`. With
 `ERHE_BFXR2_CLONE` set, the test also asks the tool for the full buffer of
 every case and compares all samples; without it that part reports as
 skipped. The registry marks each synth ported or not; a case of an
@@ -203,7 +215,7 @@ and `--open <file>`. `scripts/bfxr_verify.py` launches it headless with
 `--sound silent`, `ERHE_DETERMINISTIC_CLOCK=1` and `ERHE_DEFAULT_LAYOUT=1`,
 plays one script per group (`--only-<group>`) and checks the files the
 script made (a `.bfxr`, a `.bcol`, a screenshot) against what
-`bfxr_core` gives for the same seed. Waits are script `wait` steps on
+`erhe::bfxr` gives for the same seed. Waits are script `wait` steps on
 reported state.
 
 B10. The input check, group `inputs` of the verify script. For every
@@ -215,6 +227,15 @@ items. It then drives one control of each kind per synth (slider to
 minimum and maximum, each choice, a transition handle and curve) and
 requires the exported parameters to hold the value. A parameter without a
 control fails it.
+
+B11. The decoder interface of `erhe::bfxr`, usable without knowing the
+synth classes: parse the text of a `.bfxr` file into a sound and write it
+back, list and read the sounds of a `.bcol`, and render a sound to mono
+float samples at 44100 Hz. A bad asset is an error value for the caller.
+Rendering takes a random seed, so equal input gives equal samples, and
+different sounds render on different threads at the same time. Presets,
+Randomize and Mutate are in the library too; the state of the editor (U14)
+is in the executable.
 
 ## Inventory
 
@@ -285,8 +306,7 @@ Files:
   collections, retired synths kept: U13.
 - I38 Tab state (files, selection, locks, flags), unique file names, new
   sound from parameters, delete, rename: U14.
-- I40 Templates from `.bcol` files: read from `res/bfxr/templates/` at
-  start, which replaces `insert_templates.js` and `js/synths/templates.js`:
+- I40 Templates from `.bcol` files: compiled into the library, which replaces `insert_templates.js` and `js/synths/templates.js`:
   U2.
 
 ## Lower priority
@@ -317,13 +337,14 @@ Every unit reads the JavaScript files it names in `<bfxr2 clone>` and
 ports them statement by statement under B3 and B4; a port keeps the
 structure and names of the source so that a reviewer can read both side by
 side. A unit's own check is listed; nothing else is run (U27 runs all).
-"Core build" is the target `bfxr_core_tests` in a tree with tests on.
+"Core build" is the target `erhe_bfxr_tests` in a tree with tests on.
 
-- U2 Core model. `src/bfxr/` CMake, `bfxr_core`: `js_math`, `Random`,
+- U2 Core model. `src/erhe/bfxr/` with CMake and the embedded data (B2), the
+  decoder interface (B11): `js_math`, `Random`,
   parameter and definition types, `Synth` base with I10, `Sound_dsp::finish`,
   template loading (I40), the registry of 23 synths with one stub source
   pair per synth and every later core file already listed in CMake, the
-  definition check (B2), the parity test (B6), the program's document as
+  definition check (B2), the parity test (B6), the library's document as
   a stub. The headers of this unit are the interface of U3 - U14. Check:
   core build; the definition check passes, and fails with one default
   edited in a definition file; `Random` matches; a parity case with a
@@ -339,7 +360,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
   filter.
 - U5 Footsteppr (`Footsteppr.js`, `Footsteppr_DSP.js`, `puredata.js`,
   `puredata_parser.js`, the step functions of `globals.js`): the patch
-  parser and the signal operators, patches read from `res/bfxr/puredata/`.
+  parser and the signal operators, patches from the embedded data.
   `pd_vcf`'s "union" is none in JavaScript: its table index is always 0 and
   `frac` is the whole index. Check: its filter; one test per operator
   against `golden/files/puredata.json`.
@@ -353,8 +374,10 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U13 File formats (B7; `SaveLoad.js` without the link functions,
   `RealizedSound.js`, `Tab.serialize_params`). Check: its
   filter against `golden/files/`; with the clone set, files written by
-  C++ are read back by the JavaScript through the tool and compare equal.
-- U14 Collection model (I38 and the non-DOM logic of `Tab.js`:
+  C++ are read back by the JavaScript through the tool and compare equal. A
+  test decodes a `.bfxr` text of every synth to samples through B11 alone,
+  in an empty working directory, and on two threads at once.
+- U14 Collection model, in `src/bfxr/` with a test target of its own (I38 and the non-DOM logic of `Tab.js`:
   `find_unique_filename`, `create_new_sound_from_params`, `template_clicked`,
   `parameter_changed`, apply, revert, duplicate, delete, rename, lock
   toggling, `mix_sound`). Behavior cases follow
@@ -444,20 +467,21 @@ medium effort, in the worktree of this branch.
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -
   U25 on U20; U26 on all.
 - Parallel: two coders at most. Lane A and lane B are worktrees
-  (`local/bfxr-a`, `local/bfxr-b`) that build only `bfxr_core_tests`, so
+  (`local/bfxr-a`, `local/bfxr-b`) that build only `erhe_bfxr_tests`, so
   a lane's first build is small. U4 - U11, U13, U14 run two at a time in
   the lanes; their files do not overlap, because U2 created and listed
-  every file and the parity test takes its cases from the golden files.  U12 and U18 - U26 run one at a time in the orchestrator's
+  every file and the parity test takes its cases from the golden files.
+  U12 and U18 - U26 run one at a time in the orchestrator's
   checkout.
-- Files owned: U2 `src/bfxr/CMakeLists.txt`,
-  `src/bfxr/core/` except `synths/`, one line in `src/CMakeLists.txt`.
-  U3 - U12 their `core/synths/<name>.cpp` and `.hpp` (U5 also
-  `core/puredata*`, U6 `core/preset_family*` and `core/bfxr_waveforms*`,
-  U4 `core/akwf*`). U13 `core/file_formats*`.
-  U14 `core/collection*`.
+- Files owned: U2 `src/erhe/bfxr/`
+  except the synth pairs.
+  U3 - U12 their `synths/<name>.cpp` and `.hpp` (U5 also
+  `puredata*`, U6 `preset_family*` and `bfxr_waveforms*`,
+  U4 `akwf*`). U13 `file_formats*`.
+  U14 `src/bfxr/collection*`.
   U18
   `src/bfxr/audio_output*`. U19 - U25 the other files of `src/bfxr/`
-  outside `core/`, `config/bfxr/`, `scripts/bfxr_verify.py`.
+  and `config/bfxr/`, `scripts/bfxr_verify.py`.
 - The orchestrator reads each diff, re-runs the unit's check when it is
   a parity filter or a verify group, integrates lane work by cherry-pick
   and runs the check again there, commits, removes the finished unit and
@@ -481,7 +505,7 @@ medium effort, in the worktree of this branch.
 - Final pass, U27, in this order, stopping at the first failure: build
   `bfxr`, `editor`, `hextiles`, `example`, `hello_swap` and `erhe_tests`
   in the Vulkan tree and the OpenGL tree; check each binary is newer than
-  the head commit; `bfxr_core_tests` whole, with `ERHE_BFXR2_CLONE` set
+  the head commit; `erhe_bfxr_tests` whole, with `ERHE_BFXR2_CLONE` set
   and zero skipped; `scripts/bfxr_verify.py` whole; the
   `hextiles_verify.py --only-invitation`; `scripts/check_doc_links.py`;
   "Inventory" read against the source; then "User checks".
