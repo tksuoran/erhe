@@ -6,11 +6,13 @@
 #include "erhe_imgui/imgui_node_editor.h"
 
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h> // ClearActiveID
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <utility>
 
 namespace editor {
 
@@ -226,12 +228,13 @@ void Graph_editor_node::properties_imgui(App_context& app_context)
     if (m_committed_parameters.empty()) {
         m_committed_parameters = dump_parameters(); // baseline for parameter undo
     }
+    release_widget();
     const bool was_dirty_before_widgets = is_dirty();
     graph_parameter_rows_begin();
     properties_widgets();
     graph_parameter_rows_end();
     if (!was_dirty_before_widgets && is_dirty()) {
-        m_parameter_edit_in_progress = true; // a widget changed a parameter this frame
+        note_widget_change();
     }
     m_content_scale = saved_content_scale;
     commit_parameter_edit(app_context);
@@ -357,14 +360,118 @@ void Graph_editor_node::commit_parameter_edit(App_context& app_context)
     // operation per completed gesture. Runs from both the canvas and the
     // Node Properties window; the operation records the new committed state,
     // so a second call in the same frame is a no-op.
-    if (m_parameter_edit_in_progress && !ImGui::IsAnyItemActive()) {
-        m_parameter_edit_in_progress = false;
-        std::string after_parameters = dump_parameters();
-        if (after_parameters != m_committed_parameters) {
-            std::string before_parameters = m_committed_parameters;
-            commit_parameter_operation(app_context, std::move(before_parameters), std::move(after_parameters));
-        }
+    if (!m_parameter_edit_in_progress || (m_gesture_source == Gesture_source::caller)) {
+        return;
     }
+    m_is_gesture_drawn = true;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        ImGui::ClearActiveID();
+        cancel_parameter_gesture(app_context);
+        return;
+    }
+    if (!ImGui::IsAnyItemActive()) {
+        commit_parameter_gesture(app_context);
+    } else if (std::exchange(m_has_widget_step, false)) {
+        on_parameter_step(app_context);
+    }
+}
+
+void Graph_editor_node::note_widget_change()
+{
+    m_parameter_edit_in_progress = true;
+    m_gesture_source             = Gesture_source::widget;
+    m_has_widget_step            = true;
+}
+
+void Graph_editor_node::release_widget()
+{
+    if (std::exchange(m_releases_widget, false)) {
+        ImGui::ClearActiveID();
+    }
+}
+
+void Graph_editor_node::on_parameter_step(App_context&)
+{
+}
+
+void Graph_editor_node::on_parameter_gesture_end(App_context&)
+{
+}
+
+void Graph_editor_node::begin_parameter_gesture()
+{
+    take_back_parameters();
+    m_committed_parameters       = dump_parameters();
+    m_parameter_edit_in_progress = true;
+    m_gesture_source             = Gesture_source::caller;
+}
+
+void Graph_editor_node::step_parameter_gesture(App_context& context)
+{
+    if (m_parameter_edit_in_progress) {
+        on_parameter_step(context);
+    }
+}
+
+void Graph_editor_node::commit_parameter_gesture(App_context& context)
+{
+    if (!std::exchange(m_parameter_edit_in_progress, false)) {
+        return;
+    }
+    m_gesture_source  = Gesture_source::widget; // node kinds begin a widget edit with the flag alone
+    m_has_widget_step = false;
+    std::string after_parameters = dump_parameters();
+    if (after_parameters == m_committed_parameters) {
+        on_parameter_gesture_end(context);
+        return;
+    }
+    std::string before_parameters = m_committed_parameters;
+    commit_parameter_operation(context, std::move(before_parameters), std::move(after_parameters));
+}
+
+void Graph_editor_node::release_parameter_gesture(App_context& context)
+{
+    if (!std::exchange(m_parameter_edit_in_progress, false)) {
+        return;
+    }
+    m_gesture_source = Gesture_source::widget;
+    on_parameter_gesture_end(context);
+    m_committed_parameters = dump_parameters();
+}
+
+void Graph_editor_node::cancel_parameter_gesture(App_context& context)
+{
+    if (!m_parameter_edit_in_progress) {
+        return;
+    }
+    take_back_parameters();
+    m_releases_widget = false; // the caller knows
+    on_parameter_gesture_end(context);
+}
+
+auto Graph_editor_node::is_parameter_gesture_live() const -> bool
+{
+    return m_parameter_edit_in_progress;
+}
+
+void Graph_editor_node::take_back_parameters()
+{
+    if (!std::exchange(m_parameter_edit_in_progress, false)) {
+        return;
+    }
+    const Gesture_source source = std::exchange(m_gesture_source, Gesture_source::widget);
+    m_releases_widget = (source == Gesture_source::widget);
+    m_has_widget_step = false;
+    if (dump_parameters() != m_committed_parameters) {
+        const std::string parameters = m_committed_parameters; // a property write below refreshes them
+        read_parameters(nlohmann::json::parse(parameters));
+        m_committed_parameters = parameters;
+    }
+}
+
+auto Graph_editor_node::take_lost_widget() -> bool
+{
+    return m_parameter_edit_in_progress && (m_gesture_source == Gesture_source::widget) && !std::exchange(m_is_gesture_drawn, false);
 }
 
 namespace {
@@ -465,12 +572,13 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
             .canvas_max      = canvas_max
         }
     );
+    release_widget();
     const bool was_dirty_before_widgets = is_dirty();
     graph_parameter_rows_begin();
     imgui();
     graph_parameter_rows_end();
     if (!was_dirty_before_widgets && is_dirty()) {
-        m_parameter_edit_in_progress = true; // a widget changed a parameter this frame
+        note_widget_change();
     }
     after_node_content(app_context);
     const Pin_layout pin_layout = layout_pins(layout);

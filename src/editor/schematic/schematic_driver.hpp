@@ -32,6 +32,10 @@ public:
     // pieces whose links ask for other values than they have, each after those it depends on.
     void evaluate(std::span<const Schematic_piece_values> pieces, std::vector<Schematic_piece_values>& out_driven);
 
+    // The pieces' part of a drag (Schematic_piece_node::accept_linked_values()).
+    void accept_linked_values();
+    void forget_accepted_values();
+
 private:
     Scene_schematic& m_schematic;
 };

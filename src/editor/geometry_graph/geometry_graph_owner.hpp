@@ -10,6 +10,19 @@ namespace editor {
 class Geometry_graph_node;
 class Operation;
 
+// Shows what a change of a node's parameters does beyond the graph while a gesture runs. The node has the new values already.
+class IParameter_preview
+{
+public:
+    virtual ~IParameter_preview() noexcept = default;
+
+    virtual void step(const std::shared_ptr<Geometry_graph_node>& node) = 0;
+    // The state before the gesture is back; the node's parameters stand, for the caller's undo entry or taken back by it.
+    virtual void end(const std::shared_ptr<Geometry_graph_node>& node) = 0;
+    // end(), and the undo entry of the change.
+    virtual void commit(const std::shared_ptr<Geometry_graph_node>& node, std::string&& before_parameters, std::string&& after_parameters) = 0;
+};
+
 // What a node of a geometry graph asks of the asset that holds the graph (doc/editor/geometry_nodes.md "Graph owners").
 class IGeometry_graph_owner
 {
@@ -24,6 +37,8 @@ public:
         std::string&&                               before_parameters,
         std::string&&                               after_parameters
     ) -> std::shared_ptr<Operation> = 0;
+    // Null: a parameter change shows in the graph alone until it is recorded.
+    [[nodiscard]] virtual auto get_parameter_preview() -> IParameter_preview* { return nullptr; }
 };
 
 } // namespace editor

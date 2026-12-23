@@ -81,6 +81,14 @@ pieces changed by it feed the next round, at most 16.
 - A dormant source drives nothing. A link ends "from seed" for its parameter.
 - Nodes of a schematic take no expressions.
 
+While a value node's parameter is dragged, on the canvas or in Node
+Properties, the pieces show at every step what the release will give them,
+followers and lights included (`Schematic_value_preview`, in the parameter
+preview state of `Level_kits`). The release is one undo entry; Escape on the
+canvas, and whatever else ends a parameter preview, gives the state before the
+drag back. A refused value keeps the last accepted one, which the release
+records. A save waits for the drag; a play is refused.
+
 `Schematic.shown` is a view state: a hidden piece with a link stays in the
 graph, is driven, drives and is saved; the canvas draws neither it nor its
 links. A hidden piece without a link is not in the graph.

@@ -185,6 +185,19 @@ public:
     // gesture, pushed on widget deactivation).
     [[nodiscard]] auto dump_parameters() const -> std::string;
     [[nodiscard]] auto get_committed_parameters() const -> const std::string&;
+
+    // A gesture on the parameters that is no widget of the node (doc/editor/graph_editor.md): begin before the first change,
+    // step after each, then one of commit, release (the caller records the change) and cancel.
+    void begin_parameter_gesture  ();
+    void step_parameter_gesture   (App_context& context);
+    void commit_parameter_gesture (App_context& context);
+    void release_parameter_gesture(App_context& context);
+    void cancel_parameter_gesture (App_context& context);
+    [[nodiscard]] auto is_parameter_gesture_live() const -> bool;
+    // What a gesture's preview calls when something else ends it: the parameters from before are back and the widget lets go.
+    void take_back_parameters();
+    // Whether the widget that has the gesture was not drawn since the last call: ImGui reports no end of its edit.
+    [[nodiscard]] auto take_lost_widget() -> bool;
     void set_committed_parameters(const std::string& parameters);
 
     // The view zoom while drawing on the canvas, 1 in the properties panel;
@@ -250,6 +263,10 @@ protected:
     // dump the parameters and push one undoable operation against the
     // committed baseline. Called by node_editor() and properties_imgui().
     void commit_parameter_edit(App_context& context);
+    void note_widget_change();
+    void release_widget(); // before the widgets are drawn
+    virtual void on_parameter_step       (App_context& context); // of a gesture; the node has the new values
+    virtual void on_parameter_gesture_end(App_context& context); // without an entry of the node's own
 
     // A parameter property changed outside a canvas gesture (generic row,
     // MCP set_item_property, Property_set_operation undo / redo, an
@@ -270,7 +287,12 @@ protected:
     int         m_input_pin_edge {Node_edge::left};
     int         m_output_pin_edge{Node_edge::right};
     bool        m_dirty{true};
-    bool        m_parameter_edit_in_progress{false};
+    enum class Gesture_source : unsigned int { widget, caller };
+    bool           m_parameter_edit_in_progress{false};
+    Gesture_source m_gesture_source   {Gesture_source::widget};
+    bool           m_has_widget_step  {false}; // a widget changed a parameter since the last on_parameter_step()
+    bool           m_is_gesture_drawn {false};
+    bool           m_releases_widget  {false};
     // Whether the pointer hovers this node on the canvas (from the node
     // editor's hover state of the previous frame; set at the top of
     // node_editor()). The geometry graph uses it to spin the hovered

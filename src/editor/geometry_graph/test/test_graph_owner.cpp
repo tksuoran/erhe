@@ -7,6 +7,7 @@
 #include "geometry_graph/geometry_graph_owner.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/nodes/value_nodes.hpp"
 #include "graph_editor/graph_asset.hpp"
 #include "graph_editor/graph_operations.hpp"
 
@@ -15,6 +16,7 @@
 #include "erhe_item/item_host.hpp"
 
 #include <gtest/gtest.h>
+#include <imgui/imgui.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -48,6 +50,35 @@ public:
         std::string&&                               before_parameters,
         std::string&&                               after_parameters
     ) -> std::shared_ptr<Operation> override;
+    [[nodiscard]] auto get_parameter_preview() -> IParameter_preview* override { return preview; }
+
+    IParameter_preview* preview{nullptr};
+};
+
+// Writes down what it is told and the value the node has then.
+class Recording_preview final : public IParameter_preview
+{
+public:
+    void step(const std::shared_ptr<Geometry_graph_node>& node) override { calls.push_back("step " + node->dump_parameters()); }
+    void end (const std::shared_ptr<Geometry_graph_node>& node) override { calls.push_back("end " + node->dump_parameters()); }
+    void commit(const std::shared_ptr<Geometry_graph_node>&, std::string&& before_parameters, std::string&& after_parameters) override
+    {
+        calls.push_back("commit " + before_parameters + " " + after_parameters);
+    }
+
+    std::vector<std::string> calls;
+};
+
+// Begins a widget edit as group and texture nodes do: with the flag alone.
+class Flag_node final : public Integer_value_node
+{
+public:
+    void edit(App_context& context, const int value)
+    {
+        read_parameters(nlohmann::json{{"value", value}});
+        m_parameter_edit_in_progress = true;
+        commit_parameter_edit(context); // no widget is active: the edit is done
+    }
 };
 
 class Plain_window
@@ -208,6 +239,70 @@ TEST_F(Geometry_graph_owner, a_parameter_record_is_an_entry_of_the_owner)
     operation.execute(m_services.context);
     m_asset->graph().evaluate();
     EXPECT_EQ(count->get_output(0).get_int(), 5);
+}
+
+TEST_F(Geometry_graph_owner, a_gesture_of_a_tool_reaches_the_owners_preview)
+{
+    using Calls = std::vector<std::string>;
+    Recording_preview preview;
+    m_asset->preview = &preview;
+    const std::shared_ptr<Geometry_graph_node> count   = add("integer");
+    App_context&                               context = m_services.context;
+    const auto                                 set     = [&](const int value) {
+        count->read_parameters(nlohmann::json{{"value", value}});
+        count->step_parameter_gesture(context);
+    };
+    set(1);
+    EXPECT_TRUE(preview.calls.empty()); // no gesture
+
+    count->begin_parameter_gesture();
+    set(2);
+    set(3);
+    count->commit_parameter_gesture(context);
+    EXPECT_FALSE(count->is_parameter_gesture_live());
+    EXPECT_EQ(preview.calls, (Calls{R"(step {"value":2})", R"(step {"value":3})", R"(commit {"value":1} {"value":3})"}));
+
+    preview.calls.clear();
+    count->begin_parameter_gesture();
+    set(4);
+    count->cancel_parameter_gesture(context);
+    count->commit_parameter_gesture(context); // too late
+    EXPECT_EQ(preview.calls, (Calls{R"(step {"value":4})", R"(end {"value":3})"}));
+
+    // Back where it began, and ended by something else.
+    preview.calls.clear();
+    count->begin_parameter_gesture();
+    set(5);
+    set(3);
+    count->commit_parameter_gesture(context);
+    count->begin_parameter_gesture();
+    set(6);
+    count->take_back_parameters();
+    set(7);
+    EXPECT_EQ(preview.calls, (Calls{R"(step {"value":5})", R"(step {"value":3})", R"(end {"value":3})", R"(step {"value":6})"}));
+    EXPECT_TRUE(m_services.operations.empty());
+}
+
+TEST_F(Geometry_graph_owner, a_widget_edit_is_recorded_after_a_gesture_of_a_caller)
+{
+    ImGuiContext* const imgui_context = ImGui::CreateContext();
+    Recording_preview preview;
+    m_asset->preview = &preview;
+    const std::shared_ptr<Flag_node> node = std::make_shared<Flag_node>();
+    m_window.insert_node(*m_asset, node);
+    for (const bool is_cancelled : {false, true}) {
+        node->begin_parameter_gesture();
+        if (is_cancelled) {
+            node->cancel_parameter_gesture(m_services.context);
+        } else {
+            node->release_parameter_gesture(m_services.context);
+        }
+        preview.calls.clear();
+        node->edit(m_services.context, is_cancelled ? 9 : 8);
+        ASSERT_EQ(preview.calls.size(), 1u);
+        EXPECT_TRUE(preview.calls.front().starts_with("commit "));
+    }
+    ImGui::DestroyContext(imgui_context);
 }
 
 TEST_F(Geometry_graph_owner, a_graph_mesh_makes_its_own_entry)

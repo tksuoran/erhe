@@ -618,10 +618,22 @@ public:
     std::optional<Kit_flow_preview_pair> snap{};     // the snap pair of the run shown
 };
 
-// The live parameter drag (D3.6): the piece, its state from before the drag and the step shown.
+// A live drag of what gives pieces their parameters over links: no piece is edited, each step is one operation.
+class Kit_value_drag
+{
+public:
+    Scene_root*                            scene_root{nullptr};
+    std::shared_ptr<const erhe::Item_base> source;    // of the values
+    std::function<bool()>                  is_lost;   // asked once per frame
+    std::function<void()>                  on_cancel; // the pieces are back; the source takes its values from before back
+};
+
+// The live parameter drag (D3.6): the piece, its state from before the drag and the step shown. With a value drag there is
+// no piece, and the run is the step.
 class Kit_parameter_preview
 {
 public:
+    std::optional<Kit_value_drag>           value_drag;
     std::shared_ptr<erhe::scene::Mesh>      mesh;
     Kit_piece_mesh_state                    before;
     bool                                    selected_at_begin{false};
@@ -1131,9 +1143,17 @@ public:
     // built or run: Operation_stack::end_parameter_preview().
     void cancel_parameter_preview();
 
+    // A step of a value drag as a parameter preview: takes the last step back and executes this one, without an undo entry
+    // and with preview tangents. What ends a parameter preview ends the drag.
+    void show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Operation>& step);
+    // The drag of the source ends without on_cancel: the pieces are as before it. Nothing when it has none.
+    void take_back_value_drag(const erhe::Item_base& source);
+    void cancel_lost_value_drag(); // once per frame
+    [[nodiscard]] auto is_parameter_previewing() const -> bool; // a piece's or a value drag
+
     [[nodiscard]] auto is_previewing     (const erhe::scene::Node& node) const -> bool;
     [[nodiscard]] auto get_preview_values(const erhe::scene::Node& node) const -> const Kit_parameter_values*; // the values shown on the piece; null without a shown step
-    [[nodiscard]] auto get_preview_node  () const -> std::shared_ptr<erhe::scene::Node>;                       // null when no preview is live
+    [[nodiscard]] auto get_preview_node  () const -> std::shared_ptr<erhe::scene::Node>;                       // null when no preview of a piece is live
 
     // D3.3: gives the piece the mesh and collision shape of the values, and the move by the translation in its own local
     // frame, as one undo entry; with a live preview of the piece, from the state before the drag (no entry when the values

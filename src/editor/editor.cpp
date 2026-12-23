@@ -1834,6 +1834,7 @@ public:
         m_scene_save_service->update();
         m_operation_stack->update();
         if (m_level_kits) {
+            m_level_kits->cancel_lost_value_drag();
             m_level_kits->update_scene_refreshes();
         }
 

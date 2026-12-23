@@ -63,9 +63,30 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
 
 void Geometry_graph_node::commit_parameter_operation(App_context& app_context, std::string&& before_parameters, std::string&& after_parameters)
 {
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
+    if (IParameter_preview* const preview = owner ? owner->get_parameter_preview() : nullptr; preview != nullptr) {
+        preview->commit(std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()), std::move(before_parameters), std::move(after_parameters));
+        return;
+    }
     static_cast<void>(
         app_context.geometry_graph_services->record_applied(make_parameter_operation(std::move(before_parameters), std::move(after_parameters)))
     );
+}
+
+void Geometry_graph_node::on_parameter_step(App_context&)
+{
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
+    if (IParameter_preview* const preview = owner ? owner->get_parameter_preview() : nullptr; preview != nullptr) {
+        preview->step(std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()));
+    }
+}
+
+void Geometry_graph_node::on_parameter_gesture_end(App_context&)
+{
+    const std::shared_ptr<IGeometry_graph_owner> owner = get_owner();
+    if (IParameter_preview* const preview = owner ? owner->get_parameter_preview() : nullptr; preview != nullptr) {
+        preview->end(std::dynamic_pointer_cast<Geometry_graph_node>(node_from_this()));
+    }
 }
 
 auto Geometry_graph_node::make_parameter_operation(std::string&& before_parameters, std::string&& after_parameters) -> std::shared_ptr<Operation>

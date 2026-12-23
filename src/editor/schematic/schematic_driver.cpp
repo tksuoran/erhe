@@ -43,4 +43,22 @@ void Schematic_driver::evaluate(const std::span<const Schematic_piece_values> pi
     }
 }
 
+void Schematic_driver::accept_linked_values()
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_schematic.get_nodes()) {
+        if (Schematic_piece_node* const piece = dynamic_cast<Schematic_piece_node*>(node.get()); piece != nullptr) {
+            piece->accept_linked_values();
+        }
+    }
+}
+
+void Schematic_driver::forget_accepted_values()
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_schematic.get_nodes()) {
+        if (Schematic_piece_node* const piece = dynamic_cast<Schematic_piece_node*>(node.get()); piece != nullptr) {
+            piece->forget_accepted_values();
+        }
+    }
+}
+
 } // namespace editor

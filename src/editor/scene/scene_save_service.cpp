@@ -311,7 +311,7 @@ auto Scene_save_service::get_busy_reason(const Open_value_edit open_value_edit) 
         return "a value is being edited in a window (finish or cancel the edit first)";
     }
     // Between two steps of a scripted drag, or a release and its record, no mouse command says so.
-    if ((m_context.level_kits != nullptr) && m_context.level_kits->get_preview_node()) {
+    if ((m_context.level_kits != nullptr) && m_context.level_kits->is_parameter_previewing()) {
         return "a level kit parameter drag is in progress (finish or cancel it first)";
     }
     if (m_context.operation_stack != nullptr) {

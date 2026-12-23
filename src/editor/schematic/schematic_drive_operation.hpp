@@ -44,6 +44,9 @@ private:
     std::shared_ptr<Scene_schematic>        m_schematic;
     std::vector<std::shared_ptr<Operation>> m_operations;
     bool                                    m_recorded{false};
+    double                                  m_evaluate_ms{0.0};
+    double                                  m_meshes_ms  {0.0};
+    double                                  m_follow_ms  {0.0};
 };
 
 // Operation_stack's follow-up of an entry, executed: null when no link of any scene changes a piece.

@@ -86,8 +86,20 @@ void Schematic_piece_node::take_linked_values()
         values.set_value(i, value);
         values.set_value_source(i, Kit_value_source::explicit_value);
     };
-    std::array<bool, c_schematic_piece_pin_limit> waits{};
     Kit_parameter_values trial = m_values;
+    if (scene_node && (m_accepted_values.get_shape() == m_values.get_shape())) {
+        for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+            if (get_input(i).has_value()) {
+                trial.set_value(i, m_accepted_values.get_values()[i]);
+                trial.set_value_source(i, m_accepted_values.get_value_source(i));
+            }
+        }
+        if (!(trial == m_values) && m_services.settle_values(*scene_node, trial).empty()) {
+            m_linked_values = trial;
+        }
+        trial = m_linked_values;
+    }
+    std::array<bool, c_schematic_piece_pin_limit> waits{};
     for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
         if (get_input(i).has_value()) { // else no link, or its source is dormant
             const Kit_parameter_values before = trial;
@@ -95,7 +107,7 @@ void Schematic_piece_node::take_linked_values()
             waits[i] = !(trial == before);
         }
     }
-    if (!scene_node || (trial == m_values)) {
+    if (!scene_node || (trial == m_linked_values)) {
         return;
     }
     if (m_kept_refusal.empty() && m_services.settle_values(*scene_node, trial).empty()) {
@@ -140,8 +152,26 @@ auto Schematic_piece_node::is_asked_for_other_values() const -> bool
 
 void Schematic_piece_node::keep_values(const std::string_view refusal)
 {
+    if (!m_kept_refusal.empty()) { // the last accepted values are refused too
+        m_accepted_values = Kit_parameter_values{};
+    }
     m_kept_refusal = refusal;
     mark_dirty();
+}
+
+void Schematic_piece_node::accept_linked_values()
+{
+    if (has_link()) {
+        m_accepted_values = m_linked_values;
+    }
+}
+
+void Schematic_piece_node::forget_accepted_values()
+{
+    if (m_accepted_values.get_shape() != nullptr) {
+        m_accepted_values = Kit_parameter_values{};
+        mark_dirty();
+    }
 }
 
 void Schematic_piece_node::release_values()

@@ -56,6 +56,7 @@ private:
 
     App_context&             m_context;
     Property_editor          m_property_editor;
+    std::weak_ptr<Graph_editor_node> m_edited_node; // whose parameter row is being edited
     // Generic rows (property-system D12) for a graph node's registered
     // parameter properties (D27 subtype registrations).
     Dependency_property_rows m_dependency_rows;

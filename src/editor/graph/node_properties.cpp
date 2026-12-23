@@ -50,6 +50,33 @@ Node_properties_window::Node_properties_window(
     , m_context         {app_context}
     , m_dependency_rows {app_context}
 {
+    // A row edit of a node's parameter is a gesture on the node, whose owner may show what it does.
+    const auto step = [this]() {
+        if (const std::shared_ptr<Graph_editor_node> node = m_edited_node.lock(); node) {
+            node->step_parameter_gesture(m_context);
+        }
+    };
+    const auto begin = [this]() {
+        if (const std::shared_ptr<Graph_editor_node> node = m_edited_node.lock(); node && !node->is_parameter_gesture_live()) {
+            node->begin_parameter_gesture();
+        }
+    };
+    m_dependency_rows.add_edit_hook(
+        Property_edit_hook{
+            .before_first_write = [this, begin](const Property_edit_hook::Items& items) {
+                m_edited_node = (items.size() == 1) ? std::dynamic_pointer_cast<Graph_editor_node>(items.front()) : std::shared_ptr<Graph_editor_node>{};
+                begin();
+            },
+            .step         = step,
+            .before_write = begin, // again after something else ended it
+            .end          = [this]() {
+                if (const std::shared_ptr<Graph_editor_node> node = m_edited_node.lock(); node) {
+                    node->release_parameter_gesture(m_context);
+                }
+                m_edited_node.reset();
+            }
+        }
+    );
     // An edit of a graph node of a closing scene or a removed item lets the node go (Dependency_property_rows::release_edit_items()).
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) {

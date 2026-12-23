@@ -247,6 +247,15 @@ Coordinate model:
   `Graph_editor_node::content_scale()`, which is the view zoom
   (`EditorContext::GetCurrentZoom()`, the view scale, not its reciprocal).
 
+### Parameter gestures
+
+A drag of a widget of a node is a gesture on its parameters, and Escape
+cancels it. A tool or another window makes one with
+`Graph_editor_node::begin_parameter_gesture()` before its first change, step
+after each, then commit, release (the caller records the change) or cancel.
+The owner of a geometry graph may show each step beyond the graph
+(`IParameter_preview`).
+
 ### Nodes outside the view
 
 `EditorContext::KeepNode()` keeps a node that is out of view, with its pins and

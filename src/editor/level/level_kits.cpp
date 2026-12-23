@@ -3213,8 +3213,62 @@ void Level_kits::cancel_parameter_preview()
         return; // a press without a step
     }
     undo_parameter_preview_run(preview);
+    if (preview.value_drag.has_value()) {
+        preview.value_drag.value().on_cancel();
+        return;
+    }
     apply_preview_primitives(m_context, preview.mesh, preview.before.primitives);
     restore_preview_lights(*preview.mesh);
+}
+
+void Level_kits::show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Operation>& step)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    if (m_parameter_preview.has_value() && (!m_parameter_preview.value().value_drag.has_value() || (m_parameter_preview.value().value_drag.value().source != drag.source))) {
+        cancel_parameter_preview();
+    }
+    if (!m_parameter_preview.has_value()) {
+        m_parameter_preview.emplace();
+        m_parameter_preview.value().stepped    = true;
+        m_parameter_preview.value().value_drag = std::move(drag);
+    }
+    Kit_parameter_preview& preview = m_parameter_preview.value();
+    m_parameter_step_runs = true;
+    undo_parameter_preview_run(preview);
+    const double take_back_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    hold_selection();
+    const bool outer = std::exchange(m_flow_previewing, true);
+    step->execute(m_context);
+    m_flow_previewing = outer;
+    restore_held_selection();
+    preview.run.push_back(step);
+    m_parameter_step_runs = false;
+    log_scene->trace(
+        "Value drag step of '{}': {:.3f} ms, of it {:.3f} ms to take the last step back", preview.value_drag.value().source->get_name(),
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), take_back_ms
+    );
+}
+
+void Level_kits::take_back_value_drag(const erhe::Item_base& source)
+{
+    if (!m_parameter_preview.has_value() || !m_parameter_preview.value().value_drag.has_value() || (m_parameter_preview.value().value_drag.value().source.get() != &source)) {
+        return;
+    }
+    Kit_parameter_preview preview = std::move(m_parameter_preview.value());
+    m_parameter_preview.reset();
+    undo_parameter_preview_run(preview);
+}
+
+void Level_kits::cancel_lost_value_drag()
+{
+    if (m_parameter_preview.has_value() && m_parameter_preview.value().value_drag.has_value() && m_parameter_preview.value().value_drag.value().is_lost()) {
+        cancel_parameter_preview();
+    }
+}
+
+auto Level_kits::is_parameter_previewing() const -> bool
+{
+    return m_parameter_preview.has_value();
 }
 
 void Level_kits::undo_parameter_preview_run(Kit_parameter_preview& preview)
@@ -3230,7 +3284,7 @@ void Level_kits::undo_parameter_preview_run(Kit_parameter_preview& preview)
     m_flow_previewing = outer;
     restore_held_selection();
     preview.run.clear();
-    Scene_root* const scene_root = dynamic_cast<Scene_root*>(preview.mesh->get_item_host());
+    Scene_root* const scene_root = preview.value_drag.has_value() ? preview.value_drag.value().scene_root : dynamic_cast<Scene_root*>(preview.mesh->get_item_host());
     if (scene_root != nullptr) {
         scene_root->get_scene().update_node_transforms();
     }
@@ -3295,6 +3349,14 @@ void Level_kits::on_items_removed(const Removed_items& removed)
     m_layout_indicators.forget_removed(removed);
     if (m_parameter_preview.has_value() && removed.lookup.contains(m_parameter_preview.value().mesh.get())) {
         cancel_parameter_preview();
+    } else if (m_parameter_preview.has_value() && m_parameter_preview.value().value_drag.has_value() && !m_parameter_step_runs) {
+        std::unordered_set<const erhe::Item_base*> changed;
+        for (const std::shared_ptr<Operation>& operation : m_parameter_preview.value().run) {
+            operation->collect_item_references(changed);
+        }
+        if (std::ranges::any_of(changed, [&removed](const erhe::Item_base* const item) { return removed.lookup.contains(item); })) {
+            cancel_parameter_preview();
+        }
     }
     for (const Layout_preview_entry& entry : m_layout_preview) {
         if (removed.lookup.contains(static_cast<const erhe::Item_base*>(entry.node.get()))) {
@@ -3311,7 +3373,11 @@ void Level_kits::on_close_scene(const erhe::Item_host* const closing_host)
     clear_flow_summary();
     m_connector_indicators.forget_all();
     m_layout_indicators.forget_all();
-    if (m_parameter_preview.has_value() && (m_parameter_preview.value().mesh->get_item_host() == closing_host)) {
+    const erhe::Item_host* const preview_host =
+        !m_parameter_preview.has_value()                   ? nullptr :
+        m_parameter_preview.value().value_drag.has_value() ? static_cast<const erhe::Item_host*>(m_parameter_preview.value().value_drag.value().scene_root) :
+                                                             m_parameter_preview.value().mesh->get_item_host();
+    if (m_parameter_preview.has_value() && (preview_host == closing_host)) {
         m_parameter_preview.value().run.clear(); // the moves and the flow go with the scene
         cancel_parameter_preview();
     }
@@ -3432,7 +3498,8 @@ auto Level_kits::make_value_edit_follow_operation(Scene_root& scene_root, const 
 auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& node, const std::size_t handle_index, const Kit_handle_drag_source source) -> std::string
 {
     if (m_parameter_preview.has_value()) {
-        return fmt::format("a live parameter drag of '{}' runs", m_parameter_preview.value().mesh->get_name());
+        const Kit_parameter_preview& preview = m_parameter_preview.value();
+        return fmt::format("a live parameter drag of '{}' runs", preview.value_drag.has_value() ? preview.value_drag.value().source->get_name() : preview.mesh->get_name());
     }
     const std::shared_ptr<erhe::scene::Mesh> mesh   = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
     const std::optional<Kit_piece_data>      record = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};

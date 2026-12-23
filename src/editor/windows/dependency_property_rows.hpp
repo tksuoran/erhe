@@ -78,6 +78,8 @@ class Property_edit_hook
 {
 public:
     using Items = std::vector<std::shared_ptr<erhe::Item_base>>;
+    // Before the first write of an edit; begin runs after it.
+    std::function<void(const Items&)>                                                                                      before_first_write{};
     std::function<void(const Items&, const erhe::property::Dependency_property&)>                                          begin{};
     std::function<void()>                                                                                                  step{};
     // Before each write of a begun edit: a preview gives the items back the state the write goes over.

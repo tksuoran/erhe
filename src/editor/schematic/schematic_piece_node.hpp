@@ -28,6 +28,8 @@ public:
     virtual void imgui(const Schematic_piece_node& node) = 0;
 };
 
+class IParameter_preview;
+
 // What a schematic asks of the level kits.
 class ISchematic_piece_services
 {
@@ -40,6 +42,8 @@ public:
     // Derives the values that follow the seed; returns why the piece cannot have these values, empty when it can.
     [[nodiscard]] virtual auto settle_values(const erhe::scene::Node& node, Kit_parameter_values& io_values) const -> std::string = 0;
     [[nodiscard]] virtual auto make_rows() -> std::unique_ptr<ISchematic_piece_rows> = 0;
+    // Of a drag of a value node; null: the pieces follow the drag's entry alone.
+    [[nodiscard]] virtual auto get_value_preview() -> IParameter_preview* = 0;
 };
 
 enum class Schematic_piece_state : unsigned int {
@@ -106,6 +110,10 @@ public:
     // The piece could not be changed to its linked values: it keeps those it has, until release_values().
     void keep_values(std::string_view refusal);
     void release_values();
+    // Of a live drag, whose every step starts from the values before the drag: a parameter whose link's value is refused
+    // keeps the last accepted one. get_linked_values() are accepted until they are forgotten.
+    void accept_linked_values();
+    void forget_accepted_values();
     // Why the parameter does not have its link's value; empty when it has it or has no link.
     [[nodiscard]] auto get_refusal(std::size_t parameter_index) const -> const std::string&;
     // False, and out unchanged, for a parameter without a link or with one from a dormant node; else its source as "<node>.<pin>".
@@ -129,6 +137,7 @@ private:
     std::string                            m_problem;
     Kit_parameter_values                   m_values;        // of no shape without pins
     Kit_parameter_values                   m_linked_values;
+    Kit_parameter_values                   m_accepted_values; // of no shape outside a drag
     std::vector<std::string>               m_refusals;      // per parameter
     std::string                            m_kept_refusal;  // of keep_values()
     Schematic_piece_state                  m_state{Schematic_piece_state::absent};

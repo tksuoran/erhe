@@ -1,6 +1,7 @@
 #pragma once
 
 #include "schematic/schematic_piece_node.hpp"
+#include "schematic/schematic_value_preview.hpp"
 
 namespace editor {
 
@@ -17,9 +18,11 @@ public:
     [[nodiscard]] auto read_shown_values(const erhe::scene::Node& node, Kit_parameter_values& out_values) const -> std::string override;
     [[nodiscard]] auto settle_values    (const erhe::scene::Node& node, Kit_parameter_values& io_values) const -> std::string override;
     [[nodiscard]] auto make_rows        () -> std::unique_ptr<ISchematic_piece_rows> override;
+    [[nodiscard]] auto get_value_preview() -> IParameter_preview* override { return &m_value_preview; }
 
 private:
-    App_context& m_context;
+    App_context&            m_context;
+    Schematic_value_preview m_value_preview;
 };
 
 } // namespace editor

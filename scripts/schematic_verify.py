@@ -9,6 +9,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   inline-edit  the Schematic window: a row drag read mid-drag, selection both ways, Delete, the clipboard, layout, hidden
              pieces, a play, several scenes; writes logs/schematic_window.png and logs/schematic_mid_drag.png
   links      a value node drives parameters: the undo entry, refusals, other writers, hiding, a Replace, followers, save and load
+  live       drags of value nodes read with the button held, after the release and after everything that ends one
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -438,7 +439,7 @@ def check_links(editor, work):
     value = Schematic(editor, scene)
     constant = next(n["output_payloads"][0]["value"] for n in value.nodes if n["id"] == number)
     released = level_state(editor, scene)[0]["wall"][1]["height"]
-    check("until A5 the wall takes a dragged constant at the release, in one entry", held == 2.0 and constant > 2.0 and released == constant and undo_depth(editor) == depth + 1,
+    check("the wall follows a dragged constant, and the release is one entry", held > 2.0 and constant > 2.0 and released == constant and undo_depth(editor) == depth + 1,
           f"held {held}, constant {constant}, released {released}, undo {undo_depth(editor) - depth}")
     step(editor, "undo")
     check("one undo gives both back", level_state(editor, scene)[0]["wall"][1]["height"] == 2.0)
@@ -446,6 +447,254 @@ def check_links(editor, work):
     editor.wait_frames(3)
     editor.call("capture_screenshot", {"path": os.path.join(pav.REPO_ROOT, "logs", "schematic_refusal.png")})
     editor.close(scene)
+
+
+def shown_state(editor, scene):
+    """level_state() with what follows from it: poses, meshes, connections, lights and the undo stack's depth apart."""
+    pieces = editor.call("level_get_pieces", {"scene_name": scene})["pieces"]
+    keys = ("name", "shape", "parameters_text", "mesh_key", "position", "rotation_xyzw", "world_aabb", "materials", "stairs", "physics")
+    lights = [(light["name"], light.get("position"), light.get("world_position")) for light in editor.call("get_scene_lights", {"scene_name": scene})["lights"]]
+    light_nodes = [(n["name"], editor.call("get_node_details", {"scene_name": scene, "node_id": n["id"]}).get("world_position"))
+                   for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if "ight" in n["name"]]
+    geometry = [{k: v for k, v in editor.call("get_mesh_geometry_info", {"scene_name": scene, "node_id": p["id"]}).items() if "count" in k} for p in pieces]
+    connections = [[(c["connector"], c["other_name"], c["other_connector"], c["joined"]) for c in
+                    editor.call("level_get_connections", {"scene_name": scene, "node_id": p["id"]})["connections"]] for p in pieces]
+    schematic = Schematic(editor, scene)
+    return {"pieces": [{k: p.get(k) for k in keys} for p in pieces], "lights": lights, "light_nodes": light_nodes, "geometry": geometry,
+            "connections": connections, "graph": schematic.graph(), "refusals": [link.get("refusal", "") for link in schematic.links]}
+
+
+def difference(a, b):
+    return str({key: (a[key], b[key]) for key in a if a[key] != b[key]})[:1200]
+
+
+def drag(editor, label, dx, index=0, window="Schematic"):
+    """Holds a drag of a widget."""
+    x, y = item_center(editor, label, index, window)
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + dx, y], "frames": 8, "hold": True})
+    editor.wait_idle()
+
+
+def release(editor):
+    editor.call("mouse_release", {})
+    editor.wait_idle()
+
+
+def window_items(editor, window):
+    return [{**item, "shown": item.get("display_label", item.get("label", ""))} for item in editor.call("get_imgui_items", {"window": window, "visible_only": True})["items"]]
+
+
+def check_live(editor, _work):
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    first_scene = editor.scene_names()[0]
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    title = next(v for v in editor.call("get_viewports")["viewports"] if v["scene"] == scene)["title"]
+    ids = place(editor, scene, ("architecture.wall", "a", [0.0, 0.0, 0.0], {}), ("architecture.wall", "b", [0.0, 0.0, 3.0], {}),
+                ("basic.block", "top", [0.0, 3.0, 0.0], {}), ("basic.stairs", "stairs", [6.0, 0.0, 0.0], {}),
+                ("architecture.stone_lantern", "lantern", [-5.0, 0.0, 0.0], {}))
+    step(editor, "level_connect_pieces", {"scene_name": scene, "node_id": ids[2], "connector": "base", "to_piece_id": ids[0], "to_connector": "top"})
+    number = add_value(editor, scene, "float", {"value": 2.0}, [-600.0, -350.0])
+    twice = add_value(editor, scene, "math", {"operation": 2, "b": 1.5}, [-300.0, -350.0])
+    connect(editor, scene, number, twice)
+    for name in ("a", "b", "stairs", "lantern"):
+        drive(editor, scene, twice, name, "rise" if name == "stairs" else "height")
+    editor.call("set_window_layout", {"placements": [
+        {"window": title}, {"window": "Schematic", "target": title, "direction": "left", "fraction": 0.6},
+        {"window": "Node Properties", "target": title, "direction": "down", "fraction": 0.5}]})
+    open_window(editor, scene)
+    camera = editor.call("get_scene_cameras", {"scene_name": scene})["cameras"][0]
+    step(editor, "set_node_transform", {"scene_name": scene, "node_id": camera.get("node_id", camera.get("id")), "translation": [1.0, 10.0, 16.0]})
+    height = lambda state, name: next(p for p in state["pieces"] if p["name"] == name)["world_aabb"]["max"][1]
+    editor.call("clear_undo_history")
+
+    # The drag, mid way and released (SV5).
+    start = shown_state(editor, scene)
+    drag(editor, "##value", 120.0)
+    held = shown_state(editor, scene)
+    depth = undo_depth(editor)
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_value_drag.png")})
+    release(editor)
+    released = shown_state(editor, scene)
+    check("a held drag shows walls, stairs, lantern and the piece on a wall at the new value", all(height(held, n) > height(start, n) + 0.1 for n in ("a", "b", "stairs", "lantern", "top")),
+          str({n: (height(start, n), height(held, n)) for n in ("a", "b", "stairs", "lantern", "top")}))
+    check("the lantern's light and the stair count are the release's too", held["lights"] == released["lights"] and held["light_nodes"] == released["light_nodes"]
+          and (held["light_nodes"] != start["light_nodes"] or held["lights"] != start["lights"]) and held["pieces"][3]["stairs"] != start["pieces"][3]["stairs"], str(held["light_nodes"]))
+    check("no undo entry before the release, one after", depth == 0 and undo_depth(editor) == 1, f"{depth}, {undo_depth(editor)}")
+    check("the release changes nothing that shows", held == released, difference(held, released))
+    step(editor, "undo")
+    check("the undo gives the start back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+    step(editor, "redo")
+    check("the redo gives the release again", shown_state(editor, scene) == released, difference(released, shown_state(editor, scene)))
+    step(editor, "undo")
+
+    # Everything that ends a drag without its entry.
+    def ended(label, end, expected=start, entries=0, hold_after=True):
+        depth = undo_depth(editor)
+        drag(editor, "##value", 120.0)
+        moved = shown_state(editor, scene) != expected
+        end()
+        editor.wait_idle()
+        editor.wait_frames(3)
+        state = shown_state(editor, scene)
+        check(f"{label} mid-drag gives the state before the drag back", moved and state == expected, f"moved {moved}: {difference(expected, state)}")
+        if hold_after:
+            x, y = 400.0, 300.0
+            editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y}, {"type": "mouse_move", "x": x + 40.0, "y": y}]})
+            editor.wait_idle()
+            check("and the button held on does nothing more", shown_state(editor, scene) == state, difference(state, shown_state(editor, scene)))
+        release(editor)
+        check(f"no entry is made of the drag that {label} ended", undo_depth(editor) == depth + entries and shown_state(editor, scene) == expected,
+              f"{undo_depth(editor) - depth}: {difference(expected, shown_state(editor, scene))}")
+
+    editor.call("clear_undo_history")
+    ended("Escape", lambda: editor.call("key_press", {"key": "escape"}))
+    # An edit from outside, then the undo of it and its redo.
+    colored = lambda: editor.call("set_item_property", {"item_id": ids[0], "property": SHOWN, "value": True})
+    ended("an MCP edit", colored, entries=1)
+    ended("an undo", lambda: editor.call("undo"), entries=-1)
+    ended("a redo", lambda: editor.call("redo"), entries=1)
+    ended("a hidden window", lambda: editor.call("set_window_visibility", {"title": "Schematic", "visible": False}), hold_after=False)
+    open_window(editor, scene)
+
+    # Lost focus ends the widget's edit as a release does.
+    depth = undo_depth(editor)
+    drag(editor, "##value", 120.0)
+    held = shown_state(editor, scene)
+    editor.call("inject_input_events", {"events": [{"type": "window_focus", "focused": False}]})
+    editor.wait_idle()
+    editor.wait_frames(3)
+    check("a lost focus records what shows", shown_state(editor, scene) == held and undo_depth(editor) == depth + 1, f"{undo_depth(editor) - depth}: {difference(held, shown_state(editor, scene))}")
+    editor.call("inject_input_events", {"events": [{"type": "window_focus", "focused": True}]})
+    release(editor)
+    step(editor, "undo")
+
+    # What does not start while a drag is held.
+    drag(editor, "##value", 120.0)
+    held = shown_state(editor, scene)
+    handle = refused(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": ids[2], "index": 0, "offset": 0.5, "release": False})
+    play = refused(editor, "physics_play", {"scene_name": scene})
+    editor.wait_idle()
+    check("a piece handle drag and a play are refused mid-drag, and the drag stays", "drag of 'Float' runs" in handle and "being edited" in play and shown_state(editor, scene) == held, f"{handle}; {play}")
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+
+    # A drag that ends where it began, and one of a value the pieces cannot have.
+    depth = undo_depth(editor)
+    x, y = item_center(editor, "##value")
+    drag(editor, "##value", 120.0)
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y}]})
+    editor.wait_idle()
+    back = shown_state(editor, scene)
+    release(editor)
+    check("a drag that ends where it began makes no entry", back == start and shown_state(editor, scene) == start and undo_depth(editor) == depth,
+          f"{undo_depth(editor) - depth}: {difference(start, back)}")
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": True})
+    drag(editor, "##value", 60.0)
+    accepted = shown_state(editor, scene)
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x - 400.0, "y": y}]})
+    editor.wait_idle()
+    refused_state = shown_state(editor, scene)
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_value_drag_refused.png")})
+    check("a refused value keeps the pieces at the last accepted one and says why", refused_state["pieces"] == accepted["pieces"] and sum(bool(r) for r in refused_state["refusals"]) == 4,
+          f"{refused_state['refusals']} {difference(accepted, refused_state)}")
+    release(editor)
+    check("its release keeps what shows, in one entry", shown_state(editor, scene) == refused_state and undo_depth(editor) == depth + 1, difference(refused_state, shown_state(editor, scene)))
+    step(editor, "undo")
+    check("whose undo gives the start back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+    drag(editor, "##value", -500.0)
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 80.0, "y": y}]})
+    editor.wait_idle()
+    check("a drag goes on after a refused value", height(shown_state(editor, scene), "a") > height(start, "a") and not any(shown_state(editor, scene)["refusals"]))
+    editor.call("key_press", {"key": "escape"})
+    release(editor)
+
+    # Other widgets: the row of Node Properties, a math node, a checkbox and a vector.
+    editor.call("schematic_select_nodes", {"scene_name": scene, "node_ids": [number]})
+    editor.wait_frames(3)
+    depth = undo_depth(editor)
+    editor.call("imgui_click", {"window": "Node Properties", "label": "Parameters"})
+    editor.wait_frames(3)
+    labels = window_items(editor, "Node Properties")
+    row = next((i["shown"] for i in labels if "value" in i["shown"].lower()), None)
+    if check("Node Properties has the row of the value", row is not None, str([i["shown"] for i in labels])):
+        drag(editor, row, 60.0, window="Node Properties")
+        held = shown_state(editor, scene)
+        before_release = undo_depth(editor)
+        release(editor)
+        check("a drag of the Node Properties row shows and records the same", height(held, "a") > height(start, "a") + 0.05 and held == shown_state(editor, scene)
+              and (before_release, undo_depth(editor)) == (depth, depth + 1), f"{before_release - depth}, {undo_depth(editor) - depth}: {difference(held, shown_state(editor, scene))}")
+        step(editor, "undo")
+        check("and one undo takes it back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+        drag(editor, row, 60.0, window="Node Properties")
+        colored()
+        editor.wait_idle()
+        check("an MCP edit takes the row's drag back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+        release(editor)
+        check("and its release makes no entry", shown_state(editor, scene) == start and undo_depth(editor) <= depth + 1, str(undo_depth(editor) - depth))
+    # A driven piece is deleted, and the scene closed, mid-drag.
+    depth = undo_depth(editor)
+    drag(editor, "##value", 120.0)
+    step(editor, "delete_nodes", {"scene_name": scene, "ids": [ids[1]]})
+    release(editor)
+    check("deleting a driven piece ends the drag; the delete is the one entry", undo_depth(editor) == depth + 1)
+    step(editor, "undo")
+    check("and its undo gives the start back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+    drag(editor, "##value", 120.0)
+    step(editor, "schematic_remove_node", {"scene_name": scene, "node_id": number})
+    release(editor)
+    step(editor, "undo")
+    check("deleting the dragged node mid-drag, undone, gives the start back", shown_state(editor, scene) == start, difference(start, shown_state(editor, scene)))
+    path = os.path.join(_work, "live.glb")
+    drag(editor, "##value", 120.0)
+    text = refused(editor, "save_scene", {"scene_name": scene, "path": path})
+    wrote_mid_drag = os.path.exists(path)
+    released = shown_state(editor, scene)
+    release(editor)
+    wait_until(editor, "the save is done", lambda: not refused(editor, "clear_undo_history", {}))
+    check("a save asked for mid-drag waits for the release", not text and not wrote_mid_drag and os.path.exists(path), text)
+    second = load(editor, path)
+    check("and holds what the drag showed", [p["parameters_text"] for p in shown_state(editor, second)["pieces"]] == [p["parameters_text"] for p in released["pieces"]])
+    editor.close(second)
+    open_window(editor, scene)
+    drag(editor, "##value", 120.0)
+    editor.close(scene)
+    release(editor)
+    check("a scene closes mid-drag", scene not in editor.scene_names())
+
+    # A checkbox through a switch, and a node that drives nothing.
+    editor.call("set_window_visibility", {"title": "Schematic", "visible": False})
+    scene = create_scene(editor)
+    place(editor, scene, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}))
+    flag = add_value(editor, scene, "bool", {"value": False}, [-600.0, 0.0])
+    choice = add_value(editor, scene, "switch_float", {}, [-300.0, 0.0])
+    low, high = add_value(editor, scene, "float", {"value": 2.0}, [-600.0, 150.0]), add_value(editor, scene, "float", {"value": 5.0}, [-600.0, 300.0])
+    add_value(editor, scene, "vector", {}, [-600.0, 450.0])
+    inputs = next(n for n in Schematic(editor, scene).nodes if n["id"] == choice)["inputs"]
+    for source, slot in zip((flag, low, high), range(len(inputs))):
+        connect(editor, scene, source, choice, slot)
+    drive(editor, scene, choice, "wall", "height")
+    editor.call("set_window_layout", {"placements": [{"window": "Schematic"}]})  # nothing floats over it
+    open_window(editor, scene)
+    state = lambda: level_state(editor, scene)[0]["wall"][1]["height"]
+    items = window_items(editor, "Schematic")
+    box = min((i for i in items if i["status"]["checkable"] and not i["status"]["disabled"]), key=lambda i: i["center_x"], default=None)  # left of the wall's
+    before, depth = state(), undo_depth(editor)
+    if check("the bool node has its checkbox", box is not None, str([(i["shown"], i["status"]["checkable"]) for i in items])):
+        editor.call("mouse_click", {"x": box["center_x"], "y": box["center_y"]})
+        editor.wait_idle()
+        check("a checkbox through a switch changes the wall in one entry", {before, state()} == {2.0, 5.0} and undo_depth(editor) == depth + 1, f"{before}, {state()}, {undo_depth(editor) - depth}")
+        step(editor, "undo")
+        check("and one undo changes it back", state() == before)
+    depth = undo_depth(editor)
+    fields = [i for i in items if i["status"]["inputable"] and not i["status"]["disabled"]]
+    x, y = max((i["center_y"], i["center_x"]) for i in fields)[::-1]  # the vector is the lowest node
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 8, "hold": True})
+    editor.wait_idle()
+    release(editor)
+    check("a drag of a component of a vector is one entry", undo_depth(editor) == depth + 1, f"{undo_depth(editor) - depth} {[(i['shown'], i['center_y']) for i in fields]}")
+    editor.close(scene)
+    open_window(editor, first_scene)
 
 
 def check_roundtrip(editor, work):
@@ -817,7 +1066,7 @@ def check_canvas(editor, _work, count):
     editor.close(scene)
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

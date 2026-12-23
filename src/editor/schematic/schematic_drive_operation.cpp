@@ -13,6 +13,7 @@
 
 #include <fmt/format.h>
 
+#include <chrono>
 #include <optional>
 #include <utility>
 
@@ -22,6 +23,11 @@ namespace {
 
 // The connection flow of driven pieces can change a piece that drives others, and so on.
 constexpr int c_round_limit = 16;
+
+[[nodiscard]] auto milliseconds_since(const std::chrono::steady_clock::time_point begin) -> double
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+}
 
 } // anonymous namespace
 
@@ -47,10 +53,13 @@ void Schematic_drive_operation::execute(App_context& context)
 
 void Schematic_drive_operation::record(App_context& context, Scene_root& scene_root)
 {
+    const bool       is_previewing = context.level_kits->is_flow_previewing();
     Schematic_driver driver{*m_schematic};
-    driver.begin();
     std::vector<Schematic_piece_values> driven;
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    driver.begin();
     driver.evaluate({}, driven);
+    m_evaluate_ms += milliseconds_since(begin);
     std::vector<std::shared_ptr<erhe::scene::Node>> changed;
     std::vector<Schematic_piece_values>             shown;
     for (int round = 0; !driven.empty(); ++round) {
@@ -64,7 +73,7 @@ void Schematic_drive_operation::record(App_context& context, Scene_root& scene_r
             for (const Schematic_piece_values& entry : driven) {
                 const std::string refusal = take(context, scene_root, std::span<const Schematic_piece_values>{&entry, 1}, changed);
                 if (!refusal.empty()) {
-                    log_scene->warn("Kit piece '{}' does not take the values of its links: {}", entry.piece->get_title(), refusal);
+                    log_scene->log(is_previewing ? spdlog::level::trace : spdlog::level::warn, "Kit piece '{}' does not take the values of its links: {}", entry.piece->get_title(), refusal);
                     entry.piece->keep_values(refusal);
                 }
             }
@@ -76,8 +85,18 @@ void Schematic_drive_operation::record(App_context& context, Scene_root& scene_r
                 shown.push_back(std::move(entry));
             }
         }
+        const std::chrono::steady_clock::time_point evaluate_begin = std::chrono::steady_clock::now();
         driver.evaluate(shown, driven);
+        m_evaluate_ms += milliseconds_since(evaluate_begin);
     }
+    if (is_previewing) {
+        driver.accept_linked_values();
+    } else {
+        driver.forget_accepted_values();
+    }
+    log_scene->trace(
+        "Schematic links of '{}': evaluate {:.3f} ms, meshes {:.3f} ms, follow {:.3f} ms", scene_root.get_name(), m_evaluate_ms, m_meshes_ms, m_follow_ms
+    );
 }
 
 auto Schematic_drive_operation::take(
@@ -87,6 +106,7 @@ auto Schematic_drive_operation::take(
     std::vector<std::shared_ptr<erhe::scene::Node>>& out_changed
 ) -> std::string
 {
+    const std::chrono::steady_clock::time_point     meshes_begin = std::chrono::steady_clock::now();
     std::vector<std::shared_ptr<Operation>>         operations;
     std::vector<std::shared_ptr<erhe::scene::Node>> nodes;
     for (const Schematic_piece_values& entry : driven) {
@@ -97,13 +117,23 @@ auto Schematic_drive_operation::take(
         }
         nodes.push_back(node);
     }
-    const std::shared_ptr<Operation> follow = context.level_kits->make_attachment_follow_operation(scene_root, {}, nodes);
-    if (follow) {
-        operations.push_back(follow);
-    }
     std::optional<std::string> refusal = execute_unless_refused(context, operations);
+    m_meshes_ms += milliseconds_since(meshes_begin);
     if (refusal.has_value()) {
         return std::move(refusal.value());
+    }
+    const std::chrono::steady_clock::time_point follow_begin = std::chrono::steady_clock::now();
+    const std::shared_ptr<Operation> follow = context.level_kits->make_attachment_follow_operation(scene_root, {}, nodes);
+    if (follow) {
+        follow->execute(context);
+        m_follow_ms += milliseconds_since(follow_begin);
+        if (follow->is_refused()) {
+            for (auto i = operations.rbegin(), end = operations.rend(); i != end; ++i) {
+                (*i)->undo(context);
+            }
+            return follow->get_error();
+        }
+        operations.push_back(follow);
     }
     if (const Kit_attachment_follow_operation* const kit_follow = dynamic_cast<const Kit_attachment_follow_operation*>(follow.get()); kit_follow != nullptr) {
         nodes = kit_follow->get_changed_pieces(); // the driven ones among them

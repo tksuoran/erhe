@@ -52,6 +52,7 @@ public:
         std::string&&                               before_parameters,
         std::string&&                               after_parameters
     ) -> std::shared_ptr<Operation> override;
+    [[nodiscard]] auto get_parameter_preview() -> IParameter_preview* override { return m_services->get_value_preview(); }
 
     // The scene goes while undo entries may still hold the schematic: it follows nothing any more.
     void detach();

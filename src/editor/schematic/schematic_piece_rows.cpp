@@ -74,7 +74,8 @@ private:
 } // anonymous namespace
 
 Schematic_level_kits::Schematic_level_kits(App_context& context)
-    : m_context{context}
+    : m_context      {context}
+    , m_value_preview{context}
 {
 }
 

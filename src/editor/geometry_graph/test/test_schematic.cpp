@@ -87,6 +87,7 @@ public:
         return is_slender ? std::string{"too slender"} : io_values.validate();
     }
     [[nodiscard]] auto make_rows() -> std::unique_ptr<ISchematic_piece_rows> override { return {}; }
+    [[nodiscard]] auto get_value_preview() -> IParameter_preview* override { return nullptr; }
 
     std::map<std::string, Kit_shape_definition, std::less<>> shapes;
 };
@@ -556,6 +557,42 @@ TEST_F(Schematic_driver_test, a_refused_value_leaves_the_last_one_and_says_why)
     EXPECT_EQ(node->get_output(0).get_float(), 1.0f);
     EXPECT_EQ(drive().size(), 1u);
     EXPECT_EQ(read(*piece, "width"), 3.0f);
+}
+
+TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_and_keeps_what_was_accepted)
+{
+    const std::shared_ptr<Mesh>                 piece  = place("piece"); // width 2, height 3
+    const std::shared_ptr<Geometry_graph_node>  height = add_value("float", {{"value", 3.0f}});
+    const std::shared_ptr<Schematic_piece_node> node   = find(*piece);
+    ASSERT_TRUE(link(*height, 0, *node, 1));
+    EXPECT_TRUE(drive().empty());
+    const auto                    before = piece->get_value(Kit_piece::parameters_property);
+    Schematic_driver              driver{*schematic};
+    const auto                    step   = [&](const float value) {
+        piece->set_value(Kit_piece::parameters_property, before); // the last step is taken back
+        set(*height, {{"value", value}});
+        const std::size_t changed = drive().size();
+        driver.accept_linked_values();
+        return changed;
+    };
+    EXPECT_EQ(step(12.0f), 1u);
+    EXPECT_EQ(read(*piece, "height"), 12.0f);
+    EXPECT_EQ(step(25.0f), 1u);
+    EXPECT_EQ(read(*piece, "height"), 12.0f);
+    EXPECT_EQ(node->get_refusal(1), "too slender");
+    EXPECT_EQ(step(26.0f), 1u);
+    EXPECT_EQ(read(*piece, "height"), 12.0f);
+
+    // What the release records: the same.
+    piece->set_value(Kit_piece::parameters_property, before);
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "height"), 12.0f);
+
+    // Without the drag the refused value leaves the piece as it is.
+    driver.forget_accepted_values();
+    piece->set_value(Kit_piece::parameters_property, before);
+    EXPECT_TRUE(drive().empty());
+    EXPECT_EQ(read(*piece, "height"), 3.0f);
 }
 
 TEST_F(Schematic_driver_test, a_chain_of_pieces_settles_and_a_dormant_source_drives_nothing)
