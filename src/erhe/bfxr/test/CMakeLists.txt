@@ -45,5 +45,5 @@ target_compile_definitions(${_target} PRIVATE
 
 erhe_target_settings(${_target} "erhe/tests")
 
-erhe_add_test(${_target})
+erhe_add_test(${_target} SHARDS 12)
 add_dependencies(erhe_tests ${_target})

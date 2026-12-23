@@ -183,8 +183,7 @@ and a fingerprint (16 evenly spaced samples and 32 segment RMS values,
 hexadecimal floats). Committed under `src/erhe/bfxr/test/golden/`. With
 `ERHE_BFXR2_CLONE` set, the test also asks the tool for the full buffer of
 every case and compares all samples; without it that part reports as
-skipped. The registry marks each synth ported or not; a case of an
-unported synth is skipped, and U27 requires zero skips.
+skipped. U27 requires zero skips.
 
 B7. Files:
 

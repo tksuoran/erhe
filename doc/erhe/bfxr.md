@@ -9,11 +9,6 @@ program stores a few hundred bytes per sound and no WAV files. It is a C++ port 
 (https://github.com/increpare/bfxr2, MIT). It has no graphics, window, ImGui or audio device; the program plays the
 samples with what it has.
 
-## Status
-
-`Synth::is_ported()` tells which of the 23 synths render. Files of all 23 are read and written. The remaining work is in
-`doc/plans/bfxr.md`.
-
 ## Decoding a sound
 
 `decoder.hpp` is all a program needs:
@@ -32,11 +27,17 @@ if (sound.has_value()) {
   `.bfxr` file.
 - A bad asset gives no value and a message in `error`. A parameter out of its range is clamped, an unknown one ignored.
 - Some synths draw random numbers while they render. The same sound and seed give the same samples.
-- All functions run on any thread and side by side. The only shared state is `get_definitions()` and the
-  PureData patches (`get_patch()`), which are made once at their first use and never change.
+- The player clamps the samples to -1..1: those of Footsteppr can leave it, up to 4 by its code.
+- A render can take most of a second for a few sounds. A game decodes away from its frame: while it loads, or on a worker
+  thread.
+- All functions run on any thread and side by side. The shared state is tables that are made once, at their first use, and
+  never change: `get_definitions()`, the PureData patches (`get_patch()`) and the cosine table of their oscillators, the
+  preset families of Transfxr, the scales and rhythms of Jinglr, and the synth names of Mixr. The first call of any pays
+  for the definitions.
 - No set-up comes first. `initialize_logging()` (`bfxr_log.hpp`) is optional: it sends the library's log lines, which add
   detail to an error value, to the sinks of `erhe::log`; without it they are dropped. It needs `erhe::log` and
-  `erhe::file` set up, as for the other erhe libraries.
+  `erhe::file` set up, as for the other erhe libraries. It replaces the logger that the other functions use, so the
+  program calls it before it starts threads that decode.
 
 ## Files
 
@@ -52,8 +53,9 @@ saved state, the selection, the two flags and the locks, and the active tab. `fi
   their places.
 - The active tab comes from `active_tab_name`, else from `active_tab_index`, which counts the `legacy_tabs` of the
   definitions; a retired name stands for the synth that replaced it.
-- A synth record needs `files`. A `selected_file_index` that names none of them selects nothing, and an absent flag is
-  off, both as after Open Data of the page. `locked_params` is what the file has: an editor puts it over the locks its synth holds.
+- A synth record that is `null`, `false`, `0` or `""` is skipped, as on the page. Any other needs `files`. A
+  `selected_file_index` that names none of them selects nothing, and an absent flag is off, both as after Open Data of
+  the page. `locked_params` is what the file has: an editor puts it over the locks its synth holds.
 
 ## Key types
 
@@ -85,7 +87,11 @@ The sounds match those of the JavaScript, so the synths compute as it does:
 - `js_json.hpp` writes JSON text exactly as `JSON.stringify()`, since the parameters of Jinglr and Mixr hold JSON text.
   `js::number_to_string()` is `String(x)` and `js::to_fixed()` is `x.toFixed(digits)`.
 - Text from an asset is read by `js::parse()` alone, also the `sources` of Mixr and the `phrase` of Jinglr. It gives an
-  error value for text that is no JSON or is nested deeper than `js::max_nesting`; the other functions recurse.
+  error value for text that is no JSON, is nested deeper than `js::max_nesting` (the other functions recurse) or has an
+  object of more than `js::max_object_keys` keys (each is looked up among the others). The largest object of a real file
+  has about 45 keys.
+- `js::parse()` reads what `JSON.parse()` reads: a number beyond `double`, such as `1e999`, is infinite, and a parameter
+  then takes its default. Half of a surrogate pair, which JavaScript writes when it cuts a name, becomes U+FFFD.
 
 ## Porting a synth
 
@@ -93,7 +99,6 @@ A synth is one pair of files in `erhe_bfxr/synths/`. The `methods` list of its d
 else comes from the definition. A port keeps the structure and the names of the JavaScript. `synths/birdr.cpp` is the
 example to follow.
 
-- Delete `is_ported()` from the pair. The parity test then runs the synth.
 - `static DSP.render(p)` becomes `render()` with `const Params& p = get_params();`. `Sound_dsp` (`sound_dsp.hpp`) has
   `value()`, `rng()`, `make_buffer()` and `finish()`.
 - Every number is a `double`, as in JavaScript. `/` never has two integer operands: a loop index becomes `double` before
@@ -138,9 +143,16 @@ per synth and kind:
 BFXR_REQUIRED_SYNTHS=Birdr ERHE_BFXR2_CLONE=<bfxr2 clone> <build>/bin/erhe_bfxr_tests --gtest_filter='*Birdr*'
 ```
 
+The whole suite with the clone takes 4 minutes or more in one process, mostly for `buffers`: node and C++ each render
+every case. ctest runs it as 12 shards in under a minute. `-V` shows the lines with the largest differences:
+
+```bash
+ERHE_BFXR2_CLONE=<bfxr2 clone> ctest --test-dir <build> -R '^erhe_bfxr_tests' -j 12 -V
+```
+
 `BFXR_REQUIRED_SYNTHS` lists synths, separated by commas, whose tests all have to run: the exit code is 1 when one is
-skipped for any reason (`is_ported()` left in place, no clone, `BFXR_PARITY_CASE`) or filtered out. The check of a port
-sets it, since a skipped test alone gives the exit code 0.
+skipped for any reason (no clone, `BFXR_PARITY_CASE`) or filtered out. In a run with shards each shard answers for its
+own tests. The check of a port sets it, since a skipped test alone gives the exit code 0.
 
 `BFXR_PARITY_CASE=<part of a case id>` runs only the cases whose id holds that text, and reports the test as skipped when
 they pass. `scripts/bfxr_reference.py --help` describes the golden files. A limit of a DSP that no case reaches gets a case

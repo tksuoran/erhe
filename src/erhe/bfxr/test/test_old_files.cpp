@@ -27,9 +27,6 @@ TEST_P(Old_file_test, parameters_are_migrated_as_by_the_page)
 {
     const Synth_definition&      definition = get_definitions().get_synth(GetParam());
     const std::unique_ptr<Synth> synth      = make_synth(GetParam());
-    if (!synth->is_ported() && !definition.methods.empty()) {
-        GTEST_SKIP() << GetParam() << " is not ported";
-    }
     const std::filesystem::path  directory = get_golden_directory() / "files";
     const nlohmann::ordered_json file      = read_json(directory / "sounds.json");
     int                          count     = 0;

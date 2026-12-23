@@ -26,11 +26,6 @@ Synth::Synth(const std::string_view name)
 
 Synth::~Synth() noexcept = default;
 
-auto Synth::is_ported() const -> bool
-{
-    return true;
-}
-
 void Synth::set_param(const std::string_view name, const Parameter_value& value, const Locks locks)
 {
     const Parameter_definition* const info = get_param_info(name);

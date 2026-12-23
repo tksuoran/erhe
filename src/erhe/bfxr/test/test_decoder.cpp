@@ -1,7 +1,6 @@
 #include "golden.hpp"
 
 #include "erhe_bfxr/decoder.hpp"
-#include "erhe_bfxr/synth.hpp"
 #include "erhe_bfxr/synth_registry.hpp"
 #include "erhe_file/file.hpp"
 
@@ -22,14 +21,12 @@ namespace {
     return text.value();
 }
 
-// The .bfxr text of every synth that renders
-[[nodiscard]] auto ported_texts() -> std::vector<std::string>
+// The .bfxr text of every synth
+[[nodiscard]] auto read_sound_texts() -> std::vector<std::string>
 {
     std::vector<std::string> texts;
     for (const std::string_view synth_name : get_synth_names()) {
-        if (make_synth(synth_name)->is_ported()) {
-            texts.push_back(read_text(std::string{synth_name} + ".bfxr"));
-        }
+        texts.push_back(read_text(std::string{synth_name} + ".bfxr"));
     }
     return texts;
 }
@@ -61,7 +58,7 @@ TEST(Decoder, an_unknown_synth_is_an_error)
 
 TEST(Decoder, texts_decode_to_samples_without_files)
 {
-    const std::vector<std::string> texts = ported_texts();
+    const std::vector<std::string> texts = read_sound_texts();
     ASSERT_FALSE(texts.empty());
 
     const std::filesystem::path previous  = std::filesystem::current_path();
@@ -83,7 +80,7 @@ TEST(Decoder, texts_decode_to_samples_without_files)
 
 TEST(Decoder, two_threads_decode_at_once)
 {
-    const std::vector<std::string> texts = ported_texts();
+    const std::vector<std::string> texts = read_sound_texts();
     Samples expected;
     decode(texts, expected);
 

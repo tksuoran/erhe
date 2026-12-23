@@ -33,9 +33,6 @@ public:
     void operator=(const Synth&) = delete;
     void operator=(Synth&&)      = delete;
 
-    // Overridden with false by the stub of a synth that is not ported yet
-    [[nodiscard]] virtual auto is_ported() const -> bool;
-
     // 44100 Hz mono
     [[nodiscard]] virtual auto render(Random& math_random) const -> std::vector<float> = 0;
 

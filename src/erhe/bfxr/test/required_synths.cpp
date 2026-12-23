@@ -37,7 +37,7 @@ auto find_missing_runs(const std::vector<std::string>& synths) -> std::vector<st
             const testing::TestSuite* const suite = unit_test->GetTestSuite(i);
             for (int j = 0; j < suite->total_test_count(); ++j) {
                 const testing::TestInfo* const test = suite->GetTestInfo(j);
-                if (!std::string{test->name()}.ends_with(suffix)) {
+                if (!std::string{test->name()}.ends_with(suffix) || test->is_in_another_shard()) {
                     continue;
                 }
                 if (!test->should_run() || test->result()->Skipped()) {

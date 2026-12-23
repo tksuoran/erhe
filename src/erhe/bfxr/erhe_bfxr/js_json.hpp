@@ -21,8 +21,15 @@ namespace erhe::bfxr::js {
 // Arrays and objects inside each other; the functions below recurse, so text from an asset has to stay within it
 inline constexpr int max_nesting = 64;
 
-// JSON.parse(text) for text from an asset. Text that is no JSON or is nested deeper gives no value and a message.
+// Keys of one object, whose time to read grows with their square; the largest real object has about 45
+inline constexpr std::size_t max_object_keys = 1024;
+
+// JSON.parse(text) for text from an asset. Text that is no JSON or exceeds a limit gives no value and a message.
+// A number beyond double is infinite, and half of a surrogate pair is U+FFFD.
 [[nodiscard]] auto parse(std::string_view text, std::string& out_error) -> std::optional<nlohmann::ordered_json>;
+
+// Boolean(json)
+[[nodiscard]] auto is_truthy(const nlohmann::ordered_json& json) -> bool;
 
 // JSON.stringify(json)
 [[nodiscard]] auto stringify(const nlohmann::ordered_json& json) -> std::string;

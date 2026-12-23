@@ -312,7 +312,7 @@ auto parse_collection_file(const std::string_view text, std::string& out_error) 
         } else if (get_definitions().find_synth(key) == nullptr) {
             collection.retired.push_back(Retired_record{.name = key, .json = js::stringify(value)});
             has_content = has_content || (value.is_object() && value.contains("files"));
-        } else if (!value.is_null()) { // the page skips a null record
+        } else if (js::is_truthy(value)) { // the page skips a record of null, false, 0 or ""
             Synth_collection synth;
             synth.synth_type = key;
             if (!read_synth_record(value, synth, out_error)) {

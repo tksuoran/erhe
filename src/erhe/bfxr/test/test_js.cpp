@@ -100,13 +100,62 @@ TEST(Js_json, parse_gives_an_error_for_what_it_cannot_take)
     for (const std::string& text : {nested(limit + 1, ""), nested(limit, "{}"), nested(1000000, "1"), std::string(1000000, '[')}) {
         error.clear();
         EXPECT_FALSE(js::parse(text, error).has_value());
-        EXPECT_FALSE(error.empty());
+        EXPECT_EQ(error, "JSON nested deeper than 64 levels");
     }
-    for (const char* const text : {"", "{", "[1,]", "{\"a\":1} x", "nan", "1e999", "\"\xff\""}) {
+    for (const std::string& text : {
+        "", " ", "{", "[", "[1", "[1,]", "[,1]", "[1 2]", "{\"a\"}", "{\"a\":}", "{\"a\":1,}", "{a:1}", "{1:1}", "{\"a\":1} x", "[1]]",
+        "nan", "NaN", "Infinity", "tru", "truex", "+1", "01", "1.", ".5", "-", "1e", "\"", "\"a", "\"a\\", "\"\\\"", "\"\\x\"", "\"\\u12g4\"",
+        "\"\\u-123\"", "\"\\ud83", "\"\n\"", "\"\xff\"", "'a'"
+    }) {
         error.clear();
         EXPECT_FALSE(js::parse(text, error).has_value()) << text;
         EXPECT_FALSE(error.empty()) << text;
     }
+    EXPECT_FALSE(js::parse(std::string_view{"1\0", 2}, error).has_value());
+    EXPECT_FALSE(js::parse(std::string_view{"\"\0\"", 3}, error).has_value());
+}
+
+TEST(Js_json, parse_reads_as_json_parse)
+{
+    const auto read = [](const std::string_view text) -> std::string {
+        std::string                                 error;
+        const std::optional<nlohmann::ordered_json> json = js::parse(text, error);
+        return json.has_value() ? js::stringify(json.value()) : error;
+    };
+    EXPECT_EQ(read(" { \"b\" : [ 1.50 , -2e1,true ,false,null ] ,\t\"a\":{ } , \"c\":[ ]}\r\n"), R"({"b":[1.5,-20,true,false,null],"a":{},"c":[]})");
+    EXPECT_EQ(read(R"({"a":1,"b":2,"a":3})"), R"({"a":3,"b":2})");
+    EXPECT_EQ(read(R"("\"\\\/\n\u0041\\u0041")"), R"("\"\\/\nA\\u0041")");
+    EXPECT_EQ(read("\xef\xbb\xbf[1]"), "[1]");
+    EXPECT_EQ(read("1e-999"), "0");
+}
+
+TEST(Js_json, a_number_beyond_double_is_infinite)
+{
+    std::string error;
+    const std::string digits(400, '9');
+    for (const std::string& text : {std::string{"1e999"}, digits}) {
+        const std::optional<nlohmann::ordered_json> json = js::parse("[" + text + ",-" + text + "]", error);
+        ASSERT_TRUE(json.has_value()) << error;
+        EXPECT_EQ(json->at(0).get<double>(), std::numeric_limits<double>::infinity());
+        EXPECT_EQ(json->at(1).get<double>(), -std::numeric_limits<double>::infinity());
+    }
+}
+
+TEST(Js_json, half_a_surrogate_pair_is_replaced)
+{
+    const auto read = [](const std::string_view text) -> std::string {
+        std::string                                 error;
+        const std::optional<nlohmann::ordered_json> json = js::parse(text, error);
+        return json.has_value() ? json->get<std::string>() : error;
+    };
+    const std::string replacement = "\xef\xbf\xbd";
+    const std::string emoji       = "\xf0\x9f\x98\x80";
+    EXPECT_EQ(read(R"("\ud83d\uDE00")"),       emoji);
+    EXPECT_EQ(read(R"("a\ud83d")"),            "a" + replacement);
+    EXPECT_EQ(read(R"("\ud83db")"),            replacement + "b");
+    EXPECT_EQ(read(R"("\ude00\ud83d")"),       replacement + replacement);
+    EXPECT_EQ(read(R"("\ud83d\ud83d\ude00")"), replacement + emoji);
+    EXPECT_EQ(read(R"("\ud83d\n\\ud83d")"),    replacement + "\n\\ud83d");
 }
 
 TEST(Js_json, stringify_keeps_order_and_escapes)

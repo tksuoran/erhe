@@ -132,9 +132,6 @@ TEST_F(Collection_test, a_click_on_an_empty_tab_plays_nothing)
 TEST_F(Collection_test, sounds_keep_their_parameters_across_selection)
 {
     for (const std::unique_ptr<Sound_tab>& tab : model.get_tabs()) {
-        if (!tab->get_synth().is_ported()) {
-            continue;
-        }
         SCOPED_TRACE(tab->get_synth().get_name());
         tab->toggle_play_on_change();
         ASSERT_TRUE(tab->click_template("randomize_params"));
@@ -150,9 +147,6 @@ TEST_F(Collection_test, sounds_keep_their_parameters_across_selection)
 TEST_F(Collection_test, mix_this_sound_fills_both_slots_and_then_starts_a_new_mix)
 {
     Sound_tab& mixr = get_tab("Mixr");
-    if (!mixr.get_synth().is_ported()) {
-        GTEST_SKIP() << "Mixr is not ported";
-    }
     Sound_tab& clonkr = get_tab("Clonkr");
     mixr.edit_synth({}, [](erhe::bfxr::Synth& synth, erhe::bfxr::Random&) {
         synth.get_mix_synth()->set_source(0, nullptr, {});

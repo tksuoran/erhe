@@ -11,10 +11,6 @@ auto render_sound(const Sound& sound, const std::uint32_t random_seed, std::stri
         out_error = "Unknown synth: " + sound.synth_type;
         return {};
     }
-    if (!synth->is_ported()) {
-        out_error = "Synth without an implementation: " + sound.synth_type;
-        return {};
-    }
     synth->sanitize_params(sound.params);
     Random math_random{random_seed};
     return synth->render(math_random);

@@ -7,6 +7,7 @@
 #include "erhe_bfxr/file_formats.hpp"
 #include "erhe_bfxr/js_json.hpp"
 #include "erhe_bfxr/synth.hpp"
+#include "erhe_bfxr/synth_interfaces.hpp"
 #include "erhe_bfxr/synth_registry.hpp"
 #include "erhe_file/file.hpp"
 
@@ -33,15 +34,6 @@ using Json = nlohmann::ordered_json;
     std::string result = text.value();
     std::erase(result, '\r'); // a checkout may have converted line ends
     return result;
-}
-
-// Stubs have no migrations, so old files of those synths are read differently than by the page
-[[nodiscard]] auto reads_as_the_page(const std::string& synth_name, const std::string& file) -> bool
-{
-    return
-        make_synth(synth_name)->is_ported() ||
-        get_definitions().get_synth(synth_name).methods.empty() ||
-        !file.starts_with("old_");
 }
 
 // What the reader gives for a value the page holds: the same, brought into range
@@ -190,9 +182,6 @@ TEST(File_format, bfxr_files_read_as_the_page_reads_them)
         const Json json = Json::parse(text);
         EXPECT_EQ(sound->name, json.at("file_name").get<std::string>());
         expect_in_range(synth_name, sound->params);
-        if (!reads_as_the_page(synth_name, name)) {
-            continue;
-        }
         const Synth_definition& definition = get_definitions().get_synth(synth_name);
         Params before;
         Params after;
@@ -305,7 +294,6 @@ TEST(File_format, bad_bfxr_texts_are_errors)
         "{}",
         "not json",
         R"({"synth_type":"Birdr","file_name":"a","params":{"pitch":NaN}})",
-        R"({"synth_type":"Birdr","file_name":"a","params":{"pitch":1e400}})",
         R"({"file_name":"a","params":{}})",
         R"({"synth_type":7,"file_name":"a","params":{}})",
         R"({"synth_type":"Stackr","file_name":"a","params":{}})",
@@ -323,6 +311,78 @@ TEST(File_format, bad_bfxr_texts_are_errors)
         std::string error;
         EXPECT_FALSE(parse_sound(text, error).has_value());
         EXPECT_FALSE(error.empty());
+    }
+}
+
+TEST(File_format, an_object_with_too_many_keys_is_an_error)
+{
+    const auto members = [](const std::size_t count, const std::string& value) -> std::string {
+        std::string result;
+        for (std::size_t i = 0; i < count; ++i) {
+            result += (result.empty() ? "\"k" : ",\"k") + std::to_string(i) + "\":" + value;
+        }
+        return result;
+    };
+    const auto sound = [&members](const std::size_t count) -> std::string {
+        return R"({"synth_type":"Birdr","file_name":"a","params":{)" + members(count, "1") + "}}";
+    };
+    const std::string birdr = R"("Birdr":{"files":[],"locked_params":{)";
+    std::string       error;
+    EXPECT_TRUE(parse_sound(sound(js::max_object_keys), error).has_value()) << error;
+
+    const std::size_t too_many = js::max_object_keys + 1;
+    EXPECT_FALSE(parse_sound(sound(too_many), error).has_value());
+    EXPECT_NE(error.find("1024 keys"), std::string::npos) << error;
+    for (const std::string& text : {"{" + birdr + members(too_many, "true") + "}}}", "{" + birdr + "}}," + members(too_many, "1") + "}"}) {
+        error.clear();
+        EXPECT_FALSE(parse_collection_file(text, error).has_value());
+        EXPECT_NE(error.find("1024 keys"), std::string::npos) << error;
+    }
+}
+
+TEST(File_format, a_number_beyond_double_reads_as_the_default)
+{
+    const Params       defaults = make_synth("Birdr")->default_params();
+    const std::string& name     = get_definitions().get_synth("Birdr").parameters.back().name;
+    for (const std::string_view number : {"1e999", "-1e999"}) {
+        const std::string params = "{\"" + name + "\":" + std::string{number} + "}";
+        std::string error;
+        const std::optional<Sound> sound = parse_sound(R"({"synth_type":"Birdr","file_name":"a","params":)" + params + "}", error);
+        ASSERT_TRUE(sound.has_value()) << error;
+        EXPECT_TRUE(sound->params == defaults);
+    }
+}
+
+// "Mix this sound" of the page cuts a name at 60 units, also inside a pair
+TEST(File_format, a_mix_with_half_a_surrogate_pair_keeps_its_sources)
+{
+    const Json data{
+        {"synth_type", "Mixr"},
+        {"file_name", "a"},
+        {"params", {{"sources", R"([{"synth":"Birdr","name":"abc\ud83d","params":{}},{"synth":"Clonkr","name":"b","params":{}}])"}}}
+    };
+    std::string error;
+    const std::optional<Sound> sound = parse_sound(data.dump(), error);
+    ASSERT_TRUE(sound.has_value()) << error;
+    const std::unique_ptr<Synth> synth = make_synth("Mixr");
+    synth->set_params(sound->params);
+    const std::vector<std::optional<Mix_source>> sources = synth->get_mix_synth()->get_sources();
+    ASSERT_EQ(sources.size(), 2u);
+    ASSERT_TRUE(sources[0].has_value());
+    ASSERT_TRUE(sources[1].has_value());
+    EXPECT_EQ(sources[0]->name, "abc\xef\xbf\xbd");
+    EXPECT_EQ(sources[1]->synth, "Clonkr");
+}
+
+TEST(File_format, a_falsy_synth_record_is_skipped)
+{
+    for (const std::string_view record : {"null", "false", "0", R"("")"}) {
+        SCOPED_TRACE(record);
+        std::string error;
+        const std::optional<Collection> collection = parse_collection_file(R"({"Birdr":)" + std::string{record} + R"(,"Clonkr":{"files":[]}})", error);
+        ASSERT_TRUE(collection.has_value()) << error;
+        ASSERT_EQ(collection->synths.size(), 1u);
+        EXPECT_EQ(collection->synths[0].synth_type, "Clonkr");
     }
 }
 
@@ -385,7 +445,7 @@ TEST(File_format, bad_bcol_texts_are_errors)
 TEST(File_format, hostile_parameter_values_are_sanitized)
 {
     const std::vector<std::string> values{
-        "null", "true", "[]", "{}", "[1,2]", R"("x")", R"("[{")", "-1e300", "1e300", "2.5",
+        "null", "true", "[]", "{}", "[1,2]", R"("x")", R"("[{")", "-1e300", "1e300", "-1e999", "1e999", "2.5",
         R"({"start":1e300,"end":"x","curve":7})", R"({"curve":"none"})"
     };
     for (const std::string_view synth_name : get_synth_names()) {

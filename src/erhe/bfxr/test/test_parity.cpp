@@ -26,11 +26,6 @@ protected:
         return get_definitions().get_synth(GetParam());
     }
 
-    [[nodiscard]] auto is_ported() const -> bool
-    {
-        return make_synth(GetParam())->is_ported();
-    }
-
     // Reports a failure per case. BFXR_PARITY_CASE picks cases by a part of their id.
     void for_each_case(const std::vector<Golden_case>& cases, const Check& check) const
     {
@@ -73,10 +68,6 @@ protected:
 
 TEST_P(Parity_test, parameters)
 {
-    // Without methods of its own a synth generates with the base classes, which are ported
-    if (!is_ported() && !get_definition().methods.empty()) {
-        GTEST_SKIP() << GetParam() << " is not ported";
-    }
     for_each_case(
         load_golden_cases(get_definition()),
         [this](const Golden_case& golden, std::size_t) {
@@ -87,9 +78,6 @@ TEST_P(Parity_test, parameters)
 
 TEST_P(Parity_test, fingerprints)
 {
-    if (!is_ported()) {
-        GTEST_SKIP() << GetParam() << " is not ported";
-    }
     for_each_case(
         load_golden_cases(get_definition()),
         [this](const Golden_case& golden, std::size_t) -> std::optional<std::string> {
@@ -104,9 +92,6 @@ TEST_P(Parity_test, fingerprints)
 
 TEST_P(Parity_test, buffers)
 {
-    if (!is_ported()) {
-        GTEST_SKIP() << GetParam() << " is not ported";
-    }
     if (!has_clone()) {
         GTEST_SKIP() << "ERHE_BFXR2_CLONE is not set";
     }

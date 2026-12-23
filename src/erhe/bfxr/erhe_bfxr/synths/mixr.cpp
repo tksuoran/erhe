@@ -77,17 +77,6 @@ constexpr std::array<std::string_view, 22> c_source_names{
     return (i != templates.end()) ? *i : nullptr;
 }
 
-[[nodiscard]] auto is_truthy(const nlohmann::ordered_json& json) -> bool
-{
-    if (json.is_number()) {
-        return json.get<double>() != 0.0;
-    }
-    if (json.is_string()) {
-        return !json.get_ref<const std::string&>().empty();
-    }
-    return !json.is_null() && (json != false);
-}
-
 [[nodiscard]] auto find_text(const nlohmann::ordered_json& json, const char* const key) -> std::optional<std::string>
 {
     const auto i = json.find(key); // end() when json is no object
@@ -97,7 +86,7 @@ constexpr std::array<std::string_view, 22> c_source_names{
 // A field of the wrong type reads as a missing one. No value for a slot that is empty.
 [[nodiscard]] auto read_source(const nlohmann::ordered_json& json) -> std::optional<Mix_source>
 {
-    if (!is_truthy(json)) {
+    if (!js::is_truthy(json)) {
         return {};
     }
     Mix_source source;
