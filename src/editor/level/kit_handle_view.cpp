@@ -1,6 +1,7 @@
 #include "level/kit_handle_view.hpp"
 
 #include "config/generated/debug_visualizations_settings.hpp"
+#include "level/kit_handle_readout.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -25,6 +26,9 @@ constexpr float c_direction_line_length{1.8f};   // each way through a hovered f
 constexpr float c_point_mark_size      {0.5f};   // of a point handle, against the other kinds: its arms need the room
 constexpr float c_arm_length           {8.0f};   // of a point handle, in its half sizes, as is where they begin
 constexpr float c_arm_begin            {2.0f};
+constexpr float c_text_ascent          {0.75f};  // of the readout's text, in its font size, as are the next two
+constexpr float c_text_descent         {0.25f};
+constexpr float c_readout_margin       {0.35f};  // from the lines of the handle; with the ascent less than the step of a line
 constexpr float c_eye_pull             {0.003f}; // of the distance
 constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes a handle as a perspective one does at this many pixels
 
@@ -368,6 +372,66 @@ void Kit_handle_painter::draw_highlighted(const Kit_view_handle& handle)
     }
 }
 
+namespace {
+
+// The lines of the handle on the screen: its mark, and what goes out from it.
+void add_handle_lines(const Viewport_scene_view& viewport_scene_view, const Kit_view_handle& handle, Kit_readout_obstacles& out_obstacles)
+{
+    const auto add_line = [&viewport_scene_view, &out_obstacles](const glm::vec3& a, const glm::vec3& b) {
+        const std::optional<glm::vec3> window_a = viewport_scene_view.project_to_viewport(a);
+        const std::optional<glm::vec3> window_b = viewport_scene_view.project_to_viewport(b);
+        // Behind the eye the depth is outside its range.
+        const auto is_in_front = [](const std::optional<glm::vec3>& p) { return p.has_value() && (p.value().z >= 0.0f) && (p.value().z <= 1.0f); };
+        if (is_in_front(window_a) && is_in_front(window_b)) {
+            out_obstacles.add_line(glm::vec2{window_a.value()}, glm::vec2{window_b.value()});
+        }
+    };
+    const glm::vec3 u = handle.half_sizes.x * handle.side_u;
+    const glm::vec3 v = handle.half_sizes.y * handle.side_v;
+    switch (handle.kind) {
+        case Kit_view_handle_kind::line: {
+            add_line(handle.start, handle.grip);
+            add_line(handle.grip - u, handle.grip + u);
+            break;
+        }
+        case Kit_view_handle_kind::arc: {
+            constexpr int turn_segments = 32;
+            const float   span          = std::clamp(handle.angle, -glm::two_pi<float>(), glm::two_pi<float>());
+            const int     count         = std::max(1, static_cast<int>(std::ceil(static_cast<float>(turn_segments) * std::abs(span) / glm::two_pi<float>())));
+            glm::vec3     a             = handle.center + handle.arc_u;
+            for (int i = 1; i <= count; ++i) {
+                const float     angle = span * static_cast<float>(i) / static_cast<float>(count);
+                const glm::vec3 b     = handle.center + (std::cos(angle) * handle.arc_u) + (std::sin(angle) * handle.arc_v);
+                add_line(a, b);
+                a = b;
+            }
+            add_line(handle.center, handle.center + handle.arc_u);
+            add_line(handle.center, handle.grip);
+            add_line(handle.grip - u, handle.grip + u);
+            add_line(handle.grip - v, handle.grip + v);
+            break;
+        }
+        case Kit_view_handle_kind::point:
+        case Kit_view_handle_kind::face: {
+            // The diagonals too: a box inside the mark is on no side of it.
+            add_line(handle.grip - u - v, handle.grip + u - v);
+            add_line(handle.grip + u - v, handle.grip + u + v);
+            add_line(handle.grip + u + v, handle.grip - u + v);
+            add_line(handle.grip - u + v, handle.grip - u - v);
+            add_line(handle.grip - u - v, handle.grip + u + v);
+            add_line(handle.grip + u - v, handle.grip - u + v);
+            for (const Kit_handle_arm& arm : handle.arms) {
+                if (glm::length(arm.direction) > 0.0f) {
+                    add_line(handle.grip, handle.grip + arm.direction);
+                }
+            }
+            break;
+        }
+    }
+}
+
+} // anonymous namespace
+
 void draw_kit_handle_readout(
     const Render_context&           context,
     erhe::renderer::Text_renderer&  text_renderer,
@@ -388,26 +452,50 @@ void draw_kit_handle_readout(
     if (!anchor.has_value()) {
         return;
     }
+    // Text is drawn up from its base line; its lines go toward larger y, whichever way that is on the screen.
+    const bool            is_y_down    = context.scene_view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::top_left;
     // Below the line where Hover_tool names what is under the pointer.
-    glm::vec2 position = glm::vec2{anchor.value()} + inset + glm::vec2{0.0f, line_step};
-    if (!pointer_position.has_value()) {
-        const Hover_entry* const entry = context.scene_view.get_nearest_hover(
-            context.scene_view.get_pickable_slot_mask(Hover_entry::content_bit | Hover_entry::grid_bit | Hover_entry::rendertarget_bit)
-        );
-        const std::optional<glm::vec3> pointer = ((entry != nullptr) && entry->position.has_value())
-            ? viewport_scene_view->project_to_viewport(entry->position.value())
-            : std::nullopt;
-        if (pointer.has_value()) {
-            const glm::vec2 name       = glm::vec2{pointer.value()} + inset;
-            const float     name_width = static_cast<float>(text_renderer.measure(entry->get_name()).size().x);
-            const float     width      = static_cast<float>(text_renderer.measure(value).size().x);
-            const bool      beside     = (position.x > (name.x + name_width)) || ((position.x + width) < name.x);
-            const bool      above      = (position.y + (2.0f * line_step)) <= name.y;
-            if (!beside && !above && (position.y < (name.y + line_step))) {
-                position.y = name.y + line_step;
-            }
+    glm::vec2             position     = glm::vec2{anchor.value()} + inset + glm::vec2{0.0f, line_step};
+    const float           value_width  = static_cast<float>(text_renderer.measure(value).size().x);
+    const float           change_width = change.empty() ? 0.0f : static_cast<float>(text_renderer.measure(change).size().x);
+    const float           width        = std::max(value_width, change_width);
+    Kit_readout_obstacles obstacles;
+    add_handle_lines(*viewport_scene_view, handle, obstacles);
+    const Hover_entry* const entry = context.scene_view.get_nearest_hover(
+        context.scene_view.get_pickable_slot_mask(Hover_entry::content_bit | Hover_entry::grid_bit | Hover_entry::rendertarget_bit)
+    );
+    const std::optional<glm::vec3> pointer = ((entry != nullptr) && entry->position.has_value())
+        ? viewport_scene_view->project_to_viewport(entry->position.value())
+        : std::nullopt;
+    if (pointer.has_value()) {
+        const glm::vec2 name       = glm::vec2{pointer.value()} + inset;
+        const float     name_width = static_cast<float>(text_renderer.measure(entry->get_name()).size().x);
+        const bool      beside     = (position.x > (name.x + name_width)) || ((position.x + width) < name.x);
+        const bool      above      = (position.y + (2.0f * line_step)) <= name.y;
+        if (!pointer_position.has_value() && !beside && !above && (position.y < (name.y + line_step))) {
+            position.y = name.y + line_step;
         }
+        const float     name_top   = is_y_down ? -c_text_ascent : c_text_ascent;
+        obstacles.add_line(name, name + glm::vec2{name_width, 0.0f});
+        obstacles.add_line(name + glm::vec2{0.0f, name_top * font_size}, name + glm::vec2{name_width, name_top * font_size});
     }
+    const float                 above_base = c_readout_margin + (is_y_down ? c_text_ascent : c_text_descent);
+    const float                 below_base = c_readout_margin + (is_y_down ? c_text_descent : c_text_ascent);
+    const float                 last_line  = change.empty() ? 0.0f : line_step;
+    const erhe::math::Viewport& viewport   = viewport_scene_view->get_projection_viewport();
+    const glm::vec2             origin     {static_cast<float>(viewport.x), static_cast<float>(viewport.y)};
+    position += get_clear_shift(
+        Kit_readout_place{
+            .box        = {
+                .lo = position - (font_size * glm::vec2{c_readout_margin, above_base}),
+                .hi = position + glm::vec2{width, last_line} + (font_size * glm::vec2{c_readout_margin, below_base})
+            },
+            .left_shift = (2.0f * (anchor.value().x - position.x)) - width,
+            .step       = 0.25f * line_step,
+            .bounds     = {.lo = origin, .hi = origin + glm::vec2{static_cast<float>(viewport.width), static_cast<float>(viewport.height)}}
+        },
+        obstacles.get_lines()
+    );
     text_renderer.print(glm::vec3{position, -0.5f}, 0xffffffffu, value); // abgr
     if (!change.empty()) {
         text_renderer.print(glm::vec3{position.x, position.y + line_step, -0.5f}, 0xff00ffffu, change);

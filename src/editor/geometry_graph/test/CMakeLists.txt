@@ -24,6 +24,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_leaf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_light.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_mesh_builder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_handle_readout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_parameter_handle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_list.cpp

@@ -544,6 +544,8 @@ erhe_target_sources_grouped(
     level/kit_handle_kind.hpp
     level/kit_handle_drag_input.cpp
     level/kit_handle_drag_input.hpp
+    level/kit_handle_readout.cpp
+    level/kit_handle_readout.hpp
     level/kit_handle_view.cpp
     level/kit_handle_view.hpp
     level/kit_parameter_handle.cpp

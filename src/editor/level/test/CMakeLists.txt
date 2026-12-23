@@ -44,6 +44,7 @@ add_executable(${_target}
     test_kit_layout_values.cpp
     test_kit_light.cpp
     test_kit_mesh_builder_texcoords.cpp
+    test_kit_handle_readout.cpp
     test_kit_parameter_handle.cpp
     test_kit_part_list.cpp
     test_kit_random.cpp
