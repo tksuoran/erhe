@@ -161,6 +161,7 @@ erhe is organized as a set of independent libraries under `src/erhe/`. Each has 
 | `erhe::primitive` | Converts geometry meshes to GPU vertex/index buffers; PBR material definitions |
 | `erhe::physics` | Thin abstraction over Jolt and Box3D physics: rigid bodies, collision shapes, constraints |
 | `erhe::imgui` | Custom ImGui backend with per-host ImGui contexts and window management |
+| `erhe::bfxr` | Sound effects from bfxr assets: decodes `.bfxr` text to samples with C++ ports of the bfxr2 synths |
 | `erhe::commands` | Input command system with state machine, priority dispatch, and bindings for all input types |
 | `erhe::window` | SDL / GLFW windowing abstraction with input event handling |
 | `erhe::item` | Base `Item` (name, id, flags) and `Hierarchy` (parent/child tree) classes |

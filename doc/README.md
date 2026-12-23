@@ -146,6 +146,7 @@ config:
     considerModelOrder: NONE
 ---
 flowchart TD
+    bfxr --> log
     buffer --> profile
     buffer --> utility
     circular_ring_buffer --> utility
@@ -225,6 +226,7 @@ flowchart TD
 ### Libraries and library-level subsystems (`erhe/`)
 
 - [erhe/asset_store.md](erhe/asset_store.md) (experimental): Content-addressed item store in one SQLite file (keys, XXH3-128 key builder, transactions, range reads), the container of editor and prepared assets
+- [erhe/bfxr.md](erhe/bfxr.md) (experimental): Sound effects from bfxr assets: decoding a `.bfxr` text to samples, the synths and their data, how a synth is ported from bfxr2, the parity test
 - [erhe/box3d_physics.md](erhe/box3d_physics.md) (experimental): Box3D physics backend: capabilities, behavior, verification status
 - [erhe/buffer.md](erhe/buffer.md) (stable): Provides buffer allocation primitives used by both GPU and CPU buffer systems
 - [erhe/bvh_scene_acceleration.md](erhe/bvh_scene_acceleration.md) (mostly stable): Hybrid asynchronous TLAS acceleration for the bvh raytrace backend

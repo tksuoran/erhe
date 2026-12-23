@@ -546,19 +546,6 @@ function collection_texts(page) {
     return [['collection_current', current], ['collection_old', JSON.stringify(old)], ['collection_retired_active_tab', JSON.stringify(renamed)]];
 }
 
-function wav_fixtures(page) {
-    const arrays = {
-        empty: [], one_sample: [0.5],
-        levels: [0, -0, 0.5, -0.5, 1, -1, 1.5, -2, 0.999969482421875, 0.99999, -0.99999, 1e-5, -1e-5, 1 / 32768, -1 / 32768, 1 / 65536, -1 / 65536, NaN, Infinity, -Infinity],
-        ramp: Array.from({length: 65}, (entry, i) => (i - 32) / 32.5)
-    };
-    return Object.entries(arrays).map(([name, values]) => {
-        const samples = Float32Array.from(values);
-        const uri = page.names.RealizedSound.from_buffer(samples).getDataUri();
-        return {name, samples: hex_list(samples), wav: Buffer.from(uri.split(',')[1], 'base64').toString('hex')};
-    });
-}
-
 function silhouette_fixtures(page) {
     const random = page.names.SoundDSP.rng(0.25);
     const arrays = {
@@ -623,7 +610,6 @@ function write_files(page, commit) {
     const header = {source_commit: commit};
     files['files/sounds.json'] = format_json({...header, sounds}) + '\n';
     files['files/collections.json'] = format_json({...header, collections}) + '\n';
-    files['files/wav.json'] = format_json({...header, wav: wav_fixtures(page)}) + '\n';
     files['files/silhouette.json'] = format_json({...header, silhouettes: silhouette_fixtures(page)}) + '\n';
     files['files/random.json'] = format_json({...header, ...random_fixtures(page)}) + '\n';
     files['files/puredata.json'] = format_json({...header, ...puredata_fixtures(page)}) + '\n';

@@ -5,17 +5,18 @@ Needs node on the PATH and a clone of https://github.com/increpare/bfxr2, given
 by --clone or the environment variable ERHE_BFXR2_CLONE. Nothing is written to
 the clone. scripts/bfxr_reference.js is the part that runs in node.
 
-    definitions   res/bfxr/: definitions/<Synth>.json, definitions/index.json
+    definitions   <data>: definitions/<Synth>.json, definitions/index.json
                   (tab order), templates/ (the .bcol templates), puredata/
     cases         <golden>/cases/<Synth>.json
     files         <golden>/files/: .bfxr and .bcol texts with what the page holds
-                  after opening them, WAV bytes, silhouettes, random numbers,
+                  after opening them, silhouettes, random numbers,
                   PureData operators, collated template bounds
     buffer        all samples of the named cases
     load          what the page holds after opening a .bfxr or .bcol file
 
-<golden> is src/bfxr/core/test/golden. --check of the first three compares with
-the files on disk instead of writing. --res-dir and --golden-dir redirect them.
+<data> is src/erhe/bfxr/data, compiled into erhe::bfxr; <golden> is
+src/erhe/bfxr/test/golden. --check of the first three compares with the files on
+disk instead of writing. --data-dir and --golden-dir redirect them.
 
 Numbers. Golden files hold parameters and samples as hexadecimal floats in
 strings; a list is one string with spaces. Selector values are integers.
@@ -145,8 +146,8 @@ def write_or_check(root: Path, directories: list[str], files: dict[str, bytes], 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--clone", help="bfxr2 clone (default: ERHE_BFXR2_CLONE)")
-    parser.add_argument("--res-dir", type=Path, default=REPO_ROOT / "res" / "bfxr")
-    parser.add_argument("--golden-dir", type=Path, default=REPO_ROOT / "src" / "bfxr" / "core" / "test" / "golden")
+    parser.add_argument("--data-dir", type=Path, default=REPO_ROOT / "src" / "erhe" / "bfxr" / "data")
+    parser.add_argument("--golden-dir", type=Path, default=REPO_ROOT / "src" / "erhe" / "bfxr" / "test" / "golden")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("definitions", "cases", "files"):
         command = commands.add_parser(name)
@@ -178,7 +179,7 @@ def main() -> int:
     request.update(commit=clone_commit(clone))
     if arguments.command == "definitions":
         files = {**generate(request), **copy_templates(clone)}
-        return write_or_check(arguments.res_dir, ["definitions", "puredata", "templates"], files, arguments.check, False)
+        return write_or_check(arguments.data_dir, ["definitions", "puredata", "templates"], files, arguments.check, False)
     if arguments.command == "cases":
         files = generate_cases(request, arguments.synths)
         return write_or_check(arguments.golden_dir, ["cases"], files, arguments.check, bool(arguments.synths))

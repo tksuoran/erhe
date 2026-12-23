@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()` and `render_sound()` (`decoder.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
 - `erhe::geometry`: `Geometry::get_byte_count()` gives the heap bytes of a geometry's mesh, attributes and connectivity lists (`doc/erhe/geometry.md`).
 - `erhe::primitive`: `Buffer_mesh::get_allocated_byte_count()` gives the bytes of the pool allocations of a mesh.
 - `erhe::graph`: `Graph::get_graph_id()` identifies a graph beyond its lifetime, for state kept per graph.

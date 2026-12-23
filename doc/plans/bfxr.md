@@ -8,8 +8,8 @@ playable samples from bfxr assets, and the executable `bfxr`, the editor of
 those assets. The source
 is a local clone, named `<bfxr2 clone>` here; its commit is in every
 definition and golden file (`scripts/bfxr_reference.py --help`).
-The library's document (`bfxr.md` under `doc/erhe/`) is created by U2, and
-the executable's (`bfxr.md` under `doc/`) by U19; they hold what is built; this plan holds what is left.
+The library's document is `doc/erhe/bfxr.md`; the executable's (`bfxr.md`
+under `doc/`) is created by U19. They hold what is built; this plan holds what is left.
 
 ## Summary
 
@@ -27,8 +27,7 @@ the executable's (`bfxr.md` under `doc/`) by U19; they hold what is built; this 
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable. Model: `src/hextiles/` ("Design").
 - Units, each one commit:
-  - U2 core model, definition check
-    and parity test. U3 Birdr, the pattern synth. Review C1.
+  - U3 Birdr, the pattern synth. Review C1.
   - U4 Bfxr. U5 Footsteppr. U6 Transfxr. U7 Jinglr. U8 - U11 the other 17
     preset synths in four groups. U12 Mixr. U13 file formats. U14
     collection model. Review C2.
@@ -145,7 +144,8 @@ and every port uses it and nothing from `<cmath>` directly:
 
 - Arithmetic is `double`. A `Float32Array` store is a `float` store; a read
   widens it again. Buffers are `std::vector<float>`.
-- `js::round` is `floor(x + 0.5)`. `js::to_int32` and `js::to_uint32`
+- `js::round` is `Math.round` exactly. The library builds with
+  `-ffp-contract=off`. `js::to_int32` and `js::to_uint32`
   implement `|0` and `>>>0` (modulo 2^32). `js::imul`. `js::max` and
   `js::min` return NaN when an argument is NaN. `js::mod` is `fmod`.
   `js::is_finite`. A read outside an array is `undefined`, so each such
@@ -339,16 +339,6 @@ structure and names of the source so that a reviewer can read both side by
 side. A unit's own check is listed; nothing else is run (U27 runs all).
 "Core build" is the target `erhe_bfxr_tests` in a tree with tests on.
 
-- U2 Core model. `src/erhe/bfxr/` with CMake and the embedded data (B2), the
-  decoder interface (B11): `js_math`, `Random`,
-  parameter and definition types, `Synth` base with I10, `Sound_dsp::finish`,
-  template loading (I40), the registry of 23 synths with one stub source
-  pair per synth and every later core file already listed in CMake, the
-  definition check (B2), the parity test (B6), the library's document as
-  a stub. The headers of this unit are the interface of U3 - U14. Check:
-  core build; the definition check passes, and fails with one default
-  edited in a definition file; `Random` matches; a parity case with a
-  perturbed sample fails.
 - U3 Birdr (`js/synths/Birdr.js`, `js/audio/Birdr_DSP.js`). Sets the
   porting pattern and reports the measured sample differences per math
   function (R4). Check: `--gtest_filter=*Birdr*` with
@@ -416,7 +406,8 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 - U25 Phrase and mix editors (I30, I31; `PhraseEditor.js`,
   `MixEditor.js`). Check: `--only-editors`, and the `inputs` group for
   Jinglr and Mixr.
-- U26 Notices and documents: `src/bfxr/LICENSE` and the About texts
+- U26 Notices and documents: the About texts (the licence of the source
+  is `src/erhe/bfxr/LICENSE`)
   ("Third-party material"), the program's document, the `doc/README.md`
   index, the target list in `AGENTS.md` "Building", `doc/building.md`.
   Check: `scripts/check_doc_links.py`.
@@ -426,7 +417,7 @@ side. A unit's own check is listed; nothing else is run (U27 runs all).
 
 - bfxr2 itself: MIT, Copyright (c) 2021 Stephen Lavelle. The ported
   sources and the copied data (definitions, templates) carry it; the
-  licence text is `src/bfxr/LICENSE` and is shown in About.
+  licence text is `src/erhe/bfxr/LICENSE` and is shown in About.
 - Credits kept in About, as the source has them: DrPetter (sfxr), Tom Vian
   (as3sfxr), the pink noise note, obiwannabe (footsteps).
 - AKWF waveforms (`js/audio/AKWF.js`): CC0 1.0, Adventure Kid, converted
@@ -457,11 +448,11 @@ medium effort, in the worktree of this branch.
   I), the JavaScript files to read, the unit's check and nothing else
   to run, and the standing rules (commit nothing, spawn nothing, report in
   at most 40 lines). The orchestrator sends no file contents.
-- Models. `opus`: U2, U3, U5, U12, U18, U19, U20, U22, U24.
+- Models. `opus`: U3, U5, U12, U18, U19, U20, U22, U24.
   `sonnet` (the interface is U2's headers and the source is the
   specification): U4, U6, U7, U8, U9, U10, U11, U13, U14, U21, U23,
   U25, U26.
-- Order and dependencies: U2, U3, then C1. After C1, U4 - U11, U13,
+- Order and dependencies: U3, then C1. After C1, U4 - U11, U13,
   U14 depend on U2 only (U6 also on U4, U14 on U13); U12 on U3 - U11.
   U18 on U2. U19 on U18;
   U20 on U19 and U14; U21 on U20; U22 on U12, U13, U21; U23 -

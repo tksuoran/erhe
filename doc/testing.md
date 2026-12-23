@@ -9,7 +9,7 @@ instead (`doc/agents/editor_runs.md`).
 ## Suites
 
 Several `erhe::*` libraries have gtest suites under `src/erhe/<name>/test/`
-(circular_ring_buffer, codegen, dataformat, geometry, gltf, graphics, item, math,
+(bfxr, circular_ring_buffer, codegen, dataformat, geometry, gltf, graphics, item, math,
 net, physics, primitive, raytrace, renderer, usd, window), plus `mcp_server_tests` for the editor's
 MCP server, `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
 (`src/hextiles/net/test/`, network games over loopback), `hextiles_play_tests` (`src/hextiles/play/test/`) and `hextiles_agent_tests` (`src/hextiles/agent/test/`). `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
