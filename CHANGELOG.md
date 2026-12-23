@@ -16,6 +16,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graph`: `Graph::get_graph_id()` identifies a graph beyond its lifetime, for state kept per graph.
 - `erhe::graph`: `Graph::set_sink_index()` gives a link its place among the links of its sink pin, for an undo that brings it back (`doc/erhe/graph.md`).
 - `erhe::graph`: `Link::set_source()` and `Link::set_sink()` move a link to a rebuilt pin of the same node; it keeps its id, routing and place in the graph.
+- `erhe::imgui`: `EditorContext::KeepNode()` and `NodeContentVersion()` of the node editor keep a node outside the view without drawing it; a frame without changes saves no settings (`doc/editor/graph_editor.md`).
 - `erhe::imgui`: `EditorContext::GetViewScroll()` and `SetView()` of the node editor read the scroll of a canvas and return to a view (`doc/editor/graph_editor.md`).
 - `erhe::imgui`: `Input_script` plays a JSON list of steps through the windows, and a program derives from it to add steps and wait conditions; `Script_input` injects the window events of one gesture (`doc/erhe/imgui.md` "Input script"). New public dependency nlohmann_json.
 - `erhe::imgui`: the step `key` of `Input_script` takes modifiers, as in `ctrl+s` (`doc/erhe/imgui.md` "Input script").

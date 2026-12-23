@@ -613,7 +613,7 @@ bool ed::Node::EndDrag()
 
 bool ed::Object::IsVisible() const
 {
-    if (!m_IsLive)
+    if (!m_IsLive || m_IsKept)
         return false;
 
     // Issue #251: GetBounds() is in canvas units; ImGui::IsRectVisible tests
@@ -1546,12 +1546,16 @@ void ed::EditorContext::Begin(const char* id, const ImVec2& size)
     //ImGui::LogToClipboard();
     //Log("---- begin ----");
 
-    static auto resetAndCollect = [](auto& objects)
+    auto resetAndCollect = [this](auto& objects)
     {
-        objects.erase(std::remove_if(objects.begin(), objects.end(), [](auto objectWrapper)
+        objects.erase(std::remove_if(objects.begin(), objects.end(), [this](auto objectWrapper)
         {
             if (objectWrapper->m_DeleteOnNewFrame)
             {
+                if (objectWrapper->AsNode())
+                    m_NodeIndex.erase(objectWrapper.m_ID.AsPointer());
+                else if (objectWrapper->AsPin())
+                    m_PinIndex.erase(objectWrapper.m_ID.AsPointer());
                 delete objectWrapper.m_Object;
                 return true;
             }
@@ -1851,8 +1855,8 @@ void ed::EditorContext::End()
         }
     }
 
-    // Sort nodes if bounds of node changed
-    if (sortGroups || ((m_Settings.m_DirtyReason & (SaveReasonFlags::Position | SaveReasonFlags::Size)) != SaveReasonFlags::None))
+    // Groups lie below regular nodes, the larger below the smaller. erhe: a graph without groups has nothing to sort
+    if (sortGroups || std::any_of(m_Nodes.begin(), m_Nodes.end(), [](const auto& node) { return IsGroup(node); }))
     {
         // Bring all groups before regular nodes
         auto groupsItEnd = std::stable_partition(m_Nodes.begin(), m_Nodes.end(), IsGroup);
@@ -1871,10 +1875,12 @@ void ed::EditorContext::End()
     }
 
     // Apply Z order
-    std::stable_sort(m_Nodes.begin(), m_Nodes.end(), [](const auto& lhs, const auto& rhs)
+    const auto isBelow = [](const auto& lhs, const auto& rhs)
     {
         return lhs->m_ZPosition < rhs->m_ZPosition;
-    });
+    };
+    if (!std::is_sorted(m_Nodes.begin(), m_Nodes.end(), isBelow)) // erhe: stable_sort() allocates
+        std::stable_sort(m_Nodes.begin(), m_Nodes.end(), isBelow);
 
 # if 1
     // Every node has few channels assigned. Grow channel list
@@ -1882,7 +1888,7 @@ void ed::EditorContext::End()
     // node drawing order.
     {
         // Copy group nodes
-        auto liveNodeCount = static_cast<int>(std::count_if(m_Nodes.begin(), m_Nodes.end(), [](Node* node) { return node->m_IsLive; }));
+        auto liveNodeCount = static_cast<int>(std::count_if(m_Nodes.begin(), m_Nodes.end(), [](Node* node) { return node->m_IsLive && !node->m_IsKept; }));
 
         // Reserve two additional channels for sorted list of channels
         auto nodeChannelCount = m_DrawList->_Splitter._Count;
@@ -1892,7 +1898,7 @@ void ed::EditorContext::End()
 
         auto copyNode = [this, &targetChannel](Node* node)
         {
-            if (!node->m_IsLive)
+            if (!node->m_IsLive || node->m_IsKept)
                 return;
 
             for (int i = 0; i < c_ChannelsPerNode; ++i)
@@ -2449,7 +2455,7 @@ ed::Pin* ed::EditorContext::CreatePin(PinId id, PinKind kind)
     IM_ASSERT(nullptr == FindObject(id));
     auto pin = new Pin(this, id, kind);
     m_Pins.push_back({id, pin});
-    std::sort(m_Pins.begin(), m_Pins.end());
+    m_PinIndex.emplace(id.AsPointer(), pin);
     return pin;
 }
 
@@ -2458,6 +2464,7 @@ ed::Node* ed::EditorContext::CreateNode(NodeId id)
     IM_ASSERT(nullptr == FindObject(id));
     auto node = new Node(this, id);
     m_Nodes.push_back({id, node});
+    m_NodeIndex.emplace(id.AsPointer(), node);
     //std::sort(Nodes.begin(), Nodes.end());
 
     auto settings = m_Settings.FindNode(id);
@@ -2482,24 +2489,6 @@ ed::Link* ed::EditorContext::CreateLink(LinkId id)
     std::sort(m_Links.begin(), m_Links.end());
 
     return link;
-}
-
-template <typename C, typename Id>
-static inline auto FindItemInLinear(C& container, Id id)
-{
-# if defined(_DEBUG)
-    auto start = container.data();
-    auto end   = container.data() + container.size();
-    for (auto it = start; it < end; ++it)
-        if ((*it).m_ID == id)
-            return it->m_Object;
-# else
-    for (auto item : container)
-        if (item.m_ID == id)
-            return item.m_Object;
-# endif
-
-   return static_cast<decltype(container[0].m_Object)>(nullptr);
 }
 
 template <typename C, typename Id>
@@ -2528,12 +2517,14 @@ static inline auto FindItemIn(C& container, Id id)
 
 ed::Node* ed::EditorContext::FindNode(NodeId id)
 {
-    return FindItemInLinear(m_Nodes, id);
+    const auto i = m_NodeIndex.find(id.AsPointer());
+    return (i != m_NodeIndex.end()) ? i->second : nullptr;
 }
 
 ed::Pin* ed::EditorContext::FindPin(PinId id)
 {
-    return FindItemIn(m_Pins, id);
+    const auto i = m_PinIndex.find(id.AsPointer());
+    return (i != m_PinIndex.end()) ? i->second : nullptr;
 }
 
 ed::Link* ed::EditorContext::FindLink(LinkId id)
@@ -2559,6 +2550,46 @@ ed::Node* ed::EditorContext::GetNode(NodeId id)
     if (!node)
         node = CreateNode(id);
     return node;
+}
+
+bool ed::EditorContext::KeepNode(NodeId id, uint64_t version, const ImVec2& estimatedSize)
+{
+    constexpr float c_PinMargin = 20.0f; // canvas units: what pins stand out of their node
+
+    Node* const node = FindNode(id);
+    if (!node || node->m_CenterOnScreen)
+        return false;
+    const bool isDrawn = node->m_ContentVersion == version;
+    if (!isDrawn && (estimatedSize.x <= 0.0f || estimatedSize.y <= 0.0f))
+        return false;
+    // An action follows the interactive area of the node it began on.
+    if (m_CurrentAction && m_CurrentAction->AsDrag() && m_CurrentAction->AsDrag()->m_DraggedObject == node)
+        return false;
+    if (m_CurrentAction && m_CurrentAction->AsSize() && m_CurrentAction->AsSize()->m_SizedNode == node)
+        return false;
+
+    ImRect bounds = isDrawn ? node->m_Bounds : ImRect(node->m_Bounds.Min, node->m_Bounds.Min + estimatedSize);
+    bounds.Expand(c_PinMargin);
+    if (ImGui::IsRectVisible(ToScreen(bounds.Min), ToScreen(bounds.Max)))
+        return false;
+
+    node->m_IsLive = true;
+    node->m_IsKept = true;
+    if (!isDrawn)
+    {
+        node->m_Bounds.Max = node->m_Bounds.Min + estimatedSize;
+        node->m_LastPin    = nullptr;
+        return true;
+    }
+    const ImVec2 offset = node->m_Bounds.Min - node->m_PinOrigin;
+    node->m_PinOrigin = node->m_Bounds.Min;
+    for (auto pin = node->m_LastPin; pin; pin = pin->m_PreviousPin)
+    {
+        pin->m_IsLive = true;
+        pin->m_Bounds.Translate(offset);
+        pin->m_Pivot.Translate(offset);
+    }
+    return true;
 }
 
 ed::Pin* ed::EditorContext::GetPin(PinId id, PinKind kind)
@@ -2622,7 +2653,8 @@ void ed::EditorContext::SaveSettings()
     m_Settings.m_ViewZoom    = m_NavigateAction.m_Zoom;
     m_Settings.m_VisibleRect = m_NavigateAction.m_VisibleRect;
 
-    if (m_Config.Save(m_Settings.Serialize(), m_Settings.m_DirtyReason))
+    // erhe: without a target the settings above are the record a removed node returns from, and nothing is left to retry.
+    if (!m_Config.HasSaveTarget() || m_Config.Save(m_Settings.Serialize(), m_Settings.m_DirtyReason))
         m_Settings.ClearDirty();
 
     m_Config.EndSave();
@@ -2851,7 +2883,7 @@ ed::Control ed::EditorContext::BuildControl(bool allowOffscreen)
     {
         auto node = *nodeIt;
 
-        if (!node->m_IsLive) continue;
+        if (!node->m_IsLive || node->m_IsKept) continue;
 
         // Check for interactions with live pins in node before
         // processing node itself. Pins does not overlap each other
@@ -3163,17 +3195,15 @@ bool ed::NodeSettings::Parse(const json::value& data, NodeSettings& result)
 //------------------------------------------------------------------------------
 ed::NodeSettings* ed::Settings::AddNode(NodeId id)
 {
+    m_NodeIndex.emplace(id.AsPointer(), m_Nodes.size());
     m_Nodes.push_back(NodeSettings(id));
     return &m_Nodes.back();
 }
 
 ed::NodeSettings* ed::Settings::FindNode(NodeId id)
 {
-    for (auto& settings : m_Nodes)
-        if (settings.m_ID == id)
-            return &settings;
-
-    return nullptr;
+    const auto i = m_NodeIndex.find(id.AsPointer());
+    return (i != m_NodeIndex.end()) ? &m_Nodes[i->second] : nullptr;
 }
 
 void ed::Settings::RemoveNode(NodeId id)
@@ -5973,6 +6003,8 @@ void ed::NodeBuilder::Begin(NodeId nodeId)
 
     m_CurrentNode->m_IsLive           = true;
     m_CurrentNode->m_LastPin          = nullptr;
+    m_CurrentNode->m_ContentVersion   = 0;
+    m_CurrentNode->m_PinOrigin        = m_CurrentNode->m_Bounds.Min;
     m_CurrentNode->m_Color            = Editor->GetColor(StyleColor_NodeBg, alpha);
     m_CurrentNode->m_BorderColor      = Editor->GetColor(StyleColor_NodeBorder, alpha);
     m_CurrentNode->m_BorderWidth      = editorStyle.NodeBorderWidth;
@@ -6229,6 +6261,12 @@ void ed::NodeBuilder::LayoutSize(const ImVec2& canvasSize)
     IM_ASSERT(nullptr != m_CurrentNode);
     m_LayoutSize    = canvasSize;
     m_HasLayoutSize = true;
+}
+
+void ed::NodeBuilder::ContentVersion(uint64_t version)
+{
+    IM_ASSERT(nullptr != m_CurrentNode);
+    m_CurrentNode->m_ContentVersion = version;
 }
 
 void ed::NodeBuilder::Group(const ImVec2& size)

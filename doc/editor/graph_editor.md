@@ -247,6 +247,14 @@ Coordinate model:
   `Graph_editor_node::content_scale()`, which is the view zoom
   (`EditorContext::GetCurrentZoom()`, the view scale, not its reciprocal).
 
+### Nodes outside the view
+
+`EditorContext::KeepNode()` keeps a node that is out of view, with its pins and
+links as they were drawn last, in place of drawing it. It holds while the
+node's content version, given with `NodeContentVersion()` at its last draw, is
+unchanged. A node canvas without a settings file or save callback serializes
+no settings.
+
 ### Node layout
 
 `Graph_editor_node::node_editor()` lays out the node frame itself, in canvas

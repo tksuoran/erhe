@@ -317,7 +317,13 @@ public:
     // Between BeginNode and EndNode: the node's size in canvas units, used
     // instead of the measured size of its ImGui content.
     void NodeLayoutSize(const ImVec2& canvasSize);
+    // Between BeginNode and EndNode: names what the node's size and pins are made from, for KeepNode(); not 0.
+    void NodeContentVersion(uint64_t version);
     void EndNode();
+    // For a node outside the view, instead of BeginNode ... EndNode: true keeps the node, its pins and its links as they
+    // were drawn last. False when the node is in view, or was not drawn with this version; with an estimatedSize above 0
+    // the latter is kept too, without pins.
+    bool KeepNode(NodeId id, uint64_t version, const ImVec2& estimatedSize);
 
     bool BeginGroupHint(NodeId nodeId);
     ImVec2 GetGroupMin();

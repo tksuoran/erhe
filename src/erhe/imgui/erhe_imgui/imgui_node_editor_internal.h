@@ -31,6 +31,7 @@
 
 # include "erhe_imgui/crude_json.h"
 
+# include <unordered_map>
 # include <vector>
 # include <string>
 
@@ -155,12 +156,14 @@ struct Object
     EditorContext* const Editor;
 
     bool    m_IsLive;
+    bool    m_IsKept; // erhe: live by KeepNode(): outside the view, with nothing drawn and no channels
     bool    m_IsSelected;
     bool    m_DeleteOnNewFrame;
 
     Object(EditorContext* editor)
         : Editor(editor)
         , m_IsLive(true)
+        , m_IsKept(false)
         , m_IsSelected(false)
         , m_DeleteOnNewFrame(false)
     {
@@ -181,7 +184,7 @@ struct Object
     // still incomplete) EditorContext.
     bool IsVisible() const;
 
-    virtual void Reset() { m_IsLive = false; }
+    virtual void Reset() { m_IsLive = false; m_IsKept = false; }
 
     virtual void Draw(ImDrawList* drawList, DrawFlags flags = None) = 0;
 
@@ -325,6 +328,8 @@ struct Node final: Object
     int      m_Channel;
     Pin*     m_LastPin;
     ImVec2   m_DragStart;
+    uint64_t m_ContentVersion; // erhe: of the last draw; 0: never drawn, or drawn without one
+    ImVec2   m_PinOrigin;      // erhe: m_Bounds.Min the pin bounds belong to
 
     ImU32    m_Color;
     ImU32    m_BorderColor;
@@ -351,6 +356,8 @@ struct Node final: Object
         , m_Channel(0)
         , m_LastPin(nullptr)
         , m_DragStart()
+        , m_ContentVersion(0)
+        , m_PinOrigin()
         , m_Color(IM_COL32_WHITE)
         , m_BorderColor(IM_COL32_BLACK)
         , m_BorderWidth(0)
@@ -580,6 +587,7 @@ struct Settings
     SaveReasonFlags      m_DirtyReason;
 
     vector<NodeSettings> m_Nodes;
+    std::unordered_map<const void*, size_t> m_NodeIndex; // erhe: places in m_Nodes, which loses no entry, by id
     vector<ObjectId>     m_Selection;
     ImVec2               m_ViewScroll;
     float                m_ViewZoom;
@@ -1314,6 +1322,7 @@ struct NodeBuilder
 
     void Group(const ImVec2& size);
     void LayoutSize(const ImVec2& canvasSize);
+    void ContentVersion(uint64_t version);
 
     ImDrawList* GetUserBackgroundDrawList() const;
     ImDrawList* GetUserBackgroundDrawList(Node* node) const;
@@ -1383,6 +1392,7 @@ struct Config: ax::NodeEditor::Config
     bool Save(const std::string& data, SaveReasonFlags flags);
     bool SaveNode(NodeId nodeId, const std::string& data, SaveReasonFlags flags);
     void EndSave();
+    bool HasSaveTarget() const { return SaveSettings || SettingsFile || SaveNodeSettings; } // erhe
 };
 
 enum class SuspendFlags : uint8_t
@@ -1523,6 +1533,7 @@ public:
     Object* FindObject(ObjectId id);
 
     Node*  GetNode(NodeId id);
+    bool   KeepNode(NodeId id, uint64_t version, const ImVec2& estimatedSize);
     Pin*   GetPin(PinId id, PinKind kind);
     Link*  GetLink(LinkId id);
 
@@ -1667,6 +1678,8 @@ private:
     vector<ObjectWrapper<Node>> m_Nodes;
     vector<ObjectWrapper<Pin>>  m_Pins;
     vector<ObjectWrapper<Link>> m_Links;
+    std::unordered_map<const void*, Node*> m_NodeIndex; // erhe: m_Nodes by id
+    std::unordered_map<const void*, Pin*>  m_PinIndex;  // erhe: m_Pins by id
 
     vector<Object*>     m_SelectedObjects;
 

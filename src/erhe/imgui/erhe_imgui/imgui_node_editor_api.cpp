@@ -156,9 +156,19 @@ void EditorContext::NodeLayoutSize(const ImVec2& canvasSize)
     m_impl->GetNodeBuilder().LayoutSize(canvasSize);
 }
 
+void EditorContext::NodeContentVersion(uint64_t version)
+{
+    m_impl->GetNodeBuilder().ContentVersion(version);
+}
+
 void EditorContext::EndNode()
 {
     m_impl->GetNodeBuilder().End();
+}
+
+bool EditorContext::KeepNode(NodeId id, uint64_t version, const ImVec2& estimatedSize)
+{
+    return m_impl->KeepNode(id, version, estimatedSize);
 }
 
 bool EditorContext::BeginGroupHint(NodeId nodeId)
