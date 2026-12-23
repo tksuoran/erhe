@@ -2,6 +2,8 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/test/kit_mesh_bits.hpp"
@@ -67,9 +69,10 @@ private:
 {
     Kit_mesh_builder builder;
     add(builder);
-    GEO::Mesh mesh{3, true};
-    builder.write(mesh);
-    return editor::kit_test::get_mesh_bits(mesh);
+    erhe::geometry::Geometry geometry{"expected"};
+    builder.write(geometry.get_mesh());
+    editor::set_crease_corner_normals(geometry, editor::c_kit_default_hard_edge_degrees);
+    return editor::kit_test::get_mesh_bits(geometry.get_mesh());
 }
 
 const nlohmann::json c_corners{{"lo", {-0.3f, 0.1f, -0.7f}}, {"hi", {0.9f, 1.3f, 0.2f}}};
@@ -147,6 +150,84 @@ TEST(Geometry_graph_parts, a_box_takes_the_frames_and_the_whole_map)
     copy.write_parameters(written_again);
     EXPECT_EQ(written_again, written);
     EXPECT_EQ(written["slot"], 4);
+}
+
+TEST(Geometry_graph_parts, a_prism_takes_its_inputs_and_its_constants)
+{
+    for (const editor::Kit_lathe_phase phase : {editor::Kit_lathe_phase::point, editor::Kit_lathe_phase::side}) {
+        const nlohmann::json parameters{{"segments", 7}, {"radius", 0.4f}, {"low_y", 1.7f}, {"high_y", 0.2f}, {"phase", c_str(phase)}, {"slot", 2}};
+        Part_graph           test;
+        Geometry_graph_node& frame    = test.add("frame", {{"form", 1}, {"origin", {0.3f, 0.7f, -1.1f}}, {"direction", {0.8f, 0.0f, 0.6f}}});
+        Geometry_graph_node& segments = test.add("integer", {{"value", 11}});
+        Geometry_graph_node& alone    = test.add("prism", parameters);
+        Geometry_graph_node& linked   = test.add("prism", parameters);
+        Geometry_graph_node& meshes   = test.add("part_to_geometry");
+        test.connect(frame,    linked, 0);
+        test.connect(segments, linked, 1);
+        test.connect(alone,    meshes, 0);
+        test.connect(linked,   meshes, 0);
+        test.graph.evaluate();
+        const Kit_frame turned = editor::make_kit_frame_turned(glm::vec3{0.3f, 0.7f, -1.1f}, glm::vec3{0.8f, 0.0f, 0.6f});
+        EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+            builder.set_slot(2);
+            static_cast<void>(editor::add_prism(builder, Kit_frame{}, 7,  0.4f, 0.2f, 1.7f, phase));
+            static_cast<void>(editor::add_prism(builder, turned,      11, 0.4f, 0.2f, 1.7f, phase));
+        }));
+        nlohmann::json written;
+        alone.write_parameters(written);
+        EXPECT_EQ(written, parameters);
+    }
+    Part_graph test;
+    for (const nlohmann::json& parameters : {nlohmann::json{{"radius", 0.0f}}, nlohmann::json{{"high_y", 0.0f}}}) {
+        Geometry_graph_node& node = test.add("prism", parameters);
+        test.graph.evaluate();
+        EXPECT_EQ(node.get_output(0).get_part()->get_part_count(), 0u);
+        EXPECT_EQ(node.get_warnings().size(), 1u);
+    }
+    Geometry_graph_node& node    = test.add("prism");
+    Geometry_graph_node& too_few = test.add("integer", {{"value", 2}});
+    test.connect(too_few, node, 1);
+    test.graph.evaluate();
+    EXPECT_EQ(node.get_warnings(), std::vector<std::string>{"The prism has 2 sides; it takes 3 to 256"});
+    EXPECT_FALSE(node.refuse_parameters({{"segments", 2}}).empty());
+}
+
+// The corner normals of a part's mesh fit it while its surface is the same; an operator gives another surface.
+TEST(Geometry_graph_parts, the_corner_normals_show_until_the_surface_changes)
+{
+    using erhe::primitive::Normal_style;
+    Part_graph           test;
+    Geometry_graph_node& prism     = test.add("prism");
+    Geometry_graph_node& mesh      = test.add("part_to_geometry");
+    Geometry_graph_node& moved     = test.add("transform", {{"translation", {2.0f, 0.0f, 0.0f}}});
+    Geometry_graph_node& passed    = test.add("passthrough");
+    Geometry_graph_node& repeated  = test.add("repeat");
+    Geometry_graph_node& realized  = test.add("realize");
+    Geometry_graph_node& joined    = test.add("join");
+    Geometry_graph_node& box       = test.add("mesh_box");
+    Geometry_graph_node& mixed     = test.add("join");
+    Geometry_graph_node& subdivided = test.add("subdivide");
+    Geometry_graph_node& ball      = test.add("normalize");
+    test.connect(prism,    mesh,       0);
+    test.connect(mesh,     moved,      0);
+    test.connect(moved,    passed,     0);
+    test.connect(mesh,     repeated,   0);
+    test.connect(repeated, realized,   0);
+    test.connect(mesh,     joined,     0);
+    test.connect(moved,    joined,     0);
+    test.connect(mesh,     mixed,      0);
+    test.connect(box,      mixed,      0);
+    test.connect(mesh,     subdivided, 0);
+    test.connect(mesh,     ball,       0);
+    test.graph.evaluate();
+    for (const Geometry_graph_node* const node : {&mesh, &moved, &passed, &realized, &joined}) {
+        ASSERT_TRUE(node->get_output(0).get_geometry()) << node->get_name();
+        EXPECT_EQ(node->get_output(0).normal_style, Normal_style::corner_normals) << node->get_name();
+    }
+    for (const Geometry_graph_node* const node : {&box, &mixed, &subdivided, &ball}) {
+        ASSERT_TRUE(node->get_output(0).get_geometry()) << node->get_name();
+        EXPECT_EQ(node->get_output(0).normal_style, Normal_style::point_normals) << node->get_name();
+    }
 }
 
 TEST(Geometry_graph_parts, swapped_corners_give_the_same_box)

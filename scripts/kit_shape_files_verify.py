@@ -209,6 +209,10 @@ SWITCH_SHAPES = [
                  [{}, {"length": 0.1}, {"length": 64.0, "thickness": 0.02}, {"length": 2.3, "height": 2.7, "thickness": 0.6},
                   {"seed": 17, "derive": ["length", "height", "thickness"]}, {"shading": "smooth"}],
                  {"length": 1.75, "height": 2.1}, ("start", "end"), {"length": 1.2}, "length"),
+    Switch_shape("basic.cylinder",
+                 [{}, {"radius": 0.025}, {"radius": 32.0, "height": 0.05, "segments": 64}, {"segments": 3}, {"radius": 1.3, "height": 2.7, "segments": 11, "detail": 1.0},
+                  {"seed": 17, "derive": ["radius", "height"]}, {"segments": 40, "detail": 0.1}, {"shading": "faceted"}],
+                 {"radius": 0.75, "segments": 24}, ("base", "top"), {"radius": 0.4}, "radius"),
 ]
 
 

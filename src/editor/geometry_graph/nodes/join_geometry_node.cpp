@@ -26,7 +26,7 @@ void Join_geometry_node::evaluate(Geometry_graph&)
     }
     // Never processed here: it is the upstream node's own geometry when one link alone carries one, and a merge is
     // processed already (Geometry_payload::operator+=).
-    set_output(0, Geometry_payload{.value = merged});
+    set_output(0, get_input(0));
 }
 
 void Join_geometry_node::imgui()

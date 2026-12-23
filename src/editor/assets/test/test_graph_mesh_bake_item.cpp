@@ -36,11 +36,13 @@ auto make_quad() -> std::shared_ptr<Geometry>
 
 TEST(Graph_mesh_bake_item_test, preserves_polygon_rings_edges_and_attribute_bits)
 {
-    const Graph_mesh_bake_geometry bake{.geometry = make_quad(), .ghost_geometry = make_quad()};
+    const Graph_mesh_bake_geometry bake{.geometry = make_quad(), .ghost_geometry = make_quad(), .normal_style = erhe::primitive::Normal_style::corner_normals};
     const std::optional<Graph_mesh_bake_item> encoded = editor::encode_graph_mesh_bake(bake);
     ASSERT_TRUE(encoded.has_value());
     const std::optional<Graph_mesh_bake_geometry> decoded = editor::decode_graph_mesh_bake(encoded->meta, encoded->payload);
     ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->normal_style,       erhe::primitive::Normal_style::corner_normals);
+    EXPECT_EQ(decoded->ghost_normal_style, erhe::primitive::Normal_style::point_normals);
     for (const std::shared_ptr<Geometry>& result : {decoded->geometry, decoded->ghost_geometry}) {
         ASSERT_TRUE(result);
         EXPECT_EQ(result->get_name(), "cache quad");

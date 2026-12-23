@@ -37,6 +37,8 @@ class Group_definitions;
 
 enum class Restore_request : unsigned int { none = 0, requested };
 
+class Graph_mesh_bake_geometry;
+
 // What one sdf_function_output node publishes (doc/editor/geometry_nodes.md "SDF").
 class Graph_mesh_sdf_function_output
 {
@@ -67,6 +69,9 @@ public:
     std::shared_ptr<erhe::geometry::Geometry>        ghost_geometry;
     std::shared_ptr<erhe::primitive::Primitive>      ghost_primitive;
 };
+
+// What a stored bake holds of the products.
+[[nodiscard]] auto make_graph_mesh_bake_geometry(const Graph_mesh_baked_products& products) -> Graph_mesh_bake_geometry;
 
 // A procedural mesh asset backed by a geometry node graph.
 //

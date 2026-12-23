@@ -523,6 +523,13 @@ auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const 
         difference = difference.empty() ? compare_kit_shapes(reference, converted, inside) : difference;
     }
     difference = difference.empty() ? compare_kit_shapes(reference, converted, all_inside) : difference;
+    if (reference.find_parameter(c_kit_detail_parameter).has_value()) {
+        for (const float detail : {c_kit_detail_min, 0.5f, 1.0f}) { // of the default counts, which the corners do not have
+            Kit_parameter_values values = default_values;
+            values.set_float(c_kit_detail_parameter, detail);
+            difference = difference.empty() ? compare_kit_shapes(reference, converted, values) : difference;
+        }
+    }
     for_each_corner(default_values, ranged, [&](const Kit_parameter_values& corner) {
         difference = difference.empty() ? compare_kit_shapes(reference, converted, corner) : difference;
     });

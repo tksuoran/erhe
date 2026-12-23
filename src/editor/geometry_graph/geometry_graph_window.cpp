@@ -1357,6 +1357,7 @@ void Geometry_graph_window::build_palette()
             .name    = "Parts",
             .entries = {
                 Palette_entry{.type_name = "box",              .label = "Box"},
+                Palette_entry{.type_name = "prism",            .label = "Prism"},
                 Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
                 Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
                 Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"}
@@ -1749,7 +1750,7 @@ void Geometry_graph_window::finish_evaluation()
     ) {
         const Graph_mesh_baked_products& products = run->target->get_baked_products();
         m_app_context.texture_graph_baker->get_bake_store().request_mesh_store(
-            run->target, *input_key, Graph_mesh_bake_geometry{products.geometry, products.ghost_geometry}
+            run->target, *input_key, make_graph_mesh_bake_geometry(products)
         );
     }
     Geometry_graph_residency& residency = *m_app_context.geometry_graph_residency;

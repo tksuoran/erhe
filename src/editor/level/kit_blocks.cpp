@@ -474,6 +474,15 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     return first;
 }
 
+auto c_str(const Kit_lathe_phase phase) -> const char*
+{
+    switch (phase) {
+        case Kit_lathe_phase::point: return "point";
+        case Kit_lathe_phase::side:  return "side";
+        default:                     return "?";
+    }
+}
+
 auto get_kit_circle_point(const int i, const int n) -> glm::vec2
 {
     if ((2 * i) > n) {

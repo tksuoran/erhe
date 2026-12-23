@@ -116,13 +116,13 @@ void Transform_from_node::evaluate(Geometry_graph&)
         // Copy-on-write: an identity transform (including "no driver set")
         // passes the upstream geometry through unchanged instead of copying
         // it. Safe because nodes never mutate shared upstream geometry.
-        set_output(0, Geometry_payload{.value = source});
+        set_output(0, get_input(0));
         return;
     }
 
     std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>("transformed");
     destination->copy_with_transform(*source.get(), erhe::geometry::to_geo_mat4f(m_captured_transform));
-    set_output(0, Geometry_payload{.value = destination});
+    set_output(0, Geometry_payload{.value = destination, .normal_style = get_input(0).normal_style});
 }
 
 void Transform_from_node::imgui()

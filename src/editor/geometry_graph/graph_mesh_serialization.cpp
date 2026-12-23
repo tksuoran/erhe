@@ -25,7 +25,7 @@ namespace editor {
 
 namespace {
 
-constexpr std::uint32_t graph_mesh_bake_recipe_version = 3;
+constexpr std::uint32_t graph_mesh_bake_recipe_version = 4;
 
 [[nodiscard]] auto append_attributes(
     erhe::asset_store::Key_builder& builder,

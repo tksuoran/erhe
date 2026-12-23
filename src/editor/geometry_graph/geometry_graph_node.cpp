@@ -8,6 +8,7 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
 #include "operations/operation.hpp"
@@ -126,6 +127,7 @@ auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("part");
     builder.write(geometry->get_mesh());
     process_for_graph(*geometry);
+    set_crease_corner_normals(*geometry, hard_edge_degrees); // as a piece of a shape with that crease angle has them
     return geometry;
 }
 
@@ -508,9 +510,11 @@ void Geometry_graph_node::build_preview_primitive(
 
     // The first geometry or part output payload; value / math nodes have none.
     std::shared_ptr<erhe::geometry::Geometry> source{};
+    erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::corner_normals}; // a part's
     for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
         if (pins[slot].get_key() == Geometry_pin_key::geometry) {
-            source = get_output(slot).get_geometry();
+            source       = get_output(slot).get_geometry();
+            normal_style = get_output(slot).normal_style;
             break;
         }
         if (pins[slot].get_key() == Geometry_pin_key::part) {
@@ -547,7 +551,7 @@ void Geometry_graph_node::build_preview_primitive(
     {
         erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_renderable_mesh"};
         mesh_ok = erhe::primitive::build_buffer_mesh(
-            buffer_mesh, render_geometry->get_mesh(), build_info, element_mappings, erhe::primitive::Normal_style::point_normals, nullptr, render_geometry->get_name()
+            buffer_mesh, render_geometry->get_mesh(), build_info, element_mappings, normal_style, nullptr, render_geometry->get_name()
         );
     }
     if (mesh_ok) {

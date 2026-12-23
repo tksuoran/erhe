@@ -220,7 +220,8 @@ void Instance_on_points_node::evaluate(Geometry_graph&)
 
     std::shared_ptr<Geometry_instances> instances = std::make_shared<Geometry_instances>();
     Geometry_instances::Entry& entry = instances->entries.emplace_back();
-    entry.geometry = geometry;
+    entry.geometry     = geometry;
+    entry.normal_style = get_input(1).normal_style;
     entry.transforms.reserve(points->positions.size());
     for (std::size_t i = 0, end = points->positions.size(); i < end; ++i) {
         glm::vec3 axis_x{1.0f, 0.0f, 0.0f};
@@ -293,16 +294,18 @@ void Realize_instances_node::evaluate(Geometry_graph&)
     }
 
     std::shared_ptr<erhe::geometry::Geometry> realized = std::make_shared<erhe::geometry::Geometry>("realized");
+    bool has_corner_normals = true;
     for (const Geometry_instances::Entry& entry : instances->entries) {
         if (!entry.geometry) {
             continue;
         }
+        has_corner_normals = has_corner_normals && (entry.normal_style == erhe::primitive::Normal_style::corner_normals);
         for (const glm::mat4& transform : entry.transforms) {
             realized->merge_with_transform(*entry.geometry.get(), erhe::geometry::to_geo_mat4f(transform));
         }
     }
     process_for_graph(*realized.get());
-    set_output(0, Geometry_payload{.value = realized});
+    set_output(0, Geometry_payload{.value = realized, .normal_style = has_corner_normals ? erhe::primitive::Normal_style::corner_normals : erhe::primitive::Normal_style::point_normals});
 }
 
 void Realize_instances_node::imgui()
@@ -383,7 +386,8 @@ void Repeat_node::evaluate(Geometry_graph&)
 
     std::shared_ptr<Geometry_instances> instances = std::make_shared<Geometry_instances>();
     Geometry_instances::Entry& entry = instances->entries.emplace_back();
-    entry.geometry = get_input(0).get_geometry();
+    entry.geometry     = get_input(0).get_geometry();
+    entry.normal_style = get_input(0).normal_style;
     entry.transforms.reserve(static_cast<std::size_t>(count));
     // In double precision, so the rounding of the steps does not add up.
     const glm::dmat4 step{get_input(2).get_mat4()};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_asset_store/key.hpp"
+#include "erhe_primitive/enums.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -26,6 +27,9 @@ class Graph_mesh_bake_geometry
 public:
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     std::shared_ptr<erhe::geometry::Geometry> ghost_geometry;
+    // The normals the meshes of the two show.
+    erhe::primitive::Normal_style             normal_style      {erhe::primitive::Normal_style::point_normals};
+    erhe::primitive::Normal_style             ghost_normal_style{erhe::primitive::Normal_style::point_normals};
 };
 
 class Graph_mesh_bake_item

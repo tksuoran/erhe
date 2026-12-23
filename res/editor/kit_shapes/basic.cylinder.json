@@ -1,0 +1,327 @@
+{
+    "label": "Cylinder",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "part",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high y",
+            "sink_slot": 4,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "segments",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "high_y": 1.0,
+                "low_y": 0.0,
+                "phase": "point",
+                "radius": 0.5,
+                "segments": 16,
+                "slot": 0
+            },
+            "type": "prism",
+            "x": 320.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "hard_edge_angle": 45.0
+            },
+            "type": "part_to_geometry",
+            "x": 640.0,
+            "y": 320.0
+        },
+        {
+            "parameters": {
+                "name": "mesh",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 920.0,
+            "y": 320.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 1.5,
+                    "min": 0.25,
+                    "step": 0.05
+                },
+                "description": "Radius",
+                "max": 32.0,
+                "min": 0.025,
+                "name": "radius",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 3.0,
+                    "min": 0.5,
+                    "step": 0.25
+                },
+                "description": "Size along Y",
+                "max": 64.0,
+                "min": 0.05,
+                "name": "height",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 430.0
+        },
+        {
+            "parameters": {
+                "default": 16,
+                "description": "Sides around the axis",
+                "max": 64,
+                "min": 3,
+                "name": "segments",
+                "order": 2,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 170.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 600.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "convex_hull",
+                "default_shading": "smooth",
+                "description": "Upright cylinder around Y with its origin at the center of its base.",
+                "detail_counts": [
+                    {
+                        "dimensions": 1,
+                        "least": 6,
+                        "parameter": "segments",
+                        "step": 1
+                    }
+                ],
+                "display_name": "Cylinder",
+                "foliage_radius": null,
+                "hard_edge_angle": 45.0,
+                "id": "basic.cylinder",
+                "kit": "basic",
+                "material_slots": [
+                    "stone"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [
+                    "z"
+                ],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "property_mappings": [],
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "walkable",
+                    "size:1x1x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 640.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 320.0,
+            "y": 380.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "outward": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 320.0,
+            "y": 590.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "line",
+                "order": 0,
+                "parameter": "radius",
+                "side": "+x",
+                "span": "from_base",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 640.0,
+            "y": 600.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "parameter": "",
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition": "",
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "parameter": "height",
+                "side": "+y",
+                "span": "from_base",
+                "start_parameter": ""
+            },
+            "type": "handle",
+            "x": 640.0,
+            "y": 670.0
+        }
+    ],
+    "version": 1
+}

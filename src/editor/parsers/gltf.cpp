@@ -2166,7 +2166,7 @@ auto begin_scene_save_gltf(
                     impl.mesh_bakes.push_back(Gltf_scene_save::Impl::Mesh_bake_save{
                         .published_key = *published_key,
                         .inputs        = std::move(*inputs),
-                        .geometry      = {products.geometry, products.ghost_geometry}
+                        .geometry      = make_graph_mesh_bake_geometry(products)
                     });
                 }
             }

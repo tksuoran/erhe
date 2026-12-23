@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_primitive/enums.hpp"
+
 #include <glm/glm.hpp>
 
 #include <cstddef>
@@ -59,6 +61,7 @@ public:
     public:
         std::shared_ptr<erhe::geometry::Geometry> geometry;
         std::vector<glm::mat4>                    transforms;
+        erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::point_normals};
     };
 
     [[nodiscard]] auto instance_count() const -> std::size_t;
@@ -119,6 +122,9 @@ public:
     [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
 
     Variant value{};
+    // Of a geometry: corner_normals only where its corner normals fit its surface, as those of the level kit's parts do. A
+    // node that makes another surface leaves it at point_normals: the operators interpolate or copy the corner normals.
+    erhe::primitive::Normal_style normal_style{erhe::primitive::Normal_style::point_normals};
 };
 
 // Whether an output of the one type feeds an input of the other: the same type, int to float, and bool to int.

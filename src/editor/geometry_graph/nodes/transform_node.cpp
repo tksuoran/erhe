@@ -176,7 +176,7 @@ void Transform_node::evaluate(Geometry_graph&)
     const std::shared_ptr<erhe::geometry::Geometry> source      = get_input(0).get_geometry();
     std::shared_ptr<erhe::geometry::Geometry>       destination = std::make_shared<erhe::geometry::Geometry>("transformed");
     destination->copy_with_transform(*source.get(), erhe::geometry::to_geo_mat4f(transform));
-    set_output(0, Geometry_payload{.value = destination});
+    set_output(0, Geometry_payload{.value = destination, .normal_style = get_input(0).normal_style});
 }
 
 auto Transform_node::get_warnings() const -> std::vector<std::string>

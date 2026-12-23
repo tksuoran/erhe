@@ -65,7 +65,21 @@ template <typename T>
     };
 }
 
-constexpr int c_last_slot = 15;
+constexpr std::size_t c_prism_frame_slot    = 0;
+constexpr std::size_t c_prism_segments_slot = 1;
+constexpr std::size_t c_prism_radius_slot   = 2;
+constexpr std::size_t c_prism_low_y_slot    = 3;
+constexpr std::size_t c_prism_high_y_slot   = 4;
+
+constexpr erhe::property::Enum_entry c_phase_entries[] = {
+    {"Point", static_cast<int32_t>(Kit_lathe_phase::point)},
+    {"Side",  static_cast<int32_t>(Kit_lathe_phase::side)},
+};
+const erhe::property::Enum_info c_phase_enum_info{"Kit_lathe_phase", c_phase_entries};
+
+constexpr int c_min_segments = 3;
+constexpr int c_max_segments = 256;
+constexpr int c_last_slot    = 15;
 
 } // anonymous namespace
 
@@ -309,6 +323,189 @@ void Box_part_node::read_parameters(const nlohmann::json& in)
     mark_dirty();
 }
 
+// Prism_part_node
+
+auto Prism_part_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Prism_part_node");
+    return s_id;
+}
+
+auto Prism_part_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const Property<int> Prism_part_node::segments_property = Property<int>::register_member(
+    "segments", Prism_part_node::property_owner_type(), &Prism_part_node::m_segments,
+    make_metadata(16, Property_ui{.min = static_cast<float>(c_min_segments), .max = static_cast<float>(c_max_segments), .step = 1.0f, .tooltip = "Sides around the axis", .label = "Segments"}), mark_node_dirty
+);
+
+const Property<float> Prism_part_node::radius_property = Property<float>::register_member(
+    "radius", Prism_part_node::property_owner_type(), &Prism_part_node::m_radius, make_metadata(0.5f, Property_ui{.step = 0.01f, .label = "Radius"}), mark_node_dirty
+);
+
+const Property<float> Prism_part_node::low_y_property = Property<float>::register_member(
+    "low_y", Prism_part_node::property_owner_type(), &Prism_part_node::m_low_y, make_metadata(0.0f, Property_ui{.step = 0.01f, .label = "Low y"}), mark_node_dirty
+);
+
+const Property<float> Prism_part_node::high_y_property = Property<float>::register_member(
+    "high_y", Prism_part_node::property_owner_type(), &Prism_part_node::m_high_y, make_metadata(1.0f, Property_ui{.step = 0.01f, .label = "High y"}), mark_node_dirty
+);
+
+const Property<Kit_lathe_phase> Prism_part_node::phase_property = Property<Kit_lathe_phase>::register_member(
+    "phase", Prism_part_node::property_owner_type(), c_phase_enum_info, &Prism_part_node::m_phase,
+    Property_metadata{
+        .flags = erhe::property::Property_flags::none,
+        .ui    = Property_ui{.group = "Parameters", .tooltip = "What of the ring is on the x axis of the frame", .label = "Phase"}
+    },
+    mark_node_dirty
+);
+
+const Property<int> Prism_part_node::slot_property = Property<int>::register_member(
+    "slot", Prism_part_node::property_owner_type(), &Prism_part_node::m_slot,
+    make_metadata(0, Property_ui{.min = 0.0f, .max = static_cast<float>(c_last_slot), .step = 1.0f, .tooltip = "The index of the material slot", .label = "Slot"}), mark_node_dirty
+);
+
+Prism_part_node::Prism_part_node()
+    : Geometry_graph_node{"Prism"}
+{
+    make_input_pin(Geometry_pin_key::mat4_value,  "frame");
+    make_input_pin(Geometry_pin_key::int_value,   "segments");
+    make_input_pin(Geometry_pin_key::float_value, "radius");
+    make_input_pin(Geometry_pin_key::float_value, "low y");
+    make_input_pin(Geometry_pin_key::float_value, "high y");
+    make_output_pin(Geometry_pin_key::part, "part");
+}
+
+auto Prism_part_node::get_refusal() const -> std::string
+{
+    const int   segments = get_input(c_prism_segments_slot).get_int  (m_segments);
+    const float radius   = get_input(c_prism_radius_slot  ).get_float(m_radius);
+    const float height   = std::abs(get_input(c_prism_high_y_slot).get_float(m_high_y) - get_input(c_prism_low_y_slot).get_float(m_low_y));
+    if ((segments < c_min_segments) || (segments > c_max_segments)) {
+        return fmt::format("The prism has {} sides; it takes {} to {}", segments, c_min_segments, c_max_segments);
+    }
+    if (!std::isfinite(radius) || !(radius > 0.0f)) {
+        return "The prism has no radius";
+    }
+    if (!std::isfinite(height) || !(height > 0.0f)) {
+        return "The prism has no height";
+    }
+    return is_kit_part_transform(get_input(c_prism_frame_slot).get_mat4()) ? std::string{} : std::string{"The frame mirrors or flattens"};
+}
+
+void Prism_part_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    if (std::string refusal = get_refusal(); !refusal.empty()) {
+        set_output(0, Geometry_payload{.value = make_refused_kit_part(std::move(refusal))});
+        return;
+    }
+    const auto [low_y, high_y] = std::minmax({get_input(c_prism_low_y_slot).get_float(m_low_y), get_input(c_prism_high_y_slot).get_float(m_high_y)});
+    set_output(
+        0,
+        Geometry_payload{
+            .value = make_kit_part(
+                std::make_shared<const Kit_prism_part>(get_input(c_prism_segments_slot).get_int(m_segments), get_input(c_prism_radius_slot).get_float(m_radius), low_y, high_y, m_phase),
+                make_kit_frame(get_input(c_prism_frame_slot).get_mat4()), static_cast<uint32_t>(m_slot)
+            )
+        }
+    );
+}
+
+void Prism_part_node::imgui()
+{
+    const auto  is_linked = [this](const std::size_t slot) { return !get_input_pins()[slot].get_links().empty(); };
+    graph_input_row(get_input_pins()[c_prism_frame_slot], is_linked(c_prism_frame_slot) ? "linked" : "identity");
+    graph_parameter_row("segments");
+    graph_line_pin(get_input_pins()[c_prism_segments_slot]);
+    int segments = is_linked(c_prism_segments_slot) ? get_input(c_prism_segments_slot).get_int(m_segments) : m_segments;
+    ImGui::BeginDisabled(is_linked(c_prism_segments_slot));
+    if (ImGui::DragInt("##segments", &segments, 0.1f, c_min_segments, c_max_segments, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        m_segments = segments;
+        mark_dirty();
+    }
+    ImGui::EndDisabled();
+    const std::pair<std::size_t, float*> rows[] = {{c_prism_radius_slot, &m_radius}, {c_prism_low_y_slot, &m_low_y}, {c_prism_high_y_slot, &m_high_y}};
+    for (const auto& [slot, constant] : rows) {
+        const float value = get_input(slot).get_float(*constant);
+        if (graph_input_row(get_input_pins()[slot], constant, is_linked(slot) ? &value : nullptr, 1)) { mark_dirty(); }
+    }
+    const char* phase_names[] = { "Point", "Side" };
+    int phase = static_cast<int>(m_phase);
+    graph_parameter_row("Phase");
+    if (imgui_enum_combo("phase", phase, phase_names, IM_ARRAYSIZE(phase_names), content_scale())) {
+        m_phase = static_cast<Kit_lathe_phase>(phase);
+        mark_dirty();
+    }
+    graph_parameter_row("Slot");
+    if (ImGui::DragInt("##slot", &m_slot, 0.05f, 0, c_last_slot, "%d", ImGuiSliderFlags_AlwaysClamp)) { mark_dirty(); }
+    graph_show_warnings(*this);
+}
+
+auto Prism_part_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    std::string              refusal  = get_refusal();
+    if (!refusal.empty()) {
+        warnings.push_back(std::move(refusal));
+    }
+    return warnings;
+}
+
+void Prism_part_node::write_parameters(nlohmann::json& out) const
+{
+    out["segments"] = m_segments;
+    out["radius"]   = m_radius;
+    out["low_y"]    = m_low_y;
+    out["high_y"]   = m_high_y;
+    out["phase"]    = c_str(m_phase);
+    out["slot"]     = m_slot;
+}
+
+auto Prism_part_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Prism_part_node read;
+    return read.read_fields(in);
+}
+
+auto Prism_part_node::read_fields(const nlohmann::json& in) -> std::string
+{
+    int              segments = m_segments;
+    float            radius   = m_radius;
+    float            low_y    = m_low_y;
+    float            high_y   = m_high_y;
+    Kit_lathe_phase  phase    = m_phase;
+    int              slot     = m_slot;
+    Kit_field_reader reader{in};
+    reader.read_int_in("segments", c_min_segments, c_max_segments, segments);
+    reader.read_float ("radius",   radius);
+    reader.read_float ("low_y",    low_y);
+    reader.read_float ("high_y",   high_y);
+    reader.read_name  ("phase",    Kit_lathe_phase::side, phase);
+    reader.read_int_in("slot",     0, c_last_slot, slot);
+    if (std::string refusal = reader.finish(); !refusal.empty()) {
+        return refusal;
+    }
+    m_segments = segments;
+    m_radius   = radius;
+    m_low_y    = low_y;
+    m_high_y   = high_y;
+    m_phase    = phase;
+    m_slot     = slot;
+    return {};
+}
+
+void Prism_part_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_fields(in); !refusal.empty()) {
+        log_graph_editor->warn("{} node: {}; its fields stay as they were", get_name(), refusal);
+        return;
+    }
+    mark_dirty();
+}
+
 // Part_to_geometry_node
 
 auto Part_to_geometry_node::property_owner_type() -> erhe::property::Owner_type
@@ -343,7 +540,7 @@ void Part_to_geometry_node::evaluate(Geometry_graph&)
     pull_inputs();
     const std::shared_ptr<const Kit_part_list>      part     = get_input(0).get_part();
     const std::shared_ptr<erhe::geometry::Geometry> geometry = part ? make_part_geometry(*part, m_hard_edge_angle) : nullptr;
-    set_output(0, geometry ? Geometry_payload{.value = geometry} : Geometry_payload{});
+    set_output(0, geometry ? Geometry_payload{.value = geometry, .normal_style = erhe::primitive::Normal_style::corner_normals} : Geometry_payload{});
 }
 
 void Part_to_geometry_node::imgui()

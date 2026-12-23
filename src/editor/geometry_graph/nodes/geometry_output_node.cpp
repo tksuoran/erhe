@@ -146,12 +146,12 @@ namespace {
 // node; null when the node has no geometry output or its payload is
 // empty. Nodes place geometry on the pin keyed Geometry_pin_key::geometry
 // (not necessarily slot 0).
-[[nodiscard]] auto get_designated_geometry(Geometry_graph_node& node) -> std::shared_ptr<erhe::geometry::Geometry>
+[[nodiscard]] auto get_designated_geometry(Geometry_graph_node& node) -> Geometry_payload
 {
     const auto& pins = node.get_output_pins();
     for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
         if (pins[slot].get_key() == Geometry_pin_key::geometry) {
-            return node.get_output(slot).get_geometry();
+            return node.get_output(slot);
         }
     }
     return {};
@@ -174,27 +174,32 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
     // designated-but-empty payload bakes empty (the scene mesh clears); a
     // designation whose node no longer resolves falls back to the wired
     // input (tolerant resolution: undo of a node delete self-heals).
-    std::shared_ptr<erhe::geometry::Geometry> source{};
+    Geometry_payload source;
     Geometry_graph_node* display_node = graph.find_node_by_log_id(graph.get_display_node_id());
     if ((display_node != nullptr) && !display_node->is_scene_output()) {
         source = get_designated_geometry(*display_node);
     } else {
-        source = get_input(0).get_geometry();
+        source = get_input(0);
     }
 
     Geometry_graph_node* ghost_node = graph.find_node_by_log_id(graph.get_ghost_node_id());
-    const std::shared_ptr<erhe::geometry::Geometry> ghost_source =
-        ((ghost_node != nullptr) && !ghost_node->is_scene_output()) ? get_designated_geometry(*ghost_node) : nullptr;
-    const auto has_facets = [](const std::shared_ptr<erhe::geometry::Geometry>& geometry) -> bool {
+    const Geometry_payload ghost_source =
+        ((ghost_node != nullptr) && !ghost_node->is_scene_output()) ? get_designated_geometry(*ghost_node) : Geometry_payload{};
+    const auto has_facets = [](const Geometry_payload& payload) -> bool {
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
         return geometry && (geometry->get_mesh().facets.nb() > 0);
     };
     Graph_mesh_bake_geometry baked;
     if (has_facets(source)) {
-        baked.geometry = graph.get_render_geometries()->get(source);
+        baked.geometry     = graph.get_render_geometries()->get(source.get_geometry());
+        baked.normal_style = source.normal_style;
     }
     if (has_facets(ghost_source)) {
         // Never one object for both: an edit of the mesh in the scene reaches every mesh that has its geometry.
-        baked.ghost_geometry = (ghost_source == source) ? make_render_geometry(*ghost_source) : graph.get_render_geometries()->get(ghost_source);
+        baked.ghost_geometry = (ghost_source.get_geometry() == source.get_geometry())
+            ? make_render_geometry(*ghost_source.get_geometry())
+            : graph.get_render_geometries()->get(ghost_source.get_geometry());
+        baked.ghost_normal_style = ghost_source.normal_style;
     }
     static_cast<void>(build_baked_products(baked));
 }
@@ -228,7 +233,7 @@ auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& 
         bool renderable_mesh_ok = false;
         {
             erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_renderable_mesh"};
-            renderable_mesh_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+            renderable_mesh_ok = primitive->make_renderable_mesh(build_info, baked.normal_style);
         }
         if (!renderable_mesh_ok) {
             log_graph_editor->warn("Geometry_output_node: failed to build renderable mesh for '{}'", render_geometry->get_name());
@@ -276,7 +281,7 @@ auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& 
         bool ghost_mesh_ok = false;
         {
             erhe::geometry::operation::Scoped_phase_timer phase_timer{"output_ghost_renderable_mesh"};
-            ghost_mesh_ok = ghost_primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
+            ghost_mesh_ok = ghost_primitive->make_renderable_mesh(build_info, baked.ghost_normal_style);
         }
         if (!ghost_mesh_ok) {
             log_graph_editor->warn("Geometry_output_node: failed to build ghost renderable mesh for '{}'", ghost_geometry->get_name());

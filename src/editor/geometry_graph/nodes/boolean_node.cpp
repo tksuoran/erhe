@@ -59,7 +59,7 @@ void Boolean_node::evaluate(Geometry_graph&)
     const std::shared_ptr<erhe::geometry::Geometry> rhs = get_input(1).get_geometry();
     if (!lhs || !rhs) {
         // Pass through whichever side is connected so partial graphs stay visible
-        set_output(0, lhs ? Geometry_payload{.value = lhs} : (rhs ? Geometry_payload{.value = rhs} : Geometry_payload{}));
+        set_output(0, lhs ? get_input(0) : get_input(1));
         return;
     }
 

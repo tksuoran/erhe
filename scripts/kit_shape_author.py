@@ -23,7 +23,7 @@ SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "
 class Shape_author:
     """The entered group of one shape. Nodes are added at a canvas position, links go (source, sink, pin name)."""
 
-    def __init__(self, editor, label):
+    def __init__(self, editor, label, part="box"):
         self.editor = editor
         editor.call("create_scene")
         editor.wait_idle()
@@ -33,14 +33,14 @@ class Shape_author:
         editor.call("set_window_layout", {"placements": [{"window": WINDOW}]})
         # What becomes the group: a part shown as a mesh.
         self.pins = {}
-        box, mesh, output = self.add("box"), self.add("part_to_geometry"), self.add("output")
-        self.link(box, mesh, "part")
+        part_node, mesh, output = self.add(part), self.add("part_to_geometry"), self.add("output")
+        self.link(part_node, mesh, "part")
         self.link(mesh, output, "in")
-        group = editor.call("geometry_graph_group_selected", {"node_ids": [box, mesh], "label": label})["id"]
+        group = editor.call("geometry_graph_group_selected", {"node_ids": [part_node, mesh], "label": label})["id"]
         editor.call("geometry_graph_group", {"action": "enter", "node_id": group})
         self.wait_layout()
         nodes = {node["type"]: node["id"] for node in self.nodes()}
-        self.box, self.mesh, self.mesh_output = nodes["box"], nodes["part_to_geometry"], nodes["group_output"]
+        self.part, self.mesh, self.mesh_output = nodes[part], nodes["part_to_geometry"], nodes["group_output"]
         self.input_count = 0
         self.connector_count = 0
         self.handle_count = 0
@@ -120,9 +120,9 @@ def box_part(shape, across, up, deep, seed_y=1020):
     left, right = shape.times((320, -260), across, -0.5), shape.times((320, -130), across, 0.5)
     back, front = shape.times((320, 760), deep, -0.5), shape.times((320, 890), deep, 0.5)
     for source, pin in ((left, "low x"), (back, "low z"), (right, "high x"), (up, "high y"), (front, "high z")):
-        shape.link(source, shape.box, pin)
+        shape.link(source, shape.part, pin)
     shape.input((0, seed_y), **SEED)
-    shape.placed.update({shape.box: (640, -130), shape.mesh: (960, 290), shape.mesh_output: (1240, 290)})
+    shape.placed.update({shape.part: (640, -130), shape.mesh: (960, 290), shape.mesh_output: (1240, 290)})
     shape.set(shape.mesh_output, name="mesh")
     return {"-x": ("x", left), "+x": ("x", right), "+y": ("y", up), "-z": ("z", back), "+z": ("z", front)}
 
@@ -155,7 +155,7 @@ def author_block(editor):
         tags=["obstacle", "walkable", "tiles", "size:1x1x1"], material_slots=["stone"], collision="box",
         mirror_planes=["x", "z"], seam_sides=ALL_SIDES
     )
-    shape.link(shape.box, output, "mesh")
+    shape.link(shape.part, output, "mesh")
     box_members(shape, [("base", "-y", {}), ("top", "+y", {}), ("front", "+z", {}), ("back", "-z", {}), ("left", "-x", {}), ("right", "+x", {})],
                 ("width", "height", "depth"))
     return shape
@@ -180,7 +180,7 @@ def author_wall(editor):
         property_mappings=[{"property": "room.height", "target": "height"}, {"property": "child.length", "target": "length"},
                            {"property": "wall.material", "target": "wall"}, {"property": "wall.thickness", "target": "thickness"}]
     )
-    shape.link(shape.box, output, "mesh")
+    shape.link(shape.part, output, "mesh")
     run = {"types": ["generic", "wall"]}
     box_members(shape, [("start", "-x", run), ("end", "+x", run), ("base", "-y", {"types": ["wall-floor"]}), ("top", "+y", {"types": ["generic", "rail"], "rail_end": "host"}),
                         ("front", "+z", {}), ("back", "-z", {})], ("length", "height", "thickness"))
@@ -196,7 +196,36 @@ def author_wall(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall}
+def author_cylinder(editor):
+    shape = Shape_author(editor, "Cylinder", part="prism")
+    shape.image_zoom = 1.0
+    radius = shape.length((0, 0), "radius", "Radius", 0.5, (0.025, 32.0), (0.25, 1.5, 0.05))
+    height = shape.length((0, 430), "height", "Size along Y", 1.0, (0.05, 64.0), (0.5, 3.0, 0.25))
+    segments = shape.input((0, 170), name="segments", type="int", default=16, min=3, max=64, unit="count", description="Sides around the axis")
+    shape.input((0, 600), **SEED)
+    for source, pin in ((radius, "radius"), (height, "high y"), (segments, "segments")):
+        shape.link(source, shape.part, pin)
+    shape.placed.update({shape.part: (320, 0), shape.mesh: (640, 320), shape.mesh_output: (920, 320)})
+    shape.set(shape.mesh, hard_edge_angle=45.0)
+    shape.set(shape.mesh_output, name="mesh")
+    output = shape.add(
+        "shape_output", (640, 0),
+        id="basic.cylinder", kit="basic", display_name="Cylinder",
+        description="Upright cylinder around Y with its origin at the center of its base.",
+        tags=["obstacle", "walkable", "size:1x1x1"], material_slots=["stone"], hard_edge_angle=45.0, default_shading="smooth",
+        mirror_planes=["z"], detail_counts=[{"parameter": "segments", "least": 6}]
+    )
+    shape.link(shape.part, output, "mesh")
+    shape.connector((320, 380), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((320, 590), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
+    # The radius across the top cap from the axis to the rim on +X.
+    shape.handle((640, 600), "radius", "+x", "from_base", kind="line",
+                 at=[{"unit": "bounds_share", "value": value, "parameter": ""} for value in (0.5, 1.0, 0.5)])
+    shape.handle((640, 670), "height", "+y", "from_base")
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "architecture.wall": author_wall, "basic.cylinder": author_cylinder}
 
 
 def main():

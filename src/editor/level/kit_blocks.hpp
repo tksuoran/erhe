@@ -100,6 +100,7 @@ enum class Kit_lathe_phase : unsigned int {
     point = 0, // a point of the ring on local +X
     side       // a side of the ring across local +X
 };
+[[nodiscard]] auto c_str(Kit_lathe_phase phase) -> const char*;
 
 enum class Kit_lathe_cap : unsigned int {
     polygon = 0, // the end ring's polygon

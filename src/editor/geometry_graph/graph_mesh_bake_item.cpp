@@ -25,7 +25,7 @@ using erhe::geometry::Geometry;
 using erhe::geometry::Geometry_attribute_record;
 using erhe::geometry::Geometry_flat_data;
 
-constexpr unsigned int mesh_bake_version = 1;
+constexpr unsigned int mesh_bake_version = 2;
 
 template <typename T>
 void append_buffer(std::vector<std::byte>& payload, const std::vector<T>& buffer)
@@ -219,6 +219,15 @@ template <typename T>
     return true;
 }
 
+[[nodiscard]] auto read_normal_style(const nlohmann::json& description, const char* const key, erhe::primitive::Normal_style& out) -> bool
+{
+    if (!description.contains(key) || !description[key].is_number_unsigned() || (description[key] > static_cast<unsigned int>(erhe::primitive::Normal_style::point_normals))) {
+        return false;
+    }
+    out = static_cast<erhe::primitive::Normal_style>(description[key].get<unsigned int>());
+    return true;
+}
+
 } // namespace
 
 auto encode_graph_mesh_bake(const Graph_mesh_bake_geometry& bake) -> std::optional<Graph_mesh_bake_item>
@@ -234,6 +243,7 @@ auto encode_graph_mesh_bake(const Graph_mesh_bake_geometry& bake) -> std::option
     }
     item.meta = nlohmann::json{
         {"version", mesh_bake_version}, {"geometry", *geometry}, {"ghost", *ghost},
+        {"normal_style", static_cast<unsigned int>(bake.normal_style)}, {"ghost_normal_style", static_cast<unsigned int>(bake.ghost_normal_style)},
         {"payload_hash", Content_hasher::hash(item.payload).to_hex()}
     }.dump();
     return item;
@@ -245,17 +255,19 @@ auto decode_graph_mesh_bake(const std::string_view meta, const std::span<const s
     if (std::endian::native != std::endian::little) {
         return {};
     }
-    const nlohmann::json description = nlohmann::json::parse(meta, nullptr, false);
+    const nlohmann::json     description = nlohmann::json::parse(meta, nullptr, false);
+    Graph_mesh_bake_geometry bake;
     if (
         !description.is_object() ||
         !description.contains("version") || (description["version"] != mesh_bake_version) ||
         !description.contains("geometry") || !description.contains("ghost") ||
         !description.contains("payload_hash") ||
+        !read_normal_style(description, "normal_style", bake.normal_style) ||
+        !read_normal_style(description, "ghost_normal_style", bake.ghost_normal_style) ||
         (description["payload_hash"] != Content_hasher::hash(payload).to_hex())
     ) {
         return {};
     }
-    Graph_mesh_bake_geometry bake;
     std::span<const std::byte> remaining = payload;
     if (
         !decode_geometry(description["geometry"], remaining, bake.geometry) ||

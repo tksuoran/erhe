@@ -99,6 +99,7 @@ constexpr Node_type c_node_types[] = {
     { "join",                   &make_node<Join_geometry_node> },
     { "mesh_boolean",           &make_node<Boolean_node> },
     { "box",                    &make_node<Box_part_node> },
+    { "prism",                  &make_node<Prism_part_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },

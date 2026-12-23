@@ -156,7 +156,7 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         return *this;
     }
     if (!has_value()) {
-        value = rhs.value;
+        *this = rhs;
         return *this;
     }
 
@@ -168,7 +168,7 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         const std::shared_ptr<erhe::geometry::Geometry> lhs_geometry = get_geometry();
         const std::shared_ptr<erhe::geometry::Geometry> rhs_geometry = rhs.get_geometry();
         if (!lhs_geometry) {
-            value = rhs.value;
+            *this = rhs;
             return *this;
         }
         if (!rhs_geometry) {
@@ -185,6 +185,9 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         // empty tables and abort.
         process_for_graph(*merged.get());
         value = merged;
+        if (rhs.normal_style != normal_style) {
+            normal_style = erhe::primitive::Normal_style::point_normals;
+        }
         return *this;
     }
 

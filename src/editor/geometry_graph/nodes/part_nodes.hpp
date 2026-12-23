@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include "erhe_property/dependency_property.hpp"
@@ -50,6 +51,42 @@ private:
     glm::vec2        m_offset       {0.0f};
     int              m_quarter_turns{0};
     int              m_slot         {0};
+};
+
+// The prism building block of the level kit as a part: add_prism(), a cylinder of flat sides around the y of its frame.
+class Prism_part_node : public Geometry_graph_node
+{
+public:
+    Prism_part_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+    static const erhe::property::Property<int>             segments_property;
+    static const erhe::property::Property<float>           radius_property;
+    static const erhe::property::Property<float>           low_y_property;
+    static const erhe::property::Property<float>           high_y_property;
+    static const erhe::property::Property<Kit_lathe_phase> phase_property;
+    static const erhe::property::Property<int>             slot_property;
+
+private:
+    // Takes all or, with the refusal, nothing.
+    [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
+    // Empty when the inputs make a prism.
+    [[nodiscard]] auto get_refusal() const -> std::string;
+
+    int             m_segments{16};
+    float           m_radius  {0.5f};
+    float           m_low_y   {0.0f};
+    float           m_high_y  {1.0f};
+    Kit_lathe_phase m_phase   {Kit_lathe_phase::point};
+    int             m_slot    {0};
 };
 
 // Runs the linked part lists on one mesh builder: a geometry for the other nodes.

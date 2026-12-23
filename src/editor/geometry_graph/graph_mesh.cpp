@@ -1,15 +1,29 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "app_message_bus.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/node.hpp"
+#include "erhe_primitive/primitive.hpp"
 
 #include <algorithm>
 #include <iterator>
 
 namespace editor {
+
+auto make_graph_mesh_bake_geometry(const Graph_mesh_baked_products& products) -> Graph_mesh_bake_geometry
+{
+    Graph_mesh_bake_geometry bake{.geometry = products.geometry, .ghost_geometry = products.ghost_geometry};
+    if (products.primitive && products.primitive->render_shape) {
+        bake.normal_style = products.primitive->render_shape->get_normal_style();
+    }
+    if (products.ghost_primitive && products.ghost_primitive->render_shape) {
+        bake.ghost_normal_style = products.ghost_primitive->render_shape->get_normal_style();
+    }
+    return bake;
+}
 
 Graph_mesh::Graph_mesh()
     : Graph_asset{"Graph Mesh"}

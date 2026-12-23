@@ -251,7 +251,7 @@ void Lattice_node::evaluate(Geometry_graph&)
     // never deforms (zero offsets stay zero displacements in any cage frame),
     // so it does not gate the pass-through.
     if (!has_deformation() && !m_show_cage) {
-        set_output(0, Geometry_payload{.value = source});
+        set_output(0, get_input(0));
         return;
     }
 
@@ -263,7 +263,7 @@ void Lattice_node::evaluate(Geometry_graph&)
     parameters.make_cage_debug_lines = m_show_cage;
     const bool cage_ok = resolve_cage(parameters.cage_min, parameters.cage_max);
     if (!cage_ok) { // cannot happen - the source null check above guarantees a fit target
-        set_output(0, Geometry_payload{.value = source});
+        set_output(0, get_input(0));
         return;
     }
     parameters.cage_transform = m_captured_transform;

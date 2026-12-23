@@ -41,7 +41,7 @@ constexpr std::string_view c_node_types[] = {
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
     "join", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
-    "box", "transform_part", "repeat_part", "part_to_geometry",
+    "box", "prism", "transform_part", "repeat_part", "part_to_geometry",
     c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type
 };
 
