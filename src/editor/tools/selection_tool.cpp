@@ -26,6 +26,7 @@
 #include "operations/operation_stack.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_copied_links.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "terrain/terrain.hpp"
@@ -876,12 +877,7 @@ auto Selection::cut_selection() -> bool
         }
     }
     m_context.operation_stack->end_parameter_preview();
-    std::vector<std::shared_ptr<erhe::Item_base>> snapshots;
-    snapshots.reserve(target_selection.size());
-    for (const std::shared_ptr<erhe::Item_base>& item : target_selection) {
-        snapshots.push_back(Clipboard::make_snapshot(*item));
-    }
-    m_context.clipboard->set_contents(snapshots);
+    m_context.clipboard->copy_items(target_selection);
     return delete_selection();
 }
 
@@ -892,19 +888,19 @@ auto Selection::copy_selection() -> bool
     }
 
     m_context.operation_stack->end_parameter_preview();
-    std::vector<std::shared_ptr<erhe::Item_base>> selection_clone;
+    std::vector<std::shared_ptr<erhe::Item_base>> copied;
     for (const auto& item : m_selection) {
         const std::optional<std::string> refusal = copy_refusal(*item);
         if (refusal.has_value()) {
             log_selection->info("Copy refused: {}", refusal.value());
             continue;
         }
-        selection_clone.push_back(Clipboard::make_snapshot(*item));
+        copied.push_back(item);
     }
-    if (selection_clone.empty()) {
+    if (copied.empty()) {
         return false;
     }
-    m_context.clipboard->set_contents(selection_clone);
+    m_context.clipboard->copy_items(copied);
     return true;
 }
 
@@ -917,6 +913,7 @@ auto Selection::duplicate_selection() -> bool
 
     m_context.operation_stack->end_parameter_preview();
     Compound_operation::Parameters compound_parameters{};
+    std::vector<Hierarchy_copy>    copies;
 
     for (const auto& item : target_selection) {
         const auto& hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(item);
@@ -936,6 +933,7 @@ auto Selection::duplicate_selection() -> bool
             ERHE_VERIFY(duplicate);
             duplicate->set_name(hierarchy->get_name() + " Copy");
             remap_copied_surface_attachments(*hierarchy, *duplicate);
+            copies.push_back(Hierarchy_copy{.source = hierarchy, .copy = duplicate});
             compound_parameters.operations.push_back(
                 std::make_shared<Item_insert_remove_operation>(
                     Item_insert_remove_operation::Parameters{
@@ -951,6 +949,9 @@ auto Selection::duplicate_selection() -> bool
     }
     if (compound_parameters.operations.empty()) {
         return false;
+    }
+    if (std::shared_ptr<Operation> links = make_copied_links_operation(find_copied_links(copies)); links) {
+        compound_parameters.operations.push_back(std::move(links));
     }
     m_context.operation_stack->queue(
         std::make_shared<Compound_operation>(std::move(compound_parameters))

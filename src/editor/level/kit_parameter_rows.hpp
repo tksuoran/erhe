@@ -43,6 +43,16 @@ enum class Kit_row_label : unsigned int {
 // driver: the source of the link that has the parameter, which the row then only shows; null for none.
 [[nodiscard]] auto kit_parameter_row(Kit_parameter_values& values, std::size_t index, Kit_row_label label, const Kit_lengths& lengths, const std::string* driver = nullptr) -> Kit_row_edit;
 
+enum class Kit_driver_action : unsigned int
+{
+    none = 0,
+    show,      // the driver's name was clicked
+    disconnect // the link is to go
+};
+
+// The line under the row of a driven parameter: the name of its driver, which a click shows, and Disconnect.
+[[nodiscard]] auto kit_driver_line(const Kit_parameter& parameter, const std::string& driver, Kit_row_label label) -> Kit_driver_action;
+
 // kit_parameter_row() for every parameter, names beside the widgets.
 [[nodiscard]] auto kit_parameter_rows(Kit_parameter_values& values, const Kit_lengths& lengths) -> Kit_row_edit;
 
@@ -132,7 +142,8 @@ private:
 
 // The parameter rows of one placed piece (doc/editor/level_tools.md "Parameter rows"): the values
 // read from its record, and an edit that ends with valid values queued as one set_parameters().
-class Kit_piece_editor
+// Made by std::make_shared: a queued edit holds the editor, which its window or graph node may not live to see run.
+class Kit_piece_editor : public std::enable_shared_from_this<Kit_piece_editor>
 {
 public:
     explicit Kit_piece_editor(App_context& context);
@@ -166,6 +177,10 @@ public:
     [[nodiscard]] auto get_connection_rows() -> Kit_connection_rows&;
     // The source of the schematic link that drives the parameter; null for none. Valid until the next call.
     [[nodiscard]] auto get_driver(std::size_t parameter_index) -> const std::string*;
+    // Queues what kit_driver_line() of the parameter returned; Disconnect is one undo entry.
+    void on_driver_action(std::size_t parameter_index, Kit_driver_action action);
+    // Every parameter with its driver line, names beside the widgets.
+    [[nodiscard]] auto parameter_rows() -> Kit_row_edit;
     // S7.1: the support and status of the piece's surface attachment, read with the record; empty without a record.
     [[nodiscard]] auto get_surface_attachment_text() const -> const std::string&;
 

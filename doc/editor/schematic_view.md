@@ -77,9 +77,6 @@ report.
 - A value the piece cannot have is refused: the piece keeps its last value,
   and the link and the pin turn red and say why (`refusal` in
   `get_schematic`).
-- A driven parameter is edited at its source: its row is disabled and names
-  the driver, and MCP and handle drags are refused. A raw record write or a
-  Replace is followed by the link's value in the same entry.
 - A link beats connection flow: a driven parameter takes no supply (`driven` in
   the flow report), and a wall of driven length does not fit a moved neighbour.
 - A link that would close a cycle is refused with its path, also between two
@@ -89,6 +86,28 @@ report.
 - Children of a locked kit layout are neither shown nor linked.
 - A dormant source drives nothing. A link ends "from seed" for its parameter.
 - Nodes of a schematic take no expressions.
+
+Who may write a driven parameter:
+
+| Writer | What happens |
+|---|---|
+| A row in Properties, the Level Kit window or on the canvas | Disabled; the line below names the driver, which a click shows, and has Disconnect (one undo entry, the value stays) |
+| A raw write to several selected pieces | The link wins on the driven pieces, the others take the value |
+| A viewport handle | Not shown for the parameter |
+| `level_set_piece_parameters`, `level_drag_piece_handle` | Refused, naming the driver |
+| A write of the raw record, Paste Properties, Replace | The link wins, in the same entry; Replace names the links that wait |
+| A new seed | The driven value stays, the rest derives anew |
+| Connection flow, wall fit | Skipped |
+
+Placing a piece copies values and no link. A duplicate or pasted copy keeps
+the input links of its original, and links among copied pieces go among the
+copies.
+
+The schematics with links are brought up to date before each entry executes,
+after undo and redo and when a load ends (the settle hook of
+`Operation_stack`), so `Level_kits::find_driver()` is right at any time; code
+that changes a scene outside the stack calls `settle_schematic()`. A refused
+value is tried again when the piece's own or its linked values change.
 
 Every step of a drag that changes a source piece (a row, a piece handle, a
 transform, a floor edge) runs the same operation after its connection follow,
@@ -118,7 +137,8 @@ pins by name before slot.
 
 ## MCP tools
 
-`get_schematic` reads it; `schematic_add_node`, `schematic_remove_node`,
+`get_schematic` reads it, with the `waiting_links`; `level_get_pieces` gives
+the `drivers` of a piece as `<node>.<pin>` by parameter; `schematic_add_node`, `schematic_remove_node`,
 `schematic_set_parameter`, `schematic_connect`, `schematic_disconnect` and
 `schematic_set_node_layout` edit it, one undo entry each.
 `open_schematic_window`, `schematic_select_nodes`, `schematic_set_view`,

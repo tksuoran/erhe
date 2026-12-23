@@ -2061,6 +2061,7 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
     for (const Layout_preview_entry& entry : m_layout_preview) {
         collect_meshes(*entry.node, m_layout_preview_excluded);
     }
+    undo_layout_preview_drive();
     // Each step lays out again from the children before the drag; every generation is built before any runs, as the
     // move hook builds them at the release.
     for (auto i = m_layout_preview.rbegin(), end = m_layout_preview.rend(); i != end; ++i) {
@@ -2135,12 +2136,6 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
             // The undone operations held the previous pieces alive through the generation.
             entry.operations.swap(entry.generation);
             entry.generation.clear();
-            // A piece joined to a floor may have taken a value of it that drives others.
-            Scene_root* const scene_root = dynamic_cast<Scene_root*>(entry.node->get_item_host());
-            std::shared_ptr<Operation> drive = (scene_root != nullptr) ? drive_schematic(m_context, *scene_root, Schematic_drive_part::pose_step) : std::shared_ptr<Operation>{};
-            if (drive) {
-                entry.operations.push_back(std::move(drive));
-            }
         } else {
             // A refused step keeps the last valid one.
             for (const std::shared_ptr<Operation>& operation : entry.operations) {
@@ -2155,11 +2150,22 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
         }
         piece_count += entry.node->get_child_count();
     }
+    // A piece joined to a floor may have taken a value of it that drives others: once, after all layouts, as in the entry.
+    if (Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_layout_preview.front().node->get_item_host()); scene_root != nullptr) {
+        m_layout_preview_drive = drive_schematic(m_context, *scene_root, nullptr);
+    }
     m_flow_previewing = false;
     restore_held_selection();
     const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
     log_scene->trace("layout preview step: {} layouts, {} pieces: {:.3f} ms", m_layout_preview.size(), piece_count, elapsed.count());
     return first_refusal;
+}
+
+void Level_kits::undo_layout_preview_drive()
+{
+    if (const std::shared_ptr<Operation> drive = std::exchange(m_layout_preview_drive, {}); drive) {
+        drive->undo(m_context);
+    }
 }
 
 void Level_kits::end_layout_preview()
@@ -2171,6 +2177,7 @@ void Level_kits::end_layout_preview()
     }
     hold_selection();
     m_flow_previewing = true;
+    undo_layout_preview_drive();
     for (auto i = m_layout_preview.rbegin(), end = m_layout_preview.rend(); i != end; ++i) {
         for (auto j = i->operations.rbegin(), operations_end = i->operations.rend(); j != operations_end; ++j) {
             (*j)->undo(m_context);

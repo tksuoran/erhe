@@ -134,7 +134,7 @@ Properties::Properties(
     , m_context   {app_context}
     , m_dependency_rows{app_context}
     , m_scene_settings_edit{app_context}
-    , m_kit_piece_editor{app_context}
+    , m_kit_piece_editor{std::make_shared<Kit_piece_editor>(app_context)}
     , m_kit_layout_editor{app_context}
     , m_floor_connection_rows{app_context}
 {
@@ -433,14 +433,14 @@ Properties::Properties(
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) {
             reset_terrain_grid_state();
-            m_kit_piece_editor.mark_dirty();
+            m_kit_piece_editor->mark_dirty();
             m_kit_layout_editor.mark_dirty();
             m_floor_connection_rows.mark_dirty();
         }
     );
     m_active_item_subscription = app_message_bus.active_item.subscribe(
         [this](Active_item_changed_message&) {
-            m_kit_piece_editor.mark_dirty();
+            m_kit_piece_editor->mark_dirty();
             m_kit_layout_editor.mark_dirty();
             m_floor_connection_rows.mark_dirty();
         }
@@ -470,13 +470,13 @@ Properties::Properties(
     );
     m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
         [this](Mesh_geometry_changed_message&) {
-            m_kit_piece_editor.mark_dirty();
+            m_kit_piece_editor->mark_dirty();
         }
     );
     // A connector switch edit, its undo and redo: the switch rows read the piece again.
     m_kit_piece_connectors_changed_subscription = app_message_bus.kit_piece_connectors_changed.subscribe(
         [this](Kit_piece_connectors_changed_message&) {
-            m_kit_piece_editor.mark_dirty();
+            m_kit_piece_editor->mark_dirty();
             m_floor_connection_rows.mark_dirty();
         }
     );
@@ -513,7 +513,7 @@ void Properties::on_items_removed(const Removed_items& removed)
     m_dependency_rows.release_edit_items([&removed](const erhe::Item_base& item) { return removed.lookup.contains(&item); });
     // The connection rows of a kit piece or a floor name the other ends, which may have gone (the undo of the delete
     // reads them again on Kit_piece_connectors_changed_message).
-    m_kit_piece_editor.mark_dirty();
+    m_kit_piece_editor->mark_dirty();
     m_floor_connection_rows.mark_dirty();
     const std::shared_ptr<erhe::Item_base> target = m_target.lock();
     if (target && removed.lookup.contains(target.get())) {
@@ -1317,34 +1317,38 @@ void Properties::kit_piece_properties(const std::shared_ptr<erhe::scene::Mesh>& 
     if (!piece || !carries_kit_piece(*piece)) {
         return;
     }
-    m_kit_piece_editor.update(piece);
+    m_kit_piece_editor->update(piece);
     add_entry(Property_row_id::properties_shape, "Shape", [this]() {
-        ImGui::TextUnformatted(m_kit_piece_editor.get_shape_text().c_str());
-        const Kit_shape_definition* const shape = m_kit_piece_editor.get_shape();
+        ImGui::TextUnformatted(m_kit_piece_editor->get_shape_text().c_str());
+        const Kit_shape_definition* const shape = m_kit_piece_editor->get_shape();
         if ((shape != nullptr) && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s\n%s", shape->id.c_str(), shape->description.c_str());
         }
     });
-    const Kit_shape_definition* const shape = m_kit_piece_editor.get_shape();
+    const Kit_shape_definition* const shape = m_kit_piece_editor->get_shape();
     if (shape == nullptr) {
-        add_entry(Property_row_id::properties_problem, "Problem", [this]() { kit_message_line(m_kit_piece_editor.get_problem()); });
+        add_entry(Property_row_id::properties_problem, "Problem", [this]() { kit_message_line(m_kit_piece_editor->get_problem()); });
         return;
     }
     for (std::size_t i = 0, end = shape->parameters.size(); i < end; ++i) {
         add_entry({Property_row_id::properties_kit_parameter, i}, std::string{shape->parameters[i].name}, [this, i]() {
-            m_kit_piece_editor.on_edit(kit_parameter_row(m_kit_piece_editor.get_values(), i, Kit_row_label::recorded, m_kit_piece_editor.get_lengths(), m_kit_piece_editor.get_driver(i)));
+            const std::string* const driver = m_kit_piece_editor->get_driver(i);
+            m_kit_piece_editor->on_edit(kit_parameter_row(m_kit_piece_editor->get_values(), i, Kit_row_label::recorded, m_kit_piece_editor->get_lengths(), driver));
+            if (driver != nullptr) {
+                m_kit_piece_editor->on_driver_action(i, kit_driver_line(m_kit_piece_editor->get_shape()->parameters[i], *driver, Kit_row_label::recorded));
+            }
         });
     }
     if (shape->id == "basic.stairs") {
-        add_entry(Property_row_id::properties_layout, "Layout", [this]() { kit_stairs_line(m_kit_piece_editor.get_values()); });
+        add_entry(Property_row_id::properties_layout, "Layout", [this]() { kit_stairs_line(m_kit_piece_editor->get_values()); });
     }
-    if (!m_kit_piece_editor.get_message().empty()) {
-        add_entry(Property_row_id::properties_message, "Message", [this]() { kit_message_line(m_kit_piece_editor.get_message()); });
+    if (!m_kit_piece_editor->get_message().empty()) {
+        add_entry(Property_row_id::properties_message, "Message", [this]() { kit_message_line(m_kit_piece_editor->get_message()); });
     }
     // S7.1: the support the piece is attached to (doc/editor/level_tools.md "Surface attachments").
-    if (!m_kit_piece_editor.get_surface_attachment_text().empty()) {
+    if (!m_kit_piece_editor->get_surface_attachment_text().empty()) {
         add_entry(Property_row_id::properties_kit_surface_attachment, "On", [this]() {
-            ImGui::TextUnformatted(m_kit_piece_editor.get_surface_attachment_text().c_str());
+            ImGui::TextUnformatted(m_kit_piece_editor->get_surface_attachment_text().c_str());
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("%s", "The support of the piece's surface attachment: active while it is the piece's parent, else inert.");
             }
@@ -1353,18 +1357,18 @@ void Properties::kit_piece_properties(const std::shared_ptr<erhe::scene::Mesh>& 
     // C6.3, C9: the piece's connections, each with Remove, and Detach of them all and of the surface attachment
     // (doc/editor/level_tools.md "Connections").
     kit_connection_properties(
-        m_kit_piece_editor.get_connection_rows(),
-        m_kit_piece_editor.get_surface_attachment_text().empty() ? Kit_detach_row::with_connections : Kit_detach_row::shown
+        m_kit_piece_editor->get_connection_rows(),
+        m_kit_piece_editor->get_surface_attachment_text().empty() ? Kit_detach_row::with_connections : Kit_detach_row::shown
     );
     // U33: the piece switch and one switch per connector of the shape (doc/editor/level_tools.md "Connector switches").
-    const std::vector<Kit_connector>& connectors = m_kit_piece_editor.get_connectors();
+    const std::vector<Kit_connector>& connectors = m_kit_piece_editor->get_connectors();
     if (connectors.empty()) {
         return;
     }
     add_entry(Property_row_id::properties_kit_connectors, "Connectors", [this]() {
-        bool enabled = m_kit_piece_editor.get_connector_switches().connectors_enabled;
+        bool enabled = m_kit_piece_editor->get_connector_switches().connectors_enabled;
         if (ImGui::Checkbox("##", &enabled)) {
-            m_kit_piece_editor.set_piece_connectors(enabled ? Kit_connector_state::enabled : Kit_connector_state::disabled);
+            m_kit_piece_editor->set_piece_connectors(enabled ? Kit_connector_state::enabled : Kit_connector_state::disabled);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s", "Off disables every connector of the piece: none joins, snaps or is drawn.");
@@ -1374,11 +1378,11 @@ void Properties::kit_piece_properties(const std::shared_ptr<erhe::scene::Mesh>& 
         const char* const         name  = connectors[i].name;
         const Kit_connector_types types = connectors[i].types;
         add_entry({Property_row_id::properties_kit_connector, i}, fmt::format("Connector {}", name), [this, name, types]() {
-            const Kit_connector_switches& switches = m_kit_piece_editor.get_connector_switches();
+            const Kit_connector_switches& switches = m_kit_piece_editor->get_connector_switches();
             bool enabled = !switches.is_disabled(name);
             ImGui::BeginDisabled(!switches.connectors_enabled);
             if (ImGui::Checkbox("##", &enabled)) {
-                m_kit_piece_editor.set_connector(name, enabled ? Kit_connector_state::enabled : Kit_connector_state::disabled);
+                m_kit_piece_editor->set_connector(name, enabled ? Kit_connector_state::enabled : Kit_connector_state::disabled);
             }
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {

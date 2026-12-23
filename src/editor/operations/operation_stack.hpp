@@ -215,6 +215,11 @@ public:
     using Follow_up_hook = std::function<std::shared_ptr<Operation>()>;
     void set_follow_up_hook(Follow_up_hook hook);
 
+    // Brings up to date what decides about edits and follows the scenes lazily: called before each entry executes, and
+    // after what changes the scenes without a follow-up (undo, redo, a cancelled live edit). Changes no scene.
+    using Settle_hook = std::function<void()>;
+    void set_settle_hook(Settle_hook hook);
+
     // Drops every operation queued but not yet executed (both the main-thread
     // queue and the cross-thread inbox) without running it. Returns the
     // number dropped. Used by the editor state reset: a queued operation
@@ -279,6 +284,7 @@ private:
     };
     void request_follow_up(Follow_up follow_up);
     void run_follow_up();
+    void settle();
     [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
 
     App_context&  m_context;
@@ -297,6 +303,7 @@ private:
     std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
     Record_hook                             m_record_hook;
     Follow_up_hook                          m_follow_up_hook;
+    Settle_hook                             m_settle_hook;
     Follow_up                               m_follow_up{Follow_up::none}; // waits for run_follow_up()
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};

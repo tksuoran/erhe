@@ -90,6 +90,19 @@ namespace {
 }
 
 // The values by name and "derive": the masked parameter names in parameter order (D4.5).
+// The parameters that schematic links drive, each with its source as "<node>.<pin>".
+[[nodiscard]] auto drivers_json(const Level_kits& level_kits, const erhe::scene::Node& node, const Kit_shape_definition& shape) -> json
+{
+    json        drivers = json::object();
+    std::string text;
+    for (const Kit_parameter& parameter : shape.parameters) {
+        if (level_kits.get_driver_text(node, parameter, text)) {
+            drivers[parameter.name] = text;
+        }
+    }
+    return drivers;
+}
+
 [[nodiscard]] auto values_json(const Kit_parameter_values& values) -> json
 {
     json result = json::object();
@@ -2080,6 +2093,7 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
             const std::string error = parse_canonical_text(*shape, record.parameters, values);
             if (error.empty()) {
                 piece["parameters"] = values_json(values);
+                piece["drivers"]    = drivers_json(*m_context.level_kits, *node, *shape);
                 piece["mesh_key"]   = Level_kits::get_mesh_key(values);
                 piece["collision"]  = c_str(get_kit_collision(values));
                 std::vector<Kit_light_frame> light_frames;
@@ -2233,7 +2247,7 @@ namespace {
 }
 
 // The handles of a piece at the given values in world space, on the mesh it shows (doc/editor/level_kit_shapes.md "Parameter handles").
-[[nodiscard]] auto piece_handles_json(const erhe::scene::Mesh& mesh, const Kit_parameter_values& values, const Viewport_scene_view* const scene_view) -> json
+[[nodiscard]] auto piece_handles_json(const Level_kits& level_kits, const erhe::scene::Mesh& mesh, const Kit_parameter_values& values, const Viewport_scene_view* const scene_view) -> json
 {
     const Kit_shape_definition& shape           = *values.get_shape();
     const glm::mat4             world_from_node = mesh.world_from_node();
@@ -2258,6 +2272,10 @@ namespace {
             {"position",  vec3_json(to_world(handle_shape.grip))},
             {"direction", (scale > 0.0f) ? vec3_json(direction / scale) : json(nullptr)}
         };
+        std::string driver;
+        if (level_kits.get_driver_text(mesh, parameter, driver)) {
+            entry["driver"] = driver; // no view shows the handle, and a drag of it is refused
+        }
         if (handle.kind == Kit_handle_kind::face) {
             const glm::vec3 u = handle_shape.half_extents.x * handle_shape.axis_u;
             const glm::vec3 v = handle_shape.half_extents.y * handle_shape.axis_v;
@@ -2355,7 +2373,7 @@ auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
     }
     reply["piece"]      = {{"id", mesh->get_id()}, {"name", mesh->get_name()}, {"shape", values.get_shape()->id}};
     reply["previewing"] = (level_kits.get_preview_values(*mesh) != nullptr);
-    reply["handles"]    = piece_handles_json(*mesh, values, scene_view.get());
+    reply["handles"]    = piece_handles_json(level_kits, *mesh, values, scene_view.get());
     if (of_tool && scene_view) {
         // Which of them the view draws and picks.
         std::vector<std::size_t> shown;
@@ -2732,13 +2750,20 @@ auto Mcp_server::action_level_replace_pieces(const json& args) -> std::string
         }
         const std::shared_ptr<erhe::physics::ICollision_shape> collision_shape = get_node_collision_shape(*piece.mesh);
         const Kit_shape_definition* const piece_shape = level_kits.get_library().find(piece.replaced ? shape->id : piece.old_shape);
+        // A given or carried value of a driven parameter gave way to the link's in the same entry.
+        const json           drivers      = drivers_json(level_kits, *piece.mesh, *piece_shape);
+        Kit_parameter_values shown_values = piece.values;
+        if (!drivers.empty()) {
+            static_cast<void>(level_kits.read_shown_values(*piece.mesh, shown_values));
+        }
         json entry = {
             {"id",               piece.mesh->get_id()},
             {"name",             piece.mesh->get_name()},
             {"old_shape",        piece.old_shape},
             {"shape",            piece_shape->id},
             {"replaced",         piece.replaced},
-            {"parameters",       values_json(piece.values)},
+            {"parameters",       values_json(shown_values)},
+            {"drivers",          drivers},
             {"carried",          carried},
             {"clamped",          clamped},
             {"defaulted",        defaulted},
@@ -2781,6 +2806,7 @@ auto Mcp_server::action_level_replace_pieces(const json& args) -> std::string
         {"replaced_count", result.replaced_count},
         {"snapped_count",  result.snapped_count},
         {"dropped_connection_count", result.dropped_connection_count},
+        {"waiting_links",  result.waiting_links},
         {"skipped_count",  result.skipped.size()},
         {"pieces",         pieces},
         {"skipped",        skipped},

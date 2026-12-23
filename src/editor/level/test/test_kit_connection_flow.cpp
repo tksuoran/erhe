@@ -115,6 +115,19 @@ TEST(Kit_connection_flow, the_tie_names_the_closest_loser)
     EXPECT_EQ(choice.tie, Kit_flow_tie::connector_order);
 }
 
+TEST(Kit_connection_flow, a_driven_parameter_takes_no_supply)
+{
+    const std::vector<Kit_supply_candidate>    candidates{{.priority = 10}, {.priority = 30, .supplier_changed = true}, {.priority = 30}};
+    std::vector<std::optional<Kit_flow_skip>> skips;
+    EXPECT_FALSE(editor::settle_supply(candidates, editor::Kit_supply_target::driven, skips).has_value());
+    EXPECT_EQ(skips, (std::vector<std::optional<Kit_flow_skip>>(3, Kit_flow_skip::driven)));
+
+    const std::optional<editor::Kit_supply_choice> choice = editor::settle_supply(candidates, editor::Kit_supply_target::open, skips);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(choice.value().index, 1u);
+    EXPECT_EQ(skips, (std::vector<std::optional<Kit_flow_skip>>{Kit_flow_skip::higher_priority, std::nullopt, Kit_flow_skip::tie_changed}));
+}
+
 TEST(Kit_connection_flow, a_chain_follows_in_dependency_order)
 {
     // c follows b, b follows a (moved): b joins first, then c.

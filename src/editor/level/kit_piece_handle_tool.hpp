@@ -122,6 +122,7 @@ private:
     [[nodiscard]] auto find_handle_shape(std::size_t handle_index) const -> const Kit_handle_shape*; // null when it does not apply at the values
     // The target when the view shows its handles, else null.
     [[nodiscard]] auto get_target_in_view(Scene_view& scene_view) const -> std::shared_ptr<erhe::scene::Mesh>;
+    // None for a handle that has no size in the view, and for that of a driven parameter.
     [[nodiscard]] auto make_view_handle(
         const Scene_view&          scene_view,
         const Kit_handle_eye&      eye,

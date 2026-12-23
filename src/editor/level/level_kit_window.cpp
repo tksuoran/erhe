@@ -98,7 +98,7 @@ Level_kit_window::Level_kit_window(
 )
     : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "Level Kit", "level_kit"}
     , m_context     {app_context}
-    , m_piece_editor{app_context}
+    , m_piece_editor{std::make_shared<Kit_piece_editor>(app_context)}
     , m_layout_editor{app_context}
 {
     set_min_size(360.0f, 480.0f);
@@ -111,7 +111,7 @@ Level_kit_window::Level_kit_window(
     );
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) {
-            m_piece_editor.mark_dirty();
+            m_piece_editor->mark_dirty();
             m_group_selection_changed   = true;
             m_replace_selection_changed = true;
             m_connect_selection_changed = true;
@@ -119,7 +119,7 @@ Level_kit_window::Level_kit_window(
     );
     m_active_item_subscription = app_message_bus.active_item.subscribe(
         [this](Active_item_changed_message&) {
-            m_piece_editor.mark_dirty();
+            m_piece_editor->mark_dirty();
             m_group_selection_changed   = true;
             m_replace_selection_changed = true;
             m_connect_selection_changed = true;
@@ -134,14 +134,14 @@ Level_kit_window::Level_kit_window(
     // A connector switch edit, its undo and redo: the Connect rows offer the enabled connectors only (U33).
     m_kit_piece_connectors_changed_subscription = app_message_bus.kit_piece_connectors_changed.subscribe(
         [this](Kit_piece_connectors_changed_message&) {
-            m_piece_editor.mark_dirty(); // an attachment write too: the connection rows
+            m_piece_editor->mark_dirty(); // an attachment write too: the connection rows
             m_connect_selection_changed = true;
         }
     );
     // A parameter change, its undo and redo all send it (Kit_piece_parameters_operation).
     m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
         [this](Mesh_geometry_changed_message&) {
-            m_piece_editor.mark_dirty();
+            m_piece_editor->mark_dirty();
             m_duplicate_source.reset();
             m_group_selection_changed   = true;
             m_connect_selection_changed = true;
@@ -494,15 +494,15 @@ void Level_kit_window::selection_imgui(const std::shared_ptr<Scene_root>& scene_
     const std::shared_ptr<erhe::scene::Mesh> piece = find_selected_piece(*scene_root);
     if (piece) {
         // Read again only when the selection or a mesh changed (messages) or another piece is chosen.
-        m_piece_editor.update(piece);
-        ImGui::Text("Piece: %s (%s)", piece->get_name().c_str(), m_piece_editor.get_shape_text().c_str());
-        if (!m_piece_editor.get_problem().empty()) {
-            kit_message_line(m_piece_editor.get_problem());
+        m_piece_editor->update(piece);
+        ImGui::Text("Piece: %s (%s)", piece->get_name().c_str(), m_piece_editor->get_shape_text().c_str());
+        if (!m_piece_editor->get_problem().empty()) {
+            kit_message_line(m_piece_editor->get_problem());
         } else {
             const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Edit piece", Play_gate_extent::group};
             ImGui::PushID("piece");
-            m_piece_editor.on_edit(kit_parameter_rows(m_piece_editor.get_values(), m_piece_editor.get_lengths()));
-            const Kit_shape_definition* const shape = m_piece_editor.get_shape();
+            m_piece_editor->on_edit(m_piece_editor->parameter_rows());
+            const Kit_shape_definition* const shape = m_piece_editor->get_shape();
             if ((shape != nullptr) && (piece->get_primitives().size() == shape->material_slots.size())) {
                 static const std::string no_material{"(none)"};
                 std::string chosen;
@@ -519,8 +519,8 @@ void Level_kit_window::selection_imgui(const std::shared_ptr<Scene_root>& scene_
                 }
             }
             ImGui::PopID();
-            kit_stairs_line(m_piece_editor.get_values());
-            kit_message_line(m_piece_editor.get_message());
+            kit_stairs_line(m_piece_editor->get_values());
+            kit_message_line(m_piece_editor->get_message());
             connection_rows_imgui();
         }
     } else {
@@ -546,7 +546,7 @@ void Level_kit_window::selection_imgui(const std::shared_ptr<Scene_root>& scene_
 void Level_kit_window::connection_rows_imgui()
 {
     // C6.3: every connection of the selected piece, both ends' records, each with its status and Remove.
-    Kit_connection_rows& connection_rows = m_piece_editor.get_connection_rows();
+    Kit_connection_rows& connection_rows = m_piece_editor->get_connection_rows();
     const std::vector<Kit_connection_rows::Row>& rows = connection_rows.get_rows();
     for (std::size_t i = 0, end = rows.size(); i < end; ++i) {
         ImGui::PushID(static_cast<int>(i));
@@ -917,6 +917,7 @@ void Level_kit_window::queue_replace(const std::shared_ptr<Scene_root>& scene_ro
                         .unchanged_count = result.pieces.size() - result.replaced_count,
                         .snapped_count   = any_surface_option(surface) ? std::optional<std::size_t>{result.snapped_count} : std::optional<std::size_t>{},
                         .dropped_connection_count = result.dropped_connection_count,
+                        .waiting_links   = result.waiting_links,
                         .skipped         = skipped
                     }
                 );

@@ -39,8 +39,8 @@
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 #include "schematic/scene_schematic.hpp"
+#include "schematic/schematic_copied_links.hpp"
 #include "schematic/schematic_drive_operation.hpp"
-#include "schematic/schematic_driver.hpp"
 #include "scene/scene_view.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
@@ -2937,17 +2937,21 @@ auto Level_kits::duplicate(Scene_root& scene_root, const std::shared_ptr<erhe::s
     world_from_node[3] = glm::vec4{position, 1.0f};
     clone->set_world_from_node(world_from_node);
     set_copied_brush_collision_shapes(scene_root, *clone);
-    result.error = execute_entry(
-        std::make_shared<Item_insert_remove_operation>(
-            Item_insert_remove_operation::Parameters{
-                .context         = m_context,
-                .item            = clone,
-                .parent          = parent,
-                .mode            = Item_insert_remove_operation::Mode::insert,
-                .index_in_parent = node->get_index_in_parent() + 1
-            }
-        )
+    std::shared_ptr<Operation> operation = std::make_shared<Item_insert_remove_operation>(
+        Item_insert_remove_operation::Parameters{
+            .context         = m_context,
+            .item            = clone,
+            .parent          = parent,
+            .mode            = Item_insert_remove_operation::Mode::insert,
+            .index_in_parent = node->get_index_in_parent() + 1
+        }
     );
+    const Hierarchy_copy hierarchy_copy{.source = node, .copy = clone};
+    std::shared_ptr<Operation> links = make_copied_links_operation(find_copied_links(std::span<const Hierarchy_copy>{&hierarchy_copy, 1}));
+    if (links) {
+        operation = std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {std::move(operation), std::move(links)}});
+    }
+    result.error = execute_entry(operation);
     if (result.error.empty()) {
         result.node = clone;
     }
@@ -3100,16 +3104,6 @@ void apply_preview_primitives(App_context& context, const std::shared_ptr<erhe::
     context.app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = mesh});
 }
 
-// A value drag ended without an undo entry, which would take the accepted values.
-void forget_accepted_schematic_values(const erhe::scene::Node& node)
-{
-    const Scene_root* const scene_root = static_cast<const Scene_root*>(node.get_item_host());
-    Scene_schematic* const  schematic  = (scene_root != nullptr) ? scene_root->find_schematic() : nullptr;
-    if (schematic != nullptr) {
-        Schematic_driver{*schematic}.forget_accepted_values();
-    }
-}
-
 // What a parameter change or a replace swaps, as the piece has it now.
 [[nodiscard]] auto read_piece_mesh_state(const erhe::scene::Mesh& mesh, const Kit_piece_data& record) -> Kit_piece_mesh_state
 {
@@ -3239,10 +3233,9 @@ void Level_kits::cancel_parameter_preview()
     }
     apply_preview_primitives(m_context, preview.mesh, preview.before.primitives);
     restore_preview_lights(*preview.mesh);
-    forget_accepted_schematic_values(*preview.mesh);
 }
 
-void Level_kits::show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Operation>& step)
+void Level_kits::show_value_step(Kit_value_drag&& drag)
 {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     if (m_parameter_preview.has_value() && (!m_parameter_preview.value().value_drag.has_value() || (m_parameter_preview.value().value_drag.value().source != drag.source))) {
@@ -3259,10 +3252,12 @@ void Level_kits::show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Op
     const double take_back_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     hold_selection();
     const bool outer = std::exchange(m_flow_previewing, true);
-    step->execute(m_context);
+    std::shared_ptr<Operation> step = drive_schematic(m_context, *preview.value_drag.value().scene_root, &preview.accepted);
     m_flow_previewing = outer;
     restore_held_selection();
-    preview.run.push_back(step);
+    if (step) {
+        preview.run.push_back(std::move(step));
+    }
     m_parameter_step_runs = false;
     log_scene->trace(
         "Value drag step of '{}': {:.3f} ms, of it {:.3f} ms to take the last step back", preview.value_drag.value().source->get_name(),
@@ -3270,14 +3265,15 @@ void Level_kits::show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Op
     );
 }
 
-void Level_kits::take_back_value_drag(const erhe::Item_base& source)
+auto Level_kits::take_back_value_drag(const erhe::Item_base& source) -> Schematic_accepted_values
 {
     if (!m_parameter_preview.has_value() || !m_parameter_preview.value().value_drag.has_value() || (m_parameter_preview.value().value_drag.value().source.get() != &source)) {
-        return;
+        return {};
     }
     Kit_parameter_preview preview = std::move(m_parameter_preview.value());
     m_parameter_preview.reset();
     undo_parameter_preview_run(preview);
+    return std::move(preview.accepted);
 }
 
 void Level_kits::cancel_lost_value_drag()
@@ -3405,6 +3401,7 @@ void Level_kits::on_close_scene(const erhe::Item_host* const closing_host)
     // The closing scene's layouts go with it; nothing is restored.
     if (!m_layout_preview.empty() && (m_layout_preview.front().node->get_item_host() == closing_host)) {
         m_layout_preview.clear();
+        m_layout_preview_drive.reset();
         m_layout_transform_preview = false;
     }
     // So does its flow preview.
@@ -3500,7 +3497,7 @@ auto Level_kits::show_parameter_step(Kit_parameter_preview& preview, const std::
     }
     if (refusal.empty()) {
         // Then what the schematic's links make of the piece and of those that followed, as Operation_stack's follow-up of the entry.
-        std::shared_ptr<Operation> drive = drive_schematic(m_context, *scene_root, Schematic_drive_part::value_step);
+        std::shared_ptr<Operation> drive = drive_schematic(m_context, *scene_root, &preview.accepted);
         for (std::shared_ptr<Operation>* const operation : {&follow, &drive}) {
             if (*operation) {
                 preview.run.push_back(std::move(*operation));
@@ -3654,6 +3651,7 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     // With a live preview the change goes from the state before the drag (D3.6).
     Kit_piece_mesh_state before;
     bool                 refresh = true;
+    Schematic_accepted_values accepted; // until the entry is recorded
     if (is_previewing(*mesh)) {
         // The entry's moves (the piece's, its lights' and the followers') are recorded from the poses before the drag.
         Kit_parameter_preview preview = std::move(m_parameter_preview.value());
@@ -3661,7 +3659,8 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
         undo_parameter_preview_run(preview);
         restore_preview_lights(*mesh);
         refresh = preview.stepped;
-        before  = std::move(preview.before);
+        before   = std::move(preview.before);
+        accepted = std::move(preview.accepted);
     } else {
         before = read_piece_mesh_state(*mesh, record);
     }
@@ -3670,7 +3669,6 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
         // A drag that ends where it began shows the state it began with and records nothing.
         if (refresh) {
             apply_preview_primitives(m_context, mesh, before.primitives);
-            forget_accepted_schematic_values(*mesh);
         }
         return result;
     }
@@ -3710,7 +3708,6 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
     // A refused entry after a live preview: the piece shows its primitives from before the drag again.
     if (!result.error.empty()) {
         apply_preview_primitives(m_context, mesh, before_primitives);
-        forget_accepted_schematic_values(*mesh);
     }
     return result;
 }
@@ -3969,6 +3966,18 @@ auto Level_kits::replace_shape(
         brushes.push_back(std::move(brush));
     }
 
+    // The schematic links to a parameter the shape has not got wait until the piece has it again.
+    if (Scene_schematic* const schematic = scene_root.find_schematic(); schematic != nullptr) {
+        schematic->update();
+        std::vector<const erhe::graph::Link*> links;
+        for (const Kit_replaced_piece& piece : result.pieces) {
+            const std::shared_ptr<Schematic_piece_node> piece_node = piece.replaced ? schematic->find_piece_node(*piece.mesh) : std::shared_ptr<Schematic_piece_node>{};
+            if (piece_node) {
+                piece_node->find_links_without_pin(shape, links, result.waiting_links);
+            }
+        }
+    }
+
     // The replaced pieces are not surfaces for each other (their old geometry is still in the raytrace scene).
     const bool snap = any_surface_option(surface);
     std::vector<const erhe::scene::Mesh*> excluded;
@@ -4206,30 +4215,34 @@ auto Level_kits::append_parameters_change(
     return error;
 }
 
-namespace {
-
-// Null when no schematic link can drive the piece.
-[[nodiscard]] auto find_active_piece_node(const erhe::scene::Node& node) -> std::shared_ptr<Schematic_piece_node>
+auto Level_kits::find_driver(const erhe::scene::Node& node, const Kit_parameter& parameter) -> const erhe::graph::Pin*
 {
     // Scene items are hosted by their Scene_root.
-    const Scene_root* const               scene_root = static_cast<const Scene_root*>(node.get_item_host());
-    const Scene_schematic* const          schematic  = (scene_root != nullptr) ? scene_root->find_schematic() : nullptr;
-    std::shared_ptr<Schematic_piece_node> piece      = (schematic != nullptr) ? schematic->find_piece_node(node) : std::shared_ptr<Schematic_piece_node>{};
-    return (piece && !piece->is_dormant()) ? piece : std::shared_ptr<Schematic_piece_node>{};
+    const Scene_root* const      scene_root = static_cast<const Scene_root*>(node.get_item_host());
+    const Scene_schematic* const schematic  = (scene_root != nullptr) ? scene_root->find_schematic() : nullptr;
+    return (schematic != nullptr) ? schematic->find_driver(node, parameter) : nullptr;
 }
 
-} // anonymous namespace
-
-auto Level_kits::get_driver_text(const erhe::scene::Node& node, const std::size_t parameter_index, std::string& out) const -> bool
+auto Level_kits::get_driver_text(const erhe::scene::Node& node, const Kit_parameter& parameter, std::string& out) const -> bool
 {
-    const std::shared_ptr<Schematic_piece_node> piece = find_active_piece_node(node);
-    return piece && piece->get_driver_text(parameter_index, out);
+    const erhe::graph::Pin* const driver = find_driver(node, parameter);
+    if (driver != nullptr) {
+        write_schematic_pin_name(*driver, out);
+    }
+    return driver != nullptr;
 }
 
-auto Level_kits::is_driven(const erhe::scene::Node& node, const std::size_t parameter_index) const -> bool
+void Level_kits::disconnect_driver(const erhe::scene::Node& node, const Kit_parameter& parameter)
 {
-    const std::shared_ptr<Schematic_piece_node> piece = find_active_piece_node(node);
-    return piece && piece->is_driven(parameter_index);
+    if (find_driver(node, parameter) == nullptr) {
+        return;
+    }
+    Scene_schematic&                            schematic = *static_cast<Scene_root*>(node.get_item_host())->find_schematic();
+    const std::shared_ptr<Schematic_piece_node> piece     = schematic.find_piece_node(node);
+    if (const std::optional<std::size_t> index = piece->find_input(parameter); index.has_value()) {
+        erhe::graph::Pin& pin = piece->get_input_pins()[index.value()];
+        schematic.disconnect(pin.get_links().front()->get_source(), &pin);
+    }
 }
 
 auto Level_kits::get_driver_refusal(const erhe::scene::Node& node, const std::string_view parameter) const -> std::string
@@ -4241,7 +4254,7 @@ auto Level_kits::get_driver_refusal(const erhe::scene::Node& node, const std::st
     }
     const auto  i = std::ranges::find(shape->parameters, parameter, &Kit_parameter::name);
     std::string driver;
-    if ((i == shape->parameters.end()) || !get_driver_text(node, static_cast<std::size_t>(i - shape->parameters.begin()), driver)) {
+    if ((i == shape->parameters.end()) || !get_driver_text(node, *i, driver)) {
         return {};
     }
     return fmt::format("'{}' of '{}' is driven by {}; disconnect the link to edit it", parameter, node.get_name(), driver);
@@ -4467,6 +4480,7 @@ void Level_kits::build_connection_flow(
     };
     std::vector<Kit_supply_candidate> candidates;
     std::vector<Offer>                offers;
+    std::vector<std::optional<Kit_flow_skip>> supply_skips; // per candidate
     Kit_flow_report* const report = get_flow_report();
     const auto skipped = [&](const erhe::scene::Node& piece, const Kit_supplied_value& value, const erhe::scene::Node& supplier, const Kit_flow_skip reason) {
         report->add_not_taken(
@@ -4587,23 +4601,21 @@ void Level_kits::build_connection_flow(
                     continue;
                 }
                 const std::optional<std::size_t> target = (get_kind(mapping.property) == Kit_property_kind::length) ? shape->find_parameter(mapping.target) : std::nullopt;
-                if (target.has_value() && is_driven(*node, target.value())) {
-                    if (report != nullptr) {
-                        for (const Offer& offer : offers) {
-                            skipped(*node, offer.value, *offer.supplier, Kit_flow_skip::driven);
-                        }
-                    }
-                    continue;
-                }
-                const Kit_supply_choice choice = choose_supply(candidates);
-                Offer& best = offers[choice.index];
+                const std::optional<Kit_supply_choice> settled = settle_supply(
+                    candidates, (target.has_value() && (find_driver(*node, shape->parameters[target.value()]) != nullptr)) ? Kit_supply_target::driven : Kit_supply_target::open, supply_skips
+                );
                 if (report != nullptr) {
                     for (std::size_t i = 0, end = offers.size(); i < end; ++i) {
-                        if (i != choice.index) {
-                            skipped(*node, offers[i].value, *offers[i].supplier, get_supply_loss(candidates[i], candidates[choice.index]));
+                        if (supply_skips[i].has_value()) {
+                            skipped(*node, offers[i].value, *offers[i].supplier, supply_skips[i].value());
                         }
                     }
                 }
+                if (!settled.has_value()) {
+                    continue;
+                }
+                const Kit_supply_choice& choice = settled.value();
+                Offer& best = offers[choice.index];
                 bool took = false;
                 if (get_kind(mapping.property) == Kit_property_kind::length) {
                     const std::optional<std::size_t> index = shape->find_parameter(mapping.target);
@@ -5180,7 +5192,7 @@ void Level_kits::build_wall_fits(
         }
         if (std::abs(values.get_float(length_parameter) - length) > 1.0e-5f) {
             std::string driver;
-            if (get_driver_text(*wall, shape->find_parameter(length_parameter).value(), driver)) {
+            if (get_driver_text(*wall, shape->parameters[shape->find_parameter(length_parameter).value()], driver)) {
                 log_scene->log(flow_log_level(spdlog::level::info), "Wall '{}' does not fit its moved neighbour: its length is driven by {}", wall->get_name(), driver);
                 continue;
             }

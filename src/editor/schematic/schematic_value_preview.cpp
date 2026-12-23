@@ -6,8 +6,6 @@
 #include "level/level_kits.hpp"
 #include "scene/scene_root.hpp"
 #include "schematic/scene_schematic.hpp"
-#include "schematic/schematic_drive_operation.hpp"
-#include "schematic/schematic_driver.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -56,12 +54,8 @@ void Schematic_value_preview::step(const std::shared_ptr<Geometry_graph_node>& n
                     .scene_root = static_cast<Scene_root*>(schematic->get_item_host()), // Scene items are hosted by their Scene_root.
                     .source     = node,
                     .is_lost    = [node]() { return node->take_lost_widget(); },
-                    .on_cancel  = [node, schematic]() {
-                        node->take_back_parameters();
-                        Schematic_driver{*schematic}.forget_accepted_values();
-                    }
-                },
-                std::make_shared<Schematic_drive_operation>(schematic, Schematic_drive_part::value_step)
+                    .on_cancel  = [node]() { node->take_back_parameters(); }
+                }
             );
         }
     );
@@ -71,11 +65,11 @@ void Schematic_value_preview::end(const std::shared_ptr<Geometry_graph_node>& no
 {
     run_outside_windows(
         m_context,
-        [&context = m_context, node, parameters = node->get_committed_parameters()]() {
-            context.level_kits->take_back_value_drag(*node);
-            const std::shared_ptr<Scene_schematic> schematic = get_schematic(context, *node);
-            if (schematic && (node->dump_parameters() == parameters)) { // else an entry follows, which takes the accepted values
-                Schematic_driver{*schematic}.forget_accepted_values();
+        [this, &context = m_context, node, parameters = node->get_committed_parameters()]() {
+            Schematic_accepted_values accepted = context.level_kits->take_back_value_drag(*node);
+            const std::shared_ptr<Scene_schematic> schematic = get_schematic(context, *node); // has this object
+            if (schematic && (node->dump_parameters() != parameters)) {
+                m_accepted = std::move(accepted); // for the entry that follows: commit()
             }
         }
     );
@@ -85,14 +79,14 @@ void Schematic_value_preview::commit(const std::shared_ptr<Geometry_graph_node>&
 {
     run_outside_windows(
         m_context,
-        [&context = m_context, node, before = std::move(before_parameters), after = std::move(after_parameters)]() mutable {
-            context.level_kits->take_back_value_drag(*node);
-            const std::shared_ptr<Scene_schematic> schematic = get_schematic(context, *node);
+        [this, &context = m_context, node, before = std::move(before_parameters), after = std::move(after_parameters)]() mutable {
+            const Schematic_accepted_values        accepted  = context.level_kits->take_back_value_drag(*node); // when end() did not
+            const std::shared_ptr<Scene_schematic> schematic = get_schematic(context, *node); // has this object
             if (!schematic) {
                 return;
             }
+            const Schematic_accepted_values accepted_at_end = std::exchange(m_accepted, Schematic_accepted_values{});
             static_cast<void>(context.geometry_graph_services->record_applied(node->make_parameter_operation(std::move(before), std::move(after))));
-            Schematic_driver{*schematic}.forget_accepted_values(); // the entry has taken them
         }
     );
 }

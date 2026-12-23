@@ -481,8 +481,80 @@ protected:
         return values.get_float(name);
     }
 
+    // Of a parameter of the block shape, asked without an update of the schematic.
+    [[nodiscard]] auto get_driver_text(const Node& node, const std::size_t parameter_index, std::string& out) const -> bool
+    {
+        const erhe::graph::Pin* const pin = schematic->find_driver(node, kits.find_shape("block")->parameters[parameter_index]);
+        if (pin != nullptr) {
+            write_schematic_pin_name(*pin, out);
+        }
+        return pin != nullptr;
+    }
+
     Test_kits kits;
 };
+
+TEST_F(Schematic_driver_test, a_driver_is_known_without_an_evaluation)
+{
+    const std::shared_ptr<Mesh>                 wall  = place("wall");
+    const std::shared_ptr<Geometry_graph_node>  value = add_value("float", {{"value", 2.0f}});
+    const std::shared_ptr<Schematic_piece_node> node  = find(*wall);
+    std::string                                 driver;
+    ASSERT_TRUE(link(*value, 0, *node, 1));
+    EXPECT_TRUE(get_driver_text(*wall, 1, driver));
+    EXPECT_EQ(driver, "Float.value");
+    drive();
+    Schematic_link_insert_remove_operation disconnect{
+        *schematic, schematic, &value->get_output_pins()[0], &node->get_input_pins()[1], Schematic_link_insert_remove_operation::Mode::remove
+    };
+    disconnect.execute(context);
+    EXPECT_FALSE(get_driver_text(*wall, 1, driver));
+    drive();
+    disconnect.undo(context);
+    EXPECT_TRUE(get_driver_text(*wall, 1, driver));
+
+    // Inside the entry of a Replace the graph node has the pins of the old shape; the parameters are found by name.
+    write_kit_piece(*wall, Kit_piece_data{.shape = "cylinder", .parameters = "{}"});
+    const std::vector<Kit_parameter>& cylinder = kits.find_shape("cylinder")->parameters; // radius, height, steps
+    EXPECT_EQ(schematic->find_driver(*wall, cylinder[0]), nullptr);
+    EXPECT_NE(schematic->find_driver(*wall, cylinder[1]), nullptr);
+    write_kit_piece(*wall, Kit_piece_data{.shape = "block", .parameters = "{}"});
+    schematic->update();
+    ASSERT_TRUE(link(*value, 0, *node, 0));
+    write_kit_piece(*wall, Kit_piece_data{.shape = "cylinder", .parameters = "{}"});
+    schematic->update(); // the link into width waits
+    write_kit_piece(*wall, Kit_piece_data{.shape = "block", .parameters = "{}"});
+    EXPECT_TRUE(get_driver_text(*wall, 0, driver));
+}
+
+TEST_F(Schematic_driver_test, a_kept_value_is_tried_again_when_what_was_asked_changes)
+{
+    const std::shared_ptr<Mesh>                 piece = place("piece"); // width 2, height 3
+    const std::shared_ptr<Mesh>                 other = place("other");
+    const std::shared_ptr<Geometry_graph_node>  width = add_value("float", {{"value", 3.0f}});
+    const std::shared_ptr<Schematic_piece_node> node  = find(*piece);
+    ASSERT_TRUE(link(*width, 0, *node, 0));
+    schematic->update();
+    node->keep_values("the floor refuses");
+    EXPECT_TRUE(drive().empty());
+    write_kit_piece(*other, Kit_piece_data{.shape = "cylinder", .parameters = "{}"}); // another edit
+    EXPECT_TRUE(drive().empty());
+    EXPECT_EQ(node->get_refusal(0), "the floor refuses");
+    set(*width, {{"value", 3.5f}});
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_TRUE(node->get_refusal(0).empty());
+    EXPECT_EQ(read(*piece, "width"), 3.5f);
+    set(*width, {{"value", 4.0f}});
+    schematic->update();
+    node->keep_values("the floor refuses");
+    EXPECT_TRUE(drive().empty());
+    Kit_parameter_values values;
+    ASSERT_EQ(kits.read_shown_values(*piece, values), "");
+    ASSERT_TRUE(values.set_float("height", 5.0f)); // the piece's own value
+    piece->set_value(Kit_piece::parameters_property, values.to_canonical_text());
+    EXPECT_EQ(drive().size(), 1u);
+    EXPECT_EQ(read(*piece, "width"), 4.0f);
+}
 
 TEST_F(Schematic_driver_test, a_value_through_math_drives_three_pieces_and_nothing_else)
 {
@@ -507,9 +579,9 @@ TEST_F(Schematic_driver_test, a_value_through_math_drives_three_pieces_and_nothi
     EXPECT_EQ(read(*walls[0], "height"), 10.0f);
     EXPECT_EQ(find(*walls[0])->get_output(1).get_float(), 10.0f);
     std::string driver;
-    EXPECT_TRUE(find(*walls[0])->get_driver_text(1, driver));
+    EXPECT_TRUE(get_driver_text(*walls[0], 1, driver));
     EXPECT_EQ(driver, "Math.out");
-    EXPECT_FALSE(find(*walls[0])->get_driver_text(0, driver));
+    EXPECT_FALSE(get_driver_text(*walls[0], 0, driver));
 
     // Any other writer: the link's value comes back in the same entry.
     walls[1]->set_value(Kit_piece::parameters_property, make_default_values(*kits.find_shape("block"), 1.0f, 1.0f).to_canonical_text());
@@ -519,7 +591,7 @@ TEST_F(Schematic_driver_test, a_value_through_math_drives_three_pieces_and_nothi
     // Without the link the value stays.
     const std::shared_ptr<Schematic_piece_node> b = find(*walls[1]); // find() evaluates
     ASSERT_TRUE(schematic->disconnect_pins(*schematic, &twice->get_output_pins()[0], &b->get_input_pins()[1]));
-    EXPECT_FALSE(b->get_driver_text(1, driver)); // before the next evaluation too
+    EXPECT_FALSE(get_driver_text(*walls[1], 1, driver)); // before the next evaluation too
     EXPECT_TRUE(drive().empty());
     EXPECT_EQ(read(*walls[1], "height"), 10.0f);
 }
@@ -552,15 +624,15 @@ TEST_F(Schematic_driver_test, a_refused_value_leaves_the_last_one_and_says_why)
     EXPECT_EQ(drive().size(), 1u);
     EXPECT_EQ(read(*piece, "width"), 1.0f);
 
-    // A value refused where it is applied is kept until the next entry tries again.
+    // A value refused where it is applied leaves the one the piece has.
     set(*width, {{"value", 3.0f}});
-    Schematic_driver{*schematic}.keep_values(node, "the floor refuses");
+    schematic->update();
+    node->keep_values("the floor refuses");
     schematic->update();
     EXPECT_FALSE(node->is_asked_for_other_values());
     EXPECT_EQ(node->get_refusal(0), "the floor refuses");
     EXPECT_EQ(node->get_output(0).get_float(), 1.0f);
-    EXPECT_EQ(drive().size(), 1u);
-    EXPECT_EQ(read(*piece, "width"), 3.0f);
+    EXPECT_TRUE(drive().empty());
 }
 
 TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_and_keeps_what_was_accepted)
@@ -571,12 +643,13 @@ TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_a
     ASSERT_TRUE(link(*height, 0, *node, 1));
     EXPECT_TRUE(drive().empty());
     const auto                    before = piece->get_value(Kit_piece::parameters_property);
+    Schematic_accepted_values     accepted;
     const auto                    step   = [&](const float value) {
         piece->set_value(Kit_piece::parameters_property, before); // the last step is taken back
         set(*height, {{"value", value}});
         Schematic_driver  driver{*schematic};
         const std::size_t changed = drive(driver).size();
-        driver.accept_linked_values();
+        driver.accept_linked_values(accepted);
         return changed;
     };
     EXPECT_EQ(step(12.0f), 1u);
@@ -593,7 +666,7 @@ TEST_F(Schematic_driver_test, a_step_of_a_drag_starts_from_the_state_before_it_a
     EXPECT_EQ(read(*piece, "height"), 12.0f);
 
     // Without the drag the refused value leaves the piece as it is.
-    Schematic_driver{*schematic}.forget_accepted_values();
+    accepted = Schematic_accepted_values{};
     piece->set_value(Kit_piece::parameters_property, before);
     EXPECT_TRUE(drive().empty());
     EXPECT_EQ(read(*piece, "height"), 3.0f);
@@ -614,7 +687,7 @@ TEST_F(Schematic_driver_test, a_chain_of_pieces_settles_and_a_dormant_source_dri
     EXPECT_TRUE(drive().empty());
     EXPECT_EQ(read(*second, "height"), 7.0f);
     std::string driver;
-    EXPECT_FALSE(find(*second)->get_driver_text(1, driver));
+    EXPECT_FALSE(get_driver_text(*second, 1, driver));
     first->set_parent(host.scene.get_root_node());
     EXPECT_EQ(drive().size(), 2u);
     EXPECT_EQ(read(*second, "height"), 8.0f);

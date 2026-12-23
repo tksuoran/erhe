@@ -19,6 +19,7 @@ namespace editor {
 class App_context;
 class App_message_bus;
 class Geometry_graph_node;
+class Kit_parameter;
 class Scene_root;
 class Scene_schematic;
 
@@ -48,6 +49,9 @@ public:
     void open(const std::shared_ptr<Scene_root>& scene_root);
     // open(), with the node selected and in view; one that does not show gets Schematic.shown, an undo entry.
     void show_node(const std::shared_ptr<erhe::scene::Node>& node);
+
+    // Shows the node whose link drives the piece's parameter: as show_node(), a value node selected and in view alone.
+    void show_driver(const std::shared_ptr<erhe::scene::Node>& piece, const Kit_parameter& parameter);
 
     // For MCP: the canvas selection, taken as a click takes it, and the canvas clipboard.
     void select_nodes           (const std::vector<std::size_t>& node_ids);
@@ -100,7 +104,8 @@ private:
     std::weak_ptr<Scene_root>            m_scene_root;
     std::weak_ptr<Scene_schematic>       m_schematic;
     std::unordered_map<int, Canvas_view> m_views; // of the scenes shown before, by graph id
-    std::weak_ptr<erhe::scene::Node>     m_revealed_node; // to bring into view once it is on the canvas
+    std::weak_ptr<erhe::scene::Node>     m_revealed_node;       // to bring into view once it is on the canvas
+    std::weak_ptr<Geometry_graph_node>   m_revealed_value_node; // as m_revealed_node
     Play_hold                            m_play_hold{};
     int                                  m_spawn_count{0};
     bool                                 m_scene_selection_changed{true};

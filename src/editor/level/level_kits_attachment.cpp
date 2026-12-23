@@ -1413,7 +1413,7 @@ void Level_kits::run_flow_preview(const Kit_snap_pair* const snap)
     } else {
         if (run) {
             // A piece that flow or a wall fit changed may drive others.
-            std::shared_ptr<Operation> drive = drive_schematic(m_context, *preview.scene_root, Schematic_drive_part::pose_step);
+            std::shared_ptr<Operation> drive = drive_schematic(m_context, *preview.scene_root, nullptr);
             if (drive) {
                 run = std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {std::move(run), std::move(drive)}});
             }

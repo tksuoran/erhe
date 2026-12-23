@@ -9,6 +9,7 @@
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_window.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -19,6 +20,7 @@
 
 #include <array>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h> // RenderTextEllipsis
 
 #include <algorithm>
 #include <cfloat>
@@ -219,11 +221,50 @@ auto kit_parameter_row(Kit_parameter_values& values, const std::size_t index, co
         ImGui::EndDisabled();
         ImGui::EndGroup();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("Driven by %s\nDisconnect the link in the Schematic window to edit it", driver->c_str());
+            ImGui::SetTooltip("Driven by %s", driver->c_str());
         }
     }
     ImGui::PopID();
     return merge(edit, toggle_edit);
+}
+
+auto kit_driver_line(const Kit_parameter& parameter, const std::string& driver, const Kit_row_label label) -> Kit_driver_action
+{
+    const ImGuiStyle& style            = ImGui::GetStyle();
+    const float       disconnect_width = ImGui::CalcTextSize("Disconnect").x + (2.0f * style.FramePadding.x);
+    const float       driver_width     = std::max(disconnect_width, ImGui::GetContentRegionAvail().x - disconnect_width - style.ItemSpacing.x);
+    const auto        name_item        = [&parameter, label](const char* const role) {
+        if (erhe::imgui::is_item_recording()) {
+            erhe::imgui::set_item_debug_label(fmt::format("{}.{}", parameter.name, role));
+        }
+        if (label == Kit_row_label::recorded) {
+            erhe::imgui::set_item_debug_role(role);
+        }
+    };
+    Kit_driver_action action = Kit_driver_action::none;
+    ImGui::PushID(parameter.name.c_str());
+    if (ImGui::Button("##driver", ImVec2{driver_width, 0.0f})) {
+        action = Kit_driver_action::show;
+    }
+    name_item("driver");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Driven by %s\nClick to show it in the Schematic window", driver.c_str());
+    }
+    std::array<char, 256>                text{};
+    const fmt::format_to_n_result<char*> end = fmt::format_to_n(text.data(), text.size(), "= {}", driver);
+    const ImVec2 text_min{ImGui::GetItemRectMin().x + style.FramePadding.x, ImGui::GetItemRectMin().y + style.FramePadding.y};
+    const ImVec2 text_max{ImGui::GetItemRectMax().x - style.FramePadding.x, ImGui::GetItemRectMax().y};
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text_min, text_max, text_max.x, text.data(), end.out, nullptr);
+    ImGui::SameLine();
+    if (ImGui::Button("Disconnect")) {
+        action = Kit_driver_action::disconnect;
+    }
+    name_item("disconnect");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Removes the link; the parameter keeps its value and can be edited");
+    }
+    ImGui::PopID();
+    return action;
 }
 
 auto kit_parameter_rows(Kit_parameter_values& values, const Kit_lengths& lengths) -> Kit_row_edit
@@ -390,7 +431,40 @@ auto Kit_connection_rows::get_rows() const -> const std::vector<Row>&
 auto Kit_piece_editor::get_driver(const std::size_t parameter_index) -> const std::string*
 {
     const std::shared_ptr<erhe::scene::Mesh> piece = m_piece.lock();
-    return (piece && m_context.level_kits->get_driver_text(*piece, parameter_index, m_driver_text)) ? &m_driver_text : nullptr;
+    return (piece && m_context.level_kits->get_driver_text(*piece, m_values.get_shape()->parameters[parameter_index], m_driver_text)) ? &m_driver_text : nullptr;
+}
+
+void Kit_piece_editor::on_driver_action(const std::size_t parameter_index, const Kit_driver_action action)
+{
+    if (action == Kit_driver_action::none) {
+        return;
+    }
+    m_context.imgui_windows->queue(
+        [&context = m_context, weak_piece = m_piece, parameter = m_values.get_shape()->parameters[parameter_index], action]() {
+            const std::shared_ptr<erhe::scene::Mesh> mesh = weak_piece.lock();
+            if (!mesh || !context.app_scenes->is_host_registered(mesh->get_item_host())) {
+                return;
+            }
+            if (action == Kit_driver_action::show) {
+                context.schematic_window->show_driver(mesh, parameter);
+            } else {
+                context.level_kits->disconnect_driver(*mesh, parameter);
+            }
+        }
+    );
+}
+
+auto Kit_piece_editor::parameter_rows() -> Kit_row_edit
+{
+    Kit_row_edit edit = Kit_row_edit::none;
+    for (std::size_t i = 0, end = m_values.get_shape()->parameters.size(); i < end; ++i) {
+        const std::string* const driver = get_driver(i);
+        edit = merge(edit, kit_parameter_row(m_values, i, Kit_row_label::beside, m_lengths, driver));
+        if (driver != nullptr) {
+            on_driver_action(i, kit_driver_line(m_values.get_shape()->parameters[i], *driver, Kit_row_label::beside));
+        }
+    }
+    return edit;
 }
 
 void Kit_piece_editor::on_edit(const Kit_row_edit edit)
@@ -416,7 +490,7 @@ void Kit_piece_editor::on_edit(const Kit_row_edit edit)
     }
     // Next frame's prepare phase: the brush of new values uploads its mesh.
     m_context.imgui_windows->queue(
-        [this, step, weak_piece = m_piece, values = m_values]() {
+        [this, self = shared_from_this(), step, weak_piece = m_piece, values = m_values]() {
             const std::shared_ptr<erhe::scene::Mesh> mesh = weak_piece.lock();
             Level_kits& level_kits = *m_context.level_kits;
             if (step == Step::cancel) {

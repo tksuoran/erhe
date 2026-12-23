@@ -13,23 +13,18 @@ namespace editor {
 
 class Scene_root;
 class Scene_schematic;
+class Schematic_accepted_values;
 class Schematic_driver;
 class Schematic_piece_values;
-
-// What the operation ends.
-enum class Schematic_drive_part : unsigned int
-{
-    entry = 0,  // an undo entry
-    value_step, // a step of a value drag: a refused value leaves what the last step showed, which the entry then takes
-    pose_step   // a step of a transform or layout drag: a refused value leaves the one before the drag, as in the entry
-};
 
 // The last part of an undo entry or of a drag step: the pieces of a scene take the values their links have after the entry's change, and the
 // connections of these pieces follow. The first execute finds out what changes; undo and redo repeat it.
 class Schematic_drive_operation : public Operation
 {
 public:
-    Schematic_drive_operation(const std::shared_ptr<Scene_schematic>& schematic, Schematic_drive_part part);
+    // accepted: of the parameter drag whose step this is; null for an undo entry and for a step of a transform or layout
+    // drag, where a refused value leaves the one before the drag, as in the entry. Used by the first execute alone.
+    Schematic_drive_operation(const std::shared_ptr<Scene_schematic>& schematic, Schematic_accepted_values* accepted);
 
     // Implements Operation
     void execute(App_context& context) override;
@@ -50,7 +45,7 @@ private:
     ) -> std::string;
 
     std::shared_ptr<Scene_schematic>        m_schematic;
-    Schematic_drive_part                    m_part;
+    Schematic_accepted_values*              m_accepted;
     std::vector<std::shared_ptr<Operation>> m_operations;
     bool                                    m_recorded{false};
     double                                  m_evaluate_ms{0.0};
@@ -58,8 +53,13 @@ private:
     double                                  m_follow_ms  {0.0};
 };
 
-// The part of the scene's links, executed: null when they change no piece.
-[[nodiscard]] auto drive_schematic(App_context& context, Scene_root& scene_root, Schematic_drive_part part) -> std::shared_ptr<Operation>;
+// The operation for the scene, executed: null when its links change no piece.
+[[nodiscard]] auto drive_schematic(App_context& context, Scene_root& scene_root, Schematic_accepted_values* accepted) -> std::shared_ptr<Operation>;
+
+// The schematics with links follow their scenes, so that find_driver() is right between entries: for a finished load, and by
+// Operation_stack before each entry and after each undo and redo. Nothing for a scene without links.
+void settle_schematic (Scene_root& scene_root);
+void settle_schematics(App_context& context);
 
 // Operation_stack's follow-up of an entry, executed: null when no link of any scene changes a piece.
 [[nodiscard]] auto drive_schematics(App_context& context) -> std::shared_ptr<Operation>;

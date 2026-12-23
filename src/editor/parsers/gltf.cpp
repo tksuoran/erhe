@@ -30,6 +30,7 @@
 #include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_drive_operation.hpp"
 #include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
@@ -2696,6 +2697,7 @@ auto finish_open_scene_gltf(
         scene_root->set_pvs_database(std::move(gltf_data.pvs_database), Mesh_form::source);
     }
     scene_root->apply_variant_selections(context);
+    settle_schematic(*scene_root);
 
     // Kit pieces take their kit brushes over the next frames (doc/editor/level_tools.md "Persistence"); the
     // navigation item's input check runs once they have. A prepared run keeps the meshes it was built with.

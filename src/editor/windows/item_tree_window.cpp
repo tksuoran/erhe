@@ -34,6 +34,7 @@
 #include "preview/brush_preview.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_copied_links.hpp"
 #include "windows/item_tree_state_store.hpp"
 #include "tools/clipboard.hpp"
 #include "tools/selection_tool.hpp"
@@ -1650,7 +1651,7 @@ void Item_tree::item_context_menu_entries(
         if (item->is_selected()) {
             m_context.selection->cut_selection();
         } else {
-            m_context.clipboard->set_contents(Clipboard::make_snapshot(*item));
+            m_context.clipboard->copy_items({item});
             auto op = std::make_shared<Item_insert_remove_operation>(
                 Item_insert_remove_operation::Parameters{
                     .context = m_context,
@@ -1673,7 +1674,7 @@ void Item_tree::item_context_menu_entries(
         if (item->is_selected()) {
             m_context.selection->copy_selection();
         } else {
-            m_context.clipboard->set_contents(Clipboard::make_snapshot(*item));
+            m_context.clipboard->copy_items({item});
         }
     }
     if (!can_copy) {
@@ -1723,7 +1724,13 @@ void Item_tree::item_context_menu_entries(
                     .index_in_parent = hierarchy->get_index_in_parent() + 1
                 }
             );
-            m_context.operation_stack->queue(op);
+            const Hierarchy_copy       hierarchy_copy{.source = hierarchy, .copy = duplicate};
+            std::shared_ptr<Operation> links = duplicate ? make_copied_links_operation(find_copied_links(std::span<const Hierarchy_copy>{&hierarchy_copy, 1})) : std::shared_ptr<Operation>{};
+            if (links) {
+                m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = {op, std::move(links)}}));
+            } else {
+                m_context.operation_stack->queue(op);
+            }
          }
     }
     }

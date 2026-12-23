@@ -1,5 +1,6 @@
 #pragma once
 
+#include "schematic/schematic_copied_links.hpp"
 #include "erhe_property/property_set.hpp"
 #include "assets/asset_reference.hpp"
 #include "erhe_commands/command.hpp"
@@ -67,6 +68,8 @@ public:
     // Public API
     void set_contents(const std::vector<std::shared_ptr<erhe::Item_base>>& items);
     void set_contents(const std::shared_ptr<erhe::Item_base>& item);
+    // The contents become snapshots of the items, with the schematic links into the kit pieces among them.
+    void copy_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items);
     auto get_contents() -> const std::vector<std::shared_ptr<erhe::Item_base>>&;
 
     // Copy / Paste Properties (doc/erhe/property_system.md D12): a bag of
@@ -102,6 +105,7 @@ private:
     Clipboard_paste_command                       m_paste_command;
     App_context&                                  m_context;
     std::vector<std::shared_ptr<erhe::Item_base>> m_contents;
+    std::vector<Schematic_copied_link>            m_content_links; // between and into the kit pieces of m_contents
     erhe::property::Property_set                  m_property_contents;
     std::string                                   m_property_contents_name;
     std::vector<Asset_reference>                  m_asset_userships;

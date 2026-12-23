@@ -19,14 +19,28 @@
 
 namespace editor {
 
-namespace {
-
-[[nodiscard]] auto get_pin_key(const Kit_parameter& parameter) -> std::size_t
+auto get_schematic_pin_key(const Kit_parameter& parameter) -> std::size_t
 {
     return (parameter.type == Kit_parameter_type::float_value) ? Geometry_pin_key::float_value : Geometry_pin_key::int_value;
 }
 
-} // anonymous namespace
+auto is_schematic_source_active(const erhe::graph::Pin& source_pin) -> bool
+{
+    const Geometry_graph_node&        node  = static_cast<const Geometry_graph_node&>(*source_pin.get_owner_node());
+    const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(&node);
+    if ((piece != nullptr) && piece->is_dormant()) {
+        return false;
+    }
+    return node.is_dirty() || node.get_output(source_pin.get_slot()).has_value();
+}
+
+void write_schematic_pin_name(const erhe::graph::Pin& pin, std::string& out)
+{
+    const Schematic_piece_node* const piece = dynamic_cast<const Schematic_piece_node*>(pin.get_owner_node());
+    out.assign((piece != nullptr) ? std::string_view{piece->get_title()} : std::string_view{pin.get_owner_node()->get_name()});
+    out.append(".");
+    out.append(pin.get_name());
+}
 
 auto c_str(const Schematic_piece_state state) -> const char*
 {
@@ -51,6 +65,13 @@ Schematic_piece_node::~Schematic_piece_node() noexcept = default;
 void Schematic_piece_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
+    int driven_count = 0;
+    for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+        driven_count += (get_driver(i) != nullptr) ? 1 : 0;
+    }
+    if (std::exchange(m_driven_count, driven_count) != driven_count) {
+        ++m_canvas_version;
+    }
     if (is_dormant() || (m_values.get_shape() == nullptr)) {
         for (std::size_t i = 0, end = m_output_pins.size(); i < end; ++i) {
             set_output(i, Geometry_payload{});
@@ -86,6 +107,15 @@ void Schematic_piece_node::take_linked_values()
         values.set_value(i, value);
         values.set_value_source(i, Kit_value_source::explicit_value);
     };
+    m_asked_values = m_values;
+    for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+        if (get_input(i).has_value()) {
+            set_from_link(m_asked_values, i);
+        }
+    }
+    if (!m_kept_refusal.empty() && !(m_asked_values == m_kept_asked)) {
+        m_kept_refusal.clear();
+    }
     Kit_parameter_values trial = m_values;
     if (scene_node && (m_accepted_values.get_shape() == m_values.get_shape())) {
         for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
@@ -156,6 +186,7 @@ void Schematic_piece_node::keep_values(const std::string_view refusal)
         m_accepted_values = Kit_parameter_values{};
     }
     m_kept_refusal = refusal;
+    m_kept_asked   = m_asked_values;
     mark_dirty();
 }
 
@@ -174,37 +205,54 @@ void Schematic_piece_node::forget_accepted_values()
     }
 }
 
-void Schematic_piece_node::release_values()
-{
-    if (!m_kept_refusal.empty()) {
-        m_kept_refusal.clear();
-        mark_dirty();
-    }
-}
-
 auto Schematic_piece_node::get_refusal(const std::size_t parameter_index) const -> const std::string&
 {
     static const std::string s_none{};
     return (!is_dormant() && (parameter_index < m_refusals.size())) ? m_refusals[parameter_index] : s_none;
 }
 
-auto Schematic_piece_node::is_driven(const std::size_t parameter_index) const -> bool
+auto Schematic_piece_node::get_driver(const std::size_t parameter_index) const -> const erhe::graph::Pin*
 {
-    return (parameter_index < m_input_pins.size()) && !m_input_pins[parameter_index].get_links().empty() && get_input(parameter_index).has_value();
+    if ((parameter_index >= m_input_pins.size()) || m_input_pins[parameter_index].get_links().empty()) {
+        return nullptr;
+    }
+    const erhe::graph::Pin* const source_pin = m_input_pins[parameter_index].get_links().front()->get_source();
+    return is_schematic_source_active(*source_pin) ? source_pin : nullptr;
 }
 
-auto Schematic_piece_node::get_driver_text(const std::size_t parameter_index, std::string& out) const -> bool
+auto Schematic_piece_node::find_input(const Kit_parameter& parameter) const -> std::optional<std::size_t>
 {
-    if (!is_driven(parameter_index)) {
-        return false;
+    for (std::size_t i = 0, end = m_input_pins.size(); i < end; ++i) {
+        if ((m_input_pins[i].get_name() == parameter.name) && (m_input_pins[i].get_key() == get_schematic_pin_key(parameter))) {
+            return i;
+        }
     }
-    const erhe::graph::Pin&          source      = *m_input_pins[parameter_index].get_links().front()->get_source();
-    const Schematic_piece_node* const piece      = dynamic_cast<const Schematic_piece_node*>(source.get_owner_node());
-    const std::string_view            node_name  = (piece != nullptr) ? std::string_view{piece->get_title()} : std::string_view{source.get_owner_node()->get_name()};
-    out.assign(node_name);
-    out.append(".");
-    out.append(source.get_name());
-    return true;
+    return {};
+}
+
+void Schematic_piece_node::find_links_without_pin(
+    const Kit_shape_definition&            shape,
+    std::vector<const erhe::graph::Link*>& io_links,
+    std::vector<std::string>&              out_texts
+) const
+{
+    for (const auto* const pins : {&m_input_pins, &m_output_pins}) {
+        for (const erhe::graph::Pin& pin : *pins) {
+            const bool stays = std::ranges::any_of(
+                shape.parameters, [&pin](const Kit_parameter& parameter) { return (parameter.name == pin.get_name()) && (get_schematic_pin_key(parameter) == pin.get_key()); }
+            );
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                if (stays || (std::ranges::find(io_links, link) != io_links.end())) {
+                    continue;
+                }
+                io_links.push_back(link);
+                const auto name = [](const erhe::graph::Pin& end) {
+                    return fmt::format("{}.{}", static_cast<const Graph_editor_node&>(*end.get_owner_node()).get_title(), end.get_name());
+                };
+                out_texts.push_back(fmt::format("{} -> {}", name(*link->get_source()), name(*link->get_sink())));
+            }
+        }
+    }
 }
 
 auto Schematic_piece_node::get_pin_color(const erhe::graph::Pin& pin) const -> ImU32
@@ -279,7 +327,7 @@ auto Schematic_piece_node::get_canvas_content() const -> std::optional<Canvas_co
 {
     return Canvas_content{
         .version    = m_canvas_version,
-        .line_count = static_cast<int>(1 + m_input_pins.size()) + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
+        .line_count = static_cast<int>(1 + m_input_pins.size()) + m_driven_count + (is_dormant() ? 1 : 0) + (m_problem.empty() ? 0 : 2)
     };
 }
 
@@ -359,7 +407,7 @@ auto Schematic_piece_node::has_pins_of(const Kit_shape_definition* const shape) 
     }
     for (std::size_t i = 0; i < count; ++i) {
         const Kit_parameter& parameter = shape->parameters[i];
-        if ((m_input_pins[i].get_key() != get_pin_key(parameter)) || (m_input_pins[i].get_name() != parameter.name)) {
+        if ((m_input_pins[i].get_key() != get_schematic_pin_key(parameter)) || (m_input_pins[i].get_name() != parameter.name)) {
             return false;
         }
     }
@@ -381,8 +429,8 @@ void Schematic_piece_node::make_pins(const Kit_shape_definition* const shape)
     static_assert(c_schematic_piece_pin_limit == erhe::graph::max_pin_count);
     ERHE_VERIFY(shape->parameters.size() <= c_schematic_piece_pin_limit);
     for (const Kit_parameter& parameter : shape->parameters) {
-        make_input_pin (get_pin_key(parameter), parameter.name);
-        make_output_pin(get_pin_key(parameter), parameter.name);
+        make_input_pin (get_schematic_pin_key(parameter), parameter.name);
+        make_output_pin(get_schematic_pin_key(parameter), parameter.name);
     }
 }
 

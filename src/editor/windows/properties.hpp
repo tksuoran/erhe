@@ -217,7 +217,7 @@ private:
     erhe::message_bus::Subscription<Terrain_regions_changed_message> m_terrain_regions_changed_subscription;
 
     // The "Kit Piece" group of a single selected kit piece (doc/editor/level_tools.md "Parameter rows").
-    Kit_piece_editor m_kit_piece_editor;
+    std::shared_ptr<Kit_piece_editor> m_kit_piece_editor;
     // The "Kit Layout" group of a single selected kit layout node (doc/editor/level_tools.md "Kit layout rows").
     Kit_layout_editor m_kit_layout_editor;
     Kit_connection_rows m_floor_connection_rows; // a selected floor layout's connections (C6.3)

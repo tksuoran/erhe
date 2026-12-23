@@ -182,6 +182,7 @@ void Operation_stack::undo_refused_applied()
     }
     m_executing = false;
     m_refused_applied.clear();
+    settle();
 }
 
 void Operation_stack::end_parameter_preview()
@@ -195,6 +196,7 @@ void Operation_stack::end_parameter_preview()
 void Operation_stack::begin_recording()
 {
     end_parameter_preview(); // the entry executes, and is undone, on the committed state
+    settle();
     m_executing = true;
     m_recording = true;
     ++m_recording_serial;
@@ -463,6 +465,7 @@ auto Operation_stack::cancel_live_edit(Live_edit_token& token) -> bool
     m_executing = true;
     m_live_edit.cancel(m_context);
     m_executing = false;
+    settle();
     mark_prepared_status_stale();
     return true;
 }
@@ -479,6 +482,7 @@ void Operation_stack::abandon_live_edit()
     m_executing = true;
     const std::function<void()> on_abandoned = m_live_edit.abandon(m_context);
     m_executing = false;
+    settle();
     mark_prepared_status_stale();
     if (on_abandoned) {
         on_abandoned();
@@ -636,6 +640,7 @@ void Operation_stack::undo()
     m_executing = true;
     operation->undo(m_context);
     m_executing = false;
+    settle();
     mark_prepared_status_stale();
     m_undone.push_back(operation);
 
@@ -701,11 +706,25 @@ void Operation_stack::set_follow_up_hook(Follow_up_hook hook)
     m_follow_up_hook = std::move(hook);
 }
 
+void Operation_stack::set_settle_hook(Settle_hook hook)
+{
+    m_settle_hook = std::move(hook);
+}
+
+void Operation_stack::settle()
+{
+    if (m_settle_hook) {
+        m_settle_hook();
+    }
+}
+
 void Operation_stack::request_follow_up(const Follow_up follow_up)
 {
     if (!m_follow_up_hook) {
         return;
     }
+    // Of two entries in one draw of the windows the second would take the first one's; in a live edit or a group both are one entry.
+    ERHE_VERIFY((m_follow_up == Follow_up::none) || m_live_edit.is_open() || m_group.is_open());
     m_follow_up = follow_up;
     // A window that is being drawn may iterate over what the follow-up changes, and records no uploads.
     if ((m_context.imgui_windows == nullptr) || !m_context.imgui_windows->is_iterating()) {
@@ -818,6 +837,7 @@ void Operation_stack::redo()
     m_executing = true;
     operation->execute(m_context);
     m_executing = false;
+    settle();
     mark_prepared_status_stale();
     m_executed.push_back(operation);
 }

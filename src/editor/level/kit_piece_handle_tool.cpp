@@ -482,6 +482,12 @@ auto Kit_piece_handle_tool::make_view_handle(
     const Kit_handle_shape& handle_shape
 ) const -> std::optional<Kit_view_handle>
 {
+    // A schematic link has the parameter: read here, as a link changes neither the piece nor the selection.
+    const std::shared_ptr<erhe::scene::Mesh> target = m_target.lock();
+    const Kit_shape_definition&              shape  = *m_values.get_shape();
+    if (!target || (Level_kits::find_driver(*target, shape.parameters[shape.find_parameter(shape.handles[handle_shape.handle_index].parameter).value()]) != nullptr)) {
+        return std::nullopt;
+    }
     const glm::mat3 basis      {world_from_node};
     const glm::vec3 from_center{handle_shape.grip - handle_shape.side_center};
     return make_kit_view_handle(

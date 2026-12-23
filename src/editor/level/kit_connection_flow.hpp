@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -61,6 +62,19 @@ enum class Kit_flow_skip : unsigned int
 
 // C4.2, C4.3 (doc/editor/level_tools.md "Property flow"); candidates must not be empty.
 [[nodiscard]] auto choose_supply(std::span<const Kit_supply_candidate> candidates) -> Kit_supply_choice;
+
+enum class Kit_supply_target : unsigned int
+{
+    open = 0,
+    driven // a schematic link has the parameter: it takes no supply
+};
+
+// choose_supply() for the parameter, none for a driven one; out_skips has per candidate why it is not taken, none for the winner's.
+[[nodiscard]] auto settle_supply(
+    std::span<const Kit_supply_candidate>      candidates,
+    Kit_supply_target                          target,
+    std::vector<std::optional<Kit_flow_skip>>& out_skips
+) -> std::optional<Kit_supply_choice>;
 
 // Why the loser is not taken against the winner.
 [[nodiscard]] auto get_supply_loss(const Kit_supply_candidate& loser, const Kit_supply_candidate& winner) -> Kit_flow_skip;

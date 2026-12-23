@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph_owner.hpp"
+#include "schematic/schematic_accepted_values.hpp"
 
 namespace editor {
 
@@ -19,7 +20,8 @@ public:
     void commit(const std::shared_ptr<Geometry_graph_node>& node, std::string&& before_parameters, std::string&& after_parameters) override;
 
 private:
-    App_context& m_context;
+    App_context&              m_context;
+    Schematic_accepted_values m_accepted; // from the end of a drag to the entry it makes
 };
 
 } // namespace editor

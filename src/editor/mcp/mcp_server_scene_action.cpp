@@ -4270,7 +4270,7 @@ auto Mcp_server::action_clipboard_copy_nodes(const json& args) -> std::string
     // the clipboard holds ownerless CLONES; the clones transitively pin the
     // shared resources (e.g. mesh materials), which the scene-close leak
     // watchdog reports as intentional clipboard pins.
-    std::vector<std::shared_ptr<erhe::Item_base>> clones;
+    std::vector<std::shared_ptr<erhe::Item_base>> items;
     json copied = json::array();
     // Any prim is copied, a Scope as readily as a node
     // (doc/erhe/usd_compatibility_design.md C5).
@@ -4283,24 +4283,18 @@ auto Mcp_server::action_clipboard_copy_nodes(const json& args) -> std::string
         if (refusal.has_value()) {
             return make_error_content("clipboard_copy_nodes: " + refusal.value() + "; nothing was copied");
         }
-        std::shared_ptr<erhe::Item_base> clone = item->clone();
-        const erhe::Hierarchy* const source_hierarchy = dynamic_cast<const erhe::Hierarchy*>(item.get());
-        erhe::Hierarchy* const       clone_hierarchy  = dynamic_cast<erhe::Hierarchy*>(clone.get());
-        if ((source_hierarchy != nullptr) && (clone_hierarchy != nullptr)) {
-            remap_copied_surface_attachments(*source_hierarchy, *clone_hierarchy); // S1.3
-        }
-        clones.push_back(std::move(clone));
+        items.push_back(item);
         copied.push_back(item->get_name());
     }
-    if (clones.empty()) {
+    if (items.empty()) {
         json r = make_text_content("No nodes found for the given node_ids");
         r["isError"] = true;
         return r.dump();
     }
-    m_context.clipboard->set_contents(clones);
+    m_context.clipboard->copy_items(items);
 
     return make_json_content({
-        {"copied_count", static_cast<int>(clones.size())},
+        {"copied_count", static_cast<int>(items.size())},
         {"copied",       copied}
     }).dump();
 }

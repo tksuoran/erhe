@@ -101,6 +101,26 @@ auto choose_supply(const std::span<const Kit_supply_candidate> candidates) -> Ki
     return choice;
 }
 
+auto settle_supply(
+    const std::span<const Kit_supply_candidate> candidates,
+    const Kit_supply_target                     target,
+    std::vector<std::optional<Kit_flow_skip>>&  out_skips
+) -> std::optional<Kit_supply_choice>
+{
+    if (target == Kit_supply_target::driven) {
+        out_skips.assign(candidates.size(), Kit_flow_skip::driven);
+        return {};
+    }
+    const Kit_supply_choice choice = choose_supply(candidates);
+    out_skips.assign(candidates.size(), std::nullopt);
+    for (std::size_t i = 0, end = candidates.size(); i < end; ++i) {
+        if (i != choice.index) {
+            out_skips[i] = get_supply_loss(candidates[i], candidates[choice.index]);
+        }
+    }
+    return choice;
+}
+
 auto Kit_flow_connection::operator==(const Kit_flow_connection& other_connection) const -> bool
 {
     return (piece == other_connection.piece) && (connector == other_connection.connector) &&

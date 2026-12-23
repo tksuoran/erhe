@@ -62,6 +62,13 @@ inline constexpr ImU32 c_refused_color = IM_COL32(235, 60, 50, 255); // a link w
 
 [[nodiscard]] auto c_str(Schematic_piece_state state) -> const char*;
 
+[[nodiscard]] auto get_schematic_pin_key(const Kit_parameter& parameter) -> std::size_t;
+
+// A link from the pin gives its sink a value: not from a dormant piece, nor from an output that was evaluated to none.
+[[nodiscard]] auto is_schematic_source_active(const erhe::graph::Pin& source_pin) -> bool;
+// "<node>.<pin>"
+void write_schematic_pin_name(const erhe::graph::Pin& pin, std::string& out);
+
 // The graph node of a shown scene node (doc/editor/schematic_view.md "Piece nodes"): for a kit piece an input and an
 // output pin per shape parameter. Scene_schematic makes it and gives it its values; no palette offers it.
 class Schematic_piece_node : public Geometry_graph_node
@@ -108,18 +115,19 @@ public:
     // set_values() with those of the links, as far as the piece can have them. A linked parameter is no longer derived.
     [[nodiscard]] auto get_linked_values() const -> const Kit_parameter_values&;
     [[nodiscard]] auto is_asked_for_other_values() const -> bool;
-    // The piece could not be changed to its linked values: it keeps those it has, until release_values().
+    // The piece could not be changed to its linked values: it keeps those it has, until its own values or its links' change.
     void keep_values(std::string_view refusal);
-    void release_values();
     // Of a live drag, whose every step starts from the values before the drag: a parameter whose link's value is refused
     // keeps the last accepted one. get_linked_values() are accepted until they are forgotten.
     void accept_linked_values();
     void forget_accepted_values();
     // Why the parameter does not have its link's value; empty when it has it or has no link.
     [[nodiscard]] auto get_refusal(std::size_t parameter_index) const -> const std::string&;
-    // False, and out unchanged, for a parameter without a link or with one from a dormant node; else its source as "<node>.<pin>".
-    auto get_driver_text(std::size_t parameter_index, std::string& out) const -> bool;
-    [[nodiscard]] auto is_driven(std::size_t parameter_index) const -> bool; // as get_driver_text() tells
+    // The source of the link into the parameter's input; null without a link or with one that gives no value.
+    [[nodiscard]] auto get_driver(std::size_t parameter_index) const -> const erhe::graph::Pin*;
+    [[nodiscard]] auto find_input(const Kit_parameter& parameter) const -> std::optional<std::size_t>; // by name and type
+    // The links that find no pin when the piece gets the shape; those not in io_links are added and described.
+    void find_links_without_pin(const Kit_shape_definition& shape, std::vector<const erhe::graph::Link*>& io_links, std::vector<std::string>& out_texts) const;
     void mark_rows_dirty();
     [[nodiscard]] auto get_shape_id  () const -> const std::string&;
     [[nodiscard]] auto get_shape_text() const -> const std::string&; // the shape's display name, else the record's id
@@ -141,10 +149,13 @@ private:
     Kit_parameter_values                   m_linked_values;
     Kit_parameter_values                   m_accepted_values; // of no shape outside a drag
     std::vector<std::string>               m_refusals;      // per parameter
+    Kit_parameter_values                   m_asked_values;  // m_values with all the links' values, valid or not
+    Kit_parameter_values                   m_kept_asked;    // m_asked_values when keep_values() was called
     std::string                            m_kept_refusal;  // of keep_values()
     Schematic_piece_state                  m_state{Schematic_piece_state::absent};
     Schematic_visibility                   m_visibility{Schematic_visibility::shown};
     std::uint64_t                          m_canvas_version{1};
+    int                                    m_driven_count  {0}; // at the last evaluation: each has a line of its own on the canvas
     Graph_node_layout                      m_built_layout;
     std::unique_ptr<ISchematic_piece_rows> m_rows;
 };

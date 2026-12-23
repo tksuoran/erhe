@@ -470,8 +470,33 @@ void Schematic_window::show_node(const std::shared_ptr<erhe::scene::Node>& node)
     m_revealed_node = node;
 }
 
+void Schematic_window::show_driver(const std::shared_ptr<erhe::scene::Node>& piece, const Kit_parameter& parameter)
+{
+    const std::shared_ptr<Scene_root> scene_root = static_cast<Scene_root*>(piece->get_item_host())->shared_from_this(); // Scene items are hosted by their Scene_root.
+    Scene_schematic* const            schematic  = scene_root->find_schematic();
+    const erhe::graph::Pin* const     driver     = (schematic != nullptr) ? schematic->find_driver(*piece, parameter) : nullptr;
+    if (driver == nullptr) {
+        return;
+    }
+    const std::shared_ptr<Geometry_graph_node>  driver_node  = std::static_pointer_cast<Geometry_graph_node>(driver->get_owner_node()->node_from_this());
+    const std::shared_ptr<Schematic_piece_node> driver_piece = std::dynamic_pointer_cast<Schematic_piece_node>(driver_node);
+    if (driver_piece) {
+        show_node(driver_piece->get_referenced_scene_node()); // a dormant one drives nothing
+        return;
+    }
+    open(scene_root);
+    m_revealed_value_node = driver_node;
+}
+
 void Schematic_window::reveal_node()
 {
+    if (const std::shared_ptr<Geometry_graph_node> value_node = m_revealed_value_node.lock(); value_node && !m_scene_selection_changed && find_graph_editor_node(value_node->get_id())) {
+        m_revealed_value_node.reset();
+        select_nodes({value_node->get_id()});
+        on_shown_graph_changed(View_after_change::keep);
+        m_node_editor->NavigateToSelection(false, 0.0f);
+        return;
+    }
     const std::shared_ptr<erhe::scene::Node> node = m_revealed_node.lock();
     if (!node) {
         return;
@@ -481,6 +506,7 @@ void Schematic_window::reveal_node()
         return; // not on the canvas yet
     }
     m_revealed_node.reset();
+    select_canvas_nodes({piece->get_id()}); // value nodes selected before go
     on_shown_graph_changed(View_after_change::keep); // no pending framing of the whole graph moves the view again
     m_node_editor->NavigateToSelection(false, 0.0f);
 }

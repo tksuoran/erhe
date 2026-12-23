@@ -71,7 +71,6 @@ public:
     {
     public:
         std::vector       <std::shared_ptr<Schematic_piece_node>> evaluated; // with a link into them, since the driver took them last
-        std::unordered_set<std::shared_ptr<Schematic_piece_node>> held;      // Schematic_piece_node::keep_values()
         std::unordered_set<std::shared_ptr<Schematic_piece_node>> accepted;  // Schematic_piece_node::accept_linked_values()
     };
     [[nodiscard]] auto get_drive_state() -> Drive_state&;
@@ -97,8 +96,15 @@ public:
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>;
     // Clears an authored Schematic.shown of false on the scene's kit pieces, one undo entry; returns how many had one.
     auto show_all_kit_pieces() -> std::size_t;
+    // The output pin whose link gives the piece's parameter its value; null for none, and while its node is dormant. Right
+    // also inside an entry that replaces the piece: a link that waits for the parameter to be back counts.
+    [[nodiscard]] auto find_driver(const erhe::scene::Node& node, const Kit_parameter& parameter) const -> const erhe::graph::Pin*;
     // Null for a node that is not in the graph.
     [[nodiscard]] auto find_piece_node(const erhe::scene::Node& node) const -> std::shared_ptr<Schematic_piece_node>;
+    // find_piece_node(), which also takes in a kit piece that does not show and has no link yet; null for another node.
+    auto follow_piece(const std::shared_ptr<erhe::scene::Node>& node) -> std::shared_ptr<Schematic_piece_node>;
+    // The links that wait for their parameter to be back, or for another link to go: "<node>.<pin> -> <node>.<pin>".
+    [[nodiscard]] auto describe_waiting_links() const -> std::vector<std::string>;
     auto set_node_parameters(const std::shared_ptr<Geometry_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
     // Why the pins take no link: their types, or the path of the cycle it would close. Empty: they do.
     [[nodiscard]] auto refuse_link(const erhe::graph::Pin& source_pin, const erhe::graph::Pin& sink_pin) const -> std::string;
@@ -130,6 +136,7 @@ private:
     void apply_change(const Schematic_node_change& change);
     void show_piece  (const Piece& piece, const Scene_node& node);
     void refresh_piece(const Piece& piece, const erhe::scene::Node& node);
+    [[nodiscard]] auto make_piece() -> Piece;
     [[nodiscard]] auto take_loaded_piece(const std::string& uid) -> Piece;
     // The uid index holds the pieces that show in the scene; both keep the ambiguous state right.
     void add_to_index     (Schematic_piece_node& piece);

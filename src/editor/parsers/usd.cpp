@@ -64,6 +64,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "scene/rig_properties.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_drive_operation.hpp"
 #include "schematic/scene_schematic.hpp"
 #include "scene/variant_table.hpp"
 
@@ -3716,6 +3717,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
     // `variants` metadata authored: the prims are under the scene root now,
     // so the entries' prim paths address them.
     scene_root->apply_variant_selections(context);
+    settle_schematic(*scene_root);
 
     Async_raytrace_kickoff_operation raytrace_kickoff{scene_root, std::move(mesh_node_items)};
     raytrace_kickoff.execute(context);

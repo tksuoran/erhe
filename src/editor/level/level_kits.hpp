@@ -18,6 +18,7 @@
 #include "level/kit_shape_library.hpp"
 #include "level/level_queries.hpp"
 #include "level/level_repeat.hpp"
+#include "schematic/schematic_accepted_values.hpp"
 
 #include "scene/hover_placement.hpp"
 
@@ -60,6 +61,8 @@ namespace erhe::math     { class Curve_path_table; }
 namespace erhe::scene    { class Curve; class Mesh; class Xformable; using Node = Xformable; }
 namespace tf             { class Executor; }
 namespace erhe::graphics { class Device; }
+
+namespace erhe::graph { class Pin; }
 
 namespace editor {
 
@@ -470,6 +473,7 @@ public:
     std::size_t                      replaced_count{0};
     std::size_t                      snapped_count {0};
     std::size_t                      dropped_connection_count{0}; // each dropped connection once
+    std::vector<std::string>         waiting_links;  // schematic links to a parameter the new shape has not got: "<node>.<pin> -> <node>.<pin>"
     std::optional<std::size_t>       failed_index;   // the replacement the error names
     std::string                      error;          // empty on success; with an error nothing changed
 };
@@ -643,6 +647,7 @@ public:
     std::string                             parameters;  // the canonical text of values
     glm::vec3                               translation{0.0f};
     std::vector<std::shared_ptr<Operation>> run;         // the piece's move and the follow operation, applied
+    Schematic_accepted_values               accepted;    // of the links that the drag drives
     std::optional<Kit_piece_handle_drag>    handle_drag; // set while a parameter handle drives the preview
 };
 
@@ -1079,8 +1084,11 @@ public:
         std::vector<std::shared_ptr<Operation>>&  out_operations
     ) -> std::string;
     // The schematic link that drives a parameter of the piece, as "<node>.<pin>"; false for none.
-    auto get_driver_text(const erhe::scene::Node& node, std::size_t parameter_index, std::string& out) const -> bool;
-    [[nodiscard]] auto is_driven(const erhe::scene::Node& node, std::size_t parameter_index) const -> bool; // as get_driver_text() tells
+    auto get_driver_text(const erhe::scene::Node& node, const Kit_parameter& parameter, std::string& out) const -> bool;
+    // That link's source pin; null for none.
+    [[nodiscard]] static auto find_driver(const erhe::scene::Node& node, const Kit_parameter& parameter) -> const erhe::graph::Pin*;
+    // Takes that link away, one undo entry; the piece keeps the value. Nothing for a parameter without one.
+    void disconnect_driver(const erhe::scene::Node& node, const Kit_parameter& parameter);
     // Why an author cannot edit the parameter, or give the piece these values: a link drives what would change. Empty when they can.
     [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, std::string_view parameter) const -> std::string;
     [[nodiscard]] auto get_driver_refusal(const erhe::scene::Node& node, const Kit_parameter_values& values) const -> std::string;
@@ -1148,10 +1156,11 @@ public:
 
     // A step of a value drag as a parameter preview: takes the last step back and executes this one, without an undo entry
     // and with preview tangents. What ends a parameter preview ends the drag.
-    void show_value_step(Kit_value_drag&& drag, const std::shared_ptr<Operation>& step);
+    void show_value_step(Kit_value_drag&& drag);
     // The drag of the source ends without on_cancel: the pieces are as before it. Nothing when it has none.
-    void take_back_value_drag(const erhe::Item_base& source);
-    void cancel_lost_value_drag(); // once per frame
+    [[nodiscard]] auto take_back_value_drag(const erhe::Item_base& source) -> Schematic_accepted_values;
+    // Asked once per frame: nothing reports that a window stopped drawing the dragged widget.
+    void cancel_lost_value_drag();
     [[nodiscard]] auto is_parameter_previewing() const -> bool; // a piece's or a value drag
 
     [[nodiscard]] auto is_previewing     (const erhe::scene::Node& node) const -> bool;
@@ -1698,6 +1707,7 @@ private:
     // A previewed node left the selection it had at the start, or its scene.
     [[nodiscard]] auto is_layout_preview_lost() const -> bool;
     // The preview's operations restore the selection they were made under; the preview keeps the current one.
+    void undo_layout_preview_drive();
     void hold_selection();
     void restore_held_selection();
     std::vector<std::shared_ptr<erhe::Item_base>>   m_held_selection;
@@ -1705,6 +1715,7 @@ private:
     bool                                            m_layout_preview_end_queued{false};
     bool                                            m_layout_transform_preview{false}; // the live preview is begin_layout_transform_preview()'s
     std::vector<Layout_preview_entry>               m_layout_preview;
+    std::shared_ptr<Operation>                      m_layout_preview_drive; // of the step shown, applied after its layouts
     std::vector<const erhe::scene::Mesh*>           m_layout_preview_excluded;
     std::vector<std::shared_ptr<erhe::scene::Node>> m_layout_preview_layouts;
     std::vector<std::shared_ptr<erhe::scene::Node>> m_layout_preview_collected;

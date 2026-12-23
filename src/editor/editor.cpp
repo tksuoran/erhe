@@ -3767,6 +3767,7 @@ public:
                     [](const std::shared_ptr<Operation>& operation) { return record_geometry_group_edit(operation); }
                 );
                 m_operation_stack->set_follow_up_hook([this]() { return drive_schematics(m_app_context); });
+                m_operation_stack->set_settle_hook([this]() { settle_schematics(m_app_context); });
                 m_scene_save_service     = std::make_unique<Scene_save_service              >(m_app_context);
                 m_editor_asset_registry  = std::make_unique<Editor_asset_registry           >(std::filesystem::path{"cache"} / "editor_assets");
                 m_asset_browser          = std::make_unique<Asset_browser                   >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get(), *m_background_executor.get());

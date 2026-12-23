@@ -160,7 +160,7 @@ private:
     Play_hold m_play_hold{Play_hold::none}; // set by imgui()
 
     // The selected piece's values as last read from its record.
-    Kit_piece_editor m_piece_editor;
+    std::shared_ptr<Kit_piece_editor> m_piece_editor;
 
     // The Layout section: the initial values of a new kit layout node (R5.12.9).
     Kit_layout_initial_editor m_layout_editor;

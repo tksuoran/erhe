@@ -1328,6 +1328,7 @@ auto Mcp_server::query_schematic(const json& args) -> std::string
         {"piece_count",   piece_count},
         {"dormant_count", dormant_count},
         {"links",         geometry_graph_links_json(schematic->graph())},
+        {"waiting_links", schematic->describe_waiting_links()},
         {"last_update",   {{"change_count", statistics.change_count}, {"apply_ms", statistics.apply_ms}, {"evaluate_ms", statistics.evaluate_ms}}}
     };
     std::size_t link_index = 0;

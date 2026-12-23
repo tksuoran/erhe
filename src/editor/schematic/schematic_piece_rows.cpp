@@ -53,22 +53,24 @@ public:
                 graph_line_pin(node.get_input_pins ()[i]);
                 graph_line_pin(node.get_output_pins()[i]);
             }
-            edit = merge(edit, kit_parameter_row(m_editor->get_values(), i, Kit_row_label::recorded, m_editor->get_lengths(), node.get_driver_text(i, m_driver_text) ? &m_driver_text : nullptr));
+            const std::string* const driver = m_editor->get_driver(i);
+            edit = merge(edit, kit_parameter_row(m_editor->get_values(), i, Kit_row_label::recorded, m_editor->get_lengths(), driver));
+            if (driver != nullptr) {
+                graph_line(); // Schematic_piece_node::get_canvas_content() counts it
+                m_editor->on_driver_action(i, kit_driver_line(shape->parameters[i], *driver, Kit_row_label::recorded));
+            }
         }
         if (!m_editor->get_message().empty()) {
             graph_wrapped_text(ImVec4{1.0f, 0.35f, 0.35f, 1.0f}, m_editor->get_message().c_str());
         }
         if (edit != Kit_row_edit::none) {
             m_editor->on_edit(edit);
-            // The queued edit uses the editor, which this node may not live to see run.
-            m_context.imgui_windows->queue([editor = m_editor]() { static_cast<void>(editor); });
         }
     }
 
 private:
     App_context&                      m_context;
     std::shared_ptr<Kit_piece_editor> m_editor;
-    std::string                       m_driver_text; // scratch
 };
 
 } // anonymous namespace

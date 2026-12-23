@@ -449,6 +449,11 @@ TEST(Kit_replace, the_summary_names_what_was_replaced_snapped_and_skipped)
         editor::make_replace_summary(Kit_replace_summary{.shape_name = "Block", .replaced_count = 0, .unchanged_count = 2}),
         "The selected pieces are Block already."
     );
+    const std::vector<std::string> waiting{"Float.out -> wall.thickness", "wall.thickness -> block.width"};
+    EXPECT_EQ(
+        editor::make_replace_summary(Kit_replace_summary{.shape_name = "Rock", .replaced_count = 1, .waiting_links = waiting}),
+        "Replaced 1 piece with Rock. 2 schematic links wait for a parameter the new shape has not got: Float.out -> wall.thickness, wall.thickness -> block.width."
+    );
     const std::vector<Kit_replace_skipped_name> skipped{
         {.name = "Wall run", .skip = Kit_replace_skip::kit_layout_node},
         {.name = "Group 1",  .skip = Kit_replace_skip::group}

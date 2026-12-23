@@ -1,6 +1,7 @@
 #include "level/kit_replace.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <algorithm>
 #include <string>
@@ -158,6 +159,17 @@ auto make_replace_summary(const Kit_replace_summary& summary) -> std::string
         text = fmt::format("The selected pieces are {} already.", summary.shape_name);
     } else {
         text = "Replaced no piece.";
+    }
+    if (!summary.waiting_links.empty()) {
+        const std::size_t shown = std::min(summary.waiting_links.size(), c_replace_summary_max_names);
+        text += fmt::format(
+            " {} schematic {} for a parameter the new shape has not got: {}",
+            summary.waiting_links.size(), (summary.waiting_links.size() == 1) ? "link waits" : "links wait", fmt::join(summary.waiting_links.first(shown), ", ")
+        );
+        if (summary.waiting_links.size() > shown) {
+            text += fmt::format(" and {} more", summary.waiting_links.size() - shown);
+        }
+        text += ".";
     }
     if (!summary.skipped.empty()) {
         text += fmt::format(" Skipped {}:", summary.skipped.size());

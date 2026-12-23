@@ -20,6 +20,7 @@
 #include "scene/item_lookup.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
+#include "schematic/schematic_copied_links.hpp"
 #include "scene/scene_view.hpp"
 #include "terrain/terrain.hpp"
 #include "tools/tools.hpp"
@@ -320,6 +321,7 @@ auto Clipboard::try_paste(
     Compound_operation::Parameters compound_parameters{};
 
     std::vector<std::shared_ptr<erhe::Hierarchy>> pasted_hierarchies;
+    std::vector<Hierarchy_copy>                   copies;
     for (const auto& item : m_contents) {
         const auto& src_hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(item);
         if (!src_hierarchy) {
@@ -330,6 +332,7 @@ auto Clipboard::try_paste(
         const auto& dst_hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(clone_of_item);
         if (dst_hierarchy) {
             remap_copied_surface_attachments(*src_hierarchy, *dst_hierarchy);
+            copies.push_back(Hierarchy_copy{.source = src_hierarchy, .copy = dst_hierarchy});
         }
 
         // Clones keep the source name; pasting is where a duplicate
@@ -422,6 +425,9 @@ auto Clipboard::try_paste(
             )
         );
     }
+    if (std::shared_ptr<Operation> links = make_copied_links_operation(remap_copied_links(m_content_links, copies)); links) {
+        compound_parameters.operations.push_back(std::move(links));
+    }
     m_context.operation_stack->queue(
         std::make_shared<Compound_operation>(std::move(compound_parameters))
     );
@@ -443,6 +449,7 @@ auto Clipboard::make_snapshot(const erhe::Item_base& item) -> std::shared_ptr<er
 void Clipboard::set_contents(const std::vector<std::shared_ptr<erhe::Item_base>>& items)
 {
     m_contents = items;
+    m_content_links.clear();
     update_asset_userships();
 }
 
@@ -450,7 +457,24 @@ void Clipboard::set_contents(const std::shared_ptr<erhe::Item_base>& item)
 {
     m_contents.clear();
     m_contents.push_back(item);
+    m_content_links.clear();
     update_asset_userships();
+}
+
+void Clipboard::copy_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items)
+{
+    std::vector<std::shared_ptr<erhe::Item_base>> snapshots;
+    std::vector<Hierarchy_copy>                   copies;
+    for (const std::shared_ptr<erhe::Item_base>& item : items) {
+        snapshots.push_back(make_snapshot(*item));
+        const std::shared_ptr<erhe::Hierarchy> source = std::dynamic_pointer_cast<erhe::Hierarchy>(item);
+        const std::shared_ptr<erhe::Hierarchy> copy   = std::dynamic_pointer_cast<erhe::Hierarchy>(snapshots.back());
+        if (source && copy) {
+            copies.push_back(Hierarchy_copy{.source = source, .copy = copy});
+        }
+    }
+    set_contents(snapshots);
+    m_content_links = find_copied_links(copies);
 }
 
 void Clipboard::update_asset_userships()
