@@ -27,7 +27,7 @@ with one `shape_output` node.
   `order` field alone gives the place of a connector or handle in its list, and
   equal orders are refused. Records name connectors, so their names are part of
   the shape's interface.
-- `box`, `prism`, `transform_part`, `repeat_part` and `switch_part` make the mesh
+- `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `is_kit_shape_node_type()` lists the node types a shape may hold: those that
   give the same result in two instances at once. None of them calls a callback
@@ -74,6 +74,38 @@ writes it, with its nested groups embedded, and its name is the shape's id.
 - The library keeps each definition at its address until it ends, also one that
   another has replaced, since values, brushes and undo entries point at it.
 
+## Editing a shape
+
+Edit Shape in the Level Kit window, or the MCP tool `level_edit_kit_shape`,
+opens a file's group in the Geometry Graph window; it is disabled with the
+reason for a C++ shape. `Kit_shape_edits` owns the graph, which is in no scene.
+
+A save writes the file and registers its shape:
+
+1. The file is read, its instances are built and the placed pieces checked.
+2. With equal declarations (`is_same_kit_shape_declaration()`) the instances
+   are swapped in the holder, else a new definition goes into the table. The
+   mesh revision goes up; it is part of the mesh key and in no file.
+3. `Level_kits::on_shape_changed()` sends `Kit_shape_changed_message` to the
+   holders of definitions, and queues the placed pieces and the thumbnail. At
+   most one brush is made per frame. A piece that an undo gives back with an
+   old mesh is queued too.
+
+- A valid group is always written, also one that gives no shape. The shape in
+  use then stays for the session, the graph window shows why
+  (`kit_shape_problem`), and the Level Kit window lists the file with Edit
+  Shape and Read File Again. At the next start such a file is a failed shape.
+- Placed pieces that a changed parameter or slot list does not fit keep the
+  shape in use, with a message; Read File Again takes the file once they fit.
+- Undo is that of group edits (`doc/editor/geometry_nodes.md` "Undo of group
+  edits"); a save is no step. The exit writes unsaved edits.
+- Pieces joined to an edited shape do not follow a moved connector, and an open
+  foliage stroke keeps the former shape.
+- Prepared scenes key kit meshes by their triangles, so an edited shape reads
+  as "does not match" there until the next export.
+
+`scripts/kit_shape_graph_verify.py` checks this in the headless editor.
+
 ## Converting a C++ shape
 
 `scripts/kit_shape_author.py <id>` makes the shipped files with the editor's
@@ -81,16 +113,23 @@ MCP tools: it builds the graph, places the nodes and saves. The test
 `Kit_shape_files.every_file_matches_the_code_shape_of_its_id` compares each
 file with the C++ shape of its id through `compare_kit_shapes_over_sweep()`:
 mesh, declarations, connectors, handles, collision and supply at the defaults,
-the range corners, a value inside each range, the enum values and several seeds. `editor_level_tests`
+the range corners, a value inside each range, multiples of each default, lengths at and one bit
+beside a multiple of another length, sets of values spread over the ranges,
+the enum values and several seeds. `editor_level_tests`
 loads the shipped files too, so its cases check the file's shape. Mesh keys are
 the id and the parameter text, so a conversion with equal meshes leaves
 prepared scenes valid. `scripts/kit_shape_files_verify.py` checks loading,
 failure and the switch from C++ to a file in the headless editor.
 
-Baseline of `basic.block` (Debug, medians of two runs): a handle drag step
-takes 0.95 and 1.05 ms with the C++ shape, 0.91 and 0.90 ms with the file, of
-which the graph run is 26 us and the mesh 73 us (C++ mesh 74 us).
+`architecture.wall`, `architecture.pillar`, `basic.block`, `basic.cylinder` and
+`traversal.ladder` are files. Block, wall and cylinder equal their C++ shape to
+the bit; ladder and pillar within 1e-5, so prepared scenes make those two
+meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
-`architecture.wall` and `basic.cylinder` are files too. Their drag steps were
-measured on a busy machine only (Debug, C++ and file): wall 2.86 and 3.69 ms,
-cylinder 2.66 and 3.36 ms.
+| Shape | C++ | File |
+|---|---|---|
+| block | 1.43 | 1.53 |
+| wall | 3.04 | 3.16 |
+| cylinder | 2.45 | 2.61 |
+| ladder | 4.20 | 4.31 |
+| pillar | 5.37 | 5.42 |

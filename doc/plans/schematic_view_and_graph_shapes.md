@@ -212,7 +212,7 @@ above.
 | S2 | Built: `graph_line_pin()` puts a pin beside a content line, placed in the same frame (`doc/editor/graph_editor.md` "Node layout"). For A8: the canvas-only connector pins need a sibling of it, since it takes an `erhe::graph` pin; the layout keeps the line's center | M | opus |
 | S3 | Built: `IGeometry_graph_owner`, `Geometry_graph_kind`, the link types int to float and bool to int, `connect_graph_pins()` and the MCP templates (`doc/editor/geometry_nodes.md` "Graph owners", "Link types"). A2 implements such an owner; `test/test_graph_owner.cpp` is a compact example. Its kind offers no `group`, source or output node, and `get_graph_mesh_kind()` stops offering the piece node | M | opus |
 | S4 | Built: `bool`, `compare`, `switch_*`, `random`, `frame`, `repeat`, the matrix input of `transform`, `floor` / `ceil` / `round`, and `transform_mesh()` carrying every attribute (`doc/editor/geometry_nodes.md` "Node types"). For B2: `kit_blocks.cpp` needs `get_kit_circle_point()` of `kit_shapes_basic.cpp` to link | M | opus |
-| S5 | Built only when a unit needs it (U4; plan B's pillar is the first). The geometry graph's `expression` node: one formula over named float inputs `a` - `h`. `erhe::property` gains a formula class with named variables (F13) that `Expression` uses for its function table, so the editor keeps one formula language (`CHANGELOG.md` line) | M | opus |
+| S5 | Built: the `expression` node (`doc/editor/geometry_nodes.md` "Expression") and `erhe::property::Formula` | M | opus |
 
 The other geometry and texture MCP tool twins (F14, C8) stay in
 `doc/plans/graph_editor.md`.

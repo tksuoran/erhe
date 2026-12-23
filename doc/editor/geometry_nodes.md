@@ -564,18 +564,24 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `prism`, `transform_part`, `repeat_part` and `switch_part` pass a
+- **Parts**: `box`, `prism`, `lathe`, `transform_part`, `repeat_part` and `switch_part` pass a
   `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry` runs the list on one `Kit_mesh_builder` (at most 10000
   parts). A mirroring or flattening matrix gives no part and a warning. A
   part's preview shows the mesh of its list.
+- **Profiles**: `profile` makes a list of 2D points from typed rows, which its
+  scale and offset pins act on, after the points of `before`; `lathe` sweeps
+  one around the frame's axis, along a circle or a `plan` profile;
+  `switch_profile` picks one. Rows are edited on the canvas or in the JSON.
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
   the style, and every other operator falls back to point normals. Previews
   and `output` render by it, so a kit mesh joined with a `mesh_box` looks
   faceted.
+- **Linked floats**: `integer` rounds a linked float, and `vector` takes one
+  per component.
 - **Transform** applies its `matrix` input after its own values.
   `transform_mesh()` carries every attribute of the mesh, custom ones too.
 - **Join has a single multi-link input pin.** Multi-link accumulation in
@@ -600,6 +606,23 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   treated like a disconnected input (primitives cleared, rigid body
   removed) - feeding an empty geometry to `Primitive_builder` otherwise aborts
   on `ERHE_VERIFY(total_index_count > 0)`.
+
+### Expression
+
+The `expression` node gives one formula over its float inputs `a` - `h`, in
+the language of property expressions (`doc/erhe/property.md`, the `Formula`
+class). It shows the inputs the formula reads.
+
+- `e` is the input, not Euler's number, which is `exp(1)`.
+- A formula is one formula of ASCII text, at most 1000 characters. A file,
+  script or property write with another text is refused; one typed on the
+  canvas stays in the field with its message, and the node keeps its last good
+  formula.
+- A result that is not finite, or such an input that the formula reads, gives
+  no output and a warning (`get_evaluation_problem()`). It refuses a level kit
+  shape at those values, also in a branch no switch selects.
+- sin, tan, exp, ln and pow are the platform's, so their last bit can differ
+  between platforms.
 
 ## Groups
 
@@ -696,6 +719,8 @@ links with the routing, and the order of the links on a pin that takes several.
   its place among the steps of other graphs; enter, save and leave add and
   remove none. A discard is one step, and its undo brings the edits back. Undo
   and redo work after the group is left too ("Undo of group edits" in "Groups: reference").
+
+Edits of an entered group, MCP ones too, never start an automatic layout.
 
 ### Instance values
 
