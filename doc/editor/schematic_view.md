@@ -158,7 +158,9 @@ links. A hidden piece without a link is not in the graph.
 
 A handle node is a value source with a handle in the viewports; dragging the
 handle sets the value. `handle_distance` gives a float: the distance of its
-grip from `origin` along `axis`.
+grip from `origin` along `axis`. `handle_angle` gives a float in degrees about
+`axis` from `reference`, and `handle_point` a vec3 from `origin`; `components`
+splits a vector into the floats a piece takes.
 
 - To use one: add it from the palette's Handles, drop a scene node on its
   Anchor row or press Use Selected, link its output, drag the handle in a view.
@@ -175,6 +177,14 @@ grip from `origin` along `axis`.
   the anchor. glTF saves the anchor's uid, USD its prim path.
 - A zero axis or scale, or a value that is not finite, gives no handle and a
   warning; Min above Max gives no range and a warning.
+- The angle grows counterclockwise about the axis in the anchor's frame, so a
+  mirrored anchor turns it clockwise in the world. The drag follows the pointer
+  in the arc's plane and counts turns from the press. Seen edge on, the arc is
+  dragged as the rim of a wheel. A reference parallel to the axis gives no
+  handle. It snaps by the Rotate tool's step or the node's own.
+- The point is a mark that drags in the view plane or the node's `plane`, with
+  an arm per movable axis that drags along it alone. Min and Max are a box. It
+  snaps by the Move tool's step, the node's own per axis, or the level module.
 - A handle whose value is linked, and one of a playing scene, does not drag and
   says why on hover. The drag is cancelled by Escape, the Parameter Handles
   toggle, a mesh component mode, another edit or undo, and the removal of the

@@ -42,11 +42,56 @@ constexpr uint32_t none = erhe::property::Property_flags::none; // the graph JSO
     return Property_ui{.step = 0.01f, .group = "Parameters", .label = label};
 }
 
+constexpr erhe::property::Enum_entry c_plane_entries[] = {
+    {"Free", static_cast<int32_t>(Schematic_plane::free)},
+    {"XZ",   static_cast<int32_t>(Schematic_plane::xz)},
+    {"XY",   static_cast<int32_t>(Schematic_plane::xy)},
+    {"YZ",   static_cast<int32_t>(Schematic_plane::yz)}
+};
+const erhe::property::Enum_info c_plane_enum_info{"Schematic_plane", c_plane_entries};
+
+constexpr erhe::property::Enum_entry c_point_snap_entries[] = {
+    {"Step",         static_cast<int32_t>(Schematic_point_snap::step)},
+    {"Level Module", static_cast<int32_t>(Schematic_point_snap::module)}
+};
+const erhe::property::Enum_info c_point_snap_enum_info{"Schematic_point_snap", c_point_snap_entries};
+
+[[nodiscard]] auto get_moved_axes(const Schematic_plane plane) -> glm::bvec3
+{
+    switch (plane) {
+        case Schematic_plane::xz: return glm::bvec3{true,  false, true };
+        case Schematic_plane::xy: return glm::bvec3{true,  true,  false};
+        case Schematic_plane::yz: return glm::bvec3{false, true,  true };
+        case Schematic_plane::free: break;
+    }
+    return glm::bvec3{true};
+}
+
 } // anonymous namespace
+
+auto c_str(const Schematic_plane plane) -> const char*
+{
+    switch (plane) {
+        case Schematic_plane::free: return "free";
+        case Schematic_plane::xz:   return "xz";
+        case Schematic_plane::xy:   return "xy";
+        case Schematic_plane::yz:   return "yz";
+        default:                    return "?";
+    }
+}
+
+auto c_str(const Schematic_point_snap snap) -> const char*
+{
+    switch (snap) {
+        case Schematic_point_snap::step:   return "step";
+        case Schematic_point_snap::module: return "module";
+        default:                           return "?";
+    }
+}
 
 auto is_schematic_handle_type(const std::string_view type_name) -> bool
 {
-    return (type_name == c_handle_distance_type_name) || (type_name == c_handle_angle_type_name);
+    return (type_name == c_handle_distance_type_name) || (type_name == c_handle_angle_type_name) || (type_name == c_handle_point_type_name);
 }
 
 auto Schematic_handle_node::property_owner_type() -> erhe::property::Owner_type
@@ -177,6 +222,15 @@ auto Schematic_handle_node::float_row(const char* const label, float& value) -> 
     graph_parameter_row(label);
     ImGui::PushID(label);
     const bool is_changed = ImGui::DragFloat("##value", &value, 0.01f);
+    ImGui::PopID();
+    return is_changed;
+}
+
+auto Schematic_handle_node::constant_vec3_row(const char* const label, glm::vec3& value) -> bool
+{
+    graph_parameter_row(label);
+    ImGui::PushID(label);
+    const bool is_changed = ImGui::DragFloat3("##value", glm::value_ptr(value), 0.01f);
     ImGui::PopID();
     return is_changed;
 }
@@ -313,9 +367,10 @@ void Scalar_handle_node::begin_drag()
     m_start_value = get_value();
 }
 
-void Scalar_handle_node::drag_by(const float change, const Kit_handle_drag_options& options)
+void Scalar_handle_node::drag_by(const float change, const Schematic_drag_snap& snap, const float editor_step)
 {
-    const float snapped = snap_kit_handle_value(m_start_value, m_start_value + change, options);
+    const float step    = (snap.source == Schematic_snap_step::given) ? snap.step : ((m_snap > 0.0f) ? m_snap : editor_step);
+    const float snapped = snap_kit_handle_value(m_start_value, m_start_value + change, Kit_handle_drag_options{.snap = snap.mode, .snap_step = step});
     const float value   = (m_min <= m_max) ? std::clamp(snapped, m_min, m_max) : snapped;
     if (std::isfinite(value) && (value != m_value)) {
         m_value = value;
@@ -427,18 +482,9 @@ auto Handle_distance_node::get_handle() const -> Schematic_handle
     return handle;
 }
 
-void Handle_distance_node::drag_to(
-    const Schematic_handle&        pressed,
-    const Schematic_handle_motion& motion,
-    const Kit_handle_drag_options& options,
-    const Schematic_snap_step      step
-)
+void Handle_distance_node::drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap)
 {
-    Kit_handle_drag_options own = options;
-    if (step == Schematic_snap_step::editor) {
-        own.snap_step = (m_snap > 0.0f) ? m_snap : (options.snap_step / pressed.meters_per_unit);
-    }
-    drag_by(motion.amount / pressed.world_per_unit, own);
+    drag_by(motion.amount / pressed.world_per_unit, snap, snap.step / pressed.meters_per_unit);
 }
 
 void Handle_distance_node::write_readout(std::string& out) const
@@ -560,18 +606,9 @@ auto Handle_angle_node::get_handle() const -> Schematic_handle
     return handle;
 }
 
-void Handle_angle_node::drag_to(
-    const Schematic_handle&,
-    const Schematic_handle_motion& motion,
-    const Kit_handle_drag_options& options,
-    const Schematic_snap_step      step
-)
+void Handle_angle_node::drag_to(const Schematic_handle&, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap)
 {
-    Kit_handle_drag_options own = options;
-    if ((step == Schematic_snap_step::editor) && (m_snap > 0.0f)) {
-        own.snap_step = m_snap;
-    }
-    drag_by(motion.amount, own);
+    drag_by(motion.amount, snap, snap.step);
 }
 
 void Handle_angle_node::write_readout(std::string& out) const
@@ -613,6 +650,201 @@ void Handle_angle_node::read_kind_fields(Kit_field_reader& reader)
     read_vec3 (reader, "axis", m_axis);
     read_vec3 (reader, "reference", m_reference);
     read_float(reader, "radius", m_radius);
+}
+
+auto Handle_point_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Schematic_handle_node::property_owner_type(), "Handle_point_node");
+    return s_id;
+}
+
+auto Handle_point_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const Property<glm::vec3> Handle_point_node::value_property = Property<glm::vec3>::register_member(
+    "value", Handle_point_node::property_owner_type(), &Handle_point_node::m_value, Property_metadata{.flags = none, .ui = make_ui("Value")}, mark_node_dirty
+);
+const Property<glm::vec3> Handle_point_node::min_property = Property<glm::vec3>::register_member(
+    "min", Handle_point_node::property_owner_type(), &Handle_point_node::m_min, Property_metadata{.flags = none, .ui = make_ui("Min")}, mark_node_dirty
+);
+const Property<glm::vec3> Handle_point_node::max_property = Property<glm::vec3>::register_member(
+    "max", Handle_point_node::property_owner_type(), &Handle_point_node::m_max, Property_metadata{.flags = none, .ui = make_ui("Max")}, mark_node_dirty
+);
+const Property<glm::vec3> Handle_point_node::snap_property = Property<glm::vec3>::register_member(
+    "snap", Handle_point_node::property_owner_type(), &Handle_point_node::m_snap, Property_metadata{.flags = none, .ui = make_ui("Snap")}, mark_node_dirty
+);
+const Property<Schematic_point_snap> Handle_point_node::snap_to_property = Property<Schematic_point_snap>::register_member(
+    "snap_to", Handle_point_node::property_owner_type(), c_point_snap_enum_info, &Handle_point_node::m_snap_to, Property_metadata{.flags = none, .ui = make_ui("Snap To")}, mark_node_dirty
+);
+const Property<Schematic_plane> Handle_point_node::plane_property = Property<Schematic_plane>::register_member(
+    "plane", Handle_point_node::property_owner_type(), c_plane_enum_info, &Handle_point_node::m_plane, Property_metadata{.flags = none, .ui = make_ui("Plane")}, mark_node_dirty
+);
+
+Handle_point_node::Handle_point_node(App_context& context)
+    : Schematic_handle_node{context, "Point Handle", Geometry_pin_key::vec3_value}
+{
+}
+
+auto Handle_point_node::get_value() const -> glm::vec3
+{
+    glm::vec3 value = get_vec3_input(c_value_slot, m_value);
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        if (m_min[axis] <= m_max[axis]) {
+            value[axis] = std::clamp(value[axis], m_min[axis], m_max[axis]);
+        }
+    }
+    return value;
+}
+
+auto Handle_point_node::get_value_json() const -> nlohmann::json
+{
+    const glm::vec3 value = get_value();
+    return is_finite(value) ? nlohmann::json{value.x, value.y, value.z} : nlohmann::json(nullptr);
+}
+
+auto Handle_point_node::get_handle() const -> Schematic_handle
+{
+    Schematic_handle handle{.kind = Schematic_handle_kind::point, .moves = get_moved_axes(m_plane)};
+    glm::mat4        world_from_frame;
+    handle.problem = read_frame(world_from_frame);
+    if (handle.problem != nullptr) {
+        return handle;
+    }
+    const glm::vec3 value  = get_value();
+    const glm::vec3 origin = get_vec3_input(c_origin_slot, m_origin);
+    if (!is_finite(value) || !is_finite(origin)) {
+        handle.problem = "No handle: the value or the origin is not finite";
+        return handle;
+    }
+    handle.axes  = glm::mat3{world_from_frame};
+    handle.start = glm::vec3{world_from_frame * glm::vec4{origin, 1.0f}};
+    handle.grip  = handle.start + (handle.axes * value);
+    const float volume = std::abs(glm::determinant(handle.axes));
+    if (!(volume > 0.0f) || !std::isfinite(volume) || !is_finite(handle.grip)) {
+        handle.problem = "No handle: the anchor's scale is zero along an axis";
+    }
+    return handle;
+}
+
+void Handle_point_node::begin_drag()
+{
+    m_start_value = get_value();
+}
+
+void Handle_point_node::drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap)
+{
+    constexpr float least_motion = 1.0e-5f; // meters: an axis that rests is not snapped
+    const glm::vec3 change = glm::inverse(pressed.axes) * motion.offset;
+    glm::vec3       value  = m_start_value;
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        const bool is_moved = pressed.moves[axis] && ((motion.part == c_kit_handle_whole) || (motion.part == axis));
+        if (!is_moved || !(std::abs(change[axis]) > least_motion)) {
+            continue;
+        }
+        float step = snap.step;
+        if (snap.source == Schematic_snap_step::editor) {
+            if ((m_snap_to == Schematic_point_snap::module) && (snap.module > 0.0f)) {
+                step = snap.module;
+            } else if (m_snap[axis] > 0.0f) {
+                step = m_snap[axis];
+            }
+        }
+        const float snapped = snap_kit_handle_value(value[axis], value[axis] + change[axis], Kit_handle_drag_options{.snap = snap.mode, .snap_step = step});
+        value[axis] = (m_min[axis] <= m_max[axis]) ? std::clamp(snapped, m_min[axis], m_max[axis]) : snapped;
+    }
+    if (is_finite(value) && (value != m_value)) {
+        m_value = value;
+        mark_dirty();
+    }
+}
+
+void Handle_point_node::write_readout(std::string& out) const
+{
+    const glm::vec3 value = get_value();
+    fmt::format_to(std::back_inserter(out), "{} {:.3f}, {:.3f}, {:.3f} m", get_name(), value.x, value.y, value.z);
+}
+
+void Handle_point_node::write_change(std::string& out) const
+{
+    glm::vec3 change = get_value() - m_start_value;
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        change[axis] = (std::abs(change[axis]) < 0.0005f) ? 0.0f : change[axis];
+    }
+    fmt::format_to(std::back_inserter(out), "{:+.3f}, {:+.3f}, {:+.3f} m", change.x, change.y, change.z);
+}
+
+void Handle_point_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const glm::vec3 value = get_value();
+    set_output(0, is_finite(value) ? Geometry_payload{.value = value} : Geometry_payload{});
+}
+
+auto Handle_point_node::get_evaluation_problem() const -> std::string
+{
+    return is_finite(get_value()) ? std::string{} : std::string{"the value is not finite"};
+}
+
+auto Handle_point_node::get_range_problem() const -> const char*
+{
+    return glm::all(glm::lessThanEqual(m_min, m_max)) ? nullptr : "Min is above max on an axis: the value has no range there";
+}
+
+void Handle_point_node::value_imgui()
+{
+    if (vec3_row(c_value_slot, m_value)) { mark_dirty(); }
+}
+
+void Handle_point_node::kind_imgui()
+{
+    static constexpr const char* plane_names  [] = {"Free", "XZ", "XY", "YZ"};
+    static constexpr const char* snap_to_names[] = {"Step", "Level Module"};
+    graph_parameter_row("Plane");
+    int plane = static_cast<int>(m_plane);
+    if (imgui_enum_combo("plane", plane, plane_names, IM_ARRAYSIZE(plane_names), content_scale())) {
+        m_plane = static_cast<Schematic_plane>(plane);
+        mark_dirty();
+    }
+    if (constant_vec3_row("Min", m_min)) { mark_dirty(); }
+    if (constant_vec3_row("Max", m_max)) { mark_dirty(); }
+    graph_parameter_row("Snap To");
+    int snap_to = static_cast<int>(m_snap_to);
+    if (imgui_enum_combo("snap_to", snap_to, snap_to_names, IM_ARRAYSIZE(snap_to_names), content_scale())) {
+        m_snap_to = static_cast<Schematic_point_snap>(snap_to);
+        mark_dirty();
+    }
+    if (m_snap_to == Schematic_point_snap::step) {
+        if (constant_vec3_row("Snap", m_snap)) { mark_dirty(); }
+    }
+}
+
+void Handle_point_node::write_parameters(nlohmann::json& out) const
+{
+    Schematic_handle_node::write_parameters(out);
+    write_vec3(out, "value", m_value);
+    write_vec3(out, "min",   m_min);
+    write_vec3(out, "max",   m_max);
+    write_vec3(out, "snap",  m_snap);
+    out["snap_to"] = c_str(m_snap_to);
+    out["plane"]   = c_str(m_plane);
+}
+
+auto Handle_point_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Handle_point_node read{m_context};
+    return read.read_fields(in);
+}
+
+void Handle_point_node::read_kind_fields(Kit_field_reader& reader)
+{
+    read_vec3(reader, "value", m_value);
+    read_vec3(reader, "min",   m_min);
+    read_vec3(reader, "max",   m_max);
+    read_vec3(reader, "snap",  m_snap);
+    reader.read_name("snap_to", Schematic_point_snap::module, m_snap_to);
+    reader.read_name("plane",   Schematic_plane::yz,          m_plane);
 }
 
 } // namespace editor

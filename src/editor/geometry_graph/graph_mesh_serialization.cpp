@@ -158,7 +158,7 @@ auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
         "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc", "mesh_boolean",
         "subdivide", "conway", "transform", "triangulate", "normalize", "smooth_normals", "reverse", "repair",
         "distribute", "instance", "repeat", "realize", "join", "passthrough", "output",
-        "float", "integer", "vector", "bool", "math", "expression", "compare", "random", "frame",
+        "float", "integer", "vector", "components", "bool", "math", "expression", "compare", "random", "frame",
         "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth",
         "sdf_grid_from_mesh", "sdf_grid_to_mesh", "sdf_grid_from_function", "sdf_function_from_grid"
     };

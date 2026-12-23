@@ -13374,8 +13374,7 @@
           "type": "integer"
         },
         "offset": {
-          "description": "drag and move, from where the drag began: meters along the handle's direction at the begin; degrees for an angle handle",
-          "type": "number"
+          "description": "drag and move, from where the drag began: meters along the handle's direction at the begin; degrees for an angle handle; [x, y, z] in meters of world space for a point handle"
         },
         "release": {
           "description": "drag: end it at once (default true)",
@@ -13403,7 +13402,7 @@
     "name": "schematic_drag_handle"
   },
   {
-    "description": "The viewport handles of the handle nodes of a scene's schematic (doc/editor/schematic_view.md 'Handle nodes'): node_id, name, type, value, anchor_uid with anchor_id and anchor_name (null while the anchor is not in the scene), problem (why no view shows the handle), refusal (why it takes no drag), and in world space start (value 0; the center of an angle handle), position (the grip), direction (the axis of an angle handle) and world_per_unit; for an angle handle, whose value is in degrees, axis_u and axis_v from the center to 0 and 90 degrees. With viewport also shown and window_position. hovered and dragging are node ids; readout has the texts beside the handle.",
+    "description": "The viewport handles of the handle nodes of a scene's schematic (doc/editor/schematic_view.md 'Handle nodes'): node_id, name, type, value, anchor_uid with anchor_id and anchor_name (null while the anchor is not in the scene), problem (why no view shows the handle), refusal (why it takes no drag), and in world space start (value 0; the center of an angle handle), position (the grip), direction (the axis of an angle handle) and world_per_unit; for an angle handle, whose value is in degrees, axis_u and axis_v from the center to 0 and 90 degrees; for a point handle, whose value is [x, y, z] and which has no direction, axes with what a meter along each axis that a drag may change is. With viewport also shown and window_position, and for a point handle arm_window_positions: a drag of an arm goes along its axis alone. hovered and dragging are node ids; readout has the texts beside the handle.",
     "inputSchema": {
       "properties": {
         "scene_name": {

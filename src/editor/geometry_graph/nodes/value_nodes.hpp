@@ -70,6 +70,25 @@ private:
     glm::vec3 m_value{0.0f, 0.0f, 0.0f};
 };
 
+// The x, y and z of a vector.
+class Components_node : public Geometry_graph_node
+{
+public:
+    Components_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+    static const erhe::property::Property<glm::vec3> value_property;
+
+private:
+    glm::vec3 m_value{0.0f, 0.0f, 0.0f}; // without a link
+};
+
 class Bool_value_node : public Geometry_graph_node
 {
 public:

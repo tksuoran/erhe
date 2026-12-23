@@ -4,6 +4,7 @@
 #include "app_message.hpp"
 #include "app_message_bus.hpp"
 #include "config/generated/editor_settings_config.hpp"
+#include "config/generated/transform_tool_config.hpp"
 #include "level/kit_piece_handle_tool.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
@@ -20,6 +21,7 @@
 #include "erhe_scene/mesh.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -78,7 +80,7 @@ auto Schematic_handle_tool::get_drag_refusal(const Schematic_handle_node& node) 
     return {};
 }
 
-auto Schematic_handle_tool::begin_drag(const std::shared_ptr<Schematic_handle_node>& node, const Kit_handle_drag_source source) -> std::string
+auto Schematic_handle_tool::begin_drag(const std::shared_ptr<Schematic_handle_node>& node, const Kit_handle_drag_source source, const int part) -> std::string
 {
     if (std::string refusal = get_drag_refusal(*node); !refusal.empty()) {
         return refusal;
@@ -91,15 +93,15 @@ auto Schematic_handle_tool::begin_drag(const std::shared_ptr<Schematic_handle_no
     }
     node->begin_parameter_gesture();
     node->begin_drag();
-    m_drag = Drag{.node = node, .source = source, .pressed = handle};
+    m_drag = Drag{.node = node, .source = source, .pressed = handle, .part = part};
     node->step_parameter_gesture(m_context); // from here on whatever ends a parameter preview ends the drag
     return {};
 }
 
-void Schematic_handle_tool::step_drag(const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, const Schematic_snap_step step)
+void Schematic_handle_tool::step_drag(const Schematic_handle_motion& motion, const Schematic_drag_snap& snap)
 {
     if (const std::shared_ptr<Schematic_handle_node> node = get_dragged(); node) {
-        node->drag_to(m_drag.value().pressed, motion, options, step);
+        node->drag_to(m_drag.value().pressed, motion, snap);
         node->step_parameter_gesture(m_context);
     }
 }
@@ -172,20 +174,40 @@ auto Schematic_handle_tool::on_drag_ready() -> bool
         return false;
     }
     const glm::vec3 grab = m_hovered.value().position;
-    if (const std::string refusal = begin_drag(node, Kit_handle_drag_source::pointer); !refusal.empty()) {
+    if (const std::string refusal = begin_drag(node, Kit_handle_drag_source::pointer, m_hovered.value().part); !refusal.empty()) {
         m_context.operation_stack->note_refusal(refusal);
         return false;
     }
-    const Schematic_handle& pressed = m_drag.value().pressed;
-    m_pointer.emplace(
-        *scene_view,
-        grab,
-        (pressed.kind == Schematic_handle_kind::angle)
-            ? make_turn_constraint(pressed.start, pressed.axis_u, pressed.axis_v, pressed.grip, Kit_handle_eye{*scene_view->get_camera()}.get_to_eye(pressed.grip))
-            : Kit_pointer_constraint{.direction = pressed.direction}
-    );
+    m_pointer.emplace(*scene_view, grab, make_constraint(*scene_view));
     m_pointer.value().begin(m_context);
     return true;
+}
+
+auto Schematic_handle_tool::make_constraint(const Scene_view& scene_view) const -> Kit_pointer_constraint
+{
+    const Drag&             drag    = m_drag.value();
+    const Schematic_handle& pressed = drag.pressed;
+    const Kit_handle_eye    eye{*scene_view.get_camera()};
+    const glm::vec3         to_eye = eye.get_to_eye(pressed.grip);
+    switch (pressed.kind) {
+        case Schematic_handle_kind::angle: {
+            return make_turn_constraint(pressed.start, pressed.axis_u, pressed.axis_v, pressed.grip, to_eye);
+        }
+        case Schematic_handle_kind::point: {
+            if (drag.part != c_kit_handle_whole) {
+                return Kit_pointer_constraint{.direction = glm::normalize(pressed.axes[drag.part])};
+            }
+            if (glm::all(pressed.moves)) {
+                return make_plane_constraint(eye.back, to_eye);
+            }
+            const glm::length_t still = !pressed.moves.x ? 0 : (!pressed.moves.y ? 1 : 2);
+            return make_plane_constraint(glm::normalize(glm::cross(pressed.axes[(still + 1) % 3], pressed.axes[(still + 2) % 3])), to_eye);
+        }
+        case Schematic_handle_kind::distance: {
+            break;
+        }
+    }
+    return Kit_pointer_constraint{.direction = pressed.direction};
 }
 
 auto Schematic_handle_tool::on_drag(const Kit_pointer_motion motion) -> bool
@@ -198,7 +220,12 @@ auto Schematic_handle_tool::on_drag(const Kit_pointer_motion motion) -> bool
         return true;
     }
     const std::shared_ptr<Schematic_handle_node> node = get_dragged();
-    step_drag(Schematic_handle_motion{.amount = pointer.get_motion()}, pointer.get_snap(m_context, node->get_pointer_snap()), Schematic_snap_step::editor);
+    const Kit_handle_drag_options     options    = pointer.get_snap(m_context, node->get_pointer_snap());
+    const std::shared_ptr<Scene_root> scene_root = pointer.get_scene_view().get_scene_root();
+    step_drag(
+        Schematic_handle_motion{.amount = pointer.get_motion(), .offset = pointer.get_offset(), .part = m_drag.value().part},
+        Schematic_drag_snap{.mode = options.snap, .step = options.snap_step, .module = scene_root ? m_context.level_kits->get_lengths(*scene_root).module : 0.0f}
+    );
     return is_pointer_drag_live();
 }
 
@@ -244,6 +271,23 @@ auto Schematic_handle_tool::make_view_handle(const Scene_view& scene_view, const
         return std::nullopt;
     }
     const Kit_handle_drag_state drag_state = (get_dragged().get() == &node) ? Kit_handle_drag_state::dragged : Kit_handle_drag_state::idle;
+    if (handle.kind == Schematic_handle_kind::point) {
+        const Transform_tool_config& config = m_context.editor_settings->transform_tool;
+        const std::array<glm::vec4, 3> colors{config.axis_color_x, config.axis_color_y, config.axis_color_z};
+        Kit_world_handle world_handle{
+            .kind      = Kit_view_handle_kind::point,
+            .grip      = handle.grip,
+            .direction = handle.axes[0], // of any length above zero, as the other two
+            .axis_u    = handle.axes[1],
+            .axis_v    = handle.axes[2]
+        };
+        for (glm::length_t axis = 0; axis < 3; ++axis) {
+            if (handle.moves[axis]) {
+                world_handle.arms[static_cast<std::size_t>(axis)] = Kit_handle_arm{.direction = handle.axes[axis], .color = colors[static_cast<std::size_t>(axis)]};
+            }
+        }
+        return make_kit_view_handle(scene_view, eye, m_context.editor_settings->debug_visualizations_style, world_handle, drag_state);
+    }
     if (handle.kind == Schematic_handle_kind::angle) {
         return make_kit_view_handle(
             scene_view,
@@ -279,14 +323,19 @@ auto Schematic_handle_tool::make_view_handle(const Scene_view& scene_view, const
     );
 }
 
-auto Schematic_handle_tool::is_shown(const Scene_view& scene_view, const Schematic_handle_node& node) const -> bool
+auto Schematic_handle_tool::get_view_handle(const Scene_view& scene_view, const Schematic_handle_node& node) const -> std::optional<Kit_view_handle>
 {
     const std::vector<std::shared_ptr<Schematic_handle_node>>* const handles = get_handles_in_view(scene_view);
     const std::shared_ptr<erhe::scene::Camera>                       camera  = scene_view.get_camera();
-    return
+    const bool is_of_view =
         (handles != nullptr) && camera &&
-        std::ranges::any_of(*handles, [&node](const std::shared_ptr<Schematic_handle_node>& handle) { return handle.get() == &node; }) &&
-        make_view_handle(scene_view, Kit_handle_eye{*camera}, node).has_value();
+        std::ranges::any_of(*handles, [&node](const std::shared_ptr<Schematic_handle_node>& handle) { return handle.get() == &node; });
+    return is_of_view ? make_view_handle(scene_view, Kit_handle_eye{*camera}, node) : std::nullopt;
+}
+
+auto Schematic_handle_tool::is_shown(const Scene_view& scene_view, const Schematic_handle_node& node) const -> bool
+{
+    return get_view_handle(scene_view, node).has_value();
 }
 
 auto Schematic_handle_tool::get_analytic_hover_name() const -> const std::string&
@@ -320,7 +369,7 @@ auto Schematic_handle_tool::pick_analytic_hover(
         m_context.transform_tool       ->clear_analytic_hover(scene_view);
         m_context.kit_piece_handle_tool->clear_analytic_hover(scene_view);
         const glm::vec3 position = ray_origin + (std::max(0.0f, glm::dot(m_pointer.value().get_point() - ray_origin, ray_direction)) * ray_direction);
-        m_hovered = Hovered{.scene_view = &scene_view, .node = get_dragged(), .position = position};
+        m_hovered = Hovered{.scene_view = &scene_view, .node = get_dragged(), .position = position, .part = m_drag.value().part};
         return Hover_entry{
             .valid    = true,
             .position = position,
@@ -356,7 +405,7 @@ auto Schematic_handle_tool::pick_analytic_hover(
     if ((m_context.transform_tool != nullptr) && !m_context.transform_tool->yield_area_hover(scene_view)) {
         return std::nullopt;
     }
-    m_hovered = Hovered{.scene_view = &scene_view, .node = *best, .position = ray_origin + (best_hit.t * ray_direction)};
+    m_hovered = Hovered{.scene_view = &scene_view, .node = *best, .position = ray_origin + (best_hit.t * ray_direction), .part = best_hit.part};
     return Hover_entry{
         .valid    = true,
         .position = m_hovered.value().position,
@@ -380,13 +429,15 @@ void Schematic_handle_tool::tool_render(const Render_context& context)
     std::optional<Kit_view_handle> highlighted_hovered;
     std::optional<Kit_view_handle> highlighted_dragged;
     for (const std::shared_ptr<Schematic_handle_node>& node : *handles) {
-        const std::optional<Kit_view_handle> view_handle = make_view_handle(context.scene_view, eye, *node);
+        std::optional<Kit_view_handle> view_handle = make_view_handle(context.scene_view, eye, *node);
         if (!view_handle.has_value()) {
             continue;
         }
         if (node == dragged) {
+            view_handle.value().highlighted_part = m_drag.value().part;
             highlighted_dragged = view_handle;
         } else if (node == hovered) {
+            view_handle.value().highlighted_part = m_hovered.value().part;
             highlighted_hovered = view_handle;
         } else {
             painter.draw_idle(view_handle.value());

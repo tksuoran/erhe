@@ -115,6 +115,7 @@ constexpr Node_type c_node_types[] = {
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },
+    { "components",             &make_node<Components_node> },
     { "bool",                   &make_node<Bool_value_node> },
     { "material",               nullptr },
     { "math",                   &make_node<Math_node> },
@@ -129,6 +130,7 @@ constexpr Node_type c_node_types[] = {
     { "group",                  &make_context_node<Group_node> },
     { c_handle_distance_type_name, &make_context_node<Handle_distance_node> },
     { c_handle_angle_type_name, &make_context_node<Handle_angle_node> },
+    { c_handle_point_type_name, &make_context_node<Handle_point_node> },
     { c_schematic_piece_type_name, nullptr }, // Scene_schematic makes it
     { "sdf_raymarch",           nullptr },
     { "sdf_function_output",    nullptr },

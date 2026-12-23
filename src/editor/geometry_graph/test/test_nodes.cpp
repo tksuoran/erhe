@@ -647,6 +647,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
 {
     const std::pair<const char*, nlohmann::json> cases[] = {
         {"bool",         {{"value", true}}},
+        {"components",   {{"value", {1.0f, 2.0f, 3.0f}}}},
         {"compare",      {{"operation", 3}, {"a", 1.5f}, {"b", 2.5f}}},
         {"switch_vec3",  {{"index", 4}}},
         {"random",       {{"seed", 9}, {"stream", "turn"}, {"index", 3}, {"minimum", -1.0f}, {"maximum", 2.0f}}},

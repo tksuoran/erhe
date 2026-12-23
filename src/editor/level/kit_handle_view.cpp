@@ -22,6 +22,9 @@ namespace {
 
 constexpr float c_idle_segment_strength{0.6f};   // an idle line's segment against its bar
 constexpr float c_direction_line_length{1.8f};   // each way through a hovered face handle's grip, in its half sizes
+constexpr float c_point_mark_size      {0.5f};   // of a point handle, against the other kinds: its arms need the room
+constexpr float c_arm_length           {8.0f};   // of a point handle, in its half sizes, as is where they begin
+constexpr float c_arm_begin            {2.0f};
 constexpr float c_eye_pull             {0.003f}; // of the distance
 constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes a handle as a perspective one does at this many pixels
 
@@ -98,7 +101,7 @@ auto make_kit_view_handle(
     // Along the line of sight a drag has no usable motion; a drag that runs keeps its handle.
     const glm::vec3 across = glm::cross(result.direction, to_eye);
     const float     sine   = glm::length(across);
-    if ((sine < c_kit_handle_min_direction_sine) && (result.kind != Kit_view_handle_kind::arc) && (drag_state != Kit_handle_drag_state::dragged)) {
+    if ((sine < c_kit_handle_min_direction_sine) && ((result.kind == Kit_view_handle_kind::face) || (result.kind == Kit_view_handle_kind::line)) && (drag_state != Kit_handle_drag_state::dragged)) {
         return std::nullopt;
     }
     const float idle_share = (style.parameter_handle_hover_size > 0.0f)
@@ -122,6 +125,21 @@ auto make_kit_view_handle(
         result.angle  = handle.angle;
         result.side_u = glm::normalize(handle.grip - handle.center);
         result.side_v = result.direction;
+    } else if (result.kind == Kit_view_handle_kind::point) {
+        result.half_sizes *= c_point_mark_size;
+        const glm::vec3 up = (std::abs(to_eye.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
+        result.side_u = glm::normalize(glm::cross(up, to_eye));
+        result.side_v = glm::cross(to_eye, result.side_u);
+        for (std::size_t i = 0; i < handle.arms.size(); ++i) {
+            const float length = glm::length(handle.arms[i].direction);
+            if (!(length > 0.0f)) {
+                continue;
+            }
+            const glm::vec3 unit = handle.arms[i].direction / length;
+            if ((glm::length(glm::cross(unit, to_eye)) >= c_kit_handle_min_direction_sine) || (drag_state == Kit_handle_drag_state::dragged)) {
+                result.arms[i] = Kit_handle_arm{.direction = (c_arm_length * result.half_sizes.x) * unit, .color = handle.arms[i].color};
+            }
+        }
     } else {
         result.start  = handle.start;
         result.side_u = (sine > 1.0e-4f) ? (across / sine) : (handle.axis_u / scale_u);
@@ -147,6 +165,25 @@ auto pick_kit_handle(
         }
     };
     const glm::vec3 u = handle.half_sizes.x * handle.side_u;
+    if (handle.kind == Kit_view_handle_kind::point) {
+        const float margin = glm::length(handle.pull);
+        const float reach  = c_kit_handle_line_pick_pixels * handle.world_per_pixel;
+        pick_segment(handle.grip - (0.5f * u), handle.grip + (0.5f * u), std::max(reach, handle.half_sizes.y));
+        if (best_t < nearest_t) { // the mark wins over the arms that begin at it
+            return Kit_handle_hit{.t = best_t, .margin = margin};
+        }
+        int part{c_kit_handle_whole};
+        for (std::size_t i = 0; i < handle.arms.size(); ++i) {
+            const float before = best_t;
+            if (glm::length(handle.arms[i].direction) > 0.0f) {
+                pick_segment(handle.grip, handle.grip + handle.arms[i].direction, reach);
+            }
+            if (best_t < before) {
+                part = static_cast<int>(i);
+            }
+        }
+        return (part == c_kit_handle_whole) ? std::optional<Kit_handle_hit>{} : Kit_handle_hit{.t = best_t, .margin = margin, .part = part};
+    }
     if (handle.kind != Kit_view_handle_kind::face) {
         const float reach = c_kit_handle_line_pick_pixels * handle.world_per_pixel;
         pick_segment(handle.grip - u, handle.grip + u, reach);
@@ -224,6 +261,16 @@ void Kit_handle_painter::add_line(const glm::vec4& color, const float width, con
     }
 }
 
+void Kit_handle_painter::add_arms(const Kit_view_handle& handle, const float strength, const float width, const int skipped_part)
+{
+    for (std::size_t i = 0; i < handle.arms.size(); ++i) {
+        const Kit_handle_arm& arm = handle.arms[i];
+        if ((glm::length(arm.direction) > 0.0f) && (static_cast<int>(i) != skipped_part)) {
+            add_line(faded(arm.color, strength), width, handle.grip + ((c_arm_begin / c_arm_length) * arm.direction), handle.grip + arm.direction);
+        }
+    }
+}
+
 void Kit_handle_painter::add_arc(const glm::vec4& color, const float width, const Kit_view_handle& handle)
 {
     constexpr int   turn_segments = 64;
@@ -266,6 +313,11 @@ void Kit_handle_painter::draw_idle(const Kit_view_handle& handle)
         add_line(color, width, handle.grip - v, handle.grip + v);
         return;
     }
+    if (handle.kind == Kit_view_handle_kind::point) {
+        add_rectangle(color, width, handle.grip, u, handle.idle_half_sizes.y * handle.side_v);
+        add_arms(handle, c_idle_segment_strength, width, c_kit_handle_whole);
+        return;
+    }
     add_line(faded(color, c_idle_segment_strength), width, handle.start, handle.grip);
     add_line(color, width, handle.grip - u, handle.grip + u);
 }
@@ -282,6 +334,16 @@ void Kit_handle_painter::draw_highlighted(const Kit_view_handle& handle)
         return;
     }
     const glm::vec3 v = handle.half_sizes.y * handle.side_v;
+    if (handle.kind == Kit_view_handle_kind::point) {
+        const bool is_whole = (handle.highlighted_part == c_kit_handle_whole);
+        add_rectangle(color, is_whole ? width : m_style.parameter_handle_idle_width, handle.grip, u, v);
+        add_arms(handle, 1.0f, is_whole ? width : m_style.parameter_handle_idle_width, handle.highlighted_part);
+        if (!is_whole) {
+            const glm::vec3& direction = handle.arms[static_cast<std::size_t>(handle.highlighted_part)].direction;
+            add_line(color, width, handle.grip + ((c_arm_begin / c_arm_length) * direction), handle.grip + direction);
+        }
+        return;
+    }
     if (handle.kind == Kit_view_handle_kind::arc) {
         add_arc (color, width, handle);
         add_line(color, m_style.parameter_handle_idle_width, handle.center, handle.center + handle.arc_u);

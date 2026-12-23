@@ -640,6 +640,7 @@ void Schematic_window::build_palette()
                 Palette_entry{.type_name = "integer", .label = "Integer"},
                 Palette_entry{.type_name = "bool",    .label = "Bool"},
                 Palette_entry{.type_name = "vector",  .label = "Vector"},
+                Palette_entry{.type_name = "components", .label = "Components"},
                 Palette_entry{.type_name = "math",    .label = "Math"},
                 Palette_entry{.type_name = "expression", .label = "Expression"},
                 Palette_entry{.type_name = "compare", .label = "Compare"},
@@ -651,7 +652,8 @@ void Schematic_window::build_palette()
             .name    = "Handles",
             .entries = {
                 Palette_entry{.type_name = std::string{c_handle_distance_type_name}, .label = "Distance Handle"},
-                Palette_entry{.type_name = std::string{c_handle_angle_type_name},    .label = "Angle Handle"}
+                Palette_entry{.type_name = std::string{c_handle_angle_type_name},    .label = "Angle Handle"},
+                Palette_entry{.type_name = std::string{c_handle_point_type_name},    .label = "Point Handle"}
             }
         },
         Palette_category{

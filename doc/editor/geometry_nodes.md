@@ -580,6 +580,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   the style, and every other operator falls back to point normals. Previews
   and `output` render by it, so a kit mesh joined with a `mesh_box` looks
   faceted.
+- **Components**: `components` gives the x, y and z of a vector as floats.
 - **Linked floats**: `integer` rounds a linked float, and `vector` takes one
   per component.
 - **Transform** applies its `matrix` input after its own values.

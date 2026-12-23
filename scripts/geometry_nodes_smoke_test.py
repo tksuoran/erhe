@@ -442,7 +442,7 @@ def section_general_nodes():
     operations: values, limits, undo, a property write, and a group made of them, which writes and reads each node."""
     S = "general-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"bool": "Values", "compare": "Values", "random": "Values", "frame": "Values", "expression": "Values", "repeat": "Points",
+    expected = {"bool": "Values", "components": "Values", "compare": "Values", "random": "Values", "frame": "Values", "expression": "Values", "repeat": "Points",
                 "switch_float": "Switch", "switch_int": "Switch", "switch_vec3": "Switch", "switch_geometry": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 

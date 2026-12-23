@@ -42,8 +42,8 @@ auto get_schematic_kind() -> const Geometry_graph_kind&
         .name   = "schematic",
         .offers = [](const std::string_view type_name) {
             constexpr std::array types{
-                std::string_view{"float"},   std::string_view{"integer"},      std::string_view{"vector"},     std::string_view{"bool"},
-                std::string_view{"math"},    std::string_view{"expression"},   std::string_view{"compare"},      std::string_view{"random"},     std::string_view{"frame"}, c_handle_distance_type_name, c_handle_angle_type_name,
+                std::string_view{"float"},   std::string_view{"integer"},      std::string_view{"vector"}, std::string_view{"components"},    std::string_view{"bool"},
+                std::string_view{"math"},    std::string_view{"expression"},   std::string_view{"compare"},      std::string_view{"random"},     std::string_view{"frame"}, c_handle_distance_type_name, c_handle_angle_type_name, c_handle_point_type_name,
                 std::string_view{"switch_float"}, std::string_view{"switch_int"}, std::string_view{"switch_vec3"}
             };
             return std::ranges::find(types, type_name) != types.end();

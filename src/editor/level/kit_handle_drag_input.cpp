@@ -136,10 +136,19 @@ auto make_turn_constraint(
     return Kit_pointer_constraint{.direction = side * glm::normalize(glm::cross(normal, to_eye)), .scale = glm::degrees(1.0f / radius)};
 }
 
+auto make_plane_constraint(const glm::vec3& normal, const glm::vec3& to_eye) -> Kit_pointer_constraint
+{
+    if (std::abs(glm::dot(normal, to_eye)) >= c_kit_handle_min_direction_sine) {
+        return Kit_pointer_constraint{.kind = Kit_pointer_constraint::Kind::plane, .direction = normal};
+    }
+    return Kit_pointer_constraint{.direction = glm::normalize(glm::cross(normal, to_eye))};
+}
+
 Kit_handle_pointer::Kit_handle_pointer(Scene_view& scene_view, const glm::vec3& grab, const Kit_pointer_constraint& constraint)
     : m_scene_view{&scene_view}
     , m_grab      {grab}
-    , m_point     {grab}
+    , m_point      {grab}
+    , m_start_point{grab}
     , m_constraint{constraint}
 {
 }
@@ -148,7 +157,8 @@ void Kit_handle_pointer::begin(const App_context& context)
 {
     m_sample = read(context);
     advance();
-    m_origin = m_offset;
+    m_origin      = m_offset;
+    m_start_point = m_point;
 }
 
 auto Kit_handle_pointer::step(const App_context& context, const Kit_pointer_motion motion) -> Step
@@ -161,7 +171,8 @@ auto Kit_handle_pointer::step(const App_context& context, const Kit_pointer_moti
         // Until the first motion event a new position is motion from before the press.
         if (!same) {
             advance();
-            m_origin = m_offset;
+            m_origin      = m_offset;
+            m_start_point = m_point;
         }
         m_moved = (motion == Kit_pointer_motion::moved);
         return Step::none;
@@ -200,6 +211,11 @@ auto Kit_handle_pointer::get_scene_view() const -> Scene_view&
 auto Kit_handle_pointer::get_motion() const -> float
 {
     return m_offset - m_origin;
+}
+
+auto Kit_handle_pointer::get_offset() const -> glm::vec3
+{
+    return m_point - m_start_point;
 }
 
 auto Kit_handle_pointer::get_point() const -> glm::vec3
@@ -249,17 +265,23 @@ auto Kit_handle_pointer::measure() -> std::optional<float>
     const std::optional<glm::vec3> ray_origin    = m_scene_view->get_control_ray_origin_in_world();
     const std::optional<glm::vec3> ray_direction = m_scene_view->get_control_ray_direction_in_world();
     const glm::vec3&               direction     = m_constraint.direction;
-    if (m_constraint.kind == Kit_pointer_constraint::Kind::turn) {
+    if (m_constraint.kind != Kit_pointer_constraint::Kind::line) {
         if (!ray_origin.has_value() || !ray_direction.has_value()) {
             return std::nullopt;
         }
         // Near the plane's vanishing line, past it, and near the center the angle says nothing of the pointer.
         const float sine = glm::dot(glm::normalize(ray_direction.value()), direction);
-        const float t    = glm::dot(m_constraint.center - ray_origin.value(), direction) / glm::dot(ray_direction.value(), direction);
+        const bool      is_plane = (m_constraint.kind == Kit_pointer_constraint::Kind::plane);
+        const glm::vec3 on_plane = is_plane ? m_grab : m_constraint.center;
+        const float t    = glm::dot(on_plane - ray_origin.value(), direction) / glm::dot(ray_direction.value(), direction);
         if (!(std::abs(sine) >= c_min_drag_sine) || !(t > 0.0f)) {
             return std::nullopt;
         }
         const glm::vec3 point  = ray_origin.value() + (t * ray_direction.value());
+        if (is_plane) {
+            m_point = point;
+            return 0.0f;
+        }
         const glm::vec3 radial = point - m_constraint.center;
         const glm::vec3 normal = glm::cross(m_constraint.axis_u, m_constraint.axis_v);
         const glm::vec2 on_axes{ // the coordinates along the axes, which a sheared frame does not keep perpendicular

@@ -717,6 +717,48 @@ TEST_F(Schematic_handle_test, an_angle_turns_right_handed_in_the_frame_of_its_an
     EXPECT_FLOAT_EQ(turns->get_output(0).get_float(), 700.0f);
 }
 
+TEST_F(Schematic_handle_test, a_point_moves_in_its_plane_in_the_frame_of_its_anchor)
+{
+    const std::shared_ptr<Mesh> a = place("a");
+    a->set_parent_from_node(glm::scale(glm::mat4{1.0f}, glm::vec3{2.0f, 1.0f, -1.0f}));
+    host.scene.update_node_transforms();
+    const std::shared_ptr<Handle_point_node> node = std::dynamic_pointer_cast<Handle_point_node>(add_value(
+        "handle_point", {{"anchor", a->get_gltf_uid()}, {"value", {1.0f, 2.0f, 3.0f}}, {"origin", {0.0f, 1.0f, 0.0f}}, {"plane", "xz"}, {"max", {5.0f, 100.0f, 100.0f}}, {"snap", {0.5f, 0.0f, 0.0f}}}
+    ));
+    schematic->update();
+    const Schematic_handle pressed = node->get_handle();
+    ASSERT_EQ(pressed.problem, nullptr) << pressed.problem;
+    expect_near(pressed.grip, glm::vec3{2.0f, 3.0f, -3.0f});
+    const auto drag = [&](const glm::vec3& offset, const int part, const Schematic_drag_snap& snap) -> glm::vec3 {
+        node->begin_drag();
+        node->drag_to(pressed, Schematic_handle_motion{.offset = offset, .part = part}, snap);
+        const glm::vec3 value = node->get_value();
+        node->read_parameters({{"value", {1.0f, 2.0f, 3.0f}}});
+        return value;
+    };
+    const Schematic_drag_snap free_drag{};
+    expect_near(drag({1.0f, 1.0f, 1.0f}, c_kit_handle_whole, free_drag), glm::vec3{1.5f, 2.0f, 2.0f});
+    expect_near(drag({1.0f, 1.0f, 1.0f}, 2, free_drag),                  glm::vec3{1.0f, 2.0f, 2.0f});
+    expect_near(drag({40.0f, 0.0f, 0.0f}, c_kit_handle_whole, free_drag), glm::vec3{5.0f, 2.0f, 3.0f});
+    const Schematic_drag_snap editor_snap{.mode = Kit_handle_snap::absolute, .step = 0.2f, .module = 4.0f};
+    expect_near(drag({0.6f, 0.0f, 0.05f}, c_kit_handle_whole, editor_snap), glm::vec3{1.5f, 2.0f, 3.0f});
+    expect_near(drag({0.6f, 0.0f, 0.0f}, c_kit_handle_whole, Schematic_drag_snap{.mode = Kit_handle_snap::absolute, .step = 0.2f, .source = Schematic_snap_step::given}), glm::vec3{1.2f, 2.0f, 3.0f});
+    node->read_parameters({{"snap_to", "module"}, {"max", {100.0f, 100.0f, 100.0f}}});
+    expect_near(drag({3.0f, 0.0f, 0.0f}, c_kit_handle_whole, editor_snap), glm::vec3{4.0f, 2.0f, 3.0f}); // z rests
+
+    nlohmann::json written;
+    node->write_parameters(written);
+    EXPECT_TRUE(node->refuse_parameters(written).empty());
+    EXPECT_FALSE(node->refuse_parameters({{"plane", "zx"}}).empty());
+    node->read_parameters({{"min", {0.0f, 200.0f, 0.0f}}});
+    EXPECT_FALSE(node->get_warnings().empty());
+
+    const std::shared_ptr<Geometry_graph_node> parts = add_value("components", {});
+    ASSERT_TRUE(link(*node, 0, *parts, 0));
+    schematic->update();
+    EXPECT_FLOAT_EQ(parts->get_output(2).get_float(), 3.0f);
+}
+
 TEST_F(Schematic_handle_test, a_property_write_is_the_start_of_the_next_edit)
 {
     const std::shared_ptr<Handle_distance_node> node = add_handle({{"value", 2.0f}});

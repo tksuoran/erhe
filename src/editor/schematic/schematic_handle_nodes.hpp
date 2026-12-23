@@ -19,6 +19,7 @@ class Kit_field_reader;
 
 inline constexpr std::string_view c_handle_distance_type_name {"handle_distance"};
 inline constexpr std::string_view c_handle_angle_type_name    {"handle_angle"};
+inline constexpr std::string_view c_handle_point_type_name    {"handle_point"};
 inline constexpr std::string_view c_schematic_anchor_parameter{"anchor"}; // the uid of a scene node
 
 [[nodiscard]] auto is_schematic_handle_type(std::string_view type_name) -> bool;
@@ -38,7 +39,7 @@ public:
     [[nodiscard]] auto get_value_driver() const -> const erhe::graph::Pin*;
     // Within a parameter gesture: the value from now on is the start, and the start moved from where the pressed handle was.
     virtual void begin_drag() = 0;
-    virtual void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) = 0;
+    virtual void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap) = 0;
     [[nodiscard]] virtual auto get_pointer_snap() const -> Kit_pointer_snap { return Kit_pointer_snap::translate; }
     virtual void write_readout(std::string& out) const = 0; // "<name> <value>", with the unit
     virtual void write_change (std::string& out) const = 0; // since begin_drag()
@@ -80,6 +81,7 @@ protected:
     virtual void kind_imgui() = 0;
     [[nodiscard]] auto vec3_row (std::size_t input_slot, glm::vec3& constant) -> bool;
     [[nodiscard]] auto float_row(const char* label, float& value) -> bool;
+    [[nodiscard]] auto constant_vec3_row(const char* label, glm::vec3& value) -> bool; // of a parameter without a pin
     [[nodiscard]] auto anchor_row() -> bool; // whether the anchor changed
 
     // A number that is not finite is null in JSON.
@@ -129,8 +131,8 @@ protected:
     void value_imgui() override;
     void range_imgui();
     void read_kind_fields(Kit_field_reader& reader) override;
-    // The start moved by the change, in units of the value, snapped and held within the range.
-    void drag_by(float change, const Kit_handle_drag_options& options);
+    // The start moved by the change, in units of the value as the step of the editor is, snapped and held within the range.
+    void drag_by(float change, const Schematic_drag_snap& snap, float editor_step);
 
     float m_value      {0.0f};
     float m_min        {0.0f};
@@ -146,7 +148,7 @@ public:
     explicit Handle_distance_node(App_context& context);
 
     [[nodiscard]] auto get_handle() const -> Schematic_handle override;
-    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) override;
+    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap) override;
     void write_readout   (std::string& out) const override;
     void write_change    (std::string& out) const override;
     void write_parameters(nlohmann::json& out) const override;
@@ -174,7 +176,7 @@ public:
     explicit Handle_angle_node(App_context& context);
 
     [[nodiscard]] auto get_handle() const -> Schematic_handle override;
-    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step) override;
+    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap) override;
     [[nodiscard]] auto get_pointer_snap() const -> Kit_pointer_snap override { return Kit_pointer_snap::rotate; }
     void write_readout   (std::string& out) const override;
     void write_change    (std::string& out) const override;
@@ -197,6 +199,63 @@ private:
     glm::vec3 m_axis     {0.0f, 1.0f, 0.0f};
     glm::vec3 m_reference{1.0f, 0.0f, 0.0f}; // the direction of 0: its part across the axis
     float     m_radius   {1.0f};             // meters in the frame of the anchor
+};
+
+// The axes of the anchor's frame that a drag of a point changes.
+enum class Schematic_plane : unsigned int {
+    free = 0, // all: the drag goes in the plane of the view
+    xz,
+    xy,
+    yz
+};
+[[nodiscard]] auto c_str(Schematic_plane plane) -> const char*;
+
+enum class Schematic_point_snap : unsigned int {
+    step = 0, // Snap, or the Move tool's step for an axis where that is 0
+    module    // the module of the level
+};
+[[nodiscard]] auto c_str(Schematic_point_snap snap) -> const char*;
+
+// The value is a place, from the origin along the axes of the anchor's frame.
+class Handle_point_node final : public Schematic_handle_node
+{
+public:
+    explicit Handle_point_node(App_context& context);
+
+    [[nodiscard]] auto get_value() const -> glm::vec3; // as the output has it, whether evaluated or not
+    [[nodiscard]] auto get_value_json() const -> nlohmann::json override;
+    [[nodiscard]] auto get_handle() const -> Schematic_handle override;
+    void begin_drag() override;
+    void drag_to(const Schematic_handle& pressed, const Schematic_handle_motion& motion, const Schematic_drag_snap& snap) override;
+    void write_readout   (std::string& out) const override;
+    void write_change    (std::string& out) const override;
+    void evaluate(Geometry_graph& graph) override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    void write_parameters(nlohmann::json& out) const override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+    static const erhe::property::Property<glm::vec3>            value_property;
+    static const erhe::property::Property<glm::vec3>            min_property;
+    static const erhe::property::Property<glm::vec3>            max_property;
+    static const erhe::property::Property<glm::vec3>            snap_property;
+    static const erhe::property::Property<Schematic_point_snap> snap_to_property;
+    static const erhe::property::Property<Schematic_plane>      plane_property;
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+
+private:
+    [[nodiscard]] auto get_range_problem() const -> const char* override;
+    void value_imgui() override;
+    void kind_imgui() override;
+    void read_kind_fields(Kit_field_reader& reader) override;
+
+    glm::vec3            m_value      {0.0f};
+    glm::vec3            m_min        {-100.0f};
+    glm::vec3            m_max        {100.0f};
+    glm::vec3            m_snap       {0.0f};
+    Schematic_point_snap m_snap_to    {Schematic_point_snap::step};
+    Schematic_plane      m_plane      {Schematic_plane::free};
+    glm::vec3            m_start_value{0.0f}; // of the drag
 };
 
 } // namespace editor

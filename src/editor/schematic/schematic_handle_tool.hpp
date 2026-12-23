@@ -59,9 +59,9 @@ public:
     void clear_analytic_hover(Scene_view& scene_view) override;
 
     // The drag of a handle, pointer or scripted: a parameter gesture on its node. Each returns the refusal, empty for none.
-    [[nodiscard]] auto begin_drag(const std::shared_ptr<Schematic_handle_node>& node, Kit_handle_drag_source source) -> std::string;
+    [[nodiscard]] auto begin_drag(const std::shared_ptr<Schematic_handle_node>& node, Kit_handle_drag_source source, int part = c_kit_handle_whole) -> std::string;
     // motion: the whole of it since the begin, from where the handle was then.
-    void step_drag   (const Schematic_handle_motion& motion, const Kit_handle_drag_options& options, Schematic_snap_step step);
+    void step_drag   (const Schematic_handle_motion& motion, const Schematic_drag_snap& snap);
     void release_drag(); // one undo entry
     void cancel_drag ();
     [[nodiscard]] auto get_drag_source() const -> std::optional<Kit_handle_drag_source>; // of the live drag
@@ -69,7 +69,8 @@ public:
     [[nodiscard]] auto get_hovered    () const -> std::shared_ptr<Schematic_handle_node>;
     // Why the handle takes no drag, empty when it does.
     [[nodiscard]] auto get_drag_refusal(const Schematic_handle_node& node) const -> std::string;
-    // Whether the view draws and picks the handle.
+    // The handle as the view draws and picks it; nullopt when it does not.
+    [[nodiscard]] auto get_view_handle(const Scene_view& scene_view, const Schematic_handle_node& node) const -> std::optional<Kit_view_handle>;
     [[nodiscard]] auto is_shown(const Scene_view& scene_view, const Schematic_handle_node& node) const -> bool;
     // The readout's texts of the dragged handle, else of the hovered one (cleared, then filled); the second is the change during
     // a drag, else why the handle takes none. False for no handle.
@@ -86,9 +87,10 @@ private:
 
     void on_hover_scene_view(Hover_scene_view_message& message);
     [[nodiscard]] auto is_pointer_drag_live() const -> bool;
+    [[nodiscard]] auto make_view_handle(const Scene_view& scene_view, const Kit_handle_eye& eye, const Schematic_handle_node& node) const -> std::optional<Kit_view_handle>;
+    [[nodiscard]] auto make_constraint(const Scene_view& scene_view) const -> Kit_pointer_constraint; // of the drag that begins
     // Null when the view shows no handles.
     [[nodiscard]] auto get_handles_in_view(const Scene_view& scene_view) const -> const std::vector<std::shared_ptr<Schematic_handle_node>>*;
-    [[nodiscard]] auto make_view_handle(const Scene_view& scene_view, const Kit_handle_eye& eye, const Schematic_handle_node& node) const -> std::optional<Kit_view_handle>;
 
     class Hovered
     {
@@ -96,6 +98,7 @@ private:
         const Scene_view*                    scene_view{nullptr}; // compared only, never dereferenced
         std::weak_ptr<Schematic_handle_node> node;
         glm::vec3                            position  {0.0f}; // on the control ray
+        int                                  part      {c_kit_handle_whole};
     };
     std::optional<Hovered> m_hovered;
 
@@ -106,6 +109,7 @@ private:
         std::weak_ptr<Schematic_handle_node> node;
         Kit_handle_drag_source               source {Kit_handle_drag_source::pointer};
         Schematic_handle                     pressed; // the handle at the begin
+        int                                  part   {c_kit_handle_whole};
     };
     std::optional<Drag>               m_drag;
     std::optional<Kit_handle_pointer> m_pointer; // from the press to the release

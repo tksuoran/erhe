@@ -22,6 +22,7 @@ Launches its headless editor through prepared_asset_verify.Editor (doc/testing.m
   handles    the handle nodes: palette, anchor, link, a pointer drag that the wall follows, what ends and refuses one, frames,
              copies, save and load; writes logs/schematic_handle_hover.png, _drag.png and _views.png
   handle-angle  the angle handle: turns, limits, the wrap, snap, edge on, mirrored; writes logs/schematic_handle_angle_drag.png
+  handle-point  the point handle: planes, arms, snap, its components on a wall; writes logs/schematic_handle_point_drag.png
   roundtrip  save and load of the graph, and what a save leaves out
   usd        save and load as USD, Schematic.shown included (skipped by an editor built without USD)
   scale      not in the full run: the times of a scene of --pieces pieces, with and without a schematic that follows it
@@ -794,7 +795,9 @@ def check_usd(editor, work):
     uids = {p["name"]: p["uid"] for p in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]}
     add_value(editor, scene, "handle_distance", {"anchor": uids["untouched"], "value": 1.5, "axis": [1.0, 0.0, 0.0]}, [-600.0, 300.0])
     add_value(editor, scene, "handle_distance", {"value": 0.5}, [-600.0, 600.0])
-    placed = lambda name: sorted((h["value"], h["anchor_name"], h["position"], h["problem"]) for h in editor.call("schematic_get_handles", {"scene_name": name})["handles"])
+    add_value(editor, scene, "handle_angle", {"anchor": uids["moved"], "value": 45.0, "max": 720.0}, [-600.0, 900.0])
+    add_value(editor, scene, "handle_point", {"anchor": uids["moved"], "value": [1.0, 2.0, 3.0], "plane": "xy", "snap_to": "module"}, [-600.0, 1200.0])
+    placed = lambda name: sorted((h["type"], str(h["value"]), h["anchor_name"], h["position"], h["problem"]) for h in editor.call("schematic_get_handles", {"scene_name": name})["handles"])
     placed_before = placed(scene)
     before = state(scene)
     path = os.path.join(work, "schematic.usda")
@@ -805,7 +808,7 @@ def check_usd(editor, work):
     named = sorted(re.findall(r'string inputs:node = "([^"]*)"', text))
     check("it holds the linked and the moved piece by their prim paths and no other", [n.rsplit("/", 1)[-1] for n in named] == ["linked", "moved"] and all("/" in n for n in named), str(named))
     anchors = re.findall(r'string inputs:anchor = "([^"]*)"', text)
-    check("it holds the anchor of a handle node by its prim path", sorted(a.rsplit("/", 1)[-1] for a in anchors if a) == ["untouched"] and uids["untouched"] not in text, str(anchors))
+    check("it holds the anchor of a handle node by its prim path", sorted(a.rsplit("/", 1)[-1] for a in anchors if a) == ["moved", "moved", "untouched"] and uids["untouched"] not in text, str(anchors))
     step(editor, "delete_nodes", {"scene_name": scene, "ids": [Schematic(editor, scene).node("untouched")["scene_node_id"]]})
     lost_path = os.path.join(work, "schematic_lost.usda")
     editor.save(scene, lost_path)
@@ -815,7 +818,7 @@ def check_usd(editor, work):
     check("a handle saved without its anchor loads as one whose anchor is not in the scene", len(found) == 1 and "not in the scene" in (found[0]["problem"] or ""), str(found))
     editor.close(lost)
     loaded = load(editor, path)
-    check("the handles loaded from USD are at their anchors", placed(loaded) == placed_before and placed_before[1][1] == "untouched", f"{placed(loaded)}, {placed_before}")
+    check("the handles loaded from USD are at their anchors", placed(loaded) == placed_before and sorted(str(p[2]) for p in placed_before) == ["None", "moved", "moved", "untouched"], f"{placed(loaded)}, {placed_before}")
     after = state(loaded)
     check("the schematic loaded from USD is the saved one", after == before, f"{after}\nsaved {before}")
     check_names(editor, loaded, "Schematic.shown false loads from USD", ["linked", "moved", "untouched"])
@@ -2836,6 +2839,133 @@ def check_handle_angle(editor, work):
     s.close()
 
 
+def check_handle_point(editor, work):
+    """The node handle_point: a point dragged in a plane, or along an arm, whose components drive a wall."""
+    images = os.path.join(pav.REPO_ROOT, "logs")
+    s = Handle_scene(editor, ("architecture.wall", "wall", [0.0, 0.0, 0.0], {}), ("basic.block", "block", [12.0, 0.0, 0.0], {}))
+    scene = s.scene
+    start = [3.0, 2.0, 1.0]
+    node = add_value(editor, scene, "handle_point", {"anchor": s.uids["wall"], "value": start, "min": [0.5, 0.5, -5.0], "max": [6.0, 6.0, 5.0]}, [-900.0, 0.0])
+    parts = add_value(editor, scene, "components", {}, [-600.0, 0.0])
+    connect(editor, scene, node, parts)
+    pins = Schematic(editor, scene).node("wall")
+    for slot, name in ((0, "length"), (1, "height")):
+        step(editor, "schematic_connect", {"scene_name": scene, "source_node_id": parts, "source_slot": slot, "sink_node_id": pins["id"], "sink_slot": slot_of(pins, name)})
+    size = lambda: [next(p for p in s.pieces() if p["name"] == "wall")["parameters"][name] for name in ("length", "height")]
+    follows = lambda: is_near(size(), s.handle(node)["value"][:2])
+    check("the components of the point drive two parameters of a wall", size() == [3.0, 2.0], str(size()))
+    s.frame([4.0, 5.0, 11.0], [2.0, 1.5, 0.0], 3.0)
+    shown = s.handle(node, viewport=s.view["title"])
+    check("the point is shown at its place, with an arm for each axis", shown["shown"] and is_near(shown["position"], start) and sorted(shown["arm_window_positions"]) == ["x", "y", "z"], str(shown))
+    state = s.hover(node)
+    check("the pointer on it hovers it, with its place", state["hovered"] == node and "3.000, 2.000, 1.000 m" in (state["readout"] or {}).get("value", ""), str(state["readout"]))
+
+    # Free: the plane of the view.
+    before, depth = shown_state(editor, scene), undo_depth(editor)
+    at = s.press(node)
+    seen = []
+    for i in range(1, 6):
+        s.move([at[0] + 20 * i, at[1] - 16 * i])
+        seen.append((s.handle(node, viewport=s.view["title"]), follows()))
+    under = [abs(h["window_position"][0] - (at[0] + 20 * (i + 2))) + abs(h["window_position"][1] - (at[1] - 16 * (i + 2))) for i, (h, _) in enumerate(seen[1:])]
+    check("a free drag keeps the point under the pointer, and the wall follows at every step", max(under) < 4.0 and all(ok for _, ok in seen), f"{under}, {[h['value'] for h, _ in seen]}")
+    editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_handle_point_drag.png")})
+    held = shown_state(editor, scene)
+    check("no entry before the release", undo_depth(editor) == depth)
+    release(editor)
+    check("the release keeps what shows, in one entry", shown_state(editor, scene) == held and undo_depth(editor) == depth + 1, difference(held, shown_state(editor, scene)))
+    step(editor, "undo")
+    check("whose undo gives the start back", shown_state(editor, scene) == before, difference(before, shown_state(editor, scene)))
+    at = s.press(node)
+    s.move([at[0] + 40, at[1] - 40])
+    s.move([at[0] + 60, at[1] - 60])
+    moved = s.handle(node)["value"]
+    s.escape()
+    check("Escape gives it back too", moved != start and shown_state(editor, scene) == before and undo_depth(editor) == depth, str(moved))
+
+    def drag_to(world, arm=None, control=False):
+        """The value of a drag by the mark, or an arm, that takes the point from its place to the world position; not recorded."""
+        h = s.hover(node) and s.handle(node, viewport=s.view["title"])
+        grab = [round(c) for c in (h["arm_window_positions"][arm] if arm else h["window_position"])]
+        origin = s.pixel(h["position"])
+        target = s.pixel(world)
+        editor.call("mouse_wheel", {"x": grab[0], "y": grab[1], "dy": 0.0})
+        editor.wait_frames(3)
+        editor.call("mouse_drag", {"from": grab, "to": grab, "frames": 2, "hold": True})
+        editor.wait_idle()
+        if control:
+            s.control(True)
+        end = [grab[i] + target[i] - origin[i] for i in range(2)]
+        s.move([grab[0] + 3, grab[1]])
+        s.move(end)
+        value = s.handle(node)["value"]
+        if control:
+            s.control(False)
+        s.escape()
+        return value
+
+    # The arms, and the planes.
+    along = {axis: drag_to([start[i] + (0.8 if i == index else 0.0) for i in range(3)], arm=axis) for index, axis in enumerate("xyz")}
+    check("a drag of an arm goes along its axis alone", all(is_near(v[index], start[index] + 0.8, 0.12) and [v[i] for i in range(3) if i != index] == [start[i] for i in range(3) if i != index]
+          for index, v in enumerate(along.values())), str(along))
+    for plane, target in (("xz", [4.0, 2.0, 2.0]), ("xy", [4.0, 3.0, 1.0]), ("yz", [3.0, 3.0, 2.0])):
+        s.set(node, plane=plane)
+        s.frame([9.0, 5.0, 9.0], [2.0, 1.5, 0.0], 3.0)
+        arms = s.handle(node, viewport=s.view["title"])["arm_window_positions"]
+        value = drag_to(target)
+        check(f"in the plane {plane} the point goes where the pointer is on it", is_near(value, target, 0.03) and sorted(arms) == sorted(plane), f"{value}, {sorted(arms)}")
+    s.set(node, plane="xz")
+    snapped = [drag_to([3.93, 2.0, 1.52], control=True)]
+    s.set(node, snap=[0.75, 0.0, 0.0])
+    snapped.append(drag_to([3.93, 2.0, 1.52], control=True))
+    s.set(node, snap_to="module")
+    snapped.append(drag_to([3.93, 2.0, 1.72], control=True))
+    check("Ctrl snaps to the Move tool's step, the node's own per axis, and the module of the level",
+          is_near(snapped[0], [3.9, 2.0, 1.5], 1.0e-3) and is_near(snapped[1], [3.75, 2.0, 1.5], 1.0e-3) and is_near(snapped[2], [4.0, 2.0, 2.0]), str(snapped))
+    check("the box holds it", s.script(node, offset=[50.0, 50.0, -50.0], release=False)["value"] == [6.0, 2.0, -5.0], str(s.handle(node)["value"]))
+    s.script(node, "cancel")
+    check("an offset that is no place is refused", "[x, y, z]" in refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": node, "offset": 1.0}))
+
+    # The plane seen edge on: along the line that it is on the screen.
+    s.frame([2.0, 2.0, 12.0], [2.0, 2.0, 0.0], 3.0)
+    value = drag_to([4.0, 3.0, 1.0])
+    check("edge on to the plane the drag goes along the line it is on the screen", is_near(value, [4.0, 2.0, 1.0], 0.05), str(value))
+    s.set(node, plane="free", snap_to="step", snap=[0.0, 0.0, 0.0])
+    arms = s.handle(node, viewport=s.view["title"])["arm_window_positions"]
+    check("an arm along the line of sight is not there", sorted(arms) == ["x", "y"], str(sorted(arms)))
+
+    # Refusals, a frame that is mirrored, odd values.
+    number = add_value(editor, scene, "vector", {"value": [2.0, 1.0, 0.0]}, [-1200.0, 0.0])
+    connect(editor, scene, number, node)
+    state = s.hover(node)
+    text = refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": node, "offset": [1.0, 0.0, 0.0]})
+    check("a linked point is where the link says, takes no drag and says so on hover", s.handle(node)["value"] == [2.0, 1.0, 0.0] and size() == [2.0, 1.0] and "Driven by Vector.value" in text
+          and "Driven by Vector.value" in str(state["readout"]), f"{text}, {state['readout']}")
+    step(editor, "undo")
+    step(editor, "physics_play", {"scene_name": scene})
+    text = refused(editor, "schematic_drag_handle", {"scene_name": scene, "node_id": node, "offset": [1.0, 0.0, 0.0]})
+    check("a playing scene takes no drag", "play" in text.lower(), text)
+    step(editor, "physics_stop", {"scene_name": scene, "result": "revert"})
+    step(editor, "set_node_transform", {"scene_name": scene, "node_id": s.ids["block"], "translation": [12.0, 0.0, 0.0], "scale": [-2.0, 1.0, 1.0]})
+    mirrored = add_value(editor, scene, "handle_point", {"anchor": s.uids["block"], "value": [1.0, 0.0, 0.0]}, [-900.0, 500.0])
+    check("in a scaled and mirrored frame the grip goes with the drag", is_near(s.handle(mirrored)["position"], [10.0, 0.0, 0.0])
+          and is_near(s.script(mirrored, offset=[-1.0, 0.5, 0.0])["value"], [1.5, 0.5, 0.0]) and is_near(s.handle(mirrored)["position"], [9.0, 0.5, 0.0]), str(s.handle(mirrored)))
+    for label, parameters, words, shown in (("a value that is not finite", {"value": [None, 0.0, 0.0]}, "not finite", False), ("min above max", {"min": [0.0, 200.0, 0.0]}, "Min is above max", True)):
+        s.set(mirrored, **parameters)
+        found = s.graph_node(mirrored).get("warnings", [])
+        check(f"{label} is a warning", any(words in w for w in found) and (s.handle(mirrored)["problem"] is None) == shown, str(found))
+        step(editor, "undo")
+
+    saved = [(h["type"], h["value"], h["anchor_name"], h["position"]) for h in s.handles()["handles"]]
+    path = os.path.join(work, "handle_point.glb")
+    editor.save(scene, path)
+    loaded = load(editor, path)
+    found = [(h["type"], h["value"], h["anchor_name"], h["position"]) for h in editor.call("schematic_get_handles", {"scene_name": loaded})["handles"]]
+    check("a saved scene has the points again", found == saved and len(saved) == 2, f"{found}, {saved}")
+    editor.close(loaded)
+    s.close()
+
+
 def attachment_text(editor, scene, node, connector, target, target_connector):
     """A Kit_piece.attachment record between two nodes that stay where they are."""
     uids = attachment_text.uids.setdefault(scene, {})
@@ -2847,7 +2977,7 @@ def attachment_text(editor, scene, node, connector, target, target_connector):
 attachment_text.uids = {}
 
 
-GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "handle-angle": check_handle_angle, "roundtrip": check_roundtrip, "usd": check_usd}
+GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inline_edit, "links": check_links, "live": check_live, "piece-links": check_piece_links, "priority": check_priority, "unread": check_unread, "connections": check_connections, "connect-edit": check_connect_edit, "cut": check_cut, "handles": check_handles, "handle-angle": check_handle_angle, "handle-point": check_handle_point, "roundtrip": check_roundtrip, "usd": check_usd}
 
 
 def main():

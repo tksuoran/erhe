@@ -77,6 +77,26 @@ const Property<glm::vec3> Vector_value_node::value_property = Property<glm::vec3
     mark_node_dirty
 );
 
+auto Components_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Components_node");
+    return s_id;
+}
+
+auto Components_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const Property<glm::vec3> Components_node::value_property = Property<glm::vec3>::register_member(
+    "value", Components_node::property_owner_type(), &Components_node::m_value,
+    Property_metadata{
+        .flags  = erhe::property::Property_flags::none,
+        .ui     = Property_ui{.step = 0.01f, .group = "Parameters", .label = "Value"}
+    },
+    mark_node_dirty
+);
+
 auto Bool_value_node::property_owner_type() -> erhe::property::Owner_type
 {
     static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Bool_value_node");
@@ -222,6 +242,47 @@ void Vector_value_node::write_parameters(nlohmann::json& out) const
 }
 
 void Vector_value_node::read_parameters(const nlohmann::json& in)
+{
+    m_value = read_vec3(in, "value", m_value);
+    mark_dirty();
+}
+
+Components_node::Components_node()
+    : Geometry_graph_node{"Components"}
+{
+    make_input_pin (Geometry_pin_key::vec3_value,  "value");
+    make_output_pin(Geometry_pin_key::float_value, "x");
+    make_output_pin(Geometry_pin_key::float_value, "y");
+    make_output_pin(Geometry_pin_key::float_value, "z");
+}
+
+void Components_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const glm::vec3 value = get_input(0).get_vec3(m_value);
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        set_output(static_cast<std::size_t>(axis), Geometry_payload{.value = value[axis]});
+    }
+}
+
+void Components_node::imgui()
+{
+    const erhe::graph::Pin& pin   = get_input_pins()[0];
+    const glm::vec3         shown = get_input(0).get_vec3(m_value);
+    if (graph_input_row(pin, &m_value.x, pin.get_links().empty() ? nullptr : &shown.x, 3)) { mark_dirty(); }
+    for (std::size_t i = 0; i < 3; ++i) {
+        graph_parameter_row(get_output_pins()[i].get_name().data());
+        graph_line_pin(get_output_pins()[i]);
+        ImGui::Text("%.3f", static_cast<double>(get_output(i).get_float()));
+    }
+}
+
+void Components_node::write_parameters(nlohmann::json& out) const
+{
+    write_vec3(out, "value", m_value);
+}
+
+void Components_node::read_parameters(const nlohmann::json& in)
 {
     m_value = read_vec3(in, "value", m_value);
     mark_dirty();

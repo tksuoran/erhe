@@ -35,7 +35,7 @@ using json = nlohmann::json;
 // The types doc/plans/level_kit_graph_shapes.md "B1 results" finds safe, the general nodes and the part nodes. None calls
 // a callback of a shape: Kit_shape_instances::evaluate() keeps its inputs in a thread_local that a nested call would reuse.
 constexpr std::string_view c_node_types[] = {
-    "float", "integer", "vector", "bool", "math", "expression", "compare", "random", "frame",
+    "float", "integer", "vector", "components", "bool", "math", "expression", "compare", "random", "frame",
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part",
     "passthrough", "group_input", "group_output",
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",

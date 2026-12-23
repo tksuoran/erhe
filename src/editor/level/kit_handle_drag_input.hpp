@@ -80,6 +80,7 @@ class Kit_pointer_constraint
 public:
     enum class Kind : unsigned int {
         line = 0,
+        plane,
         turn // about an axis, in the plane of axis_u and axis_v
     };
     Kind      kind     {Kind::line};
@@ -99,6 +100,9 @@ public:
     const glm::vec3& grip,
     const glm::vec3& to_eye
 ) -> Kit_pointer_constraint;
+
+// The plane across the unit normal. Where the view is nearly edge on to it the drag goes along the line it is on the screen.
+[[nodiscard]] auto make_plane_constraint(const glm::vec3& normal, const glm::vec3& to_eye) -> Kit_pointer_constraint;
 
 // Which of the Transform tool's snap settings a drag takes.
 enum class Kit_pointer_snap : unsigned int {
@@ -126,7 +130,8 @@ public:
     [[nodiscard]] auto step          (const App_context& context, Kit_pointer_motion motion) -> Step;
     [[nodiscard]] auto has_moved     () const -> bool;
     [[nodiscard]] auto get_scene_view() const -> Scene_view&;
-    [[nodiscard]] auto get_motion    () const -> float;     // since the press: meters along the line times its scale, or degrees
+    [[nodiscard]] auto get_motion    () const -> float;     // since the press: meters along the line times its scale, or degrees; 0 in a plane
+    [[nodiscard]] auto get_offset    () const -> glm::vec3; // line and plane: since the press, in world space
     [[nodiscard]] auto get_point     () const -> glm::vec3; // world: the grabbed point where the drag has it
     [[nodiscard]] auto is_alt_held   () const -> bool;
     // The snap of the Move or the Rotate tool, its switch or Ctrl held.
@@ -152,6 +157,7 @@ private:
     Scene_view* m_scene_view;
     glm::vec3   m_grab;
     glm::vec3   m_point;        // the grabbed point where the drag has it
+    glm::vec3   m_start_point;  // and where the motion starts
     Kit_pointer_constraint m_constraint;
     std::optional<float>   m_angle; // turn: as last measured
     float       m_origin{0.0f}; // the pointer along the constraint, where the motion starts

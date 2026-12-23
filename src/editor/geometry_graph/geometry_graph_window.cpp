@@ -1421,6 +1421,7 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "float",   .label = "Float"},
                 Palette_entry{.type_name = "integer", .label = "Integer"},
                 Palette_entry{.type_name = "vector",  .label = "Vector"},
+                Palette_entry{.type_name = "components", .label = "Components"},
                 Palette_entry{.type_name = "bool",    .label = "Bool"},
                 Palette_entry{.type_name = "math",    .label = "Math"},
                 Palette_entry{.type_name = "expression", .label = "Expression"},

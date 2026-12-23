@@ -25,6 +25,8 @@ using namespace mcp_server_detail;
 
 namespace {
 
+constexpr const char* c_axis_names[] = {"x", "y", "z"};
+
 [[nodiscard]] auto make_vec3_json(const glm::vec3& v) -> json
 {
     return json::array({v.x, v.y, v.z});
@@ -52,14 +54,32 @@ namespace {
         entry["direction"]      = make_vec3_json(handle.direction);
         if (handle.kind == Schematic_handle_kind::distance) {
             entry["world_per_unit"] = handle.world_per_unit;
-        } else {
+        } else if (handle.kind == Schematic_handle_kind::angle) {
             entry["axis_u"] = make_vec3_json(handle.axis_u);
             entry["axis_v"] = make_vec3_json(handle.axis_v);
+        } else {
+            entry.erase("direction");
+            entry["axes"] = json::object(); // those a drag may change
+            for (glm::length_t axis = 0; axis < 3; ++axis) {
+                if (handle.moves[axis]) {
+                    entry["axes"][c_axis_names[axis]] = make_vec3_json(handle.axes[axis]);
+                }
+            }
         }
     }
     if (scene_view != nullptr) {
-        entry["shown"]           = tool.is_shown(*scene_view, node);
+        const std::optional<Kit_view_handle> view_handle = tool.get_view_handle(*scene_view, node);
+        entry["shown"]           = view_handle.has_value();
         entry["window_position"] = (handle.problem == nullptr) ? window_position_json(*scene_view, handle.grip) : json(nullptr);
+        if (view_handle.has_value() && (view_handle.value().kind == Kit_view_handle_kind::point)) {
+            entry["arm_window_positions"] = json::object();
+            for (glm::length_t axis = 0; axis < 3; ++axis) {
+                const glm::vec3& arm = view_handle.value().arms[static_cast<std::size_t>(axis)].direction;
+                if (glm::length(arm) > 0.0f) {
+                    entry["arm_window_positions"][c_axis_names[axis]] = window_position_json(*scene_view, handle.grip + (0.75f * arm));
+                }
+            }
+        }
     }
     return entry;
 }
@@ -132,10 +152,22 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
     if (!steps && (action != "release") && (action != "cancel")) {
         return refuse("action must be drag (the default), move, release or cancel");
     }
-    if (steps != (args.contains("offset") && args.at("offset").is_number() && std::isfinite(args.at("offset").get<float>()))) {
-        return refuse("offset, meters along the handle's direction or degrees, is for drag and move, and they need it");
+    const auto is_offset = [](const json& number) { return number.is_number() && std::isfinite(number.get<float>()); };
+    Schematic_handle_motion motion;
+    if (steps) {
+        const json offset   = args.value("offset", json{});
+        const bool is_point = (node->get_handle().kind == Schematic_handle_kind::point);
+        if (is_point && offset.is_array() && (offset.size() == 3) && std::ranges::all_of(offset, is_offset)) {
+            motion.offset = glm::vec3{offset[0].get<float>(), offset[1].get<float>(), offset[2].get<float>()};
+        } else if (!is_point && is_offset(offset)) {
+            motion.amount = offset.get<float>();
+        } else {
+            return refuse("drag and move need offset: meters along the handle's direction, degrees for an angle handle, [x, y, z] meters in world space for a point handle");
+        }
+    } else if (args.contains("offset")) {
+        return refuse("offset is for drag and move");
     }
-    Kit_handle_drag_options options;
+    Schematic_drag_snap snap{.source = Schematic_snap_step::given};
     if (args.contains("snap")) {
         if (!steps || !args.at("snap").is_number() || !(args.at("snap").get<float>() > 0.0f)) {
             return refuse("snap must be a step above zero, in units of the value, for drag or move");
@@ -144,8 +176,8 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
         if ((mode != "absolute") && (mode != "relative")) {
             return refuse("snap_mode is absolute (the default) or relative");
         }
-        options.snap      = (mode == "relative") ? Kit_handle_snap::relative : Kit_handle_snap::absolute;
-        options.snap_step = args.at("snap").get<float>();
+        snap.mode = (mode == "relative") ? Kit_handle_snap::relative : Kit_handle_snap::absolute;
+        snap.step = args.at("snap").get<float>();
     }
     Schematic_handle_tool& tool = *m_context.schematic_handle_tool;
     if (tool.get_drag_source() == Kit_handle_drag_source::pointer) {
@@ -159,7 +191,7 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
         return refuse("no held drag of '" + node->get_name() + "' (any other change of a scene ends it)");
     }
     if (steps) {
-        tool.step_drag(Schematic_handle_motion{.amount = args.at("offset").get<float>()}, options, Schematic_snap_step::given);
+        tool.step_drag(motion, snap);
         if (!tool.get_dragged()) {
             return refuse("the drag ended");
         }

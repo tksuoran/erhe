@@ -284,8 +284,8 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A9 | Built (`doc/editor/schematic_view.md` "Connections"). Ids of connector pins and links are odd (`is_connector_id()`), those of the graph even | S | opus | A8 |
 | A10 | Built: `level/kit_handle_view.*` holds the view form, pick, drawing and readout of a handle in world space (`Kit_world_handle`); it knows nothing of pieces. `measure_pointer()` and the drag are still in `Kit_piece_handle_tool`; A11 decides whether the former moves | M | opus | - |
 | A11 | Built: `handle_distance` (`doc/editor/schematic_view.md` "Handle nodes"). A new kind is a `Schematic_handle_kind`, a subclass of `Schematic_handle_node` and its name in `is_schematic_handle_type()`; `step_drag()` takes a scalar along a direction | M | opus | A5, A10 |
-| A12 | `handle_angle` with the arc form; group `handle-angle` | M | opus | A11 |
-| A13 | `handle_point` on `Point_set_tool`; group `handle-point` | M | opus | A11 |
+| A12 | Built: `handle_angle` (`doc/editor/schematic_view.md` "Handle nodes") | M | opus | A11 |
+| A13 | Built: `handle_point` and `components`. It is no point of a `Point_set_tool`: that shows one scene at a time, takes the gizmo from the selected node and has no readout or refusal | M | opus | A11 |
 | A14 | Final pass (overview "Harness"), then the user's windowed test | - | orchestrator | all |
 
 A3 is the first usable step: the window shows the pieces and edits them
