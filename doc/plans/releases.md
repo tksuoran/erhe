@@ -80,7 +80,7 @@ off (`doc/building.md` "Notes on Specific Options"): a release has wrappers of i
 set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=lightusd`; Linux sets `box3d`
 physics.
 P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built with GCC 13 on Ubuntu 24.04:
-- Built with the tree and needed beside the executable: `libgeogram.so.1.10.2` and `libtbb.so.12`, by the editor alone. The GCC
+- Built with the tree and needed beside the executable: `libgeogram.so.1.10.3` and `libtbb.so.12`, by the editor alone. The GCC
   of Ubuntu links with `--as-needed`; in a tree of clang hextiles and bfxr need both too (through `erhe::renderer`).
 - From the system: `libz`, `libX11`, `libstdc++`, `libgcc_s`, `libm`, `libc`, and with clang `libatomic`. FreeType, HarfBuzz and
   fastgltf link no library that the build machine has installed (`doc/cmake_conventions.md` "Dependencies").
@@ -103,7 +103,7 @@ editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (
 is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), so a double
 click opens a console window too. macOS: the install rules make the bundle ([../building.md](../building.md) "Packages of macOS"), and the Vulkan build looks for an installed Vulkan SDK
 (`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
-Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.2.dylib` and
+Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.3.dylib` and
 `libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
 machine's SDK unless `CMAKE_OSX_DEPLOYMENT_TARGET` is set, which it is (D16).
 P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or by hand; Linux

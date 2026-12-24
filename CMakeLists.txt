@@ -404,21 +404,13 @@ endif()
 CPMAddPackage(
     NAME              geogram
     # The tksuoran fork carries a stable tag plus erhe's local patches.
-    # erhe-2026-10-03d is upstream main b8318618 (2026-10-03, tagged
-    # erhe-2026-10-03-upstream in the fork) plus the fork's warnings/all
-    # branch rebased onto it: clang 18
-    # -Weverything fixes (statement-safe geo_assert macros, unused and broken
-    # PoissonRecon Allocator::rollBack() removed as upstream PoissonRecon did,
-    # TBBThreadManager overrides, explicit
-    # __float128 conversions, stb include-site pragmas, TBB headers included
-    # as system headers, and
-    # -Wno-unsafe-buffer-usage / -Wno-switch-default). Each fix also has
-    # its own warnings/<class> branch in the fork, for upstreaming. The
-    # former fork fixes (thread-local ProgressTask, create_sub_elements
-    # quadratic growth #371) are upstreamed, and the stb_image symbol clash
-    # that forced the fork's image_serializer_stb removal no longer exists -
-    # geogram is the only stb_image implementation left in the dependency
-    # set (erhe image I/O moved to wuffs/fpng).
+    # erhe-2026-12-24 is upstream main 1be32a4f (2026-12-20, 1.10.3-rc) plus
+    # three commits, each with its own branch in the fork, for upstreaming:
+    # - warnings/tbb-thread-manager: TBBThreadManager overrides
+    # - warnings/tbb-system-includes (#400): TBB headers as system headers
+    # - fixes/thread-current (#420): Thread::current() left pointing to a
+    #   deleted thread with TBB, a use after free in Repair, Boolean and hulls
+    # When upstream has them, an upstream tag can replace the fork.
     #
     # Pin a TAG, not a raw commit SHA. GIT_SHALLOW clones with
     # "--depth 1 --no-single-branch", which fetches branch tips and tag refs
@@ -426,7 +418,7 @@ CPMAddPackage(
     # It stopped being the tip on 2026-08-16 and every cold-cache CI job failed
     # with "fatal: unable to read tree". Upstream cannot be tagged by us, hence
     # the fork.
-    GIT_TAG           erhe-2026-10-03d
+    GIT_TAG           erhe-2026-12-24
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY tksuoran/geogram
     # An upstream release tag would work here too (VERSION 1.9.8 +
