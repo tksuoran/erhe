@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -197,7 +198,7 @@ void add_japanese_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.check_combination = [](const Kit_parameter_values& values) -> std::string {
             const Torii_layout torii{values};
             if (torii.clear_width(torii.post_top_y(0.0f)) < torii.post) {
-                return fmt::format("{}: posts leaning {} degrees over a height of {} m meet; lean less or widen the gate", values.get_shape()->id, values.get_float("lean"), torii.height);
+                return fmt::format("{}: posts leaning {} degrees over a height of {} m meet; lean less or widen the gate", values.get_shape()->id, print_check_angle(values.get_float("lean")), print_check_length(torii.height));
             }
             return {};
         };

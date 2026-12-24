@@ -26,7 +26,7 @@ namespace {
 constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
 constexpr float c_texcoord_tolerance = 1.0e-4f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
-constexpr std::size_t c_rounded_decimals = 3; // a number with fewer is one that rounding does not change
+constexpr std::size_t c_rounded_decimals = 2; // the fewest a check prints a length or an angle with
 constexpr float c_inside_share       = 0.137f;  // of a range
 constexpr int   c_series_count       = 24;      // value sets over the insides of all ranges
 constexpr std::array c_default_multiples{0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f};

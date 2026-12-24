@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -451,7 +452,7 @@ void generate_bridge_deck(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float clear     = form.get_clear_width();
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     if (clear < min_width) {
-        return fmt::format("{}: the deck's clear width {} m is narrower than the agent's {} m", values.get_shape()->id, clear, min_width);
+        return fmt::format("{}: the deck's clear width {} m is narrower than the agent's {} m", values.get_shape()->id, print_short_length(clear, min_width), print_check_length(min_width));
     }
     return {};
 }

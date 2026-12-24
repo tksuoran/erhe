@@ -4198,8 +4198,8 @@
                     "right = (width - wall) / 2",
                     "left = -right",
                     "inside = width - 2 * wall",
-                    "least_inside = opening_width + single(0.4)",
-                    "least_height = single(opening_height + single(0.1)) + single(0.8)",
+                    "least_inside = opening_width + 0.4",
+                    "least_height = opening_height + 0.9",
                     "room = 2 * inner * inscribe",
                     "walkway = 2 * walk * inscribe"
                 ]

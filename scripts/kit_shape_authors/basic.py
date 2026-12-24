@@ -118,7 +118,7 @@ def author_wedge(editor):
     )
     climb_connectors(shape, sizes)
     agent = shape.add("agent", (340, 1300))
-    shape.check((1300, 900), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", sizes["slope"], (agent, "max slope"))
+    shape.check((1300, 900), "walkability", "greater", "slope {a:2} degrees is steeper than the agent's {b:2} degrees", sizes["slope"], (agent, "max slope"))
     shape.check((1300, 1200), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
     for side in ("+x", "-x"):
         shape.handle(width, side)
@@ -216,11 +216,11 @@ def author_stairs(editor):
         tags=["walkable", "stairs", "size:1xNx1"], material_slots=["stone"], collision="triangle_mesh", mirror_planes=["x"], seam_sides=["-y", "-z"]
     )
     climb_connectors(shape, sizes)
-    shape.check((2450, 1300), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+    shape.check((2450, 1300), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a:0} steps, more than {b:0}",
                 sizes["steps"], 128.0, rise, limit)
     agent = shape.add("agent", (340, 1500))
     shape.check((2450, 1600), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", sizes["step_rise"], (agent, "max climb"))
-    shape.check((2450, 1900), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", sizes["slope"], (agent, "max slope"))
+    shape.check((2450, 1900), "walkability", "greater", "slope {a:2} degrees is steeper than the agent's {b:2} degrees", sizes["slope"], (agent, "max slope"))
     shape.check((2450, 2200), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
     for side in ("+x", "-x"):
         shape.handle(width, side)

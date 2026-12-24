@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -688,10 +689,10 @@ auto check_kit_opening(const Kit_shape_definition& shape, const float width, con
     const float min_width  = (2.0f * agent.radius) + kit_opening_margin;
     const float min_height = agent.height + kit_opening_margin;
     if (width < min_width) {
-        return fmt::format("{}: opening width {} m is narrower than the agent's {} m", shape.id, width, min_width);
+        return fmt::format("{}: opening width {} m is narrower than the agent's {} m", shape.id, print_short_length(width, min_width), print_check_length(min_width));
     }
     if (height < min_height) {
-        return fmt::format("{}: opening height {} m is lower than the agent's {} m", shape.id, height, min_height);
+        return fmt::format("{}: opening height {} m is lower than the agent's {} m", shape.id, print_short_length(height, min_height), print_check_length(min_height));
     }
     return {};
 }

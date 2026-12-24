@@ -728,7 +728,7 @@
             "sink_slot": 0,
             "source_node": 16,
             "source_pin": "slope",
-            "source_slot": 2
+            "source_slot": 1
         },
         {
             "sink_node": 20,
@@ -1012,7 +1012,7 @@
                     "plinth_radius = 1.3 * newel",
                     "collar_radius = 1.22 * newel",
                     "clear = radius - newel",
-                    "headroom = single(2.4) - single(single(1.35) * step_rise)",
+                    "headroom = 2.4 - thickness",
                     "middle = 0.5 * (newel + radius)",
                     "climbed = angle * steps",
                     "vec3 bottom = side * middle; 0; 0",
@@ -1241,9 +1241,8 @@
                     }
                 ],
                 "rows": [
-                    "rise_of = step_rise",
-                    "tread = angle * single(newel + agent_radius)",
-                    "slope = atan2(rise_of, tread) * 180 / pi"
+                    "tread = angle * (newel + agent_radius)",
+                    "slope = atan2(step_rise, tread) * 180 / pi"
                 ]
             },
             "type": "formulas",
@@ -1259,7 +1258,7 @@
                 "d": 0.0,
                 "failure": "greater",
                 "kind": "combination",
-                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a:0} steps, more than {b:0}",
                 "order": 0
             },
             "type": "check",
@@ -1304,7 +1303,7 @@
                 "d": 0.0,
                 "failure": "greater",
                 "kind": "walkability",
-                "message": "slope {a} degrees is steeper than the agent's {b} degrees",
+                "message": "slope {a:2} degrees is steeper than the agent's {b:2} degrees",
                 "order": 3
             },
             "type": "check",

@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -21,7 +22,7 @@ auto check_walk_width(const std::string_view id, const char* name, const float w
 {
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     if (width < min_width) {
-        return fmt::format("{}: '{}' {} m is narrower than the agent's {} m", id, name, width, min_width);
+        return fmt::format("{}: '{}' {} m is narrower than the agent's {} m", id, name, print_short_length(width, min_width), print_check_length(min_width));
     }
     return {};
 }
@@ -307,11 +308,11 @@ auto get_kit_slope_degrees(const float rise, const float run) -> float
 auto check_stairs_walkability(const std::string_view name, const float step_rise, const float tread_depth, const float width, const Kit_agent& agent) -> std::string
 {
     if (step_rise > agent.max_climb) {
-        return fmt::format("{}: step rise {} m is higher than the agent's climb {} m", name, step_rise, agent.max_climb);
+        return fmt::format("{}: step rise {} m is higher than the agent's climb {} m", name, print_long_length(step_rise, agent.max_climb), print_check_length(agent.max_climb));
     }
     const float slope_degrees = get_kit_slope_degrees(step_rise, tread_depth);
     if (slope_degrees > agent.max_slope_degrees) {
-        return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", name, slope_degrees, agent.max_slope_degrees);
+        return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", name, print_steep_angle(slope_degrees, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
     }
     return check_walk_width(name, "width", width, agent);
 }
@@ -369,7 +370,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             const Kit_shape_definition& self  = *values.get_shape();
             const float                 slope = get_kit_slope_degrees(values.get_float("rise"), values.get_float("run"));
             if (slope > agent.max_slope_degrees) {
-                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", self.id, slope, agent.max_slope_degrees);
+                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", self.id, print_steep_angle(slope, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
             }
             return check_walk_width(self, "width", values.get_float("width"), agent);
         };
@@ -438,7 +439,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             if (layout.step_count > kit_stairs_max_steps) {
                 return fmt::format(
                     "{}: 'rise' {} m over 'step_rise_limit' {} m makes {} steps, more than {}",
-                    values.get_shape()->id, values.get_float("rise"), values.get_float("step_rise_limit"), layout.step_count, kit_stairs_max_steps
+                    values.get_shape()->id, print_check_length(values.get_float("rise")), print_check_length(values.get_float("step_rise_limit")), layout.step_count, kit_stairs_max_steps
                 );
             }
             return {};

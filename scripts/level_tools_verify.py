@@ -6540,7 +6540,7 @@ def check_stairs_layouts(editor, directory, image_prefix):
     findings, result = stairs_findings()
     check("with a step rise limit of 0.5 m the staircase is built (4 steps of 0.5 m) and level_check reports its step rise above the agent's climb on the staircase node",
           high["changed"] and (high["stairs"]["step_count"] == 4) and (len(findings) == 1) and (findings[0]["kind"] == "unwalkable_parameters") and
-          (findings[0]["ids"] == [high["children"][0]["id"]]) and ("step rise 0.5 m is higher than the agent's climb 0.4 m" in findings[0]["detail"]) and
+          (findings[0]["ids"] == [high["children"][0]["id"]]) and ("step rise 0.500 m is higher than the agent's climb 0.400 m" in findings[0]["detail"]) and
           findings[0]["detail"].startswith("Stairs: stairs layout:"), json.dumps(findings)[:400])
     editor.call("undo")
     editor.wait_idle()

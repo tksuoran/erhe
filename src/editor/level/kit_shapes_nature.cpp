@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -1363,7 +1364,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             const float across      = 2.0f * (1.0f - land_lobe_depth) * (base_radius - (land_rim_inset * run));
             const float need        = (2.0f * agent.radius) + kit_opening_margin;
             if (across < need) {
-                return fmt::format("{}: flat top at least {} m across is narrower than the agent's {} m", values.get_shape()->id, across, need);
+                return fmt::format("{}: flat top at least {} m across is narrower than the agent's {} m", values.get_shape()->id, print_short_length(across, need), print_check_length(need));
             }
             return {};
         };
@@ -1401,7 +1402,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             std::optional<Lobes> lobes;
             const float steepest = get_hill_steepest_degrees(make_hill_surface(values, random, lobes));
             if (steepest > agent.max_slope_degrees) {
-                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, steepest, agent.max_slope_degrees);
+                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, print_steep_angle(steepest, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
             }
             return {};
         };

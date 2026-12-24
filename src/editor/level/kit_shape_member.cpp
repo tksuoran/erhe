@@ -99,24 +99,39 @@ using json = nlohmann::json;
 
 constexpr std::array<const char*, 4> c_check_value_names{"a", "b", "c", "d"};
 
-[[nodiscard]] auto get_placeholder(const std::size_t index) -> std::string
+class Placeholder
 {
-    return fmt::format("{{{}}}", c_check_value_names[index]);
+public:
+    std::size_t index   {0};
+    int         decimals{c_check_length_decimals};
+    std::size_t length  {0}; // of its text; 0: none
+};
+
+// "{a}" or "{a:2}" at the start of the text.
+[[nodiscard]] auto read_placeholder(const std::string_view text) -> Placeholder
+{
+    if ((text.size() < 3) || (text[0] != '{') || (text[1] < 'a') || (text[1] > 'd')) {
+        return {};
+    }
+    Placeholder placeholder{.index = static_cast<std::size_t>(text[1] - 'a')};
+    if (text[2] == '}') {
+        placeholder.length = 3;
+    } else if ((text.size() >= 5) && (text[2] == ':') && (text[3] >= '0') && (text[3] <= ('0' + c_check_most_decimals)) && (text[4] == '}')) {
+        placeholder.decimals = text[3] - '0';
+        placeholder.length   = 5;
+    }
+    return placeholder;
 }
 
 // What a message must be when it is not; empty when it is.
 [[nodiscard]] auto refuse_message(const std::string_view message) -> std::string
 {
-    for (std::size_t i = 0, end = message.size(); i < end; ++i) {
-        if (message[i] == '}') {
-            return "a text in which braces stand around a, b, c or d alone";
+    for (std::size_t i = 0, end = message.size(); i < end; ) {
+        const std::size_t length = read_placeholder(message.substr(i)).length;
+        if ((length == 0) && ((message[i] == '{') || (message[i] == '}'))) {
+            return "a text in which braces stand around a, b, c or d alone, or with a count of decimals from 0 to 6, as in {a:2}";
         }
-        if (message[i] == '{') {
-            if (((i + 2) >= end) || (message[i + 1] < 'a') || (message[i + 1] > 'd') || (message[i + 2] != '}')) {
-                return "a text in which braces stand around a, b, c or d alone";
-            }
-            i += 2;
-        }
+        i += std::max<std::size_t>(length, 1);
     }
     return {};
 }
@@ -187,7 +202,14 @@ void write_kit_check_fields(const Kit_check_fields& fields, json& out)
 
 auto has_kit_check_value(const Kit_check_fields& fields, const std::size_t index) -> bool
 {
-    return fields.message.find(get_placeholder(index)) != std::string::npos;
+    const std::string_view message = fields.message;
+    for (std::size_t i = 0, end = message.size(); i < end; ++i) {
+        const Placeholder placeholder = read_placeholder(message.substr(i));
+        if ((placeholder.length > 0) && (placeholder.index == index)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto get_kit_check_failure(const Kit_check_fields& fields, const std::array<float, 4>& values) -> std::string
@@ -196,14 +218,18 @@ auto get_kit_check_failure(const Kit_check_fields& fields, const std::array<floa
     if (!is_failure) {
         return {};
     }
-    std::string message;
-    for (std::size_t i = 0, end = fields.message.size(); i < end; ) {
-        if (fields.message[i] == '{') { // refuse_message() lets nothing else than a value follow
-            fmt::format_to(std::back_inserter(message), "{}", values[static_cast<std::size_t>(fields.message[i + 1] - 'a')]);
-            i += 3;
-        } else {
-            message += fields.message[i++];
+    const std::string_view text = fields.message;
+    std::string            message;
+    for (std::size_t i = 0, end = text.size(); i < end; ) {
+        const Placeholder placeholder = read_placeholder(text.substr(i));
+        if (placeholder.length == 0) {
+            message += text[i++];
+            continue;
         }
+        message += (placeholder.index == 0)
+            ? print_failed_check_number(values[0], fields.failure, values[1], placeholder.decimals)
+            : print_check_number(values[placeholder.index], placeholder.decimals);
+        i += placeholder.length;
     }
     return message;
 }

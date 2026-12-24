@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
@@ -179,7 +180,7 @@ void generate_quay_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Quay_form form{values};
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     if (form.get_clear_width() < min_width) {
-        return fmt::format("{}: the top's clear width {} m is narrower than the agent's {} m", values.get_shape()->id, form.get_clear_width(), min_width);
+        return fmt::format("{}: the top's clear width {} m is narrower than the agent's {} m", values.get_shape()->id, print_short_length(form.get_clear_width(), min_width), print_check_length(min_width));
     }
     return {};
 }

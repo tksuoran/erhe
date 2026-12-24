@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
@@ -731,11 +732,11 @@ void generate_pier(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Pier_form form{values};
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     if ((2.0f * form.half_w) < min_width) {
-        return fmt::format("{}: the deck's width {} m is narrower than the agent's {} m", values.get_shape()->id, 2.0f * form.half_w, min_width);
+        return fmt::format("{}: the deck's width {} m is narrower than the agent's {} m", values.get_shape()->id, print_short_length(2.0f * form.half_w, min_width), print_check_length(min_width));
     }
     const float max_gap = 0.1f * agent.radius;
     if (form.gap > max_gap) {
-        return fmt::format("{}: the gap between planks {} m is wider than {} m", values.get_shape()->id, form.gap, max_gap);
+        return fmt::format("{}: the gap between planks {} m is wider than {} m", values.get_shape()->id, print_long_length(form.gap, max_gap), print_check_length(max_gap));
     }
     return {};
 }

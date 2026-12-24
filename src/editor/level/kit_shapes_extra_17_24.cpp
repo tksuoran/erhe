@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
@@ -733,11 +734,12 @@ void generate_scaffold(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Scaffold_form form{values};
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     if (form.get_clear_depth() < min_width) {
-        return fmt::format("{}: the decks' clear depth {} m is narrower than the agent's {} m", values.get_shape()->id, form.get_clear_depth(), min_width);
+        return fmt::format("{}: the decks' clear depth {} m is narrower than the agent's {} m", values.get_shape()->id, print_short_length(form.get_clear_depth(), min_width), print_check_length(min_width));
     }
     const float headroom = form.level - scaffold_ledger;
-    if (headroom < (agent.height + kit_opening_margin)) {
-        return fmt::format("{}: the headroom {} m under a deck is lower than the agent's {} m", values.get_shape()->id, headroom, agent.height + kit_opening_margin);
+    const float need     = agent.height + kit_opening_margin;
+    if (headroom < need) {
+        return fmt::format("{}: the headroom {} m under a deck is lower than the agent's {} m", values.get_shape()->id, print_short_length(headroom, need), print_check_length(need));
     }
     return {};
 }

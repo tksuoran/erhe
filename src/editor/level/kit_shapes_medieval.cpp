@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_ring_wall.hpp"
@@ -840,10 +841,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
             const float door_w = values.get_float("opening_width");
             const float door_h = values.get_float("opening_height");
             if (inside < (door_w + 0.4f)) {
-                return fmt::format("{}: the inside, {} m wide, is narrower than the doorway's {} m and 0.4 m", values.get_shape()->id, inside, door_w);
+                return fmt::format("{}: the inside, {} m wide, is narrower than the doorway's {} m and 0.4 m", values.get_shape()->id, print_short_length(inside, door_w + 0.4f), print_check_length(door_w));
             }
             if (values.get_float("height") < (door_h + tower_head_above + 0.8f)) {
-                return fmt::format("{}: height {} m leaves no top floor above the doorway's {} m and 0.9 m", values.get_shape()->id, values.get_float("height"), door_h);
+                return fmt::format("{}: height {} m leaves no top floor above the doorway's {} m and 0.9 m", values.get_shape()->id, print_short_length(values.get_float("height"), door_h + tower_head_above + 0.8f), print_check_length(door_h));
             }
             return {};
         };
@@ -855,10 +856,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
                 return opening;
             }
             if ((2.0f * form.inner * form.inscribe) < need) {
-                return fmt::format("{}: the inside is narrower than the agent's {} m", values.get_shape()->id, need);
+                return fmt::format("{}: the inside is narrower than the agent's {} m", values.get_shape()->id, print_check_length(need));
             }
             if (form.battlement && ((2.0f * (form.radius + tower_overhang - tower_parapet) * form.inscribe) < need)) {
-                return fmt::format("{}: the walkway is narrower than the agent's {} m", values.get_shape()->id, need);
+                return fmt::format("{}: the walkway is narrower than the agent's {} m", values.get_shape()->id, print_check_length(need));
             }
             return {};
         };

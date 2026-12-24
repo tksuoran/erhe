@@ -11,7 +11,7 @@ namespace editor::kit_test {
 // value, with the reference's value last; empty: none. The checks that no parameter values change.
 [[nodiscard]] auto compare_kit_shape_declarations(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string;
 
-// Whether the texts are equal but for their numbers of three or more decimals, each within one unit of its last printed
+// Whether the texts are equal but for their numbers of two or more decimals, each within one unit of its last printed
 // digit: formulas compute in double where the generators do in float. Both print the same count of decimals.
 [[nodiscard]] auto is_same_check_message(std::string_view reference, std::string_view converted) -> bool;
 

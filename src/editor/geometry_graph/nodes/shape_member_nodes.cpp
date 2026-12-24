@@ -702,7 +702,7 @@ void Check_node::properties_widgets()
     graph_parameter_row("Message");
     ImGui::InputText("##message", &m_edit);
     const bool is_edited = ImGui::IsItemDeactivatedAfterEdit();
-    ImGui::SetItemTooltip("%s", "{a} to {d} show the values");
+    ImGui::SetItemTooltip("%s", "{a} to {d} show the values with 3 decimals, {a:0} none and {a:2} two");
     if (is_edited) {
         Kit_check_fields fields = m_fields;
         m_refusal = read_kit_check_fields(nlohmann::json{{"message", m_edit}}, fields); // the text stays in the field for the author to mend

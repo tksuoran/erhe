@@ -1179,7 +1179,7 @@
                     "shimaki_height = 0.45 * post",
                     "shimaki_depth = 1.05 * post",
                     "shimaki_half = kasagi_half - 0.3 * post",
-                    "nuki_y = single(0.74) * height",
+                    "nuki_y = 0.74 * height",
                     "nuki_height = 0.5 * post",
                     "nuki_depth = 0.45 * post",
                     "nuki_half = 0.5 * width + 1.2 * post",
@@ -2030,7 +2030,7 @@
                 "d": 0.0,
                 "failure": "less",
                 "kind": "combination",
-                "message": "posts leaning {c} degrees over a height of {d} m meet; lean less or widen the gate",
+                "message": "posts leaning {c:2} degrees over a height of {d} m meet; lean less or widen the gate",
                 "order": 0
             },
             "type": "check",

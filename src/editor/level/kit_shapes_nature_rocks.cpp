@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -736,7 +737,7 @@ void add_nature_rock_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.generator       = generate_basalt_columns;
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
             if (values.get_float("step") > agent.max_climb) {
-                return fmt::format("{}: step {} m is higher than the agent's climb {} m", values.get_shape()->id, values.get_float("step"), agent.max_climb);
+                return fmt::format("{}: step {} m is higher than the agent's climb {} m", values.get_shape()->id, print_long_length(values.get_float("step"), agent.max_climb), print_check_length(agent.max_climb));
             }
             return {};
         };

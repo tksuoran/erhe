@@ -554,7 +554,7 @@
                 "d": 0.0,
                 "failure": "greater",
                 "kind": "walkability",
-                "message": "slope {a} degrees is steeper than the agent's {b} degrees",
+                "message": "slope {a:2} degrees is steeper than the agent's {b:2} degrees",
                 "order": 0
             },
             "type": "check",

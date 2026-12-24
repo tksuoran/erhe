@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
@@ -229,7 +230,7 @@ public:
     if (tip_reach < least) {
         return fmt::format(
             "{}: the jib's end reaches {} m from the tower's axis, inside the slewing deck's {} m; lengthen the jib or lower its angle",
-            values.get_shape()->id, tip_reach, least
+            values.get_shape()->id, print_short_length(tip_reach, least), print_check_length(least)
         );
     }
     return {};

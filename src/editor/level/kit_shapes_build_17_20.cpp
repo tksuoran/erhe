@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -1011,11 +1012,11 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     if (layout.step_count > stairs_step_max) {
         return fmt::format(
             "{}: 'rise' {} m over 'step_rise_limit' {} m makes {} steps, more than {}",
-            values.get_shape()->id, values.get_float("rise"), values.get_float("step_rise_limit"), layout.step_count, stairs_step_max
+            values.get_shape()->id, print_check_length(values.get_float("rise")), print_check_length(values.get_float("step_rise_limit")), layout.step_count, stairs_step_max
         );
     }
     if ((layout.step_count < 2) && (values.get_enum("form") != "walled")) {
-        return fmt::format("{}: a landing needs a step on each side, 'rise' {} m makes one step", values.get_shape()->id, values.get_float("rise"));
+        return fmt::format("{}: a landing needs a step on each side, 'rise' {} m makes one step", values.get_shape()->id, print_check_length(values.get_float("rise")));
     }
     return {};
 }
@@ -1116,13 +1117,13 @@ void generate_spiral_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     if (layout.step_count > spiral_step_max) {
         return fmt::format(
             "{}: 'rise' {} m over 'step_rise_limit' {} m makes {} steps, more than {}",
-            values.get_shape()->id, values.get_float("rise"), values.get_float("step_rise_limit"), layout.step_count, spiral_step_max
+            values.get_shape()->id, print_check_length(values.get_float("rise")), print_check_length(values.get_float("step_rise_limit")), layout.step_count, spiral_step_max
         );
     }
     if (values.get_float("newel_width") > values.get_float("radius")) {
         return fmt::format(
             "{}: 'newel_width' {} m is more than 'radius' {} m, which leaves less than half the radius for the steps",
-            values.get_shape()->id, values.get_float("newel_width"), values.get_float("radius")
+            values.get_shape()->id, print_long_length(values.get_float("newel_width"), values.get_float("radius")), print_check_length(values.get_float("radius"))
         );
     }
     return {};
@@ -1138,8 +1139,9 @@ void generate_spiral_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
         return problem;
     }
     const float headroom = spiral_pitch - plan.thickness;
-    if (headroom < (agent.height + kit_opening_margin)) {
-        return fmt::format("{}: headroom {} m under the turn above is lower than the agent's {} m", values.get_shape()->id, headroom, agent.height + kit_opening_margin);
+    const float need     = agent.height + kit_opening_margin;
+    if (headroom < need) {
+        return fmt::format("{}: headroom {} m under the turn above is lower than the agent's {} m", values.get_shape()->id, print_short_length(headroom, need), print_check_length(need));
     }
     return {};
 }

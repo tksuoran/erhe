@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
@@ -368,14 +369,14 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
     const float clear     = (2.0f * form.half_w) - (2.0f * bridge_rope);
     if (clear < min_width) {
-        return fmt::format("{}: the clear width {} m between the hand ropes is narrower than the agent's {} m", id, clear, min_width);
+        return fmt::format("{}: the clear width {} m between the hand ropes is narrower than the agent's {} m", id, print_short_length(clear, min_width), print_check_length(min_width));
     }
     const float steepest = get_kit_slope_degrees(form.get_slope(0.5f * form.span), 1.0f);
     if (steepest > agent.max_slope_degrees) {
-        return fmt::format("{}: the deck's ends rise at {} degrees, steeper than the agent's {}", id, steepest, agent.max_slope_degrees);
+        return fmt::format("{}: the deck's ends rise at {} degrees, steeper than the agent's {}", id, print_steep_angle(steepest, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
     }
     if (form.get_widest_gap() > agent.radius) {
-        return fmt::format("{}: the widest gap {} m between planks is wider than the agent's radius {} m", id, form.get_widest_gap(), agent.radius);
+        return fmt::format("{}: the widest gap {} m between planks is wider than the agent's radius {} m", id, print_long_length(form.get_widest_gap(), agent.radius), print_check_length(agent.radius));
     }
     return {};
 }
@@ -953,7 +954,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
             const float step = get_cracked_step(values);
             if (step > agent.max_climb) {
-                return fmt::format("{}: the step {} m between fragments is higher than the agent's climb {} m", values.get_shape()->id, step, agent.max_climb);
+                return fmt::format("{}: the step {} m between fragments is higher than the agent's climb {} m", values.get_shape()->id, print_long_length(step, agent.max_climb), print_check_length(agent.max_climb));
             }
             return {};
         };

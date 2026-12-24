@@ -744,7 +744,7 @@ def author_torii(editor):
         "shimaki_height = 0.45 * post",
         "shimaki_depth = 1.05 * post",
         "shimaki_half = kasagi_half - 0.3 * post",
-        "nuki_y = single(0.74) * height",            # single(): a check shows the number
+        "nuki_y = 0.74 * height",
         "nuki_height = 0.5 * post",
         "nuki_depth = 0.45 * post",
         "nuki_half = 0.5 * width + 1.2 * post",
@@ -858,7 +858,7 @@ def author_torii(editor):
         shape.handle(width, side, kind="line", at=(0.5, 0.0, 0.5))
     shape.from_base_handle(height, "+y")
     shape.check((2950, 1300), "combination", "less",
-                "posts leaning {c} degrees over a height of {d} m meet; lean less or widen the gate",
+                "posts leaning {c:2} degrees over a height of {d} m meet; lean less or widen the gate",
                 members["top_clear"], post, lean, height)
     agent = shape.add("agent", (900, 4400))
     # The clear width between the leaning posts at the agent's height and margin.
@@ -1136,8 +1136,8 @@ def author_bridge_deck(editor):
         "back = -half_w",
         "bay = length / spans",
         "pier = min(clamp(0.16 * bay, 0.3, 0.9), 0.3 * bay)",
-        "lip = clamp(single(0.06) * half_w, 0.03, 0.08)",    # the step between members; single(): a check shows it
-        "wall = clamp(single(0.15) * half_w, 0.1, 0.3)",     # thickness of a kerb and a parapet; single() as above
+        "lip = clamp(0.06 * half_w, 0.03, 0.08)",    # the step between members
+        "wall = clamp(0.15 * half_w, 0.1, 0.3)",     # thickness of a kerb and a parapet
         "bool beamed = eq(supports, 0)",
         "slab = select(beamed, thickness, min(thickness, 0.4 * height))",
         "under = select(beamed, clamp(0.8 * thickness, 0.1, 0.5), height - slab)",   # the slab's underside
@@ -2535,7 +2535,7 @@ def author_stairs_with_walls(editor):
         connector = shape.connector((x, y + 210 * n), name, SIDES["+z"], at=("position", frames[at_]))
         shape.link(frames[out], connector, "outward")
     shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
-    shape.check((5200, 2400), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+    shape.check((5200, 2400), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a:0} steps, more than {b:0}",
                 sizes["counted"], 64.0, rise, limit)
     one_step = shape.check((5200, 2700), "combination", "less", "a landing needs a step on each side, 'rise' {c} m makes one step", sizes["counted"], 2.0, rise)
     is_landing = shape.formulas((4800, 2700), {"form": ("int", form)}, ["bool landing = gt(form, 0)"], width=300)
@@ -2547,7 +2547,7 @@ def author_stairs_with_walls(editor):
     ], width=620)
     agent = shape.add("agent", (4800, 3400))
     shape.check((5200, 3000), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", walk["step_rise"], (agent, "max climb"))
-    shape.check((5200, 3300), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", walk["slope"], (agent, "max slope"))
+    shape.check((5200, 3300), "walkability", "greater", "slope {a:2} degrees is steeper than the agent's {b:2} degrees", walk["slope"], (agent, "max slope"))
     shape.check((5200, 3600), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
     shape.from_base_handle(rise, "+y", at=(0.5, 0.5, 0.03), only_if=(form, ["walled"]))
     shape.from_base_handle(rise, "+y", at=(0.97, 0.5, 0.15), only_if=(form, ["l_landing"]))        # on the last tread
@@ -2726,18 +2726,16 @@ def author_arch(editor):
     opening = shape.formulas((4200, 900), {"span": span, "rise": rise, "segments": ("int", segments), "h": (agent, CLEAR_HEIGHT)}, [
         "a = 0.5 * span",
         "int last = floor(segments / 2)",
-        "top = rise * single(sin(single(single(pi) * last) / segments))",
+        "top = rise * sin(pi * last / segments)",
         "int i0 = clamp(ceil(atan2(h, sqrt(max(rise * rise - h * h, 0))) * segments / pi) - 1, 0, last)",
-        "angle0 = single(single(pi) * i0) / segments",
-        "angle1 = single(single(pi) * (i0 + 1)) / segments",
-        "x0 = a * select(eq(2 * i0, segments), 0, single(cos(angle0)))",
-        "y0 = rise * select(eq(i0, 0), 0, single(sin(angle0)))",
-        "x1 = select(eq(2 * (i0 + 1), segments), 0, select(gt(2 * (i0 + 1), segments), -a * single(cos(single(single(single(pi) * (segments - i0 - 1)) / segments))), a * single(cos(angle1))))",
-        "y1 = rise * single(sin(select(gt(2 * (i0 + 1), segments), single(single(single(pi) * (segments - i0 - 1)) / segments), angle1)))",
-        "t = select(gt(y1, y0), single(h - y0) / single(y1 - y0), 0)",
-        "clear = 2 * max(0, x0 + single(t * single(x1 - x0)))",
+        "x0 = a * select(eq(2 * i0, segments), 0, cos(pi * i0 / segments))",
+        "y0 = rise * select(eq(i0, 0), 0, sin(pi * i0 / segments))",
+        "x1 = a * select(eq(2 * (i0 + 1), segments), 0, cos(pi * (i0 + 1) / segments))",
+        "y1 = rise * sin(pi * (i0 + 1) / segments)",
+        "t = select(gt(y1, y0), (h - y0) / (y1 - y0), 0)",
+        "clear = 2 * max(0, x0 + t * (x1 - x0))",
         "width = select(and(gt(x0, 0), le(h, top)), clear, 0)"
-    ], width=900)   # single(): a check shows width
+    ], width=600)
 
     shape.shape_output((5200, 0), (4850, 0), shape.part,
         id="architecture.arch", kit="architecture", display_name="Arch",
@@ -2776,7 +2774,7 @@ def author_spiral_stairs(editor):
         "int counted = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
         "int steps = min(counted, 96)",
         "step_rise = rise / steps",
-        # single(): the angles add up over the steps, and a check shows the slope they give.
+        # single(): the angles add up over the steps.
         "angle = single(single(2 * pi) * step_rise) / single(2.4)",   # of a step: 2.4 m are climbed in a turn
         "thickness = 1.35 * step_rise",
         "newel = 0.5 * newel_width",             # its radius
@@ -2788,7 +2786,7 @@ def author_spiral_stairs(editor):
         "plinth_radius = 1.3 * newel",
         "collar_radius = 1.22 * newel",
         "clear = radius - newel",
-        "headroom = single(2.4) - single(single(1.35) * step_rise)",   # single(): a check shows it
+        "headroom = 2.4 - thickness",
         # The connectors stand at the middle of the steps' width, at the first riser and over the last step.
         "middle = 0.5 * (newel + radius)",
         "climbed = angle * steps",
@@ -2841,17 +2839,15 @@ def author_spiral_stairs(editor):
     agent = shape.add("agent", (340, 1400))
     # The going on the line the agent's center walks closest to the newel.
     walk = shape.formulas((700, 1400), {"angle": sizes["angle"], "newel": sizes["newel"], "step_rise": sizes["step_rise"], "agent_radius": (agent, "radius")}, [
-        # single(): a check shows the slope to eight digits
-        "rise_of = step_rise",
-        "tread = angle * single(newel + agent_radius)",
-        "slope = atan2(rise_of, tread) * 180 / pi"    # degrees
+        "tread = angle * (newel + agent_radius)",
+        "slope = atan2(step_rise, tread) * 180 / pi"    # degrees
     ], width=460)
-    shape.check((2450, 1100), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+    shape.check((2450, 1100), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a:0} steps, more than {b:0}",
                 sizes["counted"], 96.0, rise, limit)
     shape.check((2450, 1400), "combination", "greater", "'newel_width' {a} m is more than 'radius' {b} m, which leaves less than half the radius for the steps",
                 newel_width, radius)
     shape.check((2450, 1700), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", sizes["step_rise"], (agent, "max climb"))
-    shape.check((2450, 2000), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", walk["slope"], (agent, "max slope"))
+    shape.check((2450, 2000), "walkability", "greater", "slope {a:2} degrees is steeper than the agent's {b:2} degrees", walk["slope"], (agent, "max slope"))
     shape.check((2450, 2300), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", sizes["clear"], (agent, CLEAR_WIDTH))
     shape.check((2450, 2600), "walkability", "less", "headroom {a} m under the turn above is lower than the agent's {b} m", sizes["headroom"],
                 (agent, CLEAR_HEIGHT))
@@ -3283,8 +3279,8 @@ def author_window_wall(editor):
     sizes = shape.formulas((2160, 0), {"length": length, "height": height, "thickness": thickness, "opening_width": opening_width, "opening_height": opening_height,
                                        "sill": sill_height, **form.take(flat="bool", corners="int"), "room": (coarse, "z"), "half_outline": (fine, "x"),
                                        "growth": (fine, "y")}, [
-        "jamb = 0.5 * single(length - opening_width)",                 # single(): the checks print it and the header
-        "header = single(height - sill) - opening_height",
+        "jamb = 0.5 * (length - opening_width)",
+        "header = height - sill - opening_height",
         "scale = min(1, min(jamb, header) / 0.32)",
         "low = min(1, sill / 0.38)",
         "half_length = 0.5 * length",
@@ -3720,14 +3716,14 @@ def author_tower(editor):
     shape.show_parts(battered, course, *stones, lintel, crown)
     x, y = 3100, 700
     shape.base_and_top((x, y), height)
-    # Walls joined to the sides end inside the tower's wall. single(): the checks print the width inside.
+    # Walls joined to the sides end inside the tower's wall.
     reach = shape.formulas((2700, 700), {"width": width, "height": height, "wall": wall, "opening_width": opening_width, "opening_height": opening_height,
                                          **plan.take("inner", "inscribe"), "walk": head["walk"]}, [
         "right = (width - wall) / 2",
         "left = -right",
         "inside = width - 2 * wall",
-        "least_inside = opening_width + single(0.4)",
-        "least_height = single(opening_height + single(0.1)) + single(0.8)",
+        "least_inside = opening_width + 0.4",
+        "least_height = opening_height + 0.9",
         "room = 2 * inner * inscribe",
         "walkway = 2 * walk * inscribe"
     ], width=460)
@@ -3768,29 +3764,29 @@ def author_tunnel(editor):
                            min=2, max=48)
 
     # The head: n segments over the jambs, on a circle's arc for a pointed head, pressed down where it is lower than 1.2 of its half
-    # width. single(): as the float code rounds, since a check prints the width the outline gives.
+    # width.
     form = shape.formulas((340, 0), {"length": length, "bore_width": bore_width, "bore": bore_height, "wall": wall, "profile": ("int", profile),
                                      "segments": ("int", segments)}, [
         "bool pointed = eq(profile, 1)",
         "bool square = eq(profile, 2)",
         "a = 0.5 * bore_width",
-        "deck = single(0.1)",                                    # the walking surface over the base
-        "rise = min(select(pointed, single(1.3) * a, a), single(0.6) * bore)",
+        "deck = 0.1",                                            # the walking surface over the base
+        "rise = min(select(pointed, 1.3 * a, a), 0.6 * bore)",
         "int steps = select(pointed, 2 * floor(segments / 2), segments)",     # of the head
         "int corners = select(square, 4, steps + 3)",              # points of the bore's outline, from the right foot
         "int edges = corners - 1",
         "int crown = floor(corners / 2)",
         "jamb = bore - rise",
-        "shift = single(deck + bore) - rise",                    # of the head over the base
-        "steep = max(rise, single(single(1.2) * a))",            # the rise of a pointed head's circle
-        "center = single(single(steep * steep) - single(a * a)) / (2 * a)",
+        "shift = deck + bore - rise",                             # of the head over the base
+        "steep = max(rise, 1.2 * a)",                            # the rise of a pointed head's circle
+        "center = (steep * steep - a * a) / (2 * a)",
         "radius = a + center",
         "squash = rise / steep",
         "apex = atan2(steep, center)",
         "half_l = 0.5 * length",
         "start = -half_l",
         "outer = a + wall",
-        "height = single(deck + bore) + wall"
+        "height = deck + bore + wall"
     ], width=560)
 
     # The outline in (z, y).
@@ -3799,9 +3795,9 @@ def author_tunnel(editor):
         "int h = i - 1",
         "bool mirrored = gt(2 * h, steps)",
         "int g = select(mirrored, steps - h, h)",
-        "angle = select(pointed, single(apex * 2 * g) / steps, single(single(pi) * g) / steps)",
-        "x = select(eq(g, 0), a, select(eq(2 * g, steps), 0, select(pointed, single(radius * single(cos(angle))) - center, a * single(cos(angle)))))",
-        "y = select(eq(g, 0), 0, select(eq(2 * g, steps), rise, select(pointed, single(squash * radius) * single(sin(angle)), rise * single(sin(angle)))))",
+        "angle = select(pointed, apex * 2 * g / steps, pi * g / steps)",
+        "x = select(eq(g, 0), a, select(eq(2 * g, steps), 0, select(pointed, radius * cos(angle) - center, a * cos(angle))))",
+        "y = select(eq(g, 0), 0, select(eq(2 * g, steps), rise, select(pointed, squash * radius, rise) * sin(angle)))",
         "bool foot = or(eq(i, 0), eq(i, corners - 1))",
         "z = select(square, select(lt(i, 2), a, -a), select(foot, select(eq(i, 0), a, -a), select(mirrored, -x, x)))",
         "up = select(square, select(or(eq(i, 1), eq(i, 2)), deck + bore, deck), select(foot, deck, y + shift))",
@@ -3853,13 +3849,13 @@ def author_tunnel(editor):
     # The narrowest of the bore up to the agent's head, over the outline's edges on the +Z side.
     agent = shape.add("agent", (2100, 2100))
     walk = shape.formula_points((3100, 2100), {**form.take("a", "deck"), "bore": bore_height, "h": (agent, CLEAR_HEIGHT)}, [
-        "level = single(deck + h)",
+        "level = deck + h",
         "bool edge = and(gt(i, 0), and(gt(last_z, 0), and(gt(p.y, last_y), and(le(last_y, level), ge(p.y, level)))))",
-        "at = last_z + single(single(single(p.x - last_z) * single(level - last_y)) / single(select(edge, p.y - last_y, 1)))",
-        "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(single(at), 0)), clear))",
+        "at = last_z + (p.x - last_z) * (level - last_y) / select(edge, p.y - last_y, 1)",
+        "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(at, 0)), clear))",
         "last_z = p.x",
         "last_y = p.y",
-        "if eq(i, n - 1): select(gt(level, single(deck + bore)), 0, clear); 0; 0"
+        "if eq(i, n - 1): select(gt(h, bore), 0, clear); 0; 0"
     ], over=outline, width=900)
     width = shape.part_node("point_at", (4100, 2100), {"points": walk}, index=-1)
 

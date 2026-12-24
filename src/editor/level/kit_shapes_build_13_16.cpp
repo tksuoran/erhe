@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -476,10 +477,10 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float jamb   = 0.5f * (values.get_float("length") - values.get_float("opening_width"));
     const float header = values.get_float("height") - values.get_float("sill_height") - values.get_float("opening_height");
     if (jamb < window_least_room) {
-        return fmt::format("{}: the opening leaves {} m of wall beside it, less than {} m", values.get_shape()->id, jamb, window_least_room);
+        return fmt::format("{}: the opening leaves {} m of wall beside it, less than {} m", values.get_shape()->id, print_short_length(jamb, window_least_room), print_check_length(window_least_room));
     }
     if (header < window_least_room) {
-        return fmt::format("{}: the opening leaves {} m of wall above it, less than {} m", values.get_shape()->id, header, window_least_room);
+        return fmt::format("{}: the opening leaves {} m of wall above it, less than {} m", values.get_shape()->id, print_short_length(header, window_least_room), print_check_length(window_least_room));
     }
     return {};
 }

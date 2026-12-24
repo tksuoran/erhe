@@ -14,6 +14,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
     # The reference shapes of the graph shapes.
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_blocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_check_text.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_connector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/floor_polygon.cpp

@@ -731,7 +731,7 @@
                 "d": 0.0,
                 "failure": "greater",
                 "kind": "combination",
-                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a:0} steps, more than {b:0}",
                 "order": 0
             },
             "type": "check",
@@ -767,7 +767,7 @@
                 "d": 0.0,
                 "failure": "greater",
                 "kind": "walkability",
-                "message": "slope {a} degrees is steeper than the agent's {b} degrees",
+                "message": "slope {a:2} degrees is steeper than the agent's {b:2} degrees",
                 "order": 2
             },
             "type": "check",

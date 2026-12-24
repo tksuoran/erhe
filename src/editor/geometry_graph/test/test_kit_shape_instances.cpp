@@ -868,7 +868,7 @@ TEST(Kit_graph_shape, checks_give_the_first_message_that_fails)
     };
     // Added against their order.
     add_check({{"order", 2}, {"message", "depth {a} m is less than width {b} m"}}, block.depth, block.width);
-    add_check({{"order", 1}, {"message", "height {a} m is over {b} m, by {c}"}, {"failure", "greater"}, {"b", 2.0f}, {"c", 0.25f}}, block.height);
+    add_check({{"order", 1}, {"message", "height {a} m is over {b:1} m, by {c:2}"}, {"failure", "greater"}, {"b", 2.0f}, {"c", 0.25f}}, block.height);
     const std::size_t slim = add_check({{"order", 3}, {"message", "slim"}, {"b", 1.5f}}, block.width);
     const std::size_t tall = block.builder.add_node("compare", {{"operation", 2}, {"b", 1.0f}});
     block.builder.add_link(block.height, tall, 0);
@@ -876,9 +876,10 @@ TEST(Kit_graph_shape, checks_give_the_first_message_that_fails)
     const Kit_shape_definition shape = make_shape(block, 1);
     EXPECT_FALSE(static_cast<bool>(shape.check_walkability));
     EXPECT_EQ(make_values(shape, 1.0f, 1.0f, 1.0f).validate(),   "");
-    EXPECT_EQ(make_values(shape, 1.0f, 2.5f, 0.5f).validate(),   "basic.block: height 2.5 m is over 2 m, by 0.25");
-    EXPECT_EQ(make_values(shape, 1.1f, 1.0f, 0.7f).validate(),   "basic.block: depth 0.7 m is less than width 1.1 m");
+    EXPECT_EQ(make_values(shape, 1.0f, 2.5f, 0.5f).validate(),   "basic.block: height 2.500 m is over 2.0 m, by 0.25");
+    EXPECT_EQ(make_values(shape, 1.1f, 1.0f, 0.7f).validate(),   "basic.block: depth 0.700 m is less than width 1.100 m");
     EXPECT_EQ(make_values(shape, 1.0f, 1.5f, 1.0f).validate(),   "basic.block: slim");
+    EXPECT_EQ(make_values(shape, 1.1f, 1.0f, 1.0999f).validate(), "basic.block: depth 1.099 m is less than width 1.100 m");
 }
 
 TEST(Kit_graph_shape, a_walkability_check_takes_the_agent_it_is_asked_for)
@@ -888,7 +889,7 @@ TEST(Kit_graph_shape, a_walkability_check_takes_the_agent_it_is_asked_for)
     const std::size_t width = block.add_member("check", {{"order", 0}, {"kind", "walkability"}, {"message", "'width' {a} m is narrower than the agent's {b} m"}});
     block.builder.add_link(block.width, width, 0);
     block.builder.add_link(agent,       width, 1, 4); // the clear width
-    const std::size_t rise = block.add_member("check", {{"order", 1}, {"kind", "walkability"}, {"failure", "greater"}, {"message", "climb {b}"}});
+    const std::size_t rise = block.add_member("check", {{"order", 1}, {"kind", "walkability"}, {"failure", "greater"}, {"message", "climb {b:2}"}});
     block.builder.add_link(block.height, rise, 0);
     block.builder.add_link(agent,        rise, 1, 2);
     Kit_graph_shape             graph  = make_graph_shape(block, 1);
@@ -899,9 +900,9 @@ TEST(Kit_graph_shape, a_walkability_check_takes_the_agent_it_is_asked_for)
     const Kit_agent             lazy {.max_climb = 0.25f};
     for (int i = 0; i < 2; ++i) { // the agents take turns on the one instance
         EXPECT_EQ(shape.check_walkability(low,    Kit_agent{}), "");
-        EXPECT_EQ(shape.check_walkability(low,    large),       "basic.block: 'width' 1 m is narrower than the agent's 1.2 m");
+        EXPECT_EQ(shape.check_walkability(low,    large),       "basic.block: 'width' 1.000 m is narrower than the agent's 1.200 m");
         EXPECT_EQ(shape.check_walkability(low,    lazy),        "basic.block: climb 0.25");
-        EXPECT_EQ(shape.check_walkability(narrow, Kit_agent{}), "basic.block: 'width' 0.5 m is narrower than the agent's 0.8 m");
+        EXPECT_EQ(shape.check_walkability(narrow, Kit_agent{}), "basic.block: 'width' 0.500 m is narrower than the agent's 0.800 m");
         EXPECT_EQ(low.validate(), "");
     }
     // The mesh is of the values alone.

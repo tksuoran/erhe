@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/kit_check_text.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_parameter_handle.hpp"
@@ -80,10 +81,6 @@ enum class Kit_check_kind : unsigned int {
 [[nodiscard]] auto c_str(Kit_check_kind kind) -> const char*;
 
 // What of A and B makes a check fail.
-enum class Kit_check_failure : unsigned int {
-    less = 0, // A is less than B
-    greater   // A is greater than B
-};
 [[nodiscard]] auto c_str(Kit_check_failure failure) -> const char*;
 
 // The checks of a shape have distinct orders; the message of the first that fails shows.
@@ -94,7 +91,7 @@ public:
     Kit_check_kind       kind   {Kit_check_kind::combination};
     Kit_check_failure    failure{Kit_check_failure::less};
     std::array<float, 4> values {}; // of the unlinked inputs a, b, c, d
-    std::string          message;   // {a} to {d} stand for the values
+    std::string          message;   // {a} to {d} stand for the values with 3 decimals, {a:0} to {d:6} with as many as stated
 };
 
 // Several frames may have one name when no values show two of them.

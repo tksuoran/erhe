@@ -529,6 +529,8 @@ erhe_target_sources_grouped(
     items.hpp
     ImViewGuizmo.cpp
     ImViewGuizmo.h
+    level/kit_check_text.cpp
+    level/kit_check_text.hpp
     level/kit_connector.cpp
     level/kit_connector.hpp
     level/kit_connector_indicators.cpp

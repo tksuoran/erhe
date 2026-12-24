@@ -1678,8 +1678,8 @@ steep flight's bottom keeps one metre per tile; the floor slab as flat faces.
   largest step rise of its fit above the agent's climb, the flight slope
   `atan(rise / tread depth)` above the agent's slope, the width below the
   agent's walk width; each is an `unwalkable_parameters` finding on the
-  staircase node ("Stairs: stairs layout: step rise 0.5 m is higher than the
-  agent's climb 0.4 m"). The values are read from the child's source text, so
+  staircase node ("Stairs: stairs layout: step rise 0.500 m is higher than the
+  agent's climb 0.400 m"). The values are read from the child's source text, so
   the finding is about the mesh that stands there; a text that does not read
   (another generator version) is an `unreadable_piece` finding. The values
   are not refused: as for the kit stairs, the author may build stairs the

@@ -623,7 +623,7 @@
             "sink_slot": 0,
             "source_node": 14,
             "source_pin": "width",
-            "source_slot": 12
+            "source_slot": 10
         },
         {
             "sink_node": 20,
@@ -1415,21 +1415,19 @@
                 "rows": [
                     "a = 0.5 * span",
                     "int last = floor(segments / 2)",
-                    "top = rise * single(sin(single(single(pi) * last) / segments))",
+                    "top = rise * sin(pi * last / segments)",
                     "int i0 = clamp(ceil(atan2(h, sqrt(max(rise * rise - h * h, 0))) * segments / pi) - 1, 0, last)",
-                    "angle0 = single(single(pi) * i0) / segments",
-                    "angle1 = single(single(pi) * (i0 + 1)) / segments",
-                    "x0 = a * select(eq(2 * i0, segments), 0, single(cos(angle0)))",
-                    "y0 = rise * select(eq(i0, 0), 0, single(sin(angle0)))",
-                    "x1 = select(eq(2 * (i0 + 1), segments), 0, select(gt(2 * (i0 + 1), segments), -a * single(cos(single(single(single(pi) * (segments - i0 - 1)) / segments))), a * single(cos(angle1))))",
-                    "y1 = rise * single(sin(select(gt(2 * (i0 + 1), segments), single(single(single(pi) * (segments - i0 - 1)) / segments), angle1)))",
-                    "t = select(gt(y1, y0), single(h - y0) / single(y1 - y0), 0)",
-                    "clear = 2 * max(0, x0 + single(t * single(x1 - x0)))",
+                    "x0 = a * select(eq(2 * i0, segments), 0, cos(pi * i0 / segments))",
+                    "y0 = rise * select(eq(i0, 0), 0, sin(pi * i0 / segments))",
+                    "x1 = a * select(eq(2 * (i0 + 1), segments), 0, cos(pi * (i0 + 1) / segments))",
+                    "y1 = rise * sin(pi * (i0 + 1) / segments)",
+                    "t = select(gt(y1, y0), (h - y0) / (y1 - y0), 0)",
+                    "clear = 2 * max(0, x0 + t * (x1 - x0))",
                     "width = select(and(gt(x0, 0), le(h, top)), clear, 0)"
                 ]
             },
             "type": "formulas",
-            "width": 900.0,
+            "width": 600.0,
             "x": 4200.0,
             "y": 900.0
         },

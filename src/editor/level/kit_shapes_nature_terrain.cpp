@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -704,7 +705,7 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             const float top  = values.get_float("depth") + profile.top_offset() - cliff_rim_jitter;
             const float need = (2.0f * agent.radius) + kit_opening_margin;
             if (top < need) {
-                return fmt::format("{}: top {} m deep is narrower than the agent's {} m", values.get_shape()->id, top, need);
+                return fmt::format("{}: top {} m deep is narrower than the agent's {} m", values.get_shape()->id, print_short_length(top, need), print_check_length(need));
             }
             return {};
         };
@@ -754,7 +755,7 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
             const float steepest = shore_steepest_degrees(values);
             if (steepest > agent.max_slope_degrees) {
-                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, steepest, agent.max_slope_degrees);
+                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, print_steep_angle(steepest, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
             }
             return {};
         };
@@ -835,14 +836,14 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.generator       = generate_dune;
         shape.check_combination = [](const Kit_parameter_values& values) -> std::string {
             if (values.get_float("length") < dune_least_length * values.get_float("width")) {
-                return fmt::format("{}: length {} m is less than {} times the width {} m", values.get_shape()->id, values.get_float("length"), dune_least_length, values.get_float("width"));
+                return fmt::format("{}: length {} m is less than {} times the width {} m", values.get_shape()->id, print_short_length(values.get_float("length"), dune_least_length * values.get_float("width")), dune_least_length, print_check_length(values.get_float("width")));
             }
             return {};
         };
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
             const float steepest = dune_steepest_degrees(values);
             if (steepest > agent.max_slope_degrees) {
-                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, steepest, agent.max_slope_degrees);
+                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, print_steep_angle(steepest, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
             }
             return {};
         };
@@ -884,10 +885,10 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             // The outline varies between neighbouring points, so the slope is measured on the patch's own triangles.
             const float slope = ground_patch_steepest_degrees(values);
             if (values.get_float("thickness") > agent.max_climb) {
-                return fmt::format("{}: edge {} m is higher than the agent's climb {} m", values.get_shape()->id, values.get_float("thickness"), agent.max_climb);
+                return fmt::format("{}: edge {} m is higher than the agent's climb {} m", values.get_shape()->id, print_long_length(values.get_float("thickness"), agent.max_climb), print_check_length(agent.max_climb));
             }
             if (slope > agent.max_slope_degrees) {
-                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, slope, agent.max_slope_degrees);
+                return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, print_steep_angle(slope, agent.max_slope_degrees), print_check_angle(agent.max_slope_degrees));
             }
             return {};
         };

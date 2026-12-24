@@ -34,6 +34,7 @@ add_executable(${_target}
     test_kit_shape_compare.cpp
     test_kit_attachment.cpp
     test_kit_blocks.cpp
+    test_kit_check_text.cpp
     test_kit_collision.cpp
     test_kit_detail.cpp
     test_kit_connection_flow.cpp
