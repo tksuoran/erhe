@@ -5,6 +5,8 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_graphics/device.hpp"
+#include "erhe_primitive/build_info.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_verify/verify.hpp"
@@ -85,6 +87,33 @@ void share_rebuilt_primitive(
             Mesh_geometry_changed_message{.mesh = referer}
         );
     }
+}
+
+auto needs_finalize(
+    const App_context&                           context,
+    const std::vector<Retained_mesh_primitives>& retained,
+    const erhe::primitive::Build_info&           build_info
+) -> bool
+{
+    if ((context.graphics_device == nullptr) || !context.graphics_device->supports_worker_contexts()) {
+        return false;
+    }
+    for (const Retained_mesh_primitives& entry : retained) {
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : entry.primitives) {
+            const erhe::primitive::Primitive* const primitive = mesh_primitive.primitive.get();
+            if ((primitive == nullptr) || !primitive->render_shape) {
+                continue;
+            }
+            if (
+                !primitive->has_real_raytrace() ||
+                (build_info.buffer_info.optimize_meshes && !primitive->optimized_render_shape) ||
+                (!primitive->has_on_demand_full_build() && !primitive->render_shape->has_edge_lines())
+            ) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void restore_mesh_primitives(

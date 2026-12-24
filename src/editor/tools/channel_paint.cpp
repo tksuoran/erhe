@@ -242,7 +242,10 @@ void Channel_paint_stroke::dab(const glm::vec3& center)
 
 void Channel_paint_stroke::write_corner(const GEO::index_t corner, const glm::vec4& color)
 {
-    m_geometry->get_attributes().corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = m_geometry->lock_content_for_edit();
+        m_geometry->get_attributes().corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
+    }
 
     // GPU writes address the per corner base buffer: the element mappings describe that variant only.
     const erhe::primitive::Element_mappings& element_mappings = m_primitive->render_shape->get_element_mappings();

@@ -934,6 +934,13 @@ auto Mcp_server::query_mesh_attribute_values(const json& args) -> std::string
     }).dump();
 }
 
+namespace {
+
+// A held edit writes the Geometry in place, so what an operation read from it would not be the committed state.
+constexpr const char* c_held_edit_refusal = "a mesh component edit is in progress (finish or cancel it first)";
+
+} // anonymous namespace
+
 auto Mcp_server::action_set_mesh_attribute_values(const json& args) -> std::string
 {
     const std::string scene_name = args.value("scene_name", "");
@@ -1000,6 +1007,9 @@ auto Mcp_server::action_set_mesh_attribute_values(const json& args) -> std::stri
         return make_error_content("give value, values or clear");
     }
 
+    if (m_context.transform_tool->is_component_edit_active()) {
+        return make_error_content(std::string{"set_mesh_attribute_values: "} + c_held_edit_refusal + "; nothing was changed");
+    }
     std::string error;
     const std::shared_ptr<Operation> operation = make_geometry_attribute_operation(m_context, mesh, primitive_index, attribute, elements, values, error);
     if (!operation) {
@@ -1271,6 +1281,9 @@ auto Mcp_server::action_set_mesh_corner_frames(const json& args) -> std::string
         requests[i].corner = corners[i];
     }
 
+    if (m_context.transform_tool->is_component_edit_active()) {
+        return refuse(c_held_edit_refusal);
+    }
     const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, Shared_geometry_edit::geometry_edit_mode, {}, error);
     if (!operation) {
         return refuse(error);

@@ -113,6 +113,30 @@ Without it a second task sharing the shape rebuilds the whole buffer mesh
 after the first commit cleared `m_pending_buffer_mesh`, and commits a
 redundant second swap.
 
+## Builds and in-place edits
+
+`prepare_geometry_buffer_mesh()` and `prepare_real_raytrace()` read a
+`Geometry` that the main thread may edit in place (`doc/erhe/geometry.md`
+"In-place edits and builds"). They hold its content read lock while they read
+it - a buffer mesh build releases it before the mesh optimizer, which works on
+copied bytes, so an edit waits for the staging alone - and record the content
+revision with the pending result:
+
+- the caller passes the revision it saw when it took the primitive; a
+  `Geometry` edited since is not built, and the call returns true;
+- `commit_geometry_buffer_mesh()` and `commit_real_raytrace()` drop a pending
+  result of another revision than the current one and return false;
+- a prepare replaces an outdated pending result instead of standing back for it.
+
+So a primitive that an undo entry retains keeps the buffers it was replaced
+with. The editor's finalize is queued again by whoever edited: an operation for
+its new primitive, an undo for a restored primitive that misses a part
+(`needs_finalize()`), the end of a live edit, and the finalize's own commit for
+a mesh that still shows the edited primitive.
+
+Lock order: `m_build_mutex` -> content lock -> `m_state_mutex`; the item host
+mutex comes before all of them.
+
 ## Publish-once for `m_geometry`
 
 `m_geometry` is written in exactly one place after construction -

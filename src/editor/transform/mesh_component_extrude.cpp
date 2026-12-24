@@ -504,6 +504,7 @@ void finalize_extrude_normals(Geometry& geometry)
     const GEO::Mesh&                 mesh       = geometry.get_mesh();
     erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
 
+    const std::unique_lock<std::shared_mutex> content_lock = geometry.lock_content_for_edit();
     // A new wall reads as a flat face with a hard crease. A degenerate new
     // face (the vertex-extrude 2-gons) stays without a corner normal.
     for (const GEO::index_t facet : mesh.facets) {

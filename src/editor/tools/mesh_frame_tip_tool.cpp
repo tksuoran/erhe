@@ -9,7 +9,6 @@
 #include "renderers/render_context.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
-#include "tools/mesh_component_selection.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
 #include "transform/transform_tool.hpp"
 
@@ -28,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <utility>
 
 namespace editor {
 
@@ -255,7 +255,7 @@ auto Mesh_frame_tip_tool::is_press_selected() const -> bool
     return false;
 }
 
-auto Mesh_frame_tip_tool::begin_drag() -> bool
+auto Mesh_frame_tip_tool::begin_turn() -> bool
 {
     Tip&                                     tip            = m_press->tip;
     const std::shared_ptr<erhe::scene::Mesh> mesh           = tip.mesh.lock();
@@ -264,6 +264,7 @@ auto Mesh_frame_tip_tool::begin_drag() -> bool
         return false;
     }
     if (!m_press->is_shift && (tip.strength != Frame_vector_strength::selected)) {
+        m_press->selection_before = m_context.mesh_component_selection->get_entries();
         selection_tool.select_vector_element(mesh, tip.primitive_index, tip.corners, tip.strength);
         tip.strength = Frame_vector_strength::selected;
     }
@@ -276,9 +277,24 @@ auto Mesh_frame_tip_tool::begin_drag() -> bool
     const Frame_edit_corners corners = m_press->is_shift
         ? Frame_edit_corners{.mesh = mesh, .primitive_index = tip.primitive_index, .corners = tip.corners}
         : Frame_edit_corners{};
-    if (!m_context.transform_tool->begin_vector_turn(mode, corners)) {
+    return m_context.transform_tool->begin_vector_turn(mode, corners);
+}
+
+void Mesh_frame_tip_tool::restore_selection()
+{
+    if (m_press->selection_before.has_value()) {
+        m_context.mesh_component_selection_tool->restore_selection(std::move(m_press->selection_before.value()));
+        m_press->selection_before.reset();
+    }
+}
+
+auto Mesh_frame_tip_tool::begin_drag() -> bool
+{
+    if (!begin_turn()) {
+        restore_selection();
         return false;
     }
+    const Tip&       tip      = m_press->tip;
     const glm::dvec3 along    = glm::dvec3{tip.tip} - glm::dvec3{tip.start};
     const glm::dvec3 camera   = glm::dvec3{m_press->view->get_camera()->position_in_world()};
     const glm::dvec3 forward  = -glm::normalize(glm::dvec3{m_press->view->get_camera()->world_from_node()[2]});
@@ -438,6 +454,7 @@ auto Mesh_frame_tip_tool::cancel_pointer_drag() -> bool
         return false;
     }
     m_context.transform_tool->cancel_component_edit();
+    restore_selection();
     m_drag.reset();
     m_press.reset(); // the rest of the held motion begins no other drag
     return true;

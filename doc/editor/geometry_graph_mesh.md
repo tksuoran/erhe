@@ -95,7 +95,8 @@ It owns the `Geometry_graph` by value and the node `shared_ptr` vector, plus
 the **baked products** its output node publishes after each evaluation:
 `{shared_ptr<Geometry>, shared_ptr<Primitive>, shared_ptr<ICollision_shape>,
 uint64_t revision}`. Bound nodes consume those products, and the revision
-lets a bind apply the latest bake without re-evaluating.
+lets a bind apply the latest bake without re-evaluating. A node that takes a
+bake announces its mesh with `Mesh_geometry_changed_message`.
 
 That is the payoff over the texture case: **N scene nodes can source one graph
 asset**. The products are shared pointers, so every bound node's mesh shares

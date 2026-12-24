@@ -10,6 +10,7 @@
 #include "scene/node_physics_system.hpp"
 #include "operations/mesh_operation.hpp"
 #include "scene/scene_root.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_graphics/device.hpp"
 
@@ -80,6 +81,7 @@ void Move_mesh_vertices_operation::apply_move()
     erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
     erhe::geometry::Frame_carry      frames; // large, so it does not stay on the undo stack
     frames.capture(geometry, m_parameters.vertices);
+    const std::unique_lock<std::shared_mutex> content_lock = geometry.lock_content_for_edit();
     for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
         const glm::vec3& after = m_parameters.after_positions[i];
         set_pointf(geometry.get_mesh().vertices, m_parameters.vertices[i], GEO::vec3f{after.x, after.y, after.z});
@@ -96,6 +98,7 @@ void Move_mesh_vertices_operation::restore_geometry()
 {
     erhe::geometry::Geometry&        geometry   = *m_parameters.geometry.get();
     erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
+    const std::unique_lock<std::shared_mutex> content_lock = geometry.lock_content_for_edit();
     for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
         set_pointf(geometry.get_mesh().vertices, m_parameters.vertices[i], m_before_positions[i]);
     }
@@ -129,6 +132,7 @@ void Move_mesh_vertices_operation::execute(App_context& context)
         set_error("Move_mesh_vertices_operation: item host is null");
         return;
     }
+    context.transform_tool->cancel_component_edit_on(*m_parameters.mesh, *m_parameters.geometry);
     // unique_lock, not lock_guard: the background-optimize kickoff at the end
     // dispatches through async_for_nodes_with_mesh, which takes this same
     // mutex itself - it must run after an explicit unlock or std::mutex
@@ -252,29 +256,13 @@ void Move_mesh_vertices_operation::undo(App_context& context)
             Mesh_operation::restore_physics(mesh, m_before_physics.at(i));
         }
     );
-    // A primitive a live drag edited lost its optimized variant at the drag
-    // start (Mesh::begin_optimized_variant_edit()): the finalize rebuilds it.
-    const bool lost_optimized_variant = std::any_of(
-        m_before_primitives.begin(), m_before_primitives.end(),
-        [this](const Retained_mesh_primitives& entry) {
-            const std::vector<erhe::scene::Mesh_primitive>& primitives = entry.mesh->get_primitives();
-            return
-                (m_parameters.primitive_index < primitives.size()) &&
-                primitives[m_parameters.primitive_index].primitive &&
-                !primitives[m_parameters.primitive_index].primitive->optimized_render_shape;
-        }
-    );
+    const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
     // The restored primitives are live again; redo captures them anew.
     m_before_primitives.clear();
     m_before_physics.clear();
 
-    const bool background_optimize =
-        lost_optimized_variant &&
-        m_parameters.build_info.buffer_info.optimize_meshes &&
-        (context.graphics_device != nullptr) &&
-        context.graphics_device->supports_worker_contexts();
     scene_lock.unlock();
-    if (background_optimize) {
+    if (finalize) {
         kickoff_deferred_finalize(context, m_parameters.mesh);
     }
 }

@@ -5,6 +5,7 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "operations/move_mesh_vertices_operation.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_graphics/device.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -19,6 +20,9 @@
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 
+#include <algorithm>
+#include <mutex>
+#include <shared_mutex>
 #include <type_traits>
 
 namespace editor {
@@ -291,6 +295,9 @@ auto Set_geometry_attribute_operation::capture() -> bool
 
 void Set_geometry_attribute_operation::execute(App_context& context)
 {
+    if (m_parameters.mesh && m_parameters.geometry) {
+        context.transform_tool->cancel_component_edit_on(*m_parameters.mesh, *m_parameters.geometry);
+    }
     apply(context, Step::edit);
 }
 
@@ -320,7 +327,17 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
         return;
     }
 
-    bool feeds_render_stream = (m_normal_style_before != m_normal_style_after);
+    // The crease sharpness feeds no render stream, so a build under way stays right.
+    const bool feeds_render_stream =
+        (m_normal_style_before != m_normal_style_after) ||
+        std::any_of(
+            m_parameters.changes.begin(), m_parameters.changes.end(),
+            [](const Geometry_attribute_change& change) { return change.attribute != erhe::geometry::c_edge_sharpness; }
+        );
+    std::unique_lock<std::shared_mutex> content_lock;
+    if (feeds_render_stream) {
+        content_lock = m_parameters.geometry->lock_content_for_edit();
+    }
     for (const Geometry_attribute_change& change : m_parameters.changes) {
         const std::vector<Geometry_attribute_value>& values = (step == Step::edit) ? change.after_values : change.before_values;
         const bool found = visit_attribute(
@@ -342,13 +359,12 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
             set_error(fmt::format("Set_geometry_attribute_operation: unknown attribute '{}'", change.attribute));
             return;
         }
-        if (change.attribute != erhe::geometry::c_edge_sharpness) {
-            feeds_render_stream = true;
-        }
+    }
+    if (content_lock.owns_lock()) {
+        content_lock.unlock();
     }
 
-    // The crease sharpness feeds no render stream: nothing to rebuild, only
-    // announce the in-place change.
+    // Nothing to rebuild, only announce the in-place change.
     if (!feeds_render_stream) {
         scene_lock.unlock();
         context.app_message_bus->mesh_geometry_changed.send_message(
@@ -360,7 +376,12 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
     // Undo: the meshes take back the primitives they held before the edit.
     if (step == Step::undo) {
         restore_mesh_primitives(context, m_before_primitives);
+        const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
         m_before_primitives.clear();
+        scene_lock.unlock();
+        if (finalize) {
+            kickoff_deferred_finalize(context, m_parameters.mesh);
+        }
         return;
     }
 

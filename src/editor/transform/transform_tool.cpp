@@ -378,6 +378,10 @@ Transform_tool::Transform_tool(
     m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
         [this](Mesh_geometry_changed_message&) {
             m_frame_transform.mark_anchor_stale();
+            if (m_component_transform.is_geometry_replaced() || m_frame_transform.is_geometry_replaced()) {
+                // Later: the sender can hold the scene's mutex, which a cancel locks.
+                m_context.imgui_windows->queue([this]() { cancel_replaced_component_edit(); });
+            }
         }
     );
 
@@ -3893,6 +3897,21 @@ auto Transform_tool::cancel_component_edit() -> bool
     m_component_transform.cancel(m_context);
     log_trs_tool->info("Mesh component edit cancelled");
     return true;
+}
+
+void Transform_tool::cancel_replaced_component_edit()
+{
+    if (m_component_transform.is_geometry_replaced() || m_frame_transform.is_geometry_replaced()) {
+        log_trs_tool->info("A mesh of the component edit got another geometry");
+        cancel_component_edit();
+    }
+}
+
+void Transform_tool::cancel_component_edit_on(const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry)
+{
+    if (m_component_transform.references_geometry(mesh, geometry) || m_frame_transform.references_geometry(mesh, geometry)) {
+        cancel_component_edit();
+    }
 }
 
 auto Transform_tool::begin_scalar_edit(const Scalar_edit_kind kind, const Scalar_topology_step& topology_step) -> bool

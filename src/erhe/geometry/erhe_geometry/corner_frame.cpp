@@ -421,7 +421,30 @@ public:
 
     enum class Edge_edit : unsigned int { keep, join, split };
 
-    // Joins and splits the corners of a point across its edges; get_edit(corner, corner, end vertex of their edge, whether they are welded at that end).
+    // The far end of the one unselected edge whose hard line an unweld takes on through the point; none when several
+    // lines or selected edges meet there (doc/erhe/geometry.md "Welded corners and hard edges").
+    template <typename F>
+    [[nodiscard]] auto find_continued_line(const GEO::index_t vertex, F&& is_selected) -> std::optional<GEO::index_t>
+    {
+        get_point_corners(m_geometry, vertex, m_corners);
+        std::optional<GEO::index_t> selected_end;
+        std::optional<GEO::index_t> line_end;
+        bool                        is_junction = false;
+        for_each_side_pair(m_corners, [&](const std::size_t i, const std::size_t j, const std::size_t a, const std::size_t b) {
+            const GEO::index_t end         = m_corners[i].vertices[a];
+            const bool         is_line     = !is_selected(end) && is_welded(m_corners[i].corner, m_corners[j].corner) && !is_welded(m_corners[i].beside[a], m_corners[j].beside[b]);
+            const bool         is_line_end = is_line && !is_split_point(end);
+            if (!is_selected(end) && !is_line_end) {
+                return;
+            }
+            std::optional<GEO::index_t>& found = is_line_end ? line_end : selected_end;
+            is_junction = is_junction || (found.value_or(end) != end);
+            found       = end;
+        });
+        return (selected_end.has_value() && !is_junction) ? line_end : std::nullopt;
+    }
+
+    // Joins and splits the corners of a point across its edges; get_edit(corner, corner, end vertex of their edge).
     // The groups whose members change get the smooth normal of their own facets.
     template <typename F>
     void edit_edges(const GEO::index_t vertex, F&& get_edit)
@@ -431,14 +454,13 @@ public:
             m_corners[i].group_before = i;
             m_corners[i].group_after  = i;
         }
-        for_each_side_pair(m_corners, [this, &get_edit](const std::size_t i, const std::size_t j, const std::size_t a, const std::size_t b) {
-            const bool is_welded = are_normals_welded(m_shown_normals[m_corners[i].corner], m_shown_normals[m_corners[j].corner]);
-            if (is_welded) {
+        for_each_side_pair(m_corners, [this, &get_edit](const std::size_t i, const std::size_t j, const std::size_t a, const std::size_t) {
+            const bool is_joined = is_welded(m_corners[i].corner, m_corners[j].corner);
+            if (is_joined) {
                 join_groups(m_corners, &Point_corner::group_before, i, j);
             }
-            const bool      is_welded_at_end = are_normals_welded(m_shown_normals[m_corners[i].beside[a]], m_shown_normals[m_corners[j].beside[b]]);
-            const Edge_edit edit             = get_edit(m_corners[i], m_corners[j], m_corners[i].vertices[a], is_welded_at_end);
-            if ((edit == Edge_edit::join) || ((edit == Edge_edit::keep) && is_welded)) {
+            const Edge_edit edit = get_edit(m_corners[i], m_corners[j], m_corners[i].vertices[a]);
+            if ((edit == Edge_edit::join) || ((edit == Edge_edit::keep) && is_joined)) {
                 join_groups(m_corners, &Point_corner::group_after, i, j);
             }
         });
@@ -471,6 +493,25 @@ public:
     }
 
 private:
+    [[nodiscard]] auto is_welded(const GEO::index_t lhs, const GEO::index_t rhs) const -> bool
+    {
+        return are_normals_welded(m_shown_normals[lhs], m_shown_normals[rhs]);
+    }
+
+    // Three or more corners, no two of them welded: hard edges start at the point in every direction, and no line ends there.
+    [[nodiscard]] auto is_split_point(const GEO::index_t vertex) const -> bool
+    {
+        const std::span<const GEO::index_t> corners = m_geometry.get_vertex_corners(vertex);
+        for (std::size_t i = 0, end = corners.size(); i < end; ++i) {
+            for (std::size_t j = i + 1; j < end; ++j) {
+                if (is_welded(corners[i], corners[j])) {
+                    return false;
+                }
+            }
+        }
+        return corners.size() >= 3;
+    }
+
     [[nodiscard]] auto get_facet_normal(const GEO::index_t corner) const -> GEO::vec3f
     {
         return GEO::normalize(mesh_facet_normalf(m_geometry.get_mesh(), m_geometry.get_corner_facet(corner)));
@@ -651,13 +692,15 @@ void compute_weld_normals(
             std::sort(selected.begin(), selected.end());
             sort_unique(vertices);
             for (const GEO::index_t vertex : vertices) {
-                builder.edit_edges(vertex, [&](const Point_corner&, const Point_corner&, const GEO::index_t end, const bool is_welded_at_end) -> Edge_edit {
-                    const bool is_selected = std::binary_search(selected.begin(), selected.end(), std::pair<GEO::index_t, GEO::index_t>{vertex, end});
-                    if (action == Weld_action::weld) {
-                        return is_selected ? Edge_edit::join : Edge_edit::keep;
+                const auto is_selected = [&selected, vertex](const GEO::index_t end) -> bool {
+                    return std::binary_search(selected.begin(), selected.end(), std::pair<GEO::index_t, GEO::index_t>{vertex, end});
+                };
+                const std::optional<GEO::index_t> line_end = (action == Weld_action::unweld) ? builder.find_continued_line(vertex, is_selected) : std::nullopt;
+                builder.edit_edges(vertex, [&](const Point_corner&, const Point_corner&, const GEO::index_t end) -> Edge_edit {
+                    if (is_selected(end)) {
+                        return (action == Weld_action::weld) ? Edge_edit::join : Edge_edit::split;
                     }
-                    // A hard edge that ended here goes on over the selected ones.
-                    return (is_selected || !is_welded_at_end) ? Edge_edit::split : Edge_edit::keep;
+                    return (line_end == end) ? Edge_edit::split : Edge_edit::keep;
                 });
             }
             break;
@@ -673,7 +716,7 @@ void compute_weld_normals(
             }
             sort_unique(vertices);
             for (const GEO::index_t vertex : vertices) {
-                builder.edit_edges(vertex, [&](const Point_corner& lhs, const Point_corner& rhs, const GEO::index_t, const bool) -> Edge_edit {
+                builder.edit_edges(vertex, [&](const Point_corner& lhs, const Point_corner& rhs, const GEO::index_t) -> Edge_edit {
                     if (action == Weld_action::weld) {
                         return (is_selected[lhs.facet] && is_selected[rhs.facet]) ? Edge_edit::join : Edge_edit::keep;
                     }

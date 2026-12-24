@@ -714,6 +714,12 @@ void Mesh_component_selection::clear_all()
     }
 }
 
+void Mesh_component_selection::restore_entries(std::vector<Mesh_component_entry>&& entries)
+{
+    m_entries = std::move(entries);
+    on_components_changed();
+}
+
 #pragma region Selection commands
 void Mesh_component_selection::flush()
 {

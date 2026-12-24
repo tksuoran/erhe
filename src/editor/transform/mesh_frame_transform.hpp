@@ -24,6 +24,7 @@ enum class Mesh_transform_mode : unsigned int; // config/generated/mesh_transfor
 namespace editor {
 
 class App_context;
+enum class Component_edit_block : unsigned int;
 class Transform_tool_shared;
 
 [[nodiscard]] auto is_frame_transform_mode(Mesh_transform_mode mode) -> bool;
@@ -107,6 +108,8 @@ public:
     [[nodiscard]] auto is_selection_kept   (const App_context& context) -> bool;
     [[nodiscard]] auto references_item_host(const erhe::Item_host* item_host) const -> bool;
     [[nodiscard]] auto references_any      (const std::unordered_set<const erhe::Item_base*>& items) const -> bool;
+    [[nodiscard]] auto references_geometry (const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) const -> bool; // either
+    [[nodiscard]] auto is_geometry_replaced() const -> bool; // of some mesh the edit holds
 
 private:
     // What a node turns into the gizmo's place and orientation, summed over one mesh primitive.
@@ -121,6 +124,8 @@ private:
         glm::dvec3                              normal_sum{0.0};
         glm::dvec3                              tangent_sum{0.0};
         glm::vec3                               first_normal{0.0f, 1.0f, 0.0f}; // when the sum has no direction
+        Component_edit_block                    block{};                        // when the part was read
+        bool                                    is_editable{false};
     };
 
     class Group : public Mesh_edit_target
@@ -165,6 +170,8 @@ private:
         std::vector<erhe::geometry::Stored_frame>  stored;  // before the edit, parallel to corners
         std::vector<erhe::geometry::Corner_frame>  start;   // parallel to corners
         std::vector<erhe::geometry::Corner_frame>  current; // parallel to corners
+        std::vector<std::uint8_t>                  is_turned; // parallel to corners: the others keep what they store
+        std::vector<GEO::vec3f>                    shown;   // another style only: the normals before the edit, parallel to corners
         // Another style only: the other corners store the normal they show while the edit is live.
         std::vector<GEO::index_t>                  other_corners;
         std::vector<std::optional<GEO::vec3f>>     other_stored;
@@ -186,9 +193,11 @@ private:
     // True when two corners of a watched point came apart or together since the last call.
     [[nodiscard]] static auto update_relations(Geometry_edit& edit) -> bool;
 
+    [[nodiscard]] static auto has_turned(const Geometry_edit& edit) -> bool; // some corner of it
+
     // False when no corner of the edit turns.
     auto rotate_corners (const Frame_turn& turn) -> bool;
-    // Writes the state into the Geometry objects, the vertices and the drawn vectors.
+    // Writes the state into the Geometry objects, the vertices and the drawn vectors. A Geometry without a turned corner stays at the start.
     void write_state    (App_context& context, State state);
     static void write_geometry(Geometry_edit& edit, State state);
     // Gives the frame the typed values; on a refusal it is left part way.

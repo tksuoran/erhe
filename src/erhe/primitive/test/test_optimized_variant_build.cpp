@@ -9,10 +9,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <set>
+#include <shared_mutex>
 
 // The geometry-path optimized-variant build with the split position encoding:
 // the base (content) format stores float3 positions, the optimized format
@@ -140,4 +143,101 @@ TEST(OptimizedVariantBuild, geometry_path_encodes_snorm16_positions_and_welds)
     // 6 facets -> 12 fill triangles; the composed mappings describe them all.
     const erhe::primitive::Element_mappings& mappings = primitive.optimized_render_shape->get_element_mappings();
     EXPECT_EQ(mappings.triangle_to_mesh_facet.size(), 12u);
+}
+
+namespace {
+
+using erhe::geometry::Geometry;
+using erhe::primitive::Normal_style;
+using erhe::primitive::Primitive_render_shape;
+
+// A box shape with the CPU buffers and the Build_info its builds use.
+class In_place_edit_fixture : public ::testing::Test
+{
+protected:
+    In_place_edit_fixture()
+    {
+        erhe::geometry::shapes::make_box(geometry->get_mesh(), -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+        geometry->process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges | Geometry::process_flag_compute_facet_centroids | Geometry::process_flag_compute_smooth_vertex_normals});
+    }
+
+    void move_first_vertex(const float x)
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = geometry->lock_content_for_edit();
+        erhe::geometry::set_pointf(geometry->get_mesh().vertices, 0, GEO::vec3f{x, 0.0f, 0.0f});
+    }
+
+    [[nodiscard]] auto get_max_x() const -> float
+    {
+        const erhe::primitive::Buffer_range& range = shape.get_renderable_mesh().vertex_buffer_ranges.front();
+        float max_x = -100.0f;
+        for (std::size_t vertex = 0; vertex < range.count; ++vertex) {
+            float x = 0.0f;
+            std::memcpy(&x, vertex_buffer.get_span().data() + range.byte_offset + (vertex * range.element_size), sizeof(x));
+            max_x = std::max(max_x, x);
+        }
+        return max_x;
+    }
+
+    std::shared_ptr<Geometry>               geometry{std::make_shared<Geometry>("box")};
+    Vertex_format                           format{make_content_format()};
+    mutable erhe::buffer::Cpu_buffer        vertex_buffer{"test_vertex", 1024 * 1024};
+    erhe::buffer::Cpu_buffer                index_buffer {"test_index",  1024 * 1024};
+    erhe::primitive::Cpu_vertex_buffer_sink vertex_buffer_sink{{&vertex_buffer}};
+    erhe::primitive::Cpu_index_buffer_sink  index_buffer_sink {index_buffer};
+    erhe::primitive::Build_info             build_info{
+        .primitive_types = {.fill_triangles = true},
+        .buffer_info = {
+            .normal_style       = Normal_style::corner_normals,
+            .index_type         = Format::format_32_scalar_uint,
+            .vertex_format      = format,
+            .vertex_buffer_sink = vertex_buffer_sink,
+            .index_buffer_sink  = index_buffer_sink
+        },
+        .normal_style = Normal_style::corner_normals
+    };
+    Primitive_render_shape                  shape{geometry};
+    std::shared_ptr<Primitive_render_shape> optimized;
+};
+
+} // namespace
+
+TEST_F(In_place_edit_fixture, build_started_after_an_edit_is_skipped)
+{
+    ASSERT_TRUE(shape.make_buffer_mesh(build_info, Normal_style::corner_normals));
+    const uint64_t taken = geometry->get_content_revision();
+    move_first_vertex(5.0f);
+    EXPECT_TRUE(shape.prepare_geometry_buffer_mesh(build_info, Normal_style::corner_normals, {}, true, taken));
+    EXPECT_FALSE(shape.commit_geometry_buffer_mesh(optimized));
+    EXPECT_FLOAT_EQ(get_max_x(), 1.0f); // the shape an undo brings back
+}
+
+TEST_F(In_place_edit_fixture, build_edited_before_its_commit_is_dropped_and_built_again)
+{
+    ASSERT_TRUE(shape.make_buffer_mesh(build_info, Normal_style::corner_normals));
+    ASSERT_TRUE(shape.prepare_geometry_buffer_mesh(build_info, Normal_style::corner_normals, {}, true));
+    move_first_vertex(5.0f);
+    // The outdated pending build does not stand in for a new one.
+    ASSERT_TRUE(shape.prepare_geometry_buffer_mesh(build_info, Normal_style::corner_normals, {}, true, geometry->get_content_revision()));
+    EXPECT_TRUE(shape.commit_geometry_buffer_mesh(optimized));
+    EXPECT_FLOAT_EQ(get_max_x(), 5.0f);
+
+    ASSERT_TRUE(shape.prepare_geometry_buffer_mesh(build_info, Normal_style::corner_normals, {}, true));
+    move_first_vertex(7.0f);
+    EXPECT_FALSE(shape.commit_geometry_buffer_mesh(optimized));
+    EXPECT_FLOAT_EQ(get_max_x(), 5.0f);
+}
+
+TEST_F(In_place_edit_fixture, raytrace_follows_the_same_rule)
+{
+    const uint64_t taken = geometry->get_content_revision();
+    move_first_vertex(5.0f);
+    EXPECT_TRUE(shape.prepare_real_raytrace(taken));
+    EXPECT_FALSE(shape.commit_real_raytrace());
+    ASSERT_TRUE(shape.prepare_real_raytrace());
+    move_first_vertex(7.0f);
+    EXPECT_FALSE(shape.commit_real_raytrace());
+    ASSERT_TRUE(shape.prepare_real_raytrace());
+    EXPECT_TRUE(shape.commit_real_raytrace());
+    EXPECT_TRUE(shape.has_real_raytrace());
 }

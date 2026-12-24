@@ -569,9 +569,12 @@ void Weight_paint_tool::apply_dab()
 
 void Weight_paint_tool::write_vertex_joints(const GEO::index_t vertex, const glm::uvec4& joint_indices, const glm::vec4& joint_weights)
 {
-    erhe::geometry::Mesh_attributes& attributes = m_stroke_geometry->get_attributes();
-    attributes.vertex_joint_indices_0.set(vertex, GEO::vec4u{joint_indices.x, joint_indices.y, joint_indices.z, joint_indices.w});
-    attributes.vertex_joint_weights_0.set(vertex, GEO::vec4f{joint_weights.x, joint_weights.y, joint_weights.z, joint_weights.w});
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = m_stroke_geometry->lock_content_for_edit();
+        erhe::geometry::Mesh_attributes& attributes = m_stroke_geometry->get_attributes();
+        attributes.vertex_joint_indices_0.set(vertex, GEO::vec4u{joint_indices.x, joint_indices.y, joint_indices.z, joint_indices.w});
+        attributes.vertex_joint_weights_0.set(vertex, GEO::vec4f{joint_weights.x, joint_weights.y, joint_weights.z, joint_weights.w});
+    }
 
     // Patch the fill mesh's GPU attributes for every GPU vertex spawned from
     // this geometry vertex (corner fan -> corner-to-vertex-buffer mapping).

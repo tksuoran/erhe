@@ -72,11 +72,14 @@ void Paint_colors_operation::apply(App_context& context, const std::vector<glm::
 
     // Write the target colors into the shared geometry's corner attribute -
     // the attribute the primitive builder prefers for the color stream.
-    erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
-    for (std::size_t i = 0, end = m_parameters.corners.size(); i < end; ++i) {
-        const GEO::index_t corner = m_parameters.corners[i];
-        const glm::vec4&   color  = colors[i];
-        attributes.corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
+        erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
+        for (std::size_t i = 0, end = m_parameters.corners.size(); i < end; ++i) {
+            const GEO::index_t corner = m_parameters.corners[i];
+            const glm::vec4&   color  = colors[i];
+            attributes.corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
+        }
     }
 
     // Rebuild one Primitive for the (unchanged) Geometry and share it across

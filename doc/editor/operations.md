@@ -207,13 +207,15 @@ to the keys it had (doc/editor/prepared_assets.md "Keys"):
   move changed as stored before it (`erhe::geometry::Stored_frame_values`).
   Undo writes them back, restores the primitives - the original soup, prepared
   data and GPU buffers, not a rebuild - and the physics, then drops what it
-  held; redo runs the edit again from the restored state. A primitive
-  that lost its optimized variant (a live drag) gets the background
-  re-optimization.
+  held; redo runs the edit again from the restored state.
 - `Set_geometry_attribute_operation` holds the retained primitives the same
   way and restores them after writing the before values and present flags of
   every attribute it changed; the retained primitives carry the normal style
   from before the edit.
+- Both write the Geometry under its content edit lock, so a background build of
+  a retained primitive never reads the new values, and their undo queues the
+  finalize for a restored primitive that misses a part (`needs_finalize()`,
+  `doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
 - A mesh component drag writes positions, stored frames, GPU vertices and
   bounds into the edited Geometry and primitive while it runs
   (`doc/editor/transform.md` "Live vertex writes"); its commit puts them back
@@ -254,7 +256,8 @@ order the get lists. A get reports at most 4096 corners: per corner the
 orthonormal frame it shows and which of the three values it stores. A set takes
 `normal` alone (each corner keeps its tangent, `set_normal()`), or `normal`,
 `tangent` and `handedness`, as one value or one per corner in `frames`. It follows the
-Shared / Fork setting.
+Shared / Fork setting, and is refused while a mesh component edit is held
+(`doc/editor/transform.md` "Other edits of the mesh meanwhile").
 `scripts/normal_edit_verify.py` checks both.
 
 ## Shared geometry

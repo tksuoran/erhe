@@ -504,9 +504,18 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
     if ((revision == 0) || (revision == entry.applied_revision)) {
         return; // never baked, or latest bake already applied
     }
-    const Graph_mesh_baked_products& products = graph_mesh->get_baked_products();
+    apply_products(*scene_root, node, entry, *graph_mesh);
+    if (entry.mesh && (m_app_message_bus != nullptr)) {
+        m_app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = entry.mesh});
+    }
+}
 
-    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
+void Geometry_graph_mesh_system::apply_products(Scene_root& scene_root, erhe::scene::Node& node, Geometry_graph_mesh_entry& entry, const Graph_mesh& graph_mesh)
+{
+    const std::uint64_t              revision = graph_mesh.get_baked_revision();
+    const Graph_mesh_baked_products& products = graph_mesh.get_baked_products();
+
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root.item_host_mutex};
 
     // The node may already carry a Mesh child or a rigid body
     // (e.g. the graph was dropped onto an existing mesh node): adopt them as
@@ -523,7 +532,7 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
     // scene of its own); fall back to the default material of THIS node's scene.
     std::shared_ptr<erhe::primitive::Material> material = products.material;
     if (!material) {
-        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        const std::shared_ptr<Content_library> library = scene_root.get_content_library();
         if (library) {
             material = library->get_default_material();
         }
@@ -535,7 +544,7 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
     if (products.ghost_primitive) {
         if (!entry.ghost_mesh) {
             entry.ghost_mesh = std::make_shared<erhe::scene::Mesh>(node.get_name() + " Ghost Mesh");
-            entry.ghost_mesh->layer_id = scene_root->layers().content()->id;
+            entry.ghost_mesh->layer_id = scene_root.layers().content()->id;
             // visible + render_wireframe only: no `content` (skipped by all
             // fill / point passes), no shadow_cast, no id (not pickable); the
             // primitive has no raytrace shape, so hover misses it too.
@@ -553,9 +562,9 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
         // The graph evaluated to empty / disconnected: keep the node but show
         // nothing (mirrors the output node's empty handling).
         if (entry.mesh) {
-            scene_root->begin_mesh_rt_update(entry.mesh);
+            scene_root.begin_mesh_rt_update(entry.mesh);
             entry.mesh->clear_primitives();
-            scene_root->end_mesh_rt_update(entry.mesh);
+            scene_root.end_mesh_rt_update(entry.mesh);
         }
         release_rigid_body(&node, entry);
         entry.applied_revision = revision;
@@ -564,7 +573,7 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
 
     if (!entry.mesh) {
         entry.mesh = std::make_shared<erhe::scene::Mesh>(node.get_name() + " Mesh");
-        entry.mesh->layer_id = scene_root->layers().content()->id;
+        entry.mesh->layer_id = scene_root.layers().content()->id;
         entry.mesh->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::id);
         entry.mesh->set_value(erhe::scene::Mesh::shadow_cast_property, true);
         erhe::scene::set_mesh_parent(entry.mesh, node.shared_node_from_this());
@@ -575,13 +584,13 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
     // the primitives rebuilds the instances; without the rt-update bracket the
     // new instances would never be attached (or masked) and hover / ray
     // picking would pass straight through the mesh.
-    scene_root->begin_mesh_rt_update(entry.mesh);
+    scene_root.begin_mesh_rt_update(entry.mesh);
     entry.mesh->clear_primitives();
     entry.mesh->add_primitive(products.primitive, material);
-    scene_root->end_mesh_rt_update(entry.mesh);
+    scene_root.end_mesh_rt_update(entry.mesh);
 
     if (products.physics_enabled && products.collision_shape) {
-        scene_root->get_node_physics_system().set_collision_shape(node, products.collision_shape);
+        scene_root.get_node_physics_system().set_collision_shape(node, products.collision_shape);
         node.set_value(Node_physics::motion_mode_property, products.physics_motion_mode);
         entry.owns_rigid_body = true;
     } else {

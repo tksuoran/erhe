@@ -31,6 +31,15 @@ auto Mesh_edit_target::get_render_shape() const -> std::shared_ptr<erhe::primiti
     return primitives[primitive_index].primitive->render_shape;
 }
 
+auto Mesh_edit_target::is_geometry_replaced() const -> bool
+{
+    if (mesh.expired()) {
+        return false; // removed: there is no mesh to keep an edit from
+    }
+    const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = get_render_shape();
+    return !render_shape || (render_shape->get_geometry_const() != geometry);
+}
+
 void Mesh_edit_target::begin_hold()
 {
     const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
@@ -111,7 +120,11 @@ auto Mesh_edit_target::make_fork_operation() const -> std::shared_ptr<Operation>
 void Mesh_edit_target::end_cancelled(App_context& context, const erhe::scene::Mesh_primitive* const before)
 {
     const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
+    const bool                               is_replaced = is_geometry_replaced();
     end_hold();
+    if (is_replaced) {
+        return;
+    }
     if (locked_mesh && (before != nullptr)) {
         if (before == &fork_before) {
             carry_component_selection(context, locked_mesh, primitive_index, geometry, fork_before.primitive->render_shape->get_geometry_const());

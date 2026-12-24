@@ -26,6 +26,8 @@ Groups (--only <group>, repeatable; default: all):
               undo / redo / cancel, the vectors on the screen on stretched and mirrored nodes, every component mode,
               point_normals, several meshes, Shared and Fork, the single instance of a brush, what ends a held rotation, a
               pointer drag on a ring, the Normal Curvature image and screenshots while held
+    held      what happens to a held edit (rotation, move, extrude) when a kit piece, a geometry graph or an operation gives
+              the mesh another Geometry, and to frames and attributes written over MCP while it is held
     tip       dragging the tip of a drawn vector (doc/editor/transform.md "Tip drag"): the tip under the pointer in every mode,
               held against committed, undo and Escape, what turns, twists, stretched and mirrored nodes, the silhouette of the
               sphere, clicks, the Box gesture, an instance in Fork mode, images
@@ -34,7 +36,7 @@ Groups (--only <group>, repeatable; default: all):
               one undo entry, Escape, refused input, two meshes, a brush instance in Fork mode, an image
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only tip] [--only properties]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only properties]
 
 Exit code 0 when every check passes.
 """
@@ -433,7 +435,6 @@ def group_save_open(e):
     frames = {node: e.all_frames(node) for node in nodes}
     attributes = {node: e.attributes(node) for node in nodes}
     gpu = {node: e.gpu(node) for node in nodes}
-    os.makedirs(OUTPUT, exist_ok=True)
     path = os.path.abspath(os.path.join(OUTPUT, "normal_edit.glb"))
     saved = wait_for_save(e.call, e.scene_call("save_scene", {"path": path}))
     check_true("scene saved", bool(saved.get("saved")), str(saved.get("error", "")))
@@ -550,9 +551,12 @@ class Component_drag:
         anchor = editor.call("get_transform_state")["anchor_frame"]
         self.start, self.rotation = anchor["translation"], anchor["rotation_xyzw"]
 
+    def edit(self, offset):
+        """The arguments of transform_selection for a step."""
+        return {"rotation_xyzw": offset} if len(offset) == 4 else {"translation": [a + b for a, b in zip(self.start, offset)]}
+
     def step(self, offset, **args):
-        edit = {"rotation_xyzw": offset} if len(offset) == 4 else {"translation": [a + b for a, b in zip(self.start, offset)]}
-        self.e.call("transform_selection", dict(edit, end_edit=False, **args) if "end_edit" not in args else dict(edit, **args))
+        self.e.call("transform_selection", dict(dict(self.edit(offset), end_edit=False), **args))
         self.e.call("wait_frames", {"frames": 2})
 
     def commit(self, offset, **args):
@@ -871,7 +875,6 @@ def run_curvature(e):
     before = e.scene_names()
     e.call("create_scene")
     e.scene = e.wait_new_scene(before)
-    os.makedirs(OUTPUT, exist_ok=True)
     ball    = {"shape": "uv_sphere", "radius": 2.0, "slice_count": 64, "stack_count": 32, "motion_mode": "none"}
     centers = {
         "ball":   [0.0, 0.0, 0.0],
@@ -1393,7 +1396,6 @@ def corner_edits(e, box):
 
 def run_corner(e):
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
-    os.makedirs(OUTPUT, exist_ok=True)
     for name in (CORNER_BOX, CORNER_OPEN):
         e.scene_call("create_shape", {"shape": "box", "name": name, "steps": [0, 0, 0], "motion_mode": "none"})
     e.settle()
@@ -1811,7 +1813,6 @@ def weld_images(e, view, box, sphere):
 
 def run_weld(e):
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
-    os.makedirs(OUTPUT, exist_ok=True)
     ball = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
     e.scene_call("create_shape", {"shape": "box", "name": WELD_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
     e.scene_call("create_shape", dict(ball, name=WELD_SPHERE, position=[0.0, 100.0, 0.0]))
@@ -2370,7 +2371,6 @@ def dense_positions(e, count):
 
 def run_display(e):
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
-    os.makedirs(OUTPUT, exist_ok=True)
     still = {"motion_mode": "none"}
     e.scene_call("create_shape", dict(still, shape="box", name=VECTOR_BOX, steps=[0, 0, 0]))
     e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_BALL, slice_count=12, stack_count=8, position=[0.0, 500.0, 0.0]))
@@ -2417,8 +2417,8 @@ NO_TURN      = [0.0, 0.0, 0.0, 1.0]
 class Frame_drag(Component_drag):
     """A frame rotation held over MCP: a step is the turn from the start, in the world."""
 
-    def step(self, turn, **args):
-        super().step(self.rotation if turn == NO_TURN else multiplied(turn, self.rotation), **args)
+    def edit(self, turn):
+        return super().edit(self.rotation if turn == NO_TURN else multiplied(turn, self.rotation))
 
 
 class Frame_state:
@@ -2538,6 +2538,70 @@ def gizmo_modes(e, box, smooth, point):
     drag = Frame_drag(e, GIZMO_BOX, "corner", "rotate_normals", corners=corners[:1])
     drag.commit(quaternion(axis, 60.0))
     check_true("a normal turned about itself: no undo entry", (e.undo_entries() == entries) and not start.differences(Frame_state(e, start.nodes)))
+
+
+def gizmo_unturned(e, box, smooth, point, brush):
+    print("\n[gizmo] a corner whose frame does not turn is not part of the edit")
+    # The turn is about the normal of the first corner.
+    corners   = [c for c, v in box.topology.corner_vertex.items() if v == 7]
+    pole      = next(v for v, p in point.positions.items() if abs(p[1]) > 0.99 * max(abs(q[1]) for q in point.positions.values()))
+    ring      = next(f for f, (_, ring) in enumerate(point.topology.facets) if pole in ring)
+    of_ring   = sorted(point.topology.facets[ring][0], key=lambda c: point.topology.corner_vertex[c] != pole)
+    cases     = [
+        ("box point",          [(GIZMO_BOX,   "corner", corners)]),
+        ("point_normals face", [(GIZMO_POINT, "corner", of_ring)]),
+        ("two meshes, one of them unturned", [(GIZMO_SMOOTH, "corner", sorted(smooth.topology.facets[ring][0])), (GIZMO_POINT, "corner", of_ring[:1])]),
+        ("the unturned one shares its Geometry", [(GIZMO_SMOOTH, "corner", sorted(smooth.topology.facets[ring][0])), (GIZMO_BRUSH, "corner", of_ring[:1])]),
+    ]
+    meshes = {GIZMO_BOX: box, GIZMO_POINT: point, GIZMO_SMOOTH: smooth, GIZMO_BRUSH: brush}
+    for label, parts in cases:
+        nodes = [node for node, _, _ in parts]
+        still, unturned = parts[-1][0], parts[-1][2][0]
+        start, entries  = Frame_state(e, nodes), e.undo_entries()
+        axis  = shown_vectors(meshes[still], [unturned])[unturned, "normal"]
+        for i, (node, mode, named) in enumerate(parts[:-1]):
+            select(e, node, mode, set(named), extend=i > 0)
+        drag = Frame_drag(e, still, "corner", "rotate_normals", corners=parts[-1][2], extend=len(parts) > 1)
+        drag.step(quaternion(axis, 60.0))
+        held = Frame_state(e, nodes)
+        drag.commit(quaternion(axis, 60.0))
+        committed = Frame_state(e, nodes)
+
+        def stored(state):
+            element = next(x for x in state.attributes[still][0] if x["index"] == unturned)
+            return element["attributes"]
+
+        if len(parts) > 1:
+            own = [{key: value for key, value in start.differences(state).items() if key.startswith(still)} for state in (held, committed)]
+            check_true(f"{label}: the unturned mesh stays as it was, held and committed", not any(own), str(own))
+        else:
+            expected = dict(stored(start))
+            if start.style[still] != "corner_normals":
+                expected["corner_normal"] = stored(committed)["corner_normal"]  # the style changes: every corner stores the normal it shows
+            check_true(f"{label}: the corner keeps what it stores, held and committed", (stored(held) == expected) and (stored(committed) == expected), f"{expected} {stored(held)} {stored(committed)}"[:400])
+        if still == GIZMO_BRUSH:
+            e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
+            shared = Frame_drag(e, GIZMO_TWIN, "corner", "rotate_normals", corners=[40])
+            shared.step(TURN)
+            check_true(f"{label}: and shares it still", bool(changed_by_copy(start.gpu[still], e.gpu_copies(still))))
+            shared.cancel()
+            e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
+        check_true(f"{label}: held equals committed, one undo entry", not held.differences(committed) and bool(start.differences(committed)) and (len(e.undo_entries()) == len(entries) + 1), str(held.differences(committed)))
+        e.undo()
+        check_true(f"{label}: undo is exact", not start.differences(Frame_state(e, nodes)))
+
+
+def gizmo_locked(e):
+    print("\n[gizmo] a mesh locked after its selection")
+    node_id = e.frames(GIZMO_BOX, corners=[0])["node_id"]
+    select(e, GIZMO_BOX, "corner", {5})
+    shown = []
+    for enabled in (None, True, False):
+        if enabled is not None:
+            e.scene_call("set_item_flags", {"ids": [node_id], "flags": ["lock_edit"], "enabled": enabled})
+        e.call("wait_frames", {"frames": 3})
+        shown.append(bool(e.call("get_transform_handles")["handles"]))
+    check_true("the lock hides the gizmo and its end shows it", shown == [True, False, True], str(shown))
 
 
 def gizmo_several(e, box, smooth):
@@ -2796,7 +2860,6 @@ def gizmo_images(e, view, box, smooth):
 
 def run_gizmo(e):
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
-    os.makedirs(OUTPUT, exist_ok=True)
     ball  = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
     homes = {GIZMO_BOX: [0.0, 700.0, 0.0], GIZMO_SMOOTH: [5.0, 700.0, 0.0], GIZMO_POINT: [10.0, 700.0, 0.0], GIZMO_BRUSH: [15.0, 700.0, 0.0]}
     e.scene_call("create_shape", {"shape": "box", "name": GIZMO_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
@@ -2822,18 +2885,204 @@ def run_gizmo(e):
     box, smooth, point, brush = meshes.values()
     check_true("the point sphere shows point_normals", e.frames(GIZMO_POINT, corners=[0])["normal_style"] == "point_normals")
     gizmo_modes(e, box, smooth, point)
+    gizmo_unturned(e, box, smooth, point, brush)
     gizmo_several(e, box, smooth)
     gizmo_instances(e)
     gizmo_ends(e, box)
     set_vectors(e, elements="selected", tangents=False, bitangents=False)
     view = Corner_view(e, GIZMO_BOX)
     box.place(view.translation, view.rotation)
+    gizmo_locked(e)
     gizmo_pointer(e, view, box)
     gizmo_images(e, view, box, smooth)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
     e.call("clear_mesh_component_selection")
     box.place(box.home)
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
+HELD_BOX    = "nh_box"
+HELD_BRUSH  = "nh_brush"   # with a second instance
+HELD_TWIN   = "nh_brush_twin"
+HELD_PIECE  = "nh_piece"   # a kit piece
+HELD_GRAPH  = "nh_graph"   # shows the output of a geometry graph
+HOLDS = {  # what is held: (the class, the transform mode, the step)
+    "rotation": (Frame_drag,     "rotate_normals", TURN),
+    "move":     (Component_drag, "move",           [0.2, 0.3, 0.1]),
+    "extrude":  (Component_drag, "extrude",        [0.2, 0.3, 0.1]),
+}
+EDIT_ENTRIES = ("Rotate", "Move", "Extrude", "Fork", "Set")  # how the undo entries of these edits begin
+
+
+def hold(e, name, node, **args):
+    kind, transform_mode, step = HOLDS[name]
+    drag = kind(e, node, "face", transform_mode, facets=[2], **args)
+    drag.step(step)
+    return drag
+
+
+def is_held(e):
+    """Whether a component edit was still held; it is not afterwards."""
+    held = e.call("cancel_component_edit")["cancelled"]
+    e.settle()
+    return held
+
+
+def held_replaced(e, sources):
+    print("\n[held] a held edit ends when a mesh gets another Geometry")
+    for source, (node, change, back) in sources.items():
+        def run(call):
+            e.call(*call)
+            if source == "geometry graph":
+                e.call("get_geometry_graph")  # answers when the graph is evaluated
+            e.settle()
+
+        run(change)
+        changed = Frame_state(e, [node])
+        run(back)
+        start = Frame_state(e, [node, HELD_BOX])
+        check_true(f"{source}: the change gives it another mesh", bool(changed.differences(Frame_state(e, [node]))))
+        for name, (_, _, step) in HOLDS.items():
+            for edit_mode in ("fork", "shared"):
+                e.call("set_transform_mode", {"geometry_edit_mode": edit_mode})
+                for case in ("still held", "released in that frame", "with a second mesh"):
+                    if (case == "released in that frame") and (source != "kit piece"):
+                        continue  # the graph shows its result in a later frame
+                    label   = f"{source}, {name}, {edit_mode}, {case}"
+                    entries = e.undo_entries()
+                    if case == "with a second mesh":
+                        select(e, HELD_BOX, "face", {2})
+                        hold(e, name, node, extend=True)
+                    else:
+                        drag = hold(e, name, node)
+                    if case == "released in that frame":
+                        e.call("batch", {"entries": "each", "calls": [
+                            {"tool": change[0], "arguments": change[1]}, {"tool": "transform_selection", "arguments": dict(drag.edit(step), end_edit=True)}]})
+                        e.settle()
+                    else:
+                        run(change)
+                    check_true(f"{label}: it is not held any more", not is_held(e))
+                    after = Frame_state(e, [node])
+                    check_true(f"{label}: the new mesh as without the edit", not changed.differences(after), str(changed.differences(after))[:300])
+                    added = e.undo_entries()[len(entries):]
+                    check_true(f"{label}: no undo entry of the edit", not any(x.startswith(EDIT_ENTRIES) for x in added), str(added))
+                    if (source == "kit piece") and (name != "extrude"):
+                        e.undo()
+                        check_true(f"{label}: undo of the change shows the start", not start.differences(Frame_state(e, start.nodes)), str(start.differences(Frame_state(e, start.nodes)))[:300])
+                    run(back)
+                    after = Frame_state(e, start.nodes)
+                    check_true(f"{label}: and back, every mesh as at the start", not start.differences(after), str(start.differences(after))[:300])
+    e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
+
+
+def held_operation(e):
+    print("\n[held] an operation of the undo stack replaces the Geometry")
+    for node, twins in ((HELD_BOX, []), (HELD_BRUSH, [HELD_TWIN])):
+        start = Frame_state(e, [node] + twins)
+        for name in ("rotation", "move"):
+            entries = e.undo_entries()
+            hold(e, name, node)
+            e.scene_call("catmull_clark", {"node_name": node})
+            e.settle()
+            check_true(f"{node}, {name}: the subdivision ends it", (not is_held(e)) and (len(e.undo_entries()) == len(entries) + 1), str(e.undo_entries()[len(entries):]))
+            e.undo()
+            after = Frame_state(e, start.nodes)
+            check_true(f"{node}, {name}: its undo shows the start", not start.differences(after), str(start.differences(after))[:300])
+
+
+def held_writes(e):
+    print("\n[held] frames and attributes written over MCP while an edit is held, and in the frame it begins")
+    frame = {"node_name": HELD_BOX, "corners": [4], "normal": [0.3, 0.4, 1.0]}
+    value = {"node_name": HELD_BOX, "attribute": "corner_normal", "elements": [4], "values": [[0.0, 0.6, 0.8]]}
+    point = {"node_name": HELD_BOX, "attribute": "position", "elements": [7], "values": [[1.5, 1.4, 1.3]]}
+    writes = {"set_mesh_corner_frames": ("set_mesh_corner_frames", frame), "set_mesh_attribute_values": ("set_mesh_attribute_values", value), "set_mesh_attribute_values of a position": ("set_mesh_attribute_values", point)}
+    start, entries = Frame_state(e, [HELD_BOX]), e.undo_entries()
+    for name, (_, transform_mode, step) in HOLDS.items():
+        for label, (tool, args) in writes.items():
+            hold(e, name, HELD_BOX)
+            held = Frame_state(e, [HELD_BOX])
+            check_refused(f"{label} while a {name} is held", lambda: e.scene_call(tool, args), "in progress")
+            e.settle()
+            check_true(f"{label}, {name}: the edit is held as before", not held.differences(Frame_state(e, [HELD_BOX])))
+            check_true(f"{label}, {name}: its cancel is exact", is_held(e) and not start.differences(Frame_state(e, [HELD_BOX])) and (e.undo_entries() == entries), str(e.undo_entries()[len(entries):]))
+    for name, (kind, transform_mode, step) in HOLDS.items():
+        for label, (tool, args) in writes.items():
+            e.scene_call(tool, args)
+            e.settle()
+            written = Frame_state(e, [HELD_BOX])
+            e.undo()
+            drag = kind(e, HELD_BOX, "face", transform_mode, facets=[2])
+            e.call("batch", {"entries": "each", "calls": [
+                {"tool": tool, "arguments": dict(args, scene_name=e.scene)}, {"tool": "transform_selection", "arguments": dict(drag.edit(step), end_edit=False)}]})
+            e.settle()
+            held = is_held(e)
+            after = Frame_state(e, [HELD_BOX])
+            check_true(f"{label}, then a {name} begun in the same frame: the write is whole", not written.differences(after) and (len(e.undo_entries()) == len(entries) + 1), f"held {held}, {written.differences(after)}"[:300])
+            e.undo()
+            check_true(f"{label}, then a {name}: its undo is exact", not start.differences(Frame_state(e, [HELD_BOX])), str(start.differences(Frame_state(e, [HELD_BOX])))[:300])
+
+
+def held_builds(e):
+    print("\n[held] a write while the background build of the write before it reads the same geometry")
+    first = {"node_name": HELD_BOX, "corners": [4], "normal": [0.3, 0.4, 1.0]}
+    writes = {
+        "set_mesh_corner_frames": ("set_mesh_corner_frames", dict(first, normal=[0.0, 0.6, 0.8])),
+        "set_mesh_attribute_values of a position": ("set_mesh_attribute_values", {"node_name": HELD_BOX, "attribute": "position", "elements": [7], "values": [[1.5, 1.4, 1.3]]})}
+    start, entries = Frame_state(e, [HELD_BOX]), e.undo_entries()
+    e.scene_call("set_mesh_corner_frames", first)
+    e.settle()
+    one = Frame_state(e, [HELD_BOX])
+    e.undo()
+    for label, (tool, args) in writes.items():
+        wrong = []
+        for _ in range(10):
+            e.call("batch", {"entries": "each", "calls": [
+                {"tool": "set_mesh_corner_frames", "arguments": dict(first, scene_name=e.scene)}, {"tool": tool, "arguments": dict(args, scene_name=e.scene)}]})
+            e.settle()
+            count = len(e.undo_entries()) - len(entries)
+            e.undo()
+            after_one = one.differences(Frame_state(e, [HELD_BOX]))
+            e.undo()
+            if after_one or start.differences(Frame_state(e, [HELD_BOX])) or (count != 2):
+                wrong.append((count, after_one))
+        check_true(f"{label} right after a write: each undo is exact, 10 times", not wrong, f"{len(wrong)} wrong, {wrong[:1]}"[:300])
+
+
+def run_held(e):
+    e.scene = e.scene_names()[0]
+    ball = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
+    e.scene_call("create_shape", {"shape": "box", "name": HELD_BOX, "steps": [0, 0, 0], "motion_mode": "none", "position": [0.0, 900.0, 0.0]})
+    e.scene_call("create_shape", dict(ball, name=HELD_BRUSH, add_brush=True, position=[5.0, 900.0, 0.0]))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": HELD_BRUSH, "name": HELD_TWIN, "position": [10.0, 900.0, 0.0], "motion_mode": "none"})
+    piece = e.scene_call("level_place_pieces", {"pieces": [{"shape": "basic.block", "position": [15.0, 900.0, 0.0], "name": HELD_PIECE}]})["pieces"][0]
+    e.scene_call("create_graph_mesh", {"name": "held graph"})
+    ids = [e.call("geometry_graph_add_node", {"type": kind})["id"] for kind in ("mesh_box", "output")]
+    e.call("geometry_graph_connect", {"source_node_id": ids[0], "source_slot": 0, "sink_node_id": ids[1], "sink_slot": 0})
+    e.scene_call("create_node", {"name": HELD_GRAPH, "position": [20.0, 900.0, 0.0]})
+    e.settle()
+    e.scene_call("set_node_graph_mesh", {"node_name": HELD_GRAPH, "graph_mesh": "held graph"})
+    graph_node = f"{HELD_GRAPH} Mesh"
+    e.settle()
+    e.call("get_geometry_graph")  # answers when the graph is evaluated
+    e.settle()
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    held_replaced(e, {
+        "kit piece": (HELD_PIECE,
+                      ("level_set_piece_parameters", {"scene_name": e.scene, "node_id": piece["id"], "parameters": {"width": 2.0}}),
+                      ("level_set_piece_parameters", {"scene_name": e.scene, "node_id": piece["id"], "parameters": {"width": 1.0}})),
+        "geometry graph": (graph_node,
+                           ("geometry_graph_set_parameter", {"node_id": ids[0], "parameters": {"size": [1.0, 2.0, 1.0]}}),
+                           ("geometry_graph_set_parameter", {"node_id": ids[0], "parameters": {"size": [1.0, 1.0, 1.0]}}))
+    })
+    held_operation(e)
+    held_writes(e)
+    held_builds(e)
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
@@ -3077,6 +3326,51 @@ def tip_what_turns(e, pointer, view, box):
     e.call("set_transform_mode", {"mode": "move"})
 
 
+def tip_selection_back(e, pointer, view, box, smooth):
+    print("\n[tip] a drag of an unselected vector that ends without an edit gives the selection back")
+    corner = view_corner(view, box.topology)
+    vertex = box.topology.corner_vertex[corner]
+    node_id = e.frames(box.node, corners=[0])["node_id"]
+    set_vectors(e, elements="all")
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
+    for mode, element in (("vertex", vertex), ("corner", corner), ("face", box.topology.corner_facet[corner])):
+        other = next(x for x in sorted(box.topology.all[mode]) if x != element)
+
+        def state():
+            pointer.move(pointer.away)
+            e.call("wait_frames", {"frames": 3})
+            selection = [selection_of(e, node) for node in (box.node, smooth.node)]
+            return selection, e.call("get_transform_state")["anchor_frame"], e.undo_entries(), len(pointer.vectors(box, strength="selected"))
+
+        select(e, box.node, mode, {other})
+        select(e, smooth.node, mode, {3}, extend=True)
+        start, before = Frame_state(e, [box.node, smooth.node]), state()
+        vector = next(v for v in pointer.vectors(box, kind="normal", strength="other") if corner in v["corners"])
+        pointer.hover(vector)
+        tip  = pointer.drag(vector["tip_in_window"], screen_point(vector, (150.0, 110.0)))
+        held = selection_of(e, box.node)[mode]
+        e.call("key_press", {"key": "escape"})
+        e.call("wait_frames", {"frames": 2})
+        pointer.release()
+        after = state()
+        check_true(f"{mode} mode: the drag selects its element", bool(tip) and tip["dragged"] and (held == {element}), str(held))
+        check_true(f"{mode} mode: Escape gives the selection of both meshes back, with its gizmo and vectors", after == before, f"{after} {before}"[:400])
+        check_true(f"{mode} mode: and is exact", not start.differences(Frame_state(e, start.nodes)))
+
+        select(e, smooth.node, mode, {3})
+        before = state()
+        pointer.hover(vector)
+        e.scene_call("set_item_flags", {"ids": [node_id], "flags": ["lock_edit"], "enabled": True})
+        tip = pointer.drag(vector["tip_in_window"], screen_point(vector, (150.0, 110.0)))
+        pointer.release()
+        e.scene_call("set_item_flags", {"ids": [node_id], "flags": ["lock_edit"], "enabled": False})
+        after = state()
+        check_true(f"{mode} mode: a refused start (the mesh is locked) leaves the selection", not (tip and tip["dragged"]) and (after == before), f"{after} {before}"[:400])
+        e.call("clear_mesh_component_selection")
+    e.call("set_transform_mode", {"mode": "move"})
+    set_vectors(e, elements="selected")
+
+
 def tip_twist(e, pointer, view, box):
     print("\n[tip] a tangent's and a bitangent's tip")
     corner = view_corner(view, box.topology)
@@ -3313,7 +3607,6 @@ def tip_fork(e, pointer, view, box, brush):
 
 def run_tip(e):
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
-    os.makedirs(OUTPUT, exist_ok=True)
     homes = {TIP_BOX: [0.0, 800.0, 0.0], TIP_SMOOTH: [5.0, 800.0, 0.0], TIP_BRUSH: [10.0, 800.0, 0.0]}
     ball  = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
     e.scene_call("create_shape", {"shape": "box", "name": TIP_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
@@ -3345,6 +3638,7 @@ def run_tip(e):
     click_gesture(e, view)  # another group may have left the Box gesture, which drags selected tips only
     tip_modes(e, pointer, view, box, smooth)
     tip_what_turns(e, pointer, view, box)
+    tip_selection_back(e, pointer, view, box, smooth)
     tip_twist(e, pointer, view, box)
     tip_places(e, pointer, view, box)
     tip_silhouette(e, pointer, view, box)
@@ -3644,6 +3938,7 @@ GROUPS = {
     "weld": run_weld,
     "display": run_display,
     "gizmo": run_gizmo,
+    "held": run_held,
     "tip": run_tip,
     "properties": run_properties,
 }
@@ -3654,6 +3949,7 @@ def main():
     add_editor_arguments(parser)
     parser.add_argument("--only", action="append", choices=sorted(GROUPS), help="run this group (repeatable)")
     args = parser.parse_args()
+    os.makedirs(OUTPUT, exist_ok=True)
     with editor_client(args) as client:
         editor = Editor(client)
         for name in (args.only or list(GROUPS)):

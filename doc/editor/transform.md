@@ -77,6 +77,33 @@ the frame rotation share per mesh primitive: the hold that keeps an optimized bu
 away, the fork of a shared Geometry (`doc/editor/operations.md` "Shared geometry"),
 and the primitive a cancel puts back.
 
+### Other edits of the mesh meanwhile
+
+A held edit, of vertices or of frames, writes its Geometry in place, so nothing else
+may read or write that Geometry as if it were the committed state.
+
+- **Another Geometry.** When a kit piece, a geometry graph or an operation gives a mesh
+  of the edit another Geometry (`Mesh_edit_target::is_geometry_replaced()`), the whole
+  edit is cancelled and queues nothing. The start values go back into the Geometry the
+  edit wrote, which an undo entry, a brush or another instance can still use; every
+  other mesh of the edit gets its start back; the mesh keeps its new primitive, also
+  when the edit had forked or extruded the old one. The fork and the extrude of the
+  edit itself are not such a change.
+- The `mesh_geometry_changed` handler only queues the cancel, for the start of the next
+  frame: the sender can hold the scene's mutex, which a cancel locks. Steps in between
+  write nothing, and a release cancels.
+- An operation that made the change recorded what it replaced. After an edit that had
+  forked, its undo shows the start state on the fork, which the other instances do not
+  share; after an extrude, the extruded faces as they were at the change.
+- **Writes over MCP.** `set_mesh_corner_frames` and `set_mesh_attribute_values` are
+  refused while an edit is held, as undo and Weld are.
+- **An operation queued before the edit began** executes under it. The operations that
+  write positions, frames or attributes in place end an edit of their mesh or Geometry
+  first (`Transform_tool::cancel_component_edit_on()`), so they execute, and are undone,
+  on the committed state.
+
+`scripts/normal_edit_verify.py --only held` checks this.
+
 ## Frame rotation
 
 `Mesh_frame_transform` (`transform/mesh_frame_transform.hpp`) turns the corner frames
@@ -104,7 +131,8 @@ With M the 3 x 3 part of world_from_node, the normal and tangent in mesh space b
 The fill shader shows the normal by the inverse transpose of M and the tangent by M, so
 on the screen both turn by exactly R under any scale, mirrored ones included. n' stays
 square to t', and the handedness stays. A corner whose stored frame does not change is
-not an edit, for example a normal turned about itself.
+not an edit, for example a normal turned about itself: it keeps what it stores, held and
+committed, and a mesh without a turned corner keeps its Geometry and its normal style.
 
 **The gizmo** shows the rotate rings alone, whatever the toolbar's gizmo switches say, at
 the place a component move has it (the mean of the selected points). Snapping, the
@@ -125,8 +153,9 @@ nothing.
 
 **What cancels it**, with everything as before the drag: Escape, MCP
 `cancel_component_edit`, a change of the component mode, the transform mode or the
-selection, the removal of an edited node, and the close of its scene. Undo and Weld are
-refused while it is held.
+selection, the removal of an edited node, the close of its scene, and another Geometry
+for one of its meshes ("Other edits of the mesh meanwhile"). Undo and Weld are refused
+while it is held.
 
 One step on half the faces of a sphere of 73344 corners takes 0.1 to 0.2 s in a debug
 build, frame included; a face move of the same selection takes 0.12 s.
@@ -155,7 +184,8 @@ and cancel. The gizmo is hidden during the drag.
 
 **What turns.** The selection. A vector that is not selected selects its element first: its
 point; its corners; the hovered edge or face, else one the vector is on. With Shift held at
-the press only the corners that share the vector turn, and the selection stays.
+the press only the corners that share the vector turn, and the selection stays. Escape, and
+a drag that is refused at its start, give back the selection from before the drag.
 
 **Where the tip goes.** The start, which is the point, and the length stay. A normal's tip is where the pointer's
 ray meets the sphere around the start, on the side (toward the camera or away) it was on at

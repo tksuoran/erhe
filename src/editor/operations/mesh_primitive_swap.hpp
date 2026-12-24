@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace erhe::geometry  { class Geometry; }
-namespace erhe::primitive { class Primitive; }
+namespace erhe::primitive { class Build_info; class Primitive; }
 
 namespace editor {
 
@@ -49,6 +49,14 @@ void share_rebuilt_primitive(
     const std::function<void(erhe::scene::Mesh&)>&     after_swap   = {},
     std::vector<Retained_mesh_primitives>*             out_retained = nullptr
 );
+
+// True when a retained primitive misses what the background finalize builds: a live edit dropped its optimized variant, or
+// the edit that replaced it came before its finalize. The caller then calls kickoff_deferred_finalize().
+[[nodiscard]] auto needs_finalize(
+    const App_context&                           context,
+    const std::vector<Retained_mesh_primitives>& retained,
+    const erhe::primitive::Build_info&           build_info
+) -> bool;
 
 // The undo of share_rebuilt_primitive(): swaps every retained mesh back to the
 // primitives it held, then after_swap (when set, with the index into

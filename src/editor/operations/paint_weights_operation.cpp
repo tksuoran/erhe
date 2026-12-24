@@ -78,13 +78,16 @@ void Paint_weights_operation::apply(
     }
 
     // Write the target joint data into the shared geometry's attributes.
-    erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
-    for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
-        const GEO::index_t vertex = m_parameters.vertices[i];
-        const glm::uvec4&  ji     = joint_indices[i];
-        const glm::vec4&   jw     = joint_weights[i];
-        attributes.vertex_joint_indices_0.set(vertex, GEO::vec4u{ji.x, ji.y, ji.z, ji.w});
-        attributes.vertex_joint_weights_0.set(vertex, GEO::vec4f{jw.x, jw.y, jw.z, jw.w});
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
+        erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
+        for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
+            const GEO::index_t vertex = m_parameters.vertices[i];
+            const glm::uvec4&  ji     = joint_indices[i];
+            const glm::vec4&   jw     = joint_weights[i];
+            attributes.vertex_joint_indices_0.set(vertex, GEO::vec4u{ji.x, ji.y, ji.z, ji.w});
+            attributes.vertex_joint_weights_0.set(vertex, GEO::vec4f{jw.x, jw.y, jw.z, jw.w});
+        }
     }
 
     // Rebuild one Primitive for the (unchanged) Geometry and share it across

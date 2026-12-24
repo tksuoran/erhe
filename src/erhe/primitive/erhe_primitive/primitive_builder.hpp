@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <shared_mutex>
 #include <string_view>
 #include <vector>
 
@@ -258,7 +259,9 @@ public:
         // somewhere to put one. A builder invoked without it would run the whole
         // meshopt pass and allocate a second index range and vertex range per
         // stream for a shape that is discarded the moment build() returns.
-        bool              build_optimized_variant
+        bool              build_optimized_variant,
+        // Released once the mesh has been read, before the optimizer runs.
+        std::shared_lock<std::shared_mutex>* source_lock = nullptr
     );
 
     auto build() -> bool;
@@ -280,6 +283,7 @@ private:
     const Normal_style                      m_normal_style;
     const std::string_view                  m_name;
     const bool                              m_build_optimized_variant;
+    std::shared_lock<std::shared_mutex>*    m_source_lock;
     std::shared_ptr<Primitive_render_shape> m_optimized_render_shape;
 };
 
@@ -289,6 +293,7 @@ private:
 // mesh; the build itself succeeds either way. `name` only appears in the
 // optimization log line. A mesh with nothing to draw (no facets) builds
 // successfully to an empty Buffer_mesh with no ranges and no allocations.
+// `source_lock`, when non-null, is released once source_mesh has been read.
 auto build_buffer_mesh(
     Buffer_mesh&                             buffer_mesh,
     const GEO::Mesh&                         source_mesh,
@@ -296,7 +301,8 @@ auto build_buffer_mesh(
     Element_mappings&                        element_mappings,
     Normal_style                             normal_style        = Normal_style::corner_normals,
     std::shared_ptr<Primitive_render_shape>* out_optimized_shape = nullptr,
-    std::string_view                         name                = {}
+    std::string_view                         name                = {},
+    std::shared_lock<std::shared_mutex>*     source_lock         = nullptr
 ) -> bool;
 
 // The skinning weights the build writes for one vertex's WEIGHTS_0 (what the

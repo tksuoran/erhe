@@ -742,6 +742,8 @@ public:
     [[nodiscard]] auto get_draggable_tips    () const -> Draggable_tips; // by who owns a press: a brush, a modal edit, the gesture
     [[nodiscard]] auto pick_frame_vector_tip (const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>;
     [[nodiscard]] auto get_frame_vector_stamp() const -> std::uint64_t;
+    // The selection from before select_vector_element(), for a drag that ends without an edit.
+    void restore_selection(std::vector<Mesh_component_entry>&& entries);
     // Replaces the selection by the element of the current mode that a vector of these corners belongs to.
     void select_vector_element(
         const std::shared_ptr<erhe::scene::Mesh>& mesh,

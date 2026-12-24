@@ -583,6 +583,7 @@ void Paint_tool::paint_corner(
         } else {
             stroke_paint->after_colors[slot_it->second] = color;
         }
+        const std::unique_lock<std::shared_mutex> content_lock = geometry->lock_content_for_edit();
         attributes.corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
     }
 

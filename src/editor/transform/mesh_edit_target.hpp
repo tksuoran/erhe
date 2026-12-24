@@ -23,6 +23,9 @@ class Mesh_edit_target
 public:
     [[nodiscard]] auto get_render_shape() const -> std::shared_ptr<erhe::primitive::Primitive_render_shape>;
 
+    // Whether something else than this edit gave the mesh another Geometry since the edit began. The edit then ends by a cancel.
+    [[nodiscard]] auto is_geometry_replaced() const -> bool;
+
     // The optimized variant goes now, and the hold keeps a running build from publishing one from before the edit.
     void begin_hold();
     void end_hold  ();
@@ -35,7 +38,8 @@ public:
     // Null when the target has not forked.
     [[nodiscard]] auto make_fork_operation() const -> std::shared_ptr<Operation>;
 
-    // Ends a cancelled edit: the primitive from before it comes back (null: it was kept) and is optimized again.
+    // Ends a cancelled edit: the primitive from before it comes back (null: it was kept) and is optimized again. A mesh
+    // whose Geometry was replaced keeps what it has now.
     void end_cancelled(App_context& context, const erhe::scene::Mesh_primitive* before);
 
     std::weak_ptr<erhe::scene::Mesh>            mesh;

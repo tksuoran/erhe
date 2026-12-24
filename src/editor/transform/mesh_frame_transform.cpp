@@ -109,8 +109,10 @@ void Mesh_frame_transform::read_anchor_parts(App_context& context)
         part.mesh            = entry.mesh;
         part.primitive_index = entry.primitive_index;
         part.geometry        = entry.geometry;
+        part.block           = get_component_edit_block(*entry.mesh.lock());
+        part.is_editable     = get_corner_frame_edit_refusal(*entry.mesh.lock(), entry.primitive_index).empty();
         if (!geometry->has_connectivity()) {
-            continue; // refused below, and has no corner to facet map
+            continue; // not editable, and has no corner to facet map
         }
         selection.get_selected_corners(entry, m_corner_scratch);
         vertices.clear();
@@ -132,6 +134,7 @@ void Mesh_frame_transform::read_anchor_parts(App_context& context)
     }
 }
 
+// A scene change can end or revive an entry without a message, and a lock sends none, so both are compared here.
 auto Mesh_frame_transform::are_anchor_parts_live(const App_context& context) const -> bool
 {
     const Mesh_component_selection& selection = *context.mesh_component_selection;
@@ -140,11 +143,16 @@ auto Mesh_frame_transform::are_anchor_parts_live(const App_context& context) con
         if (!selection.is_live(entry)) {
             continue;
         }
+        if (i >= m_anchor_parts.size()) {
+            return false;
+        }
+        const Anchor_part&                       part = m_anchor_parts[i];
+        const std::shared_ptr<erhe::scene::Mesh> mesh = entry.mesh.lock();
         if (
-            (i >= m_anchor_parts.size()) ||
-            (m_anchor_parts[i].primitive_index != entry.primitive_index) ||
-            (m_anchor_parts[i].mesh.lock()     != entry.mesh.lock())     ||
-            (m_anchor_parts[i].geometry.lock() != entry.geometry.lock())
+            (part.primitive_index != entry.primitive_index) ||
+            (part.mesh.lock()     != mesh)                  ||
+            (part.geometry.lock() != entry.geometry.lock()) ||
+            (part.block           != get_component_edit_block(*mesh))
         ) {
             return false;
         }
@@ -167,7 +175,7 @@ auto Mesh_frame_transform::update_anchor(App_context& context, Transform_tool_sh
     glm::dvec3               first_normal{0.0, 1.0, 0.0};
     for (const Anchor_part& part : m_anchor_parts) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = part.mesh.lock();
-        if ((part.position_count == 0) || !mesh || !get_corner_frame_edit_refusal(*mesh, part.primitive_index).empty()) {
+        if ((part.position_count == 0) || !mesh || !part.is_editable) {
             continue;
         }
         if (mesh->get_primitives()[part.primitive_index].primitive->render_shape->is_base_deferred()) {
@@ -361,9 +369,14 @@ void Mesh_frame_transform::capture_geometry(Geometry_edit& edit)
         edit.start.push_back(erhe::geometry::resolve_corner_frame(geometry, corner, edit.normal_style_before));
     }
     edit.current = edit.start;
+    edit.is_turned.assign(edit.corners.size(), 0);
 
     if (edit.normal_style_before == Normal_style::corner_normals) {
         return;
+    }
+    edit.shown.reserve(edit.corners.size());
+    for (const GEO::index_t corner : edit.corners) {
+        edit.shown.push_back(erhe::geometry::resolve_raw_corner_frame(geo_mesh, attributes, geometry.get_corner_facet(corner), corner, edit.normal_style_before).normal);
     }
     std::vector<GEO::index_t>::const_iterator next = edit.corners.begin();
     for (const GEO::index_t facet : geo_mesh.facets) {
@@ -435,11 +448,14 @@ auto Mesh_frame_transform::update_relations(Geometry_edit& edit) -> bool
     const bool is_first   = edit.relations.empty();
     bool       is_changed = false;
     std::size_t pair      = 0;
-    const auto get_normal = [&edit](const Watched_corner& watched) -> const GEO::vec3f& {
-        return ((edit.state == State::edited) && watched.element.has_value()) ? edit.current[watched.element.value()].normal : watched.raw_normal;
+    const auto is_turned  = [&edit](const Watched_corner& watched) -> bool {
+        return (edit.state == State::edited) && watched.element.has_value() && (edit.is_turned[watched.element.value()] != 0);
     };
-    const auto get_tangent = [&edit](const Watched_corner& watched) -> const GEO::vec3f& {
-        return ((edit.state == State::edited) && watched.element.has_value()) ? edit.current[watched.element.value()].tangent : watched.start.tangent;
+    const auto get_normal = [&edit, &is_turned](const Watched_corner& watched) -> const GEO::vec3f& {
+        return is_turned(watched) ? edit.current[watched.element.value()].normal : watched.raw_normal;
+    };
+    const auto get_tangent = [&edit, &is_turned](const Watched_corner& watched) -> const GEO::vec3f& {
+        return is_turned(watched) ? edit.current[watched.element.value()].tangent : watched.start.tangent;
     };
     for (const Watched_point& point : edit.watched_points) {
         for (std::size_t i = point.first, end = point.first + point.count; i < end; ++i) {
@@ -465,6 +481,11 @@ auto Mesh_frame_transform::update_relations(Geometry_edit& edit) -> bool
     return is_changed;
 }
 
+auto Mesh_frame_transform::has_turned(const Geometry_edit& edit) -> bool
+{
+    return std::any_of(edit.is_turned.begin(), edit.is_turned.end(), [](const std::uint8_t is_turned) { return is_turned != 0; });
+}
+
 auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
 {
     ERHE_PROFILE_FUNCTION();
@@ -476,7 +497,9 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
     const glm::dmat3 turn       = glm::mat3_cast(frame_turn.rotation);
     const double     cosine     = std::cos(frame_turn.angle);
     const double     sine       = std::sin(frame_turn.angle);
-    bool             is_changed = false;
+    for (Geometry_edit& edit : m_geometry_edits) {
+        std::fill(edit.is_turned.begin(), edit.is_turned.end(), std::uint8_t{0});
+    }
     for (const Group& group : m_groups) {
         if (!group.geometry_edit.has_value()) {
             continue;
@@ -506,7 +529,7 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
                 if (!is_new) {
                     current = start;
                 }
-                is_changed = is_changed || is_new;
+                edit.is_turned[element] = is_new ? 1 : 0;
                 continue;
             }
             if (is_twist) {
@@ -522,10 +545,11 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
             const bool          is_turned      = (glm::distance(normal, start_normal) > c_min_turn) || (glm::distance(tangent, start_tangent) > c_min_turn);
             Corner_frame&       current        = edit.current[element];
             if (!is_turned || !is_finite(normal) || !is_finite(tangent)) { // a node without a volume has no turn
-                current = start;
+                current                 = start;
+                edit.is_turned[element] = 0;
                 continue;
             }
-            is_changed = true;
+            edit.is_turned[element] = 1;
             if (is_twist) {
                 current         = start; // its normal, bit for bit
                 current.tangent = erhe::geometry::orthonormalize(
@@ -538,7 +562,7 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
                 : erhe::geometry::set_normal(start, to_geo_vec3f(normal));
         }
     }
-    return is_changed;
+    return std::any_of(m_geometry_edits.begin(), m_geometry_edits.end(), &Mesh_frame_transform::has_turned);
 }
 
 auto Mesh_frame_transform::set_values(Corner_frame& frame, const Frame_values& values) -> Frame_values_refusal
@@ -577,15 +601,19 @@ auto Mesh_frame_transform::set_values(Corner_frame& frame, const Frame_values& v
 
 void Mesh_frame_transform::write_geometry(Geometry_edit& edit, const State state)
 {
+    const std::unique_lock<std::shared_mutex> content_lock = edit.geometry->lock_content_for_edit();
     Mesh_attributes& attributes = edit.geometry->get_attributes();
     for (std::size_t i = 0, end = edit.corners.size(); i < end; ++i) {
         const GEO::index_t corner = edit.corners[i];
-        if (state == State::edited) {
+        if ((state == State::edited) && (edit.is_turned[i] != 0)) {
             erhe::geometry::write_corner_frame(attributes, corner, edit.current[i]);
-        } else {
-            restore(attributes.corner_normal,    corner, edit.stored[i].normal);
-            restore(attributes.corner_tangent,   corner, edit.stored[i].tangent);
-            restore(attributes.corner_bitangent, corner, edit.stored[i].bitangent);
+            continue;
+        }
+        restore(attributes.corner_normal,    corner, edit.stored[i].normal);
+        restore(attributes.corner_tangent,   corner, edit.stored[i].tangent);
+        restore(attributes.corner_bitangent, corner, edit.stored[i].bitangent);
+        if ((state == State::edited) && !edit.shown.empty()) {
+            attributes.corner_normal.set(corner, edit.shown[i]); // as the other corners of the Geometry
         }
     }
     if (state == edit.state) {
@@ -601,11 +629,12 @@ void Mesh_frame_transform::write_geometry(Geometry_edit& edit, const State state
     edit.state = state;
 }
 
-void Mesh_frame_transform::write_state(App_context& context, const State state)
+void Mesh_frame_transform::write_state(App_context& context, const State edit_state)
 {
     ERHE_PROFILE_FUNCTION();
 
     for (Geometry_edit& edit : m_geometry_edits) {
+        const State state = has_turned(edit) ? edit_state : State::start;
         if ((state == State::start) && (edit.state == State::start)) {
             continue;
         }
@@ -640,7 +669,7 @@ void Mesh_frame_transform::apply(App_context& context, const Transform_tool_shar
 
 void Mesh_frame_transform::apply(App_context& context, const Frame_turn& turn)
 {
-    if (!m_active) {
+    if (!m_active || is_geometry_replaced()) { // replaced: the cancel is on its way
         return;
     }
     m_refusal = Frame_values_refusal::none;
@@ -683,7 +712,7 @@ void Mesh_frame_transform::commit(App_context& context)
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         return mesh && (mesh->get_item_host() != nullptr);
     });
-    if (!is_edited || !is_hosted || context.operation_stack->refuse_during_play("Mesh component edit")) {
+    if (!is_edited || !is_hosted || is_geometry_replaced() || context.operation_stack->refuse_during_play("Mesh component edit")) {
         cancel(context);
         return;
     }
@@ -698,7 +727,7 @@ void Mesh_frame_transform::commit(App_context& context)
     std::vector<Corner_frame_edit>          edits;
     std::vector<bool>                       is_operation_made(m_geometry_edits.size(), false);
     for (const Group& group : m_groups) {
-        if (!group.geometry_edit.has_value()) {
+        if (!group.geometry_edit.has_value() || !has_turned(m_geometry_edits[group.geometry_edit.value()])) {
             continue;
         }
         if (group.forked) {
@@ -712,7 +741,9 @@ void Mesh_frame_transform::commit(App_context& context)
         edits.clear();
         edits.reserve(edit.corners.size());
         for (std::size_t i = 0, end = edit.corners.size(); i < end; ++i) {
-            edits.push_back(Corner_frame_edit{.corner = edit.corners[i], .frame = edit.current[i], .normal = edit.current[i].normal});
+            if (edit.is_turned[i] != 0) {
+                edits.push_back(Corner_frame_edit{.corner = edit.corners[i], .frame = edit.current[i], .normal = edit.current[i].normal});
+            }
         }
         std::string                error;
         std::shared_ptr<Operation> operation = make_set_corner_frames_operation(
@@ -726,7 +757,11 @@ void Mesh_frame_transform::commit(App_context& context)
         operations.push_back(std::move(operation));
     }
     for (Group& group : m_groups) {
-        group.end_hold();
+        if (group.geometry_edit.has_value() && has_turned(m_geometry_edits[group.geometry_edit.value()])) {
+            group.end_hold();
+        } else {
+            group.end_cancelled(context, group.forked ? &group.fork_before : nullptr);
+        }
     }
     finish();
     context.operation_stack->queue(
@@ -794,6 +829,18 @@ auto Mesh_frame_transform::references_any(const std::unordered_set<const erhe::I
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         return !mesh || items.contains(static_cast<const erhe::Item_base*>(mesh.get()));
     });
+}
+
+auto Mesh_frame_transform::references_geometry(const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) const -> bool
+{
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [&mesh, &geometry](const Group& group) {
+        return (group.mesh.lock().get() == &mesh) || (group.geometry.get() == &geometry);
+    });
+}
+
+auto Mesh_frame_transform::is_geometry_replaced() const -> bool
+{
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.is_geometry_replaced(); });
 }
 #pragma endregion Edit
 

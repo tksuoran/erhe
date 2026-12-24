@@ -244,8 +244,29 @@ gets the smooth normal of its own facets; every other group keeps its normals,
 hand edits included. So one separated edge inside a smooth surface leaves its
 ends whole, since the corners are still connected around the other way, and two
 in line, or one that reaches a boundary or another hard edge, split the point.
-An unweld of edges also separates at a hard edge that ended at the vertex: the
-next edge continues the line.
+
+An unweld of edges continues a hard line: an unselected edge that is welded at the
+vertex but hard at its far end separates too, so the next edge of a line can be
+unwelded on its own. This needs exactly one selected edge and exactly one such edge
+at the vertex. A far end with three or more corners, no two of them welded, is not
+the end of a line: hard edges start there in every direction, as at an unwelded
+point or a split cone apex. The two separate corners of a border point are a line's
+end. An edge already hard at the vertex stays hard. The normals of a fully split box
+corner are those of an unwelded point, so a line does not continue from one by
+itself: select its last edge together with the next.
+
+## In-place edits and builds
+
+Several primitives can share one `Geometry`: every mesh instance, and the
+primitives an undo entry retains. An edit that writes attributes or positions
+of such a `Geometry` in place does it on the main thread, inside
+`lock_content_for_edit()`, which waits for the readers and advances
+`get_content_revision()`. A build on a worker reads inside
+`lock_content_for_read()`, compares the revision with the one its primitive was
+taken at, and leaves an edited `Geometry` unread: the values belong to the
+primitive that replaced it (`doc/erhe/primitive_shape_locking.md` "Builds and
+in-place edits"). Hold the edit lock around the writes only, and never two at a
+time: the lock is not recursive. Edge sharpness feeds no build and takes no lock.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

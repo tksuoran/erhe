@@ -158,7 +158,9 @@ private:
     // the controlled mesh, ghost mesh and rigid body under the scene
     // item_host_mutex. A no-op when the graph is unset / never baked or its
     // latest bake was already applied (revision check). Main thread only.
+    // Announces the mesh (Mesh_geometry_changed_message) after the unlock.
     void apply(erhe::scene::Node& node, Geometry_graph_mesh_entry& entry);
+    void apply_products(Scene_root& scene_root, erhe::scene::Node& node, Geometry_graph_mesh_entry& entry, const Graph_mesh& graph_mesh);
 
     // Takes the rigid body the bake gave the node back off it.
     void release_rigid_body(erhe::scene::Node* node, Geometry_graph_mesh_entry& entry);

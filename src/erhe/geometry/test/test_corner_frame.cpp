@@ -6,6 +6,7 @@
 #include "erhe_geometry/shapes/sphere.hpp"
 
 #include <geogram/mesh/mesh.h>
+#include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -1118,6 +1119,100 @@ TEST(Corner_frame, one_hard_edge_inside_a_smooth_surface_splits_nothing_and_a_ch
 
     weld(geometry, Weld_action::weld, Weld_elements::edges, get_row(geometry, 0, 3, 2));
     expect_normals(geometry, smooth);
+}
+
+TEST(Corner_frame, an_unweld_does_not_continue_toward_an_unwelded_point)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    weld(geometry, Weld_action::unweld, Weld_elements::vertices, {grid_vertex(1, 2)});
+    ASSERT_EQ(get_group_sizes(geometry, grid_vertex(1, 2)), (std::vector<std::size_t>{1, 1, 1, 1}));
+    const std::vector<GEO::vec3f> before = get_normals(geometry);
+
+    // Hard edges radiate from (1, 2); none of them is a line that ends at (2, 2).
+    EXPECT_TRUE(weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 2, 3, 2)).empty());
+    expect_normals(geometry, before);
+}
+
+TEST(Corner_frame, an_unweld_continues_one_line_and_no_junction)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    const GEO::index_t point = grid_vertex(2, 2);
+    // Two hard lines end at (2, 2): along the row from (0, 2), along the column from (2, 0).
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 0, 2, 2));
+    const std::vector<GEO::index_t> column{
+        geometry.get_edge(grid_vertex(2, 0), grid_vertex(2, 1)),
+        geometry.get_edge(grid_vertex(2, 1), point)
+    };
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, {column.front()});
+    ASSERT_EQ(get_group_sizes(geometry, grid_vertex(2, 1)), (std::vector<std::size_t>{4}));
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, {column.back()}); // continues the column at (2, 1) and the row at (2, 2)
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(2, 1)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(get_group_sizes(geometry, point),             (std::vector<std::size_t>{3, 1}));
+
+    Geometry other{"grid"};
+    make_bent_grid(other);
+    weld(other, Weld_action::unweld, Weld_elements::edges, get_row(other, 0, 2, 2));
+    weld(other, Weld_action::unweld, Weld_elements::edges, get_row(other, 2, 4, 2));
+    weld(other, Weld_action::weld,   Weld_elements::vertices, {point}); // the end of two lines now
+    const std::vector<GEO::vec3f> before = get_normals(other);
+    EXPECT_TRUE(weld(other, Weld_action::unweld, Weld_elements::edges, {other.get_edge(point, grid_vertex(2, 3))}).empty());
+    expect_normals(other, before);
+
+    // Two selected edges make a line of their own.
+    const std::vector<GEO::index_t> chain{other.get_edge(grid_vertex(2, 1), point), other.get_edge(point, grid_vertex(2, 3))};
+    weld(other, Weld_action::unweld, Weld_elements::edges, chain);
+    EXPECT_EQ(get_group_sizes(other, point), (std::vector<std::size_t>{2, 2}));
+}
+
+TEST(Corner_frame, a_hard_line_continues_from_the_border)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 0, 1, 2));
+    ASSERT_EQ(get_group_sizes(geometry, grid_vertex(0, 2)), (std::vector<std::size_t>{1, 1})); // both corners of the border point
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 1, 2, 2));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(1, 2)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(sorted(get_weld_state(geometry).hard_edges), sorted(get_row(geometry, 0, 2, 2)));
+}
+
+TEST(Corner_frame, a_ring_unweld_on_a_cone_stays_on_the_ring)
+{
+    constexpr GEO::index_t slices = 8;
+    constexpr GEO::index_t rings  = 3; // around the apex, which is vertex 0; the side is bent, so that a ring can be hard
+    Geometry   geometry{"cone"};
+    GEO::Mesh& mesh = geometry.get_mesh();
+    mesh.vertices.create_vertices(1 + (rings * slices));
+    const auto ring_vertex = [](const GEO::index_t ring, const GEO::index_t slice) -> GEO::index_t { return 1 + (ring * slices) + (slice % slices); };
+    set_pointf(mesh.vertices, 0, GEO::vec3f{0.0f, 3.0f, 0.0f});
+    for (GEO::index_t ring = 0; ring < rings; ++ring) {
+        for (GEO::index_t slice = 0; slice < slices; ++slice) {
+            const float angle  = glm::two_pi<float>() * static_cast<float>(slice) / static_cast<float>(slices);
+            const float radius = static_cast<float>(ring + 1);
+            set_pointf(mesh.vertices, ring_vertex(ring, slice), GEO::vec3f{radius * std::cos(angle), 3.0f - (0.3f * radius * radius), radius * std::sin(angle)});
+        }
+    }
+    for (GEO::index_t slice = 0; slice < slices; ++slice) {
+        mesh.facets.create_triangle(0, ring_vertex(0, slice + 1), ring_vertex(0, slice));
+        for (GEO::index_t ring = 0; (ring + 1) < rings; ++ring) {
+            mesh.facets.create_quad(ring_vertex(ring, slice), ring_vertex(ring, slice + 1), ring_vertex(ring + 1, slice + 1), ring_vertex(ring + 1, slice));
+        }
+    }
+    process(geometry);
+    weld(geometry, Weld_action::weld, Weld_elements::vertices, get_all(mesh.vertices));
+    weld(geometry, Weld_action::unweld, Weld_elements::vertices, {0});
+    ASSERT_EQ(get_group_sizes(geometry, 0).size(), static_cast<std::size_t>(slices));
+
+    std::vector<GEO::index_t> chain;
+    for (GEO::index_t slice = 0; slice < 3; ++slice) {
+        chain.push_back(geometry.get_edge(ring_vertex(0, slice), ring_vertex(0, slice + 1)));
+    }
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, chain);
+    EXPECT_EQ(get_group_sizes(geometry, ring_vertex(0, 0)), (std::vector<std::size_t>{4}));
+    EXPECT_EQ(get_group_sizes(geometry, ring_vertex(0, 1)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(get_group_sizes(geometry, ring_vertex(0, 2)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(get_group_sizes(geometry, ring_vertex(0, 3)), (std::vector<std::size_t>{4}));
 }
 
 TEST(Corner_frame, a_boundary_ends_a_hard_edge)

@@ -189,6 +189,10 @@ public:
     [[nodiscard]] auto references_item_host  (const erhe::Item_host* item_host) const -> bool;
     // True when the active edit has a group whose mesh is one of the items.
     [[nodiscard]] auto references_any        (const std::unordered_set<const erhe::Item_base*>& items) const -> bool;
+    // True when the active edit has a group on the mesh or on the geometry.
+    [[nodiscard]] auto references_geometry   (const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) const -> bool;
+    // True when something else gave a mesh of the active edit another Geometry.
+    [[nodiscard]] auto is_geometry_replaced  () const -> bool;
 
 private:
     // One selected mesh+primitive's affected vertices and the transforms needed to

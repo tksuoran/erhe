@@ -1576,7 +1576,7 @@ auto Primitive_shape::make_raytrace_proxy(const erhe::math::Aabb& aabb) -> bool
     return true;
 }
 
-auto Primitive_shape::prepare_real_raytrace() -> bool
+auto Primitive_shape::prepare_real_raytrace(const std::optional<uint64_t> content_revision) -> bool
 {
     // The build lock is what makes this idempotent for a shape shared by many
     // meshes: the second task in blocks here, then sees the first task's
@@ -1587,12 +1587,13 @@ auto Primitive_shape::prepare_real_raytrace() -> bool
         if (has_real_raytrace_state_locked()) {
             return true;
         }
-        if (m_pending_raytrace) {
-            return true; // prepared by another task, not yet committed
+        if (m_pending_raytrace && !m_pending_raytrace_revision.has_value()) {
+            return true; // prepared from the soup by another task, not yet committed
         }
     }
     // The BVH build runs with no state lock held.
     std::unique_ptr<Primitive_raytrace> pending;
+    std::optional<uint64_t>             pending_revision;
     const std::shared_ptr<Triangle_soup> soup = (m_full_build_policy == Full_build_policy::on_demand) && !get_geometry_const()
         ? get_triangle_soup()
         : std::shared_ptr<Triangle_soup>{};
@@ -1602,6 +1603,18 @@ auto Primitive_shape::prepare_real_raytrace() -> bool
         const std::shared_ptr<erhe::geometry::Geometry> geometry = make_geometry_build_locked();
         if (!geometry) {
             return false;
+        }
+        const std::shared_lock<std::shared_mutex> content_lock = geometry->lock_content_for_read();
+        pending_revision = geometry->get_content_revision();
+        if (content_revision.has_value() && (content_revision != pending_revision)) {
+            return true; // edited since the caller took the primitive: the Geometry no longer describes it
+        }
+        {
+            const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+            if (m_pending_raytrace && (m_pending_raytrace_revision == pending_revision)) {
+                return true; // prepared by another task, not yet committed
+            }
+            m_pending_raytrace.reset(); // never committed, so no Raytrace_primitive points at it
         }
         pending = std::make_unique<Primitive_raytrace>(geometry->get_mesh());
     }
@@ -1616,7 +1629,8 @@ auto Primitive_shape::prepare_real_raytrace() -> bool
     if (has_real_raytrace_state_locked() || m_pending_raytrace) {
         return true;
     }
-    m_pending_raytrace = std::move(pending);
+    m_pending_raytrace          = std::move(pending);
+    m_pending_raytrace_revision = pending_revision;
     return true;
 }
 
@@ -1626,6 +1640,10 @@ auto Primitive_shape::commit_real_raytrace() -> bool
     // never wait for a loader worker's build.
     const std::lock_guard<std::mutex> state_lock{m_state_mutex};
     if (!m_pending_raytrace) {
+        return false;
+    }
+    if (m_pending_raytrace_revision.has_value() && (m_pending_raytrace_revision.value() != m_geometry->get_content_revision())) {
+        m_pending_raytrace.reset(); // the Geometry was edited after the build read it
         return false;
     }
     if (m_raytrace.has_raytrace_triangles() && m_raytrace.is_proxy() && !m_retired_proxy_raytrace) {
@@ -1824,27 +1842,35 @@ auto Primitive_render_shape::prepare_geometry_buffer_mesh(
     const Build_info&      build_info,
     const Normal_style     normal_style,
     const std::string_view name,
-    const bool             force_rebuild
+    const bool             force_rebuild,
+    const std::optional<uint64_t> content_revision
 ) -> bool
 {
     const std::lock_guard<std::mutex> build_lock{m_build_mutex};
-    {
-        const std::lock_guard<std::mutex> state_lock{m_state_mutex};
-        if (m_pending_buffer_mesh) {
-            return true; // prepared by another task, not yet committed
-        }
-        if (!force_rebuild && has_edge_lines_state_locked()) {
-            return true; // already committed; a second task must not rebuild
-        }
-    }
     const std::shared_ptr<erhe::geometry::Geometry> geometry = make_geometry_build_locked();
     if (!geometry) {
         return false;
     }
+    std::shared_lock<std::shared_mutex> content_lock     = geometry->lock_content_for_read();
+    const uint64_t                      current_revision = geometry->get_content_revision();
+    if (content_revision.has_value() && (content_revision.value() != current_revision)) {
+        return true; // edited since the caller took the primitive: the Geometry no longer describes it
+    }
+    {
+        const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+        if (m_pending_buffer_mesh && (m_pending_buffer_mesh->content_revision == current_revision)) {
+            return true; // prepared by another task, not yet committed
+        }
+        m_pending_buffer_mesh.reset();
+        if (!force_rebuild && has_edge_lines_state_locked()) {
+            return true; // already committed; a second task must not rebuild
+        }
+    }
     // The buffer mesh build (GPU allocation, polygon fill, edge lines) runs
     // with no state lock held.
     std::unique_ptr<Pending_buffer_mesh> pending = std::make_unique<Pending_buffer_mesh>();
-    pending->normal_style = normal_style;
+    pending->normal_style     = normal_style;
+    pending->content_revision = current_revision;
     const bool ok = build_buffer_mesh(
         pending->buffer_mesh,
         geometry->get_mesh(),
@@ -1852,7 +1878,8 @@ auto Primitive_render_shape::prepare_geometry_buffer_mesh(
         pending->element_mappings,
         normal_style,
         &pending->optimized_shape,
-        name.empty() ? geometry->get_name() : name
+        name.empty() ? geometry->get_name() : name,
+        &content_lock
     );
     if (!ok) {
         return false;
@@ -1875,6 +1902,10 @@ auto Primitive_render_shape::commit_geometry_buffer_mesh(std::shared_ptr<Primiti
     // not by this one. See doc/erhe/primitive_shape_locking.md.
     const std::lock_guard<std::mutex> state_lock{m_state_mutex};
     if (!m_pending_buffer_mesh) {
+        return false;
+    }
+    if (m_pending_buffer_mesh->content_revision != m_geometry->get_content_revision()) {
+        m_pending_buffer_mesh.reset(); // the Geometry was edited after the build read it
         return false;
     }
     // Mesh and mappings swap together: they describe one order, so a renderer

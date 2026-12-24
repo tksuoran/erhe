@@ -7,6 +7,7 @@
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "tools/mesh_component_selection.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -75,6 +76,7 @@ public:
     {
         if (!m_is_prepared) {
             m_is_prepared = true;
+            context.transform_tool->cancel_component_edit_on(*get_parameters().mesh, *get_parameters().geometry); // before the fork
             prepare(context);
         }
         if (m_fork) {

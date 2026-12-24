@@ -221,8 +221,9 @@ public:
     auto make_raytrace_proxy(const erhe::math::Aabb& aabb) -> bool;
     // Worker step of the deferred raytrace: ensures Geometry exists and
     // builds the real triangle raytrace aside (no scene lock required).
-    // Returns true when a real raytrace exists or is pending.
-    auto prepare_real_raytrace() -> bool;
+    // Returns true when a real raytrace exists or is pending. `content_revision`
+    // as in Primitive_render_shape::prepare_geometry_buffer_mesh().
+    auto prepare_real_raytrace(std::optional<uint64_t> content_revision = {}) -> bool;
     // Swap step: installs the pending real raytrace built by
     // prepare_real_raytrace(). The caller must hold the item-host (scene)
     // lock of every mesh whose Raytrace_primitives reference this shape and
@@ -377,6 +378,7 @@ protected:
     // itself is still mutated in place by e.g. gltf.cpp.
     std::atomic<bool>                         m_geometry_published{false};
     std::unique_ptr<Primitive_raytrace>       m_pending_raytrace{};
+    std::optional<uint64_t>                   m_pending_raytrace_revision{}; // under m_state_mutex; unset for a soup build
     std::unique_ptr<Primitive_raytrace>       m_retired_proxy_raytrace{};
 };
 
@@ -451,7 +453,15 @@ public:
     // COMPLETE mesh precisely to get a fresh optimized variant out of the same
     // staged bytes (meshoptimizer doc, requirement 11). A pending build by
     // another task still wins either way.
-    auto prepare_geometry_buffer_mesh(const Build_info& build_info, Normal_style normal_style, std::string_view name = {}, bool force_rebuild = false) -> bool;
+    // `content_revision`: the Geometry revision the caller saw with the primitive (0 without a Geometry). A Geometry edited
+    // since is not built, and commit drops a build whose Geometry has been edited since (doc/erhe/primitive_shape_locking.md).
+    auto prepare_geometry_buffer_mesh(
+        const Build_info&       build_info,
+        Normal_style            normal_style,
+        std::string_view        name             = {},
+        bool                    force_rebuild    = false,
+        std::optional<uint64_t> content_revision = {}
+    ) -> bool;
     // `out_optimized_shape` receives the optimized variant prepared alongside
     // the buffer mesh, so the caller can attach it to the Primitive in the same
     // step - and, crucially, BEFORE the mesh is re-registered with the draw
@@ -500,6 +510,7 @@ private:
         Buffer_mesh                       buffer_mesh;
         erhe::primitive::Element_mappings element_mappings;
         Normal_style                      normal_style{Normal_style::none};
+        uint64_t                          content_revision{0}; // of the Geometry it was built from
         // Built by the same worker pass, committed by the same atomic swap:
         // the variant describes exactly this buffer_mesh's build, so the two
         // must never be published apart.

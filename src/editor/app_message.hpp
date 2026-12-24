@@ -112,7 +112,8 @@ struct Node_touched_message
 // Mesh::set_primitives() (a geometry swap). Subscribers that cache anything
 // keyed on a mesh's Geometry (currently Mesh_component_selection) reconcile on
 // receipt. Sent by the operations that perform the swap (erhe::scene has no
-// message bus), mirroring how Node_touched_message is sent by operations.
+// message bus), mirroring how Node_touched_message is sent by operations, and
+// by the geometry graph when it gives a node its output.
 struct Mesh_geometry_changed_message
 {
     std::shared_ptr<erhe::scene::Mesh> mesh{};

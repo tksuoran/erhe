@@ -365,6 +365,9 @@ public:
     [[nodiscard]] auto get_entries()       ->       std::vector<Mesh_component_entry>&;
     [[nodiscard]] auto get_entries() const -> const std::vector<Mesh_component_entry>&;
 
+    // Replaces the selection by a copy of get_entries() made earlier.
+    void restore_entries(std::vector<Mesh_component_entry>&& entries);
+
     // Called by Component_set on every write, and by the entry list edits
     // (clear_all, prune). Queues one Mesh_component_selection_changed_message
     // per message bus update however many writes happen before it.

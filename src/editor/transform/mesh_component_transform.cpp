@@ -224,6 +224,7 @@ auto compute_selection_frame_rotation(Mesh_component_selection& selection, const
 // each change).
 void apply_corner_texcoords(erhe::geometry::Geometry& geometry, const std::vector<Corner_texcoord_change>& changes)
 {
+    const std::unique_lock<std::shared_mutex> content_lock = geometry.lock_content_for_edit();
     erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
     for (const Corner_texcoord_change& change : changes) {
         attributes.corner_texcoord(change.set).set(change.corner, GEO::vec2f{change.after.x, change.after.y});
@@ -526,7 +527,7 @@ void Mesh_component_transform::capture_start()
 
 void Mesh_component_transform::apply(App_context& context, Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor)
 {
-    if (!m_active) {
+    if (!m_active || is_geometry_replaced()) { // replaced: the cancel is on its way
         return;
     }
     const glm::mat4 world_delta = updated_world_from_anchor * shared.world_from_anchor_initial_state.get_inverse_matrix();
@@ -618,6 +619,7 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         // a successful extrude_group; a failed extrude falls back to the delta path.)
         const bool use_normal = along_normal && (group.move_directions.size() == group.vertices.size());
 
+        const std::unique_lock<std::shared_mutex> content_lock = group.geometry->lock_content_for_edit();
         for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
             const GEO::index_t vertex = group.vertices[i];
             // When the gizmo has not moved, write the exact captured start position.
@@ -648,7 +650,7 @@ void Mesh_component_transform::commit(App_context& context)
     if (!m_active) {
         return;
     }
-    if (context.operation_stack->refuse_during_play("Mesh component edit")) {
+    if (is_geometry_replaced() || context.operation_stack->refuse_during_play("Mesh component edit")) {
         cancel(context);
         return;
     }
@@ -872,6 +874,7 @@ void Mesh_component_transform::begin_live_writes(App_context& context)
 
 void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geometry::Frame_carry_state state)
 {
+    const std::unique_lock<std::shared_mutex> content_lock = edit.geometry->lock_content_for_edit();
     erhe::geometry::Mesh_attributes& attributes = edit.geometry->get_attributes();
     if (state == erhe::geometry::Frame_carry_state::after) {
         edit.frames.update(edit.geometry->get_mesh());
@@ -1891,7 +1894,7 @@ auto Mesh_component_transform::factor_from_translation(const glm::vec3& translat
 
 void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_input& input)
 {
-    if (!is_scalar_active() || (m_slide_active >= m_slide_vertices.size())) {
+    if (!is_scalar_active() || (m_slide_active >= m_slide_vertices.size()) || is_geometry_replaced()) {
         return;
     }
     m_last_scalar_input = input;
@@ -1963,6 +1966,7 @@ void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_i
         if (group.before_local.size() != group.vertices.size()) {
             continue;
         }
+        const std::unique_lock<std::shared_mutex> content_lock = group.geometry->lock_content_for_edit();
         for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
             const Slide_vertex& slide_vertex = m_slide_vertices[group.slide_offset + i];
             const glm::vec3&    rail         = slide_vertex.side[side_of(slide_vertex)];
@@ -2003,6 +2007,7 @@ void Mesh_component_transform::apply_inset(App_context& context, const Scalar_in
         if (!mesh || !group.geometry || (group.before_local.size() != group.vertices.size())) {
             continue;
         }
+        const std::unique_lock<std::shared_mutex> content_lock = group.geometry->lock_content_for_edit();
         for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
             const std::size_t slide_index = group.slide_offset + i;
             // Mesh-local; the exact start position when nothing moves.
@@ -2054,8 +2059,11 @@ void Mesh_component_transform::revert_live_writes(App_context& context)
         if (edit.is_extruded) {
             continue;
         }
-        for (std::size_t i = 0, end = edit.vertices.size(); i < end; ++i) {
-            write_vertex(*edit.geometry.get(), edit.vertices[i], edit.before_local[i]);
+        {
+            const std::unique_lock<std::shared_mutex> content_lock = edit.geometry->lock_content_for_edit();
+            for (std::size_t i = 0, end = edit.vertices.size(); i < end; ++i) {
+                write_vertex(*edit.geometry.get(), edit.vertices[i], edit.before_local[i]);
+            }
         }
         write_frames(edit, erhe::geometry::Frame_carry_state::before);
         announce_corners(context, edit);
@@ -2133,6 +2141,18 @@ auto Mesh_component_transform::references_any(const std::unordered_set<const erh
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         return !mesh || items.contains(static_cast<const erhe::Item_base*>(mesh.get()));
     });
+}
+
+auto Mesh_component_transform::references_geometry(const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) const -> bool
+{
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [&mesh, &geometry](const Group& group) {
+        return (group.mesh.lock().get() == &mesh) || (group.geometry.get() == &geometry);
+    });
+}
+
+auto Mesh_component_transform::is_geometry_replaced() const -> bool
+{
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.is_geometry_replaced(); });
 }
 
 void Mesh_component_transform::collect_corrected_texcoords(const Geometry_edit& edit, std::vector<Corner_texcoord_change>& out)

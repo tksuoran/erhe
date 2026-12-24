@@ -1275,6 +1275,12 @@ void Mesh_component_selection_tool::select_vector_element(
     on_frame_vectors_changed(); // now, for the drag that begins; the message comes later
 }
 
+void Mesh_component_selection_tool::restore_selection(std::vector<Mesh_component_entry>&& entries)
+{
+    m_mesh_component_selection.restore_entries(std::move(entries));
+    on_frame_vectors_changed();
+}
+
 void Mesh_component_selection_tool::on_edited_primitive_replaced(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::size_t primitive_index)
 {
     m_frame_overlay.on_geometry_changed(*mesh);

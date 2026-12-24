@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <span>
 #include <tuple>
 
@@ -970,6 +971,13 @@ public:
     [[nodiscard]] auto get_aabb          (const glm::mat4& transform) const -> erhe::math::Aabb;
     [[nodiscard]] auto get_aabb          () const -> erhe::math::Aabb;
 
+    // An in-place edit of a Geometry that workers may build from; doc/erhe/geometry.md "In-place edits and builds".
+    // The edit lock waits for the readers and advances the content revision.
+    [[nodiscard]] auto lock_content_for_edit() -> std::unique_lock<std::shared_mutex>;
+    [[nodiscard]] auto lock_content_for_read() const -> std::shared_lock<std::shared_mutex>;
+    // Read with the content locked, or on the thread that edits.
+    [[nodiscard]] auto get_content_revision () const -> uint64_t;
+
     void merge_with_transform(const Geometry& src, const GEO::mat4f& transform);
     void copy_with_transform(const Geometry& source, const GEO::mat4f& transform);
 
@@ -1061,6 +1069,9 @@ private:
     // store rebuild: (lo vertex, hi vertex, sharpness). Cleared (capacity
     // kept) at the start of every build_edges() call.
     std::vector<std::tuple<GEO::index_t, GEO::index_t, float>> m_edge_sharpness_scratch;
+
+    mutable std::shared_mutex m_content_mutex;
+    uint64_t                  m_content_revision{0}; // under m_content_mutex
 
     mutable std::vector<Debug_text> m_debug_texts;
     mutable std::vector<Debug_line> m_debug_lines;

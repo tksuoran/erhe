@@ -1145,6 +1145,23 @@ Geometry::Geometry(std::string_view name)
 {
 }
 
+auto Geometry::lock_content_for_edit() -> std::unique_lock<std::shared_mutex>
+{
+    std::unique_lock<std::shared_mutex> lock{m_content_mutex};
+    ++m_content_revision;
+    return lock;
+}
+
+auto Geometry::lock_content_for_read() const -> std::shared_lock<std::shared_mutex>
+{
+    return std::shared_lock<std::shared_mutex>{m_content_mutex};
+}
+
+auto Geometry::get_content_revision() const -> uint64_t
+{
+    return m_content_revision;
+}
+
 void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& transform)
 {
     const GEO::Mesh& src_mesh = src.get_mesh();

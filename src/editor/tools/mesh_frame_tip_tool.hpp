@@ -2,6 +2,7 @@
 
 #include "level/kit_handle_drag_input.hpp"
 #include "scene/analytic_hover_provider.hpp"
+#include "tools/mesh_component_selection.hpp"
 #include "tools/mesh_frame_overlay.hpp"
 #include "tools/tool.hpp"
 
@@ -109,6 +110,7 @@ private:
         Tip                  tip;
         glm::vec2            grab_offset{0.0f}; // from the pointer to the tip, in the viewport
         bool                 is_shift   {false};
+        std::optional<std::vector<Mesh_component_entry>> selection_before; // when the drag selected the vector's element
     };
 
     class Drag
@@ -134,6 +136,8 @@ private:
     void on_hover_scene_view(Hover_scene_view_message& message);
     [[nodiscard]] auto pick_tip        (Viewport_scene_view& view, const Pick_key& key) const -> std::optional<Frame_vector>;
     [[nodiscard]] auto begin_drag      () -> bool;
+    [[nodiscard]] auto begin_turn      () -> bool; // selects the vector's element first when it is not selected
+    void restore_selection();                      // the one from before begin_turn()
     [[nodiscard]] auto is_press_selected() const -> bool; // some corner of the vector is
     void step_drag        ();
     [[nodiscard]] auto get_aim_ray() const -> std::optional<Aim_ray>;

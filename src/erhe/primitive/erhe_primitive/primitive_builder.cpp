@@ -607,7 +607,8 @@ Primitive_builder::Primitive_builder(
     Element_mappings&  element_mappings,
     const Normal_style normal_style,
     std::string_view   name,
-    const bool         build_optimized_variant
+    const bool         build_optimized_variant,
+    std::shared_lock<std::shared_mutex>* const source_lock
 )
     : m_buffer_mesh            {buffer_mesh}
     , m_mesh                   {mesh}
@@ -616,6 +617,7 @@ Primitive_builder::Primitive_builder(
     , m_normal_style           {normal_style}
     , m_name                   {name}
     , m_build_optimized_variant{build_optimized_variant}
+    , m_source_lock            {source_lock}
 {
 }
 
@@ -722,6 +724,10 @@ auto Primitive_builder::build() -> bool
         return false;
     }
     } // build_context flushes here
+
+    if (m_source_lock != nullptr) {
+        m_source_lock->unlock();
+    }
 
     if (!optimize_streams.empty()) {
         Scoped_phase_timer phase_timer{"mesh_optimize"};
@@ -2015,7 +2021,8 @@ auto build_buffer_mesh(
     Element_mappings&                        element_mappings,
     Normal_style                             normal_style,
     std::shared_ptr<Primitive_render_shape>* out_optimized_shape,
-    std::string_view                         name
+    std::string_view                         name,
+    std::shared_lock<std::shared_mutex>*     source_lock
 ) -> bool
 {
     ERHE_PROFILE_FUNCTION();
@@ -2025,7 +2032,7 @@ auto build_buffer_mesh(
     ERHE_VERIFY(element_mappings.mesh_vertex_to_vertex_buffer_index.empty());
     Primitive_builder builder{
         buffer_mesh, source_mesh, build_info, element_mappings, normal_style, name,
-        out_optimized_shape != nullptr
+        out_optimized_shape != nullptr, source_lock
     };
     if (!builder.build()) {
         return false;

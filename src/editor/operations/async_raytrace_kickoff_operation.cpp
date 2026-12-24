@@ -15,6 +15,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 
+#include "erhe_geometry/geometry.hpp"
 #include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_primitive/prepared_primitive.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -31,6 +32,7 @@
 #include <algorithm>
 #include <deque>
 #include <optional>
+#include <shared_mutex>
 #include <unordered_set>
 
 namespace editor {
@@ -89,6 +91,48 @@ enum class Lod_rebuild : unsigned int {
     prepared  = 2
 };
 
+// The content revision of the Geometry a build of the shape reads; 0, a new Geometry's, before it has one.
+[[nodiscard]] auto get_content_revision(const erhe::primitive::Primitive_shape* const shape) -> uint64_t
+{
+    if ((shape == nullptr) || !shape->get_geometry_const()) {
+        return 0;
+    }
+    const erhe::geometry::Geometry&           geometry     = *shape->get_geometry_const();
+    const std::shared_lock<std::shared_mutex> content_lock = geometry.lock_content_for_read();
+    return geometry.get_content_revision();
+}
+
+// The Geometry revisions of one primitive when the finalize took it.
+class Primitive_revisions
+{
+public:
+    explicit Primitive_revisions(const erhe::primitive::Primitive& primitive)
+        : render  {get_content_revision(primitive.render_shape.get())}
+        , raytrace{get_content_revision(primitive.get_shape_for_raytrace().get())}
+    {
+    }
+    [[nodiscard]] auto operator==(const Primitive_revisions&) const -> bool = default;
+
+    uint64_t render;
+    uint64_t raytrace;
+};
+
+[[nodiscard]] auto is_edited_since(
+    const erhe::scene::Mesh&                         mesh,
+    const std::vector<erhe::scene::Mesh_primitive>&  taken,
+    const std::vector<Primitive_revisions>&          revisions
+) -> bool
+{
+    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh.get_primitives();
+    for (std::size_t i = 0, end = std::min(primitives.size(), taken.size()); i < end; ++i) {
+        const std::shared_ptr<erhe::primitive::Primitive>& primitive = taken[i].primitive;
+        if ((primitives[i].primitive == primitive) && (primitive->optimization_hold_count == 0) && !(Primitive_revisions{*primitive} == revisions[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // `lod_primitives`: the primitives of this mesh whose optimized variant the
 // task rebuilds for a LOD request (empty for every other finalize).
 void deferred_finalize_mesh_items(
@@ -125,6 +169,8 @@ void deferred_finalize_mesh_items(
         // LOD request are main-thread state with no lock of their own, so a
         // worker must not read them.
         std::vector<erhe::scene::Mesh_primitive>                    mesh_primitives;
+        std::vector<Primitive_revisions>                            revisions;
+        std::vector<bool>                                           is_held;
         std::vector<bool>                                           force_optimized_rebuild;
         std::vector<std::optional<erhe::primitive::Lod_settings>>   lod_settings;
         std::vector<Lod_rebuild>                                    lod_rebuild;
@@ -139,6 +185,15 @@ void deferred_finalize_mesh_items(
                 return;
             }
             mesh_primitives = scene_mesh->get_primitives();
+            for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh_primitives) {
+                revisions.emplace_back(*mesh_primitive.primitive);
+                // A live edit writes the buffers and the Geometry; its end queues the finalize again.
+                is_held.push_back(
+                    (mesh_primitive.primitive->optimization_hold_count > 0) &&
+                    mesh_primitive.primitive->render_shape &&
+                    mesh_primitive.primitive->render_shape->get_geometry_const()
+                );
+            }
             force_optimized_rebuild.assign(mesh_primitives.size(), false);
             lod_settings.assign(mesh_primitives.size(), std::optional<erhe::primitive::Lod_settings>{});
             lod_rebuild.assign(mesh_primitives.size(), Lod_rebuild::none);
@@ -217,7 +272,7 @@ void deferred_finalize_mesh_items(
             erhe::primitive::Primitive& primitive = *mesh_primitive.primitive.get();
             const std::shared_ptr<erhe::primitive::Primitive_shape> raytrace_shape = primitive.get_shape_for_raytrace();
             if (raytrace_shape && !raytrace_shape->has_real_raytrace()) {
-                if (!raytrace_shape->prepare_real_raytrace()) {
+                if (!raytrace_shape->prepare_real_raytrace(revisions[primitive_index].raytrace)) {
                     log_operations->warn("Deferred finalize: could not build raytrace for mesh '{}'", scene_mesh->get_name());
                 }
             }
@@ -228,6 +283,7 @@ void deferred_finalize_mesh_items(
             // A deferred base variant (Base_mesh_build::deferred) is built
             // by this full build.
             const bool needs_full_build =
+                !is_held[primitive_index] &&
                 (!primitive.has_on_demand_full_build() || (prepared_full_build == Prepared_full_build::build)) &&
                 render_shape && (render_shape->has_buffer_mesh_triangles() || render_shape->is_base_deferred()) && !render_shape->has_edge_lines();
             // A complete mesh whose optimized variant is missing (snapshot
@@ -288,7 +344,7 @@ void deferred_finalize_mesh_items(
                     }
                 }
                 const erhe::primitive::Build_info& primitive_build_info = lod_build_info.has_value() ? lod_build_info.value() : mesh_build_info;
-                if (!render_shape->prepare_geometry_buffer_mesh(primitive_build_info, normal_style, scene_mesh->get_name(), needs_reoptimize)) {
+                if (!render_shape->prepare_geometry_buffer_mesh(primitive_build_info, normal_style, scene_mesh->get_name(), needs_reoptimize, revisions[primitive_index].render)) {
                     log_operations->warn(
                         "Deferred finalize: could not build full buffer mesh for '{}' (out of GPU mesh memory?)",
                         scene_mesh->get_name()
@@ -335,7 +391,7 @@ void deferred_finalize_mesh_items(
         // 2000-instance stage: 4.1 million queued draw list operations and
         // 99 s in one flush).
         context.scene_commit_queue->enqueue(
-            [scene_mesh, mesh_primitives = std::move(mesh_primitives), lod_shapes = std::move(lod_shapes), lod_rebuild = std::move(lod_rebuild)]()
+            [&context, scene_mesh, mesh_primitives = std::move(mesh_primitives), revisions = std::move(revisions), lod_shapes = std::move(lod_shapes), lod_rebuild = std::move(lod_rebuild)]()
             {
                 ERHE_PROFILE_SCOPE("deferred finalize commit");
                 Scene_root* const scene_root = static_cast<Scene_root*>(scene_mesh->get_item_host());
@@ -449,6 +505,16 @@ void deferred_finalize_mesh_items(
                 // scratch holds mesh references and must not pin them between
                 // commits. Capacity stays.
                 affected_meshes.clear();
+
+                // Edited since the finalize took it: its builds were dropped. An edit that replaced the primitive or still
+                // holds it queues the finalize itself; a mesh that keeps it (another scene's sharer) is finalized again.
+                const bool is_edited = is_edited_since(*scene_mesh, mesh_primitives, revisions);
+                if (scene_lock.owns_lock()) {
+                    scene_lock.unlock();
+                }
+                if (is_edited) {
+                    kickoff_deferred_finalize(context, scene_mesh);
+                }
             }
         );
     }
