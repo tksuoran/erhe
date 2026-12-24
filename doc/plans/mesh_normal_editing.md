@@ -56,6 +56,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S8d After the user's test of S8c:** coded after S10, by Opus.
   - Unselected normals are shown by default (`vector_elements` `all`, ruling "Unselected normals"); a saved `selected` that was only the old default does not hide them.
   - The root of a tapered line looks cut off on a curved surface seen from close by (the user's picture): find out why and make it round.
+  - The rings of a frame gizmo grow while the pointer is over its rotation area, the sphere the rings lie on (ruling "Ring size"): to about the size of the transform gizmo's rings. It grows when the pointer enters the small sphere and shrinks when it leaves the large one, so it does not flicker at the edge. One gizmo is large at a time, and stays large during its drag. A click inside still selects the component under the pointer. The size changes on the hover change, not by a poll.
   - Proposed to the user, not yet answered: one kind of rings at a time (no rings of the transform gizmo for one selected point; with several points, an edge or a face in Move or Scale mode the transform gizmo with its rings, and lines for the selected normals), and one gizmo per point in Point mode.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** the next step. Reset (smooth, flat, by angle), Flatten, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
@@ -92,3 +93,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Frame gizmos** (the user, 2026-12-24, after trying the new handles): "For each selected normal, do not draw the line nor line line end handle - Instead, replace that with rotation gizmo that is aligned with the tangent frame of the normal - so one of the axis is the normal vector".
 - **Tapered vectors** (the user, 2026-12-24): "Do we need tip diamonds? What if we draw wide line with zero width at tip and some width at root, for each unselected normal?"
 - **Unselected normals** (the user, 2026-12-24): "I only see one hovered normal, I was expecting to see all unselected normals to be visible".
+- **Ring size** (the user, 2026-12-24): "the selected normal rotate rings should be much bigger while hovering over the rotate area (which is spherical)".
