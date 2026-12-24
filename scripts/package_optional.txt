@@ -1,0 +1,64 @@
+# Paths below a package that a program looks for and does without (scripts/package_verify.py, doc/plans/releases.md R13).
+# <program or *> <pattern of the path in the package> <reason>
+
+# The run path of the executable is its own directory, where the loader looks before the system directories
+* glibc-hwcaps* the loader tries the builds of a library for newer processors in the run path
+* libc.so.6 a system library, which the loader looks for in the run path first
+* libm.so.6 a system library, which the loader looks for in the run path first
+* libgcc_s.so.1 a system library, which the loader looks for in the run path first
+* libstdc++.so.6 a system library, which the loader looks for in the run path first
+* libz.so.1 a system library, which the loader looks for in the run path first
+* libX11.so.6 a system library, which the loader looks for in the run path first
+* libdbus-1.so.3 opened by name at run time (SDL); the one of the system is used
+* libvulkan.so.1 opened by name at run time (volk); the one of the system is used
+
+hextiles res/shaders/tile.* the map renderer searches res/shaders before res/hextiles/shaders, which holds it
+hextiles res/shaders/zoom.* the zoom renderer searches res/shaders before res/hextiles/shaders, which holds it
+
+# A path of the command line that is not there is looked for in the resource root too (doc/erhe/file.md)
+bfxr logs/bfxr_verify_shell/none.* bfxr_verify.py names files that do not exist, to see them refused
+
+# The editor
+editor libiomp5.so libtbb looks for an OpenMP runtime, which a package has not and does without
+editor libirml.so.1 libtbb looks for a shared thread server, which a package has not and does without
+editor libtcm.so.1 libtbb looks for the thread composability manager, which a package has not and does without
+editor libtbbmalloc.so.2 libtbb looks for its allocator, which erhe does not build
+editor res/editor/assets the asset browser lists the assets, of which a package has none
+editor res/editor/scenes the asset browser lists the scenes, of which a package has none
+editor config/editor/desktop_window_imgui_host_imgui.ini the ImGui layout that a windowed session writes; without it default_layout.json makes the layout
+editor saved/* beside the scene that the check saves: a file that the user root has not is looked for in the resource root too
+editor untitled.lightmap/manifest.json the baked lightmap of the open scene, which a scene that was never baked has not
+# Includes are searched in res/editor/shaders first; these are in res/shaders
+editor res/editor/shaders/erhe_bxdf.glsl in res/shaders
+editor res/editor/shaders/erhe_camera_view.glsl in res/shaders
+editor res/editor/shaders/erhe_ddgi.glsl in res/shaders
+editor res/editor/shaders/erhe_ddgi_tiles.glsl in res/shaders
+editor res/editor/shaders/erhe_fp16_paths.glsl in res/shaders
+editor res/editor/shaders/erhe_ggx.glsl in res/shaders
+editor res/editor/shaders/erhe_glyph_coverage.glsl in res/shaders
+editor res/editor/shaders/erhe_half.glsl in res/shaders
+editor res/editor/shaders/erhe_light.glsl in res/shaders
+editor res/editor/shaders/erhe_light_record.glsl in res/shaders
+editor res/editor/shaders/erhe_math.glsl in res/shaders
+editor res/editor/shaders/erhe_point_shadow.glsl in res/shaders
+editor res/editor/shaders/erhe_position_rounding.glsl in res/shaders
+editor res/editor/shaders/erhe_ray_hit.glsl in res/shaders
+editor res/editor/shaders/erhe_shadow_distance.glsl in res/shaders
+editor res/editor/shaders/erhe_srgb.glsl in res/shaders
+editor res/editor/shaders/erhe_texture.glsl in res/shaders
+editor res/editor/shaders/erhe_tonemap.glsl in res/shaders
+editor res/editor/shaders/erhe_vertex_position.glsl in res/shaders
+# A program is built from the stage files that are found, so each stage is looked for in both shader directories
+editor res/shaders/brdf_slice.* in res/editor/shaders
+editor res/shaders/depth_to_color.* in res/editor/shaders
+editor res/shaders/grid.* in res/editor/shaders
+editor res/shaders/shadow_debug.* in res/editor/shaders
+editor res/shaders/sky.* in res/editor/shaders
+editor res/shaders/tool.* in res/editor/shaders
+editor res/shaders/standard.comp the standard program has no compute stage
+editor res/editor/shaders/brdf_slice.comp this program has no compute stage
+editor res/editor/shaders/depth_to_color.comp this program has no compute stage
+editor res/editor/shaders/grid.comp this program has no compute stage
+editor res/editor/shaders/shadow_debug.comp this program has no compute stage
+editor res/editor/shaders/sky.comp this program has no compute stage
+editor res/editor/shaders/tool.comp this program has no compute stage

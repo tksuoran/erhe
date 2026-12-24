@@ -327,6 +327,34 @@ tree, unstripped and with the files of the working tree. Always name the compone
 install rules of the dependencies run too. What a package holds is written in the `CMakeLists.txt` of the program
 ([cmake_conventions.md](cmake_conventions.md) "Packages").
 
+### Testing a package
+
+`python3 scripts/package_verify.py <archive> ...` tests one or several archives where no file of the repository is in reach,
+in about a minute for the three Linux ones. It unpacks each into a new temporary directory whose name has a space and
+characters outside ASCII, makes it read-only, and runs the program from an empty working directory with a user directory of
+its own and no `ERHE_*` variable of the caller. It needs Pillow, numpy, and on Linux `strace`.
+
+| Checked | For |
+| --- | --- |
+| The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` | all |
+| The package is as it was after the runs, and the working directory is empty | all |
+| Ten headless frames draw a picture | hextiles, bfxr |
+| `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
+| `hextiles_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | hextiles |
+| Without `--mcp` no port; with it `/health`, the default scene, screenshots, a scene saved and loaded, each window, the level kit shapes, the texture graph library and a Johnson solid | editor |
+
+On Linux every run is traced, and the files of the package are compared with what the programs open, in both directions:
+
+- a file that is looked for below the package and is not there fails, unless `scripts/package_optional.txt` names it;
+- an installed file that no run opens fails, unless `scripts/package_unopened.txt` names it;
+- an attempt to write below the package fails.
+
+A line of either list is a program (or `*`), a pattern of a path in the package and the reason. A removed file of a directory
+that the program lists (kit shapes, texture graph groups, unit icons, tile sets) is looked for by no run, so the trace does
+not tell that it is gone.
+
+`--keep` leaves the temporary directory with the logs, traces and screenshots; `--no-trace` tests without `strace`.
+
 ## Future work
 
 - [plans/releases.md](plans/releases.md)

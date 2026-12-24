@@ -199,7 +199,6 @@ erhe_install_program(${_target}
     CONFIG
         erhe_graphics.json
         logging.json
-        window.json
         window_imgui_host_imgui.ini # the default layout; without it the windows lie on each other
         windows.json
     RESOURCES
@@ -210,6 +209,15 @@ erhe_install_program(${_target}
         res/shaders/text.frag
         res/shaders/text.vert
     EXCLUDE
-        res/hextiles/images # nothing reads them
-        res/hextiles/store  # old versions
+        res/hextiles/images                # nothing reads them
+        res/hextiles/shaders/font.frag     # this and the shaders below: no renderer loads them
+        res/hextiles/shaders/font.vert
+        res/hextiles/shaders/line.frag
+        res/hextiles/shaders/line.geom
+        res/hextiles/shaders/line.vert
+        res/hextiles/shaders/text.frag     # text is drawn with res/shaders/text.*
+        res/hextiles/shaders/text.vert
+        res/hextiles/shaders/textured.frag
+        res/hextiles/shaders/textured.vert
+        res/hextiles/store                 # old versions
 )

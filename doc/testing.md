@@ -138,6 +138,11 @@ dedicated editor started with a configure-time test token
 
 ## Verify scripts
 
+`scripts/package_verify.py` tests release packages ([building.md](building.md) "Testing a package"). It runs
+`scripts/bfxr_verify.py` and `scripts/hextiles_verify.py` with `--packaged`, which leaves their working directories
+without `config/` and `res/`, so the program reads those of its package; `bfxr_verify.py --without-synth <name>` names a
+synth that the program was built without.
+
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the

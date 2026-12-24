@@ -20,15 +20,15 @@ P1. All programs find a resource root and a user root at their start (R1 - R4, [
 "Program directories"; the editor: [../editor/config.md](../editor/config.md) "Files").
 P2. So the working directory a double click gives a program does not matter.
 P3. No path literal of the programs names `src/` or the build tree; the run path (P12) is the only build path
-a binary uses. `scripts/hextiles_verify.py:131` links `src`
-into its working directory; nothing in `src/hextiles` names it (unverified that it is unused, see "Unverified").
+a binary uses. The `src` link that `scripts/hextiles_verify.py` puts into its working directory is not needed by a
+package: the groups of the package test pass without it.
 P4. Reads, by program:
 
 | Program | Reads |
 | --- | --- |
 | all three | `config/<program>/` (graphics settings, log levels, window and ImGui layout); `res/fonts/SourceSansPro-Regular.otf` and `SourceCodePro-Semibold.otf` (`src/erhe/imgui/erhe_imgui/imgui_renderer.hpp:44`) |
 | `bfxr` | nothing else: its presets and its licence are compiled in (`src/erhe/bfxr/erhe_bfxr/embedded_data.hpp`), the ImGui shaders are in the code |
-| `hextiles` | `res/shaders/text.vert` and `text.frag`, which include nothing (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
+| `hextiles` | `res/shaders/text.vert` and `text.frag`, which include nothing (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/tile.*` and `zoom.*`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
 | `editor` | all of `res/shaders/`, `res/fonts/` (also the two icon fonts) and of `res/editor/`: `shaders/`, `polyhedra/`, `kit_shapes/`, `kit_shape_templates/`, `texture_graph/library/`, and what the asset browser lists below `res/editor/assets/` and `scenes/`, which a package does not have; `config/editor/` with the startup script `commands.json` |
 
 No program source names `res/hextiles/store/` (old versions and a paint file), `res/hextiles/images/`,
@@ -389,10 +389,10 @@ that the user starts.
 7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
    - `manual.html` of hextiles: its place is named in `cmake/package.cmake` (step 10);
    - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
-8. `scripts/package_verify.py` with the trace (R13 - R15, "Package test"). Check: it passes on the Linux
-   archives and fails when one resource file is removed from an archive and when an unused file is added.
-   - The verify scripts set `ERHE_USER_DIRECTORY` to their working directory, so they run a packaged program too; a group
-     that brings its own `res/` (`--only-tileset`) needs an executable of a clone, so the tile sets of R14 need a check of their own.
+8. Done on Linux: `scripts/package_verify.py` with the trace (R13 - R15, "Package test";
+   [../building.md](../building.md) "Testing a package"). Left:
+   - Windows and macOS: the script is not run there; its `dumpbin` and `otool -L` lists come from P13 (step 9);
+   - R11's last sentence: the script does not compare `res/NOTICES.md` with the files of the packages;
    - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
 9. Windows and macOS packaging: C runtime, bundle with `Info.plist`, ad-hoc signature, the windowed subsystem
    on Windows (P13). Check: the automatic rows of "Package test" on each platform.
@@ -444,7 +444,6 @@ package and its test, before the workflow), and in step 12 before the first tag.
 
 ## Unverified
 
-- That nothing reads `src/` (P3): step 8's trace of the hextiles and editor checks shows it.
 - That USD builds on macOS (D8): step 9.
 - Whether `InstallRequiredSystemLibraries` finds the C runtime DLLs of P13 (R8): step 9.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current

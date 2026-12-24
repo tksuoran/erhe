@@ -5,6 +5,7 @@ views, the logs and the screenshots are in <cwd>/logs/bfxr_verify_<group>/.
 
     python3 scripts/bfxr_verify.py [--bfxr <path>] [--cwd <dir>] [--only-shell] [--only-inputs] [--only-files]
                                     [--only-waveform] [--only-transition] [--only-commands] [--only-editors]
+                                    [--packaged] [--without-synth <name>]
 
 Groups; without an --only-* option all of them run:
   --only-shell   the options and exit codes, all 23 tabs by a click, the places of the panels at 100 and 200 percent with
@@ -29,6 +30,8 @@ Groups; without an --only-* option all of them run:
 
 The working directory is a new temporary one unless --cwd names it. It gets a copy of config/bfxr/ and a link to res/, so
 no file of the user is read or written. ERHE_BFXR names another executable; without it the newest one of the build trees runs.
+For the program of a release package: --packaged leaves the working directory without config/ and res/, so the program
+reads those of its package, and --without-synth names a synth that the program was built without.
 """
 
 import argparse
@@ -49,6 +52,7 @@ REPO_ROOT = editor_build.REPO_ROOT
 WAIT_FOR_DRIVER_S = 600  # how long the program waits for its next steps
 ANSWER_TIMEOUT_S = 180
 SEED = 1
+PACKAGED = False  # --packaged: the program brings its own config/ and res/
 
 # register_tabs() of js/index.js, with SYNTH_DISPLAY_NAMES of js/globals.js
 TABS = [("Bfxr", "Bfxr"), ("Footsteppr", "Footsteppr"), ("Mixr", "Mixfxr"), ("Transfxr", "Transfxr"), ("Jinglr", "Jingles"), ("Pluckr", "Plucked"),
@@ -85,6 +89,8 @@ def default_bfxr():
 
 def make_working_directory(path):
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
+    if PACKAGED:
+        return
     shutil.copytree(os.path.join(REPO_ROOT, "config", "bfxr"), os.path.join(path, "config", "bfxr"), dirs_exist_ok=True)
     if not os.path.exists(os.path.join(path, "res")):
         editor_build.link(os.path.join(REPO_ROOT, "res"), os.path.join(path, "res"))
@@ -367,7 +373,7 @@ def check_shell(group):
 
     check_exit_codes(group, bfxr, bcol)
     names = sorted(os.listdir(os.path.join(group.working_directory, "config", "bfxr")))
-    check(names == sorted(os.listdir(os.path.join(REPO_ROOT, "config", "bfxr"))), "no configuration file is written")
+    check(names == ([] if PACKAGED else sorted(os.listdir(os.path.join(REPO_ROOT, "config", "bfxr")))), "no configuration file is written")
 
 
 def check_tabs_again(program):
@@ -2252,7 +2258,12 @@ def main():
     parser.add_argument("--cwd", help="working directory of the program (default: a new temporary one)")
     for name in GROUPS:
         parser.add_argument(f"--only-{name}", action="append_const", dest="only", const=name, help="run this group")
+    parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
+    parser.add_argument("--without-synth", action="append", default=[], help="a synth that the program was built without")
     args = parser.parse_args()
+    global PACKAGED
+    PACKAGED = args.packaged
+    TABS[:] = [tab for tab in TABS if tab[0] not in args.without_synth]
     executable = args.bfxr if os.path.isabs(args.bfxr) else os.path.join(REPO_ROOT, args.bfxr)
     if not os.path.isfile(executable):
         raise SystemExit(f"no bfxr at {executable}")

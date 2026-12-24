@@ -63,6 +63,7 @@ Groups; without an --only-* option all of them run:
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
+For the program of a release package: --packaged leaves the directories empty, so it reads the files of its package.
 """
 
 import argparse
@@ -103,6 +104,7 @@ ATTACKER_COUNT = 4  # fewer do not take a city that heals
 
 failures = []
 check_count = 0
+PACKAGED = False  # --packaged: the program brings its own config/ and res/
 
 
 def check(condition, text):
@@ -122,6 +124,9 @@ def default_hextiles():
 
 
 def make_working_directory(path):
+    if PACKAGED:
+        os.makedirs(os.path.join(path, "logs"), exist_ok=True)
+        return
     if os.path.isdir(os.path.join(path, "config")):
         return
     os.makedirs(path, exist_ok=True)
@@ -5060,7 +5065,10 @@ def main():
     parser.add_argument("--only-internet", action="store_true", help="run this group")
     parser.add_argument("--only-recap", action="store_true", help="run this group")
     parser.add_argument("--only-tileset", action="store_true", help="run this group")
+    parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
     args = parser.parse_args()
+    global PACKAGED
+    PACKAGED = args.packaged
     runs_all = not (args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:

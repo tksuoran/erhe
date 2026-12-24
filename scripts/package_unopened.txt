@@ -1,0 +1,12 @@
+# Files of a package that no run of scripts/package_verify.py opens (doc/plans/releases.md R13).
+# <program or *> <pattern of the path in the package> <reason>
+
+* erhe_package.txt marks the package: a program looks for it and does not read it (doc/erhe/file.md)
+* LICENSE.txt the licence of erhe, for the person who has the package
+* THIRD_PARTY_NOTICES.txt the licence texts of what the package holds, which the licences ask to go with it
+* res/fonts/OFL.txt the licence of the Source fonts, which asks to go with them
+
+editor res/editor/texture_graph/library/LICENSE.md the licence of the Material Maker nodes in the library, which goes with them
+editor res/fonts/MaterialDesignIcons-LICENSE.txt the licence of the icon font, which goes with it
+editor res/shaders/pnanovdb/openvdb_license.txt the licence of PNanoVDB.h, which goes with it
+editor res/shaders/pnanovdb/PNanoVDB.h part of the raymarch program of an SDF field that samples a NanoVDB grid; no check builds one

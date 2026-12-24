@@ -44,14 +44,14 @@ def use_utf8_output():
             reconfigure(encoding="utf-8", errors="replace")
 
 
-def rpc(port, method, params):
+def rpc(port, method, params, timeout_s=30):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     token_path = pathlib.Path.home() / ".agents" / "erhe_mcp_token"
     if token_path.is_file():
         headers["Authorization"] = "Bearer " + token_path.read_text(encoding="utf-8").strip()
     request = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", data=body, headers=headers)
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=timeout_s) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
