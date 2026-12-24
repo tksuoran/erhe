@@ -248,14 +248,12 @@ TEST(Kit_mesh_check, near_misses_are_allowed_to_the_listed_shapes_alone)
     for (const std::string_view id : editor::get_kit_near_miss_shapes()) {
         static_cast<void>(get_shape(std::string{id}.c_str())); // it exists
     }
-    Kit_parameter_values values = defaults(get_shape("ruin.cracked_floor"));
-    ASSERT_TRUE(values.set_float("width", 0.1f));
-    ASSERT_TRUE(values.set_float("depth", 64.0f));
+    const Kit_parameter_values values = explicit_values(get_shape("nature.palm_shrub"), 46);
     GEO::Mesh mesh{3, true};
     EXPECT_TRUE (editor::check_kit_shape(values, mesh).is_valid());
     EXPECT_FALSE(editor::check_kit_mesh(mesh).is_valid());
     editor::Kit_shape_definition other = *values.get_shape();
-    other.id = "ruin.other_floor";
+    other.id = "nature.other_shrub";
     Kit_parameter_values other_values{other};
     ASSERT_EQ(editor::parse_canonical_text(other, values.to_canonical_text(), other_values), "");
     EXPECT_FALSE(editor::check_kit_shape(other_values).is_valid());

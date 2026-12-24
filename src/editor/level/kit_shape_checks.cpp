@@ -153,7 +153,7 @@ auto count_kit_triangles(const GEO::Mesh& mesh) -> unsigned int
 auto get_kit_near_miss_shapes() -> std::span<const std::string_view>
 {
     static constexpr std::string_view c_shapes[] = {
-        "nature.bamboo", "nature.palm_shrub", "ruin.cracked_floor"
+        "nature.bamboo", "nature.palm_shrub"
     };
     return c_shapes;
 }

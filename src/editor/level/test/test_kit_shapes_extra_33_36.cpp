@@ -412,6 +412,45 @@ TEST(Kit_cracked_floor, topology_follows_from_integers_alone)
     }
 }
 
+// The corners of two fragments at a cut stand apart, on long narrow strips too, where the way to a fragment's middle runs
+// almost along the cut.
+TEST(Kit_cracked_floor, corners_at_a_cut_stand_apart_on_every_strip)
+{
+    const Kit_shape_definition& floor = get_shape("ruin.cracked_floor");
+    for (const float width : {0.1f, 0.5f, 2.0f, 8.0f, 32.0f, 64.0f}) {
+        for (const float depth : {0.1f, 0.5f, 2.0f, 8.0f, 32.0f, 64.0f}) {
+            for (const int fragments : {3, 9, 24}) {
+                for (int seed = 1; seed <= 8; ++seed) {
+                    Kit_parameter_values values = explicit_values(floor, seed);
+                    ASSERT_TRUE(values.set_float("width", width) && values.set_float("depth", depth) && values.set_int("fragments", fragments));
+                    const Kit_mesh_report report = editor::check_kit_mesh(*generate(values));
+                    EXPECT_TRUE(report.is_valid()) << values.to_canonical_text() << describe(report);
+                }
+            }
+        }
+    }
+}
+
+// The texture of a tilted top runs by its drawn heading, however little it tilts: s, level across the slope, is the same.
+TEST(Kit_cracked_floor, a_nearly_level_top_keeps_its_texture_heading)
+{
+    const Kit_shape_definition& floor = get_shape("ruin.cracked_floor");
+    for (int seed = 1; seed <= 8; ++seed) {
+        Kit_parameter_values values = explicit_values(floor, seed);
+        ASSERT_TRUE(values.set_float("width", 40.0f) && values.set_float("depth", 15.0f) && values.set_float("thickness", 4.0f) && values.set_float("missing", 0.0f));
+        ASSERT_TRUE(values.set_float("tilt", 0.05f));
+        const std::unique_ptr<GEO::Mesh> nearly_level = generate(values);
+        ASSERT_TRUE(values.set_float("tilt", 0.5f));
+        const std::unique_ptr<GEO::Mesh> tilted = generate(values);
+        const erhe::geometry::Mesh_attributes a{*nearly_level};
+        const erhe::geometry::Mesh_attributes b{*tilted};
+        ASSERT_EQ(nearly_level->facet_corners.nb(), tilted->facet_corners.nb());
+        for (GEO::index_t corner = 0; corner < nearly_level->facet_corners.nb(); ++corner) {
+            EXPECT_NEAR(a.corner_texcoord_0.get(corner).x, b.corner_texcoord_0.get(corner).x, 1.0e-5f) << seed;
+        }
+    }
+}
+
 // A prism to a fragment within the slab's bounds, its sides the slab's; no top lies over the slab's top, and the
 // default agent walks it at every seed.
 TEST(Kit_cracked_floor, fragments_fill_the_slab_under_its_top)

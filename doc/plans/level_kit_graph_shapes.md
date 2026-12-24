@@ -77,21 +77,15 @@ are under "Decisions".
 
 ### Next steps
 
-77 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 6 are built, and unit 7 but `architecture.column`; all but `architecture.tunnel` is reviewed by Fable. Unit 8 is built but for `ruin.cracked_floor`, and not reviewed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+78 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 6 are built, and unit 7 but `architecture.column`; all but `architecture.tunnel` is reviewed by Fable. Unit 8 is built. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 7 to 11**. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`: 27, each in one unit.
+   `res/editor/kit_shapes/`: 26, each in one unit.
    - Unit 7: `architecture.column`, whose order with leaves waits for the leaf node of unit 9.
-   - Unit 8: `ruin.cracked_floor`. A file must pass the near miss check at every value, and the C++ shape does not at long
-     narrow strips: neighbouring corners there stand less than 1e-5 of the length apart, so no file can both match it and pass.
-     The user or the orchestrator decides: both take the same least distance between the corners of two fragments (at most 0.7 mm,
-     at such strips alone), which also closes the open item, or the comparison leaves those values out. The texture of a top
-     tilted by under half a degree turns with the last bit of its heights, so the C++ shape needs its corners computed in double
-     as the formulas do.
    - Unit 9, its pilots: `nature.rock`, `nature.tree`.
    - Unit 10, the other 23 of `nature`: `bamboo`, `basalt_columns`, `blocky_tree`,
      `boulder_cluster`, `bush`, `cliff`, `dune`, `grass_tuft`, `ground_patch`, `hill`, `land_mass`,
@@ -151,7 +145,7 @@ disk.
    - open: `architecture.column`: the order with leaves waits for the leaf node (unit 9).
    - The Fable review of units 6 and 7 is done and its findings are fixed; `architecture.tunnel` is not part of it.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"), and a graph takes the same draws by their number ("Converting a C++ shape" in `doc/editor/level_kit_graph_shapes.md`), so the two are compared exactly without a change of the generators.
-   - built: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`; `prop.signpost`; `light.fire`; `ruin.broken_pillar`, `broken_wall`, `rubble`; `traversal.rope_bridge`. `lathe` has the pin `point scales` for the hoop of the pile cluster.
+   - built: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`; `prop.signpost`; `light.fire`; `ruin.broken_pillar`, `broken_wall`, `rubble`, `cracked_floor`; `traversal.rope_bridge`. `lathe` has the pin `point scales` for the hoop of the pile cluster.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.

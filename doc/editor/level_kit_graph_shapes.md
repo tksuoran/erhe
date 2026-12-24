@@ -336,7 +336,7 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
-`ruin.broken_pillar`, `ruin.broken_wall`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
+`ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
 are the files with a C++ shape; `architecture.opening_wall` is a file without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
@@ -493,11 +493,12 @@ four dishes and a signpost of four boards), the mean of two runs:
 | mooring | 12.5 | 12.4 |
 | cargo | 17.0 | 16.9 |
 
-The fire, the broken pillar, the broken wall, the rubble and the rope bridge, the mean of two
+The fire, the broken pillar, the broken wall, the rubble, the rope bridge and the cracked floor, the mean of two
 runs:
 
 | Shape | C++ | File |
 |---|---|---|
+| cracked floor | 3.66 | 3.69 |
 | broken pillar | 3.74 | 3.76 |
 | broken wall | 4.45 | 5.05 |
 | rubble | 5.93 | 5.92 |

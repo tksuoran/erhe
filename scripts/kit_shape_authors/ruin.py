@@ -391,5 +391,135 @@ def author_rubble(editor):
     return shape
 
 
+def author_cracked_floor(editor):
+    shape = Shape_author(editor, "Cracked floor", part="faces")
+    shape.image_zoom = 0.5
+    width = shape.length((0, 0), "width", "Size along X", 2.0, (0.1, 64.0), (1.0, 4.0, 0.5))
+    depth = shape.length((0, 420), "depth", "Size along Z", 2.0, (0.1, 64.0), (1.0, 4.0, 0.5))
+    thickness = shape.length((0, 840), "thickness", "Size along Y", 0.2, (0.01, 4.0), (0.1, 0.4, 0.05), scale="meters")
+    fragments = shape.seeded_int((0, 1260), "fragments", "Fragments", 9, (3, 24), (6, 16))
+    tilt = shape.input((0, 1680), name="tilt", type="float", default=2.0, description="The most a fragment tilts", unit="degrees", min=0.0, max=4.0,
+                       derive={"min": 0.0, "max": 4.0, "step": 0.5, "by_default": True})
+    missing = shape.input((0, 2100), name="missing", type="float", default=0.1, description="Share of fragments that are missing", unit="ratio", min=0.0, max=0.2,
+                          derive={"min": 0.0, "max": 0.2, "step": 0.05, "by_default": True})
+    seed = shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"width": width, "depth": depth, "thickness": thickness, "fragments": ("int", fragments), "tilt": tilt, "missing": missing}, [
+        "int pieces = clamp(fragments, 3, 24)",
+        "int rows = floor(sqrt(pieces))",                        # across Z; the first rows take the fragments left over
+        "int each = floor(pieces / rows)",
+        "int extra = pieces % rows",
+        "steep = tan(rad(tilt))",
+        "least = 0.000006 * max(max(1, width), max(depth, thickness))",   # a corner off a cut, so two over it are no near miss
+        "left = -width / 2", "right = width / 2",
+        "back = -depth / 2", "front = depth / 2",
+        "vec3 at_left = left; thickness; 0", "vec3 at_right = right; thickness; 0", "vec3 at_back = 0; thickness; back", "vec3 at_front = 0; thickness; front",
+        # Every fragment in place and level, sunk at most half the thickness, is the whole slab: a box, else a triangle mesh.
+        # single(): a comparison with a length.
+        "int collision = select(and(eq(missing, 0), and(eq(tilt, 0), ge(thickness, single(0.04)))), 3, 1)",
+        # The step between two fragments is at most this: one at the top, the other sunk and tilted, or missing.
+        "uneven = max(min(0.2 * gt(tilt, 0) + 0.02, 0.7 * thickness), min(0.85 * thickness, 0.3) * gt(missing, 0))"
+    ], width=560)
+
+    # The cuts are straight and seeded: those between rows from the slab's -X side to its +X side, those across a row from its
+    # near cut to its far one.
+    def cut(index, count, draw):
+        """Where the cut `index` of `count` stands, as a share: even, and moved by a draw but at the slab's sides."""
+        return f"(({index} + select(and(gt({index}, 0), lt({index}, {count})), {drawn(draw, -0.22, 0.22)}, 0)) / {count} - 0.5)"
+
+    def corner(x, z):
+        """The point at x on the row cut z, which goes from z.x at -X to z.y at +X."""
+        return f"{x}; 0; lerp({z}.x, {z}.y, {x} / width + 0.5)"
+
+    def pick(a, b, c, d):
+        """For the corners a, b, c0 and d of the fragment these points."""
+        return "; ".join("0" if axis == "y" else f"select(lt(j, 2), select(j, {b}.{axis}, {a}.{axis}), select(j - 2, {d}.{axis}, {c}.{axis}))" for axis in "xyz")
+
+    numbers = {"width": width, "depth": depth, "thickness": thickness, "missing": missing, "seed": ("int", seed),
+               **sizes.take("steep", "least", rows="int", each="int", extra="int")}
+    corners = [
+        "int r = select(lt(i, extra * (each + 1)), floor(i / (each + 1)), floor((i - extra) / each))",
+        "int cells = each + lt(r, extra)",
+        "int k = i - r * each - min(r, extra)",
+        "int first = 2 * (rows + 1) + 6 * (i - k) + 2 * r",      # the number of the row's first draw: two for a cut, four for a fragment
+        f"vec3 low = depth * {cut('r', 'rows', '2 * r')}; depth * {cut('r', 'rows', '2 * r + 1')}; 0",
+        f"vec3 high = depth * {cut('(r + 1)', 'rows', '2 * r + 2')}; depth * {cut('(r + 1)', 'rows', '2 * r + 3')}; 0",
+        f"vec3 start = width * {cut('k', 'cells', 'first + 2 * k')}; width * {cut('k', 'cells', 'first + 2 * k + 1')}; 0",
+        f"vec3 end = width * {cut('(k + 1)', 'cells', 'first + 2 * k + 2')}; width * {cut('(k + 1)', 'cells', 'first + 2 * k + 3')}; 0",
+        f"vec3 a = {corner('start.x', 'low')}",
+        f"vec3 b = {corner('start.y', 'high')}",
+        f"vec3 c0 = {corner('end.y', 'high')}",
+        f"vec3 d = {corner('end.x', 'low')}",
+        "vec3 mid = (a.x + b.x + c0.x + d.x) / 4; 0; (a.z + b.z + c0.z + d.z) / 4",
+        "reach = sqrt(max(max((a.x - mid.x) ^ 2 + (a.z - mid.z) ^ 2, (b.x - mid.x) ^ 2 + (b.z - mid.z) ^ 2), "
+        "max((c0.x - mid.x) ^ 2 + (c0.z - mid.z) ^ 2, (d.x - mid.x) ^ 2 + (d.z - mid.z) ^ 2)))",
+        "int own = first + 2 * (cells + 1) + 4 * k",             # the number of the fragment's first draw
+        f"heading = {drawn('own', 0, '2 * pi')}",
+        # The top is a plane through the middle, tilted toward the heading; its highest corner is at most the slab's top.
+        f"rise = min(steep * {drawn('own + 1', 0.3, 1)} * reach, 0.1)",
+        f"lower = {drawn('own + 2', 0, 0.02)}",
+        "fit = min(1, 0.7 * thickness / max(2 * rise + lower, 0.000001))",
+        "bool gone = lt(draw(seed, own + 3), missing)",
+        "level = thickness - select(gone, min(0.85 * thickness, 0.3), fit * (rise + lower))",
+        "slope = select(gone, 0, fit * rise / reach)",
+        # A crack around it: a corner stands back toward the middle, but along the slab's sides.
+        f"vec3 at = {pick('a', 'b', 'c0', 'd')}",
+        "bool free_x = select(lt(j, 2), gt(k, 0), lt(k, cells - 1))",
+        "bool free_z = select(eq(j % 3, 0), gt(r, 0), lt(r, rows - 1))",
+        "back = min(0.012, 0.06 * reach) / sqrt((at.x - mid.x) ^ 2 + (at.z - mid.z) ^ 2)",
+        "step_x = select(free_x, back * (mid.x - at.x), 0)",
+        "step_z = select(free_z, back * (mid.z - at.z), 0)",
+        # In a long narrow fragment that is almost along a cut: the corner goes on along both cuts until it is `least` off each.
+        f"vec3 beside = {pick('d', 'c0', 'b', 'a')}",            # the next corner along the row's cut, then along the other
+        f"vec3 beyond = {pick('b', 'a', 'd', 'c0')}",
+        "vec3 along = beside.x - at.x; 0; beside.z - at.z",
+        "vec3 across = beyond.x - at.x; 0; beyond.z - at.z",
+        "area = along.x * across.z - along.z * across.x",
+        "more_along = select(free_x, max(0, least * sqrt(across.x ^ 2 + across.z ^ 2) / abs(area) - (step_x * across.z - step_z * across.x) / area), 0)",
+        "more_across = select(free_z, max(0, least * sqrt(along.x ^ 2 + along.z ^ 2) / abs(area) - (along.x * step_z - along.z * step_x) / area), 0)",
+        "x = at.x + step_x + more_along * along.x + more_across * across.x",
+        "z = at.z + step_z + more_along * along.z + more_across * across.z",
+        "y = level + slope * (cos(heading) * (x - mid.x) + sin(heading) * (z - mid.z))"
+    ]
+    # Eight points for each fragment: its foot, then its top, counter-clockwise seen from above.
+    points = shape.formula_points((1200, 0), numbers, corners + ["x; 0; z", "x; y; z"], count=sizes["pieces"], around=4, width=1300)
+    # The texture of a top by the plane's own heading, as the planar map has it: the corners of a nearly level top do not tell it.
+    texture = shape.formula_points((1200, 1400), numbers, corners + [
+        "bool tilted = gt(slope, 0.0001)",
+        "0; 0; 0",                                               # the foot has the planar map
+        "select(tilted, cos(heading) * z - sin(heading) * x, x); select(tilted, -(cos(heading) * x + slope * y + sin(heading) * z) / sqrt(1 + slope ^ 2), z); 0"
+    ], count=sizes["pieces"], around=4, width=1300)
+
+    floor = shape.faces((2700, 0), points, {}, [
+        "int a = 8 * i + j",                                     # a side's corners at the foot, and those over them
+        "int b = 8 * i + (j + 1) % 4",
+        "int foot = 8 * i",
+        "a; b; b + 4; a + 4",
+        "if eq(j, 0): foot + 3; foot + 2; foot + 1; foot",
+        "if eq(j, 0): given foot + 4; foot + 5; foot + 6; foot + 7",
+        "hard a; a + 4"
+    ], node=shape.part, count=sizes["pieces"], around=4, map="planar", map_space="piece", links={"texture points": texture})
+
+    output = shape.shape_output(
+        (3600, 0), (3200, 0), floor,
+        id="ruin.cracked_floor", kit="ruin", display_name="Cracked floor",
+        description="Ruined floor slab with the parameters of the floor slab: seeded straight cuts split it into rows and each "
+                    "row into fragments with a crack around each. A fragment lies a little sunk and tilted under the slab's "
+                    "top; a missing one lies deep. Its sides are the slab's.",
+        tags=["walkable", "floor", "ruin", "tiles", "size:2x2"], material_slots=["floor"], collision="triangle_mesh"
+    )
+    shape.link(sizes["collision"], output, "collision")
+    shape.base_and_top((3200, 700), thickness)
+    for n, (name, side) in enumerate((("front", "+z"), ("back", "-z"), ("left", "-x"), ("right", "+x"))):
+        shape.connector((3200, 1120 + 210 * n), name, SIDES[side], at=("position", sizes[f"at_{name}"]))
+    shape.check((3200, 2000), "walkability", "greater", "the step {a} m between fragments is higher than the agent's climb {b} m", sizes["uneven"],
+                (shape.add("agent", (2800, 2000)), "max climb"))
+    for parameter, sides in ((width, ("+x", "-x")), (depth, ("+z", "-z"))):
+        for side in sides:
+            shape.handle(parameter, side)
+    shape.from_base_handle(thickness, "+y", at=(1.0, 0.5, 1.0))
+    return shape
+
+
 AUTHORS = {"ruin.broken_arch": author_broken_arch, "ruin.broken_pillar": author_broken_pillar, "ruin.broken_wall": author_broken_wall,
-           "ruin.rubble": author_rubble}
+           "ruin.rubble": author_rubble, "ruin.cracked_floor": author_cracked_floor}

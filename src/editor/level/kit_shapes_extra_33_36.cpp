@@ -1,6 +1,7 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
+#include "level/kit_shape_checks.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -389,29 +391,41 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
 constexpr uint32_t cracked_floor_slot  = 0;
 constexpr int      cracked_piece_min   = 3;
 constexpr int      cracked_piece_max   = 24;
-constexpr float    cracked_tilt_rise   = 0.1f;  // the most a fragment's tilt lifts a corner over its middle
-constexpr float    cracked_sink        = 0.02f; // the most a fragment sinks besides
-constexpr float    cracked_missing     = 0.3f;  // the most a missing fragment lies under the slab's top
+constexpr double   cracked_tilt_rise   = 0.1;   // the most a fragment's tilt lifts a corner over its middle
+constexpr double   cracked_sink        = 0.02;  // the most a fragment sinks besides
+constexpr double   cracked_missing     = 0.3;   // the most a missing fragment lies under the slab's top
+constexpr double   cracked_least       = 6.0e-6; // the least of a corner off a cut, a share of the longest side
+static_assert((2.0 * cracked_least) > (1.1 * static_cast<double>(c_kit_near_miss_distance))); // two fragments across a cut
 
 // The step between two fragments is at most this: one at the top, the other sunk and tilted, or missing.
 [[nodiscard]] auto get_cracked_step(const Kit_parameter_values& values) -> float
 {
     const float thickness = values.get_float("thickness");
-    const float tilted    = (values.get_float("tilt") > 0.0f) ? (2.0f * cracked_tilt_rise) : 0.0f;
-    const float sunk      = std::min(tilted + cracked_sink, 0.7f * thickness);
-    const float missing   = (values.get_float("missing") > 0.0f) ? std::min(0.85f * thickness, cracked_missing) : 0.0f;
+    const float tilted    = (values.get_float("tilt") > 0.0f) ? (2.0f * static_cast<float>(cracked_tilt_rise)) : 0.0f;
+    const float sunk      = std::min(tilted + static_cast<float>(cracked_sink), 0.7f * thickness);
+    const float missing   = (values.get_float("missing") > 0.0f) ? std::min(0.85f * thickness, static_cast<float>(cracked_missing)) : 0.0f;
     return std::max(sunk, missing);
 }
 
+[[nodiscard]] auto round_to_float(const double value) -> double
+{
+    return static_cast<double>(static_cast<float>(value));
+}
+
+// Computed in double and rounded where the formulas of its file round, so both have the same corners.
 void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
-    const float half_w    = 0.5f * values.get_float("width");
-    const float half_d    = 0.5f * values.get_float("depth");
-    const float thickness = values.get_float("thickness");
-    const int   pieces    = std::clamp(values.get_int("fragments"), cracked_piece_min, cracked_piece_max);
-    const float slope     = std::tan(glm::radians(values.get_float("tilt")));
-    const float missing   = values.get_float("missing");
+    const double width     = static_cast<double>(values.get_float("width"));
+    const double depth     = static_cast<double>(values.get_float("depth"));
+    const double thickness = static_cast<double>(values.get_float("thickness"));
+    const double missing   = static_cast<double>(values.get_float("missing"));
+    const double steep     = round_to_float(std::tan(static_cast<double>(values.get_float("tilt")) * std::numbers::pi / 180.0));
+    const double least     = round_to_float(cracked_least * std::max({1.0, width, depth, thickness}));
+    const int    pieces    = std::clamp(values.get_int("fragments"), cracked_piece_min, cracked_piece_max);
     Kit_random random{values.get_seed()};
+    const auto draw = [&random](const double low, const double high) -> double {
+        return low + ((high - low) * static_cast<double>(random.next_unit()));
+    };
     // Rows across Z: as many as the root of the count; the first rows take the fragments left over.
     int rows = 1;
     while (((rows + 1) * (rows + 1)) <= pieces) {
@@ -419,77 +433,108 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const int each  = pieces / rows;
     const int extra = pieces % rows;
-    // The cuts between rows: each from the slab's -X side to its +X side at seeded places.
-    std::vector<glm::vec2> row_cuts; // z at -X and at +X
+    // The two ends of the cut `index` of `count` over a length: evenly spaced and moved by a draw, but at the slab's sides.
+    const auto draw_cut = [&draw](const int index, const int count, const double length) -> glm::dvec2 {
+        const bool   inside = (index > 0) && (index < count);
+        const double first  = draw(-0.22, 0.22);
+        const double second = draw(-0.22, 0.22);
+        return glm::dvec2{
+            round_to_float(length * (((index + (inside ? first  : 0.0)) / count) - 0.5)),
+            round_to_float(length * (((index + (inside ? second : 0.0)) / count) - 0.5))
+        };
+    };
+    std::vector<glm::dvec2> row_cuts; // z at -X and at +X
     for (int r = 0; r <= rows; ++r) {
-        const float left   = 0.22f * draw_kit_signed(random);
-        const float right  = 0.22f * draw_kit_signed(random);
-        const bool  inside = (r > 0) && (r < rows);
-        const float base   = static_cast<float>(r);
-        const float count  = static_cast<float>(rows);
-        row_cuts.push_back((2.0f * half_d) * glm::vec2{((base + (inside ? left : 0.0f)) / count) - 0.5f, ((base + (inside ? right : 0.0f)) / count) - 0.5f});
+        row_cuts.push_back(draw_cut(r, rows, depth));
     }
-    const auto get_point = [&](const int row_cut, const float x) -> glm::vec2 {
-        const glm::vec2 cut = row_cuts[static_cast<std::size_t>(row_cut)];
-        return glm::vec2{x, cut.x + ((cut.y - cut.x) * (x + half_w) / (2.0f * half_w))};
+    const auto get_point = [&row_cuts, width](const int row_cut, const double x) -> glm::dvec2 {
+        const glm::dvec2 cut = row_cuts[static_cast<std::size_t>(row_cut)];
+        return glm::dvec2{x, round_to_float(cut.x + ((cut.y - cut.x) * ((x / width) + 0.5)))};
+    };
+    const auto cross = [](const glm::dvec2& a, const glm::dvec2& b) -> double {
+        return (a.x * b.y) - (a.y * b.x);
     };
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cracked_floor_slot);
     for (int r = 0; r < rows; ++r) {
-        const int   cells = each + ((r < extra) ? 1 : 0);
-        const float count = static_cast<float>(cells);
-        // The cuts across the row: each from the row's near cut to its far cut at seeded places.
-        std::vector<glm::vec2> cuts; // x on the near cut and on the far cut
+        const int cells = each + ((r < extra) ? 1 : 0);
+        std::vector<glm::dvec2> cuts; // across the row: x on its near cut and on its far cut
         for (int k = 0; k <= cells; ++k) {
-            const float at_near = 0.22f * draw_kit_signed(random);
-            const float at_far  = 0.22f * draw_kit_signed(random);
-            const bool  inside = (k > 0) && (k < cells);
-            const float base   = static_cast<float>(k);
-            cuts.push_back((2.0f * half_w) * glm::vec2{((base + (inside ? at_near : 0.0f)) / count) - 0.5f, ((base + (inside ? at_far : 0.0f)) / count) - 0.5f});
+            cuts.push_back(draw_cut(k, cells, width));
         }
         for (int k = 0; k < cells; ++k) {
-            const float heading = random.next_range(0.0f, kit_two_pi);
-            const float share   = random.next_range(0.3f, 1.0f);
-            const float sink    = random.next_unit();
-            const float chance  = random.next_unit();
             // The fragment's corners, counter-clockwise seen from above.
             const std::size_t index = static_cast<std::size_t>(k);
-            std::array<glm::vec2, 4> corners{
+            const std::array<glm::dvec2, 4> corners{
                 get_point(r, cuts[index].x), get_point(r + 1, cuts[index].y), get_point(r + 1, cuts[index + 1].y), get_point(r, cuts[index + 1].x)
             };
-            const glm::vec2 center = 0.25f * (corners[0] + corners[1] + corners[2] + corners[3]);
-            float reach = 0.0f;
-            for (const glm::vec2& corner : corners) {
-                reach = std::max(reach, glm::distance(corner, center));
+            const glm::dvec2 middle{
+                round_to_float((corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4.0),
+                round_to_float((corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4.0)
+            };
+            double square = 0.0;
+            for (const glm::dvec2& corner : corners) {
+                const glm::dvec2 away = corner - middle;
+                square = std::max(square, glm::dot(away, away));
             }
-            // A crack around it: every corner stands back toward the middle, but along the slab's sides.
-            const float crack = std::min(0.012f, 0.06f * reach);
-            for (glm::vec2& corner : corners) {
-                const glm::vec2 moved = corner + ((crack / glm::distance(corner, center)) * (center - corner));
-                corner = glm::vec2{(std::abs(corner.x) == half_w) ? corner.x : moved.x, (std::abs(corner.y) == half_d) ? corner.y : moved.y};
-            }
+            const double reach   = round_to_float(std::sqrt(square));
+            const double heading = round_to_float(draw(0.0, 2.0 * std::numbers::pi));
             // Its top: a plane through its middle, tilted toward the heading; the highest corner is at most the top.
-            float rise  = std::min(slope * share, cracked_tilt_rise / reach) * reach;
-            float lower = cracked_sink * sink;
-            const float most = 0.7f * thickness;
-            if (((2.0f * rise) + lower) > most) {
-                const float fit = most / ((2.0f * rise) + lower);
-                rise  *= fit;
-                lower *= fit;
-            }
-            const bool      is_missing = chance < missing;
-            const float     middle     = is_missing ? (thickness - std::min(0.85f * thickness, cracked_missing)) : (thickness - rise - lower);
-            const glm::vec2 fall       = is_missing ? glm::vec2{0.0f} : ((rise / reach) * glm::vec2{std::cos(heading), std::sin(heading)});
+            const double rise    = round_to_float(std::min(steep * draw(0.3, 1.0) * reach, cracked_tilt_rise));
+            const double lower   = round_to_float(draw(0.0, cracked_sink));
+            const double fit     = round_to_float(std::min(1.0, 0.7 * thickness / std::max((2.0 * rise) + lower, 1.0e-6)));
+            const bool   is_gone = draw(0.0, 1.0) < missing;
+            const double level   = round_to_float(thickness - (is_gone ? std::min(0.85 * thickness, cracked_missing) : (fit * (rise + lower))));
+            const double slope   = is_gone ? 0.0 : round_to_float(fit * rise / reach);
+            const bool   tilted  = slope > 1.0e-4;
             std::array<glm::vec3, 4> bottom{};
             std::array<glm::vec3, 4> top{};
+            std::array<glm::vec2, 4> top_params{};
             for (std::size_t j = 0; j < 4; ++j) {
-                bottom[j] = glm::vec3{corners[j].x, 0.0f, corners[j].y};
-                top[j]    = glm::vec3{corners[j].x, middle + glm::dot(fall, corners[j] - center), corners[j].y};
+                // A crack around it: every corner stands back toward the middle, but along the slab's sides.
+                const glm::dvec2 at     = corners[j];
+                const bool       free_x = (j < 2) ? (k > 0) : (k < (cells - 1));
+                const bool       free_z = ((j % 3) == 0) ? (r > 0) : (r < (rows - 1));
+                const double     back   = round_to_float(std::min(0.012, 0.06 * reach) / glm::length(at - middle));
+                const glm::dvec2 step{free_x ? round_to_float(back * (middle.x - at.x)) : 0.0, free_z ? round_to_float(back * (middle.y - at.y)) : 0.0};
+                // In a long narrow fragment that is almost along a cut: the corner goes on until it is `least` off both cuts.
+                const glm::dvec2 along {round_to_float(corners[3 - j].x - at.x), round_to_float(corners[3 - j].y - at.y)}; // the row's cut
+                const std::size_t other = (j < 2) ? (1 - j) : (5 - j);
+                const glm::dvec2 across{round_to_float(corners[other].x - at.x), round_to_float(corners[other].y - at.y)};
+                const double     area        = round_to_float(cross(along, across));
+                const double     more_along  = free_x ? round_to_float(std::max(0.0, (least * glm::length(across) / std::abs(area)) - (cross(step, across) / area))) : 0.0;
+                const double     more_across = free_z ? round_to_float(std::max(0.0, (least * glm::length(along)  / std::abs(area)) - (cross(along, step)  / area))) : 0.0;
+                const float      x = static_cast<float>(at.x + step.x + (more_along * along.x) + (more_across * across.x));
+                const float      z = static_cast<float>(at.y + step.y + (more_along * along.y) + (more_across * across.y));
+                const double     dx = static_cast<double>(x);
+                const double     dz = static_cast<double>(z);
+                const float      y  = static_cast<float>(level + (slope * ((std::cos(heading) * (dx - middle.x)) + (std::sin(heading) * (dz - middle.y)))));
+                bottom[j] = glm::vec3{x, 0.0f, z};
+                top[j]    = glm::vec3{x, y, z};
+                // As map_planar() has it, by the plane's own heading: the corners of a nearly level top do not tell it.
+                top_params[j] = !tilted ? glm::vec2{x, z} : glm::vec2{
+                    static_cast<float>((std::cos(heading) * dz) - (std::sin(heading) * dx)),
+                    static_cast<float>(-((std::cos(heading) * dx) + (slope * static_cast<double>(y)) + (std::sin(heading) * dz)) / std::sqrt(1.0 + (slope * slope)))
+                };
             }
-            // Caps and walls are planar, as flat faces from the piece's frame, so neighbouring fragments continue each other.
+            // The walls and the base are planar, as flat faces from the piece's frame, so neighbouring fragments continue
+            // each other; the top has the coordinates of its points.
             const uint32_t first_facet = builder.get_facet_count();
-            const uint32_t first       = add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom});
+            uint32_t first = 0;
+            for (std::size_t j = 0; j < 4; ++j) {
+                const uint32_t vertex = builder.add_vertex(bottom[j]);
+                first = (j == 0) ? vertex : first;
+            }
+            for (std::size_t j = 0; j < 4; ++j) {
+                static_cast<void>(builder.add_vertex(top[j], top_params[j]));
+            }
+            for (uint32_t j = 0; j < 4; ++j) {
+                const uint32_t next = (j + 1) % 4;
+                builder.add_quad(first + j, first + next, first + 4 + next, first + 4 + j);
+            }
+            builder.add_quad(first + 3, first + 2, first + 1, first);
             builder.map_planar(first_facet, Kit_texture_frame{});
+            builder.add_quad(first + 4, first + 5, first + 6, first + 7);
             // The walls meet at hard corners, and at the caps where those are sharper than the crease angle.
             for (uint32_t j = 0; j < 4; ++j) {
                 builder.add_hard_edge(first + j, first + 4 + j);
@@ -948,7 +993,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
         // Every fragment in place and level, sunk at most half the thickness, is the whole slab (U54).
         shape.get_collision     = [](const Kit_parameter_values& values) {
             const bool whole = (values.get_float("missing") == 0.0f) && (values.get_float("tilt") == 0.0f) &&
-                               (values.get_float("thickness") >= (2.0f * cracked_sink));
+                               (values.get_float("thickness") >= (2.0f * static_cast<float>(cracked_sink)));
             return whole ? Kit_collision::box : Kit_collision::triangle_mesh;
         };
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {

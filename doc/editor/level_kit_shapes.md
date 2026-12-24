@@ -3193,7 +3193,11 @@ Handles: faces of `width` (x) and `depth` (z) and a nominal line of `thickness`
 - Seeded straight cuts split the slab into rows across Z (as many as the root
   of the count, rounded down; the first rows take the fragments left over) and
   each row into its fragments, so every fragment has four corners. A crack of
-  up to 1.2 cm runs around each; the slab's four sides stay whole.
+  up to 1.2 cm runs around each; the slab's four sides stay whole. A corner
+  stands back toward the fragment's middle; in a long narrow fragment, where that
+  is almost along a cut, it goes on along both cuts until it is 6e-6 of the
+  slab's longest side off each, so the corners of two fragments never almost meet.
+  That is at slabs of 8 m and longer, at least 8 times as long as wide.
 - A fragment is a prism from the base to a tilted top: it tilts toward a
   seeded heading by a seeded share of `tilt` (a corner rises at most 0.1 m
   over the fragment's middle) and sinks by up to 2 cm besides, so its highest
@@ -3206,8 +3210,10 @@ Handles: faces of `width` (x) and `depth` (z) and a nominal line of `thickness`
   climb.
 - The parts are the fragments: 12 triangles each.
 - Texture coordinates: a fragment's top, base and four walls map planar from
-  the piece's frame, so the walls of neighbouring fragments and the tops
-  continue each other; a fragment's corners are hard edges, and so are its
+  the piece's frame, so the walls of neighbouring fragments and the level tops
+  continue each other. A tilted top's texture turns with the fragment's seeded
+  heading, taken from the draw, as the corners of a nearly level top do not tell
+  it. A fragment's corners are hard edges, and so are its
   top's and base's outlines where they would shade smooth.
 - Replace carries the slab's values.
 
@@ -3216,7 +3222,7 @@ Derive ranges: `width`, `depth` and `thickness` as the slab's, `fragments`
 `missing` are in the default mask.
 
 At the defaults it has 108 triangles (budget 120); the most is 288 (24
-fragments).
+fragments). Built from `res/editor/kit_shapes/ruin.cracked_floor.json`.
 
 ## Traversal kit
 
