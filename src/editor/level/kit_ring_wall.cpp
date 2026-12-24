@@ -56,7 +56,7 @@ constexpr float       c_off_outline = 1.0f / 40.0f; // of its distance from the 
         const glm::vec2& a      = outline[i];
         const glm::vec2& b      = outline[(i + 1) % outline.size()];
         const float      after  = get_cross(a, direction);
-        const float      before = get_cross(direction, b);
+        const float      before = -get_cross(b, direction); // as the next side's after, to the bit: a corner lies on one of its two sides
         if ((after >= 0.0f) && (before > 0.0f)) {
             return get_cross(a, b) / (after + before);
         }
