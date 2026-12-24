@@ -149,25 +149,72 @@ constexpr int c_call_flags = TE_FUNCTION0 | TE_CLOSURE0;
 
 } // anonymous namespace
 
+auto Formula::take_streams(std::string& io_text) -> std::string
+{
+    const auto is_name  = [](const char c) { return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9')) || (c == '_'); };
+    const auto get_char = [&io_text](const std::size_t i) { return (i < io_text.size()) ? io_text[i] : '\0'; };
+    for (std::size_t i = 0; i < io_text.size(); ) {
+        if (io_text[i] == '\'') {
+            return fmt::format("a text in quotes at position {}: only stream_draw() and stream_draw_int() take one, as their first argument", i + 1);
+        }
+        std::size_t end = i;
+        while (is_name(get_char(end))) {
+            ++end;
+        }
+        const std::string word = io_text.substr(i, end - i);
+        i = std::max(end, i + 1);
+        if ((word != "stream_draw") && (word != "stream_draw_int")) {
+            continue;
+        }
+        const auto skip_spaces = [&get_char](std::size_t position) {
+            while (get_char(position) == ' ') {
+                ++position;
+            }
+            return position;
+        };
+        const std::size_t parenthesis = skip_spaces(end);
+        const std::size_t open        = skip_spaces(parenthesis + 1);
+        const std::size_t close       = (open < io_text.size()) ? io_text.find('\'', open + 1) : std::string::npos;
+        if ((get_char(parenthesis) != '(') || (get_char(open) != '\'') || (close == std::string::npos) || (close == (open + 1))) {
+            return fmt::format("{}() takes the name of a stream in single quotes as its first argument", word);
+        }
+        const std::string index = fmt::format("{}", m_streams.size());
+        m_streams.push_back(erhe::utility::Seeded_random::get_stream(std::string_view{io_text}.substr(open + 1, close - open - 1)));
+        const std::size_t length = close + 1 - open;
+        io_text.replace(open, length, fmt::format("{:<{}}", index, length)); // keeps the positions of what follows
+        i = close + 1;
+    }
+    return {};
+}
+
 auto Formula::compile(const std::string_view text, const std::span<const std::string_view> variables, std::string& out_error) -> std::unique_ptr<Formula>
 {
-    out_error = find_error(text);
+    std::unique_ptr<Formula> formula{new Formula{}};
+    std::string              numbers{text};
+    out_error = formula->take_streams(numbers);
+    if (out_error.empty()) {
+        out_error = find_error(numbers);
+    }
     if (!out_error.empty()) {
         return nullptr;
     }
-    std::unique_ptr<Formula> formula{new Formula{}};
     formula->m_values.assign(variables.size(), 0.0);
     const std::vector<std::string> names{variables.begin(), variables.end()};
     std::vector<te_variable>       lookup;
-    lookup.reserve(names.size() + std::size(c_functions) + 2);
+    lookup.reserve(names.size() + std::size(c_functions) + 4);
     for (std::size_t i = 0; i < names.size(); ++i) {
         lookup.push_back(te_variable{.name = names[i].c_str(), .address = &formula->m_values[i], .type = TE_VARIABLE, .context = nullptr});
     }
     lookup.insert(lookup.end(), std::begin(c_functions), std::end(c_functions));
-    lookup.push_back(te_variable{.name = "draw", .address = reinterpret_cast<const void*>(&Formula::draw), .type = TE_CLOSURE2 | TE_FLAG_PURE, .context = &formula->m_refused_draw});
-    lookup.push_back(te_variable{.name = "draw_int", .address = reinterpret_cast<const void*>(&Formula::draw_int), .type = TE_CLOSURE3 | TE_FLAG_PURE, .context = &formula->m_refused_draw});
+    const auto add_draw = [&lookup, &formula](const char* const name, const void* const address, const int type) {
+        lookup.push_back(te_variable{.name = name, .address = address, .type = type | TE_FLAG_PURE, .context = formula.get()});
+    };
+    add_draw("draw",            reinterpret_cast<const void*>(&Formula::draw),            TE_CLOSURE2);
+    add_draw("draw_int",        reinterpret_cast<const void*>(&Formula::draw_int),        TE_CLOSURE3);
+    add_draw("stream_draw",     reinterpret_cast<const void*>(&Formula::stream_draw),     TE_CLOSURE3);
+    add_draw("stream_draw_int", reinterpret_cast<const void*>(&Formula::stream_draw_int), TE_CLOSURE4);
     int position = 0;
-    formula->m_tree = te_compile(std::string{text}.c_str(), lookup.data(), static_cast<int>(lookup.size()), &position);
+    formula->m_tree = te_compile(numbers.c_str(), lookup.data(), static_cast<int>(lookup.size()), &position);
     if (formula->m_tree == nullptr) {
         out_error = fmt::format("syntax error near position {}", position);
         return nullptr;
@@ -179,41 +226,63 @@ auto Formula::compile(const std::string_view text, const std::span<const std::st
     return formula;
 }
 
-auto Formula::make_random(void* const context, const double seed, const double number) -> std::optional<erhe::utility::Seeded_random>
+auto Formula::make_random(const uint64_t stream, const double seed, const double number) -> std::optional<erhe::utility::Seeded_random>
 {
     constexpr double c_seed_limit   = 2147483648.0;       // the seeds are the ints
     constexpr double c_number_limit = 9007199254740992.0; // beyond it a double skips whole numbers
     const bool is_seed   = (seed   >= -c_seed_limit) && (seed   < c_seed_limit)   && (seed   == std::floor(seed));
     const bool is_number = (number >= 0.0)           && (number < c_number_limit) && (number == std::floor(number));
     if (!is_seed || !is_number) {
-        *static_cast<Refused_draw*>(context) = Refused_draw{.seed = seed, .number = number, .is_set = true};
+        m_refused_draw = Refused_draw{.seed = seed, .number = number, .is_set = true};
         return std::nullopt;
     }
-    erhe::utility::Seeded_random random{static_cast<int>(seed)};
+    erhe::utility::Seeded_random random{static_cast<int>(seed), stream};
     random.skip(static_cast<uint64_t>(number));
     return random;
 }
 
-auto Formula::draw(void* const context, const double seed, const double number) -> double
+auto Formula::make_draw(const uint64_t stream, const double seed, const double number) -> double
 {
-    std::optional<erhe::utility::Seeded_random> random = make_random(context, seed, number);
+    std::optional<erhe::utility::Seeded_random> random = make_random(stream, seed, number);
     return random.has_value() ? static_cast<double>(random->next_unit()) : std::numeric_limits<double>::quiet_NaN();
 }
 
-auto Formula::draw_int(void* const context, const double seed, const double number, const double count) -> double
+auto Formula::make_draw_int(const uint64_t stream, const double seed, const double number, const double count) -> double
 {
-    std::optional<erhe::utility::Seeded_random> random = make_random(context, seed, number);
+    std::optional<erhe::utility::Seeded_random> random = make_random(stream, seed, number);
     if (random.has_value() && !((count >= 1.0) && (count <= 4294967295.0) && (count == std::floor(count)))) {
-        *static_cast<Refused_draw*>(context) = Refused_draw{.seed = seed, .number = number, .count = count, .is_set = true};
+        m_refused_draw = Refused_draw{.seed = seed, .number = number, .count = count, .is_set = true};
         random.reset();
     }
     return random.has_value() ? static_cast<double>(random->next_u32() % static_cast<uint32_t>(count)) : std::numeric_limits<double>::quiet_NaN();
 }
 
+auto Formula::draw(void* const context, const double seed, const double number) -> double
+{
+    return static_cast<Formula*>(context)->make_draw(0, seed, number);
+}
+
+auto Formula::draw_int(void* const context, const double seed, const double number, const double count) -> double
+{
+    return static_cast<Formula*>(context)->make_draw_int(0, seed, number, count);
+}
+
+auto Formula::stream_draw(void* const context, const double stream, const double seed, const double number) -> double
+{
+    Formula& formula = *static_cast<Formula*>(context);
+    return formula.make_draw(formula.m_streams[static_cast<std::size_t>(stream)], seed, number);
+}
+
+auto Formula::stream_draw_int(void* const context, const double stream, const double seed, const double number, const double count) -> double
+{
+    Formula& formula = *static_cast<Formula*>(context);
+    return formula.make_draw_int(formula.m_streams[static_cast<std::size_t>(stream)], seed, number, count);
+}
+
 auto Formula::get_problem() const -> std::string
 {
     if (m_refused_draw.is_set && m_refused_draw.count.has_value()) {
-        return fmt::format("draw_int({}, {}, {}): the count is a whole number from 1", m_refused_draw.seed, m_refused_draw.number, m_refused_draw.count.value());
+        return fmt::format("the draw {1} of {0} below {2}: the count is a whole number from 1", m_refused_draw.seed, m_refused_draw.number, m_refused_draw.count.value());
     }
     return m_refused_draw.is_set
         ? fmt::format("draw({}, {}): a draw takes a whole number as its seed and a whole number from 0 as its number", m_refused_draw.seed, m_refused_draw.number)
@@ -225,7 +294,7 @@ auto Formula::has_name(const std::string_view name) -> bool
     // tinyexpr does not list its own names: one that is known compiles with the arguments it takes.
     const std::string text{name};
     std::string       error;
-    return std::ranges::any_of(std::array{"", "(1)", "(1, 1)", "(1, 1, 1)"}, [&text, &error](const char* const arguments) {
+    return std::ranges::any_of(std::array{"", "(1)", "(1, 1)", "(1, 1, 1)", "('a', 1, 1)", "('a', 1, 1, 1)"}, [&text, &error](const char* const arguments) {
         return static_cast<bool>(compile(text + arguments, {}, error));
     });
 }

@@ -8,6 +8,16 @@ constexpr uint64_t c_state_step = 0x9e3779b97f4a7c15ull;
 
 } // anonymous namespace
 
+auto Seeded_random::get_stream(const std::string_view name) -> uint64_t
+{
+    uint64_t hash = 0xcbf29ce484222325ull; // FNV-1a 64
+    for (const char c : name) {
+        hash ^= static_cast<uint64_t>(static_cast<unsigned char>(c));
+        hash *= 0x100000001b3ull;
+    }
+    return hash;
+}
+
 Seeded_random::Seeded_random(const int seed)
     : Seeded_random{seed, 0}
 {

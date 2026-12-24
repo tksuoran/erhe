@@ -67,7 +67,7 @@ constexpr std::size_t c_max_name_length = 64;
     return Formula::has_name(name) ? fmt::format("'{}' is a function or constant of the formulas, not a name", name) : std::string{};
 }
 
-// Calls visit(word, position) for the names and numbers of the text, and copies what is between them. visit adds to the result
+// Calls visit(word, position) for the names and numbers of the text, and copies what is between them and in quotes. visit adds to the result
 // and returns the position to go on from.
 template <typename Visit>
 [[nodiscard]] auto replace_words(const std::string_view text, const Visit& visit) -> std::string
@@ -75,7 +75,10 @@ template <typename Visit>
     std::string result;
     for (std::size_t i = 0; i < text.size(); ) {
         if (!is_name_character(text[i])) {
-            result += text[i++];
+            const std::size_t close = (text[i] == '\'') ? text.find('\'', i + 1) : i; // the name of a stream
+            const std::size_t count = std::min(close, text.size() - 1) + 1 - i;
+            result += text.substr(i, count);
+            i      += count;
             continue;
         }
         std::size_t end = i + 1; // of a number too, whose exponent is no name

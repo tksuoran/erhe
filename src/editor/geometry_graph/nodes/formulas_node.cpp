@@ -29,7 +29,8 @@ constexpr const char* c_row_form =
     "name = formula, over the inputs and the rows above; int, bool or vec3 (x; y; z) may go before the name.\n"
     "An int is rounded to the nearest: floor() cuts a positive value as a C++ cast does, ceil() a negative one.\n"
     "p.x, p.y and p.z read a vec3 p; single() rounds to a float; draw(seed, k) is the draw k of a seed, from 0 to below 1,\n"
-    "draw_int(seed, k, c) the same draw as a whole number from 0 to below c";
+    "draw_int(seed, k, c) the same draw as a whole number from 0 to below c, and stream_draw('name', seed, k) and\n"
+    "stream_draw_int('name', seed, k, c) are those of a stream of the seed with a name";
 
 } // anonymous namespace
 

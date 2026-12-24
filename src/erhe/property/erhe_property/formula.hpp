@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -42,26 +43,35 @@ public:
     [[nodiscard]] auto has_draw() const -> bool;
 
 private:
-    // The arguments of a draw() or draw_int() that has none.
+    // The arguments of a draw that is none.
     class Refused_draw
     {
     public:
         double                seed  {0.0};
         double                number{0.0};
-        std::optional<double> count {}; // of a draw_int() that is refused for it
+        std::optional<double> count {}; // of a whole draw that is refused for it
         bool                  is_set{false};
     };
 
     Formula() = default;
 
-    // At the draw of that number; notes a refusal in context.
-    static auto make_random(void* context, double seed, double number) -> std::optional<erhe::utility::Seeded_random>;
-    static auto draw       (void* context, double seed, double number) -> double;
-    static auto draw_int   (void* context, double seed, double number, double count) -> double;
+    // The names of streams in the text become their indices in m_streams. Returns the error, else empty.
+    [[nodiscard]] auto take_streams(std::string& io_text) -> std::string;
 
-    std::vector<double> m_values; // what the tree reads; never resized after compile
-    Refused_draw        m_refused_draw; // its address is in the tree
-    te_expr*            m_tree{nullptr};
+    // At the draw of that number; notes a refusal.
+    [[nodiscard]] auto make_random  (uint64_t stream, double seed, double number) -> std::optional<erhe::utility::Seeded_random>;
+    [[nodiscard]] auto make_draw    (uint64_t stream, double seed, double number) -> double;
+    [[nodiscard]] auto make_draw_int(uint64_t stream, double seed, double number, double count) -> double;
+    // What the tree calls; context is the Formula.
+    static auto draw           (void* context, double seed, double number) -> double;
+    static auto draw_int       (void* context, double seed, double number, double count) -> double;
+    static auto stream_draw    (void* context, double stream, double seed, double number) -> double;
+    static auto stream_draw_int(void* context, double stream, double seed, double number, double count) -> double;
+
+    std::vector<double>   m_values; // what the tree reads; never resized after compile
+    std::vector<uint64_t> m_streams;
+    Refused_draw          m_refused_draw;
+    te_expr*              m_tree{nullptr};
 };
 
 } // namespace erhe::property

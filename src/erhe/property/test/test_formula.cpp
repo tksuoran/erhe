@@ -159,6 +159,30 @@ TEST(Formula, a_whole_draw_is_the_remainder_of_the_bits_of_the_draw)
     EXPECT_TRUE(Formula::has_name("draw_int"));
 }
 
+TEST(Formula, a_named_stream_has_draws_of_its_own)
+{
+    const std::unique_ptr<Formula> unit  = compile("stream_draw('rock, (cells)', a, b)");
+    const std::unique_ptr<Formula> whole = compile("a + stream_draw_int ( 'x', b, c, 5) - stream_draw_int('rock, (cells)', b, c, 7)");
+    ASSERT_NE(unit, nullptr);
+    ASSERT_NE(whole, nullptr);
+    EXPECT_TRUE(unit->has_draw());
+    erhe::utility::Seeded_random units {9, erhe::utility::Seeded_random::get_stream("rock, (cells)")};
+    erhe::utility::Seeded_random wholes{9, erhe::utility::Seeded_random::get_stream("rock, (cells)")};
+    erhe::utility::Seeded_random other {9, erhe::utility::Seeded_random::get_stream("x")};
+    for (int k = 0; k < 20; ++k) {
+        const double number = static_cast<double>(k);
+        EXPECT_EQ(unit->evaluate(std::array{9.0, number, 0.0, 0.0, 0.0}), static_cast<double>(units.next_unit()));
+        EXPECT_EQ(whole->evaluate(std::array{1.0, 9.0, number, 0.0, 0.0}), 1.0 + static_cast<double>(other.next_u32() % 5u) - static_cast<double>(wholes.next_u32() % 7u));
+    }
+    EXPECT_TRUE(std::isnan(unit->evaluate(std::array{9.0, -1.0, 0.0, 0.0, 0.0})));
+    EXPECT_NE(unit->get_problem().find("a draw takes a whole number"), std::string::npos);
+    EXPECT_TRUE(Formula::has_name("stream_draw"));
+    EXPECT_TRUE(Formula::has_name("stream_draw_int"));
+    for (const char* const text : {"stream_draw(1, a, b)", "stream_draw('', a, b)", "stream_draw('x, a, b)", "stream_draw", "draw('x', b)", "'x'", "stream_draw('x', a)", "stream_draw('x', 'y', b)", "stream_draw('x', a, b"}) {
+        EXPECT_EQ(compile(text), nullptr) << text;
+    }
+}
+
 TEST(Formula, a_draw_that_is_none_gives_no_number_and_says_why)
 {
     const std::unique_ptr<Formula> hidden = compile("lt(draw(a, b), 2)"); // a comparison with a NaN is 0

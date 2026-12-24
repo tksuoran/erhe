@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace erhe::utility {
 
@@ -8,6 +9,9 @@ namespace erhe::utility {
 class Seeded_random
 {
 public:
+    // The stream of a name, for the constructor.
+    [[nodiscard]] static auto get_stream(std::string_view name) -> uint64_t;
+
     explicit Seeded_random(int seed);
     Seeded_random(int seed, uint64_t stream); // 0 is the stream of the seed alone
 

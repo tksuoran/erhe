@@ -2,28 +2,13 @@
 
 namespace editor {
 
-namespace {
-
-// FNV-1a 64.
-[[nodiscard]] auto hash_name(const std::string_view name) -> uint64_t
-{
-    uint64_t hash = 0xcbf29ce484222325ull;
-    for (const char c : name) {
-        hash ^= static_cast<uint64_t>(static_cast<unsigned char>(c));
-        hash *= 0x100000001b3ull;
-    }
-    return hash;
-}
-
-} // anonymous namespace
-
 Kit_random::Kit_random(const int seed)
     : m_random{seed}
 {
 }
 
 Kit_random::Kit_random(const int seed, const std::string_view stream_name)
-    : m_random{seed, hash_name(stream_name)}
+    : m_random{seed, erhe::utility::Seeded_random::get_stream(stream_name)}
 {
 }
 
