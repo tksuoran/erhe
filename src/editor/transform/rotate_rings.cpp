@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "scene/scene_view.hpp"
+#include "scene/viewport_scene_view.hpp"
 
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/projection.hpp"
@@ -10,6 +11,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace editor {
 
@@ -17,6 +19,10 @@ namespace {
 
 constexpr float c_frame_gizmo_radius {0.36f}; // at rest, of the transform gizmo's rings: those of the points of a face stay apart
 constexpr float c_frame_gizmo_spacing{0.1f};  // between the gizmos of one point
+constexpr float c_large_disc_radius  {0.1f};  // of the transform gizmo's rings
+constexpr float c_side_inset         {0.9f};  // of the way to a side of the view: less room beside a sphere is none
+constexpr int   c_large_segments     {48};    // of a ring as large as the transform gizmo's; a wide line of many short ones is uneven
+constexpr int   c_most_segments      {192};
 
 } // anonymous namespace
 
@@ -167,17 +173,48 @@ auto Frame_gizmo_view::get_rest_radius(const glm::vec3& position, const std::siz
     return get_unit(position) * (base + (static_cast<float>(index) * step));
 }
 
-auto Frame_gizmo_view::get_large_radius(const glm::vec3& position) const -> float
+auto Frame_gizmo_view::get_large_disc_radius(const glm::vec3& position) const -> float
 {
-    return get_unit(position) * ring_radius;
+    return c_large_disc_radius * ring_radius * get_unit(position);
+}
+
+auto Frame_gizmo_view::get_large_segment_count(const glm::vec3& center, const float radius) const -> int
+{
+    // A segment leaves the circle by the same part of a pixel at every size, where the ring is nearest to the eye.
+    const float nearest = std::max(0.0f, glm::distance(camera_position, center) - radius);
+    const float usual   = ring_radius * (unit_offset + (unit_slope * nearest));
+    const float count   = static_cast<float>(c_large_segments) * std::sqrt(radius / std::max(usual, 1.0e-6f * radius));
+    return static_cast<int>(std::clamp(count, static_cast<float>(c_large_segments), static_cast<float>(c_most_segments)));
+}
+
+auto Frame_gizmo_view::is_seen_in_sphere(const glm::vec3& position, const glm::vec3& center, const float radius) const -> bool
+{
+    const glm::vec3 eye       = get_eye(position);
+    const glm::vec3 forward   = glm::normalize(position - eye);
+    const glm::vec3 to_center = center - eye;
+    const float     t         = glm::dot(to_center, forward);
+    return (glm::length(to_center) <= radius) || ((t > 0.0f) && (glm::length(to_center - (t * forward)) <= radius));
+}
+
+auto Frame_gizmo_view::is_view_filled(const glm::vec3& center, const float radius) const -> bool
+{
+    return std::all_of(side_points.begin(), side_points.end(), [&](const glm::vec3& point) { return is_seen_in_sphere(point, center, radius); });
 }
 
 auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_view) -> std::optional<Frame_gizmo_view>
 {
     const std::shared_ptr<erhe::scene::Camera> camera = scene_view.get_camera();
-    if (!camera || (scene_view.as_viewport_scene_view() == nullptr)) {
+    const Viewport_scene_view* const           view   = scene_view.as_viewport_scene_view();
+    if (!camera || (view == nullptr)) {
         return std::nullopt;
     }
+    const glm::mat4 world_from_clip = camera->projection_transforms(
+        view->get_projection_viewport(), view->get_reverse_depth(), view->get_depth_range(), view->get_conventions()
+    ).clip_from_world.get_inverse_matrix();
+    const auto get_side_point = [&world_from_clip](const float x, const float y) -> glm::vec3 {
+        const glm::vec4 point = world_from_clip * glm::vec4{c_side_inset * x, c_side_inset * y, 0.5f, 1.0f};
+        return glm::vec3{point} / point.w;
+    };
     const Transform_tool_config& config = context.editor_settings->transform_tool;
     const float                  scale  = config.gizmo_scale / 100.0f;
     const float                  offset = scale * scene_view.get_projection_scale(0.0f);
@@ -188,7 +225,8 @@ auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_v
         .unit_offset     = offset,
         .unit_slope      = (scale * scene_view.get_projection_scale(1.0f)) - offset,
         .ring_radius     = config.rotate_ring_radius,
-        .arcs            = config.rotate_visible_arcs_only ? Ring_arcs::visible : Ring_arcs::all
+        .arcs            = config.rotate_visible_arcs_only ? Ring_arcs::visible : Ring_arcs::all,
+        .side_points     = {get_side_point(-1.0f, 0.0f), get_side_point(1.0f, 0.0f), get_side_point(0.0f, -1.0f), get_side_point(0.0f, 1.0f)}
     };
 }
 

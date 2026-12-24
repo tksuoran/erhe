@@ -1619,23 +1619,21 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
         pick_sector(scale_plane_handles[perp], perp, shells.scale_inner, shells.scale_outer);
     }
 
-    // Rotate rings: test the sampled ring points; in visible-arcs mode the
-    // samples occluded by other SHOWN rings' discs are not pickable
-    // (matching render). The samples are spaced ~0.049 R apart while the
-    // pick tube radius is 0.05 R, so testing sample points leaves no dead
-    // zones. A ray that already hit a translate arrow never picks a ring:
+    // Rotate rings: test the ring's segments; in visible-arcs mode the
+    // points occluded by other SHOWN rings' discs are not pickable
+    // (matching render). A ray that already hit a translate arrow never picks a ring:
     // the arrows render on a higher stencil reference, so at any shared
     // pixel the arrow is what the user sees, even when the ring is nearer.
     if (!best.has_value() || (get_handle_type(best->handle) != Handle_type::e_handle_type_translate_axis)) {
         const Rotate_rings rings       = make_rings(m_context.transform_tool->get_rotate_ring_frames(basis), c, eye_position);
         const float        pick_radius = s * m_context.editor_settings->transform_tool.ring_pick_radius;
         for (int axis = 0; axis < 3; ++axis) {
-            // The drawn ring line is pixel-thin: every ring sample is a
+            // The drawn ring line is pixel-thin: every ring point is a
             // tolerance-only candidate, so a direct hit on any other
             // handle always outranks the ring, and against other
             // tolerance candidates the ring competes by miss distance,
             // not by being nearer along the ray.
-            rings.for_each_hit(axis, ray_origin, d, pick_radius, [&](const float t, const vec3& point, const float distance) {
+            rings.for_each_hit(axis, ray_origin, d, [pick_radius](const vec3&) { return pick_radius; }, [&](const float t, const vec3& point, const float distance) {
                 consider(ring_handles[axis], t, point, distance / pick_radius);
             });
         }

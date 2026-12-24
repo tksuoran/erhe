@@ -225,8 +225,9 @@ the silhouette and back, clicks, the Box gesture, the gizmo's rings, a resting p
 off, and an instance in Fork mode; it writes `tip_*.png`.
 `--only frame_gizmo` and `--only frame_disc` check the gizmos on the selected normals
 (`doc/editor/transform.md` "Frame gizmos"), the first the rings, the second the size under the
-pointer, the discs, what each transform mode shows and the round ends of the tapered lines; they
-write `frame_gizmo_*.png` and `frame_disc_*.png`. The
+pointer against the length of the line, a sphere larger than the view, the discs, what each transform mode shows and the round ends of the tapered lines; they
+write `frame_gizmo_*.png`, `frame_disc_*.png`, `frame_length_*.png`, `frame_fill_*.png` and
+`frame_corner_marks.png`. The
 script launches through `prepared_asset_verify.editor_client()`.
 `--only properties` checks the Properties window's selected element rows
 (`doc/editor/properties_window.md` "Selected elements") with scripted pointer and keyboard

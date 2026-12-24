@@ -62,7 +62,6 @@ void set_tip(Mesh_frame_tip_tool::Tip& tip, const Mesh_frame_gizmo_tool::Part& d
     tip.tip             = disc.position;
     tip.normal          = disc.gizmo.axes[0];
     tip.disc            = disc.gizmo.id;
-    tip.disc_radius     = disc.gizmo.get_disc_radius();
 }
 
 [[nodiscard]] auto get_any_perpendicular(const glm::dvec3& v) -> glm::dvec3
@@ -209,6 +208,11 @@ auto Mesh_frame_tip_tool::get_hot_disc(const Scene_view& scene_view) const -> st
 auto Mesh_frame_tip_tool::get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
 {
     return (is_dragging() && (m_press->view == &scene_view)) ? m_press->tip.disc : std::nullopt;
+}
+
+auto Mesh_frame_tip_tool::get_dragged_length() const -> std::optional<float>
+{
+    return is_dragging() ? std::optional<float>{static_cast<float>(m_drag->length)} : std::nullopt;
 }
 
 auto Mesh_frame_tip_tool::get_turn_angle() const -> float
@@ -514,7 +518,7 @@ void Mesh_frame_tip_tool::render_disc(const Render_context& context, const Tip& 
     const glm::vec3 eye   = view->get_eye(tip.start);
     const auto      draw  = [&](const glm::vec3& position, const float alpha) {
         m_dots.clear();
-        dots.append(position, tip.disc_radius, m_dots);
+        dots.append(position, view->get_large_disc_radius(position), m_dots);
         line_renderer.add_dots(glm::vec4{glm::vec3{color}, alpha * get_disc_strength(tip.start, position, eye) * color.a}, m_dots);
     };
     if (is_dragging()) {

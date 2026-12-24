@@ -32,10 +32,10 @@ namespace {
 
 constexpr unsigned int c_ring_stencil_reference  {5}; // over the other gizmos (4), as a hovered vector
 constexpr unsigned int c_sector_stencil_reference{3}; // under them
-constexpr int          c_segments                {48};    // a wide line of many short ones is uneven
 constexpr float        c_line_width              {-2.0f}; // pixels
 constexpr float        c_hot_line_width          {-3.5f};
 constexpr float        c_other_ring_alpha        {0.5f};  // during a drag
+constexpr float        c_inner_readout_radius    {0.9f};  // of the ring's
 
 void set_part(Mesh_frame_gizmo_tool::Part& part, const Frame_gizmo_part& found)
 {
@@ -199,6 +199,14 @@ auto Mesh_frame_gizmo_tool::get_large_gizmo(const Scene_view& scene_view) const 
     return (m_large_view == &scene_view) ? m_large : std::nullopt;
 }
 
+auto Mesh_frame_gizmo_tool::get_held_radius(const Scene_view& scene_view) const -> std::optional<float>
+{
+    if (is_dragging()) {
+        return (m_press->view == &scene_view) ? std::optional<float>{m_press->ring.gizmo.radius} : std::nullopt;
+    }
+    return m_context.mesh_frame_tip_tool->get_dragged_disc(scene_view).has_value() ? m_context.mesh_frame_tip_tool->get_dragged_length() : std::nullopt;
+}
+
 auto Mesh_frame_gizmo_tool::get_disc(const Scene_view& scene_view) const -> const Part*
 {
     return (m_disc_view == &scene_view) ? &m_found : nullptr;
@@ -250,7 +258,7 @@ auto Mesh_frame_gizmo_tool::on_drag_ready() -> bool
     const glm::vec3    axis   = gizmo.axes[static_cast<int>(m_found.axis)];
     const glm::vec3    radial = m_found.position - gizmo.center;
     const glm::vec3    side   = glm::normalize(radial - (glm::dot(radial, axis) * axis));
-    const glm::vec3    to_eye = glm::normalize(m_last_pick->gizmos->get_eye(gizmo.center) - gizmo.center);
+    const glm::vec3    to_eye = glm::normalize(m_last_pick->gizmos->get_eye(m_found.position) - m_found.position); // each place of a large ring is seen at another angle
     // The frame as the orientation of a gizmo, whose twist about the axis the readout and the absolute snapping start from.
     const glm::mat3    basis{gizmo.axes[1], glm::cross(gizmo.axes[0], gizmo.axes[1]), gizmo.axes[0]};
     m_press = Press{
@@ -368,6 +376,7 @@ void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Pa
     erhe::renderer::Primitive_renderer line_renderer = context.get(
         {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_ring_stencil_reference, .draw_visible = true, .draw_hidden = true, .xray = true}
     );
+    const int segment_count = view->get_large_segment_count(ring.gizmo.center, ring.gizmo.radius);
     // Lines of one bucket: the first is in front.
     for (const bool is_hot : {true, false}) {
         for (int k = 0; k < 3; ++k) {
@@ -382,7 +391,7 @@ void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Pa
                 color.a *= c_other_ring_alpha;
             }
             m_lines.clear();
-            rings.append_ring(k, c_segments, m_lines);
+            rings.append_ring(k, segment_count, m_lines);
             line_renderer.set_thickness(is_hot ? c_hot_line_width : c_line_width);
             line_renderer.set_line_color(color);
             line_renderer.add_lines(m_lines);
@@ -392,6 +401,10 @@ void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Pa
 
 void Mesh_frame_gizmo_tool::render_protractor(const Render_context& context)
 {
+    const std::optional<Frame_gizmo_view> view = make_frame_gizmo_view(m_context, context.scene_view);
+    if (!view.has_value()) {
+        return;
+    }
     const Transform_tool_config& config = m_context.editor_settings->transform_tool;
     const Mesh_component_style&  style  = m_context.editor_settings->mesh_component_style;
     const Frame_gizmo&           gizmo  = m_press->ring.gizmo;
@@ -399,7 +412,9 @@ void Mesh_frame_gizmo_tool::render_protractor(const Render_context& context)
         (m_press->ring.axis == Frame_vector_kind::normal)  ? style.normal_color             :
         (m_press->ring.axis == Frame_vector_kind::tangent) ? style.tangent_color            :
         (gizmo.handedness < 0.0f)                          ? style.mirrored_bitangent_color : style.bitangent_color;
-    const bool is_axis_absolute = config.rotate_sector_anchoring == Rotate_sector_anchoring::axis_absolute;
+    // Around a large ring the band is as wide on the screen as around the rings of the transform gizmo, around a small one narrower.
+    const float band             = std::min(gizmo.radius / config.rotate_ring_radius, view->get_unit(gizmo.center)) * (config.rotate_ring_size - config.rotate_ring_radius);
+    const bool  is_axis_absolute = config.rotate_sector_anchoring == Rotate_sector_anchoring::axis_absolute;
     m_protractor_renderer.render(
         context,
         Protractor{
@@ -411,9 +426,10 @@ void Mesh_frame_gizmo_tool::render_protractor(const Render_context& context)
             .start_angle            = is_axis_absolute ? m_press->initial_twist : 0.0f,
             .turn                   = m_press->angle,
             .initial_twist          = m_press->initial_twist,
-            .radius                 = gizmo.radius * (config.rotate_ring_size / config.rotate_ring_radius),
+            .radius                 = gizmo.radius + band,
             .sector_inner           = gizmo.radius,
             .axis_inner             = gizmo.radius,
+            .inner_readout_radius   = c_inner_readout_radius * gizmo.radius,
             .axis_color             = axis_color,
             .line_stencil_reference = c_ring_stencil_reference,
             .fill_stencil_reference = c_sector_stencil_reference
@@ -429,7 +445,10 @@ void Mesh_frame_gizmo_tool::render_description(const Render_context& context, co
         return;
     }
     const glm::vec3                      up            = glm::normalize(glm::vec3{camera_node->world_from_node()[1]});
-    const std::optional<glm::vec3>       position      = context.viewport_scene_view->project_to_viewport(ring.gizmo.center + (1.1f * ring.gizmo.radius * up));
+    const Dot_view                       dots          = make_dot_view(m_context, context);
+    const glm::vec3                      top           = ring.gizmo.center + (1.1f * ring.gizmo.radius * up);
+    // The top of a sphere larger than the view is outside it.
+    const std::optional<glm::vec3>       position      = context.viewport_scene_view->project_to_viewport(dots.is_in_view(top) ? top : ring.position);
     if ((text_renderer == nullptr) || !text_renderer->config.enabled || !position.has_value()) {
         return;
     }

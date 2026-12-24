@@ -661,7 +661,7 @@ the surface; a frame rotation makes them again at the steps that weld or split.
 A point or corner mark is a disc of a constant size on the screen, drawn as one dot of
 the line renderer (`Primitive_renderer::add_dots()`, `doc/erhe/renderer.md`). The radius
 of a selected one is `Mesh_component_style::mark_size` times the distance to the camera; an
-unselected corner has 0.7 times that, in a dark shade of the vertex color, and the hovered
+unselected corner has 0.7 times that, in `corner_color` (half cyan), and the hovered
 mark 1.3 times, in the hover color. The points of the loop cut and knife previews are
 such discs too.
 
@@ -706,9 +706,9 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   along the view ray toward the eye as a mark is, by the facet at the point that faces the eye most
   (`get_surface_lift()`). Where no facet does, it is not moved, and the surface hides it.
 - **Selected.** In Rotate Normals and Rotate Frames, and for one selected point, the normal of a
-  selected element is a rotation gizmo in place of the line (`doc/editor/transform.md` "Frame
-  gizmos"), up to 64 of them, one for a point in Point mode; its tangent and bitangent stay
-  lines, which show the direction that the rings do not. In Corner mode a selected corner of a larger group has its own
+  selected element has a rotation gizmo beside its line (`doc/editor/transform.md` "Frame
+  gizmos"), up to 64 of them, one for a point in Point mode; the lines of its tangent and
+  bitangent show the direction that the rings do not. In Corner mode a selected corner of a larger group has its own
   vectors, as it has its own mark. In the other modes the vectors are those of the
   groups with a corner the selection names (section 3): an edge shows its ends in
   both faces, a face its own corners.
@@ -716,8 +716,8 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   thicker, in the view the pointer is over.
 - **Others**, with "Unselected Too" (`Mesh_vector_elements::all`), the default: dimmed and a
   pixel thinner, for the meshes with a selection and the hovered mesh.
-- **Tips.** The tip of a vector can be dragged to swing it (`doc/editor/transform.md` "Tip
-  drag"). Under the pointer it has a circle; there is no other mark.
+- **Tips.** The tip of a vector without a gizmo can be dragged to swing it (`doc/editor/transform.md`
+  "Tip drag"). Under the pointer it has a circle; there is no other mark.
 - Hidden parts are drawn at the debug lines' hidden strength. A tangent that is turned
   into the surface is one.
 
@@ -750,7 +750,7 @@ hovered vectors are drawn in that frame too.
 
 **Reading them.** `get_frame_vectors(view, out)` fills the vectors as drawn in a
 viewport, the highlighted ones first: mesh, primitive, the corners that share the
-vector, kind, strength, start, tip and the frame's normal in world space.
+vector, kind, strength, start, tip and the frame's normal in world space, and whether it has a gizmo.
 `pick_frame_vector_tip()` finds the tip under the pointer.
 
 **The limit** is 8192 vectors (`Mesh_frame_overlay::c_max_vectors`), and those of the

@@ -70,6 +70,8 @@ public:
     [[nodiscard]] auto get_dragged_gizmo() const -> std::optional<Frame_gizmo_id>; // its rings are drawn here in place of the overlay
     // The one the pointer is over in the view, by the last pick, or drags by a ring or the disc.
     [[nodiscard]] auto get_large_gizmo  (const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
+    // The radius a dragged gizmo keeps, by a ring or the disc.
+    [[nodiscard]] auto get_held_radius  (const Scene_view& scene_view) const -> std::optional<float>;
     // The disc under the pointer, whether or not a handle of the transform gizmo has the pointer; null for none.
     [[nodiscard]] auto get_disc         (const Scene_view& scene_view) const -> const Part*;
     [[nodiscard]] auto get_pick_count   () const -> std::uint64_t; // changes with the disc

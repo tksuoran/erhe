@@ -18,6 +18,8 @@ public:
     // Logical pixels of a unit length across the view at a place; 0 behind the eye.
     [[nodiscard]] auto get_pixels(const glm::vec3& position) const -> float;
 
+    [[nodiscard]] auto is_in_view(const glm::vec3& position) const -> bool;
+
     // The half width in the world of a line of Primitive_renderer::set_thickness(thickness) at a place.
     [[nodiscard]] auto get_line_radius(float thickness, const glm::vec3& position) const -> float;
 

@@ -49,8 +49,7 @@ public:
         glm::vec3                        start          {0.0f}; // world space
         glm::vec3                        tip            {0.0f};
         glm::vec3                        normal         {0.0f};
-        std::optional<Frame_gizmo_id>    disc;                  // of a gizmo; none: the vector is a line
-        float                            disc_radius    {0.0f};
+        std::optional<Frame_gizmo_id>    disc;                  // of a gizmo; none: the tip of a line
     };
 
     Mesh_frame_tip_tool(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus, Tools& tools);
@@ -75,6 +74,7 @@ public:
     [[nodiscard]] auto get_turn_angle() const -> float;      // radians, of the drag
     [[nodiscard]] auto get_hot_disc    (const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>; // hovered or dragged: drawn here
     [[nodiscard]] auto get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
+    [[nodiscard]] auto get_dragged_length() const -> std::optional<float>; // of the dragged vector, that of the press
 
 private:
     enum class Sphere_side : unsigned int

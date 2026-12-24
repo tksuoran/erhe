@@ -32,6 +32,7 @@ public:
     float        radius                {0.0f};
     float        sector_inner          {0.0f}; // radius
     float        axis_inner            {0.0f}; // where the line along the axis begins
+    float        inner_readout_radius  {0.0f}; // of the angles when the current one is outside the view; 0: they stay outside
     glm::vec4    axis_color            {1.0f};
     glm::vec4    sector_color          {1.0f, 1.0f, 0.0f, 1.0f};
     unsigned int line_stencil_reference{2};

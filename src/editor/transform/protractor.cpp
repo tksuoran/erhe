@@ -316,17 +316,24 @@ void Protractor_renderer::render(const Render_context& context, const Protractor
         0xff000000u |
         (static_cast<uint32_t>(std::lround(255.0f * std::clamp(yellow.g, 0.0f, 1.0f))) << 8u) |
         static_cast<uint32_t>(std::lround(255.0f * std::clamp(yellow.r, 0.0f, 1.0f)));
-    const float label_radius   = 1.15f * r1;
     const float bisector_angle = a0 + 0.5f * snapped_angle;
+    const auto get_place = [&](const float radius, const float angle) -> vec3 {
+        return p + radius * (std::cos(angle) * side1 + std::sin(angle) * side2);
+    };
+    const auto get_clip = [&](const vec3& position_in_world) -> vec4 { return clip_from_world * vec4{position_in_world, 1.0f}; };
+    const vec4  current_clip = get_clip(get_place(1.15f * r1, a1));
+    const bool  is_in_view   = (current_clip.w > 0.0f) && (std::abs(current_clip.x) <= current_clip.w) && (std::abs(current_clip.y) <= current_clip.w);
+    const float label_radius = (!is_in_view && (protractor.inner_readout_radius > 0.0f)) ? protractor.inner_readout_radius : (1.15f * r1);
+    const auto is_in_front = [&](const float angle) -> bool { return get_clip(get_place(label_radius, angle)).w > 0.0f; };
 
     const auto project = [&](const vec3 position_in_world) -> vec3 {
         return context.viewport.project_to_screen_space(
             clip_from_world, position_in_world, 0.0f, 1.0f, context.scene_view.get_conventions()
         );
     };
-    const vec3 initial_anchor = project(p + label_radius * (std::cos(a0)             * side1 + std::sin(a0)             * side2));
-    const vec3 current_anchor = project(p + label_radius * (std::cos(a1)             * side1 + std::sin(a1)             * side2));
-    const vec3 delta_anchor   = project(p + label_radius * (std::cos(bisector_angle) * side1 + std::sin(bisector_angle) * side2));
+    const vec3 initial_anchor = project(get_place(label_radius, a0));
+    const vec3 current_anchor = project(get_place(label_radius, a1));
+    const vec3 delta_anchor   = project(get_place(label_radius, bisector_angle));
 
     const std::string initial_text = fmt::format("{:.1f}\xc2\xb0", glm::degrees(initial));
     const std::string current_text = fmt::format("{:.1f}\xc2\xb0", glm::degrees(current));
@@ -390,9 +397,13 @@ void Protractor_renderer::render(const Render_context& context, const Protractor
     };
     const bool delta_fits = !overlaps(placed_delta, placed_initial) && !overlaps(placed_delta, placed_current);
 
-    text_renderer->print(vec3{placed_initial.print_position, -initial_anchor.z}, white_abgr, initial_text);
-    text_renderer->print(vec3{placed_current.print_position, -current_anchor.z}, white_abgr, current_text);
-    if (delta_fits) {
+    if (is_in_front(a0)) {
+        text_renderer->print(vec3{placed_initial.print_position, -initial_anchor.z}, white_abgr, initial_text);
+    }
+    if (is_in_front(a1)) {
+        text_renderer->print(vec3{placed_current.print_position, -current_anchor.z}, white_abgr, current_text);
+    }
+    if (delta_fits && is_in_front(bisector_angle)) {
         text_renderer->print(vec3{placed_delta.print_position, -delta_anchor.z}, yellow_abgr, delta_text);
     }
 }

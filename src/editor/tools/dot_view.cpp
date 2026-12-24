@@ -19,6 +19,12 @@ auto Dot_view::get_pixels(const glm::vec3& position) const -> float
     return (w > 0.0f) ? (pixels / w) : 0.0f;
 }
 
+auto Dot_view::is_in_view(const glm::vec3& position) const -> bool
+{
+    const glm::vec4 clip = clip_from_world * glm::vec4{position, 1.0f};
+    return (clip.w > 0.0f) && (std::abs(clip.x) <= clip.w) && (std::abs(clip.y) <= clip.w);
+}
+
 auto Dot_view::get_line_radius(const float thickness, const glm::vec3& position) const -> float
 {
     if (thickness > 0.0f) {

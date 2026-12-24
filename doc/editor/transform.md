@@ -172,8 +172,8 @@ the typed components.
 
 ### Frame gizmos
 
-A selected normal that is shown (`doc/editor/mesh_component_selection.md` "Frame vectors") is
-not a line but a gizmo on its point: three rings, whose axes are the shown frame - normal (blue),
+A selected normal that is shown (`doc/editor/mesh_component_selection.md` "Frame vectors") has,
+beside its line, a gizmo on its point: three rings, whose axes are the shown frame - normal (blue),
 tangent (red) and bitangent (green, magenta where the handedness is -1) - and a disc where the
 normal meets the sphere the rings lie on. A frame without a tangent has any two square axes, the
 same ones in every frame. `Mesh_frame_overlay` makes and draws the gizmos and finds what is at a
@@ -186,11 +186,11 @@ and drags the rings; `Mesh_frame_tip_tool` does the same for the disc.
 |----------------|-----------|-------|
 | Rotate Normals, Rotate Frames | any | Frame gizmos only |
 | The others | one point | Arrows and boxes of the transform gizmo, without its rings, which would turn a point about itself; the frame gizmo |
-| The others | several points, an edge, a face | The transform gizmo with its rings; the selected normals are lines whose tips can be dragged ("Tip drag") |
+| The others | several points, an edge, a face | The transform gizmo with its rings; the selected normals are lines alone, whose tips can be dragged ("Tip drag") |
 
 **One gizmo per normal; in Point mode one per point.** Welded corners share one gizmo. In Point
 mode the gizmo of a point with several normals has the frame of its lowest selected corner and turns
-all the point's corners; its other normals are lines, bright as selected ones. In the other modes
+all the point's corners; its other normals are lines alone, bright as selected ones. In the other modes
 separate normals of one point have a gizmo each. They are around each other at rest, 0.1 of the
 transform gizmo's ring radius apart; when the pointer comes, that of the lowest corner is large and
 the others show their discs on the same sphere, and the one whose disc is hovered becomes the large
@@ -198,8 +198,8 @@ one.
 
 **What a drag turns.** The selection, by one rotation in the world: the
 edit of "Frame rotation", with its live writes, fork, commit, undo entry and cancel. With Shift
-held at the press only the corners of the gizmo turn. The gizmos turn with their
-frames.
+held at the press only the corners of the gizmo turn. The gizmos and the lines turn with their
+frames at every step.
 
 | Part | Edit |
 |------|------|
@@ -212,18 +212,33 @@ sides, snapping, readout). On the far side of the sphere it is dimmed and can st
 The angle of a ring follows the pointer as that of a level kit ring handle does
 (`make_turn_constraint()`): a ring seen edge on is dragged along its line. Its snapping is that of
 the Rotate tool (`snap_rotation()`: Ctrl or Snap Enable, Snap Value, absolute or relative), and
-so is the protractor with its angle readouts (`Protractor_renderer`).
+so is the protractor with its angle readouts (`Protractor_renderer`), a band outside the ring that is
+no wider on the screen than that of the transform gizmo. When the current angle's place outside the
+band is not in the view, the readouts are inside the ring.
 
-**Size.** The same on the screen at every distance: at rest 0.36 of the radius of the transform
-gizmo's rings, so it follows the gizmo scale setting. While the pointer is over a gizmo, in the
-circle its sphere fills on the screen, its radius is that of the transform gizmo's rings, and it is
-seen through the surface. It grows when the pointer comes within 4 pixels of the small
-sphere and shrinks when it is 12 pixels outside the large one, so it does not flicker at an edge. One
+**Size.** At rest a gizmo has the same size on the screen at every distance: 0.36 of the radius of
+the transform gizmo's rings, so it follows the gizmo scale setting. While the pointer is over it, in
+the circle its sphere fills on the screen, it is large: its radius is the length of the normal's line,
+so the disc is at the line's tip, and it is seen through the surface. A line shorter than the gizmo at
+rest (of several on one point the outermost) leaves it at that size. The disc of the large gizmo is as
+large on the screen for every length: 0.1 of the transform gizmo's rings. A drag keeps the radius of
+the press.
+
+A gizmo grows when the pointer comes within 4 pixels of the sphere at rest and shrinks when it is 12
+pixels outside the large one, so it does not flicker at an edge, also when the two are equal. One
 gizmo is large at a time: of several under the pointer one that the content does not cover, then
 the one whose center is nearest. Those with their center inside its sphere on the screen are neither
-drawn nor picked. A gizmo stays large during its drag, and any held edit leaves the sizes as they are.
+drawn nor picked; their lines stay. Any held edit leaves the choice as it is.
 The size changes with the pick that a change of the pointer, the camera, the gizmos or their nodes
 makes; when the pointer leaves the view, `Hover_scene_view_message` ends it.
+
+**A sphere that fills the view** has no outside for the pointer to go to: it covers a place just
+inside the middle of all four sides of the view, or the eye is inside it
+(`Frame_gizmo_view::is_view_filled()`). The other gizmos are then drawn at rest, and the pointer on one
+that the content does not cover makes that the large one, unless a ring or disc of the large one is
+there or the pointer is still in the sphere that one has at rest. The components between the rings are
+hovered and selected as in any large gizmo. An eye inside the sphere sees whole rings, with no arc
+hidden behind the disc of another ring.
 
 **Hover.** Only the large gizmo has parts to grab, by the pick before the press: the nearest disc within
 12 pixels, else the nearest ring within 7. The hovered part is white,
@@ -233,21 +248,21 @@ without the gizmo. With the Paint gesture, a brush tool or a modal
 edit, and on a mesh that takes no edit, the gizmos are dimmed, stay small and cannot be dragged.
 
 **The limit** is 64 gizmos (`Mesh_frame_overlay::c_max_gizmos`), those nearest to the point last
-hovered on the mesh; the other selected normals are lines, and the toolbar's Vectors menu says
+hovered on the mesh; the other selected normals are lines alone, and the toolbar's Vectors menu says
 how many. At the limit drawing them takes 3 to 7 ms a frame in a debug build. Nothing is searched in a
 steady view.
 
 **Commands.** `Mesh_frame_gizmo_tool.drag` (left drag, any modifiers) and
 `Mesh_frame_gizmo_tool.cancel_drag` (Escape) for the rings, those of the tip drag for the disc. MCP
 `get_mesh_frame_vectors` gives the hovered or dragged ring as `ring`, the disc as `tip` with `disc` true,
-and with `gizmo_limit` the gizmos: corners, center, axes, radius, size and the disc, and a
-window pixel to grab each part at while the gizmo is large. `scripts/normal_edit_verify.py --only frame_gizmo
+and with `gizmo_limit` the gizmos: corners, center, axes, radius, size, the length of the line, whether
+it fills the view, the disc, and a window pixel to grab each part at while the gizmo is large. `scripts/normal_edit_verify.py --only frame_gizmo
 --only frame_disc` checks this section.
 
 ### Tip drag
 
-The tip of a normal, tangent or bitangent that is drawn as a line (`doc/editor/mesh_component_selection.md`
-"Frame vectors") is a handle: `Mesh_frame_tip_tool` (`tools/mesh_frame_tip_tool.hpp`)
+The tip of a normal, tangent or bitangent (`doc/editor/mesh_component_selection.md` "Frame vectors")
+is a handle, except that of a normal with a frame gizmo, whose disc is the handle: `Mesh_frame_tip_tool` (`tools/mesh_frame_tip_tool.hpp`)
 hovers it and swings the vector about its start with the left button, in Point, Corner,
 Edge and Face mode. It is the edit of "Frame rotation" with a turn of its own
 (`Transform_tool::begin_vector_turn()`): the same live writes, fork, commit, undo entry

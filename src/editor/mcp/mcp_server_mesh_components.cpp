@@ -3627,6 +3627,8 @@ namespace {
         {"bitangent",       frame_vec3_json(gizmo.axes[2])},
         {"handedness",      gizmo.handedness},
         {"radius",          gizmo.radius},
+        {"line_length",     gizmo.line_length},
+        {"fills_view",      gizmo.fills_view},
         {"size",            c_str(gizmo.state)},
         {"blocked",         gizmo.is_blocked}
     };
@@ -3780,16 +3782,16 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
             const glm::vec3 disc = gizmo.get_disc_position();
             entry["center_in_window"] = frame_window_json(*pointer_view, gizmo.center);
             entry["rest_radius"]      = gizmo.rest_area;
-            entry["large_radius"]     = gizmo_view->get_large_radius(gizmo.center);
+            entry["large_radius"]     = gizmo.large_radius;
             entry["disc"]             = {
                 {"position",  frame_vec3_json(disc)},
                 {"in_window", frame_window_json(*pointer_view, disc)},
-                {"radius",    gizmo.get_disc_radius()},
+                {"radius",    gizmo.disc_radius},
                 {"side",      (get_disc_strength(gizmo.center, disc, gizmo_view->get_eye(gizmo.center)) < 1.0f) ? "back" : "front"}
             };
             // Where they are while the gizmo is large, which it is not until the pointer has been over it.
             Frame_gizmo large = gizmo;
-            large.radius = gizmo_view->get_large_radius(gizmo.center);
+            large.radius = gizmo.large_radius;
             const std::optional<glm::vec2> disc_pixel = frame_window_position(*pointer_view, large.get_disc_position());
             entry["grab"]["disc"] = nullptr;
             if (disc_pixel.has_value() && is_gizmo_part_at_pixel(m_context, *pointer_view, glm::round(disc_pixel.value()), gizmo.id, Frame_gizmo_part_kind::disc, Frame_vector_kind::normal)) {
@@ -3821,7 +3823,8 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
                 {"strength",        c_str(vector.strength)},
                 {"start",           frame_vec3_json(vector.start)},
                 {"tip",             frame_vec3_json(vector.tip)},
-                {"tip_in_window",   frame_window_json(*view, vector.tip)}
+                {"tip_in_window",   frame_window_json(*view, vector.tip)},
+                {"has_gizmo",       vector.has_gizmo}
             });
         }
         result["vector_count"] = vectors.size();

@@ -1206,6 +1206,7 @@ auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& sc
         .draggable_tips = get_draggable_tips(),
         .gizmos         = (get_shown_gizmos() == Shown_gizmos::frame_gizmos) ? make_frame_gizmo_view(m_context, scene_view) : std::nullopt,
         .large_gizmo    = m_context.mesh_frame_gizmo_tool->get_large_gizmo(scene_view),
+        .held_radius    = m_context.mesh_frame_gizmo_tool->get_held_radius(scene_view),
         .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo(),
         .hot_disc       = m_context.mesh_frame_tip_tool->get_hot_disc(scene_view)
     };
@@ -1267,6 +1268,7 @@ auto Mesh_component_selection_tool::pick_frame_gizmo_area(const Frame_pick& pick
 auto Mesh_component_selection_tool::pick_frame_gizmo_part(const Frame_pick& pick, const std::optional<Frame_gizmo_id>& large_gizmo) -> std::optional<Frame_gizmo_part>
 {
     Frame_overlay_view view = make_frame_overlay_view(*pick.scene_view);
+    view.held_radius = (view.large_gizmo == large_gizmo) ? view.held_radius : std::nullopt;
     view.large_gizmo = large_gizmo;
     return m_frame_overlay.pick_part(view, pick);
 }
@@ -4695,13 +4697,12 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     const bool shows_corner_marks = shows_marks && (mode == Mesh_component_mode::corner);
 
     // Corner mode marks: unselected ones for the meshes with a selection and the hovered mesh.
-    Mark_view  mark_view          = make_mark_view(context, camera_position);
-    const glm::vec4 unselected_corner_color = glm::vec4{0.25f * glm::vec3{style.vertex_color}, style.vertex_color.a};
-    std::size_t     unselected_budget       = c_max_unselected_corners;
-    bool            hover_mesh_marked       = false;
-    const bool      shows_hard_edges        = (mode == Mesh_component_mode::corner) || (mode == Mesh_component_mode::edge);
-    std::size_t     hard_edge_budget        = c_max_hard_edges;
-    bool            hover_mesh_has_entry    = false;
+    Mark_view   mark_view            = make_mark_view(context, camera_position);
+    std::size_t unselected_budget    = c_max_unselected_corners;
+    bool        hover_mesh_marked    = false;
+    const bool  shows_hard_edges     = (mode == Mesh_component_mode::corner) || (mode == Mesh_component_mode::edge);
+    std::size_t hard_edge_budget     = c_max_hard_edges;
+    bool        hover_mesh_has_entry = false;
 
     // Render every live entry (multi-mesh). is_live() guarantees the mesh is in
     // the scene and the primitive still carries the exact Geometry the indices
@@ -4813,7 +4814,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
                 unselected_budget -= corner_count;
                 m_scratch_dots.clear();
                 append_unselected_marks(mark_view, geo_mesh, weld_state, &entry.corners);
-                mark_renderer.add_dots(unselected_corner_color, m_scratch_dots);
+                mark_renderer.add_dots(style.corner_color, m_scratch_dots);
                 hover_mesh_marked = hover_mesh_marked || is_hovered;
             }
             m_scratch_dots.clear();
@@ -4853,7 +4854,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
         } else {
             append_unselected_marks_of_facet(mark_view, *hover.geometry, weld_state, hover.facet, selected);
         }
-        mark_renderer.add_dots(unselected_corner_color, m_scratch_dots);
+        mark_renderer.add_dots(style.corner_color, m_scratch_dots);
     }
 
     // Hover highlight for the component under the pointer. The pointer hover
@@ -5298,7 +5299,7 @@ void Mesh_component_selection_tool::vectors_menu()
     const bool is_capped = m_frame_overlay.is_capped(get_shown_gizmos());
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nWith Rotate Normals or Rotate Frames, and for one selected point, a selected normal is a gizmo that grows under the pointer: drag its disc to swing the normal, a ring to turn about the normal (blue), the tangent (red) or the bitangent (green)\nDrag the tip of a line to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
+        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nWith Rotate Normals or Rotate Frames, and for one selected point, a selected normal has a gizmo that grows under the pointer to the length of the line: drag its disc to swing the normal, a ring to turn about the normal (blue), the tangent (red) or the bitangent (green)\nDrag the tip of another line to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
     }
     if (!is_open) {
         return;
@@ -5337,7 +5338,7 @@ void Mesh_component_selection_tool::vectors_menu()
         ImGui::Text("Limit of %zu vectors", Mesh_frame_overlay::c_max_vectors);
         ImGui::Text("Left out: %zu selected, %zu others", statistics.selected_left_out, statistics.other_left_out);
         if (statistics.gizmos_left_out > 0) {
-            ImGui::Text("Limit of %zu gizmos: %zu selected normals are lines", Mesh_frame_overlay::c_max_gizmos, statistics.gizmos_left_out);
+            ImGui::Text("Limit of %zu gizmos: %zu selected normals are lines alone", Mesh_frame_overlay::c_max_gizmos, statistics.gizmos_left_out);
         }
     }
     ImGui::EndMenu();

@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -67,21 +68,33 @@ public:
     void append_ring              (int ring, int sample_count, std::vector<erhe::renderer::Line>& out) const;
     void append_unoccluded_segment(const glm::vec3& a, const glm::vec3& b, std::vector<erhe::renderer::Line>& out) const;
 
-    // f(distance along the ray, point, distance from the ray) for the samples of a shown ring that the unit ray passes within radius.
-    template <typename F>
-    void for_each_hit(const int ring, const glm::vec3& ray_origin, const glm::vec3& ray_direction, const float radius, F&& f) const
+    // f(distance along the ray, point, distance from the ray) for the point of each segment of a shown ring nearest to the unit
+    // ray, where that is within get_radius(point).
+    template <typename R, typename F>
+    void for_each_hit(const int ring, const glm::vec3& ray_origin, const glm::vec3& ray_direction, R&& get_radius, F&& f) const
     {
         if (!shown[ring]) {
             return;
         }
+        // Seen along the ray.
+        const auto get_across = [&](const int sample) -> glm::vec3 {
+            const glm::vec3 offset = get_point(ring, get_sample_angle(sample, c_ring_sample_count)) - ray_origin;
+            return offset - (glm::dot(offset, ray_direction) * ray_direction);
+        };
+        glm::vec3 next = get_across(0);
         for (int i = 0; i < c_ring_sample_count; ++i) {
-            const glm::vec3 point = get_point(ring, get_sample_angle(i, c_ring_sample_count));
-            const float     t     = glm::dot(point - ray_origin, ray_direction);
+            const glm::vec3 start          = next;
+            next = get_across(i + 1);
+            const glm::vec3 along          = next - start;
+            const float     length_squared = glm::dot(along, along);
+            const float     part           = (length_squared > 0.0f) ? std::clamp(-glm::dot(start, along) / length_squared, 0.0f, 1.0f) : 0.0f;
+            const glm::vec3 point          = get_point(ring, get_sample_angle(i, c_ring_sample_count) + (part * get_sample_angle(1, c_ring_sample_count)));
+            const float     t              = glm::dot(point - ray_origin, ray_direction);
             if (t <= 0.0f) {
                 continue;
             }
             const float distance = glm::length(point - (ray_origin + (t * ray_direction)));
-            if ((distance > radius) || ((arcs == Ring_arcs::visible) && is_occluded(point, ring))) {
+            if ((distance > get_radius(point)) || ((arcs == Ring_arcs::visible) && is_occluded(point, ring))) {
                 continue;
             }
             f(t, point, distance);
@@ -103,7 +116,13 @@ public:
 
     // At rest the gizmos of one point are around each other: index counts them from the inside.
     [[nodiscard]] auto get_rest_radius (const glm::vec3& position, std::size_t index, std::size_t count) const -> float;
-    [[nodiscard]] auto get_large_radius(const glm::vec3& position) const -> float; // that of the transform gizmo's rings
+    // Of the disc on a large gizmo, at its place: the same on the screen however long the normal is.
+    [[nodiscard]] auto get_large_disc_radius  (const glm::vec3& position) const -> float;
+    [[nodiscard]] auto get_large_segment_count(const glm::vec3& center, float radius) const -> int; // to draw a ring with
+
+    [[nodiscard]] auto is_seen_in_sphere(const glm::vec3& position, const glm::vec3& center, float radius) const -> bool;
+    // The pointer finds no way out of the sphere: it covers the middle of all four sides of the view.
+    [[nodiscard]] auto is_view_filled   (const glm::vec3& center, float radius) const -> bool;
 
     glm::vec3 camera_position{0.0f};
     glm::vec3 camera_back    {0.0f, 0.0f, 1.0f};
@@ -112,6 +131,7 @@ public:
     float     unit_slope     {0.0f};
     float     ring_radius    {0.0f}; // of the transform gizmo, in units
     Ring_arcs arcs           {Ring_arcs::all};
+    std::array<glm::vec3, 4> side_points{}; // what the eye sees just inside the middle of each side
 };
 
 [[nodiscard]] auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_view) -> std::optional<Frame_gizmo_view>;
