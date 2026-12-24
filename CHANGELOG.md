@@ -10,6 +10,32 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
+- `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
+- `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
+- `erhe::usd`: tangents and their handedness are written to and read from `primvars:tangents` and `primvars:bitangents`; a mesh whose normals or tangents are stored on some corners only is written as it is shown (`doc/erhe/usd.md` "Tangents").
+- `erhe::geometry`: `compute_reset_normals()`, `get_area_weighted_normal()`, `compute_set_normals()`, `compute_regenerated_tangents()` and `is_same_frame()` compute corner normals and frames for edits (`doc/erhe/geometry.md` "Corner frames").
+- `erhe::geometry`: `Geometry::lock_content_for_edit()`, `lock_content_for_read()` and `get_content_revision()` keep in-place edits and builds on workers apart; `erhe::primitive`: `prepare_geometry_buffer_mesh()` and `prepare_real_raytrace()` take the content revision, `build_buffer_mesh()` a read lock it releases once the mesh is read, and the commits drop a build whose geometry was edited since (`doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
+- `erhe::renderer`: `Primitive_renderer::add_dots()` draws filled circles (`Dot`) that face the viewer, each with a diameter of its own (`doc/erhe/renderer.md` "Line widths").
+- `erhe::renderer`: `Primitive_renderer::add_lines()` with the widths of both ends of the lines draws tapered lines, down to nothing at an end of width 0 (`doc/erhe/renderer.md` "Line widths").
+- `erhe::graphics`: `Command_buffer::upload_regions_to_buffer()` and `Buffer_transfer_queue::enqueue_regions()` upload
+  scattered pieces of a buffer (`Buffer_upload_region`) as one transfer; `erhe::scene_renderer`:
+  `Mesh_memory::enqueue_vertex_data_regions()` does so for a vertex pool.
+- `erhe::primitive`: `Primitive_render_shape::set_normal_style()` sets the normal style of a built mesh for an edit that
+  writes its vertices in place.
+- `erhe::primitive`: `write_mesh_edge_line_endpoints()` and `Edge_line_facet` (`edge_line_vertex.hpp`), the edge line
+  vertices a primitive build writes for one mesh edge.
+- `erhe::geometry`: `Frame_carry` turns frames about the surface direction too, by the turn that fits the facet edges;
+  `Frame_carry::get_changed_before_values()` and `Stored_frame_values` hold what an undo of the move writes back.
+- `erhe::scene_renderer`: `Shader_debug::normal_curvature` (44, "Normal Curvature"), the signed mean curvature of the
+  interpolated vertex normals (`doc/erhe/shader_variants.md` "Normal curvature"), and the range it is shown at:
+  `Base_render_parameters::shader_debug_range`, a parameter of `Light_buffer::update()` and
+  `light_block.shader_debug_range`, with `c_shader_debug_range_default` / `_min` / `_max`,
+  `is_valid_shader_debug_range()` and `uses_shader_debug_range()`.
+- `erhe::geometry`: `c_min_tangent_sine` in `corner_frame.hpp`, the sine below which a tangent counts as parallel to the
+  normal.
+- `erhe::geometry`: `corner_frame.hpp`: `compute_weld_normals()` gives the normals that weld or unweld the corners of vertices, corners, edges or facets, and `compute_weld_state()` finds the welded corners and the hard edges, with `are_normals_welded()`, `is_hard_edge()` and `get_shown_normals()` (`doc/erhe/geometry.md` "Welded corners and hard edges").
+- `erhe::geometry`: `corner_frame.hpp`: `Corner_frame` with corner sets of vertices, facets and edges, `resolve_raw_corner_frame()` (the frame a primitive build uses for a corner), `materialize_corner_frame()`, `set_normal()`, `rotate_frame()` and `flip_handedness()`; `Frame_carry` turns stored normals and tangents with the surface through a vertex move (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::property`: `Dependency_object::check_property_value()` is a virtual function by which a class refuses a value for any property of its objects (`doc/erhe/property.md` "Value precedence and callbacks").
 - `erhe::property`: the functions `single_sin(x)`, `single_cos(x)` and `single_tan(x)` of the formula language are those of a float (`doc/erhe/property.md`).
 - `erhe::property`: the functions `stream_draw('name', seed, number)` and `stream_draw_int('name', seed, number, count)` of the formula language give the draws of a named stream of a seed (`doc/erhe/property.md`).
@@ -18,6 +44,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::property`: the function `draw(seed, number)` of the formula language gives a draw of a seed by its number; `Formula::get_problem()` tells a wrong use of it and `Formula::has_draw()` whether a formula makes one (`doc/erhe/property.md`).
 - `erhe::utility`: `Seeded_random` (`seeded_random.hpp`) gives the random numbers of a seed, the same bits on every platform, and skips draws in constant time (`doc/erhe/utility.md`).
 - `erhe::physics`: `ICollision_shape::get_hull_reach()` tells how far a convex hull reaches along a direction, and `get_hull_point_count()` how many points it has (`doc/erhe/physics.md`).
+
+### Changed
+
+- `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
 
 ### Fixed
 
@@ -66,32 +96,6 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
-- `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
-- `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
-- `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
-- `erhe::usd`: tangents and their handedness are written to and read from `primvars:tangents` and `primvars:bitangents`; a mesh whose normals or tangents are stored on some corners only is written as it is shown (`doc/erhe/usd.md` "Tangents").
-- `erhe::geometry`: `compute_reset_normals()`, `get_area_weighted_normal()`, `compute_set_normals()`, `compute_regenerated_tangents()` and `is_same_frame()` compute corner normals and frames for edits (`doc/erhe/geometry.md` "Corner frames").
-- `erhe::geometry`: `Geometry::lock_content_for_edit()`, `lock_content_for_read()` and `get_content_revision()` keep in-place edits and builds on workers apart; `erhe::primitive`: `prepare_geometry_buffer_mesh()` and `prepare_real_raytrace()` take the content revision, `build_buffer_mesh()` a read lock it releases once the mesh is read, and the commits drop a build whose geometry was edited since (`doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
-- `erhe::renderer`: `Primitive_renderer::add_dots()` draws filled circles (`Dot`) that face the viewer, each with a diameter of its own (`doc/erhe/renderer.md` "Line widths").
-- `erhe::renderer`: `Primitive_renderer::add_lines()` with the widths of both ends of the lines draws tapered lines, down to nothing at an end of width 0 (`doc/erhe/renderer.md` "Line widths").
-- `erhe::graphics`: `Command_buffer::upload_regions_to_buffer()` and `Buffer_transfer_queue::enqueue_regions()` upload
-  scattered pieces of a buffer (`Buffer_upload_region`) as one transfer; `erhe::scene_renderer`:
-  `Mesh_memory::enqueue_vertex_data_regions()` does so for a vertex pool.
-- `erhe::primitive`: `Primitive_render_shape::set_normal_style()` sets the normal style of a built mesh for an edit that
-  writes its vertices in place.
-- `erhe::primitive`: `write_mesh_edge_line_endpoints()` and `Edge_line_facet` (`edge_line_vertex.hpp`), the edge line
-  vertices a primitive build writes for one mesh edge.
-- `erhe::geometry`: `Frame_carry` turns frames about the surface direction too, by the turn that fits the facet edges;
-  `Frame_carry::get_changed_before_values()` and `Stored_frame_values` hold what an undo of the move writes back.
-- `erhe::scene_renderer`: `Shader_debug::normal_curvature` (44, "Normal Curvature"), the signed mean curvature of the
-  interpolated vertex normals (`doc/erhe/shader_variants.md` "Normal curvature"), and the range it is shown at:
-  `Base_render_parameters::shader_debug_range`, a parameter of `Light_buffer::update()` and
-  `light_block.shader_debug_range`, with `c_shader_debug_range_default` / `_min` / `_max`,
-  `is_valid_shader_debug_range()` and `uses_shader_debug_range()`.
-- `erhe::geometry`: `c_min_tangent_sine` in `corner_frame.hpp`, the sine below which a tangent counts as parallel to the
-  normal.
-- `erhe::geometry`: `corner_frame.hpp`: `compute_weld_normals()` gives the normals that weld or unweld the corners of vertices, corners, edges or facets, and `compute_weld_state()` finds the welded corners and the hard edges, with `are_normals_welded()`, `is_hard_edge()` and `get_shown_normals()` (`doc/erhe/geometry.md` "Welded corners and hard edges").
-- `erhe::geometry`: `corner_frame.hpp`: `Corner_frame` with corner sets of vertices, facets and edges, `resolve_raw_corner_frame()` (the frame a primitive build uses for a corner), `materialize_corner_frame()`, `set_normal()`, `rotate_frame()` and `flip_handedness()`; `Frame_carry` turns stored normals and tangents with the surface through a vertex move (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.
 - `erhe::bfxr`: `is_left_out()` and `make_left_out_message()` (`synth_registry.hpp`) tell a synth that the build leaves out, which is Footsteppr with `ERHE_BFXR_FOOTSTEPPR=OFF`; `IMix_synth::find_left_out_source()` finds one in a mix (`doc/erhe/bfxr.md` "A build without Footsteppr").
@@ -989,7 +993,6 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Changed
 
-- `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
 - `erhe::net`: after `disconnect()` a `Client` or `Server` connection stays `closing` until the peer has closed too or the connect timeout has passed, so the peer gets the last messages also when it still sends (`doc/erhe/net.md` "Connection rules").
 - `erhe::graph`: `max_pin_count`, the most input pins and output pins of a node, is 32 instead of 16 (`doc/erhe/graph.md`).
 - `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` take a `Boolean_mode`: `fast` is the way they ran before, `repeatable` gives equal meshes for equal inputs, to the bit, on the calling thread.
