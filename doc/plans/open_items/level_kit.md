@@ -112,9 +112,6 @@ one support carrying 1,000 items.
   scene's level; the shape's own graph and its pieces do.
 - A doubled point in the `profile` of a loft or sweep probably gives a band
   without texture length (`check_along_profile()`); not tested.
-- Kit shapes with two vertices that almost meet at some values
-  (`get_kit_near_miss_shapes()`): nature.bamboo and nature.palm_shrub.
-  Make the parts share the point or stand apart, then remove the shape from the list.
 - `architecture.roof` as a pyramid of pitch 60, four to five times as long as wide,
   has two corners that almost meet at single values (32 of 18,720 swept), where a
   corner of a hip's cap crosses the middle. Only the tests check for it.

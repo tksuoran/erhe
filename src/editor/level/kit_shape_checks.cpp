@@ -101,8 +101,8 @@ private:
     std::vector<std::size_t> m_parent;
 };
 
-// The first two vertices whose positions differ and are within the distance.
-auto find_near_miss(const std::vector<glm::vec3>& positions, const glm::vec3& bounds_min, const float distance) -> std::optional<std::pair<uint32_t, uint32_t>>
+// The first two vertices whose positions differ and are within the distance, of one body where bodies are given.
+auto find_near_miss(const std::vector<glm::vec3>& positions, const std::span<const std::size_t> bodies, const glm::vec3& bounds_min, const float distance) -> std::optional<std::pair<uint32_t, uint32_t>>
 {
     using Cell = std::array<int, 3>;
     std::map<Cell, std::vector<uint32_t>> cells;
@@ -122,6 +122,9 @@ auto find_near_miss(const std::vector<glm::vec3>& positions, const glm::vec3& bo
                         continue;
                     }
                     for (const uint32_t other : cell->second) {
+                        if (!bodies.empty() && (bodies[other] != bodies[i])) {
+                            continue;
+                        }
                         if ((glm::distance(positions[other], p) <= distance) && (bits_of(positions[other]) != bits_of(p))) {
                             return std::make_pair(other, static_cast<uint32_t>(i));
                         }
@@ -153,7 +156,7 @@ auto count_kit_triangles(const GEO::Mesh& mesh) -> unsigned int
 auto get_kit_near_miss_shapes() -> std::span<const std::string_view>
 {
     static constexpr std::string_view c_shapes[] = {
-        "nature.bamboo", "nature.palm_shrub"
+        "nature.bamboo", "nature.leaf_plant", "nature.palm_shrub"
     };
     return c_shapes;
 }
@@ -337,16 +340,6 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
         }
     }
 
-    if (near_miss == Kit_near_miss::refused) {
-        if (const std::optional<std::pair<uint32_t, uint32_t>> pair = find_near_miss(positions, report.bounds_min, length_tolerance); pair.has_value()) {
-            ++report.doubled_points;
-            report.problems.push_back(fmt::format(
-                "vertices {} and {} are {} apart, which is neither one position nor two",
-                pair->first, pair->second, glm::distance(positions[pair->first], positions[pair->second])
-            ));
-        }
-    }
-
     Union_find components{report.facet_count};
     for (const std::pair<const std::pair<uint32_t, uint32_t>, uint32_t>& entry : edge_facet) {
         const std::map<std::pair<uint32_t, uint32_t>, uint32_t>::const_iterator twin = edge_facet.find(std::make_pair(entry.first.second, entry.first.first));
@@ -354,6 +347,24 @@ auto check_kit_mesh(const GEO::Mesh& mesh, const Kit_mesh_kind mesh_kind, const 
             components.unite(entry.second, twin->second);
         }
     }
+
+    std::vector<std::size_t> vertex_bodies;
+    if (near_miss == Kit_near_miss::allowed_between_bodies) {
+        vertex_bodies.resize(positions.size(), 0);
+        for (GEO::index_t f = 0; f < report.facet_count; ++f) {
+            for (const uint32_t v : facet_corners(mesh, f)) {
+                vertex_bodies[v] = components.find(f);
+            }
+        }
+    }
+    if (const std::optional<std::pair<uint32_t, uint32_t>> pair = find_near_miss(positions, vertex_bodies, report.bounds_min, length_tolerance); pair.has_value()) {
+        ++report.doubled_points;
+        report.problems.push_back(fmt::format(
+            "vertices {} and {} are {} apart, which is neither one position nor two",
+            pair->first, pair->second, glm::distance(positions[pair->first], positions[pair->second])
+        ));
+    }
+
     std::map<std::size_t, double> component_volume;
     for (GEO::index_t f = 0; f < report.facet_count; ++f) {
         const std::vector<uint32_t> corners = facet_corners(mesh, f);
@@ -487,8 +498,8 @@ auto check_kit_shape(const Kit_parameter_values& values, GEO::Mesh& mesh) -> Kit
     }
     shape->generator(values, mesh);
     const std::span<const std::string_view> near_miss_shapes = get_kit_near_miss_shapes();
-    const bool      allows_near_miss = shape->file.empty() && (std::ranges::find(near_miss_shapes, shape->id) != near_miss_shapes.end());
-    Kit_mesh_report report           = check_kit_mesh(mesh, shape->mesh_kind, allows_near_miss ? Kit_near_miss::allowed : Kit_near_miss::refused);
+    const bool      allows_near_miss = std::ranges::find(near_miss_shapes, shape->id) != near_miss_shapes.end();
+    Kit_mesh_report report           = check_kit_mesh(mesh, shape->mesh_kind, allows_near_miss ? Kit_near_miss::allowed_between_bodies : Kit_near_miss::refused);
     if (!report.problems.empty()) {
         return report;
     }

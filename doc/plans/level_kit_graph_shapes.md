@@ -77,16 +77,24 @@ are under "Decisions".
 
 ### Next steps
 
-97 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 9 and batches 10a and 10b are built, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+101 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 9 and batches 10a and 10b are built, 10c but for three shapes, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 10 and 11**. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`: 7, all of `nature`.
-   - Batch 10c: `palm`, `palm_clump`, `palm_shrub`, `leaf_plant`, `succulent`, `bamboo`, `grass_tuft`. They need shared
-     blocks for the ribbon, blade, frond, fan and stem on a `Leaf_arc`, and a smooth sweep with weights (`palm`).
+   `res/editor/kit_shapes/`: 3, all of `nature`.
+   - The rest of batch 10c: `bamboo`, `palm`, `palm_clump`. Their blocks and nodes are built, and the C++ shapes use them:
+     the cane is a `loft` with `ring weights`, a twig an `extrusion` to a point, its leaves `pointed_leaf`; a palm's trunk, crownshaft and
+     nuts are `tube`, its fronds `leaf`, a fan leaf a `leaf_shell` with a stated image. The entries go into
+     `scripts/kit_shape_authors/nature_plants.py`.
+   - Near misses of a crown (ruled 2026-12-24, for the user's review): vertices of two separate leaves almost meet by chance.
+     `get_kit_near_miss_shapes()` lists the shapes that may have them, as C++ shapes and as files; two vertices of one body are
+     refused to these too. `bamboo` is listed.
+   - `check_kit_piece_size()` keeps an extreme size from ending the editor in a fault. The foliage and leaf nodes have it; the loop of
+     `Nature_nodes.a_wrong_value_of_a_leaf_ends_in_a_message` goes over every other part node next.
+   - Then the Fable review of units 9 and 10, and unit 11.
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
@@ -146,6 +154,7 @@ disk.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
    - built (10a): `nature.bush`, `boulder_cluster`, `stepping_stone`, `rock_arch`, `rock_spire`, `basalt_columns`, `cliff`, with the nodes `stone`, `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `hex_lattice`, `limit_rise` and the draws of a named stream in formulas (`stream_draw`).
    - built (10b): `nature.hill`, `land_mass`, `water`, `dune`, `ground_patch`, `shore`, `shell`, `log`, `blocky_tree`, with the `cell slots`, `point places`, `ring places` and `all_rings` of `loft`, the node `loft_slope`, the `measure` of `leaf_coordinate` and the weights `ends` of `wind_branch`.
+   - built (10c in part): `nature.grass_tuft`, `succulent`, `palm_shrub`, `leaf_plant`, with the nodes `leaf_arc`, `ribbon`, `frond`, `pointed_leaf`, `stem`, `tube`, the `floor`, image and `flutter` of `leaf_shell` and the `ring weights` of `loft`.
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
 
 ### Checks
@@ -372,8 +381,9 @@ baluster, a table leg) is a group.
   `c_kit_near_miss_distance` (1e-5 of the mesh extent, the short edge
   tolerance) are refused with both indices, so parts that were meant to
   meet and differ in the last bits fail instead of passing unwelded
-  (G5). It runs over the whole library; a C++ shape that fails it is
-  listed in `doc/plans/open_items/level_kit.md` and left out by name.
+  (G5). It runs over the whole library; a shape of many separate leaves
+  that fails it by chance is listed in `get_kit_near_miss_shapes()`, and
+  may have near misses between two bodies alone.
 - The `weld` node on parts serves shapes in which two blocks share a join
   (`architecture.door_wall`, `stone_lantern`): it merges the vertices its inputs add that lie
   within the near miss distance, rewrites facets and hard edge pairs and

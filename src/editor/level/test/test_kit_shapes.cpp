@@ -259,6 +259,36 @@ TEST(Kit_mesh_check, near_misses_are_allowed_to_the_listed_shapes_alone)
     EXPECT_FALSE(editor::check_kit_shape(other_values).is_valid());
 }
 
+// A flat double pyramid, whose tips almost meet and share no edge, and a second one beside it that almost touches it.
+TEST(Kit_mesh_check, listed_shapes_are_allowed_near_misses_between_bodies_alone)
+{
+    const auto is_valid = [](const float tip, const float second_x, const editor::Kit_near_miss near_miss) -> bool {
+        editor::Kit_mesh_builder builder;
+        for (const float x : {0.0f, second_x}) {
+            const uint32_t top    = builder.add_vertex(glm::vec3{x,        tip, 0.0f});
+            const uint32_t bottom = builder.add_vertex(glm::vec3{x,       -tip, 0.0f});
+            const uint32_t ring[] = {
+                builder.add_vertex(glm::vec3{x + 1.0f, 0.0f,  0.0f}), builder.add_vertex(glm::vec3{x,        0.0f, -1.0f}),
+                builder.add_vertex(glm::vec3{x - 1.0f, 0.0f,  0.0f}), builder.add_vertex(glm::vec3{x,        0.0f,  1.0f})
+            };
+            for (std::size_t i = 0; i < 4; ++i) {
+                builder.add_triangle(top,    ring[i], ring[(i + 1) % 4]);
+                builder.add_triangle(bottom, ring[(i + 1) % 4], ring[i]);
+            }
+        }
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        return editor::check_kit_mesh(mesh, editor::Kit_mesh_kind::solid, near_miss).is_valid();
+    };
+    constexpr editor::Kit_near_miss refused = editor::Kit_near_miss::refused;
+    constexpr editor::Kit_near_miss allowed = editor::Kit_near_miss::allowed_between_bodies;
+    const float touching = 2.0f + 1.0e-5f;
+    EXPECT_TRUE (is_valid(0.5f,    3.0f,     refused));
+    EXPECT_FALSE(is_valid(0.5f,    touching, refused));
+    EXPECT_TRUE (is_valid(0.5f,    touching, allowed));
+    EXPECT_FALSE(is_valid(1.0e-6f, 3.0f,     allowed));
+}
+
 TEST(Kit_shape_checks, checks_reject_broken_meshes)
 {
     const auto make_box = [](const int variant) -> std::unique_ptr<GEO::Mesh> {

@@ -179,7 +179,8 @@ class For_each:
 
     def formulas(self, rows, width=340, position=(340, 340), **more):
         """Formulas in the body over i, the inputs of the group and more of them, name=source, which may give an input of the group a type."""
-        inputs = {"i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}, **more}
+        inputs = {"i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()
+                                      if type_name in ("float", "int", "bool")}, **more}
         return self.shape.formulas(position, inputs, rows, width=width)
 
     def boxes(self, *specs):

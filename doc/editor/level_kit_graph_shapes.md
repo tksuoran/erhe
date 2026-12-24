@@ -355,6 +355,7 @@ need the roundings of the C++: `mul()`, `add()`, `sine()`, `cosine()`, `constant
 `scripts/kit_shape_authors/common.py` write them, and `rounded()` and `rounded_rows()` round every operation of a formula written plainly. So
 do the forms whose facets are slivers at a corner of the ranges, since their normals show the last bit of a point: a shore, a dune 5 cm high, a land
 mass 128 m wide and 5 cm high, a log 8 m long and 0.1 m thick.
+So does the rolled leaf of the plants: MikkTSpace joins the two triangles of a flat cell where their normals have the same bits.
 `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
@@ -370,8 +371,8 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.basalt_columns`, `nature.blocky_tree`, `nature.boulder_cluster`, `nature.bush`,
-`nature.cliff`, `nature.dune`, `nature.ground_patch`, `nature.hill`, `nature.land_mass`, `nature.log`, `nature.rock`, `nature.rock_arch`, `nature.rock_spire`,
-`nature.shell`, `nature.shore`, `nature.stepping_stone`, `nature.tree`, `nature.water`, `prop.barrel`, `prop.cart`,
+`nature.cliff`, `nature.dune`, `nature.grass_tuft`, `nature.ground_patch`, `nature.hill`, `nature.land_mass`, `nature.leaf_plant`, `nature.log`, `nature.palm_shrub`,
+`nature.rock`, `nature.rock_arch`, `nature.rock_spire`, `nature.shell`, `nature.shore`, `nature.stepping_stone`, `nature.succulent`, `nature.tree`, `nature.water`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
@@ -575,6 +576,15 @@ Terrain, water, log, shell and blocky tree, one run (the blocky tree in a run of
 | shell | 9.95 | 10.1 |
 | hill | 10.4 | 10.4 |
 | shore | 11.9 | 8.77 |
+
+The grass, the succulent and the plants with an arc, two runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| leaf plant | 15.7 | 15.1 |
+| succulent | 23.7 | 23.7 |
+| grass tuft | 24.3 | 24.3 |
+| palm shrub | 44.5 | 42.8 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

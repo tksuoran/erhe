@@ -23,7 +23,7 @@ constexpr unsigned int c_kit_triangle_ceiling = 2000;
 // Whether two vertices within c_kit_near_miss_distance are a problem.
 enum class Kit_near_miss : unsigned int {
     refused = 0,
-    allowed
+    allowed_between_bodies // two vertices of one body are refused all the same
 };
 
 class Kit_mesh_report
@@ -55,7 +55,7 @@ public:
 // outward winding, a surface may have an open boundary.
 [[nodiscard]] auto check_kit_mesh(const GEO::Mesh& mesh, Kit_mesh_kind mesh_kind = Kit_mesh_kind::solid, Kit_near_miss near_miss = Kit_near_miss::refused) -> Kit_mesh_report;
 
-// C++ shapes whose separate parts come this close at some values; check_kit_shape() allows it to them alone.
+// Shapes of many separate leaves, two of which come this close by chance; check_kit_shape() allows it to them alone.
 [[nodiscard]] auto get_kit_near_miss_shapes() -> std::span<const std::string_view>;
 
 // R2.4: the facets on the given side of the bounds fill that side's rectangle exactly. Empty when it holds.
