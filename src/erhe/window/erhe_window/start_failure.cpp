@@ -38,8 +38,9 @@ void show_start_failure(const Window_configuration& configuration, const std::st
 #   else
     const char* const need = "";
 #   endif
-    std::error_code   error;
-    const std::string log  = std::filesystem::absolute("logs/log.txt", error).string();
+    std::error_code     error;
+    const std::u8string path = std::filesystem::absolute("logs/log.txt", error).u8string();
+    const std::string   log{path.begin(), path.end()};
     show_start_failure(configuration.title, fmt::format("{}Reason: {}\n\nMore is in the log:\n{}", need, reason, log));
 #else
     static_cast<void>(configuration);

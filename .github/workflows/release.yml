@@ -35,14 +35,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # All history: a tag is checked against main
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Check the tag
         if: github.event_name == 'push'
         env:
           TAG: ${{ github.ref_name }}
-        run: python3 scripts/release_check.py tag "$TAG"
+        run: |
+          python3 scripts/release_check.py tag "$TAG"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag $TAG is on a commit that main does not have"
+            exit 1
+          fi
 
       - name: Check the choice of platforms
         if: github.event_name == 'workflow_dispatch' && !inputs.linux && !inputs.macos && !inputs.windows

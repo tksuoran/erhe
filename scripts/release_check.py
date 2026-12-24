@@ -112,7 +112,8 @@ def check_archives(directory, platforms, tag):
             raise Release_error(f"{name} says '{line}', not '{program} {version} (<commit>)'")
         commits[name] = match[1]
     listed = "\n".join(f"{name}: {commit}" for name, commit in commits.items())
-    if len(set(commits.values())) != 1:
+    longest = max(commits.values(), key=len) # without a tag it is a hash, which each git shortens as it likes
+    if not all(longest.startswith(commit) for commit in commits.values()):
         raise Release_error(f"the archives are not of one commit:\n{listed}")
     if (tag is not None) and (set(commits.values()) != {tag}):
         raise Release_error(f"the archives are not of the tag {tag}:\n{listed}")
