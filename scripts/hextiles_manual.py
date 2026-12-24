@@ -207,14 +207,14 @@ def pictures_of_first_game(new_program):
     p.start()
     p.picture("first-turn")
 
-    naples = next(city for city in cities(p.view) if city["name"] == "Naples")
-    p.select(naples)
+    southern_city = max(cities(p.view), key=lambda city: city["location"][1])
+    p.select(southern_city)
     p.play(click("Product", "Selection"), {"wait": {"item": "Infantry"}}, CORNER)
     p.picture("products", "popup")
     p.play({"key": "escape"})
     for city in cities(p.view):
         p.produce(city, "Infantry")
-    engineers = next(unit for unit in units_of_type(p.view, "Engineers") if unit["location"] == naples["location"])
+    engineers = next(unit for unit in units_of_type(p.view, "Engineers") if unit["location"] == southern_city["location"])
     p.select(engineers)
     p.show(engineers["location"], 4, y=-10)
     p.picture("move-area", map_area=MAP_PICTURE)

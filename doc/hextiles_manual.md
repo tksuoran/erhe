@@ -65,10 +65,10 @@ are others.
 
 <!-- picture: first-turn: The first turn. The land that you do not know yet is black. -->
 
-You own two cities, Naples and Glasgow, and in each of them stands a unit of Engineers. If your cities have other names, look
-at the choices above again: the map, its size and the seed have to be the same. The largest window is the **Map**. On the
-right, **Game** says whose turn it is, **Selection** has what you clicked, and **Reports** tells what happened. **Hex Info**
-below the map describes the hex under the mouse pointer.
+You own two cities, one in the north and one in the south, and in each of them stands a unit of Engineers. If your land looks
+different, look at the choices above again: the map, its size and the seed have to be the same. The largest window is the
+**Map**. On the right, **Game** says whose turn it is, **Selection** has what you clicked, and **Reports** tells what happened.
+**Hex Info** below the map describes the hex under the mouse pointer.
 
 Move the map by dragging it with the right mouse button. Zoom with the mouse wheel.
 
@@ -76,39 +76,39 @@ Move the map by dragging it with the right mouse button. Zoom with the mouse whe
 
 A city that makes nothing is a waste, so this comes first.
 
-1. Click Naples on the map. A city with a unit in it is a stack: the first click selects one of them, and the next click on
-   the same hex the next one. Click until Naples is marked in the list of the **Selection** window. You can click its name
-   there too.
+1. Click your southern city on the map. A city with a unit in it is a stack: the first click selects one of them, and the next
+   click on the same hex the next one. Click until the city is marked in the list of the **Selection** window. You can click its
+   name there too.
 2. Open the list **Product** and choose **Infantry**. The list tells how many turns each type takes.
-3. Do the same in Glasgow.
+3. Do the same in your northern city.
 
 <!-- picture: products: The list of products. Types with a technology number come later in the game, when your technology has grown to that number. -->
 
 ### Move
 
-1. Click Naples until its Engineers are selected. The green area shows how far they come in this turn.
+1. Click the southern city until its Engineers are selected. The green area shows how far they come in this turn.
 
-<!-- picture: move-area: The Engineers of Naples can go to the green hexes in this turn. -->
+<!-- picture: move-area: The Engineers of the southern city can go to the green hexes in this turn. -->
 
-2. Move the pointer over the land south of Naples until **Hex Info** says (58, 8), and click that hex with the right mouse
+2. Move the pointer over the land south of the city until **Hex Info** says (58, 8), and click that hex with the right mouse
    button. The Engineers walk as far as they can now. They remember where they are going, and walk on by themselves in your next
    turn.
 3. Click **End Turn** in the **Game** window. The bot plays, and then it is your turn again.
 
 ### Take a city
 
-In the second turn you see something new south of your Engineers: Tallinn, a gray city. It is a free city, which nobody owns.
+In the second turn you see something new south of your Engineers: a gray city. It is a free city, which nobody owns.
 
-<!-- picture: free-city: Tallinn is free. The Engineers are on their way. -->
+<!-- picture: free-city: The gray city is free. The Engineers are on their way. -->
 
-1. Select the Engineers and click Tallinn with the right mouse button.
+1. Select the Engineers and click the free city with the right mouse button.
 2. End your turns until they are there. That is in turn 4. Meanwhile your cities have made their first Infantry.
 3. With the Engineers selected, click **Capture City** in the **Selection** window.
 
-<!-- picture: capture: The Engineers stand in Tallinn, and **Capture City** is there. You can type a new name for the city first. -->
+<!-- picture: capture: The Engineers stand in the free city, and **Capture City** is there. You can type a new name for the city first. -->
 
-The Engineers are gone now: they have become the city. That is the price of each city that you take, and it is worth it. Tallinn
-is yours, and it can make units from the next turn on.
+The Engineers are gone now: they have become the city. That is the price of each city that you take, and it is worth it. The
+city is yours, and it can make units from the next turn on.
 
 If you forget to give it a product, **End Turn** reminds you. Click the name of the city to go there, or **End Anyway**.
 
@@ -121,7 +121,7 @@ the next turns:
 
 - Send each new Infantry in another direction to look for free cities. There are 22 cities on this map, and the bot looks for
   them too.
-- Keep the Engineers of Glasgow. They are the only unit that builds roads, fields and bridges.
+- Keep the Engineers of your northern city. They are the only unit that builds roads, fields and bridges.
 - In the first four turns nobody can attack. Use them to grow. Later, keep a unit in each city that the enemy can reach.
 - When you have a handful of cities, let the big ones make some Panzers. They are strong against soldiers and guns.
 - Before you attack, point at the enemy. The game tells you the odds.
