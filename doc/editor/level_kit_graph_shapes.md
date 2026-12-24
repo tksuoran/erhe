@@ -308,7 +308,7 @@ the last bit of points that nearly coincide.
 
 `architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
-`architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`,
+`architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`, `architecture.tunnel`,
 `architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.garland`, `light.lamp_post`, `light.lantern`,
@@ -453,12 +453,13 @@ roof), the mean of two runs or more:
 | garland | 21.8 | 23.2 |
 | roof | 21.2 | 25.4 |
 
-The boat (a skiff) and the tower (a square one), the mean of two runs:
+The boat (a skiff), the tower (a square one) and the tunnel (a round head), the mean of two runs:
 
 | Shape | C++ | File |
 |---|---|---|
 | boat | 18.0 | 23.2 |
 | tower | 40.8 | 38.1 |
+| tunnel | 3.6 | 3.7 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

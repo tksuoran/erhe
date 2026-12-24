@@ -1,0 +1,1532 @@
+{
+    "label": "Tunnel",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "length",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "bore_width",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "bore",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "wall",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "profile",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "segments",
+            "sink_slot": 5,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "a",
+            "sink_slot": 2,
+            "source_node": 8,
+            "source_pin": "a",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "rise",
+            "sink_slot": 3,
+            "source_node": 8,
+            "source_pin": "rise",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "deck",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "deck",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "shift",
+            "sink_slot": 5,
+            "source_node": 8,
+            "source_pin": "shift",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "center",
+            "sink_slot": 6,
+            "source_node": 8,
+            "source_pin": "center",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "radius",
+            "sink_slot": 7,
+            "source_node": 8,
+            "source_pin": "radius",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "squash",
+            "sink_slot": 8,
+            "source_node": 8,
+            "source_pin": "squash",
+            "source_slot": 14
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "apex",
+            "sink_slot": 9,
+            "source_node": 8,
+            "source_pin": "apex",
+            "source_slot": 15
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "pointed",
+            "sink_slot": 10,
+            "source_node": 8,
+            "source_pin": "pointed",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "square",
+            "sink_slot": 11,
+            "source_node": 8,
+            "source_pin": "square",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "steps",
+            "sink_slot": 12,
+            "source_node": 8,
+            "source_pin": "steps",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "corners",
+            "sink_slot": 13,
+            "source_node": 8,
+            "source_pin": "corners",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "bore",
+            "sink_slot": 14,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "corners",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "half_l",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "half_l",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "outer",
+            "sink_slot": 5,
+            "source_node": 8,
+            "source_pin": "outer",
+            "source_slot": 18
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "a",
+            "sink_slot": 6,
+            "source_node": 8,
+            "source_pin": "a",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "deck",
+            "sink_slot": 7,
+            "source_node": 8,
+            "source_pin": "deck",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "height",
+            "sink_slot": 8,
+            "source_node": 8,
+            "source_pin": "height",
+            "source_slot": 19
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "half_l",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "half_l",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "before",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "a",
+            "sink_slot": 2,
+            "source_node": 8,
+            "source_pin": "a",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "rise",
+            "sink_slot": 3,
+            "source_node": 8,
+            "source_pin": "rise",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "center",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "center",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "radius",
+            "sink_slot": 5,
+            "source_node": 8,
+            "source_pin": "radius",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "squash",
+            "sink_slot": 6,
+            "source_node": 8,
+            "source_pin": "squash",
+            "source_slot": 14
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "apex",
+            "sink_slot": 7,
+            "source_node": 8,
+            "source_pin": "apex",
+            "source_slot": 15
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "jamb",
+            "sink_slot": 8,
+            "source_node": 8,
+            "source_pin": "jamb",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "pointed",
+            "sink_slot": 9,
+            "source_node": 8,
+            "source_pin": "pointed",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "square",
+            "sink_slot": 10,
+            "source_node": 8,
+            "source_pin": "square",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "steps",
+            "sink_slot": 11,
+            "source_node": 8,
+            "source_pin": "steps",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "bore",
+            "sink_slot": 12,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "length",
+            "sink_slot": 4,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 12,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "before",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "a",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "a",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "deck",
+            "sink_slot": 5,
+            "source_node": 8,
+            "source_pin": "deck",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "bore",
+            "sink_slot": 6,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "h",
+            "sink_slot": 7,
+            "source_node": 14,
+            "source_pin": "clear height",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "points",
+            "sink_slot": 0,
+            "source_node": 15,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "edges",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "edges",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "points",
+            "sink_slot": 1,
+            "source_node": 11,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "corners",
+            "sink_slot": 9,
+            "source_node": 8,
+            "source_pin": "corners",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "edges",
+            "sink_slot": 10,
+            "source_node": 8,
+            "source_pin": "edges",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "crown",
+            "sink_slot": 11,
+            "source_node": 8,
+            "source_pin": "crown",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "fans",
+            "sink_slot": 12,
+            "source_node": 17,
+            "source_pin": "fans",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "sides",
+            "sink_slot": 13,
+            "source_node": 17,
+            "source_pin": "sides",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "count",
+            "sink_slot": 6,
+            "source_node": 17,
+            "source_pin": "facets",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "texture points",
+            "sink_slot": 2,
+            "source_node": 13,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 19,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "x",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "start",
+            "source_slot": 17
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 8,
+            "source_pin": "deck",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 20,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "x",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "half_l",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 8,
+            "source_pin": "deck",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 21,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 22,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 16,
+            "source_pin": "x",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 14,
+            "source_pin": "clear width",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 23,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 14,
+            "source_pin": "clear height",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
+            "source_node": 24,
+            "source_pin": "detail count",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 25,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 26,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 27,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 28,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 29,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "edges": "by_angle",
+                "inputs": [
+                    {
+                        "name": "corners",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "edges",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "crown",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "fans",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "sides",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "map": "given",
+                "map_space": "part",
+                "rows": [
+                    "int left = corners + 7",
+                    "int q = floor(i / 2)",
+                    "int qc = select(eq(q, 0), left, select(eq(q, 1), 8, 4))",
+                    "int qd = select(eq(q, 0), 7, select(eq(q, 1), left, 8))",
+                    "if and(lt(i, 6), eq(i % 2, 0)): planar 2 * q; 2 * q + 2; 2 * qc; 2 * qd",
+                    "if and(lt(i, 6), eq(i % 2, 1)): planar 2 * qd + 1; 2 * qc + 1; 2 * q + 3; 2 * q + 1",
+                    "int t = floor((i - 6) / 2)",
+                    "bool between = or(eq(t, 1), or(eq(t, crown + 1), eq(t, edges + 1)))",
+                    "int edge = select(eq(t, 0), 0, select(le(t, crown), t - 1, select(eq(t, edges + 2), edges - 1, t - 2)))",
+                    "int hub = select(eq(edge, 0), 4, select(eq(edge, edges - 1), 7, select(lt(edge, crown), 5, 6)))",
+                    "int u = select(between, select(eq(t, 1), 4, select(eq(t, edges + 1), 6, 5)), hub)",
+                    "int v = select(between, select(eq(t, 1), 5, select(eq(t, edges + 1), 7, 6)), edge + 9)",
+                    "int w = select(between, select(eq(t, 1), 9, select(eq(t, edges + 1), left - 1, crown + 8)), edge + 8)",
+                    "bool fan = and(ge(i, 6), lt(i, fans))",
+                    "if and(fan, eq(i % 2, 0)): planar 2 * u; 2 * v; 2 * w",
+                    "if and(fan, eq(i % 2, 1)): planar 2 * w + 1; 2 * v + 1; 2 * u + 1",
+                    "int k = i - fans",
+                    "int r = (k + 1) % 8",
+                    "if and(ge(i, fans), lt(i, sides)): planar 2 * r; 2 * k; 2 * k + 1; 2 * r + 1",
+                    "int s = 16 + 2 * (edges - 1 - (i - sides))",
+                    "if and(ge(i, sides), lt(i, sides + edges)): s; s + 2; s + 3; s + 1",
+                    "if eq(i, sides + edges): slot 1: planar 2 * left; 16; 17; 2 * left + 1"
+                ],
+                "s_period": 0.0,
+                "slot": 0,
+                "t_period": 0.0
+            },
+            "type": "faces",
+            "width": 900.0,
+            "x": 4100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 2.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 6.0,
+                    "min": 2.0,
+                    "step": 1.0
+                },
+                "description": "Size along X",
+                "max": 32.0,
+                "min": 1.0,
+                "name": "length",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 2.0,
+                "description": "Clear width of the bore",
+                "max": 8.0,
+                "min": 1.2,
+                "name": "bore_width",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 2.4,
+                "description": "Clear height of the bore",
+                "max": 8.0,
+                "min": 2.3,
+                "name": "bore_height",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "derive": {
+                    "max": 0.5,
+                    "min": 0.2,
+                    "step": 0.05
+                },
+                "description": "Thickness of the stone beside and over the bore",
+                "max": 2.0,
+                "min": 0.1,
+                "name": "wall",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "A round head, a pointed head, or a lintel",
+                "labels": [
+                    "round",
+                    "pointed",
+                    "square"
+                ],
+                "name": "profile",
+                "order": 4,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 12,
+                "description": "Segments along a round or a pointed head",
+                "max": 48,
+                "min": 2,
+                "name": "segments",
+                "order": 6,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bore_width",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bore",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "wall",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "profile",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "segments",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "bool pointed = eq(profile, 1)",
+                    "bool square = eq(profile, 2)",
+                    "a = 0.5 * bore_width",
+                    "deck = single(0.1)",
+                    "rise = min(select(pointed, single(1.3) * a, a), single(0.6) * bore)",
+                    "int steps = select(pointed, 2 * floor(segments / 2), segments)",
+                    "int corners = select(square, 4, steps + 3)",
+                    "int edges = corners - 1",
+                    "int crown = floor(corners / 2)",
+                    "jamb = bore - rise",
+                    "shift = single(deck + bore) - rise",
+                    "steep = max(rise, single(single(1.2) * a))",
+                    "center = single(single(steep * steep) - single(a * a)) / (2 * a)",
+                    "radius = a + center",
+                    "squash = rise / steep",
+                    "apex = atan2(steep, center)",
+                    "half_l = 0.5 * length",
+                    "start = -half_l",
+                    "outer = a + wall",
+                    "height = single(deck + bore) + wall"
+                ]
+            },
+            "type": "formulas",
+            "width": 560.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "a",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "deck",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "shift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "center",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "squash",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "apex",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "pointed",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "square",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "steps",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "corners",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "bore",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int h = i - 1",
+                    "bool mirrored = gt(2 * h, steps)",
+                    "int g = select(mirrored, steps - h, h)",
+                    "angle = select(pointed, single(apex * 2 * g) / steps, single(single(pi) * g) / steps)",
+                    "x = select(eq(g, 0), a, select(eq(2 * g, steps), 0, select(pointed, single(radius * single(cos(angle))) - center, a * single(cos(angle)))))",
+                    "y = select(eq(g, 0), 0, select(eq(2 * g, steps), rise, select(pointed, single(squash * radius) * single(sin(angle)), rise * single(sin(angle)))))",
+                    "bool foot = or(eq(i, 0), eq(i, corners - 1))",
+                    "z = select(square, select(lt(i, 2), a, -a), select(foot, select(eq(i, 0), a, -a), select(mirrored, -x, x)))",
+                    "up = select(square, select(or(eq(i, 1), eq(i, 2)), deck + bore, deck), select(foot, deck, y + shift))",
+                    "z; up"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 900.0,
+            "x": 1100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 2,
+                "count": 8,
+                "inputs": [
+                    {
+                        "name": "half_l",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "outer",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "a",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "deck",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "x = select(eq(j, 0), -half_l, half_l)",
+                    "z = select(lt(i, 4), select(eq(i, 0), -outer, select(eq(i, 1), -a, select(eq(i, 2), a, outer))), select(lt(i, 6), outer, -outer))",
+                    "y = select(lt(i, 4), 0, select(or(eq(i, 4), eq(i, 7)), deck, height))",
+                    "x; y; z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 640.0,
+            "x": 2100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 2,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "half_l",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "select(eq(j, 0), -half_l, half_l); p.y; p.x"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 2100.0,
+            "y": 500.0
+        },
+        {
+            "parameters": {
+                "count": 65,
+                "inputs": [
+                    {
+                        "name": "a",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "center",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "squash",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "apex",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "jamb",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "pointed",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "square",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "steps",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "bore",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "u = i / 64",
+                    "bool mirrored = gt(i, 32)",
+                    "v = select(mirrored, 1 - u, u)",
+                    "angle = select(pointed, apex * 2 * v, pi * v)",
+                    "x = select(pointed, radius * cos(angle) - center, a * cos(angle))",
+                    "y = select(pointed, squash * radius, rise) * sin(angle)",
+                    "z = select(mirrored, -x, x)",
+                    "before = sum",
+                    "sum = select(eq(i, 0), 0, sum + sqrt((z - last_z) ^ 2 + (y - last_y) ^ 2))",
+                    "last_z = z",
+                    "last_y = y",
+                    "int j = ceil((i - 1) * steps / 64)",
+                    "at = j * 64 / steps",
+                    "int low = min(floor(at), 63)",
+                    "square_at = select(eq(i, 0), 0, select(eq(i, 1), bore, select(eq(i, 2), bore + 2 * a, 2 * bore + 2 * a)))",
+                    "head_at = select(eq(i, 0), 0, jamb + before + (at - low) * (sum - before))",
+                    "if select(square, lt(i, 4), or(eq(i, 0), eq(low, i - 1))): select(square, square_at, head_at); 0",
+                    "if and(not(square), eq(i, 64)): 2 * jamb + sum; 0"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 900.0,
+            "x": 2100.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "around": 2,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "j * length; p.x; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 3100.0,
+            "y": 500.0
+        },
+        {
+            "parameters": {},
+            "type": "agent",
+            "x": 2100.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "a",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "deck",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bore",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "h",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "level = single(deck + h)",
+                    "bool edge = and(gt(i, 0), and(gt(last_z, 0), and(gt(p.y, last_y), and(le(last_y, level), ge(p.y, level)))))",
+                    "at = last_z + single(single(single(p.x - last_z) * single(level - last_y)) / single(select(edge, p.y - last_y, 1)))",
+                    "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(single(at), 0)), clear))",
+                    "last_z = p.x",
+                    "last_y = p.y",
+                    "if eq(i, n - 1): select(gt(level, single(deck + bore)), 0, clear); 0; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 900.0,
+            "x": 3100.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "index": -1
+            },
+            "type": "point_at",
+            "x": 4100.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "edges",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "int fans = 6 + 2 * (edges + 3)",
+                    "int sides = fans + 8",
+                    "int facets = sides + edges + 1"
+                ]
+            },
+            "type": "formulas",
+            "width": 360.0,
+            "x": 3100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Tunnel segment along X: a block of stone with a bore through it over a flat floor (slot floor) 0.1 m over the base. The bore has jambs under a round head, a pointed head, or a lintel. Segments join end to start.",
+                "display_name": "Tunnel",
+                "foliage_radius": null,
+                "hard_edge_angle": 45.0,
+                "id": "architecture.tunnel",
+                "kit": "architecture",
+                "material_slots": [
+                    "stone",
+                    "floor"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [
+                    "x"
+                ],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "walkable",
+                    "opening",
+                    "tunnel",
+                    "tiles",
+                    "size:2x2.6x2.8"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 5200.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "start",
+                "order": 0,
+                "outward": [
+                    -1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 4850.0,
+            "y": 700.0
+        },
+        {
+            "parameters": {
+                "name": "end",
+                "order": 1,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 4850.0,
+            "y": 910.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 2,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 4850.0,
+            "y": 1120.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "walkability",
+                "message": "opening width {a} m is narrower than the agent's {b} m",
+                "order": 0
+            },
+            "type": "check",
+            "x": 5200.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "walkability",
+                "message": "opening height {a} m is lower than the agent's {b} m",
+                "order": 1
+            },
+            "type": "check",
+            "x": 5200.0,
+            "y": 1200.0
+        },
+        {
+            "parameters": {
+                "dimensions": 1,
+                "least": 0,
+                "step": 1
+            },
+            "type": "detail_count",
+            "x": 4850.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.949999988079071
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 4850.0,
+            "y": 160.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.949999988079071
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 4850.0,
+            "y": 280.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.25
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 2,
+                "side": "+z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 4850.0,
+            "y": 400.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.25
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 3,
+                "side": "-z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 4850.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 4,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 4850.0,
+            "y": 640.0
+        }
+    ],
+    "version": 1
+}

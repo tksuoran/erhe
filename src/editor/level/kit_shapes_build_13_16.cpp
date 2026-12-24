@@ -36,6 +36,7 @@ public:
         , center {((rise * rise) - (half_span * half_span)) / (2.0f * half_span)}
         , radius {half_span + center}
         , y_scale{wanted_rise / rise}
+        , apex_angle{static_cast<float>(std::atan2(static_cast<double>(rise), static_cast<double>(center)))}
     {
     }
 
@@ -43,6 +44,7 @@ public:
     float center {0.0f};
     float radius {0.0f};
     float y_scale{1.0f};
+    float apex_angle{0.0f}; // of the circle's arc; in double, rounded once, as a graph shape's formulas round
 };
 
 } // anonymous namespace
@@ -58,7 +60,6 @@ auto make_kit_arch_head_points(
 {
     const int n = (head == Kit_arch_head::pointed) ? (2 * std::max(1, segments / 2)) : std::max(2, segments);
     const Pointed_arc arc{half_span, rise};
-    const float apex_angle = std::atan2(arc.rise, arc.center);
     std::vector<glm::vec2> points(static_cast<std::size_t>(n) + 1);
     for (int i = 0; (2 * i) <= n; ++i) {
         const bool foot  = (i == 0);
@@ -70,7 +71,7 @@ auto make_kit_arch_head_points(
             const float angle = kit_pi * static_cast<float>(i) / static_cast<float>(n);
             point = glm::vec2{half_span * std::cos(angle), rise * std::sin(angle)};
         } else if (!foot) {
-            const float angle = apex_angle * static_cast<float>(2 * i) / static_cast<float>(n);
+            const float angle = arc.apex_angle * static_cast<float>(2 * i) / static_cast<float>(n);
             point = glm::vec2{(arc.radius * std::cos(angle)) - arc.center, arc.y_scale * arc.radius * std::sin(angle)};
         }
         points[static_cast<std::size_t>(i)]     = point;
@@ -95,7 +96,7 @@ auto get_kit_arch_head_point(const Kit_arch_head head, const float half_span, co
         return glm::vec2{half_span * std::cos(angle), rise * std::sin(angle)};
     }
     const Pointed_arc arc{half_span, rise};
-    const float       angle = std::atan2(arc.rise, arc.center) * 2.0f * t;
+    const float       angle = arc.apex_angle * 2.0f * t;
     return glm::vec2{(arc.radius * std::cos(angle)) - arc.center, arc.y_scale * arc.radius * std::sin(angle)};
 }
 

@@ -1816,7 +1816,8 @@ Derive ranges: `length` 2 - 6 modules (step 1), `wall` 0.2 - 0.5 m (0.05),
 `profile` all values. No parameter is in the default mask.
 
 At the defaults it has 92 triangles (budget 100); the most is 236 (a round head
-of 48 segments).
+of 48 segments). Built from
+`res/editor/kit_shapes/architecture.tunnel.json`.
 
 ## Nature kit
 

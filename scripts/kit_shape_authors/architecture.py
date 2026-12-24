@@ -3753,4 +3753,173 @@ def author_tower(editor):
     return shape
 
 
-AUTHORS = {"architecture.tower": author_tower, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_tunnel(editor):
+    shape = Shape_author(editor, "Tunnel", part="faces")
+    shape.image_zoom = 0.3
+    length = shape.length((0, 0), "length", "Size along X", 2.0, (1.0, 32.0), (2.0, 6.0, 1.0))
+    bore_width = shape.input((0, 420), name="bore_width", type="float", default=2.0, description="Clear width of the bore", unit="m", min=1.2, max=8.0,
+                             default_scale="meters")
+    bore_height = shape.input((0, 840), name="bore_height", type="float", default=2.4, description="Clear height of the bore", unit="m", min=2.3, max=8.0,
+                              default_scale="meters")
+    wall = shape.length((0, 1260), "wall", "Thickness of the stone beside and over the bore", 0.3, (0.1, 2.0), (0.2, 0.5, 0.05), scale="meters")
+    profile = shape.choice((0, 1680), "profile", "A round head, a pointed head, or a lintel", ("round", "pointed", "square"))
+    shape.seed((-300, 0))
+    segments = shape.input((0, 2100), name="segments", type="int", default=12, description="Segments along a round or a pointed head", unit="count",
+                           min=2, max=48)
+
+    # The head: n segments over the jambs, on a circle's arc for a pointed head, pressed down where it is lower than 1.2 of its half
+    # width. single(): as the float code rounds, since a check prints the width the outline gives.
+    form = shape.formulas((340, 0), {"length": length, "bore_width": bore_width, "bore": bore_height, "wall": wall, "profile": ("int", profile),
+                                     "segments": ("int", segments)}, [
+        "bool pointed = eq(profile, 1)",
+        "bool square = eq(profile, 2)",
+        "a = 0.5 * bore_width",
+        "deck = single(0.1)",                                    # the walking surface over the base
+        "rise = min(select(pointed, single(1.3) * a, a), single(0.6) * bore)",
+        "int steps = select(pointed, 2 * floor(segments / 2), segments)",     # of the head
+        "int corners = select(square, 4, steps + 3)",              # points of the bore's outline, from the right foot
+        "int edges = corners - 1",
+        "int crown = floor(corners / 2)",
+        "jamb = bore - rise",
+        "shift = single(deck + bore) - rise",                    # of the head over the base
+        "steep = max(rise, single(single(1.2) * a))",            # the rise of a pointed head's circle
+        "center = single(single(steep * steep) - single(a * a)) / (2 * a)",
+        "radius = a + center",
+        "squash = rise / steep",
+        "apex = atan2(steep, center)",
+        "half_l = 0.5 * length",
+        "start = -half_l",
+        "outer = a + wall",
+        "height = single(deck + bore) + wall"
+    ], width=560)
+
+    # The outline in (z, y).
+    outline = shape.formula_profile((1100, 0), {**form.take("a", "rise", "deck", "shift", "center", "radius", "squash", "apex", pointed="bool",
+                                                          square="bool", steps="int", corners="int"), "bore": bore_height}, [
+        "int h = i - 1",
+        "bool mirrored = gt(2 * h, steps)",
+        "int g = select(mirrored, steps - h, h)",
+        "angle = select(pointed, single(apex * 2 * g) / steps, single(single(pi) * g) / steps)",
+        "x = select(eq(g, 0), a, select(eq(2 * g, steps), 0, select(pointed, single(radius * single(cos(angle))) - center, a * single(cos(angle)))))",
+        "y = select(eq(g, 0), 0, select(eq(2 * g, steps), rise, select(pointed, single(squash * radius) * single(sin(angle)), rise * single(sin(angle)))))",
+        "bool foot = or(eq(i, 0), eq(i, corners - 1))",
+        "z = select(square, select(lt(i, 2), a, -a), select(foot, select(eq(i, 0), a, -a), select(mirrored, -x, x)))",
+        "up = select(square, select(or(eq(i, 1), eq(i, 2)), deck + bore, deck), select(foot, deck, y + shift))",
+        "z; up"
+    ], count=form["corners"])
+    shape.widths[outline] = 900
+
+    # Each section point at the start and at the end: the block's eight, then the outline's.
+    corners = shape.formula_points((2100, 0), form.take("half_l", "outer", "a", "deck", "height"), [
+        "x = select(eq(j, 0), -half_l, half_l)",
+        "z = select(lt(i, 4), select(eq(i, 0), -outer, select(eq(i, 1), -a, select(eq(i, 2), a, outer))), select(lt(i, 6), outer, -outer))",
+        "y = select(lt(i, 4), 0, select(or(eq(i, 4), eq(i, 7)), deck, height))",
+        "x; y; z"
+    ], count=8, around=2, width=640)
+    points = shape.formula_points((2100, 500), form.take("half_l"), [
+        "select(eq(j, 0), -half_l, half_l); p.y; p.x"
+    ], over=outline, around=2, before=corners)
+
+    # Each outline point's length from the right foot along the head's curve, not its segments: the curve is measured in 64 samples,
+    # and a head point j at t = j / steps reads between two of them. steps is at most 48, so no two read the same pair.
+    along = shape.formula_profile((2100, 1000), {**form.take("a", "rise", "center", "radius", "squash", "apex", "jamb", pointed="bool",
+                                                          square="bool", steps="int"), "bore": bore_height}, [
+        "u = i / 64",
+        "bool mirrored = gt(i, 32)",
+        "v = select(mirrored, 1 - u, u)",
+        "angle = select(pointed, apex * 2 * v, pi * v)",
+        "x = select(pointed, radius * cos(angle) - center, a * cos(angle))",
+        "y = select(pointed, squash * radius, rise) * sin(angle)",
+        "z = select(mirrored, -x, x)",
+        "before = sum",
+        "sum = select(eq(i, 0), 0, sum + sqrt((z - last_z) ^ 2 + (y - last_y) ^ 2))",
+        "last_z = z",
+        "last_y = y",
+        "int j = ceil((i - 1) * steps / 64)",
+        "at = j * 64 / steps",
+        "int low = min(floor(at), 63)",
+        "square_at = select(eq(i, 0), 0, select(eq(i, 1), bore, select(eq(i, 2), bore + 2 * a, 2 * bore + 2 * a)))",
+        "head_at = select(eq(i, 0), 0, jamb + before + (at - low) * (sum - before))",
+        # Two rows: a profile takes 256 points over all indices, met or not.
+        "if select(square, lt(i, 4), or(eq(i, 0), eq(low, i - 1))): select(square, square_at, head_at); 0",
+        "if and(not(square), eq(i, 64)): 2 * jamb + sum; 0"
+    ], count=65)
+    shape.widths[along] = 900
+    # The bore maps along X: u along X from the start, v around the outline. The block's points are on planar faces alone.
+    texture = shape.formula_points((3100, 500), {"length": length}, [
+        "j * length; p.x; 0"
+    ], over=along, around=2, before=corners)
+
+    # The narrowest of the bore up to the agent's head, over the outline's edges on the +Z side.
+    agent = shape.add("agent", (2100, 2100))
+    walk = shape.formula_points((3100, 2100), {**form.take("a", "deck"), "bore": bore_height, "h": (agent, CLEAR_HEIGHT)}, [
+        "level = single(deck + h)",
+        "bool edge = and(gt(i, 0), and(gt(last_z, 0), and(gt(p.y, last_y), and(le(last_y, level), ge(p.y, level)))))",
+        "at = last_z + single(single(single(p.x - last_z) * single(level - last_y)) / single(select(edge, p.y - last_y, 1)))",
+        "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(single(at), 0)), clear))",
+        "last_z = p.x",
+        "last_y = p.y",
+        "if eq(i, n - 1): select(gt(level, single(deck + bore)), 0, clear); 0; 0"
+    ], over=outline, width=900)
+    width = shape.part_node("point_at", (4100, 2100), {"points": walk}, index=-1)
+
+    # One facet to an index, in the order of the C++ shape: under the floor line and the fans at both ends by turns (the fans'
+    # triangles go around the section), the block's eight sides, the bore from its left foot to its right one, the floor. A point
+    # of the section has its point at the start and the next one at the end; the outline's are 8 on.
+    facets = shape.formulas((3100, 0), form.take(edges="int"), [
+        "int fans = 6 + 2 * (edges + 3)",                                  # where the fans end, and the sides and the bore after
+        "int sides = fans + 8",
+        "int facets = sides + edges + 1"
+    ], width=360)
+    bore_faces = shape.faces((4100, 0), points, {**form.take(corners="int", edges="int", crown="int"), **facets.take(fans="int", sides="int")}, [
+        "int left = corners + 7",                                          # the section's point at the left foot; 8 is the right one
+        # Under the floor line: three quads.
+        "int q = floor(i / 2)",
+        "int qc = select(eq(q, 0), left, select(eq(q, 1), 8, 4))",
+        "int qd = select(eq(q, 0), 7, select(eq(q, 1), left, 8))",
+        "if and(lt(i, 6), eq(i % 2, 0)): planar 2 * q; 2 * q + 2; 2 * qc; 2 * qd",
+        "if and(lt(i, 6), eq(i % 2, 1)): planar 2 * qd + 1; 2 * qc + 1; 2 * q + 3; 2 * q + 1",
+        # The fans: triangle t is the edge `edge` of the outline to a corner of the block, or one of the three between two fans.
+        "int t = floor((i - 6) / 2)",
+        "bool between = or(eq(t, 1), or(eq(t, crown + 1), eq(t, edges + 1)))",
+        "int edge = select(eq(t, 0), 0, select(le(t, crown), t - 1, select(eq(t, edges + 2), edges - 1, t - 2)))",
+        "int hub = select(eq(edge, 0), 4, select(eq(edge, edges - 1), 7, select(lt(edge, crown), 5, 6)))",
+        "int u = select(between, select(eq(t, 1), 4, select(eq(t, edges + 1), 6, 5)), hub)",
+        "int v = select(between, select(eq(t, 1), 5, select(eq(t, edges + 1), 7, 6)), edge + 9)",
+        "int w = select(between, select(eq(t, 1), 9, select(eq(t, edges + 1), left - 1, crown + 8)), edge + 8)",
+        "bool fan = and(ge(i, 6), lt(i, fans))",
+        "if and(fan, eq(i % 2, 0)): planar 2 * u; 2 * v; 2 * w",
+        "if and(fan, eq(i % 2, 1)): planar 2 * w + 1; 2 * v + 1; 2 * u + 1",
+        # The block's sides, the bore and the floor, each along X.
+        "int k = i - fans",
+        "int r = (k + 1) % 8",
+        "if and(ge(i, fans), lt(i, sides)): planar 2 * r; 2 * k; 2 * k + 1; 2 * r + 1",
+        "int s = 16 + 2 * (edges - 1 - (i - sides))",                      # the bore's edge at the start
+        "if and(ge(i, sides), lt(i, sides + edges)): s; s + 2; s + 3; s + 1",
+        "if eq(i, sides + edges): slot 1: planar 2 * left; 16; 17; 2 * left + 1"
+    ], node=shape.part, count=facets["facets"], map="given", links={"texture points": texture}, width=900)
+
+    shape.shape_output((5200, 0), (4850, 0), shape.part,
+        id="architecture.tunnel", kit="architecture", display_name="Tunnel",
+        description="Tunnel segment along X: a block of stone with a bore through it over a flat floor (slot floor) 0.1 m over "
+                    "the base. The bore has jambs under a round head, a pointed head, or a lintel. Segments join end to "
+                    "start.",
+        tags=["walkable", "opening", "tunnel", "tiles", "size:2x2.6x2.8"], material_slots=["stone", "floor"],
+        normal_style="smooth_with_hard_edges", hard_edge_angle=45.0, default_shading="smooth", collision="triangle_mesh",
+        mirror_planes=["x"])
+    for k, (name, side, x) in enumerate((("start", "-x", "start"), ("end", "+x", "half_l"))):
+        connector = shape.connector((4850, 700 + 210 * k), name, SIDES[side], at=("x", form[x]))
+        shape.link(form["deck"], connector, "y")
+    shape.connector((4850, 1120), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.check((5200, 900), "walkability", "less", "opening width {a} m is narrower than the agent's {b} m", (width, "x"), (agent, CLEAR_WIDTH))
+    shape.check((5200, 1200), "walkability", "less", "opening height {a} m is lower than the agent's {b} m", bore_height, (agent, CLEAR_HEIGHT))
+    shape.detail_count(segments)
+    for side in ("+x", "-x"):
+        shape.handle(length, side, at=(0.5, 0.95, 0.5))                  # over the opening
+    for side in ("+z", "-z"):
+        shape.handle(bore_width, side, kind="line", at=(1.0, 0.25, 0.5))
+    shape.from_base_handle(bore_height, "+y", at=(0.05, 0.5, 0.5))
+    return shape
+
+
+AUTHORS = {"architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

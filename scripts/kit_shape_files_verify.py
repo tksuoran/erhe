@@ -505,6 +505,12 @@ SWITCH_SHAPES = [
                   {"width": 16.0, "height": 30.0, "batter": 10.0, "wall": 0.7, "opening_width": 1.8, "opening_height": 3.4, "slit_rows": 2}, {"profile": "square", "top": "flat", "width": 2.5, "height": 3.5, "wall": 0.2},
                   {"seed": 17, "derive": ["profile", "width", "height", "batter", "wall", "top", "slit_rows"]}, {"shading": "faceted"}],
                  {"profile": "square", "width": 4.0}, ("left", "right"), {"slit_rows": 2}, "width", near=True, drag_from=3.0),
+    Switch_shape("architecture.tunnel",
+                 [{}, {"profile": "pointed"}, {"profile": "square"}, {"segments": 2}, {"profile": "pointed", "segments": 3},
+                  {"length": 1.0, "bore_width": 1.2, "bore_height": 2.3, "wall": 0.1, "segments": 48},
+                  {"profile": "pointed", "length": 32.0, "bore_width": 8.0, "bore_height": 8.0, "wall": 2.0, "segments": 48},
+                  {"seed": 17, "derive": ["length", "wall", "profile"]}, {"shading": "faceted"}],
+                 {"profile": "pointed", "bore_width": 3.0}, ("start", "end"), {"segments": 7}, "length", near=True, drag_from=3.0),
 ]
 
 
