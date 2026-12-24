@@ -131,6 +131,12 @@ refused while it is held.
 One step on half the faces of a sphere of 73344 corners takes 0.1 to 0.2 s in a debug
 build, frame included; a face move of the same selection takes 0.12 s.
 
+**Typed values.** The Properties window's Normal, Tangent and Handedness rows
+(`doc/editor/properties_window.md` "Selected elements") are the same edit without
+the gizmo, which is hidden meanwhile: `Transform_tool::begin_frame_value_edit()` and
+`apply_frame_values()`, with a `Frame_turn` of kind `values` that gives each corner
+the typed components.
+
 `scripts/normal_edit_verify.py --only gizmo` checks this section.
 
 ### Tip drag

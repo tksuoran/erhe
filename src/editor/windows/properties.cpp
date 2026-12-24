@@ -134,6 +134,7 @@ Properties::Properties(
     , m_context   {app_context}
     , m_dependency_rows{app_context}
     , m_scene_settings_edit{app_context}
+    , m_selected_element_rows{app_context, app_message_bus}
     , m_kit_piece_editor{std::make_shared<Kit_piece_editor>(app_context)}
     , m_kit_layout_editor{app_context}
     , m_floor_connection_rows{app_context}
@@ -2076,6 +2077,7 @@ void Properties::hidden()
     m_dependency_rows.abandon_edit();
     m_kit_layout_editor.abandon_edit();
     m_scene_settings_edit.commit();
+    m_selected_element_rows.abandon_edit();
 }
 
 void Properties::imgui()
@@ -2087,6 +2089,11 @@ void Properties::imgui()
     target_selector_imgui();
 
     const std::vector<std::shared_ptr<erhe::Item_base>>& items = effective_items();
+
+    // The selected mesh elements are part of the selection, which a pinned window does not show.
+    if (m_target.expired()) {
+        m_selected_element_rows.add_rows(*this, m_indent);
+    }
 
     const bool combined = (items.size() > 1) && (m_selection_mode == Selection_mode::combined);
     if (!combined) {
@@ -2163,6 +2170,7 @@ void Properties::imgui()
     m_scene_settings_edit.end();
     m_dependency_rows.end_lost_edit();
     m_kit_layout_editor.end_lost_edit();
+    m_selected_element_rows.end_lost_edit();
 
     material_properties(items);
 

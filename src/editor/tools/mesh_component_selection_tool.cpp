@@ -1143,6 +1143,7 @@ void Mesh_component_selection_tool::on_corner_frames_edited(
     const Welded_groups                 groups
 )
 {
+    m_context.app_message_bus->corner_frames_edited.send_message(Corner_frames_edited_message{});
     if (groups == Welded_groups::kept) {
         m_frame_overlay.update_corners(geometry, corners);
         return;

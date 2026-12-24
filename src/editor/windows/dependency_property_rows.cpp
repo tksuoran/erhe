@@ -249,15 +249,9 @@ template <typename T>
     return text;
 }
 
-constexpr const char* c_mixed_format = "mixed"; // a format without a conversion: the drag prints it verbatim
-constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
+} // anonymous namespace
 
-// `count` drag widgets side by side, one per component (the layout of
-// ImGui::DragScalarN); a mixed component shows "mixed" in a tinted
-// frame in place of its value. Ctrl+click still opens the text input
-// with the first item's value (ImGui substitutes the type's default
-// print format for a format without a conversion).
-[[nodiscard]] auto drag_components(
+auto drag_components(
     const ImGuiDataType data_type,
     void* const         values,
     const int           count,
@@ -266,7 +260,7 @@ constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
     const void* const   min,
     const void* const   max,
     const char* const   format,
-    const uint32_t      linked = 0u // these are read only
+    const uint32_t      linked
 ) -> bool
 {
     const std::size_t stride  = (data_type == ImGuiDataType_Float) ? sizeof(float) : sizeof(int);
@@ -301,6 +295,8 @@ constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
     ImGui::EndGroup();
     return changed;
 }
+
+namespace {
 
 // One drag field per array element (D34), wrapped into lines of four so a
 // list of up to c_max_array_elements stays readable, all in one group so

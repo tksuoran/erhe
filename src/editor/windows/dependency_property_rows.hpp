@@ -7,6 +7,7 @@
 #include "erhe_property/property_value.hpp"
 
 #include <glm/glm.hpp>
+#include <imgui/imgui.h>
 
 #include <cstdint>
 #include <functional>
@@ -26,6 +27,24 @@ class Keying_request;
 class Operation;
 class Property_editor;
 enum class Key_mark : unsigned int;
+
+// How a row shows a value the selected items disagree on.
+inline constexpr const char* c_mixed_format = "mixed"; // a format without a conversion: the drag prints it verbatim
+inline constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
+
+// `count` drag widgets side by side, one per component (the layout of ImGui::DragScalarN); a mixed component shows
+// "mixed" in a tinted frame, and Ctrl+click still opens the text input with the given value.
+[[nodiscard]] auto drag_components(
+    ImGuiDataType data_type,
+    void*         values,
+    int           count,
+    uint32_t      mixed,
+    float         speed,
+    const void*   min,
+    const void*   max,
+    const char*   format,
+    uint32_t      linked = 0u // these are read only
+) -> bool;
 
 // Generic Properties-window rows for the registered properties of one or
 // more items (doc/erhe/property_system.md D12): one widget per

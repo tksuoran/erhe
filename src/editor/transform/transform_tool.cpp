@@ -3665,6 +3665,26 @@ auto Transform_tool::is_vector_turn_active() const -> bool
     return m_frame_transform.is_active() && (m_frame_transform.get_driver() == Frame_edit_driver::vector);
 }
 
+auto Transform_tool::begin_frame_value_edit() -> std::uint64_t
+{
+    if (m_scalar_drag.active || is_component_edit_active() || is_transform_tool_active() || m_scripted_drag_active) {
+        return 0;
+    }
+    m_frame_transform.begin_values(m_context);
+    return m_frame_transform.is_active() ? ++m_frame_value_serial : 0;
+}
+
+auto Transform_tool::apply_frame_values(const Frame_values& values) -> Frame_values_refusal
+{
+    m_frame_transform.apply(m_context, Frame_turn{.kind = Frame_turn::Kind::values, .values = values});
+    return m_frame_transform.get_refusal();
+}
+
+auto Transform_tool::is_frame_value_edit_active(const std::uint64_t serial) const -> bool
+{
+    return m_frame_transform.is_active() && (m_frame_transform.get_driver() == Frame_edit_driver::values) && (serial == m_frame_value_serial);
+}
+
 void Transform_tool::on_component_transform_mode_changed()
 {
     m_frame_transform.mark_anchor_stale();
@@ -3713,7 +3733,7 @@ auto Transform_tool::get_shown_handle_tools() const -> Shown_handle_tools
         // Only on the hovered point; the selection away from the pointer shows no gizmo.
         return Shown_handle_tools{.translate = m_point_set->get_hot_point().has_value(), .rotate = false, .scale = false};
     }
-    if (is_vector_turn_active()) {
+    if (m_frame_transform.is_active() && (m_frame_transform.get_driver() != Frame_edit_driver::gizmo)) {
         return Shown_handle_tools{.translate = false, .rotate = false, .scale = false};
     }
     if (is_frame_rotation_gizmo()) {

@@ -240,6 +240,17 @@ void Mesh_frame_transform::begin(App_context& context, const Mesh_transform_mode
     begin_holds();
 }
 
+void Mesh_frame_transform::begin_values(App_context& context)
+{
+    m_groups.clear();
+    m_geometry_edits.clear();
+    m_driver       = Frame_edit_driver::values;
+    m_of_selection = true;
+    m_refusal      = Frame_values_refusal::none;
+    add_selection(context);
+    begin_holds();
+}
+
 void Mesh_frame_transform::add_selection(const App_context& context)
 {
     const Mesh_component_selection& selection = *context.mesh_component_selection;
@@ -461,6 +472,7 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
     // A normal is shown through the inverse transpose of the node's matrix M and a tangent through M, so the turn R in the
     // world is transpose(M) R inverse(transpose(M)) on a normal of the mesh and inverse(M) R M on a tangent.
     const bool       is_twist   = frame_turn.kind == Frame_turn::Kind::twist;
+    const bool       is_values  = frame_turn.kind == Frame_turn::Kind::values;
     const glm::dmat3 turn       = glm::mat3_cast(frame_turn.rotation);
     const double     cosine     = std::cos(frame_turn.angle);
     const double     sine       = std::sin(frame_turn.angle);
@@ -479,6 +491,24 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
             const glm::dvec3    start_tangent  = to_dvec3(start.tangent);
             glm::dvec3          normal         = start_normal;
             glm::dvec3          tangent        = start_tangent;
+            if (is_values) {
+                Corner_frame&       current = edit.current[element];
+                const Frame_values& values  = frame_turn.values;
+                current = start;
+                m_refusal = set_values(current, values);
+                if (m_refusal != Frame_values_refusal::none) {
+                    return false;
+                }
+                const bool is_new =
+                    (current.handedness != start.handedness) ||
+                    (glm::distance(to_dvec3(current.normal),  start_normal)  > c_min_turn) ||
+                    (glm::distance(to_dvec3(current.tangent), start_tangent) > c_min_turn);
+                if (!is_new) {
+                    current = start;
+                }
+                is_changed = is_changed || is_new;
+                continue;
+            }
             if (is_twist) {
                 const glm::dvec3 shown_normal  = glm::normalize(glm::transpose(to_node) * start_normal);
                 const glm::dvec3 shown_tangent = glm::normalize(group.world_from_node * start_tangent);
@@ -509,6 +539,40 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
         }
     }
     return is_changed;
+}
+
+auto Mesh_frame_transform::set_values(Corner_frame& frame, const Frame_values& values) -> Frame_values_refusal
+{
+    const auto merged = [](const GEO::vec3f& own, const glm::vec3& typed, const std::uint32_t mask) {
+        return glm::dvec3{
+            ((mask & 1u) != 0u) ? typed.x : own.x,
+            ((mask & 2u) != 0u) ? typed.y : own.y,
+            ((mask & 4u) != 0u) ? typed.z : own.z
+        };
+    };
+    const auto is_direction = [](const glm::dvec3& v) {
+        return is_finite(v) && (glm::length(v) > c_min_turn);
+    };
+    if (values.normal_mask != 0u) {
+        const glm::dvec3 normal = merged(frame.normal, values.normal, values.normal_mask);
+        if (!is_direction(normal)) {
+            return Frame_values_refusal::normal;
+        }
+        frame = erhe::geometry::set_normal(frame, to_geo_vec3f(glm::normalize(normal)));
+    }
+    if (values.tangent_mask != 0u) {
+        const glm::dvec3 tangent = merged(frame.tangent, values.tangent, values.tangent_mask);
+        if (!is_direction(tangent) || (glm::length(glm::cross(to_dvec3(frame.normal), glm::normalize(tangent))) < erhe::geometry::c_min_tangent_sine)) {
+            return Frame_values_refusal::tangent;
+        }
+        frame.tangent = erhe::geometry::orthonormalize(
+            Raw_corner_frame{.normal = frame.normal, .tangent = GEO::vec4f{to_geo_vec3f(glm::normalize(tangent)), frame.handedness}}
+        ).tangent;
+    }
+    if (values.handedness != 0.0f) {
+        frame.handedness = values.handedness;
+    }
+    return Frame_values_refusal::none;
 }
 
 void Mesh_frame_transform::write_geometry(Geometry_edit& edit, const State state)
@@ -579,9 +643,23 @@ void Mesh_frame_transform::apply(App_context& context, const Frame_turn& turn)
     if (!m_active) {
         return;
     }
-    const bool is_turned = (turn.kind == Frame_turn::Kind::twist)
-        ? (std::abs(turn.angle) > c_min_turn)
-        : (glm::length(glm::dvec3{turn.rotation.x, turn.rotation.y, turn.rotation.z}) > (0.5 * c_min_turn));
+    m_refusal = Frame_values_refusal::none;
+    bool is_turned = false;
+    switch (turn.kind) {
+        case Frame_turn::Kind::world: {
+            is_turned = glm::length(glm::dvec3{turn.rotation.x, turn.rotation.y, turn.rotation.z}) > (0.5 * c_min_turn);
+            break;
+        }
+        case Frame_turn::Kind::twist: {
+            is_turned = std::abs(turn.angle) > c_min_turn;
+            break;
+        }
+        case Frame_turn::Kind::values: {
+            is_turned            = (turn.values.normal_mask != 0u) || (turn.values.tangent_mask != 0u) || (turn.values.handedness != 0.0f);
+            m_values_description = (turn.values.normal_mask != 0u) ? "Set Normals" : (turn.values.tangent_mask != 0u) ? "Set Tangents" : "Set Handedness";
+            break;
+        }
+    }
     if (is_turned && m_geometry_edits.empty()) {
         for (Group& group : m_groups) {
             group.fork_if_shared(context);
@@ -613,7 +691,9 @@ void Mesh_frame_transform::commit(App_context& context)
     // The operations make the edit from the start again, and their undo restores the primitives as they were then.
     write_state(context, State::start);
 
-    const std::string                       description = (m_mode == Mesh_transform_mode::rotate_frames) ? "Rotate Frames" : "Rotate Normals";
+    const std::string                       description =
+        (m_driver == Frame_edit_driver::values)       ? m_values_description :
+        (m_mode == Mesh_transform_mode::rotate_frames) ? "Rotate Frames"      : "Rotate Normals";
     std::vector<std::shared_ptr<Operation>> operations;
     std::vector<Corner_frame_edit>          edits;
     std::vector<bool>                       is_operation_made(m_geometry_edits.size(), false);

@@ -474,6 +474,11 @@ public:
     auto begin_vector_turn(Mesh_transform_mode mode, const Frame_edit_corners& corners) -> bool; // false: refused
     void apply_vector_turn(const Frame_turn& turn);
     [[nodiscard]] auto is_vector_turn_active() const -> bool;
+    // Typed frame values from the Properties window: an edit of the selection's corners without the gizmo, ended like a
+    // tip drag. begin returns the edit's serial, 0 when it is refused.
+    [[nodiscard]] auto begin_frame_value_edit() -> std::uint64_t;
+    [[nodiscard]] auto apply_frame_values(const Frame_values& values) -> Frame_values_refusal;
+    [[nodiscard]] auto is_frame_value_edit_active(std::uint64_t serial) const -> bool;
     // The transform mode setting changed: ends a frame rotation in progress without an operation.
     void on_component_transform_mode_changed();
 
@@ -689,6 +694,7 @@ private:
 
     Mesh_component_transform m_component_transform;
     Mesh_frame_transform     m_frame_transform;
+    std::uint64_t            m_frame_value_serial{0}; // of the last value edit
     Point_set_transform      m_point_set_transform;
     IPoint_set*              m_point_set{nullptr}; // the point set anchoring the gizmo while m_component_source is point_set
 

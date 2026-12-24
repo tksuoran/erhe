@@ -224,6 +224,11 @@ Shift, twists that keep the normals, also seen along their plane, snapping, the 
 the silhouette and back, clicks, the Box gesture, the gizmo's rings, a resting pointer, vectors
 off, and an instance in Fork mode; it writes `tip_*.png`. The
 script launches through `prepared_asset_verify.editor_client()`.
+`--only properties` checks the Properties window's selected element rows
+(`doc/editor/properties_window.md` "Selected elements") with scripted pointer and keyboard
+input: the rows with the selection, equal and mixed values, typed and dragged values against
+the Geometry and the GPU vertices, one undo entry, Escape, refused input, two meshes and a
+brush instance in Fork mode; it writes `selected_elements.png`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").

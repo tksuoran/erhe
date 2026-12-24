@@ -31,6 +31,25 @@ class Transform_tool_shared;
 // The transform mode of the active component mode: corner mode has its own setting (doc/editor/transform.md "Frame rotation").
 [[nodiscard]] auto get_component_transform_mode(const App_context& context) -> Mesh_transform_mode;
 
+// What a value edit gives every corner: the components a mask names, in the mesh's local space.
+class Frame_values
+{
+public:
+    glm::vec3     normal      {0.0f};
+    glm::vec3     tangent     {0.0f};
+    std::uint32_t normal_mask {0};    // bit per component
+    std::uint32_t tangent_mask{0};
+    float         handedness  {0.0f}; // 0: each corner keeps its own
+};
+
+// Why a value edit is not applied: what some corner would get is zero, not finite or (a tangent) along its normal.
+enum class Frame_values_refusal : unsigned int
+{
+    none = 0,
+    normal,
+    tangent
+};
+
 // How an edit turns the corners it holds, from the start.
 class Frame_turn
 {
@@ -38,17 +57,20 @@ public:
     enum class Kind : unsigned int
     {
         world = 0, // all by one rotation in the world
-        twist      // the tangents, each about its own normal as shown
+        twist,     // the tangents, each about its own normal as shown
+        values     // not a turn: the corners take typed values
     };
     Kind       kind    {Kind::world};
     glm::dquat rotation{1.0, 0.0, 0.0, 0.0}; // world
     double     angle   {0.0};                // twist, in radians
+    Frame_values values{};                   // values
 };
 
 enum class Frame_edit_driver : unsigned int
 {
-    gizmo = 0, // or a value edit
-    vector     // the drag of a drawn vector's tip
+    gizmo = 0, // or a turn typed in the Transform window
+    vector,    // the drag of a drawn vector's tip
+    values     // the Normal, Tangent and Handedness rows of the Properties window
 };
 
 // The corners a vector drag turns: without a mesh, those of the selection.
@@ -60,8 +82,8 @@ public:
     std::span<const GEO::index_t>      corners; // ascending
 };
 
-// Turns the corner normals or tangent frames of the mesh component selection, or those of one drawn vector
-// (doc/editor/transform.md "Frame rotation").
+// Turns the corner normals or tangent frames of the mesh component selection, or those of one drawn vector, or gives the
+// selection's corners typed values (doc/editor/transform.md "Frame rotation").
 class Mesh_frame_transform
 {
 public:
@@ -74,6 +96,8 @@ public:
     void begin (App_context& context, Mesh_transform_mode mode, const Frame_edit_corners& corners); // of a vector drag
     void apply (App_context& context, const Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor);
     void apply (App_context& context, const Frame_turn& turn);
+    void begin_values(App_context& context); // of the selection
+    [[nodiscard]] auto get_refusal() const -> Frame_values_refusal { return m_refusal; } // of the last apply()
     void commit(App_context& context);
     void cancel(App_context& context);
 
@@ -167,6 +191,8 @@ private:
     // Writes the state into the Geometry objects, the vertices and the drawn vectors.
     void write_state    (App_context& context, State state);
     static void write_geometry(Geometry_edit& edit, State state);
+    // Gives the frame the typed values; on a refusal it is left part way.
+    [[nodiscard]] static auto set_values(erhe::geometry::Corner_frame& frame, const Frame_values& values) -> Frame_values_refusal;
     void finish         ();
 
     std::vector<Anchor_part>   m_anchor_parts;
@@ -178,6 +204,8 @@ private:
     Frame_edit_driver          m_driver{Frame_edit_driver::gizmo};
     bool                       m_of_selection{true};
     bool                       m_active{false};
+    Frame_values_refusal       m_refusal{Frame_values_refusal::none};
+    const char*                m_values_description{""}; // of the last applied values
     std::vector<GEO::index_t>  m_corner_scratch;
 };
 

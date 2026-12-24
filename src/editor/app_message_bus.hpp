@@ -29,6 +29,7 @@ public:
     erhe::message_bus::Message_bus<Graphics_settings_message,     queue> graphics_settings;
     erhe::message_bus::Message_bus<Node_touched_message,          sync>  node_touched;
     erhe::message_bus::Message_bus<Mesh_geometry_changed_message, sync>  mesh_geometry_changed;
+    erhe::message_bus::Message_bus<Corner_frames_edited_message, sync>   corner_frames_edited;
     erhe::message_bus::Message_bus<Mesh_materials_changed_message, sync> mesh_materials_changed;
     erhe::message_bus::Message_bus<Kit_values_changed_message,    sync>  kit_values_changed;
     erhe::message_bus::Message_bus<Kit_shape_changed_message,     sync>  kit_shape_changed;

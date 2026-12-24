@@ -516,7 +516,8 @@ The sets come from `erhe_geometry/corner_frame.hpp`, so vertex and edge mode
 name no corners on a Geometry without connectivity, which corner frame edits
 refuse too. A switch into corner mode reads the corners from the old mode's
 set. Call it at the change (an edit, `Mesh_component_selection_changed_message`,
-the mode message), never per frame.
+the mode message), never per frame. The Properties window shows and edits the
+frames of these corners (`doc/editor/properties_window.md` "Selected elements").
 
 The Geometry Spreadsheet's row selection and the operations that install a
 post-operation selection (`set_after_operation()`, extrude) write their sets
@@ -712,7 +713,8 @@ vectors to the world, because a separate corner's start depends on the camera, a
 a frame of a steady view allocates nothing.
 
 **Edits in place** call `Mesh_component_selection_tool::on_corner_frames_edited()`
-with the Geometry and the corners whose points, faces or frames were written.
+with the Geometry and the corners whose points, faces or frames were written; it
+sends `Corner_frames_edited_message` for the other readers of the frames.
 `Welded_groups::kept` rewrites the drawn vectors of those corners and the mean edge
 length: the vertex drag of `Mesh_component_transform` calls it at every step.
 `Welded_groups::changed` drops the weld state and makes the lists again, which costs

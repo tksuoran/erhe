@@ -284,6 +284,46 @@ A new hand-written row gets a new enumerator in `Property_row_id`; a helper
 that adds rows for several objects takes the enumerator or the instance from
 its caller (`Properties::buffer_mesh_properties`, `add_config_section`).
 
+## 7. Selected elements
+
+While a component mode has a live selection (`doc/editor/mesh_component_selection.md`),
+the window shows a "Selected Elements" group above the item sections, over the
+corners `get_selected_corners()` names in all selected meshes
+(`windows/selected_element_rows.hpp`). The group belongs to the selection: a
+pinned window leaves it out, and it is the same in the Individual and Combined
+modes. It is no property row: no context menu, keying, Copy or edit hook.
+
+| Row | Shows | Edit |
+|-----|-------|------|
+| Corners | "3 of 2 points": the corners and the points, edges or faces that name them; "in 2 meshes"; corners of meshes that take no frame edit as "not editable" | - |
+| Normal | The corners' normals in the mesh's space | Each corner keeps its own tangent, squared to the new normal |
+| Tangent | Their tangents | Squared to each corner's normal |
+| Handedness | +1 or -1 | The sign of the bitangent |
+
+A value the corners differ in by more than 1e-5 shows "mixed", per component
+for the vectors. An edit is absolute: every corner gets the value. A component
+edit sets that component on every corner, keeps the other two of each and
+normalizes; as in the generic rows, a component left at the value the row
+started with counts as not edited.
+
+A vector row is one edit from its first change until no widget of the row is
+active: Tab moves between the components within it, so a whole vector is typed
+and then normalized. Meanwhile the row holds the typed or dragged numbers and
+the viewport shows the result of every step. Ending it records one undo entry,
+"Set Normals" or "Set Tangents", over all meshes; a combo choice is one entry,
+"Set Handedness". Escape takes the edit back. A vector that would leave some
+corner zero or not finite, or a tangent along a corner's normal, changes
+nothing, and a "Problem" row says so until the next edit or another selection.
+
+The edit is `Mesh_frame_transform` ("Frame rotation" in
+`doc/editor/transform.md`), so the Shared / Fork setting, locked and skinned
+meshes, and what cancels it are those of the gizmo. The rows are read only
+during a play. The shown values are read again on a change of the selection, the
+mode, a geometry or stored corner frames (`Corner_frames_edited_message`), so
+they follow a gizmo, tip or vertex drag, never per frame.
+
+`scripts/normal_edit_verify.py --only properties` checks this section.
+
 ## Future work
 
 - The rows of editor-global settings and tools become registered properties;

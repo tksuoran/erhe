@@ -17,6 +17,12 @@ enum class Property_row_id : uint32_t
     // properties
     properties_item,
     properties_combined_items,
+    properties_selected_elements,
+    properties_selected_corners,
+    properties_selected_normal,
+    properties_selected_tangent,
+    properties_selected_handedness,
+    properties_selected_refusal,
     properties_scene_settings_reset,
     properties_background,
     properties_clear_color,

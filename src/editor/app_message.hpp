@@ -126,6 +126,11 @@ public:
     std::shared_ptr<erhe::scene::Mesh> mesh{};
 };
 
+// Stored corner frames of a Geometry changed in place: a step of a live edit, which swaps no primitive.
+class Corner_frames_edited_message
+{
+};
+
 // What changed the Brush tool's kit values without the Level Kit window's rows (doc/editor/level_tools.md).
 enum class Kit_values_change : unsigned int {
     next_seed = 0, // the tool took the next seed after a placed piece ("New Seed Per Piece")

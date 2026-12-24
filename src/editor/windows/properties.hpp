@@ -7,6 +7,7 @@
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_texture_map_job.hpp"
 #include "windows/property_editor.hpp"
+#include "windows/selected_element_rows.hpp"
 #include "windows/dependency_property_rows.hpp"
 
 #include "erhe_message_bus/message_bus.hpp"
@@ -199,6 +200,7 @@ private:
 
     Dependency_property_rows m_dependency_rows;
     Scene_settings_edit      m_scene_settings_edit; // the "Scene Overrides" group's rows
+    Selected_element_rows    m_selected_element_rows;
 
     Selection_mode                     m_selection_mode{Selection_mode::combined};
 

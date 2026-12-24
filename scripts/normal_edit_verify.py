@@ -28,9 +28,12 @@ Groups (--only <group>, repeatable; default: all):
     tip       dragging the tip of a drawn vector (doc/editor/transform.md "Tip drag"): the tip under the pointer in every mode,
               held against committed, undo and Escape, what turns, twists, stretched and mirrored nodes, the silhouette of the
               sphere, clicks, the Box gesture, an instance in Fork mode, images
+    properties the "Selected Elements" rows of the Properties window (doc/editor/properties_window.md "Selected elements"):
+              shown with the selection, equal and mixed values, typed and dragged values against the Geometry and the GPU,
+              one undo entry, Escape, refused input, two meshes, a brush instance in Fork mode, an image
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only tip]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only tip] [--only properties]
 
 Exit code 0 when every check passes.
 """
@@ -3094,6 +3097,277 @@ def run_tip(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+PROPERTIES = "Properties"
+ROW_BOX    = "np_box"
+ROW_BOX2   = "np_box2"
+ROW_BALL   = "np_ball"   # two instances of one brush: a shared Geometry
+ROW_TWIN   = "np_ball_twin"
+MIXED      = "mixed"
+
+
+class Rows:
+    """The "Selected Elements" rows of the Properties window, driven by the pointer and the keyboard."""
+
+    def __init__(self, e):
+        self.e = e
+
+    def items(self):
+        self.e.call("wait_frames", {"frames": 2})
+        return self.e.call("get_imgui_items", {"window": PROPERTIES, "limit": 3000, "visible_only": False})["items"]
+
+    def item(self, label, items=None):
+        return next((i for i in (self.items() if items is None else items) if i.get("display_label") == label), None)
+
+    def values(self):
+        """{row: value}: the three numbers of a vector as floats or "mixed", the handedness and the count as text."""
+        result = {}
+        for item in self.items():
+            label = item.get("display_label", "")
+            if label.startswith("Corners.") or label.startswith("Problem."):
+                row, _, text = label.partition(".")
+                result[row] = text
+            elif label in ("Normal.x", "Tangent.x"):
+                result[label[:-2]] = [x if x == MIXED else float(x) for x in item["value"].split()]
+            elif label == "Handedness":
+                result[label] = item["value"]
+        return result
+
+    def type(self, row, *texts):
+        """Types into the components from x on, moving with Tab; None leaves one as it is."""
+        item = self.item(f"{row}.x")
+        self.e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
+        self.e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": ["ctrl"]})
+        for index, text in enumerate(texts):
+            if index > 0:
+                self.e.call("key_press", {"key": "tab"})
+            if text is not None:
+                self.e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+                self.e.call("type_text", {"text": text})
+        self.e.call("key_press", {"key": "enter"})
+        self.e.settle()
+
+    def drag(self, label, pixels):
+        """Holds a drag of one component."""
+        item = self.item(label)
+        self.e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
+        rect = self.e.call("get_imgui_item_rect", {"window": PROPERTIES, "id": item["id"]})
+        rect = rect.get("rect", rect)
+        start = [rect["x"] + 0.5 * rect["width"], rect["y"] + 0.5 * rect["height"]]
+        self.e.call("mouse_drag", {"from": start, "to": [start[0] + pixels, start[1]], "frames": 4, "hold": True})
+        self.e.call("wait_frames", {"frames": 2})
+
+    def release(self):
+        self.e.call("mouse_release", {"button": "left"})
+        self.e.settle()
+
+    def choose_handedness(self, entry):
+        item = self.item("Handedness")
+        self.e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
+        self.e.call("imgui_click", {"window": PROPERTIES, "id": item["id"]})
+        self.e.call("wait_frames", {"frames": 2})
+        self.e.call("imgui_click", {"label": entry})
+        self.e.settle()
+
+
+def shown_frames(e, node, corners):
+    return [(x["normal"], x["tangent"], x["handedness"]) for x in (frame_entries(e.frames(node, corners=corners))[c] for c in corners)]
+
+
+def stored_frames(e, node, corners):
+    """The corners' frames as the Geometry shows them, their GPU bytes checked against them."""
+    frames, streams = shown_frames(e, node, corners), e.gpu(node)
+    off = max(max(angle(n, gpu_vertex(streams, "normal", c)), angle(t, gpu_vertex(streams, "tangent", c)[:3])) for c, (n, t, _) in zip(corners, frames))
+    sign = all(gpu_vertex(streams, "tangent", c)[3] == w for c, (_, _, w) in zip(corners, frames))
+    check_true(f"{node}: the GPU vertices hold the Geometry's frames", (off < 0.01) and sign, f"{off:.4f} degrees, handedness {sign}")
+    return frames
+
+
+def near(a, b, tolerance=1e-5):
+    return all((x == y) if MIXED in (x, y) else abs(x - y) <= tolerance for x, y in zip(a, b))
+
+
+def expected_row(vectors):
+    return [vectors[0][c] if all(abs(v[c] - vectors[0][c]) <= 1e-5 for v in vectors) else MIXED for c in range(3)]
+
+
+def replaced(vector, component, value):
+    return [value if i == component else x for i, x in enumerate(vector)]
+
+
+def rows_selection(e, rows, box):
+    print("\n[properties] the rows and the selection, equal and mixed values")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    check_true("no rows in Object mode", rows.values() == {}, str(rows.values()))
+    select(e, ROW_BOX, "face", {0})
+    face = sorted(box.named("face", [0]))
+    frames = shown_frames(e, ROW_BOX, face)
+    shown = rows.values()
+    check_true("a face: the count and the four rows", (shown.get("Corners") == "4 of 1 face") and (set(shown) == {"Corners", "Normal", "Tangent", "Handedness"}), str(shown))
+    check_true("equal values are shown", near(shown["Normal"], frames[0][0]) and near(shown["Tangent"], expected_row([t for _, t, _ in frames])) and (shown["Handedness"] == f"{int(frames[0][2]):+d}"), f"{shown} {frames[0]}")
+    vertex = box.corner_vertex[face[0]]
+    pair = [face[0], next(c for c, v in sorted(box.corner_vertex.items()) if (v == vertex) and (c != face[0]))]
+    select(e, ROW_BOX, "corner", set(pair))
+    frames = shown_frames(e, ROW_BOX, sorted(pair))
+    shown = rows.values()
+    normals = expected_row([n for n, _, _ in frames])
+    check_true("two corners of one point: differing components are mixed", (shown.get("Corners") == "2 of 1 point") and (normals.count(MIXED) == 2) and near(shown["Normal"], normals) and near(shown["Tangent"], expected_row([t for _, t, _ in frames])), f"{shown} {frames}")
+    e.call("clear_mesh_component_selection")
+    check_true("the rows go with the selection", rows.values() == {}, str(rows.values()))
+    select(e, ROW_BOX, "face", {0})
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    check_true("and with the component mode", rows.values() == {}, str(rows.values()))
+    return face, sorted(pair)
+
+
+def rows_typed(e, rows, box, face, pair):
+    print("\n[properties] typed values")
+    select(e, ROW_BOX, "face", {0})
+    start, entries = Frame_state(e, [ROW_BOX]), e.undo_entries()
+    before = shown_frames(e, ROW_BOX, face)
+    rows.type("Normal", "1", "2", "2")
+    normal = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
+    after = stored_frames(e, ROW_BOX, face)
+    check_true("a typed normal, normalized as a whole, on all four corners", all(near(n, normal) for n, _, _ in after), str(after[0]))
+    squared = [normalized([t - dot(old, normal) * n for t, n in zip(old, normal)]) for _, old, _ in before]
+    check_true("each corner keeps its tangent, squared", all(near(t, s) for (_, t, _), s in zip(after, squared)), f"{after[0][1]} {squared[0]}")
+    shown = rows.values()
+    check_true("the row then shows the normalized value", near(shown["Normal"], normal), str(shown))
+    check_true("one undo entry, selection kept", (e.undo_entries() == entries + ["Set Normals"]) and (selection_of(e, ROW_BOX)["face"] == {0}), str(e.undo_entries()[len(entries):]))
+    committed = Frame_state(e, [ROW_BOX])
+    e.undo()
+    check_true("undo is exact", not start.differences(Frame_state(e, [ROW_BOX])))
+    e.redo()
+    check_true("redo is exact", not committed.differences(Frame_state(e, [ROW_BOX])))
+    e.undo()
+
+    select(e, ROW_BOX, "corner", set(pair))
+    before = shown_frames(e, ROW_BOX, pair)
+    rows.type("Normal", None, "0.5")
+    after = stored_frames(e, ROW_BOX, pair)
+    check_true("one component of a mixed normal: each corner keeps its other two", all(near(n, normalized(replaced(old, 1, 0.5))) for (n, _, _), (old, _, _) in zip(after, before)), f"{after} {before}")
+    e.undo()
+
+    select(e, ROW_BOX, "face", {0})
+    before = shown_frames(e, ROW_BOX, face)
+    entries = e.undo_entries()
+    rows.type("Tangent", "1", "1", "1")
+    after = stored_frames(e, ROW_BOX, face)
+    n = before[0][0]
+    squared = normalized([1.0 - sum(n) * x for x in n])
+    check_true("a typed tangent is squared to the normal", all(near(t, squared) and near(m, n) for m, t, _ in after), f"{after[0]} {squared}")
+    check_true("one undo entry", e.undo_entries() == entries + ["Set Tangents"], str(e.undo_entries()[len(entries):]))
+    e.undo()
+
+    wanted = -before[0][2]
+    rows.choose_handedness(f"{int(wanted):+d}")
+    after = stored_frames(e, ROW_BOX, face)
+    element = e.scene_call("get_mesh_attribute_values", {"node_name": ROW_BOX, "domain": "corner", "indices": [face[0]]})["elements"][0]
+    bitangent = element["attributes"]["corner_bitangent"]["value"]
+    check_true("handedness flips the bitangent", all(w == wanted for _, _, w in after) and near(bitangent, [wanted * x for x in cross(after[0][0], after[0][1])]), f"{after[0]} {bitangent}")
+    check_true("one undo entry", e.undo_entries() == entries + ["Set Handedness"], str(e.undo_entries()[len(entries):]))
+    rows.choose_handedness(f"{int(wanted):+d}")
+    check_true("the value every corner has adds nothing", e.undo_entries() == entries + ["Set Handedness"], str(e.undo_entries()[len(entries):]))
+    e.undo()
+    check_true("undo is exact", not start.differences(Frame_state(e, [ROW_BOX])))
+
+
+def rows_refused(e, rows):
+    print("\n[properties] refused input")
+    select(e, ROW_BOX, "face", {0})
+    start, entries = Frame_state(e, [ROW_BOX]), e.undo_entries()
+    normal = rows.values()["Normal"]
+    along = [f"{x:.6f}" for x in normal]
+    for label, row, texts in (("a zero normal", "Normal", ("0", "0", "0")), ("a non-finite normal", "Normal", ("1e39",)), ("a tangent along the normal", "Tangent", along)):
+        rows.type(row, *texts)
+        shown = rows.values()
+        check_true(f"{label} is refused, said so, and changes nothing", ("Refused" in shown.get("Problem", "")) and not start.differences(Frame_state(e, [ROW_BOX])) and (e.undo_entries() == entries), f"{shown} {e.undo_entries()[len(entries):]}")
+    select(e, ROW_BOX, "face", {1})
+    check_true("the problem goes with the selection", "Problem" not in rows.values(), str(rows.values()))
+
+
+def rows_drag(e, rows, face):
+    print("\n[properties] a held drag")
+    select(e, ROW_BOX, "face", {0})
+    start, entries = Frame_state(e, [ROW_BOX]), e.undo_entries()
+    rows.drag("Normal.x", 40)
+    held = Frame_state(e, [ROW_BOX])
+    live = rows.values()
+    changed = changed_by_copy(start.gpu[ROW_BOX], held.gpu[ROW_BOX])
+    check_true("held: the fill and the solid wireframe copy show it", set(changed) == {"vertex", "expanded_vertex"}, str(changed))
+    check_true("held: no undo entry yet", e.undo_entries() == entries)
+    rows.release()
+    committed = Frame_state(e, [ROW_BOX])
+    check_true("held equals committed", not held.differences(committed), str(held.differences(committed)))
+    after = stored_frames(e, ROW_BOX, face)
+    check_true("one undo entry, the row normalized", (e.undo_entries() == entries + ["Set Normals"]) and near(rows.values()["Normal"], after[0][0]), f"{e.undo_entries()[len(entries):]} {live} {after[0]}")
+    e.undo()
+    check_true("undo is exact", not start.differences(Frame_state(e, [ROW_BOX])))
+    rows.drag("Normal.x", 40)
+    e.call("key_press", {"key": "escape"})
+    e.call("wait_frames", {"frames": 2})
+    check_true("Escape takes the held drag back", not start.differences(Frame_state(e, [ROW_BOX])))
+    rows.release()
+    check_true("and adds nothing, selection kept", not start.differences(Frame_state(e, [ROW_BOX])) and (e.undo_entries() == entries) and (selection_of(e, ROW_BOX)["face"] == {0}), str(e.undo_entries()[len(entries):]))
+
+
+def rows_meshes(e, rows, box):
+    print("\n[properties] two meshes")
+    select(e, ROW_BOX, "face", {0})
+    select(e, ROW_BOX2, "face", {0}, extend=True)
+    nodes, face = [ROW_BOX, ROW_BOX2], sorted(box.named("face", [0]))
+    start, entries = Frame_state(e, nodes), e.undo_entries()
+    shown = rows.values()
+    check_true("both are counted", shown.get("Corners") == "8 of 2 faces in 2 meshes", str(shown))
+    rows.type("Normal", "0", "0", "1")
+    frames = stored_frames(e, ROW_BOX, face) + stored_frames(e, ROW_BOX2, face)
+    check_true("both take the normal, one undo entry", all(near(n, [0.0, 0.0, 1.0]) for n, _, _ in frames) and (e.undo_entries() == entries + ["Set Normals"]), f"{frames[0]} {e.undo_entries()[len(entries):]}")
+    e.undo()
+    check_true("one undo restores both", not start.differences(Frame_state(e, nodes)))
+
+
+def rows_fork(e, rows):
+    print("\n[properties] a brush instance in Fork mode")
+    e.call("clear_mesh_component_selection")
+    select(e, ROW_BALL, "face", {14})
+    nodes = [ROW_BALL, ROW_TWIN]
+    start, entries = Frame_state(e, nodes), e.undo_entries()
+    rows.type("Normal", "0", "0", "1")
+    corners = sorted(selection_of(e, ROW_BALL)["named"])
+    frames = stored_frames(e, ROW_BALL, corners)
+    check_true("the instance takes the normal, its twin keeps its bytes", all(near(n, [0.0, 0.0, 1.0]) for n, _, _ in frames) and not changed_by_copy(start.gpu[ROW_TWIN], e.gpu_copies(ROW_TWIN)), str(frames[0]))
+    check_true("one undo entry", e.undo_entries() == entries + ["Set Normals"], str(e.undo_entries()[len(entries):]))
+    e.undo()
+    check_true("undo is exact", not start.differences(Frame_state(e, nodes)))
+
+
+def run_properties(e):
+    e.scene = e.scene_names()[0]
+    for name, x in ((ROW_BOX, 0.0), (ROW_BOX2, 5.0)):
+        e.scene_call("create_shape", {"shape": "box", "name": name, "steps": [0, 0, 0], "motion_mode": "none", "position": [x, 900.0, 0.0]})
+    e.scene_call("create_shape", {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none", "name": ROW_BALL, "add_brush": True, "position": [10.0, 900.0, 0.0]})
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": ROW_BALL, "name": ROW_TWIN, "position": [15.0, 900.0, 0.0], "motion_mode": "none"})
+    e.settle()
+    e.call("clear_mesh_component_selection")
+    e.scene_call("select_items", {"ids": []})
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    e.call("set_window_visibility", {"title": PROPERTIES, "visible": True, "focus": True})
+    rows, box = Rows(e), Topology(e, ROW_BOX)
+    face, pair = rows_selection(e, rows, box)
+    rows_typed(e, rows, box, face, pair)
+    rows_refused(e, rows)
+    rows_drag(e, rows, face)
+    rows_meshes(e, rows, box)
+    rows_fork(e, rows)
+    select(e, ROW_BOX, "face", {0})
+    path = os.path.join(OUTPUT, "selected_elements.png")
+    e.call("wait_frames", {"frames": 3})
+    e.call("capture_screenshot", {"path": os.path.abspath(path)})
+    print(f"rows image: {os.path.abspath(path)}")
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 GROUPS = {
     "numeric": run_numeric,
     "move": run_move,
@@ -3103,6 +3377,7 @@ GROUPS = {
     "display": run_display,
     "gizmo": run_gizmo,
     "tip": run_tip,
+    "properties": run_properties,
 }
 
 
