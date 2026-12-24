@@ -15,6 +15,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "tools/bone_visualization.hpp"
 #include "tools/mesh_component_selection.hpp"
+#include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/tools.hpp"
 #include "transform/handle_enums.hpp"
 #include "transform/transform_tool.hpp"
@@ -392,8 +393,9 @@ void Hover_tool::tool_render(const Render_context& context)
         (m_context.transform_tool != nullptr) &&
         ((m_context.transform_tool->get_hover_handle()  != Handle::e_handle_none) ||
          (m_context.transform_tool->get_active_handle() != Handle::e_handle_none));
+    const bool vector_tip_hovered = (m_context.mesh_frame_tip_tool != nullptr) && m_context.mesh_frame_tip_tool->is_on_tip();
 
-    if (m_show_hover_normal && !transform_handle_hovered && entry->normal.has_value()) {
+    if (m_show_hover_normal && !transform_handle_hovered && !vector_tip_hovered && entry->normal.has_value()) {
         erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, 2, true, true});
         // Hover_entry::normal is a unit direction, so the drawn length is the
         // configured world-space length whatever the hit geometry's scale.

@@ -1349,6 +1349,8 @@ erhe_target_sources_grouped(
     tools/weld_state_cache.hpp
     tools/mesh_frame_overlay.cpp
     tools/mesh_frame_overlay.hpp
+    tools/mesh_frame_tip_tool.cpp
+    tools/mesh_frame_tip_tool.hpp
     tools/navigation_gizmo_tool.cpp
     tools/navigation_gizmo_tool.hpp
     tools/paint_tool.cpp

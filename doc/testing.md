@@ -215,7 +215,14 @@ the screen on stretched and mirrored nodes, undo, redo and cancel in every compo
 a `point_normals` primitive, several meshes, brush instances in Shared and Fork mode, a
 second instance placed after each kind of edit of the first, what ends a held rotation, a
 pointer drag on a ring with snapping and Escape, and the Normal Curvature image while held;
-it writes `gizmo_*.png`. The
+it writes `gizmo_*.png`.
+`--only tip` checks the drag of a vector's tip (`doc/editor/transform.md` "Tip drag") with
+scripted pointer input: the hovered tip, the tip under the pointer and the turned corners in
+every mode, on welded points, on stretched and mirrored nodes, held against committed, one
+undo entry, undo and Escape, what turns with a selected and an unselected vector and with
+Shift, twists that keep the normals, also seen along their plane, snapping, the pointer over
+the silhouette and back, clicks, the Box gesture, the gizmo's rings, a resting pointer, vectors
+off, and an instance in Fork mode; it writes `tip_*.png`. The
 script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,

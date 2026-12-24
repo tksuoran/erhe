@@ -38,6 +38,7 @@
 #include "config/generated/paint_brush_target.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "transform/transform_tool.hpp"
 #include "transform/transform_tool_settings.hpp"
@@ -3520,17 +3521,48 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         {"left_out",       {{"selected", statistics.selected_left_out}, {"other", statistics.other_left_out}}},
         {"list_rebuilds",  statistics.list_rebuilds},
         {"hover_rebuilds", statistics.hover_rebuilds},
-        {"corner_updates", statistics.corner_updates}
+        {"corner_updates", statistics.corner_updates},
+        {"tip_scans",      statistics.tip_scans}
     };
+    const auto vec3_json = [](const glm::vec3& v) -> json { return json::array({v.x, v.y, v.z}); };
+    // Window pixel of a tip, as the gesture tools take it; null when it does not project.
+    const auto window_json = [](const Viewport_scene_view& view, const glm::vec3& tip) -> json {
+        const std::optional<glm::vec3> projected = view.project_to_viewport(tip);
+        if (!projected.has_value()) {
+            return nullptr;
+        }
+        const erhe::math::Viewport& window = view.get_window_viewport();
+        const bool  is_y_up = view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left;
+        const float y       = is_y_up ? (static_cast<float>(window.height) - projected->y) : projected->y;
+        return json::array({projected->x + static_cast<float>(window.x), y + static_cast<float>(window.y)});
+    };
+    const Viewport_scene_view* const       pointer_view = tool.get_debug_scene_view();
+    const Mesh_frame_tip_tool&             tip_tool     = *m_context.mesh_frame_tip_tool;
+    const Mesh_frame_tip_tool::Tip* const  tip          = tip_tool.get_tip();
+    const std::shared_ptr<erhe::scene::Mesh> tip_mesh   = (tip != nullptr) ? tip->mesh.lock() : std::shared_ptr<erhe::scene::Mesh>{};
+    result["tip"] = nullptr;
+    if (tip_mesh && (pointer_view != nullptr)) {
+        result["tip"] = {
+            {"node_id",         tip_mesh->get_id()},
+            {"primitive_index", tip->primitive_index},
+            {"corners",         tip->corners},
+            {"kind",            c_str(tip->kind)},
+            {"strength",        c_str(tip->strength)},
+            {"start",           vec3_json(tip->start)},
+            {"tip",             vec3_json(tip->tip)},
+            {"tip_in_window",   window_json(*pointer_view, tip->tip)},
+            {"dragged",         tip_tool.is_dragging()},
+            {"angle",           glm::degrees(tip_tool.get_turn_angle())}
+        };
+    }
     const std::size_t vector_limit = args.value("vector_limit", std::size_t{0});
     if (vector_limit > 0) {
-        const Viewport_scene_view* const view = tool.get_debug_scene_view();
+        const Viewport_scene_view* const view = pointer_view;
         if (view == nullptr) {
             return make_error_content("get_mesh_frame_vectors: vector_limit needs a viewport");
         }
         std::vector<Frame_vector> vectors;
         tool.get_frame_vectors(*view, vectors);
-        const auto vec3_json = [](const glm::vec3& v) -> json { return json::array({v.x, v.y, v.z}); };
         json entries = json::array();
         for (std::size_t i = 0, end = std::min(vectors.size(), vector_limit); i < end; ++i) {
             const Frame_vector& vector = vectors[i];
@@ -3541,7 +3573,8 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
                 {"kind",            c_str(vector.kind)},
                 {"strength",        c_str(vector.strength)},
                 {"start",           vec3_json(vector.start)},
-                {"tip",             vec3_json(vector.tip)}
+                {"tip",             vec3_json(vector.tip)},
+                {"tip_in_window",   window_json(*view, vector.tip)}
             });
         }
         result["vector_count"] = vectors.size();

@@ -15,6 +15,7 @@
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 
 using erhe::geometry::Weld_state;
@@ -38,6 +39,12 @@ constexpr std::array<Frame_vector_kind, c_frame_vector_kind_count> c_kinds{
 };
 
 constexpr std::size_t c_mirrored_bitangent_color = 3; // after the three kinds, in m_lines
+
+constexpr float c_tip_mark_size   {0.8f};  // half the diagonal of a tip's mark, in Mesh_component_style::vertex_size
+constexpr float c_tip_mark_limit  {0.12f}; // and at most, in vector lengths
+constexpr float c_tip_grab_limit  {0.35f}; // of the grab radius, in vector lengths: short vectors leave room for other gestures
+constexpr float c_tip_cover_margin{0.5f};  // how far behind the content a tip still counts as on it, in vector lengths
+constexpr float c_tip_same_place  {1.0f};  // pixels: of tips this close together the nearest to the camera is picked
 
 [[nodiscard]] auto count_kinds(const unsigned int kinds) -> std::size_t
 {
@@ -137,6 +144,7 @@ Mesh_frame_overlay::Mesh_frame_overlay(App_context& context, const Mesh_componen
 #pragma region Changes
 void Mesh_frame_overlay::on_lists_changed()
 {
+    ++m_revision;
     m_lists_dirty = true;
     if (!is_mesh_component_mode(m_selection.get_mode())) {
         update(); // nothing is drawn: let the lists go
@@ -145,6 +153,7 @@ void Mesh_frame_overlay::on_lists_changed()
 
 void Mesh_frame_overlay::on_geometry_changed(const erhe::scene::Mesh& mesh)
 {
+    ++m_revision;
     // An entry or a hover of the mesh may show another Geometry now, also one without data yet.
     m_lists_dirty = m_lists_dirty || (m_hover_mesh.lock().get() == &mesh);
     for (const Mesh_component_entry& entry : m_selection.get_entries()) {
@@ -159,6 +168,7 @@ void Mesh_frame_overlay::on_geometry_changed(const erhe::scene::Mesh& mesh)
 
 void Mesh_frame_overlay::on_geometry_changed(const erhe::geometry::Geometry& geometry)
 {
+    ++m_revision;
     const auto is_of_geometry = [&geometry](const std::unique_ptr<Geometry_data>& data) { return data->geometry.lock().get() == &geometry; };
     if (std::any_of(m_geometry_data.begin(), m_geometry_data.end(), is_of_geometry)) {
         clear_lists(); // they point to the data
@@ -180,6 +190,7 @@ auto Mesh_frame_overlay::set_hover(const Hovered_component& hover) -> Focus_chan
     if (is_same_mesh && (!hover.mesh || is_same_element)) {
         return Focus_change::none;
     }
+    ++m_revision;
     m_hover_dirty    = true;
     m_hover_mesh     = hover.mesh;
     m_hover_geometry = hover.geometry;
@@ -205,6 +216,7 @@ void Mesh_frame_overlay::update_corners(const erhe::geometry::Geometry& geometry
 {
     ERHE_PROFILE_FUNCTION();
 
+    ++m_revision;
     const GEO::Mesh& mesh = geometry.get_mesh();
     for (const std::unique_ptr<Geometry_data>& data : m_geometry_data) {
         if (data->geometry.lock().get() != &geometry) {
@@ -238,6 +250,17 @@ void Mesh_frame_overlay::update_corners(const erhe::geometry::Geometry& geometry
         }
         ++m_corner_updates;
     }
+}
+
+auto Mesh_frame_overlay::is_hovered(const erhe::scene::Mesh& mesh, const std::size_t primitive_index) const -> bool
+{
+    return (m_hover_mesh.lock().get() == &mesh) && (m_hover_element.primitive_index == primitive_index);
+}
+
+void Mesh_frame_overlay::set_held(const std::optional<Held_frame_vector>& held)
+{
+    ++m_revision;
+    m_held = held;
 }
 
 auto Mesh_frame_overlay::get_focus_vertex(const erhe::geometry::Geometry& geometry) const -> std::optional<GEO::index_t>
@@ -760,11 +783,19 @@ void Mesh_frame_overlay::for_each_vector(const Frame_overlay_view& view, const P
         const glm::mat3             vector_from_node{transform.world_from_node};
         const float                 scale  = (glm::length(vector_from_node[0]) + glm::length(vector_from_node[1]) + glm::length(vector_from_node[2])) / 3.0f;
         const float                 length = style.vector_length * target.data->get_mean_side_length() * scale;
+        const bool                  is_held_target =
+            m_held.has_value() && (m_held->strength == strength) && (m_held->primitive_index == target.primitive_index) && (m_held->mesh.lock() == mesh);
+        const auto is_held = [&](const Record& record) -> bool {
+            const std::span<const GEO::index_t> corners = std::span<const GEO::index_t>{list.corners}.subspan(record.first, record.count);
+            return ((record.kinds & kind_bit(m_held->kind)) != 0) && (std::find(corners.begin(), corners.end(), m_held->corner) != corners.end());
+        };
         for (const Record& record : list.records) {
             if (!includes(record)) {
                 continue;
             }
-            const glm::vec3 start = (record.place == Mark_place::on_point)
+            const glm::vec3 start = (is_held_target && is_held(record))
+                ? m_held->start
+                : (record.place == Mark_place::on_point)
                 ? glm::vec3{transform.world_from_node * glm::vec4{record.point, 1.0f}}
                 : make_shared_mark(record.count, record.place, transform, [&](const std::size_t i) -> const Corner_shape& { return list.shapes[record.first_shape + i]; }).position;
             // As res/shaders/standard.vert makes them.
@@ -811,6 +842,19 @@ auto Mesh_frame_overlay::get_thickness(const float thickness, const Pass pass) -
     return (thickness < 0.0f) ? std::min(thickness - step, -1.0f) : (thickness * (1.0f + (step / 3.0f)));
 }
 
+// A diamond that faces the camera, smaller on a short vector.
+void Mesh_frame_overlay::append_tip_mark(const std::size_t color, const Frame_overlay_view& view, const glm::vec3& tip, const float length)
+{
+    const float         full  = c_tip_mark_size * m_context.editor_settings->mesh_component_style.vertex_size * glm::distance(view.camera_position, tip);
+    const float         size  = std::min(full, c_tip_mark_limit * length);
+    const glm::vec3     place = tip + (size * normalize_or_zero(view.camera_position - tip)); // so a surface the tip is on does not cut it
+    const std::uint32_t first = static_cast<std::uint32_t>(m_mark_positions[color].size());
+    m_mark_positions[color].insert(
+        m_mark_positions[color].end(), {place - (size * view.camera_right), place - (size * view.camera_up), place + (size * view.camera_right), place + (size * view.camera_up)}
+    );
+    m_mark_indices[color].insert(m_mark_indices[color].end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+}
+
 void Mesh_frame_overlay::render(const Render_context& context, const Frame_overlay_view& view)
 {
     ERHE_PROFILE_FUNCTION();
@@ -822,8 +866,9 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
     const Mesh_component_style& style = m_context.editor_settings->mesh_component_style;
     const std::array<glm::vec4, 4> colors{style.normal_color, style.tangent_color, style.bitangent_color, style.mirrored_bitangent_color};
     for (const Pass pass : {Pass::others, Pass::selected, Pass::highlighted}) {
-        for_each_vector(view, pass, [this](
-            const erhe::scene::Mesh&, const Target&, const Vector_list&, const Record& record, Frame_vector_strength, const Frame_vector_kind kind,
+        const bool has_marks = (view.draggable_tips != Draggable_tips::none) && (pass != Pass::others);
+        for_each_vector(view, pass, [this, &view, has_marks](
+            const erhe::scene::Mesh&, const Target&, const Vector_list&, const Record& record, const Frame_vector_strength strength, const Frame_vector_kind kind,
             const glm::vec3& start, const glm::vec3& tip, const glm::vec3& normal
         ) {
             const bool        is_mirrored = (kind == Frame_vector_kind::bitangent) && (record.handedness < 0.0f);
@@ -831,6 +876,9 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             m_lines       [color].push_back(erhe::renderer::Line{start, tip});
             // The line shader draws a line in the plane of its normal, which holds a tangent or bitangent but not the normal itself.
             m_line_normals[color].push_back((kind == Frame_vector_kind::normal) ? glm::vec3{0.0f} : normal);
+            if (has_marks && ((strength == Frame_vector_strength::selected) || (view.draggable_tips == Draggable_tips::all))) {
+                append_tip_mark(color, view, tip, glm::distance(start, tip));
+            }
         });
         for (std::size_t color = 0; color < colors.size(); ++color) {
             if (m_lines[color].empty()) {
@@ -847,6 +895,13 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             );
             m_lines       [color].clear();
             m_line_normals[color].clear();
+            if (has_marks) {
+                context.get({erhe::graphics::Primitive_type::triangle, 2, true, false}).add_triangles(
+                    glm::mat4{1.0f}, colors[color], m_mark_positions[color], m_mark_indices[color]
+                );
+                m_mark_positions[color].clear();
+                m_mark_indices  [color].clear();
+            }
         }
     }
 }
@@ -858,19 +913,107 @@ void Mesh_frame_overlay::get_vectors(const Frame_overlay_view& view, std::vector
     for (const Pass pass : {Pass::highlighted, Pass::selected, Pass::others}) {
         for_each_vector(view, pass, [&out_vectors](
             const erhe::scene::Mesh& mesh, const Target& target, const Vector_list& list, const Record& record, const Frame_vector_strength strength, const Frame_vector_kind kind,
-            const glm::vec3& start, const glm::vec3& tip, const glm::vec3&
+            const glm::vec3& start, const glm::vec3& tip, const glm::vec3& normal
         ) {
-            out_vectors.push_back(Frame_vector{
-                .mesh            = &mesh,
-                .primitive_index = target.primitive_index,
-                .corners         = std::span<const GEO::index_t>{list.corners}.subspan(record.first, record.count),
-                .kind            = kind,
-                .strength        = strength,
-                .start           = start,
-                .tip             = tip
-            });
+            out_vectors.push_back(make_vector(mesh, target, list, record, strength, kind, start, tip, normal));
         });
     }
+}
+
+auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (view.draggable_tips == Draggable_tips::none) {
+        return {};
+    }
+    update();
+    ++m_tip_scans;
+    const glm::vec4 clip_pointer = pick.clip_from_world * glm::vec4{pick.ray_origin + pick.ray_direction, 1.0f};
+    const glm::vec2 pointer      = glm::vec2{clip_pointer} / clip_pointer.w;
+
+    // By the inverse of a point's distance: how many pixels a length across the view has.
+    const float     scale        = pick.half_viewport.y * glm::length(glm::vec3{pick.clip_from_world[0][1], pick.clip_from_world[1][1], pick.clip_from_world[2][1]});
+
+    std::optional<Frame_vector> best;
+    bool                        best_is_covered{false};
+    float                       best_distance  {0.0f};
+    float                       best_t         {0.0f};
+    for (const Pass pass : {Pass::highlighted, Pass::selected, Pass::others}) {
+        for_each_vector(view, pass, [&](
+            const erhe::scene::Mesh& mesh, const Target& target, const Vector_list& list, const Record& record, const Frame_vector_strength strength, const Frame_vector_kind kind,
+            const glm::vec3& start, const glm::vec3& tip, const glm::vec3& normal
+        ) {
+            if ((view.draggable_tips != Draggable_tips::all) && (strength != Frame_vector_strength::selected)) {
+                return;
+            }
+            const float     t    = glm::dot(tip - pick.ray_origin, pick.ray_direction);
+            const glm::vec4 clip = pick.clip_from_world * glm::vec4{tip, 1.0f};
+            if (!(t > 0.0f) || !(clip.w > 0.0f)) {
+                return;
+            }
+            const float distance = glm::length(((glm::vec2{clip} / clip.w) - pointer) * pick.half_viewport);
+            if (!(distance <= std::min(pick.radius, c_tip_grab_limit * scale * glm::distance(start, tip) / clip.w))) {
+                return;
+            }
+            // A tip on the surface is no more covered than its vector is long.
+            const bool is_covered = pick.content_t.has_value() && (pick.content_t.value() < (t - (c_tip_cover_margin * glm::distance(start, tip))));
+            if (is_covered && (strength == Frame_vector_strength::other)) {
+                return;
+            }
+            const bool is_better =
+                !best.has_value() ||
+                ((is_covered != best_is_covered)
+                    ? best_is_covered
+                    : ((std::abs(distance - best_distance) > c_tip_same_place) ? (distance < best_distance) : (t < best_t)));
+            if (is_better) {
+                best            = make_vector(mesh, target, list, record, strength, kind, start, tip, normal);
+                best_is_covered = is_covered;
+                best_distance   = distance;
+                best_t          = t;
+            }
+        });
+    }
+    return best;
+}
+
+auto Mesh_frame_overlay::make_vector(
+    const erhe::scene::Mesh&    mesh,
+    const Target&               target,
+    const Vector_list&          list,
+    const Record&               record,
+    const Frame_vector_strength strength,
+    const Frame_vector_kind     kind,
+    const glm::vec3&            start,
+    const glm::vec3&            tip,
+    const glm::vec3&            normal
+) -> Frame_vector
+{
+    return Frame_vector{
+        .mesh            = &mesh,
+        .primitive_index = target.primitive_index,
+        .corners         = std::span<const GEO::index_t>{list.corners}.subspan(record.first, record.count),
+        .kind            = kind,
+        .strength        = strength,
+        .start           = start,
+        .tip             = tip,
+        .normal          = normal
+    };
+}
+
+auto Mesh_frame_overlay::get_pick_stamp() const -> std::uint64_t
+{
+    // Transform serials only grow, so the sum changes with each move.
+    std::uint64_t stamp = m_revision;
+    const auto add = [&stamp](const Target& target) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = target.mesh.lock();
+        stamp += mesh ? mesh->node_data.transforms.world_from_node_serial : 0;
+    };
+    for (std::size_t i = 0; i < m_target_count; ++i) {
+        add(m_targets[i]);
+    }
+    add(m_hover_target);
+    return stamp;
 }
 
 auto Mesh_frame_overlay::is_capped() const -> bool
@@ -882,7 +1025,7 @@ auto Mesh_frame_overlay::is_capped() const -> bool
 auto Mesh_frame_overlay::get_statistics() -> Frame_overlay_statistics
 {
     update();
-    Frame_overlay_statistics statistics{.list_rebuilds = m_list_rebuilds, .hover_rebuilds = m_hover_rebuilds, .corner_updates = m_corner_updates};
+    Frame_overlay_statistics statistics{.list_rebuilds = m_list_rebuilds, .hover_rebuilds = m_hover_rebuilds, .corner_updates = m_corner_updates, .tip_scans = m_tip_scans};
     const auto add_list = [&statistics](const Vector_list& list, const Frame_vector_strength strength) {
         for (const Record& record : list.records) {
             for (const Frame_vector_kind kind : c_kinds) {

@@ -25,9 +25,12 @@ Groups (--only <group>, repeatable; default: all):
               undo / redo / cancel, the vectors on the screen on stretched and mirrored nodes, every component mode,
               point_normals, several meshes, Shared and Fork, the single instance of a brush, what ends a held rotation, a
               pointer drag on a ring, the Normal Curvature image and screenshots while held
+    tip       dragging the tip of a drawn vector (doc/editor/transform.md "Tip drag"): the tip under the pointer in every mode,
+              held against committed, undo and Escape, what turns, twists, stretched and mirrored nodes, the silhouette of the
+              sphere, clicks, the Box gesture, an instance in Fork mode, images
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only tip]
 
 Exit code 0 when every check passes.
 """
@@ -2600,6 +2603,497 @@ def run_gizmo(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+TIP_BOX    = "nt_box"
+TIP_SMOOTH = "nt_smooth"  # stores the smooth normals on its corners
+TIP_BRUSH  = "nt_brush"   # with a second instance
+TIP_TWIN   = "nt_brush_twin"
+TIP_PIXELS = 1.0          # how far a dragged tip may be from the pointer
+
+
+def arc(a, b):
+    """The shortest turn from one unit vector to another."""
+    return quaternion(normalized(cross(a, b)), angle(a, b))
+
+
+class Tip_pointer:
+    """Finds, hovers and drags the tips of the vectors drawn in the viewport."""
+
+    def __init__(self, e, view):
+        self.e, self.view = e, view
+        self.away = [view.viewport["x"] + 20, view.viewport["y"] + view.viewport["height"] - 20]
+
+    def move(self, pixel, d=(0.0, 0.0)):
+        """A mouse motion, which goes on with a held drag when d is not zero."""
+        self.e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": pixel[0], "y": pixel[1], "dx": d[0], "dy": d[1], "frame": 0}]})
+
+    def state(self, **args):
+        return vector_state(self.e, **args)
+
+    def vectors(self, mesh, **match):
+        drawn = self.state(vector_limit=10000)["vectors"]
+        return [v for v in drawn if (v["node_id"] == mesh.node_id) and all(v[key] == value for key, value in match.items())]
+
+    def hover(self, vector):
+        self.move(vector["tip_in_window"])
+        return self.state()["tip"]
+
+    def drag(self, start, to, *modifiers, frames=4):
+        self.e.call("mouse_drag", {"from": list(start), "to": list(to), "frames": frames, "hold": True, "modifiers": list(modifiers)})
+        self.e.call("wait_frames", {"frames": 2})
+        return self.state()["tip"]
+
+    def in_view(self, mesh, group_size=1, **match):
+        """The vector nearest to the middle of the view that points across it as well as out of it."""
+        view   = self.view.viewport
+        middle = [view["x"] + 0.5 * view["width"], view["y"] + 0.5 * view["height"]]
+        return min((v for v in self.vectors(mesh, **match) if (len(v["corners"]) == group_size) and (0.4 < dot(along(v), self.view.axes[2]) < 0.9)),
+                   key=lambda v: math.dist(v["tip_in_window"], middle))
+
+    def release(self):
+        self.e.call("mouse_release", {"button": "left"})
+        self.e.settle()
+
+    def off(self, tip, pixel):
+        """Pixels from a tip to the pointer, by the editor's projection and by the camera's pose here."""
+        return max(math.dist(tip["tip_in_window"], pixel), math.dist(self.view.window_of(tip["tip"]), pixel))
+
+
+def along(vector):
+    return normalized([b - a for a, b in zip(vector["start"], vector["tip"])])
+
+
+def across(pointer, vector, pixels):
+    """A motion square to the vector on the screen."""
+    a, b = pointer.view.window_of(vector["start"]), vector["tip_in_window"]
+    return [pixels * (a[1] - b[1]) / math.dist(a, b), pixels * (b[0] - a[0]) / math.dist(a, b)]
+
+
+def screen_point(vector, by):
+    return [a + b for a, b in zip(vector["tip_in_window"], by)]
+
+
+def check_swing(e, label, pointer, mesh, vector, by, turns, named, selection, *modifiers, name="Rotate Normals", image=None, under_pointer=True):
+    """One tip drag: the hover, what is shown while held, held against committed, one undo entry, undo, Escape.
+    turns(before, tip) gives the wanted {(corner, kind): direction} of the named corners, selection the wanted one."""
+    node, corners = mesh.node, sorted(mesh.topology.corner_vertex)
+    before, start, entries = shown_vectors(mesh, corners), Frame_state(e, [node]), e.undo_entries()
+    hovered = pointer.hover(vector)
+    same    = hovered and (hovered["corners"], hovered["kind"], hovered["dragged"]) == (vector["corners"], vector["kind"], False)
+    check_true(f"{label}: the hover reports the tip", bool(same), str(hovered)[:200])
+    if image:
+        e.call("capture_screenshot", {"path": os.path.abspath(os.path.join(OUTPUT, f"tip_{image}_hovered.png"))})
+    to  = screen_point(vector, by)
+    tip = pointer.drag(vector["tip_in_window"], to, *modifiers)
+    if not (tip and tip["dragged"]):
+        check_true(f"{label}: the drag runs", False, str(tip)[:200])
+        pointer.release()
+        return None
+    if image:
+        e.call("capture_screenshot", {"path": os.path.abspath(os.path.join(OUTPUT, f"tip_{image}_held.png"))})
+    if under_pointer:
+        off = pointer.off(tip, to)
+        check_true(f"{label}: the tip is under the pointer", off < TIP_PIXELS, f"off by {off:.3f} pixels, turned {tip['angle']:.1f} degrees")
+    after = shown_vectors(mesh, corners)
+    want  = turns(before, tip)
+    off   = max(angle(after[key], direction) for key, direction in want.items())
+    rest  = max([angle(after[key], before[key]) for key in after if key[0] not in named], default=0.0)
+    drawn = [v for v in pointer.vectors(mesh, kind=vector["kind"]) if set(v["corners"]) & named and math.dist(v["tip"], tip["tip"]) < 1e-3]
+    check_true(f"{label}: its corners turn as they should, no other", (off < 0.05) and (rest == 0.0) and bool(drawn), f"{len(named)} corners, off by {off:.4f} degrees, others {rest:.4f}, drawn at the tip: {len(drawn)}")
+    mesh.weld.check_state(f"{label}, held", e.gpu(node))
+    length = math.dist(vector["start"], vector["tip"])
+    check_true(f"{label}: the start and the length stay", math.dist(tip["start"], vector["start"]) < 1e-5 and abs(math.dist(tip["start"], tip["tip"]) - length) < 1e-4 * length)
+    held, held_tip = Frame_state(e, [node]), tip
+    pointer.release()
+    committed = Frame_state(e, [node])
+    check_true(f"{label}: held equals committed, one undo entry", not held.differences(committed) and (e.undo_entries() == entries + [name]), f"{held.differences(committed)} {e.undo_entries()[len(entries):]}")
+    selected = selection_of(e, node)
+    check_true(f"{label}: the selection", all(selected[kind] == value for kind, value in selection.items()), str({kind: selected[kind] for kind in selection}))
+    e.undo()
+    check_true(f"{label}: undo is exact", not start.differences(Frame_state(e, [node])))
+    pointer.drag(vector["tip_in_window"], to, *modifiers)
+    e.call("key_press", {"key": "escape"})
+    e.call("wait_frames", {"frames": 2})
+    cancelled = start.differences(Frame_state(e, [node]))
+    pointer.move(vector["tip_in_window"], [-x for x in by])
+    pointer.release()
+    check_true(f"{label}: Escape is exact, and the rest of the motion does nothing", not cancelled and not start.differences(Frame_state(e, [node])) and (e.undo_entries() == entries), str(cancelled))
+    return held_tip
+
+
+def world_turn(mesh, named, vector, frames=False):
+    """Every named corner by the turn of the dragged vector."""
+    kinds = KINDS if frames else ("normal",)
+    return lambda before, tip: {(c, kind): rotated(arc(along(vector), along(tip)), before[c, kind]) for c in named for kind in kinds}
+
+
+def twist(named, vector, axis):
+    """Every named corner about its own normal, by the angle the dragged vector turns about its."""
+    def turns(before, tip):
+        a, b    = along(vector), along(tip)
+        degrees = math.degrees(math.atan2(dot(axis, cross(a, b)), dot(a, b)))
+        result  = {(c, "normal"): before[c, "normal"] for c in named}
+        result.update({(c, kind): rotated(quaternion(before[c, "normal"], degrees), before[c, kind]) for c in named for kind in KINDS[1:]})
+        return result
+    return turns
+
+
+def click_gesture(e, view):
+    """The Click gesture, in the combo right of Unweld, which reports no label."""
+    item = e.call("get_imgui_item_rect", {"window": view.viewport["title"], "label": "Unweld"})
+    rect = item.get("rect", item)
+    view.click([rect["x"] + rect["width"] + 25, rect["y"] + 0.5 * rect["height"]])
+    e.call("wait_frames", {"frames": 3})
+    e.call("imgui_click", {"label": "Click"})
+    e.call("wait_frames", {"frames": 3})
+
+
+def tip_modes(e, pointer, view, box, smooth):
+    print("\n[tip] a normal's tip in every mode")
+    corner = view_corner(view, box.topology)
+    vertex = box.topology.corner_vertex[corner]
+    facet  = box.topology.corner_facet[corner]
+    edge   = next(x for x in sorted(box.topology.edge_corners) if (vertex in x) and set(x) <= set(box.topology.facets[facet][1]))
+    for mode, elements in (("vertex", {vertex}), ("corner", {corner}), ("edge", {edge}), ("face", {facet})):
+        select(e, box.node, mode, elements)
+        pointer.move(pointer.away)
+        named  = box.topology.named(mode, elements)
+        vector = next(v for v in pointer.vectors(box, kind="normal", strength="selected") if corner in v["corners"])
+        check_swing(e, f"{mode} mode", pointer, box, vector, (150.0, 110.0), world_turn(box, named, vector), named, {mode: elements}, image="point" if mode == "vertex" else None)
+
+    print("\n[tip] welded corners")
+    place = [a - 0.9 * b for a, b in zip(view.translation, view.axes[2])]
+    box.place(box.home)
+    smooth.place(place, view.rotation)
+    select(e, smooth.node, "vertex", smooth.topology.all["vertex"])
+    pointer.move(pointer.away)
+    group  = pointer.in_view(smooth, 4, kind="normal")["corners"]
+    vertex = smooth.topology.corner_vertex[group[0]]
+    welded = lambda: len(weld_state(e, smooth.node)[0][vertex])
+    for mode, elements, groups in (("vertex", {vertex}, 1), ("corner", {group[0]}, 2), ("face", {smooth.topology.corner_facet[group[0]]}, 2)):
+        select(e, smooth.node, mode, elements)
+        pointer.move(pointer.away)
+        named  = smooth.topology.named(mode, elements)
+        vector = next(v for v in pointer.vectors(smooth, kind="normal", strength="selected") if group[0] in v["corners"])
+        seen   = []
+
+        def turns(before, tip, vector=vector, named=named, seen=seen):
+            seen.append(welded())
+            return world_turn(smooth, named, vector)(before, tip)
+
+        check_swing(e, f"welded, {mode} mode", pointer, smooth, vector, (-30.0, -30.0), turns, named, {mode: elements})
+        check_true(f"welded, {mode} mode: {'stays welded' if groups == 1 else 'splits'}", seen == [groups], f"{seen} normals")
+    smooth.place(smooth.home)
+    box.place(view.translation, view.rotation)
+
+
+def tip_what_turns(e, pointer, view, box):
+    print("\n[tip] what turns: an unselected vector, Shift, Rotate Frames")
+    corner = view_corner(view, box.topology)
+    vertex = box.topology.corner_vertex[corner]
+    facet  = box.topology.corner_facet[corner]
+    set_vectors(e, elements="all")
+    for mode, elements in (("vertex", {vertex}), ("corner", {corner}), ("face", {facet})):
+        other = next(x for x in sorted(box.topology.all[mode]) if x not in elements)
+        for shift in (False, True):
+            select(e, box.node, mode, {other})
+            pointer.move(pointer.away)
+            vector = next(v for v in pointer.vectors(box, kind="normal", strength="other") if corner in v["corners"])
+            named  = {corner} if shift else box.topology.named(mode, elements)
+            check_swing(e, f"unselected, {mode} mode{', Shift' if shift else ''}", pointer, box, vector, (150.0, 110.0), world_turn(box, named, vector), named,
+                        {mode: {other} if shift else elements}, *(["shift"] if shift else []))
+    set_vectors(e, elements="selected")
+    select(e, box.node, "vertex", {vertex})
+    pointer.move(pointer.away)
+    vector = next(v for v in pointer.vectors(box, kind="normal") if corner in v["corners"])
+    check_swing(e, "selected, Shift", pointer, box, vector, (150.0, 110.0), world_turn(box, {corner}, vector), {corner}, {"vertex": {vertex}}, "shift")
+    e.call("set_transform_mode", {"mode": "rotate_frames"})
+    named = box.topology.named("vertex", {vertex})
+    pointer.move(pointer.away)
+    check_swing(e, "Rotate Frames", pointer, box, vector, (150.0, 110.0), world_turn(box, named, vector, True), named, {"vertex": {vertex}}, name="Rotate Frames")
+    e.call("set_transform_mode", {"mode": "move"})
+
+
+def tip_twist(e, pointer, view, box):
+    print("\n[tip] a tangent's and a bitangent's tip")
+    corner = view_corner(view, box.topology)
+    facet  = box.topology.corner_facet[corner]
+    named  = box.topology.named("face", {facet})
+    set_vectors(e, normals=False, tangents=True, bitangents=True)
+    select(e, box.node, "face", {facet})
+    for kind in KINDS[1:]:
+        for modifiers, turning in (((), named), (("shift",), {corner})):
+            pointer.move(pointer.away)
+            vector = next(v for v in pointer.vectors(box, kind=kind, strength="selected") if corner in v["corners"])
+            box.read()
+            axis = box.direction(corner, "normal")
+            by   = across(pointer, vector, 120.0)
+            tip  = check_swing(e, f"{kind}{', Shift' if modifiers else ''}", pointer, box, vector, by, twist(turning, vector, axis), turning, {"face": {facet}}, *modifiers,
+                               name="Rotate Frames", image=kind if not modifiers else None, under_pointer=False)
+            if tip:
+                a, b, c = pointer.view.window_of(tip["start"]), tip["tip_in_window"], screen_point(vector, by)
+                off = abs(math.degrees(math.atan2((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), (b[0] - a[0]) * (c[0] - a[0]) + (b[1] - a[1]) * (c[1] - a[1]))))
+                check_true(f"{kind}: it points at the pointer", (off < 0.2) and abs(tip["angle"]) > 5.0, f"off by {off:.3f} degrees on the screen, turned {tip['angle']:.1f}")
+    set_vectors(e, normals=True, tangents=False, bitangents=False)
+
+
+def tip_places(e, pointer, view, box):
+    print("\n[tip] mirrored and stretched nodes, snapping")
+    for label, scale in (("stretched", (0.8, 1.3, 0.6)), ("mirrored", (-1.1, 0.7, 0.9))):
+        box.place([a - 0.6 * b for a, b in zip(view.translation, view.axes[2])], view.rotation, scale)
+        select(e, box.node, "face", set(box.topology.all["face"]))
+        pointer.move(pointer.away)
+        vector = pointer.in_view(box, kind="normal")
+        facet  = box.topology.corner_facet[vector["corners"][0]]
+        select(e, box.node, "face", {facet})
+        named = box.topology.named("face", {facet})
+        pointer.move(pointer.away)
+        check_swing(e, label, pointer, box, vector, (-70.0, 60.0), world_turn(box, named, vector), named, {"face": {facet}})
+        set_vectors(e, normals=False, tangents=True)
+        vector = next(v for v in pointer.vectors(box, kind="tangent") if v["corners"][0] in named)
+        box.read()
+        axis = box.direction(vector["corners"][0], "normal")
+        check_swing(e, f"{label}, tangent", pointer, box, vector, across(pointer, vector, 80.0), twist(named, vector, axis), named, {"face": {facet}}, name="Rotate Frames", under_pointer=False)
+        set_vectors(e, normals=True, tangents=False)
+    box.place(view.translation, view.rotation)
+    corner = view_corner(view, box.topology)
+    select(e, box.node, "corner", {corner})
+    pointer.move(pointer.away)
+    vector = pointer.vectors(box, kind="normal", strength="selected")[0]
+    free   = pointer.drag(vector["tip_in_window"], screen_point(vector, (200.0, 150.0)))
+    e.call("key_press", {"key": "escape"})
+    pointer.release()
+    snapped = pointer.drag(vector["tip_in_window"], screen_point(vector, (200.0, 150.0)), "ctrl")
+    e.call("key_press", {"key": "escape"})
+    pointer.release()
+    turned = angle(along(vector), along(snapped))
+    check_true("Ctrl snaps the angle", abs(snapped["angle"] - 5.0 * round(snapped["angle"] / 5.0)) < 1e-3 and (snapped["angle"] >= 5.0) and (snapped["angle"] != free["angle"]) and abs(turned - snapped["angle"]) < 0.02,
+               f"{snapped['angle']:.3f}, free {free['angle']:.3f} degrees")
+
+
+def tip_silhouette(e, pointer, view, box):
+    print("\n[tip] over the edge of the sphere and back")
+    corner = view_corner(view, box.topology)
+    select(e, box.node, "corner", {corner})
+    pointer.move(pointer.away)
+    vector = pointer.vectors(box, kind="normal", strength="selected")[0]
+    start, entries = Frame_state(e, [box.node]), e.undo_entries()
+    a      = view.window_of(vector["start"])
+    # As far out as the sphere shows: its radius at the distance of the start, and a third more.
+    depth  = -dot([x - y for x, y in zip(vector["start"], view.eye)], view.axes[2])
+    radius = math.dist(vector["start"], vector["tip"]) / depth * view.viewport["height"] / (2.0 * math.tan(0.5 * view.viewport["camera_fov_y"]))
+    out    = [a[0] + 1.35 * radius * math.cos(0.7), a[1] - 1.35 * radius * math.sin(0.7)]
+    grab   = [round(x) for x in vector["tip_in_window"]]  # the viewport has the pointer on whole pixels, beside the tip
+    beside = [p - q for p, q in zip(vector["tip_in_window"], grab)]
+    path   = [[round(p + i / 40.0 * (q - p)) for p, q in zip(grab, out)] for i in range(41)]
+    pointer.drag(path[0], path[1])
+    directions, off, pixel = {}, [], path[1]
+    for i in list(range(2, 41)) + list(range(39, 0, -1)):
+        pointer.move(path[i], [q - p for p, q in zip(pixel, path[i])])
+        pixel = path[i]
+        tip   = pointer.state()["tip"]
+        directions.setdefault(i, []).append(along(tip))
+        if math.dist(path[i], a) < 0.97 * radius:
+            off.append(pointer.off(tip, [p + x for p, x in zip(path[i], beside)]))
+    order  = [directions[i][0] for i in range(2, 41)]
+    steps  = [angle(p, q) for p, q in zip(order, order[1:])]
+    back   = max(angle(*x) for x in directions.values() if len(x) == 2)
+    beyond = [angle(p, q) for p, q in zip(order[-6:], order[-5:])]
+    check_true("inside, the tip is under the pointer all the way", len(off) > 20 and max(off) < TIP_PIXELS, f"{len(off)} places, off by {max(off):.3f} pixels")
+    check_true("outside, it rests on the silhouette", max(beyond) < 2.0, f"{max(beyond):.3f} degrees a step")
+    check_true("no jump on the way, and the way back is the way out", max(steps) < 20.0 and back < 0.02, f"largest step {max(steps):.2f} degrees, back against out {back:.4f}")
+    pointer.move(path[0], [q - p for p, q in zip(pixel, path[0])])
+    tip = pointer.state()["tip"]
+    check_true("back at the start nothing is turned", tip["angle"] < 0.02, f"{tip['angle']:.4f} degrees")
+    e.call("key_press", {"key": "escape"})
+    pointer.release()
+    check_true("and Escape is exact", not start.differences(Frame_state(e, [box.node])) and (e.undo_entries() == entries))
+
+
+def tip_edge_on(e, pointer, view, box):
+    print("\n[tip] a twist seen along its plane")
+    down = 0.5 * box.scale  # half the box: the eye is in the plane of the top face
+    turn = arc([0.0, 1.0, 0.0], view.axes[1])  # the camera looks along the Z axis, tilted
+    box.place([p - down * u - 2.0 * b for p, u, b in zip(view.eye, view.axes[1], view.axes[2])], turn)
+    box.read()
+    facet = max(range(6), key=lambda f: dot(box.direction(box.topology.facets[f][0][0], "normal"), view.axes[1]))
+    check_true("the face is edge on", angle(box.direction(box.topology.facets[facet][0][0], "normal"), view.axes[1]) < 0.1)
+    set_vectors(e, normals=False, tangents=True, bitangents=True)
+    select(e, box.node, "face", {facet})
+    pointer.move(pointer.away)
+    vector = max((v for v in pointer.vectors(box, strength="selected") if abs(dot(along(v), view.axes[0])) > 0.9), key=lambda v: dot(v["start"], view.axes[2]))
+    named  = box.topology.named("face", {facet})
+    inward = -60.0 if dot(along(vector), view.axes[0]) > 0.0 else 60.0
+    check_swing(e, "edge on", pointer, box, vector, (inward, 0.0), twist(named, vector, box.direction(vector["corners"][0], "normal")), named, {"face": {facet}}, name="Rotate Frames")
+    set_vectors(e, normals=True, tangents=False, bitangents=False)
+    box.place(view.translation, view.rotation)
+
+
+def tip_rings(e, pointer, view, box):
+    print("\n[tip] against the rings of the gizmo")
+    corner = view_corner(view, box.topology)
+    select(e, box.node, "corner", {corner})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
+    seen = {"ring": 0, "tip": 0}
+    wrong = []
+    for length in [0.008 * i for i in range(4, 18)]:
+        set_vectors(e, length=length)
+        pointer.move(pointer.away)
+        vector = pointer.vectors(box, kind="normal", strength="selected")[0]
+        tip    = pointer.hover(vector)
+        x, y   = vector["tip_in_window"]
+        probe  = e.call("get_transform_handles", {"probe_points": [[math.floor(x), math.floor(y)]], "handles": False})["probes"][0]
+        ring   = probe.get("handle") not in (None, "None", "") and "ree" not in probe["handle"]
+        seen["ring" if ring else "tip"] += 1
+        if ring != (tip is None):
+            wrong.append((round(length, 2), probe.get("handle"), tip is None))
+    check_true("a ring over a tip takes the pointer, the space between the rings does not", not wrong and min(seen.values()) > 0, f"{seen} {wrong}")
+    set_vectors(e, length=0.5)
+
+
+def tip_clicks(e, pointer, view, box):
+    print("\n[tip] clicks, the Box gesture, vectors off, an idle pointer")
+    corner = view_corner(view, box.topology)
+    facet  = box.topology.corner_facet[corner]
+    others = [f for f in range(6) if (view.facing(box.topology, f) > 0.2) and (f != facet)]
+    select(e, box.node, "face", {facet})
+    pointer.move(pointer.away)
+    start, entries = Frame_state(e, [box.node]), e.undo_entries()
+    vectors = pointer.vectors(box, kind="normal", strength="selected")
+    vector  = next(v for v in vectors if corner in v["corners"])
+    idle    = pointer.hover(vector) and pointer.state()["tip_scans"]
+    e.call("wait_frames", {"frames": 20})
+    check_true("a resting pointer searches no tips", pointer.state()["tip_scans"] == idle, f"{pointer.state()['tip_scans'] - idle} searches in 20 frames")
+
+    view.click(view.near_corner(box.topology, next(c for c in box.topology.facets[others[0]][0] if box.topology.corner_vertex[c] == box.topology.corner_vertex[corner]), 0.45))
+    check_true("a click on a face near a vector selects it", selection_of(e, box.node)["face"] == {others[0]}, str(selection_of(e, box.node)["face"]))
+    select(e, box.node, "face", {facet})
+    pointer.move(pointer.away)
+    pointer.hover(vector)
+    pixel = vector["tip_in_window"]
+    view.click(pixel)
+    check_true("a click on a tip changes no geometry", not start.differences(Frame_state(e, [box.node])) and (e.undo_entries() == entries))
+    on_tip = selection_of(e, box.node)["face"]
+    set_vectors(e, normals=False)
+    select(e, box.node, "face", {facet})
+    pointer.move(pointer.away)
+    check_true("vectors off: no tip", pointer.hover(vector) is None)
+    view.click(pixel)
+    without = selection_of(e, box.node)["face"]
+    check_true("and a click there selects what it does without the vector", on_tip == without, f"{on_tip} {without}")
+
+    e.call("key_press", {"key": "b"})
+    select(e, box.node, "face", {facet})
+    # The same drag, first without the vector and then with it.
+    centers = [view.window(view.center(box.topology, f)) for f in [facet] + others]
+    to      = [2.0 * a - b for a, b in zip([sum(c[i] for c in centers) / 3.0 for i in range(2)], pixel)]
+    pointer.drag(pixel, to)
+    pointer.release()
+    e.call("wait_frames", {"frames": 8})
+    boxed = selection_of(e, box.node)["face"]
+    check_true("vectors off: a drag from there is the Box gesture", (boxed != {facet}) and not start.differences(Frame_state(e, [box.node])), str(boxed))
+    set_vectors(e, normals=True)
+    select(e, box.node, "face", {facet})
+    pointer.move(pointer.away)
+    pointer.hover(vector)
+    tip = pointer.drag(pixel, to)
+    check_true("with the vector it swings", bool(tip) and tip["dragged"] and tip["angle"] > 1.0, str(tip)[:120])
+    pointer.release()
+    e.call("wait_frames", {"frames": 8})
+    check_true("and selects nothing", (selection_of(e, box.node)["face"] == {facet}) and (len(e.undo_entries()) == len(entries) + 1))
+    e.undo()
+    set_vectors(e, elements="all")
+    select(e, box.node, "face", {others[0]})
+    pointer.move(pointer.away)
+    check_true("the tip of an unselected vector leaves the drag to the Box gesture", pointer.hover(vector) is None)
+    pointer.drag(pixel, to)
+    pointer.release()
+    e.call("wait_frames", {"frames": 8})
+    check_true("which selects as without vectors", (selection_of(e, box.node)["face"] == boxed) and not start.differences(Frame_state(e, [box.node])), str(selection_of(e, box.node)["face"]))
+    set_vectors(e, elements="selected")
+    click_gesture(e, view)
+
+
+def tip_fork(e, pointer, view, box, brush):
+    print("\n[tip] an instance of a brush, Fork: the hovered vector")
+    box.place(box.home)
+    brush.place(view.translation, view.rotation)
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    nodes, entries = [TIP_BRUSH, TIP_TWIN], e.undo_entries()
+    start  = Frame_state(e, nodes)
+    center = view.window_of(view.translation)
+    pointer.move(center)
+    vector = next(iter(sorted((v for v in pointer.vectors(brush, strength="hovered", kind="normal")), key=lambda v: math.dist(v["tip_in_window"], center))))
+    hovered = pointer.hover(vector)
+    check_true("the tip of the hovered face keeps it hovered", bool(hovered) and (hovered["corners"] == vector["corners"]) and (hovered["strength"] == "hovered"), str(hovered)[:200])
+    to   = screen_point(vector, (25.0, 20.0))
+    tip  = pointer.drag(vector["tip_in_window"], to, "shift")
+    held = Frame_state(e, nodes)
+    drawn = [v for v in pointer.vectors(brush, strength="hovered", kind="normal") if v["corners"] == vector["corners"]]
+    check_true("Shift: the tip is under the pointer, the vector still drawn", bool(tip) and (pointer.off(tip, to) < TIP_PIXELS) and bool(drawn) and math.dist(drawn[0]["tip"], tip["tip"]) < 1e-3, f"{len(drawn)} drawn")
+    pointer.release()
+    after = Frame_state(e, nodes)
+    changed = changed_by_copy(start.gpu[TIP_BRUSH], after.gpu[TIP_BRUSH])
+    check_true("the twin keeps its bytes, held equals committed, one undo entry",
+               bool(changed) and not changed_by_copy(start.gpu[TIP_TWIN], after.gpu[TIP_TWIN]) and not held.differences(after) and (len(e.undo_entries()) == len(entries) + 1), str(held.differences(after)))
+    e.undo()
+    check_true("undo is exact", not start.differences(Frame_state(e, nodes)))
+    pointer.move(center)
+    pointer.hover(vector)
+    pointer.drag(vector["tip_in_window"], to, "shift")
+    e.call("key_press", {"key": "escape"})
+    pointer.release()
+    check_true("Escape is exact", not start.differences(Frame_state(e, nodes)) and (e.undo_entries() == entries))
+    brush.place(brush.home)
+
+
+def run_tip(e):
+    e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    os.makedirs(OUTPUT, exist_ok=True)
+    homes = {TIP_BOX: [0.0, 800.0, 0.0], TIP_SMOOTH: [5.0, 800.0, 0.0], TIP_BRUSH: [10.0, 800.0, 0.0]}
+    ball  = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
+    e.scene_call("create_shape", {"shape": "box", "name": TIP_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
+    e.scene_call("create_shape", dict(ball, name=TIP_SMOOTH))
+    e.scene_call("create_shape", dict(ball, name=TIP_BRUSH, add_brush=True))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": TIP_BRUSH, "name": TIP_TWIN, "position": [15.0, 800.0, 0.0], "motion_mode": "none"})
+    e.settle()
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+    # No gizmo of a move in the way; Corner mode and Rotate Frames always show the rings.
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    gizmo = e.call("set_gizmo_visibility", {})
+    e.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+    weld = Weld_mesh(e, TIP_SMOOTH)
+    flat = weld.view.facet_normals(e.gpu(TIP_SMOOTH))
+    corners = sorted(weld.view.corner_vertex)
+    for node in (TIP_SMOOTH, TIP_BRUSH):
+        e.set_frames(node, corners=corners, frames=[{"normal": weld.smooth(flat, weld.point_corners[weld.view.corner_vertex[c]])} for c in corners])
+    meshes = {name: Vector_mesh(e, name) for name in homes}
+    for name, mesh in meshes.items():
+        mesh.home, mesh.weld = homes[name], Weld_mesh(e, name)
+        mesh.place(mesh.home)
+    box, smooth, brush = meshes.values()
+    set_vectors(e, elements="selected", normals=True, tangents=False, bitangents=False, length=0.5)
+    view = Corner_view(e, TIP_BOX)
+    box.place(view.translation, view.rotation)
+    pointer = Tip_pointer(e, view)
+    click_gesture(e, view)  # another group may have left the Box gesture, which drags selected tips only
+    tip_modes(e, pointer, view, box, smooth)
+    tip_what_turns(e, pointer, view, box)
+    tip_twist(e, pointer, view, box)
+    tip_places(e, pointer, view, box)
+    tip_silhouette(e, pointer, view, box)
+    tip_edge_on(e, pointer, view, box)
+    tip_rings(e, pointer, view, box)
+    tip_clicks(e, pointer, view, box)
+    tip_fork(e, pointer, view, box, brush)
+    pointer.move(pointer.away)
+    e.call("set_gizmo_visibility", {key: gizmo[key] for key in ("translate", "rotate", "scale") if key in gizmo})
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 GROUPS = {
     "numeric": run_numeric,
     "move": run_move,
@@ -2608,6 +3102,7 @@ GROUPS = {
     "weld": run_weld,
     "display": run_display,
     "gizmo": run_gizmo,
+    "tip": run_tip,
 }
 
 

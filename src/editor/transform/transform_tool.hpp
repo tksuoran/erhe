@@ -468,6 +468,12 @@ public:
     // The gizmo turns the corner frames of the mesh component selection: it has a rotation only
     // (doc/editor/transform.md "Frame rotation").
     [[nodiscard]] auto is_frame_rotation_gizmo() const -> bool;
+
+    // The drag of a drawn vector's tip (Mesh_frame_tip_tool, doc/editor/transform.md "Tip drag"): a frame rotation without the
+    // gizmo, which is hidden meanwhile. It ends in commit_component_edit() or cancel_component_edit().
+    auto begin_vector_turn(Mesh_transform_mode mode, const Frame_edit_corners& corners) -> bool; // false: refused
+    void apply_vector_turn(const Frame_turn& turn);
+    [[nodiscard]] auto is_vector_turn_active() const -> bool;
     // The transform mode setting changed: ends a frame rotation in progress without an operation.
     void on_component_transform_mode_changed();
 

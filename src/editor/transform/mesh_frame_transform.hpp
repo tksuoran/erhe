@@ -31,7 +31,37 @@ class Transform_tool_shared;
 // The transform mode of the active component mode: corner mode has its own setting (doc/editor/transform.md "Frame rotation").
 [[nodiscard]] auto get_component_transform_mode(const App_context& context) -> Mesh_transform_mode;
 
-// The gizmo on the corner normals or tangent frames of the mesh component selection (doc/editor/transform.md "Frame rotation").
+// How an edit turns the corners it holds, from the start.
+class Frame_turn
+{
+public:
+    enum class Kind : unsigned int
+    {
+        world = 0, // all by one rotation in the world
+        twist      // the tangents, each about its own normal as shown
+    };
+    Kind       kind    {Kind::world};
+    glm::dquat rotation{1.0, 0.0, 0.0, 0.0}; // world
+    double     angle   {0.0};                // twist, in radians
+};
+
+enum class Frame_edit_driver : unsigned int
+{
+    gizmo = 0, // or a value edit
+    vector     // the drag of a drawn vector's tip
+};
+
+// The corners a vector drag turns: without a mesh, those of the selection.
+class Frame_edit_corners
+{
+public:
+    std::shared_ptr<erhe::scene::Mesh> mesh;
+    std::size_t                        primitive_index{0};
+    std::span<const GEO::index_t>      corners; // ascending
+};
+
+// Turns the corner normals or tangent frames of the mesh component selection, or those of one drawn vector
+// (doc/editor/transform.md "Frame rotation").
 class Mesh_frame_transform
 {
 public:
@@ -41,12 +71,15 @@ public:
     void mark_anchor_stale();
 
     void begin (App_context& context);
+    void begin (App_context& context, Mesh_transform_mode mode, const Frame_edit_corners& corners); // of a vector drag
     void apply (App_context& context, const Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor);
+    void apply (App_context& context, const Frame_turn& turn);
     void commit(App_context& context);
     void cancel(App_context& context);
 
     [[nodiscard]] auto is_active           () const -> bool { return m_active; }
-    // Whether the selection still names the corners the edit began with.
+    [[nodiscard]] auto get_driver          () const -> Frame_edit_driver { return m_driver; }
+    // Whether the selection still names the corners the edit began with; an edit of one vector does not depend on it.
     [[nodiscard]] auto is_selection_kept   (const App_context& context) -> bool;
     [[nodiscard]] auto references_item_host(const erhe::Item_host* item_host) const -> bool;
     [[nodiscard]] auto references_any      (const std::unordered_set<const erhe::Item_base*>& items) const -> bool;
@@ -120,6 +153,9 @@ private:
     void read_anchor_parts(App_context& context);
     [[nodiscard]] auto are_anchor_parts_live(const App_context& context) const -> bool;
 
+    void add_group        (const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index, std::span<const GEO::index_t> corners);
+    void add_selection    (const App_context& context);
+    void begin_holds      ();
     void begin_live_writes(App_context& context);
     void capture_geometry (Geometry_edit& edit);
     void watch_points     (Geometry_edit& edit);
@@ -127,7 +163,7 @@ private:
     [[nodiscard]] static auto update_relations(Geometry_edit& edit) -> bool;
 
     // False when no corner of the edit turns.
-    auto rotate_corners (const glm::dquat& rotation) -> bool;
+    auto rotate_corners (const Frame_turn& turn) -> bool;
     // Writes the state into the Geometry objects, the vertices and the drawn vectors.
     void write_state    (App_context& context, State state);
     static void write_geometry(Geometry_edit& edit, State state);
@@ -139,6 +175,8 @@ private:
     std::vector<Group>         m_groups;
     std::vector<Geometry_edit> m_geometry_edits; // empty until something turns
     Mesh_transform_mode        m_mode{};         // captured at begin()
+    Frame_edit_driver          m_driver{Frame_edit_driver::gizmo};
+    bool                       m_of_selection{true};
     bool                       m_active{false};
     std::vector<GEO::index_t>  m_corner_scratch;
 };

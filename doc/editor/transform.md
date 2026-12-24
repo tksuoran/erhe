@@ -133,6 +133,70 @@ build, frame included; a face move of the same selection takes 0.12 s.
 
 `scripts/normal_edit_verify.py --only gizmo` checks this section.
 
+### Tip drag
+
+The tip of a drawn normal, tangent or bitangent (`doc/editor/mesh_component_selection.md`
+"Frame vectors") is a handle: `Mesh_frame_tip_tool` (`tools/mesh_frame_tip_tool.hpp`)
+hovers it and swings the vector about its start with the left button, in Point, Corner,
+Edge and Face mode. It is the edit of "Frame rotation" with a turn of its own
+(`Transform_tool::begin_vector_turn()`): the same live writes, fork, commit, undo entry
+and cancel. The gizmo is hidden during the drag.
+
+| Tip | Edit |
+|-----|------|
+| Normal | Rotate Normals; Rotate Frames while that is the transform mode. One rotation in the world, the shortest from the start direction |
+| Tangent, bitangent | A twist (undo entry "Rotate Frames"): each corner's tangent turns by the dragged angle about the corner's own normal, which stays bit for bit |
+
+**What turns.** The selection. A vector that is not selected selects its element first: its
+point; its corners; the hovered edge or face, else one the vector is on. With Shift held at
+the press only the corners that share the vector turn, and the selection stays.
+
+**Where the tip goes.** The start and the length stay as they were at the press, also when
+the edit splits the corners that shared the vector. A normal's tip is where the pointer's
+ray meets the sphere around the start, on the side (toward the camera or away) it was on at
+the press. A ray that misses the sphere takes the nearest point of the silhouette, where
+the two sides meet, so the way out and back has no jump; to reach the other side, turn the
+view. A tangent's or bitangent's tip points where the ray meets the plane of the normal; a
+plane seen at less than 6 degrees is a line on the screen, and there the tip follows the
+sphere's point laid on the plane. Because the edit turns what is shown, a normal's tip stays
+under the pointer on stretched and mirrored nodes too. The distance between the pointer and
+the tip at the press is kept.
+
+**Snapping.** Ctrl or the Rotate tool's Snap Enable rounds the angle from the start to its
+Snap Value; there is no absolute snapping, since the axis changes.
+
+**Hover.** The nearest tip within 12 pixels, less for a vector that is short on the screen
+(0.35 of its length); of tips a pixel apart the one nearest to the camera. A tip the
+content covers gives way to one it does not, and a dimmed one that is covered is not
+picked. The order at the pointer is
+
+1. a drawn gizmo handle (ring, arrow, sector);
+2. a tip;
+3. the inside of the rotation sphere, and the Box gesture;
+4. the corner marks and the component under the pointer.
+
+The hovered vector is white with a circle at its tip, as a hovered point handle, and a line
+of text says what a drag does. The hovered component stays the vector's own while the
+pointer is on the tip. A press on a tip is a drag only once the pointer moves: a click there
+selects the component under the pointer, as anywhere. With the Box gesture only the tips of
+selected elements can be dragged, since a box can start anywhere on a mesh. There are none with
+the Paint gesture, a brush tool, a modal edit, and in the headset, which draws no vectors;
+the commands have no controller binding.
+
+**Readout.** The angle from the start and the new direction in the world above the tip, and
+a faint line where the vector was.
+
+**Commands.** `Mesh_frame_tip_tool.drag` (left drag, any modifiers) and
+`Mesh_frame_tip_tool.cancel_drag` (Escape). Everything that cancels a frame rotation
+cancels the drag.
+
+**Cost.** The tips are searched when the pointer, the camera, the drawn vectors or their
+nodes change, never in a steady view: at the limit of 8192 vectors 4 ms (on their points) to
+13 ms (separate corners) a search in a debug build.
+
+MCP `get_mesh_frame_vectors` gives the window pixel of each tip and, as `tip`, the hovered
+or dragged one. `scripts/normal_edit_verify.py --only tip` checks this section.
+
 ## Scalar edits
 
 `Mesh_component_transform` has, beside its gizmo-matrix path, a scalar path

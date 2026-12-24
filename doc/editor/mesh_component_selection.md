@@ -691,6 +691,9 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   thicker, in the view the pointer is over.
 - **Others**, with "Unselected Too" (`Mesh_vector_elements::all`): dimmed and a
   pixel thinner, for the meshes with a selection and the hovered mesh.
+- **Tips.** A selected or hovered vector has a small mark at its tip, which can be dragged to
+  swing the vector (`doc/editor/transform.md` "Tip drag"). A dimmed one shows its handle under
+  the pointer only.
 - Hidden parts are drawn at the debug lines' hidden strength. A tangent that is turned
   into the surface is one.
 
@@ -718,7 +721,8 @@ first step and `kept` after that, as `Mesh_frame_transform` does.
 
 **Reading them.** `get_frame_vectors(view, out)` fills the vectors as drawn in a
 viewport, the highlighted ones first: mesh, primitive, the corners that share the
-vector, kind, strength, start and tip in world space.
+vector, kind, strength, start, tip and the frame's normal in world space.
+`pick_frame_vector_tip()` finds the tip under the pointer.
 
 **The limit** is 8192 vectors (`Mesh_frame_overlay::c_max_vectors`), and those of the
 hovered component on top. Selected ones come first, then the others, in rings around
@@ -873,7 +877,8 @@ in place of the object selection:
   case `mesh_component_flush_and_select_all` covers the face-to-vertex flush
   and select all in CI.
 - `py -3 scripts/normal_edit_verify.py --only corner` checks the mode buttons
-  and corner mode, `--only display` the frame vectors, `--only gizmo` the frame rotation
+  and corner mode, `--only display` the frame vectors, `--only gizmo` the frame rotation,
+  `--only tip` the drag of a vector's tip
   (`doc/testing.md`).
 
 ## 10. Future work

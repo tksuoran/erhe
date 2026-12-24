@@ -218,30 +218,65 @@ void Mesh_frame_transform::begin(App_context& context)
 {
     m_groups.clear();
     m_geometry_edits.clear();
-    m_mode = get_component_transform_mode(context);
+    m_mode         = get_component_transform_mode(context);
+    m_driver       = Frame_edit_driver::gizmo;
+    m_of_selection = true;
+    add_selection(context);
+    begin_holds();
+}
 
+void Mesh_frame_transform::begin(App_context& context, const Mesh_transform_mode mode, const Frame_edit_corners& corners)
+{
+    m_groups.clear();
+    m_geometry_edits.clear();
+    m_mode         = mode;
+    m_driver       = Frame_edit_driver::vector;
+    m_of_selection = !corners.mesh;
+    if (m_of_selection) {
+        add_selection(context);
+    } else {
+        add_group(corners.mesh, corners.primitive_index, corners.corners);
+    }
+    begin_holds();
+}
+
+void Mesh_frame_transform::add_selection(const App_context& context)
+{
     const Mesh_component_selection& selection = *context.mesh_component_selection;
     for (const Mesh_component_entry& entry : selection.get_entries()) {
         selection.get_selected_corners(entry, m_corner_scratch); // empty for an entry that is not live
-        const std::shared_ptr<erhe::scene::Mesh> mesh = entry.mesh.lock();
-        if (m_corner_scratch.empty() || !mesh) {
-            continue;
-        }
-        const std::string refusal = get_corner_frame_edit_refusal(*mesh, entry.primitive_index);
-        if (!refusal.empty()) {
-            log_trs_tool->info("Frame rotation leaves a mesh out: {}", refusal);
-            continue;
-        }
-        if (mesh->get_primitives()[entry.primitive_index].primitive->render_shape->is_base_deferred()) {
-            continue; // update_anchor() has asked for its build
-        }
-        Group& group = m_groups.emplace_back();
-        group.mesh            = mesh;
-        group.primitive_index = entry.primitive_index;
-        group.geometry        = entry.geometry.lock();
-        group.world_from_node = glm::dmat3{glm::mat3{mesh->world_from_node()}};
-        group.corners         = m_corner_scratch;
+        add_group(entry.mesh.lock(), entry.primitive_index, m_corner_scratch);
     }
+}
+
+void Mesh_frame_transform::add_group(
+    const std::shared_ptr<erhe::scene::Mesh>& mesh,
+    const std::size_t                         primitive_index,
+    const std::span<const GEO::index_t>       corners
+)
+{
+    if (corners.empty() || !mesh) {
+        return;
+    }
+    const std::string refusal = get_corner_frame_edit_refusal(*mesh, primitive_index);
+    if (!refusal.empty()) {
+        log_trs_tool->info("Frame rotation leaves a mesh out: {}", refusal);
+        return;
+    }
+    const erhe::primitive::Primitive_render_shape& render_shape = *mesh->get_primitives()[primitive_index].primitive->render_shape;
+    if (render_shape.is_base_deferred()) {
+        return; // update_anchor() has asked for its build
+    }
+    Group& group = m_groups.emplace_back();
+    group.mesh            = mesh;
+    group.primitive_index = primitive_index;
+    group.geometry        = render_shape.get_geometry_const();
+    group.world_from_node = glm::dmat3{glm::mat3{mesh->world_from_node()}};
+    group.corners.assign(corners.begin(), corners.end());
+}
+
+void Mesh_frame_transform::begin_holds()
+{
     for (Group& group : m_groups) {
         group.begin_hold();
     }
@@ -419,13 +454,16 @@ auto Mesh_frame_transform::update_relations(Geometry_edit& edit) -> bool
     return is_changed;
 }
 
-auto Mesh_frame_transform::rotate_corners(const glm::dquat& rotation) -> bool
+auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
 {
     ERHE_PROFILE_FUNCTION();
 
     // A normal is shown through the inverse transpose of the node's matrix M and a tangent through M, so the turn R in the
     // world is transpose(M) R inverse(transpose(M)) on a normal of the mesh and inverse(M) R M on a tangent.
-    const glm::dmat3 turn       = glm::mat3_cast(rotation);
+    const bool       is_twist   = frame_turn.kind == Frame_turn::Kind::twist;
+    const glm::dmat3 turn       = glm::mat3_cast(frame_turn.rotation);
+    const double     cosine     = std::cos(frame_turn.angle);
+    const double     sine       = std::sin(frame_turn.angle);
     bool             is_changed = false;
     for (const Group& group : m_groups) {
         if (!group.geometry_edit.has_value()) {
@@ -439,8 +477,18 @@ auto Mesh_frame_transform::rotate_corners(const glm::dquat& rotation) -> bool
             const Corner_frame& start          = edit.start[element];
             const glm::dvec3    start_normal   = to_dvec3(start.normal);
             const glm::dvec3    start_tangent  = to_dvec3(start.tangent);
-            const glm::dvec3    normal         = glm::normalize(normal_turn * start_normal);
-            const glm::dvec3    tangent        = (m_mode == Mesh_transform_mode::rotate_frames) ? glm::normalize(tangent_turn * start_tangent) : start_tangent;
+            glm::dvec3          normal         = start_normal;
+            glm::dvec3          tangent        = start_tangent;
+            if (is_twist) {
+                const glm::dvec3 shown_normal  = glm::normalize(glm::transpose(to_node) * start_normal);
+                const glm::dvec3 shown_tangent = glm::normalize(group.world_from_node * start_tangent);
+                tangent = glm::normalize(to_node * ((cosine * shown_tangent) + (sine * glm::cross(shown_normal, shown_tangent))));
+            } else {
+                normal = glm::normalize(normal_turn * start_normal);
+                if (m_mode == Mesh_transform_mode::rotate_frames) {
+                    tangent = glm::normalize(tangent_turn * start_tangent);
+                }
+            }
             const bool          is_turned      = (glm::distance(normal, start_normal) > c_min_turn) || (glm::distance(tangent, start_tangent) > c_min_turn);
             Corner_frame&       current        = edit.current[element];
             if (!is_turned || !is_finite(normal) || !is_finite(tangent)) { // a node without a volume has no turn
@@ -448,6 +496,13 @@ auto Mesh_frame_transform::rotate_corners(const glm::dquat& rotation) -> bool
                 continue;
             }
             is_changed = true;
+            if (is_twist) {
+                current         = start; // its normal, bit for bit
+                current.tangent = erhe::geometry::orthonormalize(
+                    Raw_corner_frame{.normal = start.normal, .tangent = GEO::vec4f{to_geo_vec3f(tangent), start.handedness}}
+                ).tangent;
+                continue;
+            }
             current = (m_mode == Mesh_transform_mode::rotate_frames)
                 ? erhe::geometry::orthonormalize(Raw_corner_frame{.normal = to_geo_vec3f(normal), .tangent = GEO::vec4f{to_geo_vec3f(tangent), start.handedness}})
                 : erhe::geometry::set_normal(start, to_geo_vec3f(normal));
@@ -512,8 +567,21 @@ void Mesh_frame_transform::apply(App_context& context, const Transform_tool_shar
     if (!m_active) {
         return;
     }
-    const glm::mat3 turn      = glm::mat3{updated_world_from_anchor * shared.world_from_anchor_initial_state.get_inverse_matrix()};
-    const bool      is_turned = is_nontrivial_delta(glm::mat4{turn});
+    const glm::mat3 turn = glm::mat3{updated_world_from_anchor * shared.world_from_anchor_initial_state.get_inverse_matrix()};
+    apply(
+        context,
+        is_nontrivial_delta(glm::mat4{turn}) ? Frame_turn{.rotation = glm::normalize(glm::quat_cast(glm::dmat3{turn}))} : Frame_turn{}
+    );
+}
+
+void Mesh_frame_transform::apply(App_context& context, const Frame_turn& turn)
+{
+    if (!m_active) {
+        return;
+    }
+    const bool is_turned = (turn.kind == Frame_turn::Kind::twist)
+        ? (std::abs(turn.angle) > c_min_turn)
+        : (glm::length(glm::dvec3{turn.rotation.x, turn.rotation.y, turn.rotation.z}) > (0.5 * c_min_turn));
     if (is_turned && m_geometry_edits.empty()) {
         for (Group& group : m_groups) {
             group.fork_if_shared(context);
@@ -523,7 +591,7 @@ void Mesh_frame_transform::apply(App_context& context, const Transform_tool_shar
     if (m_geometry_edits.empty()) {
         return;
     }
-    const bool is_changed = is_turned && rotate_corners(glm::normalize(glm::quat_cast(glm::dmat3{turn})));
+    const bool is_changed = is_turned && rotate_corners(turn);
     write_state(context, is_changed ? State::edited : State::start);
 }
 
@@ -610,6 +678,9 @@ void Mesh_frame_transform::finish()
 
 auto Mesh_frame_transform::is_selection_kept(const App_context& context) -> bool
 {
+    if (!m_of_selection) {
+        return true;
+    }
     const Mesh_component_selection& selection = *context.mesh_component_selection;
     std::size_t                     kept      = 0;
     for (const Mesh_component_entry& entry : selection.get_entries()) {

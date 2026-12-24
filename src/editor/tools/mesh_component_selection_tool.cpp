@@ -25,6 +25,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "time.hpp"
+#include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
 #include "transform/transform_tool.hpp"
@@ -1153,6 +1154,10 @@ void Mesh_component_selection_tool::on_corner_frames_edited(
 
 void Mesh_component_selection_tool::update_hovered_component()
 {
+    // The vectors of the hovered component stay while the pointer is on a tip, which can be beside the component.
+    if (m_context.mesh_frame_tip_tool->is_on_tip()) {
+        return;
+    }
     Scene_view* const scene_view = get_hover_scene_view();
     const bool        is_picked  = is_mesh_component_mode(m_mesh_component_selection.get_mode()) && (scene_view != nullptr);
     set_hovered_component(is_picked ? pick(*scene_view) : Pick_result{});
@@ -1184,8 +1189,100 @@ auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& sc
     return Frame_overlay_view{
         .scene_root      = scene_view.get_scene_root().get(),
         .camera_position = camera_position,
-        .hover_vectors   = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden
+        .hover_vectors   = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden,
+        .draggable_tips  = get_draggable_tips()
     };
+}
+
+auto Mesh_component_selection_tool::get_draggable_tips() const -> Draggable_tips
+{
+    const Tool* const priority_tool = m_context.tools->get_priority_tool();
+    if (
+        !is_mesh_component_mode(m_mesh_component_selection.get_mode()) ||
+        is_modal_active() ||
+        ((priority_tool != nullptr) && erhe::utility::test_bit_set(priority_tool->get_flags(), Tool_flags::surface_brush)) ||
+        (m_gesture_mode == Component_gesture_mode::paint)
+    ) {
+        return Draggable_tips::none;
+    }
+    // A box starts anywhere on a mesh, and a hovered component always has its tips near the pointer.
+    return (m_gesture_mode == Component_gesture_mode::box) ? Draggable_tips::selected : Draggable_tips::all;
+}
+
+auto Mesh_component_selection_tool::pick_frame_vector_tip(const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>
+{
+    const std::shared_ptr<erhe::scene::Camera> camera = view.get_camera();
+    return camera
+        ? m_frame_overlay.pick_tip(make_frame_overlay_view(view, glm::vec3{camera->world_from_node()[3]}), pick)
+        : std::nullopt;
+}
+
+auto Mesh_component_selection_tool::get_frame_vector_stamp() const -> std::uint64_t
+{
+    return m_frame_overlay.get_pick_stamp();
+}
+
+void Mesh_component_selection_tool::set_held_frame_vector(const std::optional<Held_frame_vector>& held)
+{
+    m_frame_overlay.set_held(held);
+}
+
+void Mesh_component_selection_tool::select_vector_element(
+    const std::shared_ptr<erhe::scene::Mesh>& mesh,
+    const std::size_t                         primitive_index,
+    const std::span<const GEO::index_t>       corners,
+    const Frame_vector_strength               strength
+)
+{
+    const std::shared_ptr<erhe::geometry::Geometry>& geometry = mesh->get_primitives()[primitive_index].primitive->render_shape->get_geometry_const();
+    const GEO::Mesh&         geo_mesh  = geometry->get_mesh();
+    const GEO::index_t       vertex    = geo_mesh.facet_corners.vertex(corners.front());
+    const GEO::index_t       facet     = geometry->get_corner_facet(corners.front());
+    const Hovered_component& hover     = m_frame_overlay.get_hover_element();
+    const bool               is_hover  = strength == Frame_vector_strength::hovered; // of that component
+    Mesh_component_selection& selection = m_mesh_component_selection;
+    selection.clear_all();
+    Mesh_component_entry& entry = selection.find_or_create_entry(mesh, primitive_index, geometry);
+    switch (selection.get_mode()) {
+        case Mesh_component_mode::vertex: {
+            entry.add_vertex(vertex);
+            break;
+        }
+        case Mesh_component_mode::corner: {
+            for (const GEO::index_t corner : corners) {
+                entry.add_corner(corner);
+            }
+            break;
+        }
+        case Mesh_component_mode::edge: {
+            const GEO::index_t next = (corners.front() + 1 == geo_mesh.facets.corners_end(facet)) ? geo_mesh.facets.corners_begin(facet) : (corners.front() + 1);
+            entry.add_edge(is_hover ? hover.edge.first : vertex, is_hover ? hover.edge.second : geo_mesh.facet_corners.vertex(next));
+            break;
+        }
+        case Mesh_component_mode::face: {
+            entry.add_facet(is_hover ? hover.facet : facet);
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+    selection.flush();
+    on_frame_vectors_changed(); // now, for the drag that begins; the message comes later
+}
+
+void Mesh_component_selection_tool::follow_forked_hover(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::size_t primitive_index)
+{
+    if (!m_frame_overlay.is_hovered(*mesh, primitive_index)) {
+        return;
+    }
+    Hovered_component hover = m_frame_overlay.get_hover_element();
+    hover.mesh     = mesh;
+    hover.geometry = mesh->get_primitives()[primitive_index].primitive->render_shape->get_geometry_const();
+    const GEO::Mesh& geo_mesh = hover.geometry->get_mesh();
+    if ((hover.corner < geo_mesh.facet_corners.nb()) && (hover.facet < geo_mesh.facets.nb()) && (hover.vertex < geo_mesh.vertices.nb())) {
+        static_cast<void>(m_frame_overlay.set_hover(hover));
+    }
 }
 
 void Mesh_component_selection_tool::get_frame_vectors(const Viewport_scene_view& view, std::vector<Frame_vector>& out_vectors)
@@ -4523,7 +4620,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     // A swapped geometry reaches the hover with the next pick, which announces nothing.
     if (m_hover_is_behind && (get_hover_scene_view() == &context.scene_view)) {
         update_hovered_component();
-        m_hover_is_behind = hover.valid && !m_mesh_component_selection.is_live(hover.mesh, hover.primitive_index, hover.geometry);
+        m_hover_is_behind = m_context.mesh_frame_tip_tool->is_on_tip() || (hover.valid && !m_mesh_component_selection.is_live(hover.mesh, hover.primitive_index, hover.geometry));
     }
 
     // Corner mode marks: unselected ones for the meshes with a selection and the hovered mesh.
@@ -4679,7 +4776,10 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     }
 
     if (component_mode) {
-        m_frame_overlay.render(context, make_frame_overlay_view(context.scene_view, camera_position));
+        Frame_overlay_view overlay_view = make_frame_overlay_view(context.scene_view, camera_position);
+        overlay_view.camera_right = camera_right;
+        overlay_view.camera_up    = camera_up;
+        m_frame_overlay.render(context, overlay_view);
     }
 
     // The unselected corners of a hovered mesh without them: all, or on a large mesh those of the hovered face's points.
@@ -4709,7 +4809,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
         hover      = resolve_external_hover();
         hover_mode = m_external_hover.mode;
     }
-    if (hover.valid) {
+    if (hover.valid && !m_context.mesh_frame_tip_tool->is_dragging()) {
         const erhe::scene::Node* hover_node = hover.mesh.get();
         if (hover_node != nullptr) {
             const glm::mat4  world_from_node = hover_node->world_from_node();
@@ -5152,7 +5252,7 @@ void Mesh_component_selection_tool::vectors_menu()
     const bool is_capped = m_frame_overlay.is_capped();
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners");
+        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nDrag a tip to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that vector; Ctrl: snap the angle");
     }
     if (!is_open) {
         return;
@@ -5553,6 +5653,9 @@ auto Mesh_component_selection_tool::box_select_try_ready() const -> bool
     Scene_view* scene_view = get_hover_scene_view();
     if (scene_view == nullptr) {
         return false;
+    }
+    if (m_context.mesh_frame_tip_tool->is_on_tip()) {
+        return false; // the drag swings the vector
     }
     // Desktop viewport only (the id-buffer scan and the CPU projection need a
     // Viewport_scene_view).

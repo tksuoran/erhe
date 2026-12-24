@@ -737,6 +737,21 @@ public:
     // Every vector drawn in the view, the highlighted ones first. Clears and fills.
     void get_frame_vectors       (const Viewport_scene_view& view, std::vector<Frame_vector>& out_vectors);
     [[nodiscard]] auto get_frame_overlay_statistics() -> Frame_overlay_statistics;
+
+    // For Mesh_frame_tip_tool (doc/editor/transform.md "Tip drag").
+    [[nodiscard]] auto get_draggable_tips    () const -> Draggable_tips; // by who owns a press: a brush, a modal edit, the gesture
+    [[nodiscard]] auto pick_frame_vector_tip (const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>;
+    [[nodiscard]] auto get_frame_vector_stamp() const -> std::uint64_t;
+    void set_held_frame_vector(const std::optional<Held_frame_vector>& held);
+    // Replaces the selection by the element of the current mode that a vector of these corners belongs to.
+    void select_vector_element(
+        const std::shared_ptr<erhe::scene::Mesh>& mesh,
+        std::size_t                               primitive_index,
+        std::span<const GEO::index_t>             corners,
+        Frame_vector_strength                     strength
+    );
+    // The mesh primitive shows another Geometry with the same elements now: the hovered component goes with it.
+    void follow_forked_hover(const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index);
     // The view the pointer was last over, or the first one; null without a viewport.
     [[nodiscard]] auto get_debug_scene_view() const -> const Viewport_scene_view*;
 

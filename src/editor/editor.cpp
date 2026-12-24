@@ -181,6 +181,7 @@
 #include "tools/curve_tool.hpp"
 #include "tools/lattice_tool.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/navigation_gizmo_tool.hpp"
 #include "tools/tools.hpp"
 #include "transform/move_tool.hpp"
@@ -4236,6 +4237,12 @@ public:
                     *m_headset_view.get(),
                     *m_tools.get()
                 );
+                m_mesh_frame_tip_tool = std::make_unique<Mesh_frame_tip_tool>(
+                    *m_commands.get(),
+                    m_app_context,
+                    *m_app_message_bus.get(),
+                    *m_tools.get()
+                );
                 m_schematic_handle_tool = std::make_unique<Schematic_handle_tool>(
                     *m_commands.get(),
                     m_app_context,
@@ -4942,6 +4949,7 @@ public:
         m_app_context.curve_tool               = m_curve_tool            .get();
         m_app_context.kit_layout_region_tool   = m_kit_layout_region_tool.get();
         m_app_context.kit_piece_handle_tool    = m_kit_piece_handle_tool.get();
+        m_app_context.mesh_frame_tip_tool      = m_mesh_frame_tip_tool.get();
         m_app_context.schematic_handle_tool    = m_schematic_handle_tool.get();
         m_app_context.material_paint_tool      = m_material_paint_tool   .get();
         m_app_context.material_preview         = m_material_preview      .get();
@@ -5004,6 +5012,7 @@ public:
         m_app_context.analytic_hover_providers.push_back(m_transform_tool.get());
         // After the gizmo, whose drawn handles win over a parameter handle.
         m_app_context.analytic_hover_providers.push_back(m_kit_piece_handle_tool.get());
+        m_app_context.analytic_hover_providers.push_back(m_mesh_frame_tip_tool.get()); // the component modes show no other handle
         m_app_context.analytic_hover_providers.push_back(m_schematic_handle_tool.get()); // the handle of a piece wins
         m_light_hover_provider = std::make_unique<Light_hover_provider>(m_app_context);
         m_app_context.analytic_hover_providers.push_back(m_light_hover_provider.get());
@@ -6495,6 +6504,7 @@ public:
     std::unique_ptr<Curve_tool>                              m_curve_tool;
     std::unique_ptr<Kit_layout_region_tool>                  m_kit_layout_region_tool;
     std::unique_ptr<Kit_piece_handle_tool>                   m_kit_piece_handle_tool;
+    std::unique_ptr<Mesh_frame_tip_tool>                     m_mesh_frame_tip_tool;
     std::unique_ptr<Schematic_handle_tool>                   m_schematic_handle_tool;
     std::unique_ptr<Draw_mode_renderer>                      m_draw_mode_renderer;
     std::unique_ptr<Paint_tool         >                     m_paint_tool;

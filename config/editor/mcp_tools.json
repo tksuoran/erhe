@@ -12639,7 +12639,7 @@
     "name": "get_mesh_weld_state"
   },
   {
-    "description": "Read the normals, tangents and bitangents drawn on mesh corners in the component modes (doc/editor/mesh_component_selection.md \"Frame vectors\"): the display settings, the drawn vectors counted by strength (selected, hovered, other) and kind, the limit and how many vectors it leaves out, and how often the lists were made again. With vector_limit also the vectors as drawn in the viewport the pointer was last over (else the first viewport), in world space.",
+    "description": "Read the normals, tangents and bitangents drawn on mesh corners in the component modes (doc/editor/mesh_component_selection.md \"Frame vectors\"): the display settings, the drawn vectors counted by strength (selected, hovered, other) and kind, the limit and how many vectors it leaves out, and how often the lists were made again and the tips searched for the pointer (tip_scans). 'tip' is the vector whose tip is under the pointer or dragged (doc/editor/transform.md \"Tip drag\"), else null: its start and tip in world space, the tip's window pixel for the gesture tools (tip_in_window), and in a drag the angle from the start in degrees. With vector_limit also the vectors as drawn in the viewport the pointer was last over (else the first viewport), in world space, each with its tip_in_window.",
     "inputSchema": {
       "properties": {
         "vector_limit": {

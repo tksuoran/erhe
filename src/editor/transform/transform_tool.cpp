@@ -3643,6 +3643,28 @@ auto Transform_tool::is_frame_rotation_gizmo() const -> bool
         );
 }
 
+auto Transform_tool::begin_vector_turn(const Mesh_transform_mode mode, const Frame_edit_corners& corners) -> bool
+{
+    if (
+        m_scalar_drag.active || is_component_edit_active() || is_transform_tool_active() || m_scripted_drag_active ||
+        (m_component_source != Component_source::mesh_components)
+    ) {
+        return false;
+    }
+    m_frame_transform.begin(m_context, mode, corners);
+    return m_frame_transform.is_active();
+}
+
+void Transform_tool::apply_vector_turn(const Frame_turn& turn)
+{
+    m_frame_transform.apply(m_context, turn);
+}
+
+auto Transform_tool::is_vector_turn_active() const -> bool
+{
+    return m_frame_transform.is_active() && (m_frame_transform.get_driver() == Frame_edit_driver::vector);
+}
+
 void Transform_tool::on_component_transform_mode_changed()
 {
     m_frame_transform.mark_anchor_stale();
@@ -3690,6 +3712,9 @@ auto Transform_tool::get_shown_handle_tools() const -> Shown_handle_tools
     if (is_point_gizmo()) {
         // Only on the hovered point; the selection away from the pointer shows no gizmo.
         return Shown_handle_tools{.translate = m_point_set->get_hot_point().has_value(), .rotate = false, .scale = false};
+    }
+    if (is_vector_turn_active()) {
+        return Shown_handle_tools{.translate = false, .rotate = false, .scale = false};
     }
     if (is_frame_rotation_gizmo()) {
         return Shown_handle_tools{.translate = false, .rotate = true, .scale = false};
