@@ -332,8 +332,8 @@ private:
     [[nodiscard]] auto get_corner_offset(uint32_t facet) const -> std::size_t;
     // The facet's coordinates on the plane of the normal, as map_planar() directs them.
     void map_facet(uint32_t facet, const glm::vec3& normal, const Kit_texture_frame& frame, Kit_texture_kind kind);
-    // The 8 corners in add_box() order; extent is the length of each side along the frame's axes.
-    void add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map);
+    // The 8 corners in add_box() order; signed_extent is the length of each side along the frame's axes, below 0 from high to low.
+    void add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& signed_extent, const Kit_box_map& map);
 
     std::vector<glm::vec3>                m_positions;
     std::vector<std::vector<uint32_t>>    m_facets;

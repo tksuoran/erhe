@@ -562,15 +562,16 @@ void Kit_mesh_builder::add_box(const Kit_frame& frame, const glm::vec3& lo, cons
         frame.at(glm::vec3{lo.x, hi.y, hi.z}), frame.at(glm::vec3{hi.x, hi.y, hi.z})
     }};
     const glm::vec3 extent{
-        glm::length(frame.x) * std::abs(hi.x - lo.x),
-        glm::length(frame.y) * std::abs(hi.y - lo.y),
-        glm::length(frame.z) * std::abs(hi.z - lo.z)
+        glm::length(frame.x) * (hi.x - lo.x),
+        glm::length(frame.y) * (hi.y - lo.y),
+        glm::length(frame.z) * (hi.z - lo.z)
     };
     add_box_corners(corners, frame, extent, map);
 }
 
-void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map)
+void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& signed_extent, const Kit_box_map& map)
 {
+    const glm::vec3 extent = glm::abs(signed_extent);
     const uint32_t first_facet = get_facet_count();
     std::array<uint32_t, 8> v{};
     for (std::size_t i = 0; i < corners.size(); ++i) {
@@ -607,16 +608,23 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
         ? map.texture_frame.value()
         : Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y};
     const std::array<glm::vec3, 3> axes{frame.x, frame.y, frame.z};
+    // From the frame: the corners of a thin face, rounded far from the origin, turn its normal and so its texture.
+    std::array<glm::vec3, 3> normals{glm::cross(frame.y, frame.z), glm::cross(frame.z, frame.x), glm::cross(frame.x, frame.y)};
+    for (std::size_t k = 0; k < 3; ++k) {
+        const bool is_turned = (signed_extent[static_cast<glm::length_t>((k + 1) % 3)] < 0.0f) != (signed_extent[static_cast<glm::length_t>((k + 2) % 3)] < 0.0f);
+        normals[k] = glm::normalize(is_turned ? -normals[k] : normals[k]);
+    }
     const glm::vec3 along_dir   = glm::normalize(axes[axis]);
     const int       turns       = ((map.quarter_turns % 4) + 4) % 4;
     const bool      fitted      = (mode == Kit_box_map_mode::fitted);
     std::size_t     corner_base = get_corner_offset(first_facet);
     for (uint32_t f = first_facet; f < first_facet + 6; ++f) {
         const std::vector<uint32_t>& face = m_facets[f];
-        const glm::vec3              n    = get_facet_normal(m_positions, face);
+        const std::size_t            k    = f - first_facet;
+        const glm::vec3              n    = (k < 3) ? normals[k] : -normals[k - 3];
         glm::vec3 u_dir{0.0f};
         glm::vec3 v_dir{0.0f};
-        if ((mode == Kit_box_map_mode::along) && (((f - first_facet) % 3) != axis)) {
+        if ((mode == Kit_box_map_mode::along) && ((k % 3) != axis)) {
             u_dir = along_dir;
             v_dir = glm::normalize(glm::cross(along_dir, n));
             m_facet_texture_kinds[f] = Kit_texture_kind::metric;
