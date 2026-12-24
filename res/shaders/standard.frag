@@ -1308,7 +1308,7 @@ void main()
         // fp32 vectors' dot products (erhe_bxdf.glsl).
 #  if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_SLOPE) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
         mat3 TBN_t = transpose(mat3(T, B, N));
-#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) slope_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, TBN_t, L_arg, V, T, B, N)
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) slope_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, TBN_t, L_arg, V)
 #  elif ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
         // The face the viewer sees selects its parameters; the material's
         // base color, roughness and reflectance are the front face's.

@@ -59,7 +59,7 @@ Legend: ✅ present, 🟡 partial/different approach, ❌ absent.
 
 | Feature | Esoterica | erhe | Notes |
 |---|---|---|---|
-| Tonemapping | ✅ Tony McMapface 3D LUT | ✅ ACES + log closed-form (`erhe_tonemap.glsl`) | Parity (different curves) |
+| Tonemapping | ✅ Tony McMapface 3D LUT | ✅ Log closed-form and Khronos PBR Neutral (`erhe_tonemap.glsl`) | Parity (different curves) |
 | Bloom | ❌ | ✅ Pyramidal 13-tap down / tent up | erhe ahead |
 | Anti-aliasing | ✅ SMAA | 🟡 MSAA + alpha-to-coverage | MSAA is costly with HDR + heavy shading; no post-AA in erhe |
 | DOF / motion blur | ❌ | ❌ | Neither |

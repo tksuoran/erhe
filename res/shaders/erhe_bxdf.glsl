@@ -5,7 +5,7 @@
 #include "erhe_ggx.glsl"
 #include "erhe_fp16_paths.glsl" // brdf_float / brdf_vec3
 
-// NOTE: Caller *must* ensure cos_theta is >= 0.0 and <= 1.0
+// Schlick 1994. The caller keeps cos_theta in [0, 1].
 vec3 fresnel_schlick(float cos_theta, vec3 f0) {
     return f0 + (1.0 - f0) * pow(1.0 - cos_theta, 5.0);
 }
@@ -13,14 +13,7 @@ vec3 fresnel_schlick(float cos_theta, vec3 f0) {
 // Specular anti-aliasing (doc/erhe/scene_renderer.md "Specular
 // anti-aliasing"): a kernel roughness added to alpha^2 of anisotropic_brdf()
 // filters the specular lobe over the pixel footprint.
-// https://www.shadertoy.com/view/WssyR7
-// 2016 - Filtering Distributions of Normals for Shading Antialiasing
-//        by A. Kaplanyan, S. Hill, A. Patney, A. Lefohn (HPG 2016)
-//        project page : https://research.nvidia.com/publication/filtering-distributions-normals-shading-antialiasing
-//        demo : https://blog.selfshadow.com/sandbox/specaa.html
-// 2017 - Error Reduction and Simplification for Shading Anti-Aliasing
-//        by Y. Tokuyoshi (technical report)
-//        project page : http://www.jp.square-enix.com/tech/publications.html
+// Tokuyoshi and Kaplanyan 2019: alpha^2 + min(2 variance, kappa).
 //
 // The mode is the ERHE_SPECULAR_ANTI_ALIASING compile-time variant axis
 // (erhe::scene_renderer::Specular_anti_aliasing); only the selected mode's
@@ -59,27 +52,25 @@ vec3 fresnel_schlick(float cos_theta, vec3 f0) {
 const float c_specular_aa_sigma = 0.50;
 const float c_specular_aa_kappa = 0.18;
 
-// Kernel roughness from the footprint of the half vector's xy slopes
-// (|d/dx| + |d/dy|, what fwidth() gives).
-vec2 specular_aa_kernel_from_footprint(vec2 footprint)
+// screen_variance is per axis of the shading frame, before sigma^2.
+vec2 specular_aa_kernel_from_variance(vec2 screen_variance)
 {
-    vec2 variance = c_specular_aa_sigma * c_specular_aa_sigma * footprint * footprint;
-    return min(vec2(c_specular_aa_kappa), 2.0 * variance);
+    return min(2.0 * c_specular_aa_sigma * c_specular_aa_sigma * screen_variance, vec2(c_specular_aa_kappa));
 }
 
-// Kernel roughness from the shading normal's screen space derivatives,
-// projected on the tangent (x) and bitangent (y) axes.
+// footprint is the width of the pixel in half vector xy: |d/dx| + |d/dy|,
+// what fwidth() gives.
+vec2 specular_aa_kernel_from_footprint(vec2 footprint)
+{
+    return specular_aa_kernel_from_variance(footprint * footprint);
+}
+
+// The shading normal in place of the half vector.
 vec2 specular_aa_kernel_from_normal_derivatives(vec3 dNdx, vec3 dNdy, vec3 T, vec3 B)
 {
-    float dx_T     = dot(dNdx, T);
-    float dy_T     = dot(dNdy, T);
-    float dx_B     = dot(dNdx, B);
-    float dy_B     = dot(dNdy, B);
-    vec2  variance = c_specular_aa_sigma * c_specular_aa_sigma * vec2(
-        (dx_T * dx_T) + (dy_T * dy_T),
-        (dx_B * dx_B) + (dy_B * dy_B)
-    );
-    return min(vec2(c_specular_aa_kappa), 2.0 * variance);
+    vec2 delta_u = vec2(dot(dNdx, T), dot(dNdx, B));
+    vec2 delta_v = vec2(dot(dNdy, T), dot(dNdy, B));
+    return specular_aa_kernel_from_variance((delta_u * delta_u) + (delta_v * delta_v));
 }
 
 // The half vector in the shading frame, as anisotropic_brdf() builds it.
@@ -181,12 +172,12 @@ vec2 specular_aa_light_kernel(
 }
 #endif
 
-// Based on https://www.shadertoy.com/view/flsyWX by Arthur Cavalier
-//
+// Microfacet BRDFs, multiplied by cos(theta_i): formulas, papers and limits
+// are in doc/erhe/scene_renderer.md "Microfacet BRDFs".
+
 // Written in the BRDF path's precision (brdf_float / brdf_vec3 of
 // erhe_fp16_paths.glsl, the ERHE_FP16_PATH_BRDF bit; float16_t when the
-// path is live, float otherwise, in which case this is the original fp32
-// code operation for operation). The fp16 path (doc/plans/shader_fp16.md
+// path is live, float otherwise). The fp16 path (doc/plans/shader_fp16.md
 // P2) differs in three places, all under ERHE_FP16_BRDF:
 //   - the vectors L, V, N and H stay fp32 and only their dot products cross
 //     into fp16: a unit vector quantized to fp16 carries an angular error of
@@ -212,62 +203,42 @@ brdf_vec3 isotropic_brdf(
     vec3       V,
     vec3       N
 ) {
-    vec3       H       = normalize(L + V);
-    brdf_float N_dot_L = brdf_float(clamped_dot(N, L));
-    brdf_float N_dot_V = brdf_float(clamped_dot(N, V));
-    brdf_float N_dot_H = brdf_float(dot(N, H));
-    brdf_float V_dot_H = brdf_float(dot(V, H)); // Note: H.L == L.H == H.V == V.H
-    brdf_float alpha   = roughness * roughness;
+    vec3       H      = normalize(L + V);
+    brdf_float cos_i  = brdf_float(clamped_dot(N, L));
+    brdf_float cos_o  = brdf_float(clamped_dot(N, V));
+    brdf_float cos_m  = brdf_float(dot(N, H));
+    brdf_float cos_d  = brdf_float(dot(V, H)); // the same for L
+    brdf_float one    = brdf_float(1.0);
+    brdf_float alpha  = roughness * roughness;
+    brdf_float alpha2 = alpha * alpha;
 
-    // Computing Normal Distribution Term
-    brdf_float D;
-    {
+    // D = lobe^2 / pi
 #if defined(ERHE_FP16_BRDF)
-        // The denominator sin^2 + (N.H alpha)^2 normalized by alpha^2:
-        // sin^2 / alpha^2 + N.H^2, at least N.H^2 ~ 1, so both terms are
-        // normal fp16 numbers (unnormalized, sin^2 below 2^-14 flushed to
-        // zero at the peak of a sharp highlight and raised it by up to 75%,
-        // measured). The ratio is formed in fp32 (sin^2 is fp32 above).
-        // k = alpha / denominator = 1 / (alpha (sin^2 / alpha^2 + N.H^2)).
-        vec3       N_x_H   = cross(N, H);
-        float      alpha_f = float(alpha);
-        brdf_float denom_n = brdf_float(dot(N_x_H, N_x_H) / (alpha_f * alpha_f)) + N_dot_H * N_dot_H;
-        brdf_float k       = brdf_float(1.0) / (alpha * denom_n);
+    // The ratio is formed in fp32: sin^2 alone flushes to zero in fp16 near the peak.
+    vec3       sine      = cross(N, H);
+    float      alpha_f   = float(alpha);
+    brdf_float bracket   = brdf_float(dot(sine, sine) / (alpha_f * alpha_f)) + (cos_m * cos_m);
+    brdf_float lobe      = one / (alpha * bracket);
+    brdf_float min_denom = brdf_float(6.1e-5);
 #else
-        brdf_float a     = N_dot_H * alpha;
-        brdf_float denom = max(brdf_float(1.0) - N_dot_H * N_dot_H + a * a, brdf_float(1e-7));
-        brdf_float k     = alpha / denom;
+    brdf_float sin2_m    = one - (cos_m * cos_m);
+    brdf_float lobe      = alpha / max(sin2_m + (alpha2 * cos_m * cos_m), brdf_float(1e-7));
+    brdf_float min_denom = brdf_float(1e-8);
 #endif
-        D = k * k * brdf_float(m_i_pi);
-    }
+    brdf_float D = lobe * lobe * brdf_float(m_i_pi);
 
-    // Computing Visibility Term
-    brdf_float Vis;
-    {
-        brdf_float a2    = alpha * alpha;
-        brdf_float GV    = N_dot_L * sqrt(N_dot_V * N_dot_V * (brdf_float(1.0) - a2) + a2);
-        brdf_float GL    = N_dot_V * sqrt(N_dot_L * N_dot_L * (brdf_float(1.0) - a2) + a2);
-#if defined(ERHE_FP16_BRDF)
-        brdf_float denom = max(GV + GL, brdf_float(6.1e-5));
-#else
-        brdf_float denom = max(GV + GL, brdf_float(1e-8));
-#endif
-        brdf_float v     = brdf_float(0.5) / denom;
-        Vis = max(v, brdf_float(0.0));
-    }
+    // G / (4 cos_i cos_o)
+    brdf_float root_i     = sqrt(alpha2 + ((one - alpha2) * cos_i * cos_i));
+    brdf_float root_o     = sqrt(alpha2 + ((one - alpha2) * cos_o * cos_o));
+    brdf_float visibility = brdf_float(0.5) / max((cos_i * root_o) + (cos_o * root_i), min_denom);
 
-    // Computing Fresnel Term
-    // Using reflectance mapping as in Filament PBR Pipeline
-    brdf_vec3  F0  = brdf_float(0.16) * reflectance * reflectance * (brdf_float(1.0) - metalness) + base_color * metalness;
-    brdf_vec3  F   = F0 + (brdf_float(1.0) - F0) * pow(brdf_float(1.0) - clamp(V_dot_H, brdf_float(0.0), brdf_float(1.0)), brdf_float(5.0));
+    brdf_float dielectric = one - metalness;
+    brdf_vec3  F0         = (base_color * metalness) + (brdf_float(0.16) * reflectance * reflectance * dielectric);
+    brdf_vec3  F          = F0 + (one - F0) * pow(one - clamp(cos_d, brdf_float(0.0), one), brdf_float(5.0));
 
-    // Lighting
-    brdf_vec3 specular_microfacet = D * Vis * F;
-    brdf_vec3 diffuse_lambert     = brdf_float(m_i_pi) * (brdf_float(1.0) - metalness) * base_color;
-    brdf_vec3 diffuse_factor      = brdf_vec3(1.0) - F;
-
-    // Final color
-    return max(N_dot_L, brdf_float(0.0)) * (diffuse_factor * diffuse_lambert + specular_microfacet);
+    // The light that is not reflected specularly is diffuse.
+    brdf_vec3 diffuse = (one - F) * (brdf_float(m_i_pi) * dielectric * base_color);
+    return cos_i * (diffuse + (D * visibility * F));
 }
 
 // Leaf BSDF (doc/plans/leaf_material.md "Model"), cosine-weighted like
@@ -295,6 +266,16 @@ brdf_vec3 leaf_bsdf(
     return brdf_float(-N_dot_L) * (brdf_float(1.0) - F_v) * brdf_float(m_i_pi) * transmission;
 }
 
+// specular is D G / (4 cos_i cos_o), cos_d the cosine between the half vector and L or V.
+vec3 microfacet_brdf(vec3 base_color, float metalness, float reflectance, float cos_i, float cos_d, float specular)
+{
+    float dielectric = 1.0 - metalness;
+    vec3  F0         = (base_color * metalness) + (0.16 * reflectance * reflectance * dielectric);
+    vec3  F          = fresnel_schlick(cos_d, F0);
+    vec3  diffuse    = (1.0 - F) * (m_i_pi * dielectric * base_color);
+    return cos_i * (diffuse + (specular * F));
+}
+
 vec3 anisotropic_brdf(
     vec3  base_color,
     float roughness_x,
@@ -308,43 +289,22 @@ vec3 anisotropic_brdf(
     vec3  N,
     vec2  kernel_roughness // specular anti-aliasing kernel, added to alpha^2 (zero for none)
 ) {
-    float alpha_x = roughness_x * roughness_x;
-    float alpha_y = roughness_y * roughness_y;
-    alpha_x = sqrt((alpha_x * alpha_x) + kernel_roughness.x);
-    alpha_y = sqrt((alpha_y * alpha_y) + kernel_roughness.y);
+    vec2  roughness2 = vec2(roughness_x * roughness_x, roughness_y * roughness_y);
+    vec2  alpha      = sqrt((roughness2 * roughness2) + kernel_roughness);
+    vec3  H          = normalize(L + V);
+    float cos_i      = clamped_dot(N, L);
+    float cos_o      = clamped_dot(N, V);
 
-    vec3  H       = normalize(L + V);
-    float N_dot_H = dot(N, H);
-    float N_dot_V = clamped_dot(N, V);
-    float N_dot_L = clamped_dot(N, L);
-    float T_dot_V = dot(T, V);
-    float B_dot_V = dot(B, V);
-    float T_dot_L = dot(T, L);
-    float B_dot_L = dot(B, L);
-    float T_dot_H = dot(T, H);
-    float B_dot_H = dot(B, H);
-    float V_dot_H = clamped_dot(V, H); // Note: H.L == L.H == H.V == V.H
+    float D          = ggx_distribution(vec3(dot(T, H), dot(B, H), dot(N, H)), alpha, 1e-7);
+    float root_i     = ggx_stretched_length(vec3(dot(T, L), dot(B, L), cos_i), alpha);
+    float root_o     = ggx_stretched_length(vec3(dot(T, V), dot(B, V), cos_o), alpha);
+    float visibility = min(0.5 / ((cos_i * root_o) + (cos_o * root_i)), 1.0);
 
-    // Computing Normal Distribution Term
-    float D   = ggx_anisotropic_ndf(alpha_x, alpha_y, T_dot_H, B_dot_H, N_dot_H);
-        
-    // Computing Visibility Term
-    float Vis = ggx_anisotropic_visibility(alpha_x, alpha_y, T_dot_V, B_dot_V, N_dot_V, T_dot_L, B_dot_L, N_dot_L); 
-        
-    // Computing Fresnel Term 
-    vec3  F0  = 0.16 * reflectance * reflectance * (1.0 - metalness) + base_color * metalness;
-    vec3  F   = fresnel_schlick(clamp(V_dot_H, 0.0, 1.0), F0);
-
-    // Lighting
-    vec3 specular_microfacet = D * Vis * F;
-    vec3 diffuse_lambert     = m_i_pi * (1.0 - metalness) * base_color;
-    vec3 diffuse_factor      = vec3(1.0) - F; 
-
-    // Final color
-    return max(N_dot_L, 0.0) * (diffuse_factor * diffuse_lambert + specular_microfacet);
+    return microfacet_brdf(base_color, metalness, reflectance, cos_i, clamped_dot(V, H), D * visibility);
 }
 
-// This shader is adapted from https://www.shadertoy.com/view/3tyXRt - Arthur Cavalier
+// The model of anisotropic_brdf() with G from Lambda and other limits at
+// grazing angles. TBN_t takes world space to the shading frame.
 vec3 slope_brdf(
     vec3  base_color,
     float roughness_x,
@@ -353,34 +313,18 @@ vec3 slope_brdf(
     float reflectance,
     mat3  TBN_t,
     vec3  L,
-    vec3  V,
-    vec3  T,
-    vec3  B,
-    vec3  N
+    vec3  V
 ) {
-    float alpha_x   = roughness_x * roughness_x;
-    float alpha_y   = roughness_y * roughness_y;
-    vec3  F0        = 0.16 * reflectance * reflectance * (1.0 - metallic) + base_color * metallic;
-    vec3  wo        = normalize(TBN_t * V);
-    vec3  wg        = normalize(TBN_t * N);
-    vec3  wi        = normalize(TBN_t * L);
-    vec3  wh        = normalize(wo + wi);
-    float wi_dot_wh = clamp(  dot(wi, wh), 0.0, 1.0);
-    float wg_dot_wi = clamp(cos_theta(wi), 0.0, 1.0);
-    float lambda_wo = lambda_ggx_anisotropic(wo, alpha_x, alpha_y);
-    float lambda_wi = lambda_ggx_anisotropic(wi, alpha_x, alpha_y);
-    float D         = slope_ndf_ggx_anisotropic(wh, alpha_x, alpha_y);
-    //float G         = 1.0 / (1.0 + lambda_wo + lambda_wi);
-    float G_denom   = max(1.0 + lambda_wo + lambda_wi, 1e-7);
-    float G         = 1.0 / G_denom;
-    vec3  F         = fresnel_schlick(wi_dot_wh, F0);
-    //vec3  specular_microfacet = (D * F * G) / (4.0 * cos_theta(wi) * cos_theta(wo));
-    float specular_denom      = max(4.0 * cos_theta(wi) * cos_theta(wo), 1e-2);
-    vec3  specular_microfacet = (D * F * G) / specular_denom;
-    vec3  diffuse_lambert     = m_i_pi * (1.0 - metallic) * base_color;
-    vec3  diffuse_factor      = vec3(1.0) - F;
+    vec2  alpha = vec2(roughness_x * roughness_x, roughness_y * roughness_y);
+    vec3  wi    = normalize(TBN_t * L);
+    vec3  wo    = normalize(TBN_t * V);
+    vec3  wm    = normalize(wi + wo);
 
-    return wg_dot_wi * (diffuse_factor * diffuse_lambert + specular_microfacet);
+    float D     = ggx_distribution(wm, alpha, 1e-37);
+    float G     = 1.0 / (1.0 + ggx_lambda(wo, alpha) + ggx_lambda(wi, alpha));
+    float denom = max(4.0 * wi.z * wo.z, 1e-2); // bounds the specular part at grazing angles
+
+    return microfacet_brdf(base_color, metallic, reflectance, clamp(wi.z, 0.0, 1.0), clamp(dot(wi, wm), 0.0, 1.0), (D * G) / denom);
 }
 
 #endif // ERHE_BXDF_GLSL

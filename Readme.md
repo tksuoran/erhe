@@ -316,7 +316,6 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [sdl: HIDAPI](https://github.com/libusb/hidapi) | BSD-3-Clause | game controllers |
 | [sdl: yuv2rgb](https://github.com/descampsa/yuv2rgb) | BSD-3-Clause | colour conversion |
 | [SfxrSynth](https://github.com/increpare/bfxr2) | Apache-2.0 | Bfxr synthesizer |
-| [Shadertoy shading functions](https://www.shadertoy.com/view/3tyXRt) | no licence stated | BRDF and tone mapping |
 | [Shadertoy shard FBM and triangle Voronoi](https://www.shadertoy.com/view/dlKyWw) | no licence stated | texture graph nodes |
 | [simdjson](https://github.com/simdjson/simdjson) | Apache-2.0 OR MIT | JSON parsing |
 | [simdutf](https://github.com/simdutf/simdutf) | Apache-2.0 OR MIT | Unicode and base64 conversion of fastgltf |

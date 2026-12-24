@@ -322,23 +322,19 @@ def occluded(position, target, boxes):
 
 
 def isotropic_brdf(base_color, roughness, L, V, N):
-    """erhe_bxdf.glsl isotropic_brdf(), metallic 0, reflectance 0.5."""
+    """erhe_bxdf.glsl isotropic_brdf(), metallic 0, reflectance 0.5 (doc/erhe/scene_renderer.md "Microfacet BRDFs")."""
     H = v_norm(v_add(L, V))
-    n_dot_l = min(1.0, max(0.0, v_dot(N, L)))
-    n_dot_v = min(1.0, max(0.0, v_dot(N, V)))
-    n_dot_h = v_dot(N, H)
-    v_dot_h = v_dot(V, H)
-    alpha = roughness * roughness
-    a = n_dot_h * alpha
-    k = alpha / max(1.0 - (n_dot_h * n_dot_h) + (a * a), 1.0e-7)
-    D = k * k / math.pi
-    a2 = alpha * alpha
-    gv = n_dot_l * math.sqrt((n_dot_v * n_dot_v * (1.0 - a2)) + a2)
-    gl = n_dot_v * math.sqrt((n_dot_l * n_dot_l * (1.0 - a2)) + a2)
-    vis = max(0.5 / max(gv + gl, 1.0e-8), 0.0)
-    f0 = 0.16 * 0.5 * 0.5
-    F = f0 + ((1.0 - f0) * ((1.0 - min(1.0, max(0.0, v_dot_h))) ** 5))
-    return [max(v_dot(N, L), 0.0) * (((1.0 - F) * base_color[i] / math.pi) + (D * vis * F)) for i in range(3)]
+    cos_i = min(1.0, max(0.0, v_dot(N, L)))
+    cos_o = min(1.0, max(0.0, v_dot(N, V)))
+    cos2_m = v_dot(N, H) ** 2
+    alpha2 = roughness ** 4
+    D = alpha2 / (math.pi * (max((1.0 - cos2_m) + (alpha2 * cos2_m), 1.0e-7) ** 2))
+    root_i = math.sqrt(alpha2 + ((1.0 - alpha2) * cos_i * cos_i))
+    root_o = math.sqrt(alpha2 + ((1.0 - alpha2) * cos_o * cos_o))
+    visibility = 0.5 / max((cos_i * root_o) + (cos_o * root_i), 1.0e-8)
+    F0 = 0.16 * 0.5 * 0.5
+    F = F0 + ((1.0 - F0) * ((1.0 - min(1.0, max(0.0, v_dot(V, H)))) ** 5))
+    return [cos_i * (((1.0 - F) * channel / math.pi) + (D * visibility * F)) for channel in base_color]
 
 
 def shade(position, normal, direction, material, lights, ambient, boxes):

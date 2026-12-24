@@ -816,16 +816,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright 2010 Thomas Vian
         File:      src/erhe/bfxr/LICENSE
 
- * Shadertoy shading functions
-        Origin:    <https://www.shadertoy.com/view/3tyXRt>
-        Comes in:  copied to res/shaders/erhe_bxdf.glsl, res/shaders/erhe_ggx.glsl,
-                   res/shaders/erhe_tonemap.glsl
-        Used for:  BRDF and tone mapping
-        License:   no licence stated
-        Copyright: Arthur Cavalier and other shadertoy authors
-        File:      none
-        Note:      no licence stated (shadertoy 3tyXRt, flsyWX, WssyR7, NtlyWX, WdjSW3)
-
  * Shadertoy shard FBM and triangle Voronoi
         Origin:    <https://www.shadertoy.com/view/dlKyWw>
         Comes in:  copied to src/editor/texture_graph/nodes/descriptors/texture_nodes_generators.cpp

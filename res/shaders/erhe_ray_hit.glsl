@@ -324,7 +324,7 @@ vec3 evaluate_bxdf(Hit_surface surface, Material m, vec3 base_color, float rough
         vec3 T     = normalize(surface.tangent.xyz);
         vec3 B     = normalize(cross(N, T)) * surface.tangent.w;
         mat3 TBN_t = transpose(mat3(T, B, N));
-        return slope_brdf(base_color, roughness_x, roughness_y, metallic, float(m.reflectance), TBN_t, L, V, T, B, N);
+        return slope_brdf(base_color, roughness_x, roughness_y, metallic, float(m.reflectance), TBN_t, L, V);
     }
     return isotropic_brdf(base_color, roughness_x, metallic, float(m.reflectance), L, V, N);
 }

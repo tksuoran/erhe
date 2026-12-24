@@ -419,11 +419,56 @@ change: the application invalidates the light set
 default filter (both masks 0) shades every active light. The editor's use is
 `doc/editor/light_mixer.md`.
 
+### Microfacet BRDFs
+
+`isotropic_brdf()`, `anisotropic_brdf()` and `slope_brdf()`
+(`res/shaders/erhe_bxdf.glsl`, `erhe_ggx.glsl`) return the BRDF times
+`cos_i`. Sources:
+
+- Walter, Marschner, Li, Torrance 2007, "Microfacet Models for Refraction
+  through Rough Surfaces": the BRDF `F D G / (4 cos_i cos_o)` (eq. 20) and
+  the GGX distribution `D` (eq. 33).
+- Heitz 2014, "Understanding the Masking-Shadowing Function in
+  Microfacet-Based BRDFs": the anisotropic `D` (eq. 85), `Lambda` (eq. 72, 80
+  and 86) and the height-correlated `G = 1 / (1 + Lambda_o + Lambda_i)`
+  (eq. 99).
+- Schlick 1994 for `F`. `F0` of a dielectric is `0.16 reflectance^2`, as in
+  Filament; of a metal it is the base color.
+
+`alpha` is `roughness^2`, per axis for the anisotropic models. The diffuse
+part is Lambert's, `(1 - F) (1 - metalness) base_color / pi`. With directions
+in the shading frame (`x` tangent, `y` bitangent, `z` normal) the shader
+evaluates these forms, which divide by no cosine:
+
+- isotropic `D = alpha^2 / (pi (sin^2 + alpha^2 cos^2)^2)`: eq. 33 with
+  `cos^4` multiplied into the bracket;
+- anisotropic `D = a (a / q)^2 / pi`, `a = alpha_x alpha_y`,
+  `q = (alpha_y x)^2 + (alpha_x y)^2 + (a z)^2`: eq. 85 likewise, the
+  bracket scaled by `a^2`;
+- `G / (4 cos_i cos_o) = 1 / (2 (cos_i r_o + cos_o r_i))`, where
+  `r = cos (1 + 2 Lambda) = sqrt((alpha_x x)^2 + (alpha_y y)^2 + z^2)`, for
+  the isotropic model `sqrt(alpha^2 + (1 - alpha^2) cos^2)`.
+
+`slope_brdf()` is the same model with `G` and the division by
+`4 cos_i cos_o` left apart. The functions differ in their limits:
+
+- `anisotropic_brdf()` keeps `q` above 1e-7, which lowers the peak of a lobe
+  with `alpha_x alpha_y` below 3e-4 (roughness 0.13 on both axes), and
+  `G / (4 cos_i cos_o)` below 1, which lowers grazing highlights;
+- `slope_brdf()` keeps `4 cos_i cos_o` above 0.01.
+
+`scripts/rc_texel_verify.py` holds a Python copy of `isotropic_brdf()`.
+
 ### Specular anti-aliasing
 
 `anisotropic_brdf()` (`res/shaders/erhe_bxdf.glsl`) widens its GGX lobe by a
-kernel roughness added to each alpha^2 (Kaplanyan et al. 2016, Tokuyoshi
-2017), so a highlight that changes faster than a pixel does not alias. Both
+kernel roughness added to each alpha^2 (Kaplanyan, Hill, Patney, Lefohn 2016,
+"Filtering Distributions of Normals for Shading Antialiasing"; Tokuyoshi 2017,
+"Error Reduction and Simplification for Shading Anti-Aliasing"; Tokuyoshi and
+Kaplanyan 2019, "Improved Geometric Specular Antialiasing", whose section 3.2
+gives the half vector form and whose section 4.1 takes the normal in place of
+the half vector), so a highlight that changes faster than a pixel does not
+alias. Both
 kernel forms below use the pixel filter's standard deviation `sigma` 0.5 and
 the clamp `Kappa` 0.18; they are not equal estimates (the half vector form
 squares an L1 footprint, the normal form sums squared derivatives, so they

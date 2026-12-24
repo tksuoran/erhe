@@ -26,17 +26,6 @@ vec3 tonemap_log(vec3 x)
     return x * scale + I_in * small_value;
 }
 
-// https://www.shadertoy.com/view/WdjSW3
-vec3 tonemap_aces(vec3 x) {
-    // Narkowicz 2015, "ACES Filmic Tone Mapping Curve"
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-    return (x * (a * x + b)) / (x * (c * x + d) + e);
-}
-
 // Khronos PBR Neutral. Input color is non-negative linear Rec. 709. Output is
 // linear Rec. 709 in [0, output_peak]; the toe and the shoulder start stay at
 // SDR values and only the shoulder's target follows output_peak (1.0 for SDR).
