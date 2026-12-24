@@ -677,6 +677,11 @@ via `--blender` / `ERHE_BLENDER`). Exit 0 = all executed checks passed.
 build with USD, in USD: tracks, clip values and playing poses before the save
 and after the reload, and the import, prefab and container paths.
 
+`--only-corner-frames` runs the USD corner frame group alone: frames edited
+over MCP on a box, a sphere (some corners only) and a box with a mirrored
+face, beside a mesh without tangents, compared after the reload in the
+Geometry and in the GPU vertices.
+
 The graph asset round-trips are additionally covered by
 `scripts/geometry_nodes_smoke_test.py` and
 `scripts/texture_graph_smoke_test.py` (each parses the saved GLB JSON chunk

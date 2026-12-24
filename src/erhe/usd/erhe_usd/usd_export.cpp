@@ -7,7 +7,9 @@
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/normal_style.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_item/scope.hpp"
 #include "erhe_item/typed.hpp"
@@ -5949,6 +5951,8 @@ private:
         std::vector<int32_t>                     face_vertex_counts;
         std::vector<int32_t>                     face_vertex_indices;
         std::vector<lightusd::value::normal3f>   normals;
+        std::vector<lightusd::value::float3>     tangents;   // zero: the corner has no tangent
+        std::vector<lightusd::value::float3>     bitangents; // cross(normal, tangent) times the handedness
         std::vector<lightusd::value::texcoord2f> texcoords;
         std::vector<lightusd::value::color3f>    colors;
         std::vector<float>                       opacities;
@@ -5960,6 +5964,7 @@ private:
         std::vector<float>                       joint_weights;
         Skin_influences                          skin_influences{Skin_influences::skip};
         bool                                     has_normals  {false};
+        bool                                     has_tangents {false};
         bool                                     has_texcoords{false};
         bool                                     has_colors   {false};
 
@@ -5971,13 +5976,61 @@ private:
             joint_indices.push_back(index);
             joint_weights.push_back(weight);
         }
+
+        void add_tangent(const erhe::geometry::Raw_corner_frame& raw)
+        {
+            const erhe::geometry::Corner_frame frame     = erhe::geometry::orthonormalize(raw);
+            const GEO::vec3f                   bitangent = frame.get_bitangent();
+            GEO::vec3f                         tangent{raw.tangent.x, raw.tangent.y, raw.tangent.z};
+            // Next to the normal, a tangent leaves the sign of the bitangent undefined: the shown frame's is written.
+            if (!(GEO::length(GEO::cross(frame.normal, GEO::normalize(tangent))) >= erhe::geometry::c_min_tangent_sine)) {
+                tangent = frame.tangent;
+            }
+            tangents  .push_back(lightusd::value::float3{tangent.x, tangent.y, tangent.z});
+            bitangents.push_back(lightusd::value::float3{bitangent.x, bitangent.y, bitangent.z});
+            has_tangents = true;
+        }
+
+        void add_no_tangent()
+        {
+            tangents  .push_back(lightusd::value::float3{0.0f, 0.0f, 0.0f});
+            bitangents.push_back(lightusd::value::float3{0.0f, 0.0f, 0.0f});
+        }
     };
 
-    static void append_geometry(Mesh_accumulator& out, const erhe::geometry::Geometry& geometry)
+    [[nodiscard]] static auto has_stored_tangent(const erhe::geometry::Geometry& geometry) -> bool
+    {
+        const GEO::Mesh&                       mesh       = geometry.get_mesh();
+        const erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
+        for (const GEO::index_t corner : mesh.facet_corners) {
+            if (attributes.corner_tangent.has(corner)) {
+                return true;
+            }
+        }
+        for (const GEO::index_t facet : mesh.facets) {
+            if (attributes.facet_tangent.has(facet)) {
+                return true;
+            }
+        }
+        for (const GEO::index_t vertex : mesh.vertices) {
+            if (attributes.vertex_tangent.has(vertex)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The normals and tangents written are the ones shown under `normal_style` (doc/erhe/usd.md, "Tangents").
+    static void append_geometry(
+        Mesh_accumulator&                  out,
+        const erhe::geometry::Geometry&    geometry,
+        const erhe::geometry::Normal_style normal_style
+    )
     {
         const GEO::Mesh&                       mesh       = geometry.get_mesh();
         const erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
         const std::size_t                      base       = out.points.size();
+        const bool                             tangents   = has_stored_tangent(geometry);
 
         for (GEO::index_t vertex = 0; vertex < mesh.vertices.nb(); ++vertex) {
             const GEO::vec3f point = erhe::geometry::get_pointf(mesh.vertices, vertex);
@@ -6007,13 +6060,16 @@ private:
                 const GEO::index_t corner = mesh.facets.corner(facet, local);
                 out.face_vertex_indices.push_back(static_cast<int32_t>(base + mesh.facets.vertex(facet, local)));
 
-                const std::optional<GEO::vec3f> normal = attributes.corner_normal.try_get(corner);
-                out.normals.push_back(
-                    normal.has_value()
-                        ? lightusd::value::normal3f{normal.value().x, normal.value().y, normal.value().z}
-                        : lightusd::value::normal3f{0.0f, 0.0f, 0.0f}
-                );
-                out.has_normals = out.has_normals || normal.has_value();
+                const erhe::geometry::Raw_corner_frame frame =
+                    erhe::geometry::resolve_raw_corner_frame(mesh, attributes, facet, corner, normal_style);
+                out.normals.push_back(lightusd::value::normal3f{frame.normal.x, frame.normal.y, frame.normal.z});
+                // A tangent has its handedness by the normal, so a mesh with tangents writes its normals too.
+                out.has_normals = out.has_normals || tangents || attributes.corner_normal.has(corner);
+                if (tangents) {
+                    out.add_tangent(frame);
+                } else {
+                    out.add_no_tangent();
+                }
 
                 // Back to USD's bottom-left `st` origin
                 // (doc/erhe/usd.md, "Texture coordinates").
@@ -6083,6 +6139,7 @@ private:
             return;
         }
         const Vertex_attribute* normal   = stream.find_attribute(Vertex_attribute_usage::normal);
+        const Vertex_attribute* tangent  = stream.find_attribute(Vertex_attribute_usage::tangent);
         const Vertex_attribute* texcoord = stream.find_attribute(Vertex_attribute_usage::tex_coord);
         const Vertex_attribute* color    = stream.find_attribute(Vertex_attribute_usage::color);
 
@@ -6129,6 +6186,18 @@ private:
                         : lightusd::value::normal3f{0.0f, 0.0f, 0.0f}
                 );
                 out.has_normals = out.has_normals || has_normal;
+
+                glm::vec4 tangent_value{0.0f, 0.0f, 0.0f, 1.0f};
+                if (has_normal && read_soup_attribute(soup, tangent, stride, vertex_index, tangent_value)) {
+                    out.add_tangent(
+                        erhe::geometry::Raw_corner_frame{
+                            .normal  = GEO::vec3f{value.x, value.y, value.z},
+                            .tangent = GEO::vec4f{tangent_value.x, tangent_value.y, tangent_value.z, tangent_value.w}
+                        }
+                    );
+                } else {
+                    out.add_no_tangent();
+                }
 
                 value = glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
                 const bool      has_texcoord = read_soup_attribute(soup, texcoord, stride, vertex_index, value);
@@ -6185,6 +6254,10 @@ private:
         if (accumulator.has_normals) {
             geom_mesh.normals.set_value(accumulator.normals);
             geom_mesh.normals.metas().set_interpolation_enum(lightusd::Interpolation::FaceVarying);
+        }
+        if (accumulator.has_tangents) {
+            add_primvar(geom_mesh, "primvars:tangents",   accumulator.tangents);
+            add_primvar(geom_mesh, "primvars:bitangents", accumulator.bitangents);
         }
         if (accumulator.has_texcoords) {
             add_primvar(geom_mesh, "primvars:st", accumulator.texcoords);
@@ -6257,7 +6330,7 @@ private:
         geom_mesh.subdivisionScheme.set_value(lightusd::GeomMesh::SubdivisionScheme::SubdivisionSchemeNone);
 
         Mesh_accumulator accumulator;
-        append_geometry(accumulator, geometry);
+        append_geometry(accumulator, geometry, erhe::geometry::Normal_style::corner_normals);
         fill_geom_mesh(geom_mesh, accumulator, nullptr);
         return lightusd::Prim{geom_mesh};
     }
@@ -6291,7 +6364,12 @@ private:
             const int32_t                                    first_facet = static_cast<int32_t>(accumulator.face_vertex_counts.size());
             const std::shared_ptr<erhe::geometry::Geometry>& geometry    = render_shape->get_geometry_const();
             if (geometry) {
-                append_geometry(accumulator, *geometry.get());
+                const erhe::geometry::Normal_style normal_style = render_shape->get_normal_style();
+                append_geometry(
+                    accumulator,
+                    *geometry.get(),
+                    (normal_style != erhe::geometry::Normal_style::none) ? normal_style : erhe::geometry::Normal_style::corner_normals
+                );
             } else {
                 const std::shared_ptr<erhe::primitive::Triangle_soup>& soup = render_shape->get_triangle_soup();
                 if (!soup) {

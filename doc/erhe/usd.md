@@ -298,6 +298,52 @@ points and asserts that formula against `to_erhe_uv_transform` composed the
 way `Material_buffer` and `erhe_texture.glsl` apply it, which is where any
 future change to either end has to stay true.
 
+### Tangents
+
+USD has no schema attribute for tangents; `primvars:tangents` and
+`primvars:bitangents` are the names other tools use, and erhe reads and
+writes no others of its own.
+
+Written, both as `float3[]` at `faceVarying` interpolation:
+
+- the tangent, and the bitangent `cross(N, T) * w` of the corner's shown
+  frame, so the handedness `w` is the side the bitangent is on. There is no
+  attribute for the sign itself;
+- only for a mesh with a corner, facet or vertex tangent stored in one of its
+  primitives. Such a mesh writes its `normals` too, since the handedness is
+  read against them;
+- the value each corner shows under the primitive's `Normal_style`
+  (`resolve_raw_corner_frame()`, `doc/erhe/geometry.md` "Corner frames"), for
+  the normals as well. Where only some corners store a value, the others write
+  the facet, vertex or computed one they show, so the loaded mesh looks the
+  same and stores a value on every corner;
+- a tangent along the normal has no side, so the orthonormalized frame shown
+  for it is written instead;
+- a zero vector for the corners of a primitive that stores no tangent, beside
+  one that does.
+
+Read by `read_mesh_tangents()`, off the prim rather than through Tydra, which
+fails the whole stage on an array of the wrong size and mixes in tangents it
+computed:
+
+- `primvars:tangents` of three or four components, in half, float or double
+  and any role type. The sign of the fourth component is the handedness; a
+  three component tangent takes it from the side of `primvars:bitangents` (or
+  `primvars:binormals`, the name Tydra reads), and is right handed without
+  one;
+- every interpolation, indexed or not. An array of the wrong size, an index
+  out of range or another value type is one warning in the log, and the
+  primvar is ignored;
+- a zero tangent leaves the corner without one;
+- the normals are taken as authored whatever the `orientation`, the
+  transforms, `upAxis` and `metersPerUnit` are, and so are the tangents. The
+  handedness is measured between the vectors, so none of these changes it.
+
+The `t` of USD runs up the image and erhe's bitangent does too (its `v` runs
+down), so no sign changes with the texture coordinate flip. A geometry stores
+the frames as corner attributes; a triangle soup as its `tangent` vertex
+attribute, which the builder uses in place of generated tangents.
+
 ### UsdPreviewSurface fallbacks and channel outputs
 
 An unauthored UsdPreviewSurface input is the schema fallback, not an erhe
@@ -2261,11 +2307,17 @@ material bindings, the material local sets, the camera and light values,
 identifier sanitizing and the suffix rule for two names that collapse onto
 one spelling.
 
+`test_usd_tangents.cpp` covers "Tangents": edited frames, partly stored ones
+and a triangle soup through a save and a load, and written files with every
+interpolation, indexed and not, the value types, arrays of the wrong size,
+the orientation, a mirrored transform and the up axis.
+
 Live verification of the whole USD path - open a file as a scene, edit it
 through MCP, save, reload, diff, save again and compare the two files, plus
 `usdchecker` when an OpenUSD build is available - is the `usd-roundtrip`
 section of `scripts/scene_roundtrip_verify.py`
-(doc/editor/scene_serialization.md, "Verifying round-trips").
+(doc/editor/scene_serialization.md, "Verifying round-trips"). Its
+`--only-corner-frames` group does the same for edited normals and tangents.
 
 The editor side of the import - the undoable operation, the texture creation
 and the entry points (asset browser, viewport drag-and-drop, MCP `import_usd`)

@@ -48,6 +48,11 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    the poses it shows. The same file is imported into an open scene, loaded
    as an asset container and instantiated as a prefab
    (--only-sequence runs this group alone).
+9. Round-trips edited corner frames through USD (doc/erhe/usd.md
+   "Tangents"): normals, tangents and handedness of the Geometry and of the
+   GPU vertices, for hard edges, split tangents, mirrored handedness, a mesh
+   with tangents on some corners and one without any
+   (--only-corner-frames runs this group alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -63,6 +68,7 @@ import argparse
 import base64
 import glob
 import json
+import math
 import os
 import pathlib
 import re
@@ -3554,6 +3560,107 @@ def section_usd_sequence():
     usd_close_scene(S, reloaded)
 
 
+def section_usd_corner_frames():
+    S = "usd-corner-frames"
+    if not usd_support_available():
+        skip(S, "USD corner frame round trip", "editor built without USD support")
+        return
+    from normal_edit_verify import Editor, frame_entries, gpu_vertex, select
+
+    if not usd_open_scene(S, USD_DATA_DIR / "cube.usda", "cube"):
+        return
+    e = Editor(CLIENT)
+    e.scene = "cube"
+    plain, box, flipped, partial = "cube", "cf_box", "cf_flipped", "cf_partial"
+    e.scene_call("create_shape", {"shape": "box",       "name": box})
+    e.scene_call("create_shape", {"shape": "box",       "name": flipped, "position": [3.0, 0.0, 0.0]})
+    e.scene_call("create_shape", {"shape": "uv_sphere", "name": partial, "position": [6.0, 0.0, 0.0]})
+    e.settle()
+
+    # A frame of its own for every corner of the box: hard edges, split tangents, both handednesses.
+    corners = list(range(e.counts(box)["corners"]))
+    frames = []
+    for corner in corners:
+        a = 0.7 * (corner + 1)
+        frames.append({
+            "normal":     [math.cos(a), math.sin(a), 0.3],
+            "tangent":    [0.2, math.cos(2.0 * a), math.sin(3.0 * a)],
+            "handedness": -1 if (corner % 3) == 0 else 1,
+        })
+    e.set_frames(box, corners=corners, frames=frames)
+    # A normal command: one face of a box mirrored, its frames otherwise the generated ones.
+    before_flip = frame_entries(e.frames(flipped, corners=[0, 1, 2, 3]))
+    select(e, flipped, "face", [0])
+    e.call("flip_mesh_handedness")
+    e.settle()
+    after_flip = frame_entries(e.frames(flipped, corners=[0, 1, 2, 3]))
+    check(S, "flip_mesh_handedness mirrored the four corners",
+          all(after_flip[c]["handedness"] == -before_flip[c]["handedness"] for c in after_flip), str(after_flip))
+    e.set_frames(partial, corners=[0, 7, 8], normal=[0.3, 0.5, 0.9], tangent=[1.0, 0.2, 0.0], handedness=-1)
+
+    nodes = (plain, box, flipped, partial)
+    before = {node: e.all_frames(node) for node in nodes}
+    positions = {node: e.positions(node) for node in nodes}
+    gpu = {node: e.gpu(node) for node in nodes}
+    stored = [entry["stored"]["tangent"] for entry in before[partial]["corners"]]
+    check(S, "some corners of the sphere store a tangent and some do not", any(stored) and not all(stored), f"{sum(stored)} of {len(stored)}")
+    check(S, "the cube of the file stores no tangent", not any(entry["stored"]["tangent"] for entry in before[plain]["corners"]))
+
+    path = USD_SAVE_DIR / "usd_corner_frames.usda"
+    if not usd_save_scene(S, e.scene, path):
+        return
+    text = path.read_text(encoding="utf-8")
+    check(S, "three meshes write tangents and bitangents, the cube none",
+          (text.count("primvars:tangents") == 3) and (text.count("primvars:bitangents") == 3), str(text.count("primvars:tangents")))
+    usd_close_scene(S, e.scene)
+    if not usd_open_scene(S, path, path.stem):
+        return
+    e.scene = path.stem
+    e.settle()
+
+    def largest_difference(node, loaded):
+        return max(
+            abs(x - y)
+            for a, b in zip(before[node]["corners"], loaded["corners"]) for key in ("normal", "tangent") for x, y in zip(a[key], b[key])
+        )
+
+    for node in nodes:
+        loaded = e.all_frames(node)
+        # A load numbers the points in the order the facets use them, so a corner is known by its facet and its position.
+        points = e.positions(node)
+        placed = lambda reply, at: [(x["facet"], x["handedness"], at[x["vertex"]]) for x in reply["corners"]]
+        check(S, f"{node}: every corner has its place and handedness",
+              placed(loaded, points) == placed(before[node], positions[node]) and bool(loaded["corners"]))
+        difference = largest_difference(node, loaded)
+        check(S, f"{node}: every corner has its normal and tangent", difference < 1e-6, f"off by {difference}")
+        streams = e.gpu(node)
+        different = [
+            (corner, usage) for corner in range(len(loaded["corners"])) for usage in ("normal", "tangent")
+            if gpu_vertex(streams, usage, corner) != gpu_vertex(gpu[node], usage, corner)
+        ]
+        check(S, f"{node}: GPU normals and tangents bit for bit", not different, f"{len(different)} differ, first {different[:4]}")
+
+    second = USD_SAVE_DIR / "usd_corner_frames_2.usda"
+    if usd_save_scene(S, e.scene, second):
+        frame_lines = lambda file: [line for line in file.read_text(encoding="utf-8").splitlines() if ("normals" in line) or ("tangents" in line)]
+        check(S, "a second save writes the same normals and tangents", frame_lines(path) == frame_lines(second))
+    usd_close_scene(S, e.scene)
+
+    wrong = USD_SAVE_DIR / "usd_corner_frames_wrong_size.usda"
+    USD_ARTIFACTS.append(wrong)
+    wrong.write_text((USD_DATA_DIR / "cube.usda").read_text(encoding="utf-8").replace(
+        "        texCoord2f[] primvars:st",
+        '        float3[] primvars:tangents = [(1, 0, 0), (0, 1, 0)] (interpolation = "faceVarying")\n        texCoord2f[] primvars:st', 1), encoding="utf-8")
+    if not usd_open_scene(S, wrong, wrong.stem):
+        return
+    e.scene = wrong.stem
+    e.settle()
+    check(S, "a wrong-sized array is ignored", not any(entry["stored"]["tangent"] for entry in e.all_frames(plain)["corners"]))
+    check(S, "a wrong-sized array is reported in the log",
+          "`primvars:tangents` is ignored: it has 2 values and its interpolation 'faceVarying' needs 24" in read_log())
+    usd_close_scene(S, e.scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
@@ -3562,6 +3669,7 @@ def main():
     parser.add_argument("--usdchecker", help="path to the OpenUSD usdchecker executable")
     parser.add_argument("--only-animation", action="store_true", help="run only the animation group (ERHE_animation channels)")
     parser.add_argument("--only-sequence", action="store_true", help="run only the animation sequence group, in both formats")
+    parser.add_argument("--only-corner-frames", action="store_true", help="run only the USD corner frame group")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
@@ -3591,7 +3699,10 @@ def run(arguments):
         section_animation,
         section_sequence,
         section_usd_sequence,
+        section_usd_corner_frames,
     ]
+    if arguments.only_corner_frames:
+        sections = [section_usd_corner_frames]
     if arguments.only_animation:
         sections = [section_animation]
     if arguments.only_sequence:

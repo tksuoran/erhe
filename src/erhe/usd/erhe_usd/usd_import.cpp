@@ -48,6 +48,7 @@
 #include "core/variant-types.hh"
 #include "prim-reconstruct.hh"
 #include "layer.hh"
+#include "pprint-enum.hh"
 #include "stage.hh"
 #include "usdGeom.hh"
 #include "usdShade.hh"
@@ -211,6 +212,107 @@ public:
     }
     return result;
 }
+
+// A `primvars:` vector array expanded through its indices; `component_count` 0 when there is none.
+class Vector_primvar final
+{
+public:
+    [[nodiscard]] auto get(const std::size_t vertex, const std::size_t facet, const std::size_t corner) const -> glm::vec4
+    {
+        switch (interpolation) {
+            case lightusd::Interpolation::Uniform:     return values[facet];
+            case lightusd::Interpolation::Varying:     return values[vertex];
+            case lightusd::Interpolation::Vertex:      return values[vertex];
+            case lightusd::Interpolation::FaceVarying: return values[corner];
+            default:                                   return values[0];
+        }
+    }
+
+    std::vector<glm::vec4>  values;
+    std::size_t             component_count{0};
+    lightusd::Interpolation interpolation  {lightusd::Interpolation::Constant};
+};
+
+[[nodiscard]] auto to_float(const float value) -> float
+{
+    return value;
+}
+[[nodiscard]] auto to_float(const double value) -> float
+{
+    return static_cast<float>(value);
+}
+[[nodiscard]] auto to_float(const lightusd::value::half value) -> float
+{
+    return lightusd::value::half_to_float(value);
+}
+
+// Role types (`vector3f`, `normal3f`, ...) read as the plain type under them.
+template <typename T, std::size_t Component_count>
+[[nodiscard]] auto read_vectors(const lightusd::value::Value& value, Vector_primvar& out) -> bool
+{
+    const auto add = [&out](const T& source) {
+        glm::vec4 vector{0.0f, 0.0f, 0.0f, 0.0f};
+        for (std::size_t i = 0; i < Component_count; ++i) {
+            vector[static_cast<glm::length_t>(i)] = to_float(source[i]);
+        }
+        out.values.push_back(vector);
+    };
+    if (const std::vector<T>* array = value.as<std::vector<T>>()) {
+        out.values.reserve(array->size());
+        for (const T& source : *array) {
+            add(source);
+        }
+    } else if (const T* single = value.as<T>()) {
+        add(*single);
+    } else {
+        return false;
+    }
+    out.component_count = Component_count;
+    return true;
+}
+
+// The authored tangent frames of one mesh (doc/erhe/usd.md, "Tangents").
+class Mesh_tangents final
+{
+public:
+    class Corner_tangent
+    {
+    public:
+        glm::vec4 tangent;
+        glm::vec3 bitangent;
+    };
+
+    [[nodiscard]] auto empty() const -> bool { return tangents.component_count == 0; }
+
+    // Empty for a zero tangent, which is how a corner without one is written.
+    [[nodiscard]] auto get(
+        const glm::vec3&  normal,
+        const std::size_t vertex,
+        const std::size_t facet,
+        const std::size_t corner
+    ) const -> std::optional<Corner_tangent>
+    {
+        const glm::vec4 value          = tangents.get(vertex, facet, corner);
+        const glm::vec3 tangent        = glm::vec3{value};
+        const float     length_squared = glm::dot(tangent, tangent);
+        if (!(length_squared > 0.0f) || !std::isfinite(length_squared)) {
+            return {};
+        }
+        const glm::vec3 right_handed = glm::cross(normal, tangent);
+        float           side         = value.w; // 0 for a float3 tangent
+        if ((side == 0.0f) && (bitangents.component_count > 0)) {
+            side = glm::dot(right_handed, glm::vec3{bitangents.get(vertex, facet, corner)});
+        }
+        const float handedness = (side < 0.0f) ? -1.0f : 1.0f;
+        return Corner_tangent{
+            .tangent   = glm::vec4{tangent, handedness},
+            .bitangent = handedness * right_handed
+        };
+    }
+
+    Vector_primvar tangents;
+    Vector_primvar bitangents;
+};
 
 // A USD matrix4d is row-major with USD's row-vector convention; a glm mat4
 // is column-major with the column-vector convention. The two store the same
@@ -912,6 +1014,11 @@ public:
         env.mesh_config.triangulate           = false;
         env.mesh_config.build_vertex_indices  = false;
         env.mesh_config.extract_all_texcoords = true;
+        // read_mesh_tangents() reads the authored tangents: Tydra fails the whole stage on a wrong-sized array, and
+        // gives tangents it computed itself without saying so. No primvar has an empty name.
+        env.mesh_config.compute_tangents_and_binormals = false;
+        env.mesh_config.default_tangents_primvar_name  = "";
+        env.mesh_config.default_binormals_primvar_name = "";
         // Everything the stage evaluates is evaluated at one time code, so
         // that the transform Tydra composes for a prim and the authored
         // xformOp stack the M8 reader reads say the same thing
@@ -4326,9 +4433,85 @@ private:
         return offsets;
     }
 
+    [[nodiscard]] auto read_vector_primvar(const lightusd::GeomMesh& geom_mesh, const Tydra_mesh& usd_mesh, const std::string& name) const -> Vector_primvar
+    {
+        if (!geom_mesh.has_primvar(name)) {
+            return {};
+        }
+        const double                timecode = m_has_time_samples ? m_import_time_code : lightusd::value::TimeCode::Default();
+        lightusd::GeomPrimvar       primvar;
+        lightusd::value::Value      value;
+        std::string                 error;
+        if (
+            !lightusd::tydra::GetGeomPrimvar(*m_stage, &geom_mesh, name, &primvar, &error) ||
+            !primvar.flatten_with_indices(timecode, &value, lightusd::value::TimeSampleInterpolationType::Linear, &error)
+        ) {
+            if (!error.empty()) { // without one the primvar is blocked or an empty array
+                log_usd->warn("USD mesh '{}': `primvars:{}` is ignored: {}", usd_mesh.abs_path, name, error);
+            }
+            return {};
+        }
+
+        Vector_primvar result{};
+        result.interpolation = primvar.get_interpolation();
+        const bool is_read =
+            read_vectors<lightusd::value::float3,  3>(value, result) ||
+            read_vectors<lightusd::value::float4,  4>(value, result) ||
+            read_vectors<lightusd::value::half3,   3>(value, result) ||
+            read_vectors<lightusd::value::half4,   4>(value, result) ||
+            read_vectors<lightusd::value::double3, 3>(value, result) ||
+            read_vectors<lightusd::value::double4, 4>(value, result);
+        if (!is_read) {
+            log_usd->warn(
+                "USD mesh '{}': `primvars:{}` is ignored: {} is not a vector of three or four components",
+                usd_mesh.abs_path, name, value.type_name()
+            );
+            return {};
+        }
+
+        std::size_t expected_count = 1;
+        switch (result.interpolation) {
+            case lightusd::Interpolation::Uniform:     expected_count = usd_mesh.faceVertexCounts().size();  break;
+            case lightusd::Interpolation::Varying:     expected_count = usd_mesh.points.size();              break;
+            case lightusd::Interpolation::Vertex:      expected_count = usd_mesh.points.size();              break;
+            case lightusd::Interpolation::FaceVarying: expected_count = usd_mesh.faceVertexIndices().size(); break;
+            default:                                                                                         break;
+        }
+        if (result.values.size() != expected_count) {
+            log_usd->warn(
+                "USD mesh '{}': `primvars:{}` is ignored: it has {} values and its interpolation '{}' needs {}",
+                usd_mesh.abs_path, name, result.values.size(), lightusd::to_string(result.interpolation), expected_count
+            );
+            return {};
+        }
+        return result;
+    }
+
+    [[nodiscard]] auto read_mesh_tangents(const Tydra_mesh& usd_mesh) const -> Mesh_tangents
+    {
+        const lightusd::Prim*     prim      = find_prim(usd_mesh.abs_path);
+        const lightusd::GeomMesh* geom_mesh = (prim != nullptr) ? prim->as<lightusd::GeomMesh>() : nullptr;
+        Mesh_tangents             result{};
+        if ((geom_mesh == nullptr) || !has_normals(usd_mesh)) {
+            return result;
+        }
+        result.tangents = read_vector_primvar(*geom_mesh, usd_mesh, "tangents");
+        if (result.tangents.component_count == 3) {
+            // `binormals` is the name Tydra and the tools built on it read.
+            result.bitangents = read_vector_primvar(*geom_mesh, usd_mesh, geom_mesh->has_primvar("bitangents") ? "bitangents" : "binormals");
+        }
+        return result;
+    }
+
+    [[nodiscard]] static auto has_normals(const Tydra_mesh& usd_mesh) -> bool
+    {
+        return !usd_mesh.normals.empty() && (attribute_component_count(usd_mesh.normals.format) >= 3);
+    }
+
     void set_corner_attributes(
         erhe::geometry::Geometry&  geometry,
         const Tydra_mesh&          usd_mesh,
+        const Mesh_tangents&       tangents,
         const GEO::index_t         corner,
         const std::size_t          usd_vertex,
         const std::size_t          usd_facet,
@@ -4336,12 +4519,21 @@ private:
     ) const
     {
         erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-        if (!usd_mesh.normals.empty() && (attribute_component_count(usd_mesh.normals.format) >= 3)) {
+        if (has_normals(usd_mesh)) {
             const glm::vec4 normal = read_attribute(
                 usd_mesh.normals,
                 attribute_element_index(usd_mesh.normals, usd_vertex, usd_facet, usd_corner)
             );
             attributes.corner_normal.set(corner, GEO::vec3f{normal.x, normal.y, normal.z});
+            if (!tangents.empty()) {
+                const std::optional<Mesh_tangents::Corner_tangent> frame = tangents.get(glm::vec3{normal}, usd_vertex, usd_facet, usd_corner);
+                if (frame.has_value()) {
+                    const glm::vec4& tangent   = frame.value().tangent;
+                    const glm::vec3& bitangent = frame.value().bitangent;
+                    attributes.corner_tangent  .set(corner, GEO::vec4f{tangent.x, tangent.y, tangent.z, tangent.w});
+                    attributes.corner_bitangent.set(corner, GEO::vec3f{bitangent.x, bitangent.y, bitangent.z});
+                }
+            }
         }
         for (std::size_t slot = 0; slot < 3; ++slot) {
             const auto texcoord_i = usd_mesh.texcoords.find(static_cast<std::uint32_t>(slot));
@@ -4372,6 +4564,7 @@ private:
     // the element table of doc/erhe/usd_compatibility.md.
     [[nodiscard]] auto build_geometry(
         const Tydra_mesh&                 usd_mesh,
+        const Mesh_tangents&              tangents,
         const Facet_group&                group,
         const std::vector<std::uint32_t>& facet_corner_offsets,
         const std::string&                name,
@@ -4430,6 +4623,7 @@ private:
                 set_corner_attributes(
                     *geometry.get(),
                     usd_mesh,
+                    tangents,
                     mesh.facets.corner(new_facet, local),
                     indices[corner_offset + local],
                     facet,
@@ -4493,6 +4687,7 @@ private:
     // triangles. Same carrier the glTF importer produces.
     [[nodiscard]] auto build_triangle_soup(
         const Tydra_mesh&                 usd_mesh,
+        const Mesh_tangents&              tangents,
         const Facet_group&                group,
         const std::vector<std::uint32_t>& facet_corner_offsets,
         const Joint_influences&           joint_influences
@@ -4507,7 +4702,8 @@ private:
         soup->primitive_type = erhe::primitive::Primitive_type::triangles;
         soup->vertex_format.streams.emplace_back(0);
         soup->vertex_format.streams.front().emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::position, 0);
-        const bool has_normal   = !usd_mesh.normals.empty() && (attribute_component_count(usd_mesh.normals.format) >= 3);
+        const bool has_normal   = has_normals(usd_mesh);
+        const bool has_tangent  = !tangents.empty();
         const bool has_color    = usd_mesh_has_color(usd_mesh);
         const auto texcoord_i   = usd_mesh.texcoords.find(0u);
         const bool has_texcoord = (texcoord_i != usd_mesh.texcoords.end()) &&
@@ -4515,6 +4711,9 @@ private:
                                   (attribute_component_count(texcoord_i->second.format) >= 2);
         if (has_normal) {
             soup->vertex_format.streams.front().emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::normal, 0);
+        }
+        if (has_tangent) {
+            soup->vertex_format.streams.front().emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::tangent, 0);
         }
         if (has_texcoord) {
             soup->vertex_format.streams.front().emplace_back(Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0);
@@ -4562,6 +4761,14 @@ private:
                     const float normal_values[3] = {normal.x, normal.y, normal.z};
                     std::memcpy(destination + offset, normal_values, sizeof(normal_values));
                     offset += sizeof(normal_values);
+                    if (has_tangent) {
+                        // A corner without a tangent keeps the zero vector, for which the frame encoder makes one.
+                        const std::optional<Mesh_tangents::Corner_tangent> frame = tangents.get(glm::vec3{normal}, usd_vertex, facet, usd_corner);
+                        const glm::vec4 tangent = frame.has_value() ? frame.value().tangent : glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
+                        const float tangent_values[4] = {tangent.x, tangent.y, tangent.z, tangent.w};
+                        std::memcpy(destination + offset, tangent_values, sizeof(tangent_values));
+                        offset += sizeof(tangent_values);
+                    }
                 }
                 if (has_texcoord) {
                     const glm::vec4 uv = read_attribute(
@@ -4664,6 +4871,7 @@ private:
             // geometry-normative build keeps and the soup build splits per
             // corner (K1).
             const Joint_influences           joint_influences     = make_joint_influences(usd_mesh);
+            const Mesh_tangents              tangents             = read_mesh_tangents(usd_mesh);
             // The subset each primitive came from, in the order the
             // primitives are added: what a variant binding at a GeomSubset
             // path names (doc/erhe/usd_compatibility_design.md X4).
@@ -4681,11 +4889,11 @@ private:
                 std::shared_ptr<erhe::primitive::Primitive> primitive;
                 if (geometry_normative) {
                     primitive = std::make_shared<erhe::primitive::Primitive>(
-                        build_geometry(usd_mesh, group, facet_corner_offsets, name, joint_influences)
+                        build_geometry(usd_mesh, tangents, group, facet_corner_offsets, name, joint_influences)
                     );
                 } else {
                     primitive = std::make_shared<erhe::primitive::Primitive>(
-                        build_triangle_soup(usd_mesh, group, facet_corner_offsets, joint_influences)
+                        build_triangle_soup(usd_mesh, tangents, group, facet_corner_offsets, joint_influences)
                     );
                 }
                 mesh->add_primitive(primitive, material_at(group.material_id));

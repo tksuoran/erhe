@@ -66,6 +66,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
+- `erhe::usd`: tangents and their handedness are written to and read from `primvars:tangents` and `primvars:bitangents`; a mesh whose normals or tangents are stored on some corners only is written as it is shown (`doc/erhe/usd.md` "Tangents").
 - `erhe::geometry`: `compute_reset_normals()`, `get_area_weighted_normal()`, `compute_set_normals()`, `compute_regenerated_tangents()` and `is_same_frame()` compute corner normals and frames for edits (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::geometry`: `Geometry::lock_content_for_edit()`, `lock_content_for_read()` and `get_content_revision()` keep in-place edits and builds on workers apart; `erhe::primitive`: `prepare_geometry_buffer_mesh()` and `prepare_real_raytrace()` take the content revision, `build_buffer_mesh()` a read lock it releases once the mesh is read, and the commits drop a build whose geometry was edited since (`doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
 - `erhe::renderer`: `Primitive_renderer::add_dots()` draws filled circles (`Dot`) that face the viewer, each with a diameter of its own (`doc/erhe/renderer.md` "Line widths").
