@@ -318,7 +318,7 @@ the last bit of points that nearly coincide.
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
-are files. Block, floor slab, wall, wedge and
+are the files with a C++ shape; `architecture.opening_wall` is a file without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
 The file runs its graph once at a step. The stone lantern, the arch and the tower are measured so; the other rows are of

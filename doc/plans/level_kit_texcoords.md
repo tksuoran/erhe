@@ -697,7 +697,7 @@ choice.
 | `build_17_20` | `add_bamboo_leaf()` (90 leaves) | 540 | `map_fitted()` |
 | `extra_33_36` | boat skins and rim | 376 | per vertex: s the keel's arc length, t across the section |
 | `architecture` | `Relief_slab` (door wall) | 300 | per node: the slab's own x and y; walls by T4 |
-| `medieval` | `add_kit_ring_wall()` cells outside its strips, merlon face pairs, tower base ends | 200 | per vertex: s around the plan, t up; merlon faces by T4 |
+| `medieval` | `add_kit_ring_wall()` cells outside its strips, merlon face pairs, tower base ends | 200 | per vertex: s around the plan, t down from the top; merlon faces by T4 |
 | `roof` | `add_roof_course()`, ring roof sides, ridge and hip caps | 116 | courses by `map_planar()` in the helper; the ring roof's sides by `map_unrolled()` (s along the eave, t the slope length over the rings); caps `add_beam()` (along) |
 | `architecture` | arch groove cells, step cells, feet | 80 | groove cells from their vertices' (s, t), as the strips; step cells and feet by `map_planar()` |
 | `extra_17_24` | tunnel (a section with a bore) | 65 | bore `along` (U13): u along X, v around the outline; faces by T4 |

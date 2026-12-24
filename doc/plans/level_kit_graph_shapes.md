@@ -78,15 +78,15 @@ are under "Decisions".
 ### Next steps
 
 65 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 6 are built (0 to 5 reviewed by Fable), and the first batch of unit 7. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+Units 0 to 6 are built, and unit 7 but `architecture.column`; all of it is reviewed by Fable. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
-1. **Units 7 to 11**; the Fable review of unit 6 comes with that of unit 7. The shapes that remain
+1. **Units 7 to 11**. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
    `res/editor/kit_shapes/`: 39, each in one unit.
-   - Unit 7: `architecture.tunnel`, which draws nothing and was in no unit's list; and
-     `architecture.column`, whose order with leaves waits for the leaf node of unit 9.
+   - Unit 7: `architecture.tunnel`, which waits for `atan2` in float; and `architecture.column`, whose order with
+     leaves waits for the leaf node of unit 9.
    - Unit 8, 12 seeded shapes: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`;
      `light.fire`; `prop.signpost`; `ruin.broken_pillar`, `broken_wall`, `cracked_floor`,
      `rubble`; `traversal.rope_bridge`.
@@ -135,22 +135,22 @@ disk.
    - built: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`;
    - built: `machine.pillow_block`, `bearing`; `light.lantern`, `lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`;
    - built: `architecture.buttress`; `machine.crankshaft`; `harbour.crane`;
-   - moved to later units: `machine.cam`, `camshaft` (bored plate), `washer` (sweep), `bevel_gear`, `architecture.stepped_platform`, `stone_lantern` (loft): unit 5; `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (faces): unit 7; `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (seeded): unit 8.
+   - built in later units: `machine.cam`, `camshaft`, `washer`, `bevel_gear`, `architecture.stepped_platform` (unit 5), `stone_lantern` (unit 6), `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (unit 7); waiting for unit 8 (seeded): `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna`.
 4. **Point lists**, built: `formula_points`, `loft`, `sweep` (a wire too) and `bored_plate`. Pilot: `industrial.pipe`.
    - The list is the `points` value the graph had for `distribute`: positions, ring after ring.
    - **State carried from one index to the next** is a named row in `formula_points` or `formula_profile` that reads itself or a row below it: that gives the value of the index before, 0 at the first ("Formula profile" in `doc/editor/geometry_nodes.md`). For-each runs share nothing, so they stay free to run in any order. Arc length sums mostly need no state: the `along` of a loft or a sweep is the length of a profile. Barrel bands are rows with `if`. The foots of a cargo stack are a closed form with `select`. The arch's voussoirs are carried rows (unit 7). The loose planks of the rope bridge compare the `random` of neighboring indices, so its draws differ from the original's.
-   - By a reading of the generators, not yet by files, the nodes cover for unit 5: the torii's beams, the barrel, the string course, plinth and coping of the tower, the bridge deck's arch band, the railing's posts, the stepped platform, the stone lantern's cap and ridges, the bevel gear's teeth, spring, worm, washer, nut, cam and camshaft; and for others the garland's and the rope bridge's ropes and the broken arch and pillar.
+   - By a reading of the generators, not yet by files, the nodes also cover the ropes of `traversal.rope_bridge` and
+     the shape `ruin.broken_pillar` (unit 8).
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
-5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
+5. **14 ring and path shapes:** railing, bridge deck, torii, barrel, spring, nut, worm and others.
    - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`; `architecture.torii`, `railing`, `bridge_deck`, `stepped_platform`; `ruin.broken_arch`; `light.garland`.
-6. **`faces`:** facets over point lists, with shared points, hard edges and mapping, and `weld` (D4), built. Pilots: `architecture.door_wall`, `stone_lantern`. By a reading of the generators the nodes cover, for unit 7:
-   - `faces` alone: `basic.wedge`, `basic.stairs`; with boxes, lofts and extrusions: `architecture.battlement`, `pediment` (rows of `hard`), `entablature` (`first_edge`), `stairs` (the flight's body), `machine.bolt` (the helix is `given`);
-   - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
-   - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
+6. **`faces`:** facets over point lists, with shared points, hard edges and mapping, and `weld` (D4), built. Pilots: `architecture.door_wall`, `stone_lantern`.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt, tower, tunnel and others. The stairs fitting tool keeps its C++ step calculation.
    - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `roof`, `spiral_stairs`, `stairs`, `tower`, `window_wall` (its sums by `point_at`); `harbour.boat`; `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
    - the tower's wall is the node `ring_wall`, whose block the C++ tower calls too. In formulas the order of the corners and jambs is a state carried from cell to cell, which the points, the texture, the facets and the level faces would each repeat for six bands and 28 cells, more points than a list takes;
-   - open: `architecture.tunnel`, by a reading `faces` (planar and `given`) and `weld`, with the lengths of its head as in the window wall; `architecture.column`: the order with leaves waits for the leaf node (unit 9).
+   - open: `architecture.tunnel`, by `faces` (planar and `given`): its C++ pointed head takes `std::atan2` of floats, which the formulas compute in double and round, so the width in one walkability message differs by two units of its last digit;
+     `architecture.column`: the order with leaves waits for the leaf node (unit 9).
+   - The Fable review of units 6 and 7 is done and its findings are fixed.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
