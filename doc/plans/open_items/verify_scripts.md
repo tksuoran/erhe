@@ -16,10 +16,6 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   with an edited `config/editor`, and passes from a scratch directory;
   `Level_kits::find_layout_parent_refusal` still refuses. Which setting does it is
   not traced. The check prints the entry it found.
-- `kit_shape_files_verify.py` compares world bounds within 1e-5 m, less than one
-  float step from 128 m on, so a large piece far out in the switch scene can fail by
-  rounding (a tower at 138 m did; its sizes are ordered to stand nearer). Compare
-  the bounds relative to the piece.
 - Injected clicks in a windowed editor: a click at the last injected position
   sends no pointer move (`mcp_server_ui.cpp`, the `m_pointer_known` test), so it
   misses its item after the real cursor moved or left the window.

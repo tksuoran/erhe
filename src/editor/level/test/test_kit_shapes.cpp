@@ -1681,15 +1681,18 @@ TEST(Kit_dune, corners_pass_and_the_walkability_check_bounds_the_slopes)
     }
 }
 
-// The caps of a hip roof: the pieces of one hip from in line to a strong bend, and the ends of the four at the middle.
+// The caps of a hip or pyramid roof: the pieces of one hip from in line to a strong bend, and the ends of the four at the middle.
 TEST(Kit_roof, no_two_corners_of_the_hip_caps_almost_meet)
 {
     const Kit_shape_definition& roof = get_shape("architecture.roof");
-    for (const glm::vec2 size : {glm::vec2{4.0f, 4.0f}, glm::vec2{20.0f, 20.0f}, glm::vec2{32.0f, 13.0f}}) {
+    for (const auto& [form, size] : std::initializer_list<std::pair<const char*, glm::vec2>>{
+        {"hip", {4.0f, 4.0f}}, {"hip", {20.0f, 20.0f}}, {"hip", {32.0f, 13.0f}},
+        {"pyramid", {4.0f, 4.0f}}, {"pyramid", {1.0f, 1.0f}}, {"pyramid", {20.0f, 20.0f}}, {"pyramid", {6.0f, 4.0f}}, {"pyramid", {5.0f, 9.0f}}, {"pyramid", {32.0f, 16.0f}}
+    }) {
         for (const float pitch : {20.0f, 35.0f, 60.0f}) {
             for (const float curve : {0.0f, 1.0e-6f, 0.001f, 0.0045f, 0.02f, 0.05f, 0.3f}) {
                 Kit_parameter_values values = defaults(roof);
-                ASSERT_TRUE(values.set_enum("form", "hip"));
+                ASSERT_TRUE(values.set_enum("form", form));
                 ASSERT_TRUE(values.set_float("width", size.x));
                 ASSERT_TRUE(values.set_float("depth", size.y));
                 ASSERT_TRUE(values.set_float("pitch", pitch));

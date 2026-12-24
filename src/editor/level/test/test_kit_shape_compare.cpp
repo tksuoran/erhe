@@ -216,6 +216,16 @@ TEST(Kit_shape_compare, finds_a_difference_within_the_range_at_another_label_or_
     EXPECT_NE(find([&](const Kit_parameter_values& values) { return is_inside(values) && (values.get_int("seed") == 17); }).find("ceiling scale"), std::string::npos);
 }
 
+TEST(Kit_shape_compare, finds_a_difference_at_two_other_labels_alone)
+{
+    const Kit_shape_definition& reference = get_shape("architecture.stone_lantern");
+    ASSERT_NE(defaults(reference).get_enum("cap"),     "square");
+    ASSERT_NE(defaults(reference).get_enum("shading"), "faceted");
+    Kit_shape_definition converted = reference;
+    converted.get_ceiling_scale = [](const Kit_parameter_values& values) { return ((values.get_enum("cap") == "square") && (values.get_enum("shading") == "faceted")) ? 2.0f : 1.0f; };
+    EXPECT_NE(compare_kit_shapes_over_sweep(reference, converted).find("ceiling scale: 2, not 1"), std::string::npos);
+}
+
 TEST(Kit_shape_compare, finds_a_difference_at_the_values)
 {
     expect_found({

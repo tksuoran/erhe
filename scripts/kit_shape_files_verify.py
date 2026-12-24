@@ -26,6 +26,7 @@ import base64
 import concurrent.futures
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -449,7 +450,7 @@ SWITCH_SHAPES = [
                  fixed={"derive": []}),
     Switch_shape("architecture.arch",
                  [{}, {"segments": 2}, {"segments": 3, "span": 0.3, "rise": 0.2, "thickness": 8.0}, {"segments": 7},
-                  {"span": 32.0, "rise": 32.0, "segments": 48, "depth": 0.05}, {"span": 32.0, "rise": 32.0, "segments": 48, "thickness": 0.05},
+                  {"span": 32.0, "rise": 32.0, "segments": 48, "depth": 0.05}, {"span": 32.0, "rise": 32.0, "segments": 48, "thickness": 0.05}, {"depth": 16.0},
                   {"seed": 17, "derive": ["span", "rise", "depth", "thickness"]}, {"shading": "faceted"}],
                  {"span": 3.0, "rise": 1.2}, ("start", "end"), {"segments": 9}, "span", near=True, drag_from=1.0),
     Switch_shape("architecture.spiral_stairs",
@@ -459,12 +460,12 @@ SWITCH_SHAPES = [
                  {"rise": 2.0, "turn": "right"}, ("bottom", "top"), {"radius": 1.4}, "radius", near=True, drag_from=1.0),
     Switch_shape("architecture.stairs",
                  [{}, {"form": "l_landing"}, {"form": "u_landing", "rise": 3.0, "width": 2.0}, {"rise": 0.1, "width": 0.3, "wall_height": 0.05},
-                  {"form": "u_landing", "rise": 12.0, "width": 8.0, "step_rise_limit": 1.0, "wall_height": 1.5}, {"rise": 12.0, "step_rise_limit": 0.1875},
+                  {"form": "u_landing", "rise": 12.0, "width": 8.0, "step_rise_limit": 1.0, "wall_height": 1.5}, {"rise": 12.0, "step_rise_limit": 0.1875}, {"rise": 1.5, "step_rise_limit": 0.05},
                   {"form": "l_landing", "rise": 0.4, "step_rise_limit": 0.2}, {"seed": 17, "derive": ["rise", "width", "wall_height", "form"]}, {"shading": "smooth"}],
                  {"rise": 1.5, "width": 1.6}, ("top", "bottom"), {"form": "u_landing"}, "width", near=True, drag_from=1.0),
     Switch_shape("architecture.battlement",
                  [{}, {"merlon": "swallowtail"}, {"merlon": "pointed", "length": 24.0, "merlon_width": 0.4, "crenel_width": 0.3}, {"length": 0.5, "height": 0.2, "thickness": 0.05, "merlon_height": 0.2},
-                  {"merlon": "pointed", "thickness": 4.0, "height": 3.0, "merlon_height": 3.0, "merlon_width": 4.0},
+                  {"merlon": "pointed", "thickness": 4.0, "height": 3.0, "merlon_height": 3.0, "merlon_width": 4.0}, {"length": 6.0, "crenel_width": 2.0},
                   {"seed": 17, "derive": ["length", "height", "thickness", "merlon_height", "merlon_width", "crenel_width", "merlon"]}, {"shading": "smooth"}],
                  {"merlon": "swallowtail", "length": 4.0}, ("start", "end"), {"merlon": "pointed"}, "length", near=True, drag_from=1.0),
     Switch_shape("architecture.pediment",
@@ -472,7 +473,7 @@ SWITCH_SHAPES = [
                   {"seed": 17, "derive": ["width", "pitch", "depth", "recess", "dentils"]}, {"shading": "smooth"}],
                  {"width": 5.0, "dentils": 6}, ("start", "end"), {"dentils": 0}, "width", near=True, drag_from=2.0),
     Switch_shape("architecture.entablature",
-                 [{}, {"frieze": "plain"}, {"length": 8.0, "height": 0.2, "cornice": 0.0}, {"length": 0.5, "height": 2.5, "depth": 3.0, "cornice": 0.3},
+                 [{}, {"frieze": "plain"}, {"length": 8.0, "height": 0.2, "cornice": 0.0}, {"length": 0.5, "height": 2.5, "depth": 3.0, "cornice": 0.3}, {"depth": 0.2},
                   {"seed": 17, "derive": ["length", "height", "depth", "cornice", "frieze"]}, {"shading": "smooth"}],
                  {"length": 3.0, "height": 0.4}, ("start", "end"), {"frieze": "plain"}, "length", near=True, drag_from=1.0),
     Switch_shape("architecture.roof",
@@ -484,7 +485,7 @@ SWITCH_SHAPES = [
     Switch_shape("light.garland",
                  [{}, {"item": "flag"}, {"item": "paper_lantern", "count": 24}, {"span": 1.0, "count": 3, "sag": 0.15},
                   {"span": 1.0, "count": 24}, {"item": "paper_lantern", "span": 2.0, "count": 24},
-                  {"item": "flag", "span": 24.0, "count": 13}, {"seed": 17, "derive": ["span", "sag", "count", "item"]}, {"shading": "faceted"}],
+                  {"item": "flag", "span": 24.0, "count": 13}, {"sag": 0.05}, {"seed": 17, "derive": ["span", "sag", "count", "item"]}, {"shading": "faceted"}],
                  {"item": "paper_lantern", "span": 5.0}, ("start", "end"), {"item": "flag"}, "span", near=True, drag_from=2.0,
                  fixed={"derive": []}),
     Switch_shape("architecture.window_wall",
@@ -500,8 +501,8 @@ SWITCH_SHAPES = [
                  {"form": "skiff", "beam": 1.8}, ("base", "base"), {"thwarts": 3}, "length", near=True, drag_from=3.0,
                  fixed={"derive": []}),
     Switch_shape("architecture.tower",
-                 [{}, {"top": "flat", "slit_rows": 0}, {"profile": "square", "slit_rows": 2, "height": 7.0}, {"width": 16.0, "height": 30.0, "batter": 10.0, "wall": 0.7, "opening_width": 1.8, "opening_height": 3.4, "slit_rows": 2},
-                  {"width": 2.5, "height": 3.5, "batter": 0.0, "wall": 0.2, "opening_width": 0.8, "opening_height": 2.0}, {"profile": "square", "top": "flat", "width": 2.5, "height": 3.5, "wall": 0.2},
+                 [{}, {"top": "flat", "slit_rows": 0}, {"profile": "square", "slit_rows": 2, "height": 7.0}, {"width": 2.5, "height": 3.5, "batter": 0.0, "wall": 0.2, "opening_width": 0.8, "opening_height": 2.0},
+                  {"width": 16.0, "height": 30.0, "batter": 10.0, "wall": 0.7, "opening_width": 1.8, "opening_height": 3.4, "slit_rows": 2}, {"profile": "square", "top": "flat", "width": 2.5, "height": 3.5, "wall": 0.2},
                   {"seed": 17, "derive": ["profile", "width", "height", "batter", "wall", "top", "slit_rows"]}, {"shading": "faceted"}],
                  {"profile": "square", "width": 4.0}, ("left", "right"), {"slit_rows": 2}, "width", near=True, drag_from=3.0),
 ]
@@ -513,7 +514,8 @@ GRAPH_SHAPES = {"architecture.opening_wall"}  # files without a code shape to co
 
 def read_meshes(path):
     """(node name, [(attribute name, component type, bytes)], [digest of a primitive's whole data], shape id) of each mesh of a saved scene, by
-    the node that has it; the shape is that of its piece record, "" without one. A primitive lists its positions, and its extension the other attributes of its geometry, normals among them."""
+    the node that has it; the shape is that of its piece record, "" without one. The attributes are a primitive's positions and indices, and
+    the facets and all attributes of its geometry, the texture coordinates and normals among them."""
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
     buffers = []
@@ -533,16 +535,23 @@ def read_meshes(path):
         data = buffers[view["buffer"]]
         return name, entry["componentType"], b"".join(data[begin + i * stride:begin + i * stride + size] for i in range(entry["count"]))
 
-    def primitive_digest(own, geometry):
-        digest = hashlib.sha256()
-        # The lists of the topology are accessors, the attributes buffer views.
-        topology = [accessor(key, geometry[key]) for key in ("facet_vertex_counts", "facet_vertex_indices", "edge_vertices") if key in geometry]
-        for name, _, data in own + topology:
-            digest.update(name.encode() + data)
+    # The lists of the topology are accessors, the attributes buffer views.
+    def topology_of(geometry):
+        return [accessor(key, geometry[key]) for key in ("facet_vertex_counts", "facet_vertex_indices", "edge_vertices") if key in geometry]
+
+    def geometry_attributes_of(geometry):
+        attributes = []
         for entry in geometry["attributes"]:
-            view  = document["bufferViews"][entry["buffer_view"]]
+            view = document["bufferViews"][entry["buffer_view"]]
             begin = view.get("byteOffset", 0)
-            digest.update(f"{entry['name']} {entry['element']}".encode() + buffers[view["buffer"]][begin:begin + view["byteLength"]])
+            component = 5126 if entry["element_type"] in ("float", "vec2f", "vec3f", "vec4f") else 0
+            attributes.append((f"{entry['element']} {entry['name']}", component, buffers[view["buffer"]][begin:begin + view["byteLength"]]))
+        return attributes
+
+    def digest_of(attributes):
+        digest = hashlib.sha256()
+        for name, _, data in attributes:
+            digest.update(name.encode() + data)
         return digest.digest()
 
     meshes = []
@@ -551,27 +560,40 @@ def read_meshes(path):
             accessors, digests = [], []
             for primitive in document["meshes"][node["mesh"]]["primitives"]:
                 own = [accessor(name, index) for name, index in sorted(primitive["attributes"].items())] + [accessor("indices", primitive["indices"])]
-                accessors += own
-                digests.append(primitive_digest(own, primitive["extensions"]["ERHE_geometry"]))
+                geometry = primitive["extensions"]["ERHE_geometry"]
+                topology = topology_of(geometry)
+                if not topology:
+                    raise RuntimeError(f"no facets in the geometry of '{node.get('name', '')}'")
+                attributes = own + topology + geometry_attributes_of(geometry)
+                accessors += attributes
+                digests.append(digest_of(attributes))
             meshes.append((node.get("name", ""), accessors, digests, piece_record(node).get("Kit_piece.shape", "")))
     return meshes
 
 
+# By which the values of a near shape may differ (doc/editor/level_kit_graph_shapes.md "Converting a C++ shape"): metres
+# of a position; tiles of a texture coordinate, and the length of a normal.
+POSITION_TOLERANCE, OTHER_TOLERANCE = 1.0e-5, 1.0e-4
+# Made from the positions, normals and texture coordinates by steps that ask for equal bits (the tangents) or a facet's own frame.
+DERIVED_ATTRIBUTES = ("tangent", "bitangent", "texcoord_1")
+
+
 def mesh_difference(a, b):
-    """What is not within the tolerance of a mesh in two scenes; "" when all is."""
+    """What is not within the tolerance of a mesh in two scenes; "" when all is. NaN is not."""
     if [entry[:2] for entry in a] != [entry[:2] for entry in b]:
         return "other attributes"
     for (name, component, x), (_, _, y) in zip(a, b):
-        if component != 5126:
-            if x != y:
-                return f"{name} differs"
+        if name.split(" ")[-1] in DERIVED_ATTRIBUTES or (x == y and component != 5126):
             continue
+        if component != 5126:
+            return f"{name} differs"
         x, y = (struct.unpack(f"<{len(data) // 4}f", data) for data in (x, y))
         if len(x) != len(y):
             return f"{len(x)} and {len(y)} values of {name}"
-        worst = max((abs(p - q) for p, q in zip(x, y)), default=0.0)
-        if worst > (2.0e-5 if name.startswith(("POSITION", "TEXCOORD")) else 1.0e-3):
-            return f"{name} differs by {worst}"
+        tolerance = POSITION_TOLERANCE if name.startswith("POSITION") or name.endswith("centroid") else OTHER_TOLERANCE
+        beyond = [abs(p - q) for p, q in zip(x, y) if not abs(p - q) <= tolerance]
+        if beyond:
+            return f"{name} differs by {max(beyond)}, at {len(beyond)} of {len(x)} values"
     return ""
 
 
@@ -668,13 +690,19 @@ def describe_scene(editor, scene):
     }
 
 
+def float_step(value):
+    """From the 32 bit float nearest to the value to the next one."""
+    return 2.0 ** (max(math.frexp(value)[1], -125) - 24)
+
+
 def first_difference(a, b, path=""):
-    """The first place two JSON values differ in, floats by more than 1e-5, with both values there; "" when there is none."""
+    """The first place two JSON values differ in, floats by more than 1e-5, with both values there; "" when there is none.
+    The bounds of a piece are rounded where it stands, so there one float step more is no difference of the piece."""
     if isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys():
         return next((found for found in (first_difference(a[key], b[key], f"{path}/{key}") for key in a) if found), "")
     if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         return next((found for found in (first_difference(x, y, f"{path}/{i}") for i, (x, y) in enumerate(zip(a, b))) if found), "")
-    if isinstance(a, float) and isinstance(b, float) and abs(a - b) <= 1.0e-5:
+    if isinstance(a, float) and isinstance(b, float) and abs(a - b) <= 1.0e-5 + (float_step(max(abs(a), abs(b))) if "/world_aabb/" in path else 0.0):
         return ""
     return "" if a == b else f"{path}: {json.dumps(a)[:200]} and {json.dumps(b)[:200]}"
 

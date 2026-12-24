@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <type_traits>
 
@@ -606,6 +607,7 @@ public:
                 }
             }
         }
+        run_label_pairs();
         for (const int seed : {1, 3, 17}) {
             Kit_parameter_values values = m_defaults;
             values.set_int("seed", seed);
@@ -654,6 +656,28 @@ private:
             }
         }
         for_each_corner(base, m_ranged, [this](const Kit_parameter_values& corner) { compare(corner); });
+    }
+
+    // Two labels beside those of the defaults: what one of them changes may be missing under the other alone.
+    void run_label_pairs()
+    {
+        for (auto first = m_reference.parameters.begin(); first != m_reference.parameters.end(); ++first) {
+            for (auto second = std::next(first); second != m_reference.parameters.end(); ++second) {
+                for (const std::string& first_label : first->enum_values) {
+                    for (const std::string& second_label : second->enum_values) {
+                        if ((first_label == m_defaults.get_enum(first->name)) || (second_label == m_defaults.get_enum(second->name))) {
+                            continue; // one label alone
+                        }
+                        Kit_parameter_values values = m_defaults;
+                        values.set_enum(first ->name, first_label);
+                        values.set_enum(second->name, second_label);
+                        compare(values);
+                        run_insides(values);
+                        run_series (values);
+                    }
+                }
+            }
+        }
     }
 
     // Within the range, one parameter at a time and all at once: a count of steps shows between the corners.

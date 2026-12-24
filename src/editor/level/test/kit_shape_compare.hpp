@@ -19,7 +19,7 @@ namespace editor::kit_test {
 [[nodiscard]] auto compare_kit_shapes(const Kit_shape_definition& reference, const Kit_shape_definition& converted, const Kit_parameter_values& values) -> std::string;
 
 // What the test of a converted shape runs: for the defaults and each other label the insides of the ranges, a series of
-// values over all of them and the range corners; for three seeds the series.
+// values over all of them and the range corners; for each two other labels the insides and the series; for three seeds the series.
 [[nodiscard]] auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string;
 
 } // namespace editor::kit_test
