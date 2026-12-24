@@ -1,0 +1,181 @@
+#pragma once
+
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/normal_style.hpp"
+
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+// The rules are stated in doc/erhe/geometry.md "Corner frames".
+
+namespace erhe::geometry {
+
+// The vectors a primitive build uses for a corner, as stored: neither unit length nor square is guaranteed.
+class Raw_corner_frame
+{
+public:
+    GEO::vec3f normal   {0.0f, 1.0f, 0.0f};
+    GEO::vec4f tangent  {0.0f, 0.0f, 0.0f, 1.0f};
+    GEO::vec3f bitangent{0.0f, 0.0f, 0.0f};
+};
+
+// An orthonormal tangent frame.
+class Corner_frame
+{
+public:
+    [[nodiscard]] auto get_bitangent() const -> GEO::vec3f;
+
+    GEO::vec3f normal    {0.0f, 1.0f, 0.0f};
+    GEO::vec3f tangent   {1.0f, 0.0f, 0.0f};
+    float      handedness{1.0f}; // +1 or -1
+};
+
+// Corner sets: clear and fill out_corners, each corner once. Vertex and edge sets need process_flag_build_edges.
+void get_corners_of_vertex(const Geometry& geometry, GEO::index_t vertex, std::vector<GEO::index_t>& out_corners);
+void get_corners_of_facet (const Geometry& geometry, GEO::index_t facet,  std::vector<GEO::index_t>& out_corners);
+void get_corners_of_edge  (const Geometry& geometry, GEO::index_t edge,   std::vector<GEO::index_t>& out_corners);
+
+[[nodiscard]] auto resolve_raw_corner_frame(
+    const GEO::Mesh&       mesh,
+    const Mesh_attributes& attributes,
+    GEO::index_t           facet,
+    GEO::index_t           corner,
+    Normal_style           normal_style
+) -> Raw_corner_frame;
+
+[[nodiscard]] auto orthonormalize          (const Raw_corner_frame& raw) -> Corner_frame;
+[[nodiscard]] auto resolve_corner_frame    (const Geometry& geometry, GEO::index_t corner, Normal_style normal_style) -> Corner_frame;
+auto               materialize_corner_frame(Geometry& geometry, GEO::index_t corner, Normal_style normal_style) -> Corner_frame;
+void               write_corner_frame      (Mesh_attributes& attributes, GEO::index_t corner, const Corner_frame& frame);
+
+[[nodiscard]] auto get_shortest_arc(const GEO::vec3f& from, const GEO::vec3f& to) -> glm::dquat;
+
+// A zero normal leaves the frame as it is.
+[[nodiscard]] auto set_normal     (const Corner_frame& frame, const GEO::vec3f& normal) -> Corner_frame;
+[[nodiscard]] auto rotate_frame   (const Corner_frame& frame, const glm::dquat& rotation) -> Corner_frame;
+[[nodiscard]] auto flip_handedness(const Corner_frame& frame) -> Corner_frame;
+
+// The stored attributes of one element; an attribute the element does not carry is empty.
+class Stored_frame
+{
+public:
+    std::optional<GEO::vec3f> normal;
+    std::optional<GEO::vec4f> tangent;
+    std::optional<GEO::vec3f> bitangent;
+};
+
+enum class Frame_carry_state : unsigned int
+{
+    before = 0,
+    after  = 1
+};
+
+// Carries stored frames through a vertex move. Keep one object: its buffers keep their capacity and update() allocates nothing.
+class Frame_carry
+{
+public:
+    class Element
+    {
+    public:
+        GEO::index_t index  {GEO::NO_INDEX}; // corner, vertex or facet
+        std::size_t  support{0};
+        Stored_frame before;
+        Stored_frame after;
+    };
+
+    class Vertex_element : public Element
+    {
+    public:
+        std::optional<GEO::vec3f> smooth_before; // vertex_normal_smooth
+        std::optional<GEO::vec3f> smooth_after;
+    };
+
+    // Reads the state before the move, so call it before the positions change. Needs process_flag_build_edges.
+    void capture(const Geometry& geometry, std::span<const GEO::index_t> moved_vertices);
+
+    // Computes the after state from the captured one and the current positions; does not touch the attributes.
+    void update(const GEO::Mesh& mesh);
+
+    void write(Mesh_attributes& attributes, Frame_carry_state state) const;
+    void clear();
+
+    [[nodiscard]] auto get_corners () const -> std::span<const Element>;        // of the affected vertices
+    [[nodiscard]] auto get_vertices() const -> std::span<const Vertex_element>; // of the moved facets
+    [[nodiscard]] auto get_facets  () const -> std::span<const Element>;        // with a moved vertex
+
+private:
+    // A facet around an affected vertex.
+    class Context_facet
+    {
+    public:
+        GEO::index_t                facet{GEO::NO_INDEX};
+        std::optional<std::size_t>  moved_element; // in m_facets
+        GEO::vec3f                  before;        // unit, zero for a degenerate facet
+        GEO::vec3f                  after;
+    };
+
+    // The facets whose summed normals turn a set of frames.
+    class Support
+    {
+    public:
+        std::size_t first{0}; // in m_support_facets
+        std::size_t count{0};
+        GEO::vec3f  reference;  // arc start when the sum before has no direction
+        GEO::vec3f  before_sum;
+        GEO::vec3f  after_sum;
+        glm::dquat  rotation{1.0, 0.0, 0.0, 0.0};
+        bool        is_turned{false};
+    };
+
+    class Vertex_corner
+    {
+    public:
+        GEO::index_t corner       {GEO::NO_INDEX};
+        std::size_t  context_facet{0};
+        std::size_t  fan          {0};
+    };
+
+    // Corners of one vertex that share a stored normal.
+    class Fan
+    {
+    public:
+        GEO::vec3f  normal;
+        GEO::vec3f  sum;
+        std::size_t corner_count{0};
+        std::size_t partner     {0};     // c_no_fan, c_all_tilted or a fan index
+        float       error       {0.0f};  // of the chosen facets
+        bool        is_tilted   {false}; // the normal is not that of the fan's own facets
+        std::size_t support     {0};
+    };
+
+    [[nodiscard]] auto get_context_facet (GEO::index_t facet) const -> std::size_t;
+    [[nodiscard]] auto fan_uses          (std::size_t user, std::size_t used) const -> bool;
+    [[nodiscard]] auto add_facet_support (std::size_t context_facet, const GEO::vec3f& reference) -> std::size_t;
+    [[nodiscard]] auto add_vertex_support(const GEO::vec3f& reference) -> std::size_t;
+    [[nodiscard]] auto add_fan_support   (std::size_t fan, const GEO::vec3f& reference) -> std::size_t;
+    void               finish_support    (Support& support);
+    void               capture_vertex    (const Geometry& geometry, GEO::index_t vertex);
+    void               find_fans         (const Mesh_attributes& attributes);
+    void               choose_fan_facets ();
+    void               turn              (Element& element) const;
+
+    std::vector<Element>        m_corners;
+    std::vector<Vertex_element> m_vertices;
+    std::vector<Element>        m_facets;
+    std::vector<Context_facet>  m_context_facets; // ascending facets
+    std::vector<Support>        m_supports;
+    std::vector<std::size_t>    m_support_facets; // indices of m_context_facets
+
+    // Scratch of capture()
+    std::vector<GEO::index_t>   m_scratch_facets;
+    std::vector<GEO::index_t>   m_scratch_vertices;
+    std::vector<Vertex_corner>  m_vertex_corners;
+    std::vector<Fan>            m_fans;
+};
+
+} // namespace erhe::geometry

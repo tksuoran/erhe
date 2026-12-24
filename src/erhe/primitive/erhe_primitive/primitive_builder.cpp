@@ -11,6 +11,7 @@
 #include "erhe_primitive/primitive_log.hpp"
 #include "erhe_primitive/wind_vertex_encoding.hpp"
 #include "erhe_log/log.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_math/math_util.hpp"
@@ -908,116 +909,14 @@ void Build_context::build_vertex_position()
     );
 }
 
-auto Build_context::get_facet_normal() -> GEO::vec3f
-{
-    {
-        const std::optional<GEO::vec3f> facet_normal = mesh_attributes.facet_normal.try_get(mesh_facet);
-        if (facet_normal.has_value()) {
-            ERHE_VERIFY(GEO::length2(facet_normal.value()) > 0.9f);
-            return facet_normal.value();
-        }
-    }
-
-    const GEO::vec3f facet_normal = GEO::normalize(mesh_facet_normalf(root.mesh, mesh_facet));
-    return facet_normal;
-}
-
-/////////////////////////////
-
-auto sign(const float x) -> float
-{
-    return x < 0.0f ? -1.0f : 1.0f;
-}
-
-void ortho_basis_pixar_r1(const GEO::vec3f N, GEO::vec4f& T, GEO::vec3f& B)
-{
-    const float      sz    = sign(N.z);
-    const float      a     = 1.0f / (sz + N.z);
-    const float      sx    = sz * N.x;
-    const float      b     = N.x * N.y * a;
-    const GEO::vec3f t_    = GEO::vec3f{sx * N.x * a - 1.f, sz * b, sx};
-    const GEO::vec3f b_    = GEO::vec3f{b, N.y * N.y * a - sz, N.y};
-    const GEO::vec3f t_xyz = GEO::normalize(t_ - N * GEO::dot(N, t_));
-    const float      t_w   = (GEO::dot(GEO::cross(N, t_), b_) < 0.0f) ? -1.0f : 1.0f;
-    const GEO::vec3f b_xyz = GEO::normalize(b_ - N * GEO::dot(N, b_));
-    //const float      b_w   = (GEO::dot(GEO::cross(b_, N), t_) < 0.0f) ? -1.0f : 1.0f;
-    T = GEO::vec4f{t_xyz, t_w};
-    B = b_xyz;
-}
-
 void Build_context::build_tangent_frame()
 {
-    v_normal = GEO::vec3f{0.0f, 1.0f, 0.0f};
-
-    std::optional<GEO::vec3f> corner_normal = mesh_attributes.corner_normal.try_get(mesh_corner);
-    std::optional<GEO::vec3f> facet_normal  = mesh_attributes.facet_normal .try_get(mesh_facet);
-    std::optional<GEO::vec3f> vertex_normal = mesh_attributes.vertex_normal.try_get(mesh_vertex);
-
-    {
-        switch (normal_style) {
-            //using enum Normal_style;
-            case Normal_style::none: {
-                // NOTE Was fallthrough to corner_normals
-                break;
-            }
-
-            case Normal_style::corner_normals: {
-                v_normal = 
-                    corner_normal.has_value() ? corner_normal.value() :
-                    facet_normal .has_value() ? facet_normal .value() :
-                    vertex_normal.has_value() ? vertex_normal.value() : get_facet_normal();
-                break;
-            }
-
-            case Normal_style::point_normals: {
-                v_normal =
-                    vertex_normal.has_value() ? vertex_normal.value() :
-                    facet_normal .has_value() ? facet_normal .value() : get_facet_normal();
-
-                break;
-            }
-
-            case Normal_style::polygon_normals: {
-                v_normal = facet_normal.has_value() ? facet_normal.value() : get_facet_normal();
-                break;
-            }
-
-            default: {
-                ERHE_FATAL("bad normal style");
-            }
-        }
-    }
-
-    std::optional<GEO::vec4f> corner_tangent = mesh_attributes.corner_tangent.try_get(mesh_corner);
-    std::optional<GEO::vec4f> facet_tangent  = mesh_attributes.facet_tangent .try_get(mesh_facet);
-    std::optional<GEO::vec4f> vertex_tangent = mesh_attributes.vertex_tangent.try_get(mesh_vertex);
-
-    const bool gen_tangent = 
-        !corner_tangent.has_value() &&
-        !facet_tangent .has_value() &&
-        !vertex_tangent.has_value();
-
-    GEO::vec4f fallback_tangent;
-    GEO::vec3f fallback_bitangent;
-    if (gen_tangent) {
-        ortho_basis_pixar_r1(v_normal, fallback_tangent, fallback_bitangent);
-    }
-
-    v_tangent =
-        corner_tangent.has_value() ? corner_tangent.value() :
-        facet_tangent .has_value() ? facet_tangent .value() :
-        vertex_tangent.has_value() ? vertex_tangent.value() : fallback_tangent;
-
-    const GEO::vec3f v_tangent3{v_tangent};
-
-    std::optional<GEO::vec3f> corner_bitangent = mesh_attributes.corner_bitangent.try_get(mesh_corner);
-    std::optional<GEO::vec3f> facet_bitangent  = mesh_attributes.facet_bitangent .try_get(mesh_facet);
-    std::optional<GEO::vec3f> vertex_bitangent = mesh_attributes.vertex_bitangent.try_get(mesh_vertex);
-
-    v_bitangent =
-        corner_bitangent.has_value() ? corner_bitangent.value() :
-        facet_bitangent .has_value() ? facet_bitangent .value() :
-        vertex_bitangent.has_value() ? vertex_bitangent.value() : fallback_bitangent;
+    const erhe::geometry::Raw_corner_frame frame = erhe::geometry::resolve_raw_corner_frame(
+        root.mesh, mesh_attributes, mesh_facet, mesh_corner, normal_style
+    );
+    v_normal    = frame.normal;
+    v_tangent   = frame.tangent;
+    v_bitangent = frame.bitangent;
 }
 
 /////////////////////////////

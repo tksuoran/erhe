@@ -34,7 +34,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 ## Steps
 
-- **S1 Frame library:** corner sets, frame rules and carrying frames through moves, in new `erhe_geometry/corner_frame.*`, shared with `primitive_builder.cpp`. Check: new `Corner_frame.*` unit tests.
+- **S1 Frame library:** built (`doc/erhe/geometry.md` "Corner frames"). For S4: `Frame_carry::capture()` runs while the mesh has its positions from before the move, once per drag. The corner sets need `process_flag_build_edges`.
 - **S2 Operation and MCP:** `Set_geometry_attribute_operation` handles several attributes in one undo entry; MCP tools get and set corner frames. First usable editing, by script. Check: new `scripts/normal_edit_verify.py --only numeric`, covering GPU bytes, undo and glTF scene save / open.
 - **S3 Curvature debug shader:** see below; independent of S1 and S2 apart from its live-edit check, which runs after S7.
 - **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.

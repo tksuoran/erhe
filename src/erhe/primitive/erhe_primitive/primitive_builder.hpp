@@ -151,9 +151,6 @@ public:
 
 private:
     void build_polygon_id        ();
-
-    [[nodiscard]] auto get_facet_normal() -> GEO::vec3f;
-
     void build_tangent_frame();
 
     // Single funnel for every position write: applies the sink format's encoding

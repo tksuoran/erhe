@@ -13,6 +13,7 @@ add_executable(${_target}
     test_component_selection_remap.cpp
     test_convex_hull.cpp
     test_conway_texcoord_seam.cpp
+    test_corner_frame.cpp
     test_csg.cpp
     test_dissolve.cpp
     test_edge_sharpness.cpp

@@ -66,6 +66,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
+- `erhe::geometry`: `corner_frame.hpp`: `Corner_frame` with corner sets of vertices, facets and edges, `resolve_raw_corner_frame()` (the frame a primitive build uses for a corner), `materialize_corner_frame()`, `set_normal()`, `rotate_frame()` and `flip_handedness()`; `Frame_carry` turns stored normals and tangents with the surface through a vertex move (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.
 - `erhe::bfxr`: `is_left_out()` and `make_left_out_message()` (`synth_registry.hpp`) tell a synth that the build leaves out, which is Footsteppr with `ERHE_BFXR_FOOTSTEPPR=OFF`; `IMix_synth::find_left_out_source()` finds one in a mix (`doc/erhe/bfxr.md` "A build without Footsteppr").
@@ -963,6 +964,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Changed
 
+- `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
 - `erhe::net`: after `disconnect()` a `Client` or `Server` connection stays `closing` until the peer has closed too or the connect timeout has passed, so the peer gets the last messages also when it still sends (`doc/erhe/net.md` "Connection rules").
 - `erhe::graph`: `max_pin_count`, the most input pins and output pins of a node, is 32 instead of 16 (`doc/erhe/graph.md`).
 - `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` take a `Boolean_mode`: `fast` is the way they ran before, `repeatable` gives equal meshes for equal inputs, to the bit, on the calling thread.

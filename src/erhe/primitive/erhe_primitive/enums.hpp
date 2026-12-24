@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_geometry/normal_style.hpp"
 #include "erhe_graphics/enums.hpp"
 #include "erhe_property/enum_info.hpp"
 
@@ -11,12 +12,7 @@
 
 namespace erhe::primitive {
 
-enum class Normal_style : unsigned int {
-    none            = 0,
-    corner_normals  = 1,
-    polygon_normals = 2,
-    point_normals   = 3
-};
+using Normal_style = erhe::geometry::Normal_style;
 
 enum class Primitive_mode : unsigned int {
     not_set           = 0,

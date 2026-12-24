@@ -136,6 +136,71 @@ where no facet has coordinates gets no tangent and the call returns `true`.
 `test_shape_texcoords.cpp` compares the two methods on a box, a cylinder
 and a mirrored shell.
 
+## Corner frames
+
+`erhe_geometry/corner_frame.hpp` holds the rules for editing normals and
+tangent frames (`doc/plans/mesh_normal_editing.md`). Edits write corner
+values; vertices, edges and facets are ways to name corners:
+`get_corners_of_vertex()`, `get_corners_of_facet()` and
+`get_corners_of_edge()` (the corners at the edge's two end vertices in its
+adjacent facets) clear and fill a caller-owned vector.
+
+- `resolve_raw_corner_frame()` is the single definition of what a corner
+  shows under a `Normal_style`, and the primitive builder calls it. Normal:
+  `corner_normals` corner, facet, vertex, else computed; `point_normals`
+  vertex, facet, else computed; `polygon_normals` facet, else computed;
+  `none` +Y. Tangent and bitangent: corner, facet, vertex, else a basis made
+  from the normal. The values are returned as stored.
+- `Corner_frame` is an orthonormal frame: unit normal, unit tangent square to
+  it, handedness +1 or -1, bitangent `cross(N, T) * w`. `orthonormalize()`
+  makes one from a raw frame, and `materialize_corner_frame()` resolves,
+  orthonormalizes and writes the corner. `write_corner_frame()` always writes
+  normal, tangent and bitangent.
+- `set_normal()` keeps the tangent and makes it square to the new normal
+  (Gram-Schmidt). A tangent within about 0.6 degrees of the new normal is
+  first turned by the shortest arc from the old normal to the new one.
+  `rotate_frame()` turns the whole frame, `flip_handedness()` negates `w`.
+
+`Frame_carry` turns stored frames with the surface through a vertex move.
+`capture(geometry, moved_vertices)` reads the state before the move,
+`update(mesh)` computes the result from that state and the current positions,
+and `write(attributes, state)` stores the `after` or the `before` values. A
+drag captures once and updates each step, so nothing accumulates; the object
+keeps its buffers and `update()` allocates nothing. The work covers the
+facets with a moved vertex, the vertices of those facets, and all corners of
+those vertices. The rules:
+
+- A set of frames turns by the shortest arc from the direction of the summed
+  unit facet normals before the move to that of the sum after it. Each
+  corner counts its facet once, the weighting of
+  `compute_mesh_vertex_normal_smooth()`.
+- Corners of a vertex whose stored normals agree within 0.1 degrees form a
+  fan, and the sum is over the fan's own facets. A smooth vertex gets the
+  smooth normal, and each side of a hard edge follows its own facets.
+- A fan is tilted when its normal is not that of its own facets. A tilted
+  corner leaves the fan it was in, so a fan also takes in the facets of all
+  tilted fans of the vertex, or of one of them, when the sum then gives the
+  fan's normal (within 0.1 degrees). When nothing fits exactly, as with area
+  weighted normals, a fan of two or more corners takes the closest sum; where
+  the facet areas differ much that can be its own facets, and the tilted corner
+  then follows its own facet too. A tilted fan that no sum explains turns with
+  the fan that took it in (the one whose sum fits best), so it keeps its angle
+  to the smooth surface; without one it keeps its angle to its own facets. When
+  every corner of a vertex has a tilt of its own, nothing tells a smooth vertex
+  from a hard one, and each corner follows its own facet.
+- A degenerate facet adds nothing to a sum. When the sum before has no
+  direction the arc starts at the stored normal; when the sum after has none
+  the frames keep their values from before the move. Opposite directions turn
+  by a half turn about an axis that depends only on the direction before.
+- A corner without a stored normal has its tangent turned with what it
+  shows: its facet, or the whole vertex when the vertex normal shows.
+- `vertex_normal`, `vertex_tangent` and `vertex_bitangent` turn with the sum
+  of all facets of the vertex: a smooth `vertex_normal` stays smooth, a
+  hand-set or weighted one keeps its angle. `facet_normal` is recomputed, and
+  `facet_tangent` and `facet_bitangent` turn with it. `vertex_normal_smooth`
+  is recomputed, and created where it is absent. No other absent attribute is
+  created.
+
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.

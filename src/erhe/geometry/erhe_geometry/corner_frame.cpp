@@ -1,0 +1,657 @@
+#include "erhe_geometry/corner_frame.hpp"
+#include "erhe_profile/profile.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <geogram/mesh/mesh.h>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace erhe::geometry {
+
+namespace {
+
+constexpr float       c_min_direction_length = 1.0e-5f; // a shorter sum of unit normals has no direction
+constexpr float       c_min_tangent_sine     = 1.0e-2f; // a tangent closer to the normal is near parallel
+constexpr float       c_same_normal_error    = 3.0e-6f; // squared distance of unit vectors 0.1 degrees apart
+constexpr std::size_t c_no_index             = std::numeric_limits<std::size_t>::max();
+constexpr std::size_t c_no_fan               = c_no_index;     // Fan::partner: the fan's own facets alone
+constexpr std::size_t c_all_tilted           = c_no_index - 1; // Fan::partner: and the facets of every tilted fan
+
+[[nodiscard]] auto xyz(const GEO::vec4f& v) -> GEO::vec3f
+{
+    return GEO::vec3f{v.x, v.y, v.z};
+}
+
+[[nodiscard]] auto rotate(const glm::dquat& rotation, const GEO::vec3f& v) -> GEO::vec3f
+{
+    const glm::dvec3 result = rotation * glm::dvec3{v.x, v.y, v.z};
+    return GEO::vec3f{static_cast<float>(result.x), static_cast<float>(result.y), static_cast<float>(result.z)};
+}
+
+[[nodiscard]] auto has_direction(const GEO::vec3f& v) -> bool
+{
+    return GEO::length(v) > c_min_direction_length;
+}
+
+[[nodiscard]] auto is_equal(const GEO::vec3f& lhs, const GEO::vec3f& rhs) -> bool
+{
+    return (lhs.x == rhs.x) && (lhs.y == rhs.y) && (lhs.z == rhs.z);
+}
+
+// Squared distance between the directions of a sum and a normal; 4 is opposite, or no direction.
+[[nodiscard]] auto get_direction_error(const GEO::vec3f& sum, const GEO::vec3f& normal) -> float
+{
+    if (!has_direction(sum) || !has_direction(normal)) {
+        return 4.0f;
+    }
+    return GEO::length2(GEO::normalize(sum) - GEO::normalize(normal));
+}
+
+[[nodiscard]] auto sign(const float x) -> float
+{
+    return x < 0.0f ? -1.0f : 1.0f;
+}
+
+void ortho_basis_pixar_r1(const GEO::vec3f N, GEO::vec4f& T, GEO::vec3f& B)
+{
+    const float      sz    = sign(N.z);
+    const float      a     = 1.0f / (sz + N.z);
+    const float      sx    = sz * N.x;
+    const float      b     = N.x * N.y * a;
+    const GEO::vec3f t_    = GEO::vec3f{sx * N.x * a - 1.f, sz * b, sx};
+    const GEO::vec3f b_    = GEO::vec3f{b, N.y * N.y * a - sz, N.y};
+    const GEO::vec3f t_xyz = GEO::normalize(t_ - N * GEO::dot(N, t_));
+    const float      t_w   = (GEO::dot(GEO::cross(N, t_), b_) < 0.0f) ? -1.0f : 1.0f;
+    const GEO::vec3f b_xyz = GEO::normalize(b_ - N * GEO::dot(N, b_));
+    T = GEO::vec4f{t_xyz, t_w};
+    B = b_xyz;
+}
+
+[[nodiscard]] auto make_any_tangent(const GEO::vec3f& unit_normal) -> GEO::vec3f
+{
+    GEO::vec4f tangent;
+    GEO::vec3f bitangent;
+    ortho_basis_pixar_r1(unit_normal, tangent, bitangent);
+    return xyz(tangent);
+}
+
+// Empty when the tangent is near parallel to the normal, or zero.
+[[nodiscard]] auto make_square(const GEO::vec3f& tangent, const GEO::vec3f& unit_normal) -> std::optional<GEO::vec3f>
+{
+    const float length = GEO::length(tangent);
+    if (!(length > 0.0f) || !std::isfinite(length)) {
+        return {};
+    }
+    const GEO::vec3f unit   = (1.0f / length) * tangent;
+    const GEO::vec3f square = unit - GEO::dot(unit, unit_normal) * unit_normal;
+    if (GEO::length(square) < c_min_tangent_sine) {
+        return {};
+    }
+    // The second pass removes the rounding the first one leaves at small angles.
+    const GEO::vec3f first = GEO::normalize(square);
+    return GEO::normalize(first - GEO::dot(first, unit_normal) * unit_normal);
+}
+
+void sort_unique(std::vector<GEO::index_t>& values)
+{
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+}
+
+} // anonymous namespace
+
+auto Corner_frame::get_bitangent() const -> GEO::vec3f
+{
+    return handedness * GEO::cross(normal, tangent);
+}
+
+void get_corners_of_vertex(const Geometry& geometry, const GEO::index_t vertex, std::vector<GEO::index_t>& out_corners)
+{
+    const std::span<const GEO::index_t> corners = geometry.get_vertex_corners(vertex);
+    out_corners.assign(corners.begin(), corners.end());
+}
+
+void get_corners_of_facet(const Geometry& geometry, const GEO::index_t facet, std::vector<GEO::index_t>& out_corners)
+{
+    out_corners.clear();
+    for (const GEO::index_t corner : geometry.get_mesh().facets.corners(facet)) {
+        out_corners.push_back(corner);
+    }
+}
+
+void get_corners_of_edge(const Geometry& geometry, const GEO::index_t edge, std::vector<GEO::index_t>& out_corners)
+{
+    const GEO::Mesh&   mesh = geometry.get_mesh();
+    const GEO::index_t v0   = mesh.edges.vertex(edge, 0);
+    const GEO::index_t v1   = mesh.edges.vertex(edge, 1);
+    out_corners.clear();
+    for (const GEO::index_t facet : geometry.get_edge_facets(edge)) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+            if ((vertex != v0) && (vertex != v1)) {
+                continue;
+            }
+            // A facet that runs the edge twice is listed twice.
+            if (std::find(out_corners.begin(), out_corners.end(), corner) == out_corners.end()) {
+                out_corners.push_back(corner);
+            }
+        }
+    }
+}
+
+auto resolve_raw_corner_frame(
+    const GEO::Mesh&       mesh,
+    const Mesh_attributes& attributes,
+    const GEO::index_t     facet,
+    const GEO::index_t     corner,
+    const Normal_style     normal_style
+) -> Raw_corner_frame
+{
+    const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+
+    const std::optional<GEO::vec3f> corner_normal = attributes.corner_normal.try_get(corner);
+    const std::optional<GEO::vec3f> facet_normal  = attributes.facet_normal .try_get(facet);
+    const std::optional<GEO::vec3f> vertex_normal = attributes.vertex_normal.try_get(vertex);
+    const auto get_computed_normal = [&mesh, facet]() -> GEO::vec3f {
+        return GEO::normalize(mesh_facet_normalf(mesh, facet));
+    };
+
+    Raw_corner_frame frame{};
+    switch (normal_style) {
+        case Normal_style::none: {
+            break;
+        }
+
+        case Normal_style::corner_normals: {
+            frame.normal =
+                corner_normal.has_value() ? corner_normal.value() :
+                facet_normal .has_value() ? facet_normal .value() :
+                vertex_normal.has_value() ? vertex_normal.value() : get_computed_normal();
+            break;
+        }
+
+        case Normal_style::point_normals: {
+            frame.normal =
+                vertex_normal.has_value() ? vertex_normal.value() :
+                facet_normal .has_value() ? facet_normal .value() : get_computed_normal();
+            break;
+        }
+
+        case Normal_style::polygon_normals: {
+            frame.normal = facet_normal.has_value() ? facet_normal.value() : get_computed_normal();
+            break;
+        }
+
+        default: {
+            ERHE_FATAL("bad normal style");
+        }
+    }
+
+    const std::optional<GEO::vec4f> corner_tangent = attributes.corner_tangent.try_get(corner);
+    const std::optional<GEO::vec4f> facet_tangent  = attributes.facet_tangent .try_get(facet);
+    const std::optional<GEO::vec4f> vertex_tangent = attributes.vertex_tangent.try_get(vertex);
+
+    GEO::vec4f fallback_tangent;
+    GEO::vec3f fallback_bitangent;
+    if (!corner_tangent.has_value() && !facet_tangent.has_value() && !vertex_tangent.has_value()) {
+        ortho_basis_pixar_r1(frame.normal, fallback_tangent, fallback_bitangent);
+    }
+
+    frame.tangent =
+        corner_tangent.has_value() ? corner_tangent.value() :
+        facet_tangent .has_value() ? facet_tangent .value() :
+        vertex_tangent.has_value() ? vertex_tangent.value() : fallback_tangent;
+
+    const std::optional<GEO::vec3f> corner_bitangent = attributes.corner_bitangent.try_get(corner);
+    const std::optional<GEO::vec3f> facet_bitangent  = attributes.facet_bitangent .try_get(facet);
+    const std::optional<GEO::vec3f> vertex_bitangent = attributes.vertex_bitangent.try_get(vertex);
+
+    frame.bitangent =
+        corner_bitangent.has_value() ? corner_bitangent.value() :
+        facet_bitangent .has_value() ? facet_bitangent .value() :
+        vertex_bitangent.has_value() ? vertex_bitangent.value() : fallback_bitangent;
+
+    return frame;
+}
+
+auto orthonormalize(const Raw_corner_frame& raw) -> Corner_frame
+{
+    Corner_frame frame{};
+    if (has_direction(raw.normal)) {
+        frame.normal = GEO::normalize(raw.normal);
+    }
+    const std::optional<GEO::vec3f> tangent = make_square(xyz(raw.tangent), frame.normal);
+    frame.tangent    = tangent.has_value() ? tangent.value() : make_any_tangent(frame.normal);
+    frame.handedness = sign(raw.tangent.w);
+    return frame;
+}
+
+auto resolve_corner_frame(const Geometry& geometry, const GEO::index_t corner, const Normal_style normal_style) -> Corner_frame
+{
+    return orthonormalize(
+        resolve_raw_corner_frame(geometry.get_mesh(), geometry.get_attributes(), geometry.get_corner_facet(corner), corner, normal_style)
+    );
+}
+
+auto materialize_corner_frame(Geometry& geometry, const GEO::index_t corner, const Normal_style normal_style) -> Corner_frame
+{
+    const Corner_frame frame = resolve_corner_frame(geometry, corner, normal_style);
+    write_corner_frame(geometry.get_attributes(), corner, frame);
+    return frame;
+}
+
+void write_corner_frame(Mesh_attributes& attributes, const GEO::index_t corner, const Corner_frame& frame)
+{
+    attributes.corner_normal   .set(corner, frame.normal);
+    attributes.corner_tangent  .set(corner, GEO::vec4f{frame.tangent, frame.handedness});
+    attributes.corner_bitangent.set(corner, frame.get_bitangent());
+}
+
+auto get_shortest_arc(const GEO::vec3f& from, const GEO::vec3f& to) -> glm::dquat
+{
+    const glm::dvec3 a              = glm::normalize(glm::dvec3{from.x, from.y, from.z});
+    const glm::dvec3 b              = glm::normalize(glm::dvec3{to.x, to.y, to.z});
+    const glm::dvec3 sum            = a + b;
+    const double     length_squared = glm::dot(sum, sum); // 2 + 2 dot(a, b), without its cancellation
+    if (length_squared < 1.0e-12) {
+        // Opposite: a half turn about the direction square to a and to the axis a is farthest from.
+        const GEO::vec3f axis = min_axis(from);
+        return glm::dquat{0.0, glm::normalize(glm::cross(a, glm::dvec3{axis.x, axis.y, axis.z}))};
+    }
+    return glm::normalize(glm::dquat{0.5 * length_squared, glm::cross(a, b)});
+}
+
+auto set_normal(const Corner_frame& frame, const GEO::vec3f& normal) -> Corner_frame
+{
+    const float length = GEO::length(normal);
+    if (!(length > 0.0f) || !std::isfinite(length)) {
+        return frame;
+    }
+    Corner_frame result = frame;
+    result.normal = (1.0f / length) * normal;
+    std::optional<GEO::vec3f> tangent = make_square(frame.tangent, result.normal);
+    if (!tangent.has_value()) {
+        tangent = make_square(rotate(get_shortest_arc(frame.normal, result.normal), frame.tangent), result.normal);
+    }
+    result.tangent = tangent.has_value() ? tangent.value() : make_any_tangent(result.normal);
+    return result;
+}
+
+auto rotate_frame(const Corner_frame& frame, const glm::dquat& rotation) -> Corner_frame
+{
+    const glm::dquat unit    = glm::normalize(rotation);
+    const GEO::vec3f tangent = rotate(unit, frame.tangent);
+    return orthonormalize(
+        Raw_corner_frame{
+            .normal  = rotate(unit, frame.normal),
+            .tangent = GEO::vec4f{tangent, frame.handedness}
+        }
+    );
+}
+
+auto flip_handedness(const Corner_frame& frame) -> Corner_frame
+{
+    Corner_frame result = frame;
+    result.handedness = -frame.handedness;
+    return result;
+}
+
+void Frame_carry::clear()
+{
+    m_corners       .clear();
+    m_vertices      .clear();
+    m_facets        .clear();
+    m_context_facets.clear();
+    m_supports      .clear();
+    m_support_facets.clear();
+}
+
+auto Frame_carry::get_corners() const -> std::span<const Element>
+{
+    return m_corners;
+}
+
+auto Frame_carry::get_vertices() const -> std::span<const Vertex_element>
+{
+    return m_vertices;
+}
+
+auto Frame_carry::get_facets() const -> std::span<const Element>
+{
+    return m_facets;
+}
+
+auto Frame_carry::get_context_facet(const GEO::index_t facet) const -> std::size_t
+{
+    const auto i = std::lower_bound(
+        m_context_facets.begin(), m_context_facets.end(), facet,
+        [](const Context_facet& entry, const GEO::index_t value) { return entry.facet < value; }
+    );
+    ERHE_VERIFY((i != m_context_facets.end()) && (i->facet == facet));
+    return static_cast<std::size_t>(i - m_context_facets.begin());
+}
+
+void Frame_carry::finish_support(Support& support)
+{
+    support.count = m_support_facets.size() - support.first;
+    for (std::size_t i = support.first, end = m_support_facets.size(); i < end; ++i) {
+        support.before_sum += m_context_facets[m_support_facets[i]].before;
+    }
+}
+
+auto Frame_carry::add_facet_support(const std::size_t context_facet, const GEO::vec3f& reference) -> std::size_t
+{
+    Support& support = m_supports.emplace_back();
+    support.first     = m_support_facets.size();
+    support.reference = reference;
+    m_support_facets.push_back(context_facet);
+    finish_support(support);
+    return m_supports.size() - 1;
+}
+
+auto Frame_carry::add_vertex_support(const GEO::vec3f& reference) -> std::size_t
+{
+    Support& support = m_supports.emplace_back();
+    support.first     = m_support_facets.size();
+    support.reference = reference;
+    for (const Vertex_corner& vertex_corner : m_vertex_corners) {
+        m_support_facets.push_back(vertex_corner.context_facet);
+    }
+    finish_support(support);
+    return m_supports.size() - 1;
+}
+
+auto Frame_carry::add_fan_support(const std::size_t fan, const GEO::vec3f& reference) -> std::size_t
+{
+    Support& support = m_supports.emplace_back();
+    support.first     = m_support_facets.size();
+    support.reference = reference;
+    for (const Vertex_corner& vertex_corner : m_vertex_corners) {
+        if ((vertex_corner.fan != c_no_fan) && fan_uses(fan, vertex_corner.fan)) {
+            m_support_facets.push_back(vertex_corner.context_facet);
+        }
+    }
+    finish_support(support);
+    return m_supports.size() - 1;
+}
+
+auto Frame_carry::fan_uses(const std::size_t user, const std::size_t used) const -> bool
+{
+    const std::size_t partner = m_fans[user].partner;
+    return (user == used) || (partner == used) || ((partner == c_all_tilted) && m_fans[used].is_tilted);
+}
+
+void Frame_carry::find_fans(const Mesh_attributes& attributes)
+{
+    m_fans.clear();
+    for (Vertex_corner& vertex_corner : m_vertex_corners) {
+        const std::optional<GEO::vec3f> normal = attributes.corner_normal.try_get(vertex_corner.corner);
+        vertex_corner.fan = c_no_fan;
+        if (!normal.has_value()) {
+            continue;
+        }
+        for (std::size_t i = 0, end = m_fans.size(); i < end; ++i) {
+            if (is_equal(m_fans[i].normal, normal.value()) || (get_direction_error(m_fans[i].normal, normal.value()) < c_same_normal_error)) {
+                vertex_corner.fan = i;
+                break;
+            }
+        }
+        if (vertex_corner.fan == c_no_fan) {
+            vertex_corner.fan = m_fans.size();
+            m_fans.emplace_back().normal = normal.value();
+        }
+        Fan& fan = m_fans[vertex_corner.fan];
+        fan.sum += m_context_facets[vertex_corner.context_facet].before;
+        ++fan.corner_count;
+    }
+}
+
+void Frame_carry::choose_fan_facets()
+{
+    GEO::vec3f  tilted_sum  {0.0f, 0.0f, 0.0f};
+    std::size_t tilted_count{0};
+    for (Fan& fan : m_fans) {
+        fan.partner   = c_no_fan;
+        fan.error     = get_direction_error(fan.sum, fan.normal);
+        // A fan of degenerate facets has no surface to be tilted from.
+        fan.is_tilted = has_direction(fan.sum) && (fan.error >= c_same_normal_error);
+        if (fan.is_tilted) {
+            tilted_sum   += fan.sum;
+            tilted_count += fan.corner_count;
+        }
+    }
+    if ((tilted_count == 0) || (m_fans.size() == 1)) {
+        return;
+    }
+
+    for (std::size_t i = 0, end = m_fans.size(); i < end; ++i) {
+        Fan&        fan          = m_fans[i];
+        std::size_t chosen_count = fan.corner_count;
+        const auto consider = [&fan, &chosen_count](const std::size_t partner, const GEO::vec3f& sum, const std::size_t corner_count) {
+            const float error       = get_direction_error(sum, fan.normal);
+            const bool  is_exact    = error < c_same_normal_error;
+            const bool  was_exact   = fan.error < c_same_normal_error;
+            const bool  is_better   = is_exact
+                ? (!was_exact || (corner_count > chosen_count))
+                : (!was_exact && (fan.corner_count > 1) && (error < fan.error)); // a lone corner has no evidence of smoothing
+            if (is_better) {
+                fan.partner  = partner;
+                fan.error    = error;
+                chosen_count = corner_count;
+            }
+        };
+        if (fan.is_tilted) {
+            consider(c_all_tilted, tilted_sum, tilted_count);
+        } else {
+            consider(c_all_tilted, fan.sum + tilted_sum, fan.corner_count + tilted_count);
+        }
+        for (std::size_t j = 0; j < end; ++j) {
+            if ((j != i) && m_fans[j].is_tilted) {
+                consider(j, fan.sum + m_fans[j].sum, fan.corner_count + m_fans[j].corner_count);
+            }
+        }
+    }
+}
+
+void Frame_carry::capture_vertex(const Geometry& geometry, const GEO::index_t vertex)
+{
+    const Mesh_attributes& attributes = geometry.get_attributes();
+
+    // Ascending corners sum the normals in the order of compute_mesh_vertex_normal_smooth().
+    m_vertex_corners.clear();
+    for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+        m_vertex_corners.push_back(Vertex_corner{.corner = corner, .context_facet = get_context_facet(geometry.get_corner_facet(corner)), .fan = c_no_fan});
+    }
+    std::sort(m_vertex_corners.begin(), m_vertex_corners.end(), [](const Vertex_corner& lhs, const Vertex_corner& rhs) { return lhs.corner < rhs.corner; });
+
+    Vertex_element& vertex_element = m_vertices.emplace_back();
+    vertex_element.index         = vertex;
+    vertex_element.before        = Stored_frame{attributes.vertex_normal.try_get(vertex), attributes.vertex_tangent.try_get(vertex), attributes.vertex_bitangent.try_get(vertex)};
+    vertex_element.smooth_before = attributes.vertex_normal_smooth.try_get(vertex);
+    vertex_element.support       = add_vertex_support(vertex_element.before.normal.value_or(GEO::vec3f{}));
+
+    find_fans(attributes);
+    choose_fan_facets();
+    for (std::size_t i = 0, end = m_fans.size(); i < end; ++i) {
+        // A tilted fan that no facets explain turns with the best explained fan that uses its facets.
+        std::size_t source = i;
+        if (m_fans[i].is_tilted && (m_fans[i].error >= c_same_normal_error)) {
+            for (std::size_t j = 0; j < end; ++j) {
+                const bool is_user = (j != i) && fan_uses(j, i);
+                if (is_user && ((source == i) || (m_fans[j].error < m_fans[source].error))) {
+                    source = j;
+                }
+            }
+        }
+        m_fans[i].support = add_fan_support(source, m_fans[i].normal);
+    }
+
+    for (const Vertex_corner& vertex_corner : m_vertex_corners) {
+        const GEO::index_t corner  = vertex_corner.corner;
+        Element&           element = m_corners.emplace_back();
+        element.index  = corner;
+        element.before = Stored_frame{attributes.corner_normal.try_get(corner), attributes.corner_tangent.try_get(corner), attributes.corner_bitangent.try_get(corner)};
+        if (vertex_corner.fan != c_no_fan) {
+            element.support = m_fans[vertex_corner.fan].support;
+            continue;
+        }
+        // Without a stored normal the corner shows the facet normal or the vertex normal.
+        const std::optional<GEO::vec3f> facet_normal     = attributes.facet_normal.try_get(m_context_facets[vertex_corner.context_facet].facet);
+        const bool                      is_vertex_normal = !facet_normal.has_value() && vertex_element.before.normal.has_value();
+        element.support = is_vertex_normal
+            ? vertex_element.support
+            : add_facet_support(vertex_corner.context_facet, facet_normal.value_or(GEO::vec3f{}));
+    }
+}
+
+void Frame_carry::capture(const Geometry& geometry, const std::span<const GEO::index_t> moved_vertices)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    clear();
+    const GEO::Mesh&       mesh       = geometry.get_mesh();
+    const Mesh_attributes& attributes = geometry.get_attributes();
+
+    m_scratch_facets.clear();
+    for (const GEO::index_t vertex : moved_vertices) {
+        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+            m_scratch_facets.push_back(geometry.get_corner_facet(corner));
+        }
+    }
+    sort_unique(m_scratch_facets);
+
+    m_scratch_vertices.clear();
+    for (const GEO::index_t facet : m_scratch_facets) {
+        Element& element = m_facets.emplace_back();
+        element.index  = facet;
+        element.before = Stored_frame{attributes.facet_normal.try_get(facet), attributes.facet_tangent.try_get(facet), attributes.facet_bitangent.try_get(facet)};
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            m_scratch_vertices.push_back(mesh.facet_corners.vertex(corner));
+        }
+    }
+    sort_unique(m_scratch_vertices);
+
+    m_scratch_facets.clear();
+    for (const GEO::index_t vertex : m_scratch_vertices) {
+        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+            m_scratch_facets.push_back(geometry.get_corner_facet(corner));
+        }
+    }
+    sort_unique(m_scratch_facets);
+
+    // m_facets is a sorted subset of the context facets.
+    std::size_t moved_element = 0;
+    for (const GEO::index_t facet : m_scratch_facets) {
+        Context_facet& context_facet = m_context_facets.emplace_back();
+        context_facet.facet  = facet;
+        context_facet.before = GEO::normalize(mesh_facet_normalf(mesh, facet));
+        context_facet.after  = context_facet.before;
+        if ((moved_element < m_facets.size()) && (m_facets[moved_element].index == facet)) {
+            context_facet.moved_element = moved_element;
+            m_facets[moved_element].support = add_facet_support(m_context_facets.size() - 1, m_facets[moved_element].before.normal.value_or(GEO::vec3f{}));
+            ++moved_element;
+        }
+    }
+
+    for (const GEO::index_t vertex : m_scratch_vertices) {
+        capture_vertex(geometry, vertex);
+    }
+    update(mesh);
+}
+
+void Frame_carry::turn(Element& element) const
+{
+    element.after = element.before;
+    const Support& support = m_supports[element.support];
+    if (!support.is_turned) {
+        return;
+    }
+    if (element.before.normal.has_value()) {
+        const GEO::vec3f& normal = element.before.normal.value();
+        // A zero normal cannot turn: it takes the direction of the surface.
+        element.after.normal = has_direction(normal) ? rotate(support.rotation, normal) : GEO::normalize(support.after_sum);
+    }
+    if (element.before.tangent.has_value()) {
+        const GEO::vec4f& tangent = element.before.tangent.value();
+        element.after.tangent = GEO::vec4f{rotate(support.rotation, xyz(tangent)), tangent.w};
+    }
+    if (element.before.bitangent.has_value()) {
+        element.after.bitangent = rotate(support.rotation, element.before.bitangent.value());
+    }
+}
+
+void Frame_carry::update(const GEO::Mesh& mesh)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    for (Context_facet& context_facet : m_context_facets) {
+        if (context_facet.moved_element.has_value()) {
+            context_facet.after = GEO::normalize(mesh_facet_normalf(mesh, context_facet.facet));
+        }
+    }
+
+    for (Support& support : m_supports) {
+        support.after_sum = GEO::vec3f{0.0f, 0.0f, 0.0f};
+        for (std::size_t i = support.first, end = support.first + support.count; i < end; ++i) {
+            support.after_sum += m_context_facets[m_support_facets[i]].after;
+        }
+        const GEO::vec3f& from = has_direction(support.before_sum) ? support.before_sum : support.reference;
+        support.is_turned = !is_equal(support.before_sum, support.after_sum) && has_direction(support.after_sum);
+        support.rotation  = (support.is_turned && has_direction(from)) ? get_shortest_arc(from, support.after_sum) : glm::dquat{1.0, 0.0, 0.0, 0.0};
+    }
+
+    for (Element& element : m_corners) {
+        turn(element);
+    }
+    for (Vertex_element& element : m_vertices) {
+        turn(element);
+        const GEO::vec3f& sum = m_supports[element.support].after_sum;
+        element.smooth_after = has_direction(sum) ? std::optional<GEO::vec3f>{GEO::normalize(sum)} : element.smooth_before;
+    }
+    for (Element& element : m_facets) {
+        turn(element);
+    }
+    for (const Context_facet& context_facet : m_context_facets) {
+        if (context_facet.moved_element.has_value() && has_direction(context_facet.after)) {
+            Stored_frame& after = m_facets[context_facet.moved_element.value()].after;
+            if (after.normal.has_value()) {
+                after.normal = context_facet.after;
+            }
+        }
+    }
+}
+
+void Frame_carry::write(Mesh_attributes& attributes, const Frame_carry_state state) const
+{
+    const auto write_frame = [state](const Element& element, Attribute_present<GEO::vec3f>& normal, Attribute_present<GEO::vec4f>& tangent, Attribute_present<GEO::vec3f>& bitangent) {
+        const Stored_frame& frame = (state == Frame_carry_state::after) ? element.after : element.before;
+        if (frame.normal.has_value()) {
+            normal.set(element.index, frame.normal.value());
+        }
+        if (frame.tangent.has_value()) {
+            tangent.set(element.index, frame.tangent.value());
+        }
+        if (frame.bitangent.has_value()) {
+            bitangent.set(element.index, frame.bitangent.value());
+        }
+    };
+    for (const Element& element : m_corners) {
+        write_frame(element, attributes.corner_normal, attributes.corner_tangent, attributes.corner_bitangent);
+    }
+    for (const Element& element : m_facets) {
+        write_frame(element, attributes.facet_normal, attributes.facet_tangent, attributes.facet_bitangent);
+    }
+    for (const Vertex_element& element : m_vertices) {
+        write_frame(element, attributes.vertex_normal, attributes.vertex_tangent, attributes.vertex_bitangent);
+        const std::optional<GEO::vec3f>& smooth = (state == Frame_carry_state::after) ? element.smooth_after : element.smooth_before;
+        if (smooth.has_value()) {
+            attributes.vertex_normal_smooth.set(element.index, smooth.value());
+        } else {
+            attributes.vertex_normal_smooth.unset(element.index);
+        }
+    }
+}
+
+} // namespace erhe::geometry
