@@ -7,8 +7,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace erhe::property;
@@ -169,6 +173,24 @@ TEST(Expressions, the_formula_language_tells_its_names_and_rounds_to_a_float)
     const std::unique_ptr<Formula> formula = Formula::compile("single(1 / 3)", {}, error);
     ASSERT_TRUE(formula) << error;
     EXPECT_EQ(formula->evaluate({}), static_cast<double>(1.0f / 3.0f));
+}
+
+TEST(Expressions, single_functions_are_those_of_a_float)
+{
+    using Float_function = float (*)(float);
+    for (const auto& [name, function] : {
+        std::pair<const char*, Float_function>{"single_sin", [](const float x) { return std::sin(x); }},
+        std::pair<const char*, Float_function>{"single_cos", [](const float x) { return std::cos(x); }},
+        std::pair<const char*, Float_function>{"single_tan", [](const float x) { return std::tan(x); }}
+    }) {
+        std::string                    error;
+        const std::unique_ptr<Formula> formula = Formula::compile(std::string{name} + "(x / 7)", std::array<std::string_view, 1>{"x"}, error);
+        ASSERT_TRUE(formula) << name << ": " << error;
+        for (int i = -1000; i <= 1000; ++i) {
+            const double x = static_cast<double>(i);
+            EXPECT_EQ(formula->evaluate(std::array{x}), static_cast<double>(function(static_cast<float>(x / 7.0)))) << name << " " << i;
+        }
+    }
 }
 
 TEST(Expressions, constant_and_self_reference_formulas)

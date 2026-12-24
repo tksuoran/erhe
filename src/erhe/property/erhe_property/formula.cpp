@@ -34,6 +34,10 @@ auto fn_smoothstep(const double e0, const double e1, const double x) -> double
 auto fn_sign  (const double x) -> double { return (x > 0.0) ? 1.0 : (x < 0.0) ? -1.0 : 0.0; }
 auto fn_round (const double x) -> double { return std::round(x); }
 auto fn_single(const double x) -> double { return static_cast<double>(static_cast<float>(x)); }
+// The functions of a float: their last bit is not always that of the double ones rounded.
+auto fn_single_sin(const double x) -> double { return static_cast<double>(std::sin(static_cast<float>(x))); }
+auto fn_single_cos(const double x) -> double { return static_cast<double>(std::cos(static_cast<float>(x))); }
+auto fn_single_tan(const double x) -> double { return static_cast<double>(std::tan(static_cast<float>(x))); }
 auto fn_frac  (const double x) -> double { return x - std::floor(x); }
 auto fn_deg   (const double x) -> double { return x * 57.29577951308232; }
 auto fn_rad   (const double x) -> double { return x * 0.017453292519943295; }
@@ -95,6 +99,9 @@ const te_variable c_functions[] = {
     {"sign",       reinterpret_cast<const void*>(&fn_sign),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"round",      reinterpret_cast<const void*>(&fn_round),      TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"single",     reinterpret_cast<const void*>(&fn_single),     TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"single_sin", reinterpret_cast<const void*>(&fn_single_sin), TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"single_cos", reinterpret_cast<const void*>(&fn_single_cos), TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
+    {"single_tan", reinterpret_cast<const void*>(&fn_single_tan), TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"frac",       reinterpret_cast<const void*>(&fn_frac),       TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"deg",        reinterpret_cast<const void*>(&fn_deg),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},
     {"rad",        reinterpret_cast<const void*>(&fn_rad),        TE_FUNCTION1 | TE_FLAG_PURE, nullptr},

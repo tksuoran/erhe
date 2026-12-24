@@ -160,7 +160,9 @@ inventory (and the owner's design section when the design changed).
   or to every property of it (`add_observer` without a property).
 - **`Formula`** (`formula.hpp`) - one tinyexpr formula over named variables,
   with the function table `Expression` uses. Evaluating it allocates nothing.
-  `single(x)` rounds to a float. `draw(seed, number)` is a draw of
+  `single(x)` rounds to a float; `single_sin(x)`, `single_cos(x)` and
+  `single_tan(x)` round x and give the functions of a float, as C++ float code
+  has them. `draw(seed, number)` is a draw of
   `erhe::utility::Seeded_random` by its number, from 0 to below 1, in constant
   time, and `draw_int(seed, number, count)` the same draw as a whole number
   from 0 to below `count` (the remainder of its 32 bits).
