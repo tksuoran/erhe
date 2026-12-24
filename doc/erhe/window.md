@@ -71,6 +71,15 @@ switching back reports the window's actual focus and cursor. The editor's
 automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
 mode"); `erhe_window_tests` covers the SDL window.
 
+## Start failures
+
+`show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a message box of the system with the reason, what the
+Vulkan build needs and the path of the log, since a program that a double click started has no terminal. The constructor of
+`Context_window` calls it when the window does not open, and the Vulkan device when it finds no driver, no suitable graphics card or
+not the features that erhe needs; the program ends when the box is closed. A headless window, and one whose `device_input` is `ignore`, as scripts and
+automated tests use it, shows no box, since nobody would close it. Android and the other window libraries have none. The Metal
+device has no such call: every Mac with macOS 26 has Metal.
+
 ## File drop
 
 Files dropped on the window arrive as one `Input_event` of the type

@@ -7,6 +7,8 @@ erhe_target_sources_grouped(
     erhe_window/clipboard.hpp
     erhe_window/renderdoc_capture.cpp
     erhe_window/renderdoc_capture.hpp
+    erhe_window/start_failure.cpp
+    erhe_window/start_failure.hpp
     erhe_window/window_log.cpp
     erhe_window/window_log.hpp
     erhe_window/window.cpp

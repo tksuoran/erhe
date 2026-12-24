@@ -19,7 +19,10 @@
 
 #include "erhe_utility/env.hpp"
 #include "erhe_window/renderdoc_capture.hpp"
+#include "erhe_window/start_failure.hpp"
 #include "erhe_window/window.hpp"
+
+#include <fmt/format.h>
 
 #include <cstring>
 #include <algorithm>
@@ -31,6 +34,16 @@
 #include <vector>
 
 namespace erhe::graphics {
+
+// The device can not be made: a headless device can be without a window
+[[noreturn]] void fail_start(const erhe::window::Context_window* const window, const std::string& reason)
+{
+    log_context->critical("{}", reason);
+    if (window != nullptr) {
+        erhe::window::show_start_failure(window->get_window_configuration(), reason);
+    }
+    abort();
+}
 
 [[nodiscard]] auto get_vendor(const uint32_t vendor_id) -> Vendor
 {
@@ -325,8 +338,7 @@ Device_impl::Device_impl(
 
     result = volkInitialize();
     if (result != VK_SUCCESS) {
-        log_context->critical("volkInitialize() failed with {} {}", static_cast<int32_t>(result), c_str(result));
-        abort();
+        fail_start(m_context_window, fmt::format("volkInitialize() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
     }
 
     uint32_t instance_layer_count{0};
@@ -653,8 +665,7 @@ Device_impl::Device_impl(
         result = vkCreateInstance(&instance_create_info, nullptr, &m_vulkan_instance);
     }
     if (result != VK_SUCCESS) {
-        log_context->critical("vkCreateInstance() failed with {} {}", static_cast<int32_t>(result), c_str(result));
-        abort();
+        fail_start(m_context_window, fmt::format("vkCreateInstance() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
     }
 
     volkLoadInstance(m_vulkan_instance);
@@ -716,7 +727,7 @@ Device_impl::Device_impl(
         } else {
             log_context->critical("choose_physical_device() failed: no suitable Vulkan physical device was found.");
         }
-        abort();
+        fail_start(m_context_window, "No graphics card with a suitable Vulkan driver was found.");
     }
 
     if (headless) {
@@ -1427,17 +1438,14 @@ Device_impl::Device_impl(
     }
 #else
     if (qf.shaderClipDistance == VK_FALSE) {
-        log_startup->critical("Required Vulkan feature shaderClipDistance is not supported");
-        abort();
+        fail_start(m_context_window, "Required Vulkan feature shaderClipDistance is not supported");
     }
     if (qf.vertexPipelineStoresAndAtomics == VK_FALSE) {
-        log_startup->critical("Required Vulkan feature vertexPipelineStoresAndAtomics is not supported");
-        abort();
+        fail_start(m_context_window, "Required Vulkan feature vertexPipelineStoresAndAtomics is not supported");
     }
 #endif
     if (query_vulkan_13_features.synchronization2 == VK_FALSE) {
-        log_startup->critical("Required Vulkan 1.3 feature synchronization2 is not supported");
-        abort();
+        fail_start(m_context_window, "Required Vulkan 1.3 feature synchronization2 is not supported");
     }
 
     // Log optional feature availability
@@ -1715,16 +1723,13 @@ Device_impl::Device_impl(
         // Validate required descriptor indexing features for texture heap
         const VkPhysicalDeviceDescriptorIndexingFeatures& di = query_descriptor_indexing_features;
         if (di.runtimeDescriptorArray == VK_FALSE) {
-            log_startup->critical("Required Vulkan feature runtimeDescriptorArray is not supported");
-            abort();
+            fail_start(m_context_window, "Required Vulkan feature runtimeDescriptorArray is not supported");
         }
         if (di.descriptorBindingPartiallyBound == VK_FALSE) {
-            log_startup->critical("Required Vulkan feature descriptorBindingPartiallyBound is not supported");
-            abort();
+            fail_start(m_context_window, "Required Vulkan feature descriptorBindingPartiallyBound is not supported");
         }
         if (di.descriptorBindingVariableDescriptorCount == VK_FALSE) {
-            log_startup->critical("Required Vulkan feature descriptorBindingVariableDescriptorCount is not supported");
-            abort();
+            fail_start(m_context_window, "Required Vulkan feature descriptorBindingVariableDescriptorCount is not supported");
         }
 
         set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_descriptor_indexing_features);
@@ -1945,13 +1950,11 @@ Device_impl::Device_impl(
         result = vkCreateDevice(m_vulkan_physical_device, &device_create_info, nullptr, &m_vulkan_device);
     }
     if (result != VK_SUCCESS) {
-        log_context->critical("vkCreateDevice() failed with {} {}", static_cast<int32_t>(result), c_str(result));
-        abort();
+        fail_start(m_context_window, fmt::format("vkCreateDevice() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
     }
 
     if (surface_impl && !surface_impl->use_physical_device(m_vulkan_physical_device)) {
-        log_context->critical("Vulkan surface is not suitable");
-        abort();
+        fail_start(m_context_window, "Vulkan surface is not suitable");
     }
     m_surface = std::make_unique<Surface>(std::move(surface_impl));
 

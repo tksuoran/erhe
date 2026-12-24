@@ -7,6 +7,7 @@
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_defer/defer.hpp"
 #include "erhe_window/renderdoc_capture.hpp"
+#include "erhe_window/start_failure.hpp"
 #include "erhe_window/window_log.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_time/sleep.hpp"
@@ -318,6 +319,10 @@ Context_window::Context_window(const Window_configuration& configuration)
     }
 
     const bool ok = open(configuration);
+    if (!ok) {
+        const std::string sdl_error = SDL_GetError();
+        show_start_failure(configuration, sdl_error.empty() ? std::string{"The window could not be opened."} : fmt::format("The window could not be opened: {}.", sdl_error));
+    }
     ERHE_VERIFY(ok);
 }
 
