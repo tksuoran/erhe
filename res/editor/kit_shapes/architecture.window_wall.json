@@ -2802,8 +2802,8 @@
                     }
                 ],
                 "rows": [
-                    "jamb = single(0.5 * single(length - opening_width))",
-                    "header = single(single(height - sill) - opening_height)",
+                    "jamb = 0.5 * single(length - opening_width)",
+                    "header = single(height - sill) - opening_height",
                     "scale = min(1, min(jamb, header) / 0.32)",
                     "low = min(1, sill / 0.38)",
                     "half_length = 0.5 * length",

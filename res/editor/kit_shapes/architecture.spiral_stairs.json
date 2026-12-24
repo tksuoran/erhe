@@ -1001,7 +1001,7 @@
                     "int counted = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
                     "int steps = min(counted, 96)",
                     "step_rise = rise / steps",
-                    "angle = single(single(single(2 * pi) * single(step_rise)) / single(2.4))",
+                    "angle = single(single(2 * pi) * step_rise) / single(2.4)",
                     "thickness = 1.35 * step_rise",
                     "newel = 0.5 * newel_width",
                     "side = select(eq(turn, 1), -1, 1)",
@@ -1012,7 +1012,7 @@
                     "plinth_radius = 1.3 * newel",
                     "collar_radius = 1.22 * newel",
                     "clear = radius - newel",
-                    "headroom = single(single(2.4) - single(single(1.35) * single(step_rise)))",
+                    "headroom = single(2.4) - single(single(1.35) * step_rise)",
                     "middle = 0.5 * (newel + radius)",
                     "climbed = angle * steps",
                     "vec3 bottom = side * middle; 0; 0",
@@ -1241,8 +1241,8 @@
                     }
                 ],
                 "rows": [
-                    "rise_of = single(step_rise)",
-                    "tread = single(angle * single(newel + agent_radius))",
+                    "rise_of = step_rise",
+                    "tread = angle * single(newel + agent_radius)",
                     "slope = atan2(rise_of, tread) * 180 / pi"
                 ]
             },

@@ -852,7 +852,7 @@
                     "int stations = bands + 1",
                     "low = clamp(center - 0.5 * gap, 0.08, 0.84)",
                     "high = clamp(center + 0.5 * gap, low + 0.08, 0.92)",
-                    "straight = single(pi)",
+                    "straight = pi",
                     "right_reach = straight * low",
                     "gap_end = straight * high",
                     "left_reach = straight - gap_end",
@@ -894,7 +894,7 @@
                     }
                 ],
                 "rows": [
-                    "half_turn = single(pi / 2)",
+                    "half_turn = pi / 2",
                     "even_part = reach * i",
                     "even = even_part / bands",
                     "crown_part = half_turn * i",
@@ -947,7 +947,7 @@
                     }
                 ],
                 "rows": [
-                    "half_turn = single(pi / 2)",
+                    "half_turn = pi / 2",
                     "even_part = reach * i",
                     "even = even_part / bands",
                     "crown_part = half_turn * i",
@@ -1074,13 +1074,13 @@
                 ],
                 "rows": [
                     "int g = bands - i",
-                    "half_turn = single(pi / 2)",
+                    "half_turn = pi / 2",
                     "even_part = reach * g",
                     "even = even_part / bands",
                     "crown_part = half_turn * g",
                     "crown = crown_part / (bands - 1)",
                     "along = select(le(reach, 1.0001 * half_turn), even, select(eq(g, bands), reach, crown))",
-                    "straight = single(pi)",
+                    "straight = pi",
                     "angle = straight - along",
                     "bool foot = eq(i, bands)",
                     "way = -1",
@@ -1129,13 +1129,13 @@
                 ],
                 "rows": [
                     "int g = bands - i",
-                    "half_turn = single(pi / 2)",
+                    "half_turn = pi / 2",
                     "even_part = reach * g",
                     "even = even_part / bands",
                     "crown_part = half_turn * g",
                     "crown = crown_part / (bands - 1)",
                     "along = select(le(reach, 1.0001 * half_turn), even, select(eq(g, bands), reach, crown))",
-                    "straight = single(pi)",
+                    "straight = pi",
                     "angle = straight - along",
                     "bool foot = eq(i, bands)",
                     "way = -1",

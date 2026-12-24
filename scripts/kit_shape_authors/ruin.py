@@ -8,7 +8,7 @@ from .common import SIDES, Shape_author
 # have no length. single(): a ring 32 m across is 1.5e-5 m off its C++ shape without it.
 def arm_angle(g):
     return [
-        "half_turn = single(pi / 2)",
+        "half_turn = pi / 2",
         f"even_part = reach * {g}",
         "even = even_part / bands",
         f"crown_part = half_turn * {g}",
@@ -23,7 +23,7 @@ def arch_arm(shape, position, sizes, reach, left, node=None):
     inputs = {"reach": reach, "bands": ("int", sizes["bands"])}
     ring = {name_: sizes[name_] for name_ in ("half_span", "rise", "thickness")}
     if left:
-        station = ["int g = bands - i", *arm_angle("g"), "straight = single(pi)", "angle = straight - along", "bool foot = eq(i, bands)", "way = -1"]
+        station = ["int g = bands - i", *arm_angle("g"), "straight = pi", "angle = straight - along", "bool foot = eq(i, bands)", "way = -1"]
     else:
         station = [*arm_angle("i"), "angle = along", "bool foot = eq(i, 0)", "way = 1"]
     station += [
@@ -103,7 +103,7 @@ def author_broken_arch(editor):
         # The angles the arms end at: the gap's share of the ring about its center, each arm at least 0.08 of the ring.
         "low = clamp(center - 0.5 * gap, 0.08, 0.84)",
         "high = clamp(center + 0.5 * gap, low + 0.08, 0.92)",
-        "straight = single(pi)",
+        "straight = pi",
         "right_reach = straight * low",
         "gap_end = straight * high",
         "left_reach = straight - gap_end",

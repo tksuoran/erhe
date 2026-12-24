@@ -153,10 +153,10 @@ def author_scaffold(editor):
     sizes = shape.formulas((340, 0), {"width": width, "depth": depth, "levels_in": ("int", levels), "level": level_height, "braces": ("int", braces)}, [
         "int levels = clamp(levels_in, 1, 6)",
         "hw = 0.5 * width", "hd = 0.5 * depth",
-        "pole = single(clamp(single(single(0.03) * width), single(0.05), single(0.07)))",
+        "pole = clamp(single(0.03) * width, 0.05, 0.07)",
         "top = level * levels",
-        "clear = single(2 * single(single(hd - single(0.02)) - pole))",  # between the poles of the two faces; single(): the checks show this and the headroom
-        "headroom = single(level - single(0.12))",
+        "clear = 2 * (single(hd - single(0.02)) - pole)",  # between the poles of the two faces; single(): the checks show this and the headroom
+        "headroom = level - single(0.12)",
         "x_mid = hw - 0.02 - 0.5 * pole",                                 # a pole's middle
         "z_mid = hd - 0.02 - 0.5 * pole",
         "inner_z = z_mid - 0.5 * pole - 0.005",

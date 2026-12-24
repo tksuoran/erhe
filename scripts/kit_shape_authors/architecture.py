@@ -2329,7 +2329,7 @@ def author_stairs_with_walls(editor):
         "step_rise = rise / steps",
         "tread = 1.5 * step_rise",
         "half_w = width / 2",
-        "wall = clamp(single(0.15) * width, single(0.1), single(0.35))",  # thickness of the side walls; single() as the walls'
+        "wall = clamp(single(0.15) * width, 0.1, 0.35)",  # thickness of the side walls; single() as the walls'
         "slab = min(0.05, 0.3 * step_rise)",                 # thickness of a tread slab
         "nosing = min(0.03, 0.15 * tread)",
         "body_half = half_w + 0.5 * wall",
@@ -2454,7 +2454,7 @@ def author_stairs_with_walls(editor):
         "s0 = select(north, -0.5 * wall, -(half_w + wall))",
         "s1 = select(north, 0.5 * wall, -half_w)",
         "q0 = select(west, landing_z + lap, select(north, side, width + 0.5 * wall))",
-        "qe = select(west, back, select(north, -single(right + 0.5 * wall), -lap))",
+        "qe = select(west, back, select(north, -(right + 0.5 * wall), -lap))",
         "qm = 0",
         "h0 = level",
         "hm = level",
@@ -2494,7 +2494,7 @@ def author_stairs_with_walls(editor):
               f"{by_index([p[n] for p in u_piers], 'k')}))" for n, name in enumerate(("frame", "s", "q", "top", "size"))),
             # The box between two corners of the frame, rounded as the float code rounds them: one bit moves a piece's bounds.
             "half = size * wall",
-            "over = single(single(0.12) * wall)",
+            "over = single(0.12) * wall",
             "head = top + 0.5 * wall",
             "low = head - single(single(0.1) * wall)",
             "cap = head + single(single(0.3) * wall)",
@@ -2506,7 +2506,7 @@ def author_stairs_with_walls(editor):
             "bool own = eq(frame, 0)",
             "px = select(own, ox, ox2)", "pz = select(own, oz, oz2)",
             "rx = select(own, 1, rx2)", "rz = select(own, 0, rz2)", "bx = select(own, 0, bx2)", "bz = select(own, 1, bz2)",
-            *(f"{n}{corner} = single(single(p{axis} + single({s_} * r{axis})) + single({q_} * b{axis}))"
+            *(f"{n}{corner} = single(p{axis} + single({s_} * r{axis})) + single({q_} * b{axis})"
               for name, s_a, s_b, q_a, q_b in (("", "sa", "sb", "qa", "qb"), ("t", "ta", "tb", "ua", "ub"))
               for corner, s_, q_ in (("a", s_a, q_a), ("b", s_b, q_b)) for axis, n in (("x", name + "x"), ("z", name + "z"))),
             "x0 = min(xa, xb)", "x1 = max(xa, xb)", "z0 = min(za, zb)", "z1 = max(za, zb)",
@@ -2572,16 +2572,16 @@ def author_arch(editor):
     sizes = shape.formulas((340, 0), {"span": span, "rise": rise, "depth": depth, "thickness": thickness, "segments": ("int", segments)}, [
         "half_span = 0.5 * span",
         "half_depth = 0.5 * depth",
-        "recess = single(0.05) * thickness",                    # the voussoirs' intrados outside the opening's curve
-        "drop = single(0.16) * thickness",                      # their extrados inside the envelope
-        "inset = min(single(0.16) * half_depth, 0.5 * thickness)",
-        "groove = min(single(0.09) * thickness, single(0.24) * half_depth)",
+        "recess = 0.05 * thickness",                    # the voussoirs' intrados outside the opening's curve
+        "drop = 0.16 * thickness",                      # their extrados inside the envelope
+        "inset = min(0.16 * half_depth, 0.5 * thickness)",
+        "groove = min(0.09 * thickness, 0.24 * half_depth)",
         "int fpu = max(1, floor((15 + segments) / segments))",
         "int rest = segments - 1",
         "int springer = select(eq(rest, 1), 1, select(eq(rest % 2, 0), 2, 3))",  # in half segments
         "int v = (rest - springer) / 2",                # voussoirs of a half
         "int fc = segments * fpu",                      # fine steps to the crown
-        "fine = single(0.5 * single(pi)) / fc",
+        "fine = 0.5 * single(pi) / fc",
         "int j0 = springer * fpu",
         "int period = 2 * fpu",
         "int n0 = 3 * (fc + 1)",                        # section slots of the right half: three to a fine step
@@ -2611,26 +2611,26 @@ def author_arch(editor):
         "int stone = select(joint, jm + jstep * sub, k)",
         "bool back = and(ge(stone, 1), le(stone, v))",                       # a voussoir
         "bool cut = and(joint, and(not(jstep), eq(sub, 1)))",
-        "at = single(fine * f)",
-        "c0 = select(eq(f, fc), 0, single(cos(at)))",
-        "s0 = single(sin(at))",
-        "speed = single(sqrt(single(single(single(single(half_span * half_span) * s0) * s0) + single(single(single(rise * rise) * c0) * c0))))",
-        "delta = min(single(single(single(0.6) * groove) / speed), single(single(0.4) * fine))",
+        "at = fine * f",
+        "c0 = select(eq(f, fc), 0, cos(at))",
+        "s0 = sin(at)",
+        "speed = sqrt(half_span * half_span * s0 * s0 + rise * rise * c0 * c0)",
+        "delta = min(0.6 * groove / speed, 0.4 * fine)",
         "turn = select(and(joint, not(jstep)), sub - 1, 0) * delta",
-        "angle = single(at + turn)",
-        "c = select(eq(turn, 0), c0, single(cos(angle)))",
-        "s = select(eq(turn, 0), s0, single(sin(angle)))",
-        "io = single(back * recess + cut * groove)",
-        "oo = single(single(thickness - back * drop) - cut * groove)",
-        "hd = single(single(half_depth - back * inset) - cut * groove)",
-        "nx = single(rise * c)",
-        "ny = single(half_span * s)",
-        "inv = single(1 / single(sqrt(single(single(nx * nx) + single(ny * ny)))))",
+        "angle = at + turn",
+        "c = select(eq(turn, 0), c0, cos(angle))",
+        "s = select(eq(turn, 0), s0, sin(angle))",
+        "io = back * recess + cut * groove",
+        "oo = thickness - back * drop - cut * groove",
+        "hd = single(half_depth - back * inset) - cut * groove",
+        "nx = rise * c",
+        "ny = half_span * s",
+        "inv = 1 / single(sqrt(single(single(nx * nx) + single(ny * ny))))",
         "mirror = select(right, 1, -1)",
-        "ix = mirror * single(single(half_span * c) + single(io * single(nx * inv)))",
-        "iy = single(single(rise * s) + single(io * single(ny * inv)))",
-        "ox = mirror * single(single(half_span * c) + single(oo * single(nx * inv)))",
-        "oy = single(single(rise * s) + single(oo * single(ny * inv)))"
+        "ix = mirror * (single(half_span * c) + io * nx * inv)",
+        "iy = single(rise * s) + io * ny * inv",
+        "ox = mirror * (single(half_span * c) + single(oo * single(nx * inv)))",
+        "oy = single(rise * s) + single(oo * single(ny * inv))"
     ]
     shared = {"rise": rise, **sizes.take("half_span", "half_depth", "recess", "drop", "inset", "groove", "fine", v="int", fc="int", j0="int",
                                          period="int", n0="int"), "thickness": thickness}
@@ -2726,16 +2726,16 @@ def author_arch(editor):
     opening = shape.formulas((4200, 900), {"span": span, "rise": rise, "segments": ("int", segments), "h": (agent, CLEAR_HEIGHT)}, [
         "a = 0.5 * span",
         "int last = floor(segments / 2)",
-        "top = single(rise * single(sin(single(single(pi) * last) / segments)))",
+        "top = rise * single(sin(single(single(pi) * last) / segments))",
         "int i0 = clamp(ceil(atan2(h, sqrt(max(rise * rise - h * h, 0))) * segments / pi) - 1, 0, last)",
-        "angle0 = single(single(single(pi) * i0) / segments)",
-        "angle1 = single(single(single(pi) * (i0 + 1)) / segments)",
-        "x0 = single(a * select(eq(2 * i0, segments), 0, single(cos(angle0))))",
-        "y0 = single(rise * select(eq(i0, 0), 0, single(sin(angle0))))",
-        "x1 = select(eq(2 * (i0 + 1), segments), 0, select(gt(2 * (i0 + 1), segments), -single(a * single(cos(single(single(single(pi) * (segments - i0 - 1)) / segments)))), single(a * single(cos(angle1)))))",
-        "y1 = single(rise * single(sin(select(gt(2 * (i0 + 1), segments), single(single(single(pi) * (segments - i0 - 1)) / segments), angle1))))",
-        "t = select(gt(y1, y0), single(single(h - y0) / single(y1 - y0)), 0)",
-        "clear = 2 * max(0, single(x0 + single(t * single(x1 - x0))))",
+        "angle0 = single(single(pi) * i0) / segments",
+        "angle1 = single(single(pi) * (i0 + 1)) / segments",
+        "x0 = a * select(eq(2 * i0, segments), 0, single(cos(angle0)))",
+        "y0 = rise * select(eq(i0, 0), 0, single(sin(angle0)))",
+        "x1 = select(eq(2 * (i0 + 1), segments), 0, select(gt(2 * (i0 + 1), segments), -a * single(cos(single(single(single(pi) * (segments - i0 - 1)) / segments))), a * single(cos(angle1))))",
+        "y1 = rise * single(sin(select(gt(2 * (i0 + 1), segments), single(single(single(pi) * (segments - i0 - 1)) / segments), angle1)))",
+        "t = select(gt(y1, y0), single(h - y0) / single(y1 - y0), 0)",
+        "clear = 2 * max(0, x0 + single(t * single(x1 - x0)))",
         "width = select(and(gt(x0, 0), le(h, top)), clear, 0)"
     ], width=900)   # single(): a check shows width
 
@@ -2777,7 +2777,7 @@ def author_spiral_stairs(editor):
         "int steps = min(counted, 96)",
         "step_rise = rise / steps",
         # single(): the angles add up over the steps, and a check shows the slope they give.
-        "angle = single(single(single(2 * pi) * single(step_rise)) / single(2.4))",   # of a step: 2.4 m are climbed in a turn
+        "angle = single(single(2 * pi) * step_rise) / single(2.4)",   # of a step: 2.4 m are climbed in a turn
         "thickness = 1.35 * step_rise",
         "newel = 0.5 * newel_width",             # its radius
         "side = select(eq(turn, 1), -1, 1)",     # a right turn is the mirror image of a left one across x = 0
@@ -2788,7 +2788,7 @@ def author_spiral_stairs(editor):
         "plinth_radius = 1.3 * newel",
         "collar_radius = 1.22 * newel",
         "clear = radius - newel",
-        "headroom = single(single(2.4) - single(single(1.35) * single(step_rise)))",   # single(): a check shows it
+        "headroom = single(2.4) - single(single(1.35) * step_rise)",   # single(): a check shows it
         # The connectors stand at the middle of the steps' width, at the first riser and over the last step.
         "middle = 0.5 * (newel + radius)",
         "climbed = angle * steps",
@@ -2842,8 +2842,8 @@ def author_spiral_stairs(editor):
     # The going on the line the agent's center walks closest to the newel.
     walk = shape.formulas((700, 1400), {"angle": sizes["angle"], "newel": sizes["newel"], "step_rise": sizes["step_rise"], "agent_radius": (agent, "radius")}, [
         # single(): a check shows the slope to eight digits
-        "rise_of = single(step_rise)",
-        "tread = single(angle * single(newel + agent_radius))",
+        "rise_of = step_rise",
+        "tread = angle * single(newel + agent_radius)",
         "slope = atan2(rise_of, tread) * 180 / pi"    # degrees
     ], width=460)
     shape.check((2450, 1100), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
@@ -2880,17 +2880,17 @@ def author_roof(editor):
         "bool gable = eq(form, 0)",
         "bool shed = eq(form, 2)",
         "bool pyr = eq(form, 3)",
-        "outer_x = single(single(0.5 * width) + overhang)",
-        "outer_z = single(single(0.5 * depth) + overhang)",
+        "outer_x = single(0.5 * width) + overhang",
+        "outer_z = single(0.5 * depth) + overhang",
         "least = min(outer_x, outer_z)",
         "run = select(gable, outer_z, select(shed, 2 * outer_z, least))",
         "angle = pitch * pi / 180",
-        "rise = single(run * single(tan(angle)))",
+        "rise = run * single(tan(angle))",
         "int courses = clamp(round(single(single(run / single(cos(angle))) / single(0.32))), 2, 14)",   # tile courses up a slope
         "bend = 2.5 * curve",
         "t = 0.15",
-        "body_x = single(single(0.5 * width) - single(0.02))",              # the body stands inside the wall lines
-        "body_z = single(single(0.5 * depth) - single(0.02))",
+        "body_x = single(0.5 * width) - single(0.02)",              # the body stands inside the wall lines
+        "body_z = single(0.5 * depth) - single(0.02)",
         # A section along X: a chain of stations from the +Z eave over the ridge (gable) or up the whole slope (shed).
         "int top = select(gable, 2 * courses, courses)",
         "int chain = top + 1",                       # points of the slab's section, top or bottom
@@ -2902,7 +2902,7 @@ def author_roof(editor):
     # The body of the gable and the shed keeps the stations from i0 to top - i0, those inside its walls, and has one at each wall.
     inside = "lt(abs(select(shed, single(outer_z - single(single(2 * outer_z) * single({q} / courses))), single(outer_z * single(1 - single({q} / courses))))), lim)"
     kept = shape.formulas((340, 1300), {"outer_z": sizes["outer_z"], "body_z": sizes["body_z"], **sizes.take(gable="bool", shed="bool", courses="int", top="int")}, [
-        "lim = single(body_z - single(0.02))",
+        "lim = body_z - single(0.02)",
         "int g = floor(select(gable, 1, 0.5) * courses * (1 - lim / outer_z))",    # i0, or one beside it
         "bool below = " + inside.format(q="(g - 1)"),
         "bool at = " + inside.format(q="g"),
@@ -2917,8 +2917,8 @@ def author_roof(editor):
         "scale = min(body_x / outer_x, body_z / outer_z)",
         "wall_x = select(pyr, scale * outer_x, body_x)",
         "wall_z = select(pyr, scale * outer_z, body_z)",
-        "wall_s = select(pyr, single(1 - single(scale)), single(single(outer_x - body_x) / least))",
-        "s_min = single(wall_s + single(0.02))",     # the body's rings start beyond the wall
+        "wall_s = select(pyr, 1 - scale, single(outer_x - body_x) / least)",
+        "s_min = wall_s + single(0.02)",     # the body's rings start beyond the wall
         "int h = floor(s_min * courses)",
         "int k0 = select(gt(single((h - 1) / courses), s_min), h - 1, select(gt(single(h / courses), s_min), h, h + 1))",
         "int slope_rings = courses - k0 + 1",
@@ -3116,9 +3116,9 @@ def author_roof(editor):
         "int level = floor(i / 4)",
         "bool runs_x = eq(i % 2, 1)",
         "ro = select(runs_x, outer_x, outer_z)",                       # the half size along the course
-        "s1 = single((level + 1) / courses)",
+        "s1 = (level + 1) / courses",
         "bool apex = and(eq(level + 1, courses), point)",
-        "run1 = select(apex, 0, select(pyr, single(single(1 - s1) * ro), single(ro - single(s1 * least))))",
+        "run1 = select(apex, 0, select(pyr, single(1 - s1) * ro, ro - single(s1 * least)))",
         "bool tip = le(single(2 * run1), single(4 * single(0.015)))"    # too short for both gaps
     ]
     hip = course_points((3240, 1800), ring_inputs, upper + [
@@ -3152,7 +3152,7 @@ def author_roof(editor):
                 f"bool {end}_end = ge({s}, 1)",
                 f"{end}x = select({end}_end, select(point, 0, outer_x - least), select(pyr, (1 - {s}) * outer_x, outer_x - {s} * least))",
                 f"{end}z = select({end}_end, select(point, 0, outer_z - least), select(pyr, (1 - {s}) * outer_z, outer_z - {s} * least))",
-                f"{end}y = single(single(single(rise * single({s} - single(single(bend * {s}) * single(1 - {s})))) + t) + single(0.012))"]
+                f"{end}y = single(single(rise * single({s} - single(single(bend * {s}) * single(1 - {s})))) + t) + single(0.012)"]
         rows += corner_of("c", "side", "a") + corner_of("d", "side", "b") + [
             "vec3 start = cx; ay; cz",
             "vec3 run = dx - cx; by - ay; dz - cz",
@@ -3283,8 +3283,8 @@ def author_window_wall(editor):
     sizes = shape.formulas((2160, 0), {"length": length, "height": height, "thickness": thickness, "opening_width": opening_width, "opening_height": opening_height,
                                        "sill": sill_height, **form.take(flat="bool", corners="int"), "room": (coarse, "z"), "half_outline": (fine, "x"),
                                        "growth": (fine, "y")}, [
-        "jamb = single(0.5 * single(length - opening_width))",                 # single(): the checks print it and the header
-        "header = single(single(height - sill) - opening_height)",
+        "jamb = 0.5 * single(length - opening_width)",                 # single(): the checks print it and the header
+        "header = single(height - sill) - opening_height",
         "scale = min(1, min(jamb, header) / 0.32)",
         "low = min(1, sill / 0.38)",
         "half_length = 0.5 * length",
@@ -3497,7 +3497,7 @@ def author_tower(editor):
         "cut = opening_height + single(0.1)",                    # the head of the wall's cut and of the battered base
         "soffit = height - single(0.3)",                         # the ceiling inside and the parapet's underside
         "wall_top = height - 0.18",                              # inside the top floor
-        "corbel = min(single(0.4), single(soffit - cut) - single(0.2))",
+        "corbel = min(0.4, single(soffit - cut) - single(0.2))",
         "lintel = min(0.3, 0.5 * (soffit - cut))",
         "lean = cut * tan(rad(batter))",                         # the batter's reach at the ground
         "limit = select(battlement, single(soffit - corbel) - single(0.15), soffit - single(0.2))",
@@ -3725,9 +3725,9 @@ def author_tower(editor):
                                          **plan.take("inner", "inscribe"), "walk": head["walk"]}, [
         "right = (width - wall) / 2",
         "left = -right",
-        "inside = single(width - 2 * wall)",
-        "least_inside = single(opening_width + single(0.4))",
-        "least_height = single(single(opening_height + single(0.1)) + single(0.8))",
+        "inside = width - 2 * wall",
+        "least_inside = opening_width + single(0.4)",
+        "least_height = single(opening_height + single(0.1)) + single(0.8)",
         "room = 2 * inner * inscribe",
         "walkway = 2 * walk * inscribe"
     ], width=460)

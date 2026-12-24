@@ -5185,7 +5185,7 @@
                                 "s0 = select(north, -0.5 * wall, -(half_w + wall))",
                                 "s1 = select(north, 0.5 * wall, -half_w)",
                                 "q0 = select(west, landing_z + lap, select(north, side, width + 0.5 * wall))",
-                                "qe = select(west, back, select(north, -single(right + 0.5 * wall), -lap))",
+                                "qe = select(west, back, select(north, -(right + 0.5 * wall), -lap))",
                                 "qm = 0",
                                 "h0 = level",
                                 "hm = level",
@@ -5626,7 +5626,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_bd7a598746cc1624"
+            "name": "geometry_group_efd7aa9f4eae29f4"
         },
         {
             "asset": {
@@ -6489,7 +6489,7 @@
                                 "top = select(eq(form, 0), select(eq(k, 0), foot, select(eq(k, 1), crown, select(eq(k, 2), foot, crown))), select(eq(form, 1), select(eq(k, 0), foot, select(eq(k, 1), foot, select(eq(k, 2), level, select(eq(k, 3), level, select(eq(k, 4), high, select(eq(k, 5), high, select(eq(k, 6), crown, crown))))))), select(eq(k, 0), foot, select(eq(k, 1), foot, select(eq(k, 2), level, select(eq(k, 3), level, select(eq(k, 4), level, select(eq(k, 5), high, select(eq(k, 6), high, select(eq(k, 7), crown, crown))))))))))",
                                 "size = select(eq(form, 0), select(eq(k, 0), 0.72, select(eq(k, 1), 0.76, select(eq(k, 2), 0.72, 0.76))), select(eq(form, 1), select(eq(k, 0), 0.72, select(eq(k, 1), 0.72, select(eq(k, 2), 0.70, select(eq(k, 3), 0.78, select(eq(k, 4), 0.74, select(eq(k, 5), 0.80, select(eq(k, 6), 0.76, 0.76))))))), select(eq(k, 0), 0.72, select(eq(k, 1), 0.72, select(eq(k, 2), 0.70, select(eq(k, 3), 0.78, select(eq(k, 4), 0.74, select(eq(k, 5), 0.71, select(eq(k, 6), 1, select(eq(k, 7), 0.76, 0.76))))))))))",
                                 "half = size * wall",
-                                "over = single(single(0.12) * wall)",
+                                "over = single(0.12) * wall",
                                 "head = top + 0.5 * wall",
                                 "low = head - single(single(0.1) * wall)",
                                 "cap = head + single(single(0.3) * wall)",
@@ -6588,14 +6588,14 @@
                                 "rz = select(own, 0, rz2)",
                                 "bx = select(own, 0, bx2)",
                                 "bz = select(own, 1, bz2)",
-                                "xa = single(single(px + single(sa * rx)) + single(qa * bx))",
-                                "za = single(single(pz + single(sa * rz)) + single(qa * bz))",
-                                "xb = single(single(px + single(sb * rx)) + single(qb * bx))",
-                                "zb = single(single(pz + single(sb * rz)) + single(qb * bz))",
-                                "txa = single(single(px + single(ta * rx)) + single(ua * bx))",
-                                "tza = single(single(pz + single(ta * rz)) + single(ua * bz))",
-                                "txb = single(single(px + single(tb * rx)) + single(ub * bx))",
-                                "tzb = single(single(pz + single(tb * rz)) + single(ub * bz))",
+                                "xa = single(px + single(sa * rx)) + single(qa * bx)",
+                                "za = single(pz + single(sa * rz)) + single(qa * bz)",
+                                "xb = single(px + single(sb * rx)) + single(qb * bx)",
+                                "zb = single(pz + single(sb * rz)) + single(qb * bz)",
+                                "txa = single(px + single(ta * rx)) + single(ua * bx)",
+                                "tza = single(pz + single(ta * rz)) + single(ua * bz)",
+                                "txb = single(px + single(tb * rx)) + single(ub * bx)",
+                                "tzb = single(pz + single(tb * rz)) + single(ub * bz)",
                                 "x0 = min(xa, xb)",
                                 "x1 = max(xa, xb)",
                                 "z0 = min(za, zb)",
@@ -6641,7 +6641,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_25d9cf11e2a743dd"
+            "name": "geometry_group_28b38f22284098d7"
         }
     ],
     "label": "Stairs with side walls",
@@ -8809,7 +8809,7 @@
                     "step_rise = rise / steps",
                     "tread = 1.5 * step_rise",
                     "half_w = width / 2",
-                    "wall = clamp(single(0.15) * width, single(0.1), single(0.35))",
+                    "wall = clamp(single(0.15) * width, 0.1, 0.35)",
                     "slab = min(0.05, 0.3 * step_rise)",
                     "nosing = min(0.03, 0.15 * tread)",
                     "body_half = half_w + 0.5 * wall",
@@ -9766,7 +9766,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_bd7a598746cc1624",
+            "type": "geometry_group_efd7aa9f4eae29f4",
             "x": 4200.0,
             "y": 1400.0
         },
@@ -9910,7 +9910,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_25d9cf11e2a743dd",
+            "type": "geometry_group_28b38f22284098d7",
             "x": 4200.0,
             "y": 2100.0
         },

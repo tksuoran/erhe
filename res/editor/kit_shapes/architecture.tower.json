@@ -3073,7 +3073,7 @@
                     "cut = opening_height + single(0.1)",
                     "soffit = height - single(0.3)",
                     "wall_top = height - 0.18",
-                    "corbel = min(single(0.4), single(soffit - cut) - single(0.2))",
+                    "corbel = min(0.4, single(soffit - cut) - single(0.2))",
                     "lintel = min(0.3, 0.5 * (soffit - cut))",
                     "lean = cut * tan(rad(batter))",
                     "limit = select(battlement, single(soffit - corbel) - single(0.15), soffit - single(0.2))",
@@ -4197,9 +4197,9 @@
                 "rows": [
                     "right = (width - wall) / 2",
                     "left = -right",
-                    "inside = single(width - 2 * wall)",
-                    "least_inside = single(opening_width + single(0.4))",
-                    "least_height = single(single(opening_height + single(0.1)) + single(0.8))",
+                    "inside = width - 2 * wall",
+                    "least_inside = opening_width + single(0.4)",
+                    "least_height = single(opening_height + single(0.1)) + single(0.8)",
                     "room = 2 * inner * inscribe",
                     "walkway = 2 * walk * inscribe"
                 ]
