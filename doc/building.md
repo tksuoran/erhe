@@ -179,7 +179,7 @@ attempt and the launch must be retried.
 | `ERHE_TERMINAL_LIBRARY` | Terminal integration | `cpp-terminal`, `none` | `none` |
 | `ERHE_SPIRV` | Enable SPIR-V shader compilation | `ON`, `OFF` | `OFF` |
 | `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |
-| `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, `-g1` and a build ID; not with MSVC yet | `ON`, `OFF` | `OFF` |
+| `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, and the debug information that the symbol files need | `ON`, `OFF` | `OFF` |
 | `ERHE_PACKAGE_SOURCE_DIR` | Where the install rules take `res/` and `config/` from ("Release packages") | path | the repository |
 | `ERHE_BUILD_TESTS` | Build the `erhe_<name>_tests` gtest targets | `ON`, `OFF` | `OFF` |
 | `ERHE_TESTS_PER_CASE` | Register each case of the deviceless test binaries as its own ctest test (one process per case) instead of one test per binary or shard | `ON`, `OFF` | `OFF` |
@@ -295,8 +295,8 @@ themselves (see `doc/agents/windows.md`):
 
 ## Release packages
 
-`python3 scripts/package.py` makes the packages of `editor`, `hextiles` and `bfxr` (on Linux and macOS; Windows:
-[plans/releases.md](plans/releases.md) step 9). It needs Python 3.12 or newer. The names below are those of Linux; "Packages of macOS" says what differs. It
+`python3 scripts/package.py` (`py -3` on Windows) makes the packages of `editor`, `hextiles` and `bfxr`. It needs Python 3.12 or
+newer. The names below are those of Linux; "Packages of macOS" and "Packages of Windows" say what differs. It
 
 1. refuses a working tree with uncommitted changes, unless `--allow-dirty` is given; the version of the programs then says `-dirty`;
 2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
@@ -358,6 +358,18 @@ files, so they are made on the machine and in the tree of the build. lldb finds 
 backtrace is read with `atos -arch arm64 -o editor.dSYM -l <load address> <address>`.
 
 A downloaded package is not notarized, so macOS refuses its first start ("Releases" has the text for the user).
+
+### Packages of Windows
+
+`scripts\configure_release_windows.bat` configures `build_release_windows\` with the Visual Studio generator and the options of
+the Linux wrapper; it needs no environment of MSVC. The archives are `<program>-<version>-windows-x86_64.zip`. The DLLs of the C
+runtime that a program needs, from the redistributable files of Visual Studio, are beside it, and so is `tbb12.dll` of the editor.
+
+The symbols are in `build_release_windows\symbols\`, one `.pdb` for each program and library that the build links. A program holds the
+name of its `.pdb` without a directory, and `/d1trimfile` cuts the paths of the machine from `__FILE__`.
+
+A download is not signed, so SmartScreen asks before its first start ("Releases" has the text for the user). The programs open no
+console window at a double click ([erhe/log.md](erhe/log.md) "The console on Windows").
 
 ### Testing a package
 

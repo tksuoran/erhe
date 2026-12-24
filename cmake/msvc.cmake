@@ -13,7 +13,9 @@ function (erhe_target_settings_toolchain target)
 
     # Enable Just My Code - which cmake does not seem to set even though
     # Visual Studio has documented it to be enabled by default
-    target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/JMC>)
+    if (NOT ERHE_PACKAGE_BUILD) # with debug information it adds a call to each function
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/JMC>)
+    endif ()
 
     # Set warning level 4 and, with ERHE_WARNINGS_AS_ERRORS, warnings as errors
     target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4>)

@@ -17,6 +17,10 @@
 namespace erhe::log {
 
 void console_init();
+
+// Windows: closes a console that only this program has, one a double click opened (doc/erhe/log.md "The console on Windows")
+void release_own_console();
+
 void initialize_log_sinks();
 void log_to_console();
 void configure_log_levels(const std::vector<std::pair<std::string, std::string>>& name_level_pairs);

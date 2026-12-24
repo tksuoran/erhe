@@ -5,15 +5,25 @@ include(third_party_licenses) # _erhe_link_closure()
 set(ERHE_PACKAGE_SOURCE_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH
     "Where the install rules take res/ and config/ from; scripts/package.py names a directory with the files of the commit")
 
-# Directory options, since mango replaces CMAKE_CXX_FLAGS. For the binaries of MSVC: doc/plans/releases.md step 9.
+# Directory options, since mango replaces CMAKE_CXX_FLAGS
 set(ERHE_PACKAGE_BUILD OFF CACHE BOOL
     "Build for packages: __FILE__ and debug information name files from the root of the repository, with line numbers and a build ID")
-if (ERHE_PACKAGE_BUILD AND NOT MSVC)
+if (ERHE_PACKAGE_BUILD)
     if (CPM_SOURCE_CACHE)
         set(_erhe_source_cache "${CPM_SOURCE_CACHE}")
     else ()
         set(_erhe_source_cache "$ENV{CPM_SOURCE_CACHE}")
     endif ()
+endif ()
+if (ERHE_PACKAGE_BUILD AND MSVC)
+    foreach (_directory IN ITEMS "${PROJECT_SOURCE_DIR}" "${_erhe_source_cache}")
+        file(TO_NATIVE_PATH "${_directory}/" _native_directory)
+        add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/d1trimfile:${_native_directory}>")
+    endforeach ()
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/Z7>") # as /Zi, without a .pdb that compilers share
+    # /DEBUG turns /OPT off and incremental linking on; the program names its .pdb without the directory
+    add_link_options(/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO "/PDBALTPATH:%_PDB%")
+elseif (ERHE_PACKAGE_BUILD)
     add_compile_options(
         -g1
         "-ffile-prefix-map=${PROJECT_SOURCE_DIR}/="
@@ -21,6 +31,15 @@ if (ERHE_PACKAGE_BUILD AND NOT MSVC)
     )
     if (NOT APPLE)
         add_link_options(-Wl,--build-id=sha1)
+    endif ()
+endif ()
+
+# The C runtime (R8 of doc/plans/releases.md); the install rules take what the program needs
+if (ERHE_PACKAGE_BUILD AND MSVC)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+    if (NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        message(FATAL_ERROR "The DLLs of the C runtime are not found, which a package holds: install the redistributable files of MSVC")
     endif ()
 endif ()
 
@@ -76,6 +95,9 @@ function (erhe_install_program target)
         endif ()
         # INSTALL_NAME_DIR is of macOS: geogram names /usr/local/lib, and then every program looks for it there
         set_target_properties(${_library} PROPERTIES INSTALL_RPATH "${_library_run_path}" INSTALL_NAME_DIR "@rpath")
+        if (ERHE_PACKAGE_BUILD AND MSVC) # beside the DLL, where scripts/package.py takes it; oneTBB has a directory of its own
+            set_target_properties(${_library} PROPERTIES PDB_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release")
+        endif ()
         install(TARGETS ${_library}
             LIBRARY DESTINATION "${_library_directory}" COMPONENT ${target} NAMELINK_SKIP
             RUNTIME DESTINATION "${_program_directory}" COMPONENT ${target}
@@ -87,22 +109,47 @@ function (erhe_install_program target)
     endforeach ()
     if (WIN32)
         set(_installed_directory "${_program_directory}")
+        if (ERHE_PACKAGE_BUILD)
+            install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION "${_program_directory}" COMPONENT ${target})
+            foreach (_path IN LISTS CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+                get_filename_component(_name "${_path}" NAME)
+                list(APPEND _library_files "${_name}")
+            endforeach ()
+        endif ()
     else ()
         set(_installed_directory "${_library_directory}")
     endif ()
 
-    # With --as-needed, the default of the GCC of Ubuntu, the linker leaves out a library of which the program uses
-    # nothing, and then the package does not have it either
+    # What the program does not need leaves the package again: a DLL of the C runtime, and a library of which it uses
+    # nothing, which the linker leaves out with --as-needed, the default of the GCC of Ubuntu
     string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" _build_directory "${CMAKE_BINARY_DIR}")
+    if (WIN32)
+        # By name, since a walk through the libraries of Windows takes a minute. Names compare in lower case.
+        get_filename_component(_compiler_directory "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        set(_dependency_tool "
+            set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL    dumpbin)
+            set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND \"${_compiler_directory}/dumpbin.exe\")
+        ")
+        string(REPLACE ";" "|" _library_expression "${_library_files}")
+        string(REPLACE "." "[.]" _library_expression "${_library_expression}")
+        set(_dependency_filter "PRE_INCLUDE_REGEXES \"^(${_library_expression})$\" PRE_EXCLUDE_REGEXES [==[.*]==]")
+    else ()
+        set(_dependency_tool "")
+        set(_dependency_filter "POST_INCLUDE_REGEXES [==[^${_build_directory}/]==] POST_EXCLUDE_REGEXES [==[.*]==]")
+    endif ()
     install(CODE "
+        ${_dependency_tool}
         file(GET_RUNTIME_DEPENDENCIES
             EXECUTABLES                \"$<TARGET_FILE:${target}>\"
             RESOLVED_DEPENDENCIES_VAR   _needed
             UNRESOLVED_DEPENDENCIES_VAR _unresolved
-            POST_INCLUDE_REGEXES        [==[^${_build_directory}/]==]
-            POST_EXCLUDE_REGEXES        [==[.*]==]
+            ${_dependency_filter}
         )
         set(_needed_names)
+        if (WIN32) # a DLL that this machine has not installed is needed too
+            list(APPEND _needed \${_unresolved})
+            list(TRANSFORM _needed TOLOWER)
+        endif ()
         foreach (_path IN LISTS _needed)
             file(REAL_PATH \"\${_path}\" _real_path)
             foreach (_file IN ITEMS \"\${_path}\" \"\${_real_path}\")

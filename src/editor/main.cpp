@@ -5,6 +5,7 @@
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
+#include "erhe_log/log.hpp"
 #include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
@@ -162,6 +163,9 @@ auto main(int argc, char** argv) -> int
 #endif
     if (erhe::file::enter_program_directories("editor") != erhe::file::Enter_result::entered) {
         return EXIT_FAILURE;
+    }
+    if (window_mode != erhe::window::Window_mode::headless) {
+        erhe::log::release_own_console();
     }
     const bool is_package = (erhe::file::get_resource_root_kind() == erhe::file::Resource_root_kind::package);
     const editor::Mcp_server_start mcp_server_start = (is_package && !is_mcp_requested)
