@@ -54,7 +54,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - It uses screen derivatives of normal and position. Zoom largely cancels out, and it follows a drag with no extra CPU work.
 - White is flat, red convex, blue concave. A per-viewport range sets the scale.
 - Limits: flat-shaded faces read 0, hard edges show as a step with no spike, coarse meshes show their triangles, and silhouettes fall back to white.
-- Check: a radius 2 sphere reads 1/2, a plane 0, a sphere scaled by 2 half its value; a held normal drag changes the image. Vulkan and OpenGL here, Metal in a macOS session.
+- Check: a radius 2 sphere reads 1/2, a plane 0, a sphere scaled by 2 half its value; a held normal drag changes the image. Checked on Vulkan; Metal in a macOS session.
 
 ## Risks
 
@@ -66,7 +66,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
 - Opus codes S1, S3-S8 and S11; Sonnet codes S2, S9, S10 and S12.
-- Fable medium reviews after S4, S8 and S11, with the Vulkan and OpenGL trees built each time.
+- Fable medium reviews after S4, S8 and S11, with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
 - Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
 - For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
 
