@@ -232,19 +232,20 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     const auto get_shift = [&](const uint32_t ring, const uint32_t period_ring) -> float {
         return loft.ring_s.empty() ? 0.0f : (loft.ring_s[ring] * ring_period[period_ring]);
     };
-    const auto get_around = [&](const uint32_t ring, const uint32_t i) -> float {
-        return (relative[i] * ring_period[ring]) + get_shift(ring, ring);
+    // At the period of the band's lower ring for both rings of a band, so a point has the same bits in the bands it joins.
+    const auto get_around = [&](const uint32_t ring, const uint32_t period_ring, const uint32_t i) -> float {
+        return (relative[i] * ring_period[period_ring]) + get_shift(ring, period_ring);
     };
     // The coordinate around of cell i's second point: past the seam, one period on.
-    const auto get_next_around = [&](const uint32_t ring, const uint32_t i) -> float {
+    const auto get_next_around = [&](const uint32_t ring, const uint32_t period_ring, const uint32_t i) -> float {
         const uint32_t j = (i + 1) % n;
-        return (closed && !fitted && (j == loft.seam_point)) ? (get_around(ring, j) + ring_period[ring]) : get_around(ring, j); // fitted: as given, no period
+        return (closed && !fitted && (j == loft.seam_point)) ? (get_around(ring, period_ring, j) + ring_period[period_ring]) : get_around(ring, period_ring, j); // fitted: as given, no period
     };
     // The coordinates around of cell i's two points. A fitted cell whose shares fall is the folded back of a leaf: it
     // reads them as 1 - share, so the back runs the other way and is unmirrored seen from its own side.
-    const auto get_cell_around = [&](const uint32_t ring, const uint32_t i) -> std::array<float, 2> {
-        const float here = get_around(ring, i);
-        const float next = get_next_around(ring, i);
+    const auto get_cell_around = [&](const uint32_t ring, const uint32_t period_ring, const uint32_t i) -> std::array<float, 2> {
+        const float here = get_around(ring, period_ring, i);
+        const float next = get_next_around(ring, period_ring, i);
         if (fitted && (next < here)) {
             return std::array<float, 2>{1.0f - here, 1.0f - next};
         }
@@ -270,7 +271,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     for (uint32_t r = 0; r < ring_count; ++r) {
         const std::span<const glm::vec3> ring = get_ring(r);
         for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t vertex = builder.add_vertex(ring[i], make_param(along[r], get_around(r, i)));
+            const uint32_t vertex = builder.add_vertex(ring[i], make_param(along[r], get_around(r, r, i)));
             if (!loft.ring_w1.empty()) {
                 builder.set_vertex_w1(vertex, loft.ring_w1[r]);
             }
@@ -318,12 +319,12 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 const uint32_t run = static_cast<uint32_t>(loft.mirror_run);
                 cell = ((2u * (i % run)) < run) ? Kit_loft_cell::diagonal_b : Kit_loft_cell::diagonal_a;
             }
-            const std::array<float, 2> cell_around = get_cell_around(band, i);
-            const float                turn        = get_shift(upper_ring, band) - get_shift(band, band); // the upper ring's against the lower
-            const Corner a{lower + i, make_param(along[band],     cell_around[0])};
-            const Corner b{lower + j, make_param(along[band],     cell_around[1])};
-            const Corner c{upper + j, make_param(along[band + 1], cell_around[1] + turn)};
-            const Corner d{upper + i, make_param(along[band + 1], cell_around[0] + turn)};
+            const std::array<float, 2> lower_around = get_cell_around(band,       band, i);
+            const std::array<float, 2> upper_around = get_cell_around(upper_ring, band, i);
+            const Corner a{lower + i, make_param(along[band],     lower_around[0])};
+            const Corner b{lower + j, make_param(along[band],     lower_around[1])};
+            const Corner c{upper + j, make_param(along[band + 1], upper_around[1])};
+            const Corner d{upper + i, make_param(along[band + 1], upper_around[0])};
             if (cell == Kit_loft_cell::diagonal_a) {
                 add_triangle(a, b, c);
                 add_triangle(a, c, d);
@@ -368,7 +369,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                         builder.set_slot(loft.end_cell_slots[end_cell_base + i]);
                     }
                     const uint32_t             j           = (i + 1) % n;
-                    const std::array<float, 2> cell_around = get_cell_around(ring, i);
+                    const std::array<float, 2> cell_around = get_cell_around(ring, ring, i);
                     const Corner p{base + i, make_param(along[ring], cell_around[0])};
                     const Corner q{base + j, make_param(along[ring], cell_around[1])};
                     const Corner tip{apex, make_param(apex_along, 0.5f * (cell_around[0] + cell_around[1]))};

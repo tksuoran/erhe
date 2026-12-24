@@ -99,9 +99,12 @@ the ceiling at its range maxima.
   rim, a fan's pleats). `write()` gives every corner at a vertex of a hard
   edge its normal: the facets met walking around the vertex both ways from
   the corner's facet up to a hard edge, weighted by their angles at the
-  vertex. `set_smooth_from(first)` makes the vertices from `first` to the
-  last added shade the same way, split by the hard edges alone whatever the
-  angles between their facets (a lumpy foliage clump, a limb of few sides).
+  vertex. The facets are summed in facet order whatever the corner, so the
+  corners of a smooth group have equal normal bits, which MikkTSpace needs to
+  give them one tangent. `set_smooth_from(first)` makes the vertices from
+  `first` to the last added shade the same way, split by the hard edges alone
+  whatever the angles between their facets (a lumpy foliage clump, a limb of
+  few sides).
   `add_hard_creases(first_facet)` names every edge between two facets from
   `first_facet` on that do not lie in one plane: a part of flat faces each
   mapped in its own plane (a box, a merlon, a roof course, a broken wall's

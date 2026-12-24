@@ -1268,7 +1268,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
 
     // Corner normals around the vertices of the hard edges and the smooth vertices: each corner averages, weighted by
     // their angles at the vertex, the facets reached by walking around the vertex both ways from its own facet up to a
-    // hard edge.
+    // hard edge. They are summed in facet order, so all corners of the group get the same bits.
     std::vector<uint64_t> hard_edges = m_hard_edges;
     std::sort(hard_edges.begin(), hard_edges.end());
     const auto is_hard = [&hard_edges](const uint32_t a, const uint32_t b) -> bool {
@@ -1315,6 +1315,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
         mesh.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_normal
     };
     enum class Walk : unsigned int { forward = 0, backward };
+    std::vector<std::pair<uint32_t, std::size_t>> group; // facet and its corner at the vertex
     for (std::size_t f = 0, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
@@ -1328,8 +1329,9 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
             if (!builder_shaded[vertex]) {
                 continue;
             }
-            glm::vec3 sum    = weighted_normal(static_cast<uint32_t>(f), c);
-            bool      closed = false;
+            group.clear();
+            group.emplace_back(static_cast<uint32_t>(f), c);
+            bool closed = false;
             for (const Walk walk : {Walk::forward, Walk::backward}) {
                 if (closed) {
                     break;
@@ -1355,8 +1357,13 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
                     }
                     facet = neighbor->second;
                     local = local_corner_of(facet, vertex);
-                    sum += weighted_normal(facet, local);
+                    group.emplace_back(facet, local);
                 }
+            }
+            std::sort(group.begin(), group.end());
+            glm::vec3 sum{0.0f};
+            for (const auto& [facet, local] : group) {
+                sum += weighted_normal(facet, local);
             }
             const float     length = glm::length(sum);
             const glm::vec3 normal = (length > 0.0f) ? (sum / length) : facet_normals[f];

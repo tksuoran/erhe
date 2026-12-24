@@ -296,8 +296,11 @@ loading, failure and the switch from C++ to a file in the headless editor;
 `--shapes <id>` compares the named shapes alone, and `--measure` prints the
 drag step and placing times. A shape marked `near` there is compared
 within 1e-5 m for positions and 1e-4 for texture coordinates and normals, with equal
-facets, and prepared anew; its tangents are not compared, since the algorithm that makes
-them joins corners of equal bits, so a last bit turns some of them; every other one has the bytes of its C++
+facets, and prepared anew; its tangents and `texcoord_1` are compared within 1e-3 (they come from the edges
+of a facet, so a small facet far from the origin rounds more; a corner group of a smooth vertex has equal normal
+bits in both, so both have the same tangent seams), but not its bitangents, nor the tangents of the pipe and the
+tower: MikkTSpace splits a quad along its shorter diagonal, and where the two are equal a last bit chooses, which turns
+them without a seam (shaders make the bitangent from the normal and the tangent). Every other one has the bytes of its C++
 shape, and an export finds all its meshes prepared. The hull of a body is compared
 by its reach along 26 directions and its point count (`hull_reach` and `hull_points`
 of `level_get_pieces`), not by the count of points it was made of, which depends on

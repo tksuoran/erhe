@@ -574,23 +574,30 @@ def read_meshes(path):
 # By which the values of a near shape may differ (doc/editor/level_kit_graph_shapes.md "Converting a C++ shape"): metres
 # of a position; tiles of a texture coordinate, and the length of a normal.
 POSITION_TOLERANCE, OTHER_TOLERANCE = 1.0e-5, 1.0e-4
-# Made from the positions, normals and texture coordinates by steps that ask for equal bits (the tangents) or a facet's own frame.
-DERIVED_ATTRIBUTES = ("tangent", "bitangent", "texcoord_1")
+# Of the tangents and of texcoord_1, made from the edges of a facet: the rounding of a position over the size of the facet. A
+# tangent seam is 1e-2 and more.
+FACET_TOLERANCE = 1.0e-3
+FACET_ATTRIBUTES = ("tangent", "texcoord_1")
+# MikkTSpace splits a quad along its shorter diagonal; where the two are equal a last bit chooses. That turns the bitangent,
+# which no shader reads (it is made from the normal and the tangent), and in these shapes the tangent too.
+DIAGONAL_ATTRIBUTES = ("bitangent",)
+DIAGONAL_TANGENT_SHAPES = ("industrial.pipe", "architecture.tower")
 
 
-def mesh_difference(a, b):
-    """What is not within the tolerance of a mesh in two scenes; "" when all is. NaN is not."""
+def mesh_difference(a, b, shape):
+    """What is not within the tolerance of a mesh of the shape in two scenes; "" when all is. NaN is not."""
+    skipped = DIAGONAL_ATTRIBUTES + (("tangent",) if shape in DIAGONAL_TANGENT_SHAPES else ())
     if [entry[:2] for entry in a] != [entry[:2] for entry in b]:
         return "other attributes"
     for (name, component, x), (_, _, y) in zip(a, b):
-        if name.split(" ")[-1] in DERIVED_ATTRIBUTES or (x == y and component != 5126):
+        if name.split(" ")[-1] in skipped or (x == y and component != 5126):
             continue
         if component != 5126:
             return f"{name} differs"
         x, y = (struct.unpack(f"<{len(data) // 4}f", data) for data in (x, y))
         if len(x) != len(y):
             return f"{len(x)} and {len(y)} values of {name}"
-        tolerance = POSITION_TOLERANCE if name.startswith("POSITION") or name.endswith("centroid") else OTHER_TOLERANCE
+        tolerance = POSITION_TOLERANCE if name.startswith("POSITION") or name.endswith("centroid") else (FACET_TOLERANCE if name.split(" ")[-1] in FACET_ATTRIBUTES else OTHER_TOLERANCE)
         beyond = [abs(p - q) for p, q in zip(x, y) if not abs(p - q) <= tolerance]
         if beyond:
             return f"{name} differs by {max(beyond)}, at {len(beyond)} of {len(x)} values"
@@ -603,7 +610,7 @@ def compare_meshes(expected, other):
         return ["other nodes with a mesh, or of another shape"]
     differences = []
     for (name, a, a_digests, shape), (_, b, b_digests, _) in zip(expected, other):
-        difference = mesh_difference(a, b) if shape in NEAR_SHAPES else ("" if a_digests == b_digests else "other bytes")
+        difference = mesh_difference(a, b, shape) if shape in NEAR_SHAPES else ("" if a_digests == b_digests else "other bytes")
         if difference:
             differences.append(f"{name}: {difference}")
     return differences[:5]

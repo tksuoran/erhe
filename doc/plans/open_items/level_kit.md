@@ -15,10 +15,6 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
-- Tangents of a graph shape differ from its C++ shape by up to 0.9 (boat, bolt, stone
-  lantern, lamp post, worm) while positions, texture coordinates and normals agree within
-  the tolerances; `kit_shape_files_verify.py` skips them. Trace the cause (the tangent
-  algorithm joins corners of equal bits) and whether a normal map shows seams.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per

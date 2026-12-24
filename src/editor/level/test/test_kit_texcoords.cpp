@@ -630,6 +630,100 @@ TEST(Kit_texcoords, k6_smooth_bend_is_square_to_the_corner_normals)
     EXPECT_EQ(report.tangents, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
 }
 
+// Kit_mesh_builder::write(): the normal of a smooth group does not depend on the corner it is made for. The groups are
+// not in the mesh, so an edge counts as within one where its facets are bent and their normals at its end still agree.
+TEST(Kit_texcoords, corners_of_a_smooth_group_have_equal_normal_bits)
+{
+    constexpr float normal_tolerance = 1.0e-5f;
+    constexpr float bent_limit       = 0.9999f; // coplanar facets on both sides of a hard edge agree as well
+    std::size_t     total_count      = 0;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        const std::unique_ptr<GEO::Mesh> mesh = generate(defaults(shape));
+        const erhe::geometry::Attribute_present<GEO::vec3f> normals{mesh->facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_normal};
+        std::map<std::pair<GEO::index_t, GEO::index_t>, std::pair<GEO::index_t, GEO::index_t>> corner_of_edge; // directed edge -> facet, local corner of its first vertex
+        for (const GEO::index_t facet : mesh->facets) {
+            const GEO::index_t count = mesh->facets.nb_vertices(facet);
+            for (GEO::index_t i = 0; i < count; ++i) {
+                corner_of_edge[{mesh->facets.vertex(facet, i), mesh->facets.vertex(facet, (i + 1) % count)}] = {facet, i};
+            }
+        }
+        std::size_t differing_count = 0;
+        for (const auto& [edge, corner] : corner_of_edge) {
+            const auto other = corner_of_edge.find({edge.second, edge.first});
+            if (other == corner_of_edge.end()) {
+                continue;
+            }
+            const auto [facet_b, first_b] = other->second;
+            const GEO::vec3f facet_normal_a = GEO::normalize(erhe::geometry::mesh_facet_normalf(*mesh, corner.first));
+            const GEO::vec3f facet_normal_b = GEO::normalize(erhe::geometry::mesh_facet_normalf(*mesh, facet_b));
+            if (GEO::dot(facet_normal_a, facet_normal_b) > bent_limit) {
+                continue;
+            }
+            // The other direction of the edge tests its other end.
+            const std::optional<GEO::vec3f> a = normals.try_get(mesh->facets.corner(corner.first, corner.second));
+            const std::optional<GEO::vec3f> b = normals.try_get(mesh->facets.corner(facet_b, (first_b + 1) % mesh->facets.nb_vertices(facet_b)));
+            if (!a.has_value() || !b.has_value() || (GEO::length(a.value() - b.value()) > normal_tolerance)) {
+                continue;
+            }
+            ++total_count;
+            differing_count += ((a->x != b->x) || (a->y != b->y) || (a->z != b->z)) ? 1 : 0;
+        }
+        EXPECT_EQ(differing_count, 0u) << shape.id;
+    }
+    EXPECT_GT(total_count, 1000u);
+}
+
+TEST(Kit_texcoords, k6_no_tangent_seam_across_a_smooth_edge)
+{
+    // At both ends of an edge its two facets have the same normal and coordinates but for rounding: one tangent.
+    const auto near_equal = [](const float a, const float b) -> bool { return std::abs(a - b) <= 1.0e-5f; };
+    for (const char* const id : {"machine.bolt", "harbour.boat", "architecture.stone_lantern", "nature.bush", "nature.tree"}) {
+        for (const editor::Kit_tangents tangents : {editor::Kit_tangents::final, editor::Kit_tangents::preview}) {
+            std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
+            ASSERT_EQ(editor::make_kit_part_geometries(defaults(get_shape(id)), parts, tangents), "");
+            std::size_t smooth_edge_count = 0;
+            std::size_t seam_count        = 0;
+            for (const std::shared_ptr<erhe::geometry::Geometry>& part : parts) {
+                const GEO::Mesh&                       mesh       = part->get_mesh();
+                const erhe::geometry::Mesh_attributes& attributes = part->get_attributes();
+                const auto is_smooth = [&attributes, &near_equal](const GEO::index_t a, const GEO::index_t b) -> bool {
+                    const GEO::vec3f normal_a   = attributes.corner_normal.get(a);
+                    const GEO::vec3f normal_b   = attributes.corner_normal.get(b);
+                    const GEO::vec2f texcoord_a = attributes.corner_texcoord_0.get(a);
+                    const GEO::vec2f texcoord_b = attributes.corner_texcoord_0.get(b);
+                    return
+                        near_equal(normal_a.x, normal_b.x) && near_equal(normal_a.y, normal_b.y) && near_equal(normal_a.z, normal_b.z) &&
+                        near_equal(texcoord_a.x, texcoord_b.x) && near_equal(texcoord_a.y, texcoord_b.y);
+                };
+                std::map<std::pair<GEO::index_t, GEO::index_t>, std::pair<GEO::index_t, GEO::index_t>> corners_of_edge; // directed
+                for (const GEO::index_t facet : mesh.facets) {
+                    for (GEO::index_t i = 0, count = mesh.facets.nb_vertices(facet); i < count; ++i) {
+                        const GEO::index_t next = (i + 1) % count;
+                        corners_of_edge[{mesh.facets.vertex(facet, i), mesh.facets.vertex(facet, next)}] = {mesh.facets.corner(facet, i), mesh.facets.corner(facet, next)};
+                    }
+                }
+                for (const auto& [edge, corners] : corners_of_edge) {
+                    const auto other = corners_of_edge.find({edge.second, edge.first});
+                    if ((edge.first > edge.second) || (other == corners_of_edge.end())) {
+                        continue;
+                    }
+                    const std::array<std::pair<GEO::index_t, GEO::index_t>, 2> ends{{{corners.first, other->second.second}, {corners.second, other->second.first}}};
+                    if (!is_smooth(ends[0].first, ends[0].second) || !is_smooth(ends[1].first, ends[1].second)) {
+                        continue;
+                    }
+                    ++smooth_edge_count;
+                    for (const std::pair<GEO::index_t, GEO::index_t>& end : ends) {
+                        const GEO::vec4f difference = attributes.corner_tangent.get(end.first) - attributes.corner_tangent.get(end.second);
+                        seam_count += (GEO::length(difference) > 1.0e-2f) ? 1 : 0;
+                    }
+                }
+            }
+            EXPECT_GT(smooth_edge_count, 100u) << id;
+            EXPECT_EQ(seam_count, 0u) << id << " preview " << (tangents == editor::Kit_tangents::preview) << " of " << smooth_edge_count << " smooth edges";
+        }
+    }
+}
+
 TEST(Kit_texcoords, k6_missing_and_mirrored_fail)
 {
     // No texture coordinate 0: no tangent, the facet's corners fail.
