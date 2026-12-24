@@ -1366,6 +1366,7 @@ erhe_target_sources_grouped(
     tools/screen_snap.cpp
     tools/screen_snap.hpp
     tools/selection_tool.cpp
+    tools/selection_snapshot.hpp
     tools/selection_tool.hpp
     tools/tool.cpp
     tools/tool.hpp

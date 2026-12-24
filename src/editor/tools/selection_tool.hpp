@@ -10,6 +10,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_utility/bit_helpers.hpp"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -39,6 +40,7 @@ class Icon_set;
 class Operation;
 class Scene_root;
 class Selection;
+class Selection_snapshot;
 class Tools;
 
 // What a request to select the item selects: a child of a locked kit layout node stands for the
@@ -57,6 +59,19 @@ public:
     auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override; // the key
     auto try_call() -> bool override;
     auto is_key_fallback() const -> bool override; // Escape first cancels what is held
+
+private:
+    App_context& m_context;
+};
+
+// Selects what was last deselected again (Selection::restore_last_selection()): Edit menu and Shift+Escape.
+class Selection_restore_command : public erhe::commands::Command
+{
+public:
+    Selection_restore_command(erhe::commands::Commands& commands, App_context& context);
+    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override; // the key
+    auto try_call() -> bool override;
+    auto is_key_fallback() const -> bool override; // the commands that cancel with Escape take it with Shift too
 
 private:
     App_context& m_context;
@@ -222,6 +237,7 @@ class Selection : public erhe::commands::Command_host
 {
 public:
     Selection(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus);
+    ~Selection() noexcept override;
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     void setup_xr_bindings(erhe::commands::Commands& commands, Headset_view& headset_view);
@@ -336,6 +352,18 @@ public:
     auto clear_selection                 () -> bool;
     // The items of every scene, the mesh components and the points of a curve or lattice; false when nothing was selected.
     auto deselect_all                    () -> bool;
+    // The items of every scene, as the user's deselect; clear_selection() is the programmatic one.
+    auto deselect_items                  () -> bool;
+    // The same for one host's items (clear_selection(host)): a plain click on a selected tree row.
+    void deselect_host_items             (erhe::Item_host* host);
+
+    // Restoring the last selection (doc/editor/selection.md "Restoring the last selection"): each deselect of the
+    // user takes a snapshot before it and hands it in after it; one that deselected nothing changes nothing.
+    [[nodiscard]] auto make_snapshot     () const -> Selection_snapshot;
+    void remember_deselected             (Selection_snapshot&& before);
+    // Replaces the selection by what was last deselected and is still there; false when there is none.
+    auto restore_last_selection          () -> bool;
+
     auto remove_from_selection           (const std::shared_ptr<erhe::Item_base>& item) -> bool;
     void sanity_check                    ();
 
@@ -370,6 +398,14 @@ public:
     void update_last_selected(const std::shared_ptr<erhe::Item_base>& item);
 
 private:
+    // A plain click on empty space: the items of the hovered scene, of every scene without one.
+    void deselect_hovered_scene();
+    // A plain click on a node: selects it alone in its scene, or deselects the scene when it was selected.
+    void select_node_alone(const std::shared_ptr<erhe::scene::Node>& picked, bool was_selected);
+    [[nodiscard]] auto get_restorable(const std::weak_ptr<erhe::Item_base>& item, bool was_hosted) const -> std::shared_ptr<erhe::Item_base>;
+    // Drops the remembered items and the active item that is_gone names.
+    void forget_deselected(const std::function<bool(const erhe::Item_base&)>& is_gone);
+
     void toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& picked, bool was_selected, bool clear_others);
 
     // Bone selection mode: the click acts on the JOINT NODE a hovered bone
@@ -387,6 +423,7 @@ private:
     Viewport_select_toggle_command m_viewport_select_toggle_command;
     Viewport_select_xr_command     m_viewport_select_xr_command;
     Selection_clear_command        m_clear_command;
+    Selection_restore_command      m_restore_command;
     Selection_delete_command       m_delete_command;
     Selection_cut_command          m_cut_command;
     Selection_copy_command         m_copy_command;
@@ -427,6 +464,7 @@ private:
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
     std::vector<std::shared_ptr<erhe::Item_base>> m_begin_selection_change_state;
     std::unordered_map<uint64_t, std::weak_ptr<erhe::Item_base>> m_last_selected_by_type;
+    std::unique_ptr<Selection_snapshot>           m_last_deselected; // never null, empty until the first deselect
     // Scratch membership set of set_selection(); holds no ownership and is
     // cleared after use so nothing is kept alive between calls.
     std::unordered_set<const erhe::Item_base*>    m_set_selection_lookup;

@@ -8,6 +8,7 @@
 #include "tools/dot_view.hpp"
 #include "tools/mesh_frame_overlay.hpp"
 #include "tools/screen_snap.hpp"
+#include "tools/selection_snapshot.hpp"
 #include "tools/vertex_walk.hpp"
 #include "tools/weld_state_cache.hpp"
 #include "transform/mesh_component_transform.hpp" // Scalar_input, Scalar_topology_step
@@ -1400,6 +1401,12 @@ private:
     // the last dab would be re-applied every frame (which, among other things,
     // undid the Clear button).
     uint64_t               m_paint_commit_request_frame{0};
+
+    // A plain box or brush stroke replaces the selection; one that then selects nothing is a deselect
+    // (doc/editor/selection.md "Restoring the last selection").
+    void begin_replacing_gesture();
+    void end_replacing_gesture  ();
+    std::optional<Selection_snapshot> m_replaced_selection; // from the clear to the end of the gesture
 
     // Crease sharpness editing (edge mode, doc/erhe/subdivision_crease_edges.md):
     // toolbar value applied to the selected edges via the undoable

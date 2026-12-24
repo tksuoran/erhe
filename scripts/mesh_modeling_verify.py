@@ -222,6 +222,7 @@ def run_region_select(e):
 
 
 TORUS = "mm_torus"
+DELETED = "mm_deleted"
 RECTANGLE = "mm_rectangle"
 
 
@@ -351,15 +352,146 @@ def run_loop_select_mcp(e):
     e.advance(2)
 
 
-def escape_with_popups(e, viewport):
-    """Escape closes an open menu, combo or context menu and leaves the selection; the next one deselects, Shift+Escape does not."""
-    window = viewport["title"]
+def open_gesture_combo(e, viewport):
+    """The selection gesture combo, right of Unweld; it reports no label."""
+    item = e.call("get_imgui_item_rect", {"window": viewport["title"], "label": "Unweld"})
+    rect = item.get("rect", item)
+    e.call("mouse_click", {"x": rect["x"] + rect["width"] + 25, "y": rect["y"] + 0.5 * rect["height"]})
 
-    def open_combo():
-        # The click gesture, right of Unweld; it reports no label.
-        item = e.call("get_imgui_item_rect", {"window": window, "label": "Unweld"})
-        rect = item.get("rect", item)
-        e.call("mouse_click", {"x": rect["x"] + rect["width"] + 25, "y": rect["y"] + 0.5 * rect["height"]})
+
+def empty_point(e, viewport):
+    """A window point near a corner of the viewport that hovers nothing; None when every corner is taken."""
+    margin = 40.0
+    for x in (margin, viewport["width"] - margin):
+        for y in (margin, viewport["height"] - margin):
+            pick = e.call("pick_at", {"x": x, "y": y})  # origin at the bottom left, the window's at the top left
+            if not any(slot["valid"] and (slot["slot"] != "grid") for slot in pick["slots"]):
+                return viewport["x"] + x, viewport["y"] + viewport["height"] - y
+    return None
+
+
+def restore_last_selection(e, viewport):
+    """Shift+Escape brings back what the user last deselected (doc/editor/selection.md "Restoring the last selection")."""
+    def items():
+        return sorted(item["name"] for item in e.call("get_selection")["items"])
+
+    def state():
+        selection = e.call("get_selection")
+        components = e.call("get_mesh_component_selection")
+        return items(), selection.get("active_item"), components["mode"], components["entries"]
+
+    def restored(label, before):
+        e.key("escape", ["shift"])
+        expect(f"{label}: Shift+Escape restores the item, the active item, the mode and the components", state(), before)
+
+    def message_count():
+        return e.call("get_editor_references")["selection_change_count"]
+
+    place_in_front_of_camera(e, BOX, distance=6.0)  # room around the box for the clicks on empty space
+    e.call("select_items", {"scene_name": e.scene, "paths": [BOX]})
+    e.select(mode="vertex", vertices=[0, 1])
+    before = state()
+    expect("the selection to lose: the box and two points", (before[0], before[2], e.counts()[0]), ([BOX], "vertex", 2))
+    depth = undo_count(e)
+
+    e.key("escape", [])
+    expect("Escape deselects both", (items(), e.counts()), ([], (0, 0, 0)))
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    messages = message_count()
+    restored("after Escape and a change to object mode", before)
+    expect("the restore is one selection change", message_count() - messages, 1)
+    restored("a second time (nothing to change)", before)
+    expect("the second restore is no selection change", message_count() - messages, 1)
+
+    e.key("escape", [])
+    e.key("escape", [])
+    restored("after an Escape with nothing selected", before)
+    e.key("escape", [])
+    e.call("select_items", {"scene_name": e.scene, "ids": []})
+    e.select(mode="face", facets=[0])
+    restored("in place of an MCP selection, which is not remembered", before)
+
+    e.key("a", ["menu"])
+    expect("Alt+A deselects the components only", (items(), e.counts()), ([BOX], (0, 0, 0)))
+    restored("after Alt+A", before)
+
+    empty = empty_point(e, viewport)
+    check_true("a corner of the viewport hovers nothing", empty is not None)
+    if empty is not None:
+        x, y = empty
+        e.key("c", [])  # the Paint gesture, whose plain click on empty space deselects
+        e.call("mouse_click", {"x": x, "y": y})
+        e.advance(4)
+        expect("a brush dab on empty space deselects the components", (items(), e.counts()), ([BOX], (0, 0, 0)))
+        restored("after a brush dab on empty space", before)
+        open_gesture_combo(e, viewport)
+        e.advance(3)
+        e.call("imgui_click", {"label": "Click"})
+        e.advance(3)
+
+        e.call("clear_mesh_component_selection")
+        e.call("set_mesh_component_mode", {"mode": "bone"})
+        e.call("mouse_click", {"x": x, "y": y})
+        e.advance(3)
+        expect("a click on empty space in Bone mode deselects the items", items(), [])
+        e.key("escape", ["shift"])
+        expect("Shift+Escape restores them, no components, the mode as it is", (items(), e.counts(), state()[2]), ([BOX], (0, 0, 0), "bone"))
+        e.call("set_mesh_component_mode", {"mode": "object"})
+    expect("deselecting and restoring make no undo entry", undo_count(e), depth)
+
+    # Shift+Escape with a node gone, and with it back.
+    e.call("create_shape", {"scene_name": e.scene, "shape": "box", "name": DELETED, "steps": [0, 0, 0], "motion_mode": "none"})
+    e.advance(4)
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": DELETED, "translation": [0.0, 200.0, 0.0]})
+    e.call("select_items", {"scene_name": e.scene, "paths": [BOX, DELETED]})
+    both = sorted([BOX, DELETED])
+    expect("two nodes selected", items(), both)
+
+    # A plain click on a selected object deselects its scene, on another object it replaces the selection.
+    place_in_front_of_camera(e, BOX)  # before the scene's own shapes
+    offset = 0.2 * viewport["height"]  # on the box, clear of the gizmo
+    x, y = viewport["x"] + (0.5 * viewport["width"]) - offset, viewport["y"] + (0.5 * viewport["height"]) + offset
+    check_pick(e, viewport, BOX, x, y)
+
+    def click_box():
+        e.call("mouse_click", {"x": x, "y": y})
+        e.advance(3)
+        return items()
+
+    expect("a click on a selected object deselects both", click_box(), [])
+    e.key("escape", ["shift"])
+    expect("Shift+Escape restores both", items(), both)
+    e.call("select_items", {"scene_name": e.scene, "paths": [DELETED]})
+    expect("a click on another object selects it instead", click_box(), [BOX])
+    e.key("escape", ["shift"])
+    expect("which is not remembered: Shift+Escape restores the two from before", items(), both)
+    e.key("escape", [])
+
+    def delete_node():
+        e.call("select_items", {"scene_name": e.scene, "paths": [DELETED]})
+        e.call("delete_selected_scene_items", {"scene_name": e.scene})
+        wait_idle(e)
+
+    delete_node()
+    e.key("escape", ["shift"])
+    expect("a deleted node is left out", items(), [BOX])
+    e.call("undo")
+    wait_idle(e)
+    e.call("Selection.restore")
+    e.advance(2)
+    expect("the command, with the deletion undone, restores both", items(), both)
+    e.call("select_items", {"scene_name": e.scene, "paths": [DELETED]})
+    e.key("escape", [])
+    delete_node()
+    e.call("select_items", {"scene_name": e.scene, "paths": [BOX]})
+    e.key("escape", ["shift"])
+    expect("with everything remembered gone the present selection stays", items(), [BOX])
+    e.key("escape", [])
+
+
+def escape_with_popups(e, viewport):
+    """Escape closes an open menu, combo or context menu and leaves the selection; the next one deselects, Shift+Escape restores."""
+    window = viewport["title"]
 
     def open_context_menu():
         tree = next(w["name"] for w in e.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy"))
@@ -375,7 +507,7 @@ def escape_with_popups(e, viewport):
     openers = {
         "main menu":     lambda: e.call("imgui_click", {"window": "##MainMenuBar", "label": "Commands"}),
         "viewport menu": lambda: e.call("imgui_click", {"window": window, "label": "Vectors"}),
-        "combo":         open_combo,
+        "combo":         lambda: open_gesture_combo(e, viewport),
         "context menu":  open_context_menu
     }
     for name, open_popup in openers.items():
@@ -390,10 +522,11 @@ def escape_with_popups(e, viewport):
             presses += 1
             kept = kept and (corners() == before)
         check_true(f"Escape closes the {name} and keeps the selected corners", bool(opened) and not popups() and kept, f"open {opened}, then {popups()}, {len(corners())} entries")
-        e.key("escape", ["shift"])
-        check_true(f"Shift+Escape leaves the selection ({name})", kept and (corners() == before), f"{len(corners())} entries")
         e.key("escape", [])
         expect(f"the next Escape deselects ({name})", (e.counts(), len(e.call("get_selection")["items"])), ((0, 0, 0), 0))
+        e.key("escape", ["shift"])
+        check_true(f"Shift+Escape restores the corners ({name})", corners() == before, f"{len(corners())} entries")
+    e.key("escape", [])
     e.call("set_mesh_component_mode", {"mode": "vertex"})
 
 
@@ -436,6 +569,8 @@ def run_loop_select_clicks(e):
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("clear_mesh_component_selection")
 
+    restore_last_selection(e, viewport)
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
     escape_with_popups(e, viewport)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
 

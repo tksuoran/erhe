@@ -11,6 +11,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
+#include "tools/selection_snapshot.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
 #include "transform/transform_tool.hpp"
@@ -637,6 +638,24 @@ auto Curve_tool::select_curve_points(const std::shared_ptr<erhe::scene::Curve>& 
     return true;
 }
 
+auto Curve_tool::get_point_selection() const -> Curve_point_selection
+{
+    return Curve_point_selection{.curve = m_target, .points = m_selection, .segment = m_selected_segment};
+}
+
+void Curve_tool::restore_point_selection(const Curve_point_selection& point_selection)
+{
+    m_target_stale = true;
+    static_cast<void>(update_point_set());
+    const std::shared_ptr<erhe::scene::Curve> curve = m_target.lock();
+    if (!curve || (curve != point_selection.curve.lock())) {
+        return;
+    }
+    m_selection        = point_selection.points;
+    m_selected_segment = point_selection.segment;
+    prune_selection();
+}
+
 auto Curve_tool::get_point_frame_rotation() const -> glm::quat
 {
     const std::shared_ptr<erhe::scene::Curve> curve = m_target.lock();
@@ -924,7 +943,10 @@ auto Curve_tool::on_select_miss() -> bool
     const Miss_action action = m_miss_action;
     m_miss_action = Miss_action::none;
     if (action == Miss_action::clear) {
-        return clear_point_selection();
+        Selection_snapshot before = m_context.selection->make_snapshot();
+        const bool had_points = clear_point_selection();
+        m_context.selection->remember_deselected(std::move(before));
+        return had_points;
     }
     if ((action != Miss_action::insert) || !m_insert_location.has_value()) {
         return false;

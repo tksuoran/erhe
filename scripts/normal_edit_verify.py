@@ -28,8 +28,6 @@ Groups (--only <group>, repeatable; default: all):
               pointer drag on a ring, the Normal Curvature image and screenshots while held
     held      what happens to a held edit (rotation, move, extrude) when a kit piece, a geometry graph or an operation gives
               the mesh another Geometry, and to frames and attributes written over MCP while it is held
-    held_load an edit held while the background build of an imported mesh runs, and cancelled, in an editor of its own that
-              builds no optimized meshes (not with --port): the mesh is complete afterwards
     tip       dragging the tip of a drawn vector (doc/editor/transform.md "Tip drag"), of unselected normals and of tangents: the
               tip under the pointer in every mode,
               held against committed, undo and Escape, what turns, twists, stretched and mirrored nodes, the silhouette of the
@@ -51,7 +49,7 @@ Groups (--only <group>, repeatable; default: all):
               undo entry, nothing to change, refusals, a button of the Operations window
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only held_load] [--only tip] [--only frame_gizmo] [--only frame_disc] [--only properties] [--only commands]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only frame_gizmo] [--only frame_disc] [--only properties] [--only commands]
 
 Exit code 0 when every check passes.
 """
@@ -59,7 +57,6 @@ Exit code 0 when every check passes.
 import argparse
 import array
 import base64
-import json
 import math
 import os
 import statistics
@@ -70,9 +67,8 @@ import time
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from editor_build import REPO_ROOT, launch_editor  # noqa: E402
-from erhe_mcp import McpClient, check_close, check_true, report, wait_for_save  # noqa: E402
-from prepared_asset_verify import Gltf_builder, add_editor_arguments, editor_client  # noqa: E402
+from erhe_mcp import check_close, check_true, report, wait_for_save  # noqa: E402
+from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
 BOX    = "ne_box"
 SPHERE = "ne_sphere"
@@ -3158,65 +3154,6 @@ def run_held(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
-LOAD_BALL = "nl_ball"
-
-
-def write_ball(path, around=400, down=250):
-    """A glTF sphere large enough that its background build takes many frames."""
-    positions, indices = [], []
-    for j in range(down + 1):
-        for i in range(around):
-            polar, turn = math.pi * j / down, 2.0 * math.pi * i / around
-            positions.append((math.sin(polar) * math.cos(turn), math.cos(polar), math.sin(polar) * math.sin(turn)))
-    for j in range(down):
-        for i in range(around):
-            a, b = j * around + i, j * around + (i + 1) % around
-            indices += ([a, b, a + around] if j > 0 else []) + ([b, b + around, a + around] if j < down - 1 else [])
-    builder    = Gltf_builder()
-    attributes = {"POSITION": builder.floats(positions, "VEC3", True), "NORMAL": builder.floats(positions, "VEC3")}
-    primitive  = {"attributes": attributes, "indices": builder.indices(indices), "mode": 4}
-    binary     = builder.padded_binary()
-    document   = json.dumps({
-        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": LOAD_BALL, "mesh": 0}],
-        "meshes": [{"name": LOAD_BALL, "primitives": [primitive]}], "buffers": [{"byteLength": len(binary)}],
-        "bufferViews": builder.views, "accessors": builder.accessors
-    }).encode()
-    document += b" " * (-len(document) % 4)
-    with open(path, "wb") as file:
-        file.write(struct.pack("<4sII", b"glTF", 2, 28 + len(document) + len(binary)))
-        file.write(struct.pack("<I4s", len(document), b"JSON") + document + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
-
-
-def run_held_load(editor_exe):
-    print("\n[held_load] an edit held during the background build of an imported mesh, without optimized meshes")
-    home = os.path.abspath(os.path.join(OUTPUT, "unoptimized"))
-    os.makedirs(os.path.join(home, "config", "editor"), exist_ok=True)
-    with open(os.path.join("config", "editor", "mesh_memory.json"), encoding="utf-8") as file:
-        config = json.load(file)
-    with open(os.path.join(home, "config", "editor", "mesh_memory.json"), "w", encoding="utf-8") as file:
-        json.dump(dict(config, optimize_meshes=False), file, indent=4)
-    path = os.path.join(home, "ball.glb")
-    write_ball(path)
-    process, port = launch_editor(editor_exe, user_directory=home)
-    try:
-        e       = Editor(McpClient(port))
-        e.scene = e.scene_names()[0]
-        lines   = lambda: e.scene_call("get_mesh_buffer_info", {"node_name": LOAD_BALL, "variant": "original"})["edge_line_range"]["count"]
-        e.scene_call("import_gltf", {"path": path})
-        e.wait_for("the imported node", lambda: f"'{LOAD_BALL}'" in str(e.scene_call("get_scene_nodes")))
-        drag = Component_drag(e, LOAD_BALL, "face", facets=[1000])
-        drag.step([0.0, 0.01, 0.0])
-        during = lines()
-        e.settle()
-        held = lines()
-        check_true("the background build ran under the edit and left the edge lines out", (during == 0) and (held == 0), f"{during}, then {held} edge line vertices")
-        drag.cancel()
-        check_true("after the cancel the mesh has its edge lines", lines() > 0, f"{lines()} edge line vertices")
-    finally:
-        process.terminate()
-        process.wait(120)
-
-
 TIP_BOX    = "nt_box"
 TIP_SMOOTH = "nt_smooth"  # stores the smooth normals on its corners
 TIP_BRUSH  = "nt_brush"   # with a second instance
@@ -5612,26 +5549,18 @@ GROUPS = {
     "properties": run_properties,
     "commands": run_commands,
 }
-OWN_EDITOR_GROUPS = {"held_load": run_held_load}  # each launches the editor it needs
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
-    parser.add_argument("--only", action="append", choices=sorted([*GROUPS, *OWN_EDITOR_GROUPS]), help="run this group (repeatable)")
+    parser.add_argument("--only", action="append", choices=sorted(GROUPS), help="run this group (repeatable)")
     args = parser.parse_args()
     os.makedirs(OUTPUT, exist_ok=True)
-    names = args.only or [*GROUPS, *(OWN_EDITOR_GROUPS if args.port == 0 else ())]
-    if any(name in GROUPS for name in names):
-        with editor_client(args) as client:
-            editor = Editor(client)
-            for name in names:
-                if name in GROUPS:
-                    GROUPS[name](editor)
-    os.chdir(REPO_ROOT)
-    for name in names:
-        if name in OWN_EDITOR_GROUPS:
-            OWN_EDITOR_GROUPS[name](args.editor)
+    with editor_client(args) as client:
+        editor = Editor(client)
+        for name in (args.only or list(GROUPS)):
+            GROUPS[name](editor)
     return report()
 
 

@@ -34,6 +34,7 @@
 #include "tools/clipboard.hpp"
 #include "tools/lattice_tool.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/selection_snapshot.hpp"
 #include "tools/tools.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -306,6 +307,23 @@ auto Viewport_select_xr_command::try_call() -> bool
 
 //
 
+namespace {
+
+// Whether the deselect and restore keys are refused now (doc/editor/selection.md "Deselecting everything").
+[[nodiscard]] auto is_selection_key_refused(App_context& context) -> bool
+{
+    // These windows and the graph editors have uses of their own for the key.
+    const bool is_taken =
+        ((context.animation_window != nullptr) && context.animation_window->owns_delete_key()) ||
+        ((context.timeline_window  != nullptr) && context.timeline_window->has_focus()) ||
+        (context.selection->get_edit_focus_graph_editor() != nullptr);
+    // A drag works on what is selected; a press that has not moved yet may become one.
+    const bool is_pressed = (context.commands->get_active_mouse_command() != nullptr) || (context.commands->last_mouse_button_bits() != 0u);
+    return is_taken || is_pressed;
+}
+
+} // anonymous namespace
+
 Selection_clear_command::Selection_clear_command(erhe::commands::Commands& commands, App_context& app_context)
     : Command  {commands, "Selection.clear"}
     , m_context{app_context}
@@ -314,17 +332,7 @@ Selection_clear_command::Selection_clear_command(erhe::commands::Commands& comma
 
 auto Selection_clear_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
 {
-    // These windows and the graph editors have uses of their own for the key.
-    const bool is_taken =
-        ((m_context.animation_window != nullptr) && m_context.animation_window->owns_delete_key()) ||
-        ((m_context.timeline_window  != nullptr) && m_context.timeline_window->has_focus()) ||
-        (m_context.selection->get_edit_focus_graph_editor() != nullptr);
-    // A drag works on what is selected; a press that has not moved yet may become one.
-    const bool is_pressed = (m_context.commands->get_active_mouse_command() != nullptr) || (m_context.commands->last_mouse_button_bits() != 0u);
-    if (is_taken || is_pressed) {
-        return false;
-    }
-    return try_call();
+    return !is_selection_key_refused(m_context) && try_call();
 }
 
 auto Selection_clear_command::is_key_fallback() const -> bool
@@ -335,6 +343,29 @@ auto Selection_clear_command::is_key_fallback() const -> bool
 auto Selection_clear_command::try_call() -> bool
 {
     return m_context.selection->deselect_all();
+}
+
+//
+
+Selection_restore_command::Selection_restore_command(erhe::commands::Commands& commands, App_context& app_context)
+    : Command  {commands, "Selection.restore"}
+    , m_context{app_context}
+{
+}
+
+auto Selection_restore_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    return !is_selection_key_refused(m_context) && try_call();
+}
+
+auto Selection_restore_command::is_key_fallback() const -> bool
+{
+    return true;
+}
+
+auto Selection_restore_command::try_call() -> bool
+{
+    return m_context.selection->restore_last_selection();
 }
 
 //
@@ -467,12 +498,14 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     , m_viewport_select_toggle_command{commands, context}
     , m_viewport_select_xr_command    {commands, context}
     , m_clear_command                 {commands, context}
+    , m_restore_command               {commands, context}
     , m_delete_command                {commands, context}
     , m_cut_command                   {commands, context}
     , m_copy_command                  {commands, context}
     , m_duplicate_command             {commands, context}
     , m_group_command                 {commands, context}
     , m_range_selection               {*this}
+    , m_last_deselected               {std::make_unique<Selection_snapshot>()}
 {
     m_items_removed_subscription = app_message_bus.items_removed.subscribe(
         [this](Items_removed_message& message) {
@@ -482,6 +515,7 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.register_command            (&m_viewport_select_command);
     commands.register_command            (&m_delete_command);
     commands.register_command            (&m_clear_command);
+    commands.register_command            (&m_restore_command);
     commands.register_command            (&m_viewport_select_xr_command);
     commands.register_command            (&m_cut_command);
     commands.register_command            (&m_copy_command);
@@ -489,6 +523,7 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.register_command            (&m_group_command);
     commands.bind_command_to_mouse_button(&m_viewport_select_command, erhe::window::Mouse_button_left, erhe::commands::Button_trigger::Button_released);
     commands.bind_command_to_key         (&m_clear_command,           erhe::window::Key_escape,        erhe::commands::Button_trigger::Button_pressed, 0u);
+    commands.bind_command_to_key         (&m_restore_command,         erhe::window::Key_escape,        erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_shift);
     commands.bind_command_to_key         (&m_delete_command,          erhe::window::Key_delete);
     commands.bind_command_to_key         (&m_cut_command,             erhe::window::Key_x,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key         (&m_copy_command,            erhe::window::Key_insert,        erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
@@ -497,6 +532,7 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.bind_command_to_key         (&m_group_command,           erhe::window::Key_g,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
 
     commands.bind_command_to_menu(&m_clear_command,     "Edit.Clear Selection");
+    commands.bind_command_to_menu(&m_restore_command,   "Edit.Restore Last Selection");
     commands.bind_command_to_menu(&m_delete_command,    "Edit.Delete");
     commands.bind_command_to_menu(&m_cut_command,       "Edit.Cut");
     commands.bind_command_to_menu(&m_copy_command,      "Edit.Copy");
@@ -524,8 +560,11 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     m_viewport_select_command.set_host(this);
     m_viewport_select_xr_command.set_host(this);
     m_clear_command.set_host(this);
+    m_restore_command.set_host(this);
     m_delete_command.set_host(this);
 }
+
+Selection::~Selection() noexcept = default;
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 void Selection::setup_xr_bindings(erhe::commands::Commands& commands, Headset_view& headset_view)
@@ -584,6 +623,7 @@ auto Selection::clear_selection(erhe::Item_host* host, const Active_item active_
         if (current_active && is_hosted_or_defined_by(*current_active, host)) {
             write_active_item({});
         }
+        forget_deselected([this, host](const erhe::Item_base& item) { return is_hosted_or_defined_by(item, host); });
     }
 
     bool removed_any{false};
@@ -1446,14 +1486,7 @@ auto Selection::on_viewport_select_bone(const bool toggle) -> bool
     const std::shared_ptr<erhe::scene::Node> joint = m_hover_bone_joint.lock();
     if (!joint) {
         if (!toggle) {
-            // Empty space: clear within the hovered scene only, like the object
-            // path - other scenes keep their selection.
-            Scene_root* const hover_scene_root = (m_hover_scene_view != nullptr) ? m_hover_scene_view->get_scene_root().get() : nullptr;
-            if (hover_scene_root != nullptr) {
-                clear_selection(static_cast<erhe::Item_host*>(hover_scene_root));
-            } else {
-                clear_selection();
-            }
+            deselect_hovered_scene();
         }
         return true;
     }
@@ -1474,8 +1507,10 @@ auto Selection::on_viewport_select_bone(const bool toggle) -> bool
         return true;
     }
 
-    clear_selection(joint->get_item_host());
-    if (!was_selected) {
+    if (was_selected) {
+        deselect_host_items(joint->get_item_host());
+    } else {
+        clear_selection(joint->get_item_host());
         add_to_selection(item);
     }
     return true;
@@ -1502,19 +1537,9 @@ auto Selection::on_viewport_select() -> bool
     }
 
     if (!m_hover_content) {
-        // Plain click on empty space deselects within the hovered scene only;
-        // other scenes (and non-hosted items) keep their selection.
-        Scene_root* const hover_scene_root = (m_hover_scene_view != nullptr) ? m_hover_scene_view->get_scene_root().get() : nullptr;
-        if (hover_scene_root != nullptr) {
-            m_range_selection.reset(static_cast<erhe::Item_host*>(hover_scene_root));
-            clear_selection(static_cast<erhe::Item_host*>(hover_scene_root));
-        } else {
-            clear_selection();
-        }
+        deselect_hovered_scene();
     } else {
-        erhe::Item_host* const host = shared_hover_node->get_item_host();
-        m_range_selection.reset(host);
-        toggle_node_selection(shared_hover_node, was_selected, true);
+        select_node_alone(shared_hover_node, was_selected);
     }
     return true;
 }
@@ -1555,8 +1580,7 @@ auto Selection::on_viewport_select_xr() -> bool
     }
     // Clear the scene's selection, then select the node unless it was selected.
     const bool was_selected = is_in_selection(shared_hover_node);
-    m_range_selection.reset(shared_hover_node->get_item_host());
-    toggle_node_selection(shared_hover_node, was_selected, true);
+    select_node_alone(shared_hover_node, was_selected);
     return true;
 }
 
@@ -1586,14 +1610,150 @@ auto Selection::clear_selection() -> bool
     return true;
 }
 
+void Selection::deselect_hovered_scene()
+{
+    // Other scenes and the items in no scene stay selected.
+    Scene_root* const hover_scene_root = (m_hover_scene_view != nullptr) ? m_hover_scene_view->get_scene_root().get() : nullptr;
+    if (hover_scene_root != nullptr) {
+        deselect_host_items(static_cast<erhe::Item_host*>(hover_scene_root));
+    } else {
+        deselect_items();
+    }
+}
+
+void Selection::deselect_host_items(erhe::Item_host* const host)
+{
+    Selection_snapshot before = make_snapshot();
+    clear_selection(host);
+    remember_deselected(std::move(before));
+}
+
+void Selection::select_node_alone(const std::shared_ptr<erhe::scene::Node>& picked, const bool was_selected)
+{
+    erhe::Item_host* const host = picked->get_item_host();
+    Selection_snapshot before = make_snapshot();
+    m_range_selection.reset(host);
+    toggle_node_selection(picked, was_selected, true);
+    // With another node selected in its place it was no deselect.
+    if (get_hosted_selection(host).empty()) {
+        remember_deselected(std::move(before));
+    }
+}
+
+auto Selection::deselect_items() -> bool
+{
+    Selection_snapshot before = make_snapshot();
+    const bool had_items = clear_selection();
+    remember_deselected(std::move(before));
+    return had_items;
+}
+
 auto Selection::deselect_all() -> bool
 {
+    Selection_snapshot before = make_snapshot();
     // Points first: they belong to a selected curve or lattice.
     const bool had_curve_points   = (m_context.curve_tool   != nullptr) && m_context.curve_tool->clear_point_selection();
     const bool had_lattice_points = (m_context.lattice_tool != nullptr) && m_context.lattice_tool->clear_point_selection();
     const bool had_components     = (m_context.mesh_component_selection_tool != nullptr) && m_context.mesh_component_selection_tool->deselect_all();
     const bool had_items          = clear_selection();
+    remember_deselected(std::move(before));
     return had_curve_points || had_lattice_points || had_components || had_items;
+}
+
+auto Selection::make_snapshot() const -> Selection_snapshot
+{
+    const auto make_item = [](const std::shared_ptr<erhe::Item_base>& item) -> Selection_snapshot::Item {
+        return Selection_snapshot::Item{.item = item, .is_hosted = item && (item->get_item_host() != nullptr)};
+    };
+    Selection_snapshot snapshot;
+    snapshot.items.reserve(m_selection.size());
+    for (const std::shared_ptr<erhe::Item_base>& item : m_selection) {
+        snapshot.items.push_back(make_item(item));
+    }
+    snapshot.active_item = make_item(m_active_item.lock());
+    if (m_context.mesh_component_selection != nullptr) {
+        const Mesh_component_selection& components = *m_context.mesh_component_selection;
+        snapshot.component_mode = components.get_mode();
+        for (const Mesh_component_entry& entry : components.get_entries()) {
+            if (!entry.is_empty() && components.is_live(entry)) {
+                snapshot.component_entries.push_back(entry);
+            }
+        }
+    }
+    if (m_context.curve_tool != nullptr) {
+        snapshot.curve_points = m_context.curve_tool->get_point_selection();
+    }
+    return snapshot;
+}
+
+void Selection::remember_deselected(Selection_snapshot&& before)
+{
+    const bool lost_items      = m_selection.size() < before.items.size();
+    const bool lost_components = !before.component_entries.empty() && m_context.mesh_component_selection->is_empty();
+    const bool lost_points     =
+        (!before.curve_points.points.empty() || before.curve_points.segment.has_value()) &&
+        !m_context.curve_tool->has_point_selection();
+    if (lost_items || lost_components || lost_points) {
+        *m_last_deselected = std::move(before);
+    }
+}
+
+auto Selection::get_restorable(const std::weak_ptr<erhe::Item_base>& item, const bool was_hosted) const -> std::shared_ptr<erhe::Item_base>
+{
+    // The undo history can keep a removed item alive (it has no host then), and a scene whose opening was undone.
+    const std::shared_ptr<erhe::Item_base> locked = item.lock();
+    if (!locked || (was_hosted && !m_context.app_scenes->is_host_registered(locked->get_item_host()))) {
+        return {};
+    }
+    return locked;
+}
+
+void Selection::forget_deselected(const std::function<bool(const erhe::Item_base&)>& is_gone)
+{
+    const auto is_forgotten = [&is_gone](const Selection_snapshot::Item& entry) -> bool {
+        const std::shared_ptr<erhe::Item_base> item = entry.item.lock();
+        return !item || is_gone(*item);
+    };
+    std::erase_if(m_last_deselected->items, is_forgotten);
+    if (is_forgotten(m_last_deselected->active_item)) {
+        m_last_deselected->active_item = {};
+    }
+}
+
+auto Selection::restore_last_selection() -> bool
+{
+    const Selection_snapshot& snapshot = *m_last_deselected;
+    std::vector<std::shared_ptr<erhe::Item_base>> items;
+    for (const Selection_snapshot::Item& entry : snapshot.items) {
+        const std::shared_ptr<erhe::Item_base> item = get_restorable(entry.item, entry.is_hosted);
+        if (item) {
+            items.push_back(item);
+        }
+    }
+    std::vector<Mesh_component_entry> component_entries;
+    for (const Mesh_component_entry& entry : snapshot.component_entries) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = entry.mesh.lock();
+        if (mesh && m_context.app_scenes->is_host_registered(mesh->get_item_host()) && m_context.mesh_component_selection->is_live(entry)) {
+            component_entries.push_back(entry);
+        }
+    }
+    if (items.empty() && component_entries.empty()) {
+        return false; // the present selection stays
+    }
+
+    set_selection(items, get_restorable(snapshot.active_item.item, snapshot.active_item.is_hosted));
+    if (m_context.mesh_component_selection_tool != nullptr) {
+        static_cast<void>(m_context.mesh_component_selection_tool->deselect_all());
+        if (!component_entries.empty()) {
+            m_context.mesh_component_selection->set_mode(snapshot.component_mode);
+            m_context.mesh_component_selection_tool->restore_selection(std::move(component_entries));
+        }
+    }
+    // Last: the curve tool edits the curve once it is selected.
+    if (m_context.curve_tool != nullptr) {
+        m_context.curve_tool->restore_point_selection(snapshot.curve_points);
+    }
+    return true;
 }
 
 void Selection::toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& picked, const bool was_selected, const bool clear_others)

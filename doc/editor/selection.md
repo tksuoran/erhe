@@ -66,9 +66,11 @@ removed node back into the selection.
   selection-clearing side effect, which is what `clear_selection(host)` uses.
   A range running in another scene's tree is never cancelled by work in this
   one.
-- A plain click on empty space in a viewport deselects within the hovered
-  scene only; other scenes and the non-hosted items keep their selection.
-  With no hovered scene it clears everything.
+- A plain click on empty space in a viewport deselects in Bone mode, within the
+  hovered scene only; other scenes and the non-hosted items keep their
+  selection. With no hovered scene it clears everything. In Object mode it
+  leaves the selection (`on_viewport_select_try_ready()` takes a click on
+  content only).
 
 ## The active scene
 
@@ -212,3 +214,30 @@ while a mouse button is held in a viewport, a press on a gizmo that has not move
 Animation, Timeline or graph editor window has the edit focus. The Selection
 window's "Clear Selection" button clears the items of every scene.
 
+## Restoring the last selection
+
+`Selection.restore` (Shift+Escape, Edit > Restore Last Selection) runs
+`Selection::restore_last_selection()`: it selects what the user last deselected again. A deselect is
+no undo entry, and neither is a restore. The command is a key fallback refused in the same cases as
+`Selection.clear` (`is_selection_key_refused()`), so a running edit keeps its selection.
+
+- What counts as a deselect: Escape and Edit > Clear Selection (`deselect_all()`), the Selection window's
+  button (`deselect_items()`), a plain click on a selected object, bone or tree row, Alt+A and the toolbar's
+  None, a click on empty space in Bone mode, a plain box or brush stroke of the component gestures that
+  selects nothing, and a click off the points of a curve. Each takes `make_snapshot()` before it and hands it
+  to `remember_deselected()` after it, which keeps it when items, components or points were lost: a deselect
+  of nothing keeps what is remembered. A click that selects another object in place of the selection is no
+  deselect. `clear_selection()`, `Mesh_component_selection::clear_all()` and the MCP selection tools remember
+  nothing.
+- A snapshot (`Selection_snapshot`, `src/editor/tools/selection_snapshot.hpp`) is the whole selection: the items of
+  every scene, the active item, the mesh components with their component mode, and the points or the segment of
+  the curve being edited. One is remembered, the last. A lattice keeps its selected point through a deselect, so it
+  shows again with the lattice.
+- A restore replaces the present selection, with one `Selection_message`, and sets the component mode when it
+  brings components back. What is remembered stays, so a second restore changes nothing.
+- Left out are items that are deleted or whose scene is closed, components that are not live
+  (`Mesh_component_selection::is_live()`), and points the curve no longer has. When no item and no component is
+  left, the present selection stays. An undone deletion makes the item restorable again.
+- A snapshot holds weak references only. The undo history can keep a removed item alive, so a restore takes an
+  item that was in a scene only while an open scene hosts it. A closing scene also takes the items it defines
+  out of the snapshot.

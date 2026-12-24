@@ -1512,8 +1512,12 @@ void Item_tree::item_update_selection(const std::shared_ptr<erhe::Item_base>& it
             // Plain click deselects within the clicked item's host (its scene,
             // or the non-hosted bucket for library items) only; other scenes'
             // selections are left untouched.
-            range_selection.reset(item->get_item_host());
-            m_context.selection->clear_selection(item->get_item_host());
+            if (was_selected) {
+                m_context.selection->deselect_host_items(item->get_item_host());
+            } else {
+                range_selection.reset(item->get_item_host());
+                m_context.selection->clear_selection(item->get_item_host());
+            }
             SPDLOG_LOGGER_TRACE(
                 log_tree,
                 "mouse button release without modifier keys on {} {} - {} selecting it",

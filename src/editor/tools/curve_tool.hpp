@@ -22,6 +22,7 @@ namespace erhe::scene    { class Curve; }
 namespace editor {
 
 class App_message_bus;
+class Curve_point_selection;
 class Curve_set_operation;
 enum class Operation_outcome : unsigned int;
 class Curve_tool;
@@ -132,6 +133,9 @@ public:
     void get_selected_point_indices(std::vector<std::size_t>& out_indices) const;
     // Makes curve the only selected item and the tool's target, then sets its point selection.
     auto select_curve_points(const std::shared_ptr<erhe::scene::Curve>& curve, std::span<const Curve_point_ref> refs, Point_select select) -> bool;
+    // The point selection as a whole, and its return to the curve while that is the target; points gone since are left out.
+    [[nodiscard]] auto get_point_selection() const -> Curve_point_selection;
+    void restore_point_selection(const Curve_point_selection& point_selection);
     [[nodiscard]] auto can_run(Curve_tool_action action) const -> bool;
     // False while a graph editor holds the edit focus: the Delete key is then the graph editor's.
     [[nodiscard]] auto is_scene_delete_key_target() const -> bool;

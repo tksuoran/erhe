@@ -60,16 +60,13 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
 - **S11 USD:** built (`doc/erhe/usd.md` "Tangents"). USD tree: `build/Ninja_Vulkan_Usd_Debug_clang`. Open: the glTF sections of `scene_roundtrip_verify.py` were not run with it (S12 does); a wrong-sized `normals` array is not reported (from reading the code).
-- **S11b Fixes from review R3:** built (`doc/editor/selection.md` "Deselecting everything", `doc/erhe/commands.md` "Binding model", `doc/erhe/imgui.md` "Input routing", `doc/editor/properties_window.md` "Selected elements"); the unit tests of `erhe_commands_tests` and `erhe_primitive_tests` pass.
-  - Editor runs still to do, when the `level-kit` session says that the GPU is free, at most 3 editors at a time: `mesh_modeling_verify.py --only loop_select`; `normal_edit_verify.py` with `--only` `frame_gizmo`, `frame_disc`, `properties`, `held`, `held_load` and `move`; `curve_verify.py --sections base,viewport,hover`. With an editor built from commit 74a8200c9, `frame_gizmo` and `held_load` have to fail.
-  - `held_load` (a cancelled edit during a mesh's finalize, with `optimize_meshes` off) has never run and depends on the finalize outlasting some frames: it goes if it is unreliable.
-  - Open: the generic Properties rows ignore the first item's own value typed into a "mixed" component; brush strokes with Escape and popups of an in-scene ImGui host have no check.
+- **S11b Fixes from review R3:** built (`doc/editor/selection.md` "Deselecting everything", `doc/erhe/commands.md` "Binding model", `doc/erhe/imgui.md` "Input routing", `doc/editor/properties_window.md` "Selected elements"); its checks pass, and the one for a press on a gizmo fails without the fix.
+  - Open: the finalize after a cancelled edit with `optimize_meshes` off is checked by reading only, since the background build of an imported mesh ends before a script can hold an edit; the generic Properties rows ignore the first item's own value typed into a "mixed" component; brush strokes with Escape and popups of an in-scene ImGui host have no check.
   - Not reviewed by R3: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
-- **S11c Restore Last Selection:** the next step, coded by Opus (ruling "Restore selection").
-  - A command on Shift+Escape and Edit > Restore Last Selection brings back what `Selection::deselect_all()` last removed: the items with the active item, the mesh components with their mode, and the points of a curve or lattice. A click on empty space and Alt+A count too, since they lose a selection the same way; a deselect of nothing keeps what is remembered.
-  - It is no undo entry. What is gone or changed since is left out: removed items, closed scenes, and components of a mesh whose Geometry was replaced (`Mesh_component_selection::is_live()`). What is remembered holds no item alive.
-  - Its key binding is a fallback (`Command::is_key_fallback()`) with the Shift mask, so the commands that cancel with Escape come first. It is refused as Escape is, during a drag and while another window has the edit focus.
-- **S12 Final pass:** documentation, changelog and the full test runs below.
+- **S11c Restore Last Selection:** built (`doc/editor/selection.md` "Restoring the last selection"). Not reviewed by Fable.
+  - No check: clicks on a selected tree row, bone or Layers row, the Selection window's button, the menu entry, a box drag over nothing, a Face mode brush stroke, a curve segment, a closed scene, two scenes, refusal during a drag.
+  - Open for the user: a plain click on empty space deselects nothing, in Object mode and in the component modes.
+- **S12 Final pass:** the next step, coded by Sonnet: documentation, changelog and the full test runs below, at most 3 editors at a time (each takes about 2.2 GB of GPU memory). The branch starts from e70f468e5 and local `main` has moved on: rebase first, then test.
 
 ## Risks
 

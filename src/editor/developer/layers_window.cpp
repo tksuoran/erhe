@@ -90,8 +90,10 @@ void Layers_window::imgui()
             }
         } else {
             bool was_selected = item_clicked->is_selected();
-            m_context.selection->clear_selection();
-            if (!was_selected) {
+            if (was_selected) {
+                m_context.selection->deselect_items();
+            } else {
+                m_context.selection->clear_selection();
                 m_context.selection->add_to_selection(item_clicked);
             }
         }

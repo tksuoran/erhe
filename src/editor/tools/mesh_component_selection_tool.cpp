@@ -5653,7 +5653,9 @@ auto Mesh_component_selection_tool::run_selection_action(const Component_selecti
             return true;
         }
         case Component_selection_action::select_none: {
+            Selection_snapshot before = m_context.selection->make_snapshot();
             static_cast<void>(deselect_all());
+            m_context.selection->remember_deselected(std::move(before));
             return true;
         }
         case Component_selection_action::invert: {
@@ -5824,8 +5826,9 @@ void Mesh_component_selection_tool::paint_select_update(const glm::vec2 window_p
                 : 0;
             const bool shift = (m_context.input_state != nullptr) && m_context.input_state->shift;
             m_paint_subtract = (m_context.input_state != nullptr) && m_context.input_state->control;
+            m_replaced_selection.reset();
             if (!m_paint_subtract && !shift) {
-                m_mesh_component_selection.clear_all();
+                begin_replacing_gesture();
             }
         }
         m_brush_center_window = window_position;
@@ -5880,6 +5883,23 @@ void Mesh_component_selection_tool::paint_select_release()
         return;
     }
     m_paint_active = false; // m_paint_pending stays set so gesture_update drains the last results
+    if (!m_paint_pending) {
+        end_replacing_gesture();
+    }
+}
+
+void Mesh_component_selection_tool::begin_replacing_gesture()
+{
+    m_replaced_selection = m_context.selection->make_snapshot();
+    m_mesh_component_selection.clear_all();
+}
+
+void Mesh_component_selection_tool::end_replacing_gesture()
+{
+    if (m_replaced_selection.has_value()) {
+        m_context.selection->remember_deselected(std::move(m_replaced_selection.value()));
+        m_replaced_selection.reset();
+    }
 }
 
 void Mesh_component_selection_tool::on_scene_view_destroyed(const Scene_view* const destroyed_scene_view)
@@ -6025,13 +6045,14 @@ void Mesh_component_selection_tool::gesture_update()
             if (viewport_scene_view != nullptr) {
                 const bool replace = !m_box_modifier_shift && !m_box_modifier_ctrl;
                 if (replace) {
-                    m_mesh_component_selection.clear_all();
+                    begin_replacing_gesture();
                 }
                 select_components_in_region(
                     *viewport_scene_view,
                     make_box_region(*viewport_scene_view),
                     m_box_modifier_ctrl ? Region_select_operation::subtract : Region_select_operation::add
                 );
+                end_replacing_gesture();
             }
         } else if (!have_devices) {
             m_box_commit_pending = false;
@@ -6047,9 +6068,10 @@ void Mesh_component_selection_tool::gesture_update()
                 const bool replace  = !m_box_modifier_shift && !m_box_modifier_ctrl;
                 const bool subtract = m_box_modifier_ctrl;
                 if (replace) {
-                    m_mesh_component_selection.clear_all();
+                    begin_replacing_gesture();
                 }
                 apply_scan_hits_to_selection(m_mesh_component_selection, result, subtract);
+                end_replacing_gesture();
                 m_box_commit_pending = false;
             }
         }
@@ -6096,6 +6118,7 @@ void Mesh_component_selection_tool::gesture_update()
             ) {
                 m_paint_pending              = false;
                 m_paint_commit_request_frame = 0;
+                end_replacing_gesture();
             }
         }
     }

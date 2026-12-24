@@ -803,6 +803,47 @@ def click_world(editor, viewport, world, modifiers=None):
     settle(editor)
 
 
+def check_curve_restore(editor, scene, curve_id, viewport, path):
+    """Shift+Escape after a deselect of curve points (doc/editor/selection.md "Restoring the last selection")."""
+    def points():
+        selection = selection_of(editor)
+        return (selection["curve"] or {}).get("id"), [(p["index"], p["part"]) for p in selection["points"]]
+
+    def key(modifiers):
+        editor.call("key_press", {"key": "escape", "modifiers": modifiers})
+        settle(editor)
+
+    def select_points(indices):
+        editor.call("select_curve_points", {"scene_name": scene, "curve_id": curve_id, "points": [{"index": i} for i in indices]})
+        settle(editor)
+
+    depth = undo_depth(editor)
+    key(["shift"])
+    restored = points()
+    check("curve tool: Shift+Escape selects the curve and its point again, no undo entry",
+          (restored == (curve_id, [(1, "point")])) and (undo_depth(editor) == depth), f"{restored}, undo {depth} -> {undo_depth(editor)}")
+
+    # A click off the points clears them and leaves the curve selected.
+    select_points([0, 2])
+    editor.call("mouse_click", {"x": viewport["x"] + 30.0, "y": viewport["y"] + 30.0})
+    settle(editor)
+    cleared = points()
+    key(["shift"])
+    check("curve tool: Shift+Escape restores two points a click off the points deselected",
+          (cleared == (curve_id, [])) and (points() == (curve_id, [(0, "point"), (2, "point")])), f"{cleared} -> {points()}")
+
+    # Point 2 is gone at the restore: the curve and point 0 return.
+    key([])
+    editor.call("curve_remove_points", {"scene_name": scene, "curve_id": curve_id, "indices": [2]})
+    editor.wait_idle()
+    key(["shift"])
+    check("curve tool: Shift+Escape leaves out a point removed since", points() == (curve_id, [(0, "point")]), f"{points()}")
+    editor.call("undo")
+    editor.wait_idle()
+    settle(editor)
+    check("curve tool: undo puts the removed point back", local_points(get_curve(editor, scene, curve_id)) == path)
+
+
 def check_curve_viewport(editor, image_path):
     """Curve point editing in the viewport (doc/editor/curves.md "Viewport editing")."""
     scene = create_scene(editor)
@@ -903,6 +944,7 @@ def check_curve_viewport(editor, image_path):
     check("curve tool: the Escape that cancels keeps the selected point, the next one deselects the point and the curve",
           (len(points_after_cancel["points"]) == 1) and (points_after_escape["curve"] is None) and not points_after_escape.get("points"),
           f"{json.dumps(points_after_cancel)} {json.dumps(points_after_escape)}")
+    check_curve_restore(editor, scene, curve_id, viewport, before)
     editor.call("select_curve_points", {"scene_name": scene, "curve_id": curve_id, "points": [{"index": 1}]})
     settle(editor)
 

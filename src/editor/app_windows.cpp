@@ -72,7 +72,7 @@ namespace {
     const std::size_t dot = menu_path.find('.');
     const std::string top = menu_path.substr(0, dot);
     if (top == "Edit") {
-        return (menu_path != "Edit.Clear Selection") && (menu_path != "Edit.Copy");
+        return (menu_path != "Edit.Clear Selection") && (menu_path != "Edit.Restore Last Selection") && (menu_path != "Edit.Copy");
     }
     return (top == "Create") || (top == "Geometry") || (top == "Mesh") || (top == "File");
 }
