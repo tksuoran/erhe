@@ -64,6 +64,9 @@ public:
     // unless set); call it from the derived window's constructor.
     void set_default_visibility  (Window_visibility visibility);
 
+    // By the window state read at the start, else the default visibility
+    [[nodiscard]] auto is_visible_at_start() const -> bool;
+
     // Request ImGui focus for this window, applied once on its next begin()
     // and then cleared. Focusing selects the window's tab when it is docked
     // and brings it to the front. Also shows the window if it was hidden.
@@ -119,6 +122,7 @@ private:
 
     bool            m_is_hovered  {false};
     bool            m_is_visible  {true};
+    Window_visibility m_default_visibility{Window_visibility::visible};
     bool            m_input_owned_elsewhere{false};
 
     // One-shot focus request (see request_window_focus()).

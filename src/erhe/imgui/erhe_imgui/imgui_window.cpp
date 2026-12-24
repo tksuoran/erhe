@@ -97,10 +97,18 @@ void Imgui_window::toggle_window_visibility()
 
 void Imgui_window::set_default_visibility(const Window_visibility visibility)
 {
+    m_default_visibility = visibility;
     // Assigned without save_window_state(): the windows constructed later are not registered yet.
-    if (!m_ini_label.empty() && !m_imgui_windows.has_persistent_window_state(m_ini_label)) {
-        m_is_visible = (visibility == Window_visibility::visible);
+    if (!m_ini_label.empty()) {
+        m_is_visible = is_visible_at_start();
     }
+}
+
+auto Imgui_window::is_visible_at_start() const -> bool
+{
+    return m_imgui_windows.has_persistent_window_state(m_ini_label)
+        ? m_imgui_windows.get_persistent_window_open(m_ini_label)
+        : (m_default_visibility == Window_visibility::visible);
 }
 
 auto Imgui_window::show_in_menu() const -> bool

@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.
 - `erhe::file`: `get_command_line_path(text, use)` gives the file or directory that a path of the command line names, an input or an output, for a program that has entered its program directories (`doc/erhe/file.md` "Program directories").
 - `erhe::asset_store`: `Open_mode::immutable_read_only` reads a container of a package: also in a directory that cannot be written, and without a file beside it (`doc/erhe/asset_store.md`).
 - `erhe::version`: `get_version_line(program)` gives the line that `--version` of a program writes and its log starts with (`doc/erhe/version.md` "Version line"). The project version is 0.1.0.

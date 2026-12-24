@@ -972,9 +972,8 @@ auto Mcp_server::action_reset_editor_state(const json& args) -> std::string
         m_context.thumbnails->flush();
     }
 
-    // Windows: back to the visibility the editor started with (the persisted
-    // window state read at startup; a window the state does not name starts
-    // open). Docking is left alone - the layout is not test state.
+    // Windows: back to the visibility the editor started with. Docking is
+    // left alone - the layout is not test state.
     int windows_shown  = 0;
     int windows_hidden = 0;
     if (m_context.imgui_windows != nullptr) {
@@ -982,7 +981,7 @@ auto Mcp_server::action_reset_editor_state(const json& args) -> std::string
             if (window == nullptr) {
                 continue;
             }
-            const bool startup_visible = m_context.imgui_windows->get_persistent_window_open(window->get_ini_label());
+            const bool startup_visible = window->is_visible_at_start();
             if (startup_visible == window->is_window_visible()) {
                 continue;
             }
