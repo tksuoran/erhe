@@ -328,6 +328,31 @@ void Host_window::set_public_address(const std::string& text)
     check_public_address();
 }
 
+void Host_window::set_shown_place(std::vector<std::string> addresses, const int port)
+{
+    m_shown_addresses = std::move(addresses);
+    m_shown_port      = port;
+}
+
+void Host_window::set_start_time(const std::chrono::sys_seconds start_time)
+{
+    m_settings.start_time = start_time;
+}
+
+void Host_window::update_addresses()
+{
+    if (m_shown_port.has_value()) {
+        m_addresses = m_shown_addresses;
+    } else {
+        find_addresses(m_addresses);
+    }
+}
+
+auto Host_window::get_shown_port() const -> int
+{
+    return m_shown_port.value_or(m_game.get_host_port());
+}
+
 void Host_window::check_public_address()
 {
     m_public_address = parse_public_address(m_settings.public_address);
@@ -393,7 +418,7 @@ void Host_window::on_continue_opened(const std::string& file_name)
     m_host_result    = Host_result::ok;
     m_invited_place.clear();
     m_internet_place.clear();
-    find_addresses(m_addresses);
+    update_addresses();
     show_window();
 }
 
@@ -459,7 +484,7 @@ void Host_window::on_lobby_opened(const Host_result result)
     if (m_host_result == Host_result::ok) {
         m_invited_place.clear();
         m_internet_place.clear();
-        find_addresses(m_addresses);
+        update_addresses();
     }
     update_game();
 }
@@ -519,7 +544,7 @@ void Host_window::fixed_settings_imgui()
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled(
         "%s   |   Port %d   |   Up to %d players   |   %s   |   %s",
-        role.c_str(), m_game.get_host_port(), m_settings.player_limit, turn_limit_text.c_str(),
+        role.c_str(), get_shown_port(), m_settings.player_limit, turn_limit_text.c_str(),
         m_game.get_host_session()->get_key().has_value() ? "Invitation required" : "Open to all in the network"
     );
     ImGui::PopTextWrapPos();
@@ -589,9 +614,9 @@ void Host_window::addresses_imgui()
     ImGui::SeparatorText(key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game");
     for (const std::string& address : m_addresses) {
         if (key.has_value()) {
-            static_cast<void>(invitation_imgui(address, m_game.get_host_port(), key.value()));
+            static_cast<void>(invitation_imgui(address, get_shown_port(), key.value()));
         } else {
-            ImGui::Text("Address %s   Port %d", address.c_str(), m_game.get_host_port());
+            ImGui::Text("Address %s   Port %d", address.c_str(), get_shown_port());
         }
     }
     if (m_addresses.empty()) {
@@ -640,7 +665,7 @@ void Host_window::internet_imgui(const erhe::net::Shared_key& key)
 
 void Host_window::forwarded_imgui(const Public_address& public_address, const erhe::net::Shared_key& key)
 {
-    const int lobby_port  = m_game.get_host_port();
+    const int lobby_port  = get_shown_port();
     const int router_port = public_address.port.value_or(lobby_port);
     static_cast<void>(invitation_imgui(public_address.address, router_port, key));
     if (router_port == lobby_port) {

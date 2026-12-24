@@ -13,11 +13,18 @@
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <fmt/format.h>
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace hextiles {
 
@@ -36,6 +43,23 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
     parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
     parameters.max_turn_count        = json.value("max_turn_count",        parameters.max_turn_count);
     parameters.enemy_health          = (json.value("enemy_health", static_cast<int>(parameters.enemy_health)) != 0) ? Enemy_health::shown : Enemy_health::hidden;
+}
+
+// The place and the size of each shown window in pixels, so that a picture can be cut to some of them
+[[nodiscard]] auto list_windows(const ImGuiContext& context) -> nlohmann::json
+{
+    nlohmann::json windows = nlohmann::json::object();
+    for (const ImGuiWindow* const window : context.Windows) {
+        const std::string_view name{window->Name};
+        const bool             is_popup = (window->Flags & ImGuiWindowFlags_Popup) != 0; // the list of a combo or a menu has no title
+        const std::string_view shown = name.substr(0, name.find("##"));
+        const std::string_view title = (shown.empty() && is_popup) ? "popup" : shown;
+        const bool             is_child = ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0) && !window->DockIsActive;
+        if (window->WasActive && !window->Hidden && !is_child && !title.empty()) {
+            windows[std::string{title}] = nlohmann::json::array({window->Pos.x, window->Pos.y, window->Size.x, window->Size.y});
+        }
+    }
+    return windows;
 }
 
 // Not the stored setting, so that a script does the same everywhere
@@ -83,6 +107,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("map_markers")) { return run_map_markers(step.at("map_markers")); }
     if (step.contains("tile_set"   )) { return run_tile_set   (step.at("tile_set"   )); }
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
+    if (step.contains("point_window")) { return run_point_window(step.at("point_window")); }
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
@@ -134,6 +159,13 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
     );
     host_window.set_access(get_access(arguments));
     host_window.set_settings(arguments.value("name", "Player 1"), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
+    if (arguments.contains("shown_place")) {
+        const nlohmann::json& place = arguments.at("shown_place");
+        host_window.set_shown_place(place.at("addresses").get<std::vector<std::string>>(), place.at("port").get<int>());
+    }
+    if (arguments.contains("start_time")) {
+        host_window.set_start_time(std::chrono::sys_seconds{std::chrono::seconds{arguments.at("start_time").get<std::int64_t>()}});
+    }
     if (arguments.contains("parameters")) {
         Game_parameters parameters = host_window.get_parameters();
         read_parameters(arguments.at("parameters"), parameters);
@@ -381,6 +413,12 @@ auto Input_script::run_point_map(const nlohmann::json& arguments) -> Step_state
     return point_at_map(arguments).has_value() ? Step_state::done : Step_state::running;
 }
 
+auto Input_script::run_point_window(const nlohmann::json& arguments) -> Step_state
+{
+    m_input.move(glm::vec2{arguments.at("x").get<float>(), arguments.at("y").get<float>()});
+    return Step_state::done;
+}
+
 auto Input_script::run_click_map(const nlohmann::json& arguments) -> Step_state
 {
     const std::optional<glm::vec2> position = point_at_map(arguments);
@@ -488,6 +526,9 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"]          = list_items(Item_filter::all);
     summary["disabled_items"] = list_items(Item_filter::disabled);
+    summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
+    summary["keys"]       = make_key_summary(m_context.commands);
+    summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());
     summary["map_window"] = make_map_window_summary(m_context.map_window);
     summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
     summary["tile_set_reload_count"] = m_context.tile_renderer.get_terrain_reload_count();

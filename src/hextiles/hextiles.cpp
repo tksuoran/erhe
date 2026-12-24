@@ -59,6 +59,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #if defined(ERHE_OS_LINUX)
 #   include <unistd.h>
@@ -78,6 +79,13 @@ namespace {
 {
     const bool is_automated = (options.window_mode == erhe::window::Window_mode::headless) || !options.script_path.empty() || (options.frame_count > 0);
     return is_automated ? Run_kind::automated : Run_kind::by_a_person;
+}
+
+// ERHE_DETERMINISTIC_CLOCK=1: each frame is 1/60 s of ImGui and the animation; the network keeps the time of the system
+[[nodiscard]] auto is_clock_deterministic() -> bool
+{
+    const char* const value = std::getenv("ERHE_DETERMINISTIC_CLOCK");
+    return (value != nullptr) && (std::string_view{value} != "0");
 }
 
 // How often the window is drawn (doc/hextiles.md "Frame rate and power saving")
@@ -189,7 +197,7 @@ public:
         , m_tiles               {}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options))}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
     {
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = m_window.get_scale_factor();
@@ -295,6 +303,7 @@ public:
         if (!m_options.script_path.empty()) {
             m_script = std::make_unique<Input_script>(
                 Input_script::Context{
+                    .commands         = m_commands,
                     .context_window   = m_window,
                     .imgui_host       = *m_imgui_windows.get_window_imgui_host(),
                     .map_window       = m_map_window,
@@ -318,6 +327,7 @@ public:
         }
 
         int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const bool has_deterministic_clock = is_clock_deterministic();
         while (!m_close_requested) {
             if (m_script) {
                 m_script->update();
@@ -342,7 +352,9 @@ public:
                 m_last_window_height = m_window.get_height();
             }
 
-            int64_t new_timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            int64_t new_timestamp_ns = has_deterministic_clock
+                ? (timestamp_ns + (1'000'000'000 / 60))
+                : std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             int64_t delta_time = new_timestamp_ns - timestamp_ns;
             double dt_s = static_cast<double>(delta_time) / 1'000'000'000.0f;
             tick(static_cast<float>(dt_s), timestamp_ns);
@@ -578,6 +590,15 @@ public:
                         window->show_window();
                     }
                 }
+                ImGui::EndMenu();
+            }
+
+            if (ImGui::BeginMenu("Help")) { // in reach during a game, when the Menu window is hidden
+                Manual& manual = m_menu_window.get_manual();
+                if (ImGui::MenuItem("Manual", nullptr, false, manual.is_there())) {
+                    manual.open();
+                }
+                ImGui::SetItemTooltip("%s", manual.get_tooltip());
                 ImGui::EndMenu();
             }
             ImGui::EndMainMenuBar();

@@ -301,7 +301,8 @@ void Host_session::open_recording_file(const std::string_view old_lines)
     }
     m_recording_writer = std::make_unique<Recording_writer>();
     const std::vector<Definition_text> definitions = get_tiles()->get_definition_texts();
-    const std::int64_t                 started     = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::chrono::sys_seconds     now         = std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now());
+    const std::int64_t                 started     = m_settings.start_time.value_or(now).time_since_epoch().count();
     if (m_recording_writer->open(m_settings.recording_directory, m_recording->header, definitions, started)) {
         m_recording_path = m_recording_writer->get_path();
         log_session->info("Recording the game to {}", m_recording_path.string());

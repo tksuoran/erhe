@@ -214,13 +214,16 @@ class Player:
         try:
             editor_build.wait_for_process_condition(self.process, lambda: os.path.isfile(path), ANSWER_TIMEOUT_S, f"the steps of {self.name}")
         except RuntimeError:
-            print(f"--- end of {self.log}")
-            with open(self.log, encoding="utf-8", errors="replace") as file:
-                print("".join(file.readlines()[-12:]))
+            self.print_log_end()
             raise
         with open(path, encoding="utf-8") as file:
             self.view = json.load(file)
         return self.view
+
+    def print_log_end(self):
+        print(f"--- end of {self.log}")
+        with open(self.log, encoding="utf-8", errors="replace") as file:
+            print("".join(file.readlines()[-12:]))
 
     def play(self, *steps):
         self.send(*steps)
@@ -2814,7 +2817,35 @@ def check_ranged(host, client, players):
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
 
+def check_manual(host):
+    """The Manual item with and without manual.html in the resource root. A script run never starts the browser."""
+    item = ["Menu", "Manual"]
+    view = host.play()
+    check(has_item(host, "Manual", "Menu"), "the menu has the item Manual")
+    if PACKAGED:
+        reader = host
+    else:
+        check(not view["manual"]["is_there"] and item in view["disabled_items"], "it is disabled without manual.html")
+        directory = host.working_directory + "_manual"
+        make_working_directory(directory)
+        with open(os.path.join(directory, "manual.html"), "w", encoding="utf-8") as file:
+            file.write("<!DOCTYPE html><title>Manual</title>")
+        reader = Player("reader", host.executable, directory, "hextiles_verify")
+    try:
+        view = reader.play()
+        check(view["manual"]["is_there"] and item not in view["disabled_items"], "it can be used with manual.html")
+        view = reader.play(click("Manual", "Menu"))
+        check(view["manual"]["open_count"] == 1 and re.fullmatch(r"file:///.*/manual\.html", view["manual"]["url"]) is not None,
+              f"and opens the manual: {view['manual']['url']}")
+        view = reader.play(click("Help"), {"wait": {"item": {"item": "Manual", "window": "Help"}}}, click("Manual", "Help"))
+        check(view["manual"]["open_count"] == 2, "Help > Manual opens it too")
+    finally:
+        if reader is not host:
+            reader.stop()
+
+
 def play_games(host, client, players):
+    check_manual(host)
     port = find_free_port()
     run(host, client, port)
     leave(host, client, port)

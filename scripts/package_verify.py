@@ -580,9 +580,21 @@ def check_files_and_start(package):
             report.check(file.read().strip() == text.strip(), "erhe_package.txt holds that line")
     else:
         report.check(False, "erhe_package.txt is there")
+    if package.program == "hextiles":
+        check_manual(package, report)
     commit = re.search(r"\((.+)\)", text)
     check_licenses(package, report, commit.group(1) if commit else "")
     return report
+
+
+def check_manual(package, report):
+    path = os.path.join(package.resources, "manual.html")
+    if not os.path.isfile(path):
+        report.check(False, "manual.html is there")
+        return
+    with open(path, encoding="utf-8") as file:
+        made_with = re.search(r'<meta name="generator" content="hextiles ([^"]+)">', file.read())
+    report.check(made_with is not None and made_with[1] == package.version, f"manual.html is that of hextiles {made_with[1] if made_with else 'of no version'}")
 
 
 def check_licenses(package, report, commit):

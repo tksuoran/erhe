@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 
+namespace erhe::commands { class Commands; }
 namespace erhe::imgui  { class Imgui_host; }
 namespace erhe::window { class Context_window; }
 
@@ -27,6 +28,7 @@ public:
     class Context
     {
     public:
+        const erhe::commands::Commands&         commands;
         erhe::window::Context_window&           context_window;
         erhe::imgui::Imgui_host&                imgui_host;
         Map_window&                             map_window;
@@ -51,6 +53,7 @@ private:
     [[nodiscard]] auto run_map_markers(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_tile_set   (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_map (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_point_window(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drag_map  (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto point_at_map  (const nlohmann::json& arguments) -> std::optional<glm::vec2>; // once the map has the pointer there

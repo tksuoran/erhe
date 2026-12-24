@@ -87,6 +87,15 @@ def configure(platform, package_source):
     run_shown([str(script), f"-DERHE_PACKAGE_SOURCE_DIR={package_source.as_posix()}"])
 
 
+def add_manual(manual, hextiles, package_source):
+    """manual.html beside the resources: the file that was built before, or a new one with the pictures of this program."""
+    target = package_source / "manual.html"
+    if manual:
+        shutil.copyfile(manual, target)
+    else:
+        run_shown([sys.executable, str(ROOT / "scripts" / "hextiles_manual.py"), "--hextiles", str(hextiles), "--output", str(target)])
+
+
 def find_program(build, program):
     suffix = ".exe" if os.name == "nt" else ""
     for directory in (build / "bin" / "Release", build / "bin"): # of a multi-config generator, and of Ninja
@@ -192,6 +201,12 @@ def make_packages(arguments):
                             "(their version says -dirty) and the resource files of the commit")
     describe = git("describe", "--tags", "--always", "--dirty").strip() # as src/erhe/version/generate_version.cmake
 
+    if "hextiles" in programs:
+        if arguments.manual and not arguments.manual.is_file():
+            raise Package_error(f"There is no manual {arguments.manual}")
+        if not arguments.manual and not shutil.which("pandoc"):
+            raise Package_error("pandoc is missing, which makes the manual of hextiles: install it, or name a manual.html with --manual")
+
     package_source = build / "package_source"
     make_package_source(package_source)
     if not arguments.no_build:
@@ -205,6 +220,9 @@ def make_packages(arguments):
     binaries = {program: find_program(build, program) for program in programs}
     for program, path in binaries.items():
         check_commit(path, program, describe)
+
+    if "hextiles" in programs:
+        add_manual(arguments.manual, binaries["hextiles"], package_source)
 
     time = int(git("log", "-1", "--format=%ct"))
     output.mkdir(parents=True, exist_ok=True)
@@ -228,6 +246,7 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="pack what is built, without configuring and building")
     parser.add_argument("--allow-dirty", action="store_true", help="pack also when the working tree has uncommitted changes")
     parser.add_argument("--output", type=Path, help="directory of the archives (default: build_release_<platform>/packages)")
+    parser.add_argument("--manual", type=Path, help="manual.html of hextiles that scripts/hextiles_manual.py has made (default: made here, which needs pandoc and Pillow)")
     parser.add_argument("--jobs", "-j", type=int, help="compile jobs")
     arguments = parser.parse_args()
     unknown = [program for program in arguments.programs if program not in PROGRAMS]

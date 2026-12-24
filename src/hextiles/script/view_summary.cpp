@@ -5,6 +5,7 @@
 #include "building.hpp"
 #include "combat.hpp"
 #include "fuel_range.hpp"
+#include "manual.hpp"
 #include "map_animation.hpp"
 #include "map_sounds.hpp"
 #include "map_window.hpp"
@@ -14,6 +15,9 @@
 #include "report.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
+
+#include "erhe_commands/command.hpp"
+#include "erhe_commands/commands.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -610,6 +614,20 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
         {"hover_tile",    hover_tile.has_value()    ? to_json(hover_tile.value())           : nlohmann::json{}},
         {"hover_terrain", hover_terrain.has_value() ? nlohmann::json(hover_terrain.value()) : nlohmann::json{}}
     };
+}
+
+auto make_key_summary(const erhe::commands::Commands& commands) -> nlohmann::json
+{
+    nlohmann::json summary = nlohmann::json::object();
+    for (const erhe::commands::Key_binding& binding : commands.get_key_bindings()) {
+        summary[binding.get_command()->get_name()].push_back(erhe::window::c_str(binding.get_keycode()));
+    }
+    return summary;
+}
+
+auto make_manual_summary(const Manual& manual) -> nlohmann::json
+{
+    return nlohmann::json{{"is_there", manual.is_there()}, {"url", manual.get_url()}, {"open_count", manual.get_open_count()}};
 }
 
 } // namespace hextiles

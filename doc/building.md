@@ -300,8 +300,10 @@ themselves (see `doc/agents/windows.md`):
 2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
    working tree has beside or in place of the committed files gets into a package;
 3. runs `scripts/configure_release_linux.sh` and builds the programs in `build_release_linux/`;
-4. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
-5. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package, and removes
+4. puts `manual.html` of hextiles beside the resources: the file of `--manual`, else a new one that `scripts/hextiles_manual.py` makes with the
+   hextiles just built, which needs pandoc and Pillow ([hextiles.md](hextiles.md) "The manual");
+5. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
+6. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package, and removes
    the older archives of the same programs and the symbols that no archive in the directory needs any more.
 
 The result is in `build_release_linux/packages/`.
@@ -312,6 +314,7 @@ The result is in `build_release_linux/packages/`.
 | `--no-build` | Packs what is built; refused when a program is of another commit |
 | `--allow-dirty` | See 1. The resource files stay those of the commit |
 | `--output <directory>` | Another directory for the result |
+| `--manual <file>` | Packs this `manual.html`, made before from the same commit; then neither pandoc nor Pillow is needed. For a machine that packs what another one has built the manual for |
 | `--jobs <n>` | Compile jobs |
 
 `scripts/configure_release_linux.sh` sets the options of a release: Release, Vulkan, Jolt, LightUSD, no Tracy, OpenXR, tests,
@@ -321,7 +324,7 @@ keeps the paths of the build machine out of the programs (`-ffile-prefix-map`; t
 repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front) and gives the symbol files line numbers (`-g1`). A backtrace of a user is read with
 `addr2line -Cfe editor.debug <address>`, and gdb takes the file with `symbol-file`.
 
-An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
+An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `manual.html` (hextiles), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
 and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
 The notices begin with where the source is: the repository, the commit of the program, and how to build the package again with a
 changed library, which the licence of libdwarf (LGPL) asks for.
@@ -353,6 +356,7 @@ fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`
 | The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; on macOS every run path is relative | all |
 | `LICENSE.txt` and the licence files that the table names for the assets of the program are those of the repository; `res/NOTICES.md` names every file of `res/` for the program; `THIRD_PARTY_NOTICES.txt` names the program and its source, holds what the table lists for the program, and is that of `build_release_<platform>/` when there is one | all |
 | The package is as it was after the runs, and the working directory is empty | all |
+| `manual.html` is there and of the version of the package | hextiles |
 | Ten headless frames draw a picture | hextiles, bfxr |
 | `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
 | `hextiles_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | hextiles |

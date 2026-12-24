@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/oracle_window.hpp"
 #include "map_editor/map_editor.hpp"
+#include "manual.hpp"
 #include "settings_window.hpp"
 #include "type_editors/type_editor.hpp"
 
@@ -34,7 +35,8 @@ public:
         Tile_renderer&                     tile_renderer,
         Hextiles_settings&                 settings,
         Sound_device                       sound_device,
-        const Router_settings&             router_settings
+        const Router_settings&             router_settings,
+        Run_kind                           run_kind
     );
 
     // Implements Imgui_window
@@ -51,6 +53,7 @@ public:
     void close_battle_oracle(); // back to the menu when there is no game and no lobby
 
     [[nodiscard]] auto get_game         () -> Game&;
+    [[nodiscard]] auto get_manual       () -> Manual&;
     [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
     [[nodiscard]] auto get_settings_window() -> Settings_window&;
 
@@ -64,6 +67,7 @@ private:
     Type_editor                        m_type_editor;
     Oracle_window                      m_oracle_window;
     Settings_window                    m_settings_window;
+    Manual                             m_manual;
 };
 
 } // namespace hextiles

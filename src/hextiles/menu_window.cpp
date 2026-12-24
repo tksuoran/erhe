@@ -22,7 +22,8 @@ Menu_window::Menu_window(
     Tile_renderer&                     tile_renderer,
     Hextiles_settings&                 settings,
     const Sound_device                 sound_device,
-    const Router_settings&             router_settings
+    const Router_settings&             router_settings,
+    const Run_kind                     run_kind
 )
     : Imgui_window         {imgui_renderer, imgui_windows, "Menu", "menu"}
     , m_input_event_handler{input_event_handler}
@@ -34,6 +35,7 @@ Menu_window::Menu_window(
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
+    , m_manual             {run_kind}
 {
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     show_window();
@@ -111,6 +113,11 @@ auto Menu_window::get_game() -> Game&
     return m_game;
 }
 
+auto Menu_window::get_manual() -> Manual&
+{
+    return m_manual;
+}
+
 auto Menu_window::get_settings_window() -> Settings_window&
 {
     return m_settings_window;
@@ -160,6 +167,12 @@ void Menu_window::imgui()
     if (ImGui::Button("Settings", button_size)) {
         m_settings_window.toggle_window_visibility();
     }
+    ImGui::BeginDisabled(!m_manual.is_there());
+    if (ImGui::Button("Manual", button_size)) {
+        m_manual.open();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", m_manual.get_tooltip());
     if (ImGui::Button("Quit", button_size)) {
         m_input_event_handler.on_window_close_event(
             erhe::window::Input_event{

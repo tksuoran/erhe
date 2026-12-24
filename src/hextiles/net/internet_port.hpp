@@ -14,6 +14,10 @@ enum class Run_kind : unsigned int {
     automated // a script, or without a window: it never asks the router of the network
 };
 
+// Also by the value of ERHE_AUTOMATED_TEST: anything but "0"
+[[nodiscard]] auto is_automated_run(Run_kind run_kind, const char* automated_test) -> bool;
+[[nodiscard]] auto is_automated_run(Run_kind run_kind) -> bool; // of this process
+
 // Which router is asked
 class Router_settings
 {

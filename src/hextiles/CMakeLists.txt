@@ -74,6 +74,8 @@ erhe_target_sources_grouped(
     game/units_window.cpp
     game/units_window.hpp
     main.cpp
+    manual.cpp
+    manual.hpp
     map_window.cpp
     map_window.hpp
     menu_window.cpp
@@ -220,4 +222,5 @@ erhe_install_program(${_target}
         res/hextiles/shaders/textured.frag
         res/hextiles/shaders/textured.vert
         res/hextiles/store                 # old versions
+    MANUAL
 )

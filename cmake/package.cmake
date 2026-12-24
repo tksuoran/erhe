@@ -29,16 +29,17 @@ erhe_install_program(<target>
     CONFIG    <file of config/<target>/> ...
     RESOURCES <directory or file, from the root of the repository> ...
     [EXCLUDE  <directory or file below one of RESOURCES> ...]
+    [MANUAL]
 )
 
 Installs a program as the component <target>, which holds nothing else, and writes <build>/CPack_<target>.cmake, with
-which cpack makes its archive.
+which cpack makes its archive. MANUAL: the program opens manual.html, which scripts/package.py puts beside res/ and config/.
 ]==]
 function (erhe_install_program target)
     if (ERHE_TARGET_OS_ANDROID)
         return ()
     endif ()
-    cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "CONFIG;RESOURCES;EXCLUDE")
+    cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "" "CONFIG;RESOURCES;EXCLUDE")
 
     # The layout. The macOS bundle has no Info.plist yet (doc/plans/releases.md step 9).
     if (APPLE)
@@ -143,7 +144,10 @@ function (erhe_install_program target)
         endif ()
     endforeach ()
 
-    # Texts. Here goes manual.html of hextiles (doc/plans/releases.md step 10).
+    # Texts. The repository has no manual.html, so an install without scripts/package.py goes without it.
+    if (_arg_MANUAL)
+        install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/manual.html" DESTINATION "${_resource_directory}" COMPONENT ${target} OPTIONAL)
+    endif ()
     install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/src/erhe/LICENSE"
         DESTINATION "${_resource_directory}" COMPONENT ${target} RENAME LICENSE.txt)
 

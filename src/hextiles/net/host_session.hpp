@@ -47,6 +47,7 @@ public:
     Alive_timing              alive_timing;
     std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human; 0 is none
     std::filesystem::path     recording_directory;          // every game is written there as it is played; empty: not written
+    std::optional<std::chrono::sys_seconds> start_time;     // of the recording; empty is now
     std::shared_ptr<const Continued_game> continued_game; // goes on in place of a new game: it has the role, the seats, the map and the parameters
     std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
 };

@@ -8,6 +8,7 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -80,6 +81,8 @@ public:
     void set_access      (Host_access access);
     void set_reach       (Host_reach reach); // the Internet also requires an invitation
     void set_public_address(const std::string& text); // for Host_reach::forwarded_by_hand, chosen or not
+    void set_shown_place (std::vector<std::string> addresses, int port); // told in the lobby in place of those of this computer
+    void set_start_time  (std::chrono::sys_seconds start_time);          // of the recording, in place of the present time
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
@@ -120,6 +123,8 @@ private:
     void update_layout   ();
     void check_name      (); // after a change of the name
     void check_public_address();
+    void update_addresses(); // when a lobby opens
+    [[nodiscard]] auto get_shown_port() const -> int;
 
     [[nodiscard]] auto is_lobby_open() const -> bool;
     [[nodiscard]] auto is_continued () const -> bool; // the own lobby is the one of a game that goes on
@@ -145,6 +150,8 @@ private:
     std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
+    std::vector<std::string> m_shown_addresses; // of set_shown_place()
+    std::optional<int>       m_shown_port;
     std::string              m_invited_place;   // address and port of the last invitation that was copied
     std::string              m_internet_place;  // the same, of the last one for players elsewhere
 

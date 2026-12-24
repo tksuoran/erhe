@@ -42,6 +42,16 @@ void read_test_router(std::string_view text, Router_settings& settings)
 
 }
 
+auto is_automated_run(const Run_kind run_kind, const char* const automated_test) -> bool
+{
+    return (run_kind == Run_kind::automated) || ((automated_test != nullptr) && (std::string_view{automated_test} != "0"));
+}
+
+auto is_automated_run(const Run_kind run_kind) -> bool
+{
+    return is_automated_run(run_kind, std::getenv("ERHE_AUTOMATED_TEST"));
+}
+
 auto make_router_settings(const Run_kind run_kind, const char* const automated_test, const char* const test_router) -> Router_settings
 {
     Router_settings settings;
@@ -49,8 +59,7 @@ auto make_router_settings(const Run_kind run_kind, const char* const automated_t
         read_test_router(test_router, settings); // when it can not be read, no router is asked
         return settings;
     }
-    const bool is_automated = (run_kind == Run_kind::automated) || ((automated_test != nullptr) && (std::string_view{automated_test} != "0"));
-    settings.access = is_automated ? erhe::net::Router_access::test_router_only : erhe::net::Router_access::router_of_network;
+    settings.access = is_automated_run(run_kind, automated_test) ? erhe::net::Router_access::test_router_only : erhe::net::Router_access::router_of_network;
     return settings;
 }
 
