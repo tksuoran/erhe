@@ -32,7 +32,8 @@ Unpack the whole archive first, and start the program from the directory that it
 
 The programs are not signed with a certificate of a vendor.
 
-- Windows: when SmartScreen says "Windows protected your PC", choose "More info" and "Run anyway".
+- Windows: when SmartScreen says "Windows protected your PC", choose "More info" and "Run anyway". The editor needs a processor
+  with AVX2.
 - macOS: after the first refused start, choose "Open Anyway" in System Settings, "Privacy & Security".
 - Linux: x86-64 with AVX2, glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 
