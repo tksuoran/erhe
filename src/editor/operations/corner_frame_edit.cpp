@@ -1,5 +1,10 @@
 #include "operations/corner_frame_edit.hpp"
 
+#include "app_context.hpp"
+#include "config/generated/editor_settings_config.hpp"
+#include "config/generated/geometry_edit_mode.hpp"
+#include "operations/compound_operation.hpp"
+#include "operations/fork_geometry_operation.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -122,6 +127,8 @@ auto make_set_corner_frames_operation(
     const std::shared_ptr<erhe::scene::Mesh>&           mesh,
     const std::size_t                                   primitive_index,
     const std::span<const Corner_frame_edit>            edits,
+    const Shared_geometry_edit                          shared_geometry_edit,
+    std::string                                         description,
     std::string&                                        out_error
 ) -> std::shared_ptr<Operation>
 {
@@ -186,17 +193,43 @@ auto make_set_corner_frames_operation(
         }
     }
 
-    return std::make_shared<Set_corner_frames_operation>(
+    if (description.empty()) {
+        description = fmt::format("Set corner frames on {} corners", edits.size());
+    }
+    const bool is_forked =
+        (shared_geometry_edit == Shared_geometry_edit::geometry_edit_mode) &&
+        (context.editor_settings->geometry_edit_mode == Geometry_edit_mode::fork) &&
+        is_geometry_shared(*mesh, *geometry);
+    Geometry_fork fork = is_forked ? make_geometry_fork(context, mesh, primitive_index) : Geometry_fork{};
+
+    std::shared_ptr<Operation> edit_operation = std::make_shared<Set_corner_frames_operation>(
         Set_geometry_attribute_operation::Parameters{
             .mesh            = mesh,
             .primitive_index = primitive_index,
-            .geometry        = geometry,
+            .geometry        = is_forked ? fork.geometry : geometry,
             .changes         = {},
             .build_info      = make_geometry_edit_build_info(context, *mesh),
             .normal_style    = erhe::primitive::Normal_style::corner_normals,
-            .description     = fmt::format("Set corner frames on {} corners", edits.size())
+            .description     = description
         },
         std::vector<Corner_frame_edit>{edits.begin(), edits.end()}
+    );
+    if (!is_forked) {
+        return edit_operation;
+    }
+    std::shared_ptr<Operation> fork_operation = std::make_shared<Fork_geometry_operation>(
+        Fork_geometry_operation::Parameters{
+            .mesh            = mesh,
+            .primitive_index = primitive_index,
+            .before          = std::move(fork.before),
+            .after           = std::move(fork.after)
+        }
+    );
+    return std::make_shared<Compound_operation>(
+        Compound_operation::Parameters{
+            .operations  = {std::move(fork_operation), std::move(edit_operation)},
+            .description = std::move(description)
+        }
     );
 }
 

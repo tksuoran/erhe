@@ -37,6 +37,7 @@ namespace httplib {
     class Server;
 }
 
+namespace erhe::geometry { enum class Weld_action : unsigned int; }
 namespace erhe::commands {
     class Command;
     class Commands;
@@ -222,7 +223,7 @@ private:
     // merge_faces/catmull_clark): when args carry explicit node targets
     // (node_ids / node_id / node_name + scene_name), select them, run op,
     // and restore the previous selection (the ops snapshot the selection
-    // synchronously). Returns an error message, empty on success.
+    // synchronously). Returns why the target or the operation was refused, empty on success.
     auto run_geometry_op_with_target(const nlohmann::json& args, const std::function<void()>& op) -> std::string;
     // Finds a material by unique item id across every registered scene's
     // material library, then the asset manager's builtins and loaded
@@ -665,6 +666,10 @@ private:
     auto action_flip_mesh_facets              (const nlohmann::json& args) -> std::string;
     auto action_recalculate_mesh_normals      (const nlohmann::json& args) -> std::string;
     auto action_smooth_mesh_vertices          (const nlohmann::json& args) -> std::string;
+    auto action_weld_mesh_normals             (const nlohmann::json& args) -> std::string;
+    auto action_unweld_mesh_normals           (const nlohmann::json& args) -> std::string;
+    auto weld_mesh_normals                    (erhe::geometry::Weld_action action) -> std::string;
+    auto query_mesh_weld_state                (const nlohmann::json& args) -> std::string;
     auto action_set_gizmo_visibility          (const nlohmann::json& args) -> std::string;
     auto query_transform_state                (const nlohmann::json& args) -> std::string;
 

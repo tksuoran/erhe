@@ -340,8 +340,8 @@ next press starts a new drag.
 
 ## Snap to vertices / edges
 
-The viewport toolbar's "Snap to vertices / edges" checkbox (shown in the
-mesh component modes with the Move transform mode;
+The viewport toolbar's "Snap" checkbox (shown in Point, Edge and Face
+mode with the Move transform mode;
 `Transform_tool_settings::snap_to_components`, session state) snaps a gizmo
 translate drag of mesh components: on each drag update `Move_tool` runs
 `Screen_snap` (`doc/editor/mesh_modeling.md` "Screen snap") on the facet under

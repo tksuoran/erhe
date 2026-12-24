@@ -991,40 +991,6 @@ void Mesh_component_transform::write_live_state(App_context& context, const erhe
     }
 }
 
-auto Mesh_component_transform::is_geometry_shared(App_context&, const std::shared_ptr<erhe::scene::Mesh>& mesh, const erhe::geometry::Geometry* geometry) const -> bool
-{
-    if (!mesh || (geometry == nullptr)) {
-        return false;
-    }
-    erhe::scene::Node* node = mesh.get();
-    if (node == nullptr) {
-        return false;
-    }
-    erhe::Item_host* item_host = node->get_item_host();
-    if (item_host == nullptr) {
-        return false;
-    }
-    Scene_root*               scene_root = static_cast<Scene_root*>(item_host);
-    const erhe::scene::Scene& scene      = scene_root->get_scene();
-    for (const std::shared_ptr<erhe::scene::Mesh_layer>& layer : scene.get_mesh_layers()) {
-        for (const std::shared_ptr<erhe::scene::Mesh>& other : layer->meshes) {
-            if (!other || (other == mesh)) {
-                continue;
-            }
-            for (const erhe::scene::Mesh_primitive& mesh_primitive : other->get_primitives()) {
-                const std::shared_ptr<erhe::primitive::Primitive>& primitive = mesh_primitive.primitive;
-                // Non-blocking: pointer identity only. get_geometry() here
-                // would force synchronous construction of every not-yet-built
-                // shape in the scene.
-                if (primitive && primitive->render_shape && (primitive->render_shape->get_geometry_const().get() == geometry)) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
-
 void Mesh_component_transform::fork_group(App_context& context, Group& group)
 {
     const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
@@ -1039,25 +1005,10 @@ void Mesh_component_transform::fork_group(App_context& context, Group& group)
     if (!shared_mesh_primitive.primitive->render_shape) {
         return;
     }
-    const erhe::primitive::Normal_style             normal_style = shared_mesh_primitive.primitive->render_shape->get_normal_style();
-    const std::shared_ptr<erhe::geometry::Geometry> old_geometry = group.geometry;
-
-    // Deep-copy the geometry (identity transform) so the fork is independent of the
-    // shared original.
-    std::shared_ptr<erhe::geometry::Geometry> fork_geometry = std::make_shared<erhe::geometry::Geometry>(old_geometry->get_name() + " (fork)");
-    fork_geometry->copy_with_transform(*old_geometry, GEO::create_scaling_matrix(1.0f));
-
-    const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
-    std::shared_ptr<erhe::primitive::Primitive> fork_primitive = std::make_shared<erhe::primitive::Primitive>(fork_geometry);
-    fork_primitive->lod_settings = shared_mesh_primitive.primitive->lod_settings; // the fork keeps the LOD request
-    const bool renderable_ok = fork_primitive->make_renderable_mesh(build_info, normal_style);
-    const bool raytrace_ok   = fork_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
-
     // Record before/after Mesh_primitive for the commit's Fork_geometry_operation.
-    group.fork_before          = shared_mesh_primitive; // shared primitive + material
-    group.fork_after.primitive = fork_primitive;
-    group.fork_after.material  = shared_mesh_primitive.material;
+    const Geometry_fork fork = make_geometry_fork(context, mesh, group.primitive_index);
+    group.fork_before = fork.before;
+    group.fork_after  = fork.after;
 
     // Swap the mesh's primitive to the fork in place (no physics change - the
     // fork is a position-identical copy).
@@ -1073,20 +1024,7 @@ void Mesh_component_transform::fork_group(App_context& context, Group& group)
     }
     group.held_primitive = mesh->begin_optimized_variant_edit(group.primitive_index);
 
-    // Preserve the component selection across fork/un-fork: add an entry keyed on the
-    // fork geometry copying the indices from the shared-geometry entry. Both entries
-    // are retained; is_live() shows whichever matches the mesh's current geometry, so
-    // the selection survives the fork and its undo.
-    Mesh_component_selection* selection = context.mesh_component_selection;
-    if (selection != nullptr) {
-        Mesh_component_entry&       fork_entry = selection->find_or_create_entry(mesh, group.primitive_index, fork_geometry);
-        const Mesh_component_entry* orig       = selection->find_entry(mesh, group.primitive_index, old_geometry);
-        if (orig != nullptr) {
-            fork_entry.copy_components(*orig);
-        }
-    }
-
-    group.geometry = fork_geometry;
+    group.geometry = fork.geometry;
     group.forked   = true;
 }
 
@@ -1531,7 +1469,7 @@ void Mesh_component_transform::fork_shared_groups(App_context& context)
         if (group.before_local.size() != group.vertices.size()) {
             continue;
         }
-        if (!group.forked && is_geometry_shared(context, mesh, group.geometry.get())) {
+        if (!group.forked && is_geometry_shared(*mesh, *group.geometry)) {
             fork_group(context, group);
         }
     }

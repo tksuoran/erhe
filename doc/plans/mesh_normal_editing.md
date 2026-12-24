@@ -47,7 +47,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
 - **S4 Vertex moves keep frames:** built (`doc/editor/transform.md`, `doc/erhe/geometry.md` "Corner frames"). For S7: `Live_vertex_writer` writes every drawn vertex copy, and `Geometry_edit` joins the groups on one Geometry. Open: the OpenGL, Metal and null forms of `upload_regions_to_buffer()` are not compiled; `facet_centroid` is not recomputed by a move, so centroid points stay behind.
 - **S5 Modes and corner selection:** built (`doc/editor/mesh_component_selection.md`). `Mesh_component_selection::get_selected_corners()` gives the corners any mode's selection names: S5b, S7, S9 and S10 start from it. Corner mode has no gizmo until S7.
-- **S5b Weld and Unweld:** library functions in `corner_frame.*`, buttons beside the modes and in the Operations window, `Geometry.Normals.Weld` / `.Unweld` commands, MCP, the welded and hard-edge display. Check: `Corner_frame.*` cases and `--only weld` for all four modes, one undo entry each, and a vertex move that keeps welded and hard edges.
+- **S5b Weld and Unweld:** built (`doc/editor/mesh_component_selection.md` "Welded corners and hard edges", `doc/erhe/geometry.md`). For S7, S9 and S10: pass `Shared_geometry_edit::geometry_edit_mode` to `make_set_corner_frames_operation()`, so Fork and Shared apply; S7 drops the cached weld state during a live normal drag. Open: a mesh with more than 4096 hard edges in a view shows none of them.
 - **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
 - **S7 Gizmo:** Rotate Normals and Rotate Frames modes in new `transform/mesh_frame_transform.*`. Check: drag equals commit, one undo entry, cancel, shared geometry forks.
 - **S8 Tip drag:** grab the tip of one vector and swing it. Check: scripted pointer input.
@@ -58,7 +58,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 ## Risks
 
-- Instances of one brush at one scale share the brush's Geometry and Primitive. An in-place edit changes every instance in the scene, and the brush's Geometry without rebuilding the brush's own Primitive, so later instances draw stale buffers. S7 forks shared geometry the way a component move does, and its check includes a brush instance.
+- Instances of one brush at one scale share the brush's Geometry and Primitive. An in-place edit changes every instance in the scene, and the brush's Geometry without rebuilding the brush's own Primitive, so later instances draw stale buffers. `is_geometry_shared()` looks at the meshes of the scene only, so an edit of a brush's single instance still changes the brush. S7 makes a brush count as a user of its Geometry, for every component edit, and its check includes a brush with one instance.
 - A graph output is replaced at every new evaluation, and a kit piece on a parameter change and at scene load; hand edits are then lost without a message (ruling Q8).
 - Corners whose normals agree count as welded, so a vertex pulled out of a flat subdivided face shades smooth until its corners are unwelded.
 

@@ -1269,7 +1269,7 @@ auto Mcp_server::action_set_mesh_corner_frames(const json& args) -> std::string
         requests[i].corner = corners[i];
     }
 
-    const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, error);
+    const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, Shared_geometry_edit::all_instances, {}, error);
     if (!operation) {
         return refuse(error);
     }
@@ -1662,8 +1662,7 @@ auto Mcp_server::run_geometry_op_with_target(const json& args, const std::functi
     // before.
     const bool has_target = args.contains("node_ids") || args.contains("node_id") || args.contains("node_name");
     if (!has_target) {
-        op();
-        return {};
+        return m_context.operations->run_reporting_refusal(op);
     }
 
     if (m_context.selection == nullptr) {
@@ -1714,12 +1713,12 @@ auto Mcp_server::run_geometry_op_with_target(const json& args, const std::functi
         Scoped_selection_change change{*m_context.selection};
         m_context.selection->set_selection(targets, targets.front());
     }
-    op();
+    const std::string refusal = m_context.operations->run_reporting_refusal(op);
     {
         Scoped_selection_change change{*m_context.selection};
         m_context.selection->set_selection(saved, saved_active);
     }
-    return {};
+    return refusal;
 }
 
 auto Mcp_server::action_remesh(const json& args) -> std::string
@@ -1873,12 +1872,17 @@ auto Mcp_server::action_csg(const json& args) -> std::string
         // item (the last listed) must not take the target's place here.
         m_context.selection->set_selection(selection, target_node);
     }
-    if      (operation == "union")        { m_context.operations->union_();       }
-    else if (operation == "intersection") { m_context.operations->intersection(); }
-    else                                  { m_context.operations->difference();   }
+    const std::string refusal = m_context.operations->run_reporting_refusal([&]() {
+        if      (operation == "union")        { m_context.operations->union_();       }
+        else if (operation == "intersection") { m_context.operations->intersection(); }
+        else                                  { m_context.operations->difference();   }
+    });
     {
         Scoped_selection_change change{*m_context.selection};
         m_context.selection->set_selection(saved, saved_active);
+    }
+    if (!refusal.empty()) {
+        return make_error_content("csg: " + refusal);
     }
     json tools = json::array();
     for (const std::shared_ptr<erhe::scene::Node>& tool_node : tool_nodes) {
@@ -2285,7 +2289,12 @@ auto Mcp_server::action_generate_texture_coordinates(const json& args) -> std::s
     const float       hard_angles_deg = args.value("hard_angles_deg", 45.0f);
     const int         parameterizer   = args.value("parameterizer", 3);
     const int         packer          = args.value("packer", 2);
-    m_context.operations->make_atlas(texcoord_slot, hard_angles_deg, parameterizer, packer);
+    const std::string refusal = m_context.operations->run_reporting_refusal([&]() {
+        m_context.operations->make_atlas(texcoord_slot, hard_angles_deg, parameterizer, packer);
+    });
+    if (!refusal.empty()) {
+        return make_error_content(refusal);
+    }
     return make_json_content({
         {"queued",          true},
         {"texcoord_slot",   texcoord_slot},
@@ -3354,6 +3363,107 @@ auto Mcp_server::action_smooth_mesh_vertices(const json& args) -> std::string
         return make_error_content("Smooth vertices needs a live selection in a mesh component mode (vertex, edge or face) with a vertex that moves, and no running component edit");
     }
     return make_json_content({{"queued", true}, {"factor", options.factor}, {"repeat", options.repeat}}).dump();
+}
+
+auto Mcp_server::action_weld_mesh_normals(const json&) -> std::string
+{
+    return weld_mesh_normals(erhe::geometry::Weld_action::weld);
+}
+
+auto Mcp_server::action_unweld_mesh_normals(const json&) -> std::string
+{
+    return weld_mesh_normals(erhe::geometry::Weld_action::unweld);
+}
+
+auto Mcp_server::weld_mesh_normals(const erhe::geometry::Weld_action action) -> std::string
+{
+    if (m_context.operations == nullptr) {
+        return make_error_content("Operations not available");
+    }
+    const Normal_weld_result result = m_context.operations->weld_normals(action);
+    if (result.status == Normal_weld_status::refused) {
+        return make_error_content(fmt::format("{}: {}", c_str(action), result.message));
+    }
+    json reply = {
+        {"queued",          result.is_queued()},
+        {"changed_corners", result.changed_corners},
+        {"changed_meshes",  result.changed_meshes}
+    };
+    if (!result.is_queued()) {
+        reply["reason"] = result.message;
+    }
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::query_mesh_weld_state(const json& args) -> std::string
+{
+    if (m_context.mesh_component_selection_tool == nullptr) {
+        return make_error_content("Mesh component selection tool not available");
+    }
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
+    if (!node) {
+        return make_error_content("Node not found (give node_id or node_name)");
+    }
+    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    std::shared_ptr<erhe::scene::Mesh>        mesh;
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
+        return make_error_content("Node has no mesh geometry at primitive_index " + std::to_string(primitive_index) + ": " + node->get_name());
+    }
+    const GEO::Mesh&       geo_mesh = geometry->get_mesh();
+    std::set<GEO::index_t> vertices;
+    if (args.contains("vertices")) {
+        if (!args["vertices"].is_array()) {
+            return make_error_content("get_mesh_weld_state: vertices must be an array");
+        }
+        for (const json& value : args["vertices"]) {
+            GEO::index_t vertex{0};
+            std::string  error;
+            if (!parse_index(value, geo_mesh.vertices.nb(), "vertex", vertex, error)) {
+                return make_error_content("get_mesh_weld_state: " + error);
+            }
+            vertices.insert(vertex);
+        }
+    } else if (geo_mesh.facet_corners.nb() > c_max_addressed_corners) {
+        return make_error_content(fmt::format("get_mesh_weld_state: the mesh has {} corners (max {} without vertices)", geo_mesh.facet_corners.nb(), c_max_addressed_corners));
+    }
+
+    // What the viewport draws, not a second computation.
+    const erhe::geometry::Weld_state& state = m_context.mesh_component_selection_tool->get_weld_state(*mesh, primitive_index);
+    json points = json::array();
+    for (const erhe::geometry::Weld_state::Group& group : state.groups) {
+        if (args.contains("vertices") && !vertices.contains(group.vertex)) {
+            continue;
+        }
+        if (points.empty() || (points.back()["vertex"] != group.vertex)) {
+            points.push_back({{"vertex", group.vertex}, {"groups", json::array()}});
+        }
+        json corners = json::array();
+        for (std::size_t i = group.first, end = group.first + group.count; i < end; ++i) {
+            corners.push_back(state.corners[i]);
+        }
+        points.back()["groups"].push_back(std::move(corners));
+    }
+    json hard_edges = json::array();
+    for (const GEO::index_t edge : state.hard_edges) {
+        const Mesh_edge_key key = make_edge_key(geo_mesh.edges.vertex(edge, 0), geo_mesh.edges.vertex(edge, 1));
+        if (args.contains("vertices") && !vertices.contains(key.first) && !vertices.contains(key.second)) {
+            continue;
+        }
+        hard_edges.push_back(json::array({key.first, key.second}));
+    }
+    return make_json_content({
+        {"node",            node->get_name()},
+        {"node_id",         node->get_id()},
+        {"primitive_index", primitive_index},
+        {"points",          points},
+        {"hard_edges",      hard_edges}
+    }).dump();
 }
 
 auto Mcp_server::action_separate_mesh_selection(const json& args) -> std::string

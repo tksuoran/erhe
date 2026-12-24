@@ -12589,6 +12589,57 @@
     "name": "smooth_mesh_vertices"
   },
   {
+    "description": "Weld the normals of the corners the live mesh component selection names (doc/editor/operations.md \"Weld and unweld\"). vertex mode: all corners of each point get their common smooth normal; corner mode: the selected corners of each point do; edge mode: the two sides of each edge share their normals (soft edge); face mode: smooth between the selected faces. One undo entry for all selected meshes; the topology and the selection are kept. A Geometry other meshes share follows the geometry edit mode (set_transform_mode: shared changes all instances, fork this one). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change. An error without a live selection in a mesh component mode or during a modal component edit.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "weld_mesh_normals"
+  },
+  {
+    "description": "Separate the normals of the corners the live mesh component selection names (doc/editor/operations.md \"Weld and unweld\"). vertex and corner mode: each corner gets the normal of its own face; edge mode: the two sides of the edges separate (hard edge; one edge that ends inside a smooth surface does not split its end point, a chain does); face mode: the selected faces separate from the faces around them and stay smooth among themselves. One undo entry for all selected meshes; the topology and the selection are kept. A Geometry other meshes share follows the geometry edit mode (set_transform_mode: shared changes all instances, fork this one). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change. An error without a live selection in a mesh component mode or during a modal component edit.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "unweld_mesh_normals"
+  },
+  {
+    "description": "Read which corners of each point are welded (their normals agree) and which edges are hard, as the Corner and Edge modes draw them (doc/editor/mesh_component_selection.md \"Welded corners and hard edges\"). points lists per vertex its groups of corners, one marker each in Corner mode; hard_edges lists vertex pairs. Give vertices to read those points and the hard edges at them; required for a mesh of more than 4096 corners.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Node ID (preferred over node_name when both given)",
+          "type": "integer"
+        },
+        "node_name": {
+          "description": "Node name (used when node_id is absent)",
+          "type": "string"
+        },
+        "primitive_index": {
+          "description": "Mesh primitive index (default 0)",
+          "type": "integer"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "Vertex indices (default: all)",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "get_mesh_weld_state"
+  },
+  {
     "description": "Show or hide the transform gizmo handle sets (translate arrows, rotate rings, scale handles) and choose the scale gizmo style (basic axis/plane/uniform handles, or bounding_box face cones). This is the scriptable equivalent of activating the Move/Rotate/Scale tool from the hotbar or toggling the viewport-toolbar gizmo buttons, which are otherwise mouse-only. Omitted flags keep their current value; returns the resulting state.",
     "inputSchema": {
       "properties": {

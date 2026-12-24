@@ -767,6 +767,8 @@ erhe_target_sources_grouped(
     operations/library_attach_operation.hpp
     operations/geometry_operations.cpp
     operations/geometry_operations.hpp
+    operations/normal_weld.cpp
+    operations/normal_weld.hpp
     operations/operation.cpp
     operations/operation.hpp
     operations/import_gltf_operation.cpp
@@ -1340,6 +1342,8 @@ erhe_target_sources_grouped(
     tools/mesh_component_selection.hpp
     tools/mesh_component_selection_tool.cpp
     tools/mesh_component_selection_tool.hpp
+    tools/weld_state_cache.cpp
+    tools/weld_state_cache.hpp
     tools/navigation_gizmo_tool.cpp
     tools/navigation_gizmo_tool.hpp
     tools/paint_tool.cpp

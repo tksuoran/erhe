@@ -15,9 +15,12 @@ Groups (--only <group>, repeatable; default: all):
               of spheres, a plane, a box and an inward-facing sphere, the range argument, an edit and its undo
     corner    the mode buttons and corner selection (doc/editor/mesh_component_selection.md): clicks, conversions, select
               commands, box select, the Geometry Spreadsheet, declined topology edits and moves, edits under a selection
+    weld      weld_mesh_normals / unweld_mesh_normals (doc/editor/operations.md "Weld and unweld"): every mode on a box and a
+              sphere, instances of a brush, moves after them, the buttons and commands, markers and hard edges, the toolbar's
+              width, the reply of a refused geometry operation
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld]
 
 Exit code 0 when every check passes.
 """
@@ -1355,6 +1358,424 @@ def run_corner(e):
     corner_declines(e, view, box)
     corner_edits(e, box)
     e.call("clear_mesh_component_selection")
+    e.scene_call("set_node_transform", {"node_name": CORNER_BOX, "translation": [0.0, 210.0, 0.0]})  # out of the view of the next group
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
+WELD_BOX    = "nw_box"
+WELD_SPHERE = "nw_sphere"  # stores the smooth normals on its corners
+WELD_BRUSH  = "nw_brush"   # as WELD_SPHERE, with a second instance
+WELD_TWIN   = "nw_brush_twin"
+
+
+def weld_state(e, node, **address):
+    """({point: its groups of corners}, hard edges) as the viewport draws them."""
+    state = e.scene_call("get_mesh_weld_state", dict({"node_name": node}, **address))
+    return {p["vertex"]: sorted(sorted(g) for g in p["groups"]) for p in state["points"]}, {tuple(x) for x in state["hard_edges"]}
+
+
+class Weld_mesh:
+    """What the normals of a node's mesh say, read from the GPU bytes here."""
+
+    def __init__(self, e, node):
+        self.e, self.node, self.view, self.topology = e, node, Mesh_view(e, node), Topology(e, node)
+        self.point_corners = {}
+        for corner, vertex in sorted(self.view.corner_vertex.items()):
+            self.point_corners.setdefault(vertex, []).append(corner)
+
+    def normals(self, streams):
+        return {c: gpu_vertex(streams, "normal", c) for c in self.view.corner_vertex}
+
+    def smooth(self, flat, corners):
+        """The normal of welded corners: the direction of the sum of their faces' unit normals."""
+        return normalized([sum(flat[self.view.corner_facet[c]][axis] for c in corners) for axis in range(3)])
+
+    def check_state(self, label, streams):
+        """The groups and hard edges read over MCP against those of the normals."""
+        normals = self.normals(streams)
+
+        def groups(corners):
+            result = []
+            for c in corners:
+                for group in result:
+                    if angle(normals[group[0]], normals[c]) < 0.1:
+                        group.append(c)
+                        break
+                else:
+                    result.append([c])
+            return sorted(result)
+
+        def is_hard(edge):
+            return any(len(groups([c for c in self.topology.edge_corners[edge] if self.view.corner_vertex[c] == end])) > 1 for end in edge)
+
+        points, hard = weld_state(self.e, self.node)
+        expected_points, expected_hard = {v: groups(c) for v, c in self.point_corners.items()}, {edge for edge in self.topology.edge_corners if is_hard(edge)}
+        check_true(f"{label}: markers and hard edges follow the normals", (points == expected_points) and (hard == expected_hard),
+                   f"{sum(len(g) for g in points.values())} markers on {len(points)} points, {len(hard)} hard edges")
+
+    def edit(self, label, mode, elements, tool, groups, run=None):
+        """Runs weld or unweld on a selection: each group of corners gets the smooth normal of its faces, no other corner changes."""
+        e, node = self.e, self.node
+        select(e, node, mode, elements)
+        selection = selection_of(e, node)
+        start, attributes, entries = e.gpu_copies(node), e.attributes(node), e.undo_entries()
+        reply = run() if run else e.call(tool)
+        e.settle()
+        after, after_attributes = e.gpu_copies(node), e.attributes(node)
+        flat      = self.view.facet_normals(start["vertex"])
+        expected  = {c: self.smooth(flat, group) for group in groups for c in group}
+        before_normals, normals = self.normals(start["vertex"]), self.normals(after["vertex"])
+        largest   = max(angle(normals[c], n) for c, n in expected.items())
+        untouched = all(normals[c] == before_normals[c] for c in normals if c not in expected)
+        if not run:
+            changed = sum(angle(before_normals[c], n) > 0.01 for c, n in expected.items())
+            check_true(f"{label}: queued for the corners that change", reply["queued"] and (reply["changed_corners"] == changed) and (reply["changed_meshes"] == 1), str(reply))
+        check_true(f"{label}: GPU normals, other corners untouched", (largest < 0.01) and untouched, f"{len(expected)} corners, off by {largest:.4f} degrees")
+        check_true(f"{label}: tangents square to the normals", self.view.tangent_error(after["vertex"]) < 1e-5)
+        # The edge line copy carries the points' smooth normals, which a frame edit leaves alone.
+        check_true(f"{label}: the fill and the solid wireframe copy changed", set(changed_by_copy(start, after)) == {"vertex", "expanded_vertex"}, str(changed_by_copy(start, after)))
+        name = "Weld Normals" if tool == "weld_mesh_normals" else "Unweld Normals"
+        check_true(f"{label}: one undo entry, selection kept", (len(e.undo_entries()) == len(entries) + 1) and (name in e.undo_entries()[-1])
+                   and (selection_of(e, node) == selection), str(e.undo_entries()[-1:]))
+        self.check_state(label, after["vertex"])
+        e.undo()
+        check_true(f"{label}: undo restores bytes and attributes", not changed_by_copy(start, e.gpu_copies(node)) and (e.attributes(node) == attributes))
+        self.check_state(f"{label}, undone", start["vertex"])
+        e.redo()
+        check_true(f"{label}: redo reapplies them", not changed_by_copy(after, e.gpu_copies(node)) and (e.attributes(node) == after_attributes))
+
+    def unchanged(self, label, mode, elements, tool, text):
+        """Nothing to change: no undo entry, and a reply that says why."""
+        entries = self.e.undo_entries()
+        select(self.e, self.node, mode, elements)
+        reply = self.e.call(tool)
+        self.e.settle()
+        check_true(f"{label}: nothing queued, the reason named", (not reply["queued"]) and (text in reply["reason"]) and (self.e.undo_entries() == entries), str(reply))
+
+
+def weld_box(e, box):
+    print("\n[weld] box: every mode")
+    t, start, entries = box.topology, e.gpu(WELD_BOX), len(e.undo_entries())
+    edge = min(t.edge_corners)
+    faces = {t.corner_facet[c] for c in t.edge_corners[edge]}
+    sides = [[c for c in sorted(t.edge_corners[edge]) if t.corner_vertex[c] == end] for end in edge]
+    corners = box.point_corners[0]
+    cases = [("vertex", {0}, [corners]), ("corner", set(corners[:2]), [corners[:2]]), ("edge", {edge}, sides), ("face", faces, sides)]
+    for mode, elements, groups in cases:
+        box.edit(f"box {mode} weld", mode, elements, "weld_mesh_normals", groups)
+        # A face apart from its neighbours changes the corners of the edge only: the others are separate already.
+        box.edit(f"box {mode} unweld", mode, elements if mode != "face" else {min(faces)}, "unweld_mesh_normals", [[c] for group in groups for c in group])
+        check_true(f"box {mode}: weld and unweld end where they started", all(angle(a, b) < 0.01 for a, b in zip(box.normals(start).values(), box.normals(e.gpu(WELD_BOX)).values())))
+        e.undo()
+        e.undo()
+    box.unchanged("one corner alone", "corner", {corners[0]}, "weld_mesh_normals", "alone at their point")
+    box.unchanged("a flat point", "vertex", {0}, "unweld_mesh_normals", "its own face")
+    box.unchanged("a hard edge", "edge", {edge}, "unweld_mesh_normals", "nothing to change")
+    box.unchanged("two faces apart", "face", {0}, "weld_mesh_normals", "nothing to change")
+    check_true("box: nothing left behind", (gpu_bytes(e.gpu(WELD_BOX)) == gpu_bytes(start)) and (len(e.undo_entries()) == entries))
+
+
+def equator(e, sphere):
+    """The edges of the ring of the sphere's points that lie halfway between the poles, and which corners are above it."""
+    p = e.positions(WELD_SPHERE)
+    ring = {edge for edge in sphere.topology.edge_corners if all(abs(p[v][1]) < 1e-4 for v in edge)}
+    above = {c for c, f in sphere.topology.corner_facet.items() if sum(p[v][1] for v in sphere.topology.facets[f][1]) > 0.0}
+    return ring, above
+
+
+def weld_sphere(e, sphere):
+    print("\n[weld] smooth sphere: every mode")
+    t, start, entries = sphere.topology, e.gpu(WELD_SPHERE), len(e.undo_entries())
+    ring, above = equator(e, sphere)
+    ring_points = sorted({v for edge in ring for v in edge})
+    halves      = [[c for c in sphere.point_corners[v] if (c in above) == side] for v in ring_points for side in (True, False)]
+    face        = next(f for f, (corners, vertices) in enumerate(t.facets) if (len(corners) == 4) and (set(vertices) & set(ring_points)))
+    around      = [group for c in t.facets[face][0] for group in ([c], [x for x in sphere.point_corners[t.corner_vertex[c]] if x != c])]
+    point       = sphere.point_corners[ring_points[0]]
+    cases = [("vertex", {ring_points[0]}, [[c] for c in point]), ("corner", set(point[:2]), [[c] for c in point[:2]]), ("edge", ring, halves), ("face", {face}, around)]
+    for mode, elements, groups in cases:
+        sphere.edit(f"sphere {mode} unweld", mode, elements, "unweld_mesh_normals", groups)
+        # Two corners welded to each other only are not back in their point; weld the point.
+        whole = {t.corner_vertex[c] for group in groups for c in group}
+        if mode in ("vertex", "edge"):
+            sphere.edit(f"sphere {mode} weld", mode, elements, "weld_mesh_normals", [sphere.point_corners[v] for v in whole])
+        else:
+            sphere.edit(f"sphere {mode} weld", mode, set(point) if mode == "corner" else t.all["face"], "weld_mesh_normals", [sphere.point_corners[v] for v in whole])
+        check_true(f"sphere {mode}: smooth again", sphere.view.smooth_error(e.gpu(WELD_SPHERE)) < 0.01, f"{sphere.view.smooth_error(e.gpu(WELD_SPHERE)):.4f} degrees")
+        e.undo()
+        e.undo()
+    sphere.unchanged("one edge in a smooth surface", "edge", {min(ring)}, "unweld_mesh_normals", "select a chain")
+    check_true("sphere: nothing left behind", (gpu_bytes(e.gpu(WELD_SPHERE)) == gpu_bytes(start)) and (len(e.undo_entries()) == entries))
+
+
+def weld_moves(e, box, sphere):
+    print("\n[weld] a vertex move keeps welded and hard edges")
+    ring, _ = equator(e, sphere)
+    for mesh, mode, elements, tool, vertices in (
+        (box, "vertex", {0}, "weld_mesh_normals", [0, 3]), (sphere, "edge", ring, "unweld_mesh_normals", sorted(min(ring)))
+    ):
+        select(e, mesh.node, mode, elements)
+        e.call(tool)
+        e.settle()
+        before = weld_state(e, mesh.node)
+        start  = e.gpu(mesh.node)
+        drag   = Component_drag(e, mesh.node, "vertex", vertices=vertices)
+        drag.step([-0.1, 0.15, 0.1])
+        drag.commit([0.12, 0.2, 0.05])
+        moved  = e.gpu(mesh.node)
+        flat, normals = mesh.view.facet_normals(moved), mesh.normals(moved)
+        largest = max(angle(normals[c], mesh.smooth(flat, group)) for groups in before[0].values() for group in groups for c in group)
+        check_true(f"{mesh.node} {mode}: the same welded corners and hard edges after the move", (weld_state(e, mesh.node) == before) and (gpu_bytes(moved) != gpu_bytes(start)),
+                   f"{len(before[1])} hard edges")
+        check_true(f"{mesh.node} {mode}: every group is smooth over its own faces", largest < 0.05, f"{largest:.4f} degrees")
+        mesh.check_state(f"{mesh.node} {mode}, moved", moved)
+        e.undo()
+        e.undo()
+
+
+def weld_instances(e):
+    print("\n[weld] instances of a brush: Shared and Fork")
+    mesh  = Weld_mesh(e, WELD_BRUSH)
+    face  = {next(f for f, (corners, _) in enumerate(mesh.topology.facets) if len(corners) == 4)}
+    start = {n: e.gpu_copies(n) for n in (WELD_BRUSH, WELD_TWIN)}
+    entries = e.undo_entries()
+    try:
+        for edit_mode in ("shared", "fork"):
+            e.call("set_transform_mode", {"geometry_edit_mode": edit_mode, "mode": "move"})
+            select(e, WELD_BRUSH, "face", face)
+            selection = selection_of(e, WELD_BRUSH)
+            reply = e.call("unweld_mesh_normals")
+            e.settle()
+            after = {n: e.gpu_copies(n) for n in start}
+            check_true(f"{edit_mode}: the edited instance changes", changed_by_copy(start[WELD_BRUSH], after[WELD_BRUSH]) != {}, str(reply))
+            twin = changed_by_copy(after[WELD_BRUSH], after[WELD_TWIN]) if edit_mode == "shared" else changed_by_copy(start[WELD_TWIN], after[WELD_TWIN])
+            check_true(f"{edit_mode}: the twin {'changes with it' if edit_mode == 'shared' else 'keeps its bytes'}", not twin, str(twin))
+            hard = [len(weld_state(e, n)[1]) for n in (WELD_BRUSH, WELD_TWIN)]
+            check_true(f"{edit_mode}: hard edges of both", hard == ([4, 4] if edit_mode == "shared" else [4, 0]), str(hard))
+            check_true(f"{edit_mode}: one undo entry, selection kept", (len(e.undo_entries()) == len(entries) + 1) and (selection_of(e, WELD_BRUSH) == selection))
+            e.undo()
+            check_true(f"{edit_mode}: undo restores both", all(not changed_by_copy(start[n], e.gpu_copies(n)) for n in start) and (selection_of(e, WELD_BRUSH) == selection))
+            e.redo()
+            check_true(f"{edit_mode}: redo reapplies both", all(not changed_by_copy(after[n], e.gpu_copies(n)) for n in start) and (selection_of(e, WELD_BRUSH) == selection))
+            e.undo()
+        e.call("set_transform_mode", {"geometry_edit_mode": "shared", "mode": "move"})
+        # Neighbour faces on two instances of one Geometry, and a second mesh: the faces count as one selection.
+        edge  = next(x for x, c in sorted(mesh.topology.edge_corners.items()) if all(len(mesh.topology.facets[mesh.topology.corner_facet[y]][0]) == 4 for y in c))
+        pair  = sorted({mesh.topology.corner_facet[c] for c in mesh.topology.edge_corners[edge]})
+        select(e, WELD_BRUSH, "face", {pair[0]})
+        select(e, WELD_TWIN, "face", {pair[1]}, extend=True)
+        select(e, WELD_SPHERE, "face", {pair[0]}, extend=True)
+        reply = e.call("unweld_mesh_normals")
+        e.settle()
+        check_true("three meshes, two geometries: one undo entry", (reply["changed_meshes"] == 2) and (len(e.undo_entries()) == len(entries) + 1), str(reply))
+        check_true("the faces of both instances separate together", (edge not in weld_state(e, WELD_BRUSH)[1]) and (len(weld_state(e, WELD_TWIN)[1]) == 6) and (len(weld_state(e, WELD_SPHERE)[1]) == 4),
+                   str([len(weld_state(e, n)[1]) for n in (WELD_BRUSH, WELD_TWIN, WELD_SPHERE)]))
+        e.undo()
+        check_true("its undo restores all", all(not changed_by_copy(start[n], e.gpu_copies(n)) for n in start) and not weld_state(e, WELD_SPHERE)[1])
+    finally:
+        e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+
+
+def weld_controls(e, view, box):
+    print("\n[weld] toolbar, Operations window, command, declines")
+    window  = view.viewport["title"]
+    corners = box.point_corners[0]
+    single  = [[c] for c in corners]
+    unweld  = "Geometry.Normals.Unweld"
+
+    def click(where, label):
+        e.call("imgui_click", {"window": where, "label": label})
+        e.call("wait_frames", {"frames": 2})
+
+    def press():
+        e.call("key_press", {"key": "u", "modifiers": ["ctrl", "shift"]})
+        e.call("wait_frames", {"frames": 2})
+
+    e.call("set_command_bindings", {"command": unweld, "bindings": ["key:ctrl+shift+u"]})
+    e.call("wait_frames", {"frames": 2})
+    try:
+        box.edit("toolbar button Weld", "corner", set(corners), "weld_mesh_normals", [corners], lambda: click(window, "Weld"))
+        box.edit(f"command {unweld}", "vertex", {0}, "unweld_mesh_normals", single, press)
+        e.undo()
+        e.call("set_window_visibility", {"title": "Operations", "visible": True, "focus": True})
+        e.call("wait_frames", {"frames": 3})
+        e.call("imgui_scroll_to_item", {"window": "Operations", "label": "Unweld Normals"})
+        e.call("wait_frames", {"frames": 3})
+        box.edit("Operations button Unweld Normals", "vertex", {0}, "unweld_mesh_normals", single, lambda: click("Operations", "Unweld Normals"))
+        e.undo()
+        e.undo()
+        entries = e.undo_entries()
+        e.call("clear_mesh_component_selection")
+        for run in (lambda: click(window, "Weld"), press):
+            run()
+        try:
+            e.call("weld_mesh_normals")
+            check_true("weld without a selection is an error", False)
+        except RuntimeError as error:
+            check_true("weld without a selection is an error", "live selection" in str(error), str(error))
+        e.settle()
+        check_true("button and command decline without a selection", e.undo_entries() == entries)
+    finally:
+        e.call("reset_command_bindings", {"command": unweld})
+
+    print("\n[weld] toolbar menus")
+    edge = min(box.topology.edge_corners)
+    select(e, WELD_BOX, "edge", {edge})
+    for menu, item in (("Select", "Invert"), ("Select", "Invert"), ("Crease", "Set Crease")):
+        click(window, menu)
+        e.call("imgui_click", {"label": item})
+        e.settle()
+        if menu == "Select":
+            count = len(selection_of(e, WELD_BOX)["edge"])
+            check_true("Select > Invert", count in (1, 11), f"{count} edges")
+    check_true("Invert twice is the edge again", selection_of(e, WELD_BOX)["edge"] == {edge})
+    check_true("Crease > Set Crease sets the edge's sharpness", "sharpness" in e.undo_entries()[-1].lower(), e.undo_entries()[-1])
+    e.undo()
+
+    print("\n[weld] a refused operation says so")
+    select(e, WELD_BOX, "corner", corners)
+    facets, entries = e.counts(WELD_BOX)["facets"], e.undo_entries()
+    e.scene_call("select_items", {"paths": [WELD_BOX]})
+    e.call("set_mesh_component_mode", {"mode": "corner"})
+    tools = [("catmull_clark", {}), ("remesh", {}), ("decimate", {}), ("smooth", {}), ("chamfer", {}), ("merge_faces", {}), ("generate_texture_coordinates", {}),
+             ("project_texcoords", {}), ("lattice_deform", {"offsets": [[0, 0, 0, 0.1, 0.0, 0.0]]}), ("catmull_clark", {"scene_name": e.scene, "node_name": WELD_BOX}),
+             ("csg", {"scene_name": e.scene, "operation": "union", "node_name": WELD_BOX, "tool_node_name": WELD_SPHERE})]
+    for tool, args in tools:
+        try:
+            reply = str(e.call(tool, args))
+            refused = False
+        except RuntimeError as error:
+            reply, refused = str(error), ("Corner mode" in str(error)) or ("component selection is active" in str(error))
+        check_true(f"{tool}{' with a node' if args else ''}: an error that names the reason", refused, reply)
+    e.settle()
+    check_true("and changes nothing", (e.counts(WELD_BOX)["facets"] == facets) and (e.undo_entries() == entries))
+
+    print("\n[weld] the toolbar fits")
+    for mode in ("object", "vertex", "corner", "edge", "face", "bone"):
+        e.call("set_mesh_component_mode", {"mode": mode})
+        e.call("set_transform_mode", {"mode": "extrude_vertex_normal"})  # the widest one
+        e.call("wait_frames", {"frames": 3})
+        items = {item.get("label", ""): item for item in e.call("get_imgui_items", {"window": window, "limit": 500})["items"]}
+        last  = next(item for label, item in items.items() if "##physics_play" in label)
+        right = last["x"] + last["width"] - view.viewport["x"]
+        check_true(f"{mode}: the last control is inside the viewport", right <= view.viewport["width"], f"{right:.0f} of {view.viewport['width']} pixels")
+    e.call("set_transform_mode", {"mode": "move"})
+
+
+def weld_images(e, view, box, sphere):
+    print("\n[weld] markers and hard edges")
+    corner = view_corner(view, box.topology)
+    vertex = box.topology.corner_vertex[corner]
+    group  = box.point_corners[vertex]
+    away   = {"x": view.viewport["x"] + 20, "y": view.viewport["y"] + view.viewport["height"] - 20}
+    size   = 0.012 * view.viewport["height"] / (2.0 * math.tan(0.5 * view.viewport["camera_fov_y"]))  # half a mark, in pixels
+
+    def shot(name):
+        e.call("inject_input_events", {"events": [dict(away, type="mouse_move", frame=0)]})
+        e.call("wait_frames", {"frames": 3})
+        path = os.path.join(OUTPUT, f"weld_{name}.png")
+        e.call("capture_screenshot", {"path": path})
+        with Image.open(path) as image:
+            return image.convert("RGB")
+
+    def is_mark(image, pixel):
+        """Orange when selected (2), dark orange when not (1), else the surface (0)."""
+        r, g, b = image.getpixel((int(pixel[0]), int(pixel[1])))
+        return 0 if (r < 2 * b + 20) or (r < g) else (2 if r > 180 else 1)
+
+    def marks(image):
+        point = view.window(view.positions[vertex])
+        return is_mark(image, point), [is_mark(image, view.near_corner(box.topology, c, view.mark_amount(box.topology, c))) for c in group]
+
+    def box_select(pixel):
+        e.call("debug_region_select", {"mode": "corner", "x": int(pixel[0] - view.viewport["x"] - size), "y": int(pixel[1] - view.viewport["y"] - size), "width": int(2 * size), "height": int(2 * size)})
+        e.call("wait_frames", {"frames": 3})
+        return selection_of(e, WELD_BOX)["corner"]
+
+    other = next(c for c in box.topology.corner_vertex if box.topology.corner_vertex[c] != vertex and view.facing(box.topology, box.topology.corner_facet[c]) > 0.2)
+    select(e, WELD_BOX, "corner", {other})
+    before = marks(shot("box_before"))
+    check_true("separate corners: a mark each, none on the point", before == (0, [1, 1, 1]), str(before))
+    select(e, WELD_BOX, "vertex", {vertex})
+    e.call("weld_mesh_normals")
+    e.settle()
+    select(e, WELD_BOX, "corner", {other})
+    after = marks(shot("box_after"))
+    check_true("welded corners: one mark, on the point", after == (1, [0, 0, 0]), str(after))
+    select(e, WELD_BOX, "corner", {corner})
+    single = marks(shot("box_one_selected"))
+    check_true("one selected corner of them: the shared mark and its own", single == (1, [2 if c == corner else 0 for c in group]), str(single))
+    select(e, WELD_BOX, "corner", set(group))
+    whole = marks(shot("box_all_selected"))
+    check_true("all of them selected: the shared mark in the selection color", whole == (2, [0, 0, 0]), str(whole))
+    view.click(view.near_corner(box.topology, corner, 0.1))
+    check_true("a click beside the shared mark selects the corner of the face under the pointer", selection_of(e, WELD_BOX)["corner"] == {corner})
+    boxed = box_select(view.window(view.positions[vertex]))
+    check_true("a box around the shared mark selects all three", boxed == set(group), str(boxed))
+    e.call("clear_mesh_component_selection")
+    select(e, WELD_BOX, "corner", set(group[:2]))
+    e.call("undo")
+    e.settle()
+    e.call("weld_mesh_normals")
+    e.settle()
+    select(e, WELD_BOX, "corner", {other})
+    pair = marks(shot("box_two_welded"))
+    check_true("two of three welded: two marks", (pair[1].count(1) == 1) and (len(weld_state(e, WELD_BOX, vertices=[vertex])[0][vertex]) == 2), str(pair))
+    e.undo()
+
+    ring, _ = equator(e, sphere)
+    e.scene_call("set_node_transform", {"node_name": WELD_BOX, "translation": [0.0, 300.0, 0.0]})
+    turn   = quaternion(view.axes[2], 15.0)
+    center = [a - 4.0 * b + 0.6 * c for a, b, c in zip(view.eye, view.axes[2], view.axes[1])]  # above the floor
+    e.scene_call("set_node_transform", {"node_name": WELD_SPHERE, "translation": center, "rotation_xyzw": turn})
+    select(e, WELD_SPHERE, "edge", ring)
+    e.call("unweld_mesh_normals")
+    e.settle()
+    p = e.positions(WELD_SPHERE)
+
+    def distance(edge):
+        """From the eye to the middle of an edge."""
+        return math.dist(view.eye, [a + b for a, b in zip(center, rotated(turn, [0.5 * (x + y) for x, y in zip(p[edge[0]], p[edge[1]])]))])
+
+    nearest = sorted(ring, key=distance)
+    upper   = min((edge for edge in sphere.topology.edge_corners if all(p[v][1] > 0.3 for v in edge)), key=distance)
+    select(e, WELD_SPHERE, "edge", {upper})
+    image = shot("sphere_hard_edges")
+    cyan  = sum(1 for r, g, b in image.crop((view.viewport["x"], view.viewport["y"], view.viewport["x"] + view.viewport["width"], view.viewport["y"] + view.viewport["height"])).getdata()
+                if (b > 200) and (g > 150) and (r < 90))
+    check_true("the hard ring of the sphere is drawn", cyan > 300, f"{cyan} pixels of the hard edge color")
+    select(e, WELD_SPHERE, "edge", set(nearest[:2]) | {upper})
+    shot("sphere_hard_and_selected")
+    e.undo()
+
+
+def run_weld(e):
+    e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    os.makedirs(OUTPUT, exist_ok=True)
+    ball = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
+    e.scene_call("create_shape", {"shape": "box", "name": WELD_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
+    e.scene_call("create_shape", dict(ball, name=WELD_SPHERE, position=[0.0, 100.0, 0.0]))
+    e.scene_call("create_shape", dict(ball, name=WELD_BRUSH, add_brush=True, position=[3.0, 100.0, 0.0]))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": WELD_BRUSH, "name": WELD_TWIN, "position": [6.0, 100.0, 0.0], "motion_mode": "none"})
+    e.settle()
+    view = Corner_view(e, WELD_BOX)
+    box, sphere = Weld_mesh(e, WELD_BOX), Weld_mesh(e, WELD_SPHERE)
+    # Corner values on every corner, so that a reading before and after is of one style.
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    for node in (WELD_SPHERE, WELD_BRUSH):
+        select(e, node, "vertex", sphere.topology.all["vertex"])
+        e.call("weld_mesh_normals")
+        e.settle()
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    check_true("weld of every point equals the smooth normals", max(sphere.view.smooth_error(e.gpu(node)) for node in (WELD_SPHERE, WELD_BRUSH, WELD_TWIN)) < 0.01)
+    weld_box(e, box)
+    weld_sphere(e, sphere)
+    weld_moves(e, box, sphere)
+    weld_instances(e)
+    weld_controls(e, view, box)
+    weld_images(e, view, box, sphere)
+    e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
@@ -1363,6 +1784,7 @@ GROUPS = {
     "move": run_move,
     "curvature": run_curvature,
     "corner": run_corner,
+    "weld": run_weld,
 }
 
 

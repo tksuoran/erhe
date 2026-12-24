@@ -160,14 +160,14 @@ weights.
   it triggers no primitive rebuild; it broadcasts a message so overlays
   refresh.
 - `Mesh_component_selection_tool` in edge mode offers a sharpness value plus
-  Apply and Clear in the viewport toolbar, which build that operation through
+  Set and Clear in the viewport toolbar's Crease menu, which build that operation through
   the `Operation_stack`.
 - The crease overlay draws every edge carrying a sharpness value colored by a
   viridis gradient mapped over the min..max of the present finite values, using
   the existing `Mesh_component_style` edge thickness. Out-of-range t is
   clamped rather than showing the palette's red/magenta sentinels, because the
   range is exact by construction. Selected edges keep the selection color on
-  top. The toolbar reports "Crease min .. max (n edges, k inf)". Per-frame
+  top. The menu reports "Crease min .. max (n edges, k inf)". Per-frame
   allocation discipline applies: the line buffers are member scratch.
 - MCP: `set_edge_sharpness` (explicit `[v0, v1]` pairs or the current edge
   component selection; a number or `"infinity"`; `clear: true` removes;

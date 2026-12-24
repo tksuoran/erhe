@@ -194,7 +194,14 @@ other kinds on a box and on a box with a face missing against sets computed
 from the topology, invert, grow, linked, ring and box select, the spreadsheet's
 Corner tab, topology tools, keys and transforms that change nothing, and the
 selection across a frame edit, a vertex move and a Catmull-Clark; it writes
-`corner_mode.png` and `point_mode.png` into `logs/normal_edit_verify/`. The
+`corner_mode.png` and `point_mode.png` into `logs/normal_edit_verify/`.
+`--only weld` checks Weld and Unweld (`doc/editor/operations.md` "Weld and
+unweld") in every mode on a box and a smooth sphere: the GPU normals against
+ones computed from the positions, one undo entry, exact undo and redo, the
+welded corners and hard edges read over MCP, instances of a brush in Shared and
+Fork mode, vertex moves afterwards, the toolbar and Operations buttons and a
+command, the toolbar's width in every mode, the marks in `weld_*.png`, and the
+error reply of geometry operations that corner mode refuses. The
 script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,

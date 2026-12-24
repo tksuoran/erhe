@@ -5,9 +5,11 @@
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace erhe::geometry {
 
@@ -307,6 +309,387 @@ auto flip_handedness(const Corner_frame& frame) -> Corner_frame
     return result;
 }
 
+auto are_normals_welded(const GEO::vec3f& lhs, const GEO::vec3f& rhs) -> bool
+{
+    return is_equal(lhs, rhs) || (get_direction_error(lhs, rhs) < c_same_normal_error);
+}
+
+void get_shown_normals(const Geometry& geometry, const Normal_style normal_style, std::vector<GEO::vec3f>& out_normals)
+{
+    const GEO::Mesh&       mesh       = geometry.get_mesh();
+    const Mesh_attributes& attributes = geometry.get_attributes();
+    out_normals.resize(mesh.facet_corners.nb());
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            out_normals[corner] = resolve_raw_corner_frame(mesh, attributes, facet, corner, normal_style).normal;
+        }
+    }
+}
+
+namespace {
+
+// A corner of a point with the corners beside it in its facet; each names the edge from the point to its vertex.
+class Point_corner
+{
+public:
+    GEO::index_t                corner;
+    GEO::index_t                facet;
+    std::array<GEO::index_t, 2> beside;   // corners
+    std::array<GEO::index_t, 2> vertices; // of beside
+    std::size_t                 group_before{0};
+    std::size_t                 group_after {0};
+};
+
+void get_point_corners(const Geometry& geometry, const GEO::index_t vertex, std::vector<Point_corner>& out_corners)
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    out_corners.clear();
+    for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+        const GEO::index_t                facet  = geometry.get_corner_facet(corner);
+        const std::array<GEO::index_t, 2> beside = {mesh.facets.next_corner_around_facet(facet, corner), mesh.facets.prev_corner_around_facet(facet, corner)};
+        out_corners.push_back(
+            Point_corner{
+                .corner   = corner,
+                .facet    = facet,
+                .beside   = beside,
+                .vertices = {mesh.facet_corners.vertex(beside[0]), mesh.facet_corners.vertex(beside[1])}
+            }
+        );
+    }
+    // Ascending corners sum the normals in the order of compute_mesh_vertex_normal_smooth().
+    std::sort(out_corners.begin(), out_corners.end(), [](const Point_corner& lhs, const Point_corner& rhs) { return lhs.corner < rhs.corner; });
+}
+
+void join_groups(std::vector<Point_corner>& corners, std::size_t Point_corner::* const group, const std::size_t lhs, const std::size_t rhs)
+{
+    const std::size_t from = corners[rhs].*group;
+    const std::size_t to   = corners[lhs].*group;
+    if (from == to) {
+        return;
+    }
+    for (Point_corner& corner : corners) {
+        if (corner.*group == from) {
+            corner.*group = to;
+        }
+    }
+}
+
+// Calls f(i, j, side of i, side of j) for every two corners on an edge from their point.
+template <typename F>
+void for_each_side_pair(const std::vector<Point_corner>& corners, F&& f)
+{
+    for (std::size_t i = 0, end = corners.size(); i < end; ++i) {
+        for (std::size_t j = i + 1; j < end; ++j) {
+            for (std::size_t a = 0; a < 2; ++a) {
+                for (std::size_t b = 0; b < 2; ++b) {
+                    if (corners[i].vertices[a] == corners[j].vertices[b]) {
+                        f(i, j, a, b);
+                    }
+                }
+            }
+        }
+    }
+}
+
+class Weld_builder
+{
+public:
+    Weld_builder(const Geometry& geometry, const Normal_style normal_style, std::vector<Corner_normal>& out_normals)
+        : m_geometry   {geometry}
+        , m_out_normals{out_normals}
+    {
+        get_shown_normals(geometry, normal_style, m_shown_normals);
+        m_out_normals.clear();
+    }
+
+    // Every member gets the smooth normal of the members' facets.
+    void weld(const std::span<const GEO::index_t> corners)
+    {
+        GEO::vec3f sum{0.0f, 0.0f, 0.0f};
+        for (const GEO::index_t corner : corners) {
+            sum += get_facet_normal(corner);
+        }
+        for (const GEO::index_t corner : corners) {
+            set(corner, sum);
+        }
+    }
+
+    void unweld(const GEO::index_t corner)
+    {
+        set(corner, get_facet_normal(corner));
+    }
+
+    enum class Edge_edit : unsigned int { keep, join, split };
+
+    // Joins and splits the corners of a point across its edges; get_edit(corner, corner, end vertex of their edge, whether they are welded at that end).
+    // The groups whose members change get the smooth normal of their own facets.
+    template <typename F>
+    void edit_edges(const GEO::index_t vertex, F&& get_edit)
+    {
+        get_point_corners(m_geometry, vertex, m_corners);
+        for (std::size_t i = 0, end = m_corners.size(); i < end; ++i) {
+            m_corners[i].group_before = i;
+            m_corners[i].group_after  = i;
+        }
+        for_each_side_pair(m_corners, [this, &get_edit](const std::size_t i, const std::size_t j, const std::size_t a, const std::size_t b) {
+            const bool is_welded = are_normals_welded(m_shown_normals[m_corners[i].corner], m_shown_normals[m_corners[j].corner]);
+            if (is_welded) {
+                join_groups(m_corners, &Point_corner::group_before, i, j);
+            }
+            const bool      is_welded_at_end = are_normals_welded(m_shown_normals[m_corners[i].beside[a]], m_shown_normals[m_corners[j].beside[b]]);
+            const Edge_edit edit             = get_edit(m_corners[i], m_corners[j], m_corners[i].vertices[a], is_welded_at_end);
+            if ((edit == Edge_edit::join) || ((edit == Edge_edit::keep) && is_welded)) {
+                join_groups(m_corners, &Point_corner::group_after, i, j);
+            }
+        });
+        for (std::size_t group = 0, end = m_corners.size(); group < end; ++group) {
+            m_members.clear();
+            std::optional<std::size_t> group_before;
+            bool                       is_changed = false;
+            for (const Point_corner& corner : m_corners) {
+                if (corner.group_after == group) {
+                    m_members.push_back(corner.corner);
+                    is_changed   = is_changed || (group_before.value_or(corner.group_before) != corner.group_before);
+                    group_before = corner.group_before;
+                }
+            }
+            if (m_members.empty()) {
+                continue;
+            }
+            const std::size_t count_before = static_cast<std::size_t>(
+                std::count_if(m_corners.begin(), m_corners.end(), [&group_before](const Point_corner& corner) { return corner.group_before == group_before.value(); })
+            );
+            if (is_changed || (count_before != m_members.size())) {
+                weld(m_members);
+            }
+        }
+    }
+
+    void finish()
+    {
+        std::sort(m_out_normals.begin(), m_out_normals.end(), [](const Corner_normal& lhs, const Corner_normal& rhs) { return lhs.corner < rhs.corner; });
+    }
+
+private:
+    [[nodiscard]] auto get_facet_normal(const GEO::index_t corner) const -> GEO::vec3f
+    {
+        return GEO::normalize(mesh_facet_normalf(m_geometry.get_mesh(), m_geometry.get_corner_facet(corner)));
+    }
+
+    void set(const GEO::index_t corner, const GEO::vec3f& direction)
+    {
+        if (!has_direction(direction)) {
+            return; // degenerate or opposite facets name no normal
+        }
+        const GEO::vec3f normal = GEO::normalize(direction);
+        const GEO::vec3f shown  = m_shown_normals[corner];
+        if (!has_direction(shown) || has_direction(normal - GEO::normalize(shown))) {
+            m_out_normals.push_back(Corner_normal{.corner = corner, .normal = normal});
+        }
+    }
+
+    const Geometry&             m_geometry;
+    std::vector<Corner_normal>& m_out_normals;
+    std::vector<GEO::vec3f>     m_shown_normals;
+    std::vector<Point_corner>   m_corners;
+    std::vector<GEO::index_t>   m_members;
+};
+
+} // anonymous namespace
+
+auto is_hard_edge(const Geometry& geometry, const GEO::index_t edge, const std::span<const GEO::vec3f> shown_normals) -> bool
+{
+    const GEO::Mesh&                         mesh = geometry.get_mesh();
+    const std::array<GEO::index_t, 2>        ends = {mesh.edges.vertex(edge, 0), mesh.edges.vertex(edge, 1)};
+    std::array<std::optional<GEO::vec3f>, 2> normals; // of the first side, by end
+    for (const GEO::index_t facet : geometry.get_edge_facets(edge)) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t next        = mesh.facets.next_corner_around_facet(facet, corner);
+            const GEO::index_t vertex      = mesh.facet_corners.vertex(corner);
+            const GEO::index_t other       = mesh.facet_corners.vertex(next);
+            const bool         is_forward  = (vertex == ends[0]) && (other == ends[1]);
+            const bool         is_backward = (vertex == ends[1]) && (other == ends[0]);
+            if (!is_forward && !is_backward) {
+                continue;
+            }
+            const std::array<GEO::index_t, 2> side = is_forward ? std::array<GEO::index_t, 2>{corner, next} : std::array<GEO::index_t, 2>{next, corner};
+            for (std::size_t end = 0; end < 2; ++end) {
+                const GEO::vec3f& normal = shown_normals[side[end]];
+                if (!normals[end].has_value()) {
+                    normals[end] = normal;
+                } else if (!are_normals_welded(normals[end].value(), normal)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void compute_weld_state(const Geometry& geometry, const Normal_style normal_style, Weld_state& out_state)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const GEO::Mesh&   mesh         = geometry.get_mesh();
+    const std::size_t  corner_count = mesh.facet_corners.nb();
+    out_state.groups       .clear();
+    out_state.corners      .clear();
+    out_state.corner_facets.clear();
+    out_state.hard_edges   .clear();
+    out_state.corner_groups.assign(corner_count, 0);
+    if (!geometry.has_connectivity()) {
+        for (const GEO::index_t facet : mesh.facets) {
+            for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+                out_state.corner_groups[corner] = out_state.groups.size();
+                out_state.groups       .push_back(Weld_state::Group{.vertex = mesh.facet_corners.vertex(corner), .first = out_state.corners.size(), .count = 1, .vertex_corner_count = 1});
+                out_state.corners      .push_back(corner);
+                out_state.corner_facets.push_back(facet);
+            }
+        }
+        return;
+    }
+
+    std::vector<GEO::vec3f> normals;
+    get_shown_normals(geometry, normal_style, normals);
+    std::vector<GEO::index_t> remaining;
+    for (const GEO::index_t vertex : mesh.vertices) {
+        const std::span<const GEO::index_t> vertex_corners = geometry.get_vertex_corners(vertex);
+        remaining.assign(vertex_corners.begin(), vertex_corners.end());
+        std::sort(remaining.begin(), remaining.end());
+        while (!remaining.empty()) {
+            const GEO::index_t first_corner = remaining.front();
+            const std::size_t  group        = out_state.groups.size();
+            const std::size_t  first        = out_state.corners.size();
+            std::erase_if(remaining, [&](const GEO::index_t corner) -> bool {
+                if ((corner != first_corner) && !are_normals_welded(normals[first_corner], normals[corner])) {
+                    return false;
+                }
+                out_state.corner_groups[corner] = group;
+                out_state.corners      .push_back(corner);
+                out_state.corner_facets.push_back(geometry.get_corner_facet(corner));
+                return true;
+            });
+            out_state.groups.push_back(Weld_state::Group{.vertex = vertex, .first = first, .count = out_state.corners.size() - first, .vertex_corner_count = vertex_corners.size()});
+        }
+    }
+    if (!geometry.has_edge_connectivity()) {
+        return;
+    }
+    for (const GEO::index_t edge : mesh.edges) {
+        if (is_hard_edge(geometry, edge, normals)) {
+            out_state.hard_edges.push_back(edge);
+        }
+    }
+}
+
+void compute_weld_normals(
+    const Geometry&                     geometry,
+    const Normal_style                  normal_style,
+    const Weld_action                   action,
+    const Weld_elements                 kind,
+    const std::span<const GEO::index_t> elements,
+    std::vector<Corner_normal>&         out_normals
+)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    using Edge_edit = Weld_builder::Edge_edit;
+    const GEO::Mesh&          mesh = geometry.get_mesh();
+    Weld_builder              builder{geometry, normal_style, out_normals};
+    std::vector<GEO::index_t> sorted_elements{elements.begin(), elements.end()};
+    sort_unique(sorted_elements);
+    std::vector<GEO::index_t> corners;
+    std::vector<GEO::index_t> vertices;
+
+    switch (kind) {
+        case Weld_elements::vertices:
+        case Weld_elements::corners: {
+            if (kind == Weld_elements::corners) {
+                corners = sorted_elements;
+            } else {
+                for (const GEO::index_t vertex : sorted_elements) {
+                    const std::span<const GEO::index_t> vertex_corners = geometry.get_vertex_corners(vertex);
+                    corners.insert(corners.end(), vertex_corners.begin(), vertex_corners.end());
+                }
+            }
+            if (action == Weld_action::unweld) {
+                for (const GEO::index_t corner : corners) {
+                    builder.unweld(corner);
+                }
+                break;
+            }
+            std::sort(corners.begin(), corners.end(), [&mesh](const GEO::index_t lhs, const GEO::index_t rhs) {
+                const GEO::index_t lhs_vertex = mesh.facet_corners.vertex(lhs);
+                const GEO::index_t rhs_vertex = mesh.facet_corners.vertex(rhs);
+                return (lhs_vertex != rhs_vertex) ? (lhs_vertex < rhs_vertex) : (lhs < rhs);
+            });
+            for (std::size_t first = 0, end = corners.size(); first < end;) {
+                std::size_t last = first + 1;
+                while ((last < end) && (mesh.facet_corners.vertex(corners[last]) == mesh.facet_corners.vertex(corners[first]))) {
+                    ++last;
+                }
+                // One selected corner has nothing to share its normal with.
+                if ((kind == Weld_elements::vertices) || ((last - first) > 1)) {
+                    builder.weld(std::span<const GEO::index_t>{corners}.subspan(first, last - first));
+                }
+                first = last;
+            }
+            break;
+        }
+
+        case Weld_elements::edges: {
+            // Both directions of every edge, so that the edges of a point are one lookup.
+            std::vector<std::pair<GEO::index_t, GEO::index_t>> selected;
+            for (const GEO::index_t edge : sorted_elements) {
+                const GEO::index_t v0 = mesh.edges.vertex(edge, 0);
+                const GEO::index_t v1 = mesh.edges.vertex(edge, 1);
+                selected.emplace_back(v0, v1);
+                selected.emplace_back(v1, v0);
+                vertices.push_back(v0);
+                vertices.push_back(v1);
+            }
+            std::sort(selected.begin(), selected.end());
+            sort_unique(vertices);
+            for (const GEO::index_t vertex : vertices) {
+                builder.edit_edges(vertex, [&](const Point_corner&, const Point_corner&, const GEO::index_t end, const bool is_welded_at_end) -> Edge_edit {
+                    const bool is_selected = std::binary_search(selected.begin(), selected.end(), std::pair<GEO::index_t, GEO::index_t>{vertex, end});
+                    if (action == Weld_action::weld) {
+                        return is_selected ? Edge_edit::join : Edge_edit::keep;
+                    }
+                    // A hard edge that ended here goes on over the selected ones.
+                    return (is_selected || !is_welded_at_end) ? Edge_edit::split : Edge_edit::keep;
+                });
+            }
+            break;
+        }
+
+        case Weld_elements::facets: {
+            std::vector<bool> is_selected(mesh.facets.nb(), false);
+            for (const GEO::index_t facet : sorted_elements) {
+                is_selected[facet] = true;
+                for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+                    vertices.push_back(mesh.facet_corners.vertex(corner));
+                }
+            }
+            sort_unique(vertices);
+            for (const GEO::index_t vertex : vertices) {
+                builder.edit_edges(vertex, [&](const Point_corner& lhs, const Point_corner& rhs, const GEO::index_t, const bool) -> Edge_edit {
+                    if (action == Weld_action::weld) {
+                        return (is_selected[lhs.facet] && is_selected[rhs.facet]) ? Edge_edit::join : Edge_edit::keep;
+                    }
+                    return (is_selected[lhs.facet] != is_selected[rhs.facet]) ? Edge_edit::split : Edge_edit::keep;
+                });
+            }
+            break;
+        }
+
+        default: {
+            ERHE_FATAL("bad weld elements");
+        }
+    }
+    builder.finish();
+}
+
 void Frame_carry::clear()
 {
     m_corners       .clear();
@@ -403,7 +786,7 @@ void Frame_carry::find_fans(const Mesh_attributes& attributes)
             continue;
         }
         for (std::size_t i = 0, end = m_fans.size(); i < end; ++i) {
-            if (is_equal(m_fans[i].normal, normal.value()) || (get_direction_error(m_fans[i].normal, normal.value()) < c_same_normal_error)) {
+            if (are_normals_welded(m_fans[i].normal, normal.value())) {
                 vertex_corner.fan = i;
                 break;
             }

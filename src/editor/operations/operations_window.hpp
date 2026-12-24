@@ -13,10 +13,13 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 #include "scene/scene_builder.hpp"
 #include "operations/mesh_operation.hpp"
+#include "operations/normal_weld.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
 #include "erhe_geometry/operation/bridge_loops.hpp"
@@ -333,6 +336,12 @@ public:
     auto smooth_vertices() -> bool;
     auto smooth_vertices(erhe::geometry::operation::Smooth_vertices_options options) -> bool;
 
+    // Welds or unwelds the normals of the component selection's corners (doc/editor/operations.md "Weld and unweld").
+    auto weld_normals(erhe::geometry::Weld_action action) -> Normal_weld_result;
+
+    // Runs `operation`, a call of an operation above, and returns why resolve_operation_items() refused it; empty when it did not.
+    auto run_reporting_refusal(const std::function<void()>& operation) -> std::string;
+
     // Blender Select More / Select Less for the active mesh-component selection.
     // Not geometry edits and not undoable - they only change the selection set
     // (see Mesh_component_selection::grow / shrink).
@@ -411,7 +420,8 @@ private:
     [[nodiscard]] auto is_component_selection_active() const -> bool;
 
     // Decide which items a geometry operation runs on. Returns false (operation
-    // skipped) when a component selection is active but the operation is not
+    // skipped, the reason logged and kept for run_reporting_refusal()) when a
+    // component selection is active but the operation is not
     // selection-aware. Otherwise fills out_items with the component-selected nodes
     // (when a component selection is active and the operation is selection-aware) or
     // the object selection.
@@ -419,7 +429,8 @@ private:
         bool                                           selection_aware,
         Operation_reference                            reference,
         std::vector<std::shared_ptr<erhe::Item_base>>& out_items
-    ) const -> bool;
+    ) -> bool;
+    auto refuse(std::string reason) -> bool; // logs and keeps the reason; false
 
     // True when exactly two components of the active mesh-component mode
     // (vertex / edge / face) are selected on two distinct nodes, i.e. when
@@ -542,6 +553,8 @@ private:
     erhe::commands::Lambda_command m_flip_normals_command;
     erhe::commands::Lambda_command m_recalculate_normals_outside_command;
     erhe::commands::Lambda_command m_recalculate_normals_inside_command;
+    erhe::commands::Lambda_command m_weld_normals_command;
+    erhe::commands::Lambda_command m_unweld_normals_command;
     erhe::commands::Lambda_command m_smooth_vertices_command;
 
     // Dissolve options edited in the Operations window "Components" section and
@@ -657,6 +670,8 @@ private:
     // are bypassed and a flat list of operations whose label passes the filter is
     // shown instead (see Operations::imgui()).
     ImGuiTextFilter  m_filter{};
+
+    std::string m_operation_refusal{}; // of the operation run_reporting_refusal() runs
 };
 
 }

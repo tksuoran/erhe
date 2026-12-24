@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Mesh_component_style",
     reflect=True,
-    version=1,
+    version=2,
     short_desc="Mesh Component Style",
     long_desc="Visual style for mesh component (point / corner / edge / face) selection",
     developer=False,
@@ -11,6 +11,7 @@ struct("Mesh_component_style",
         field("edge_color",      Vec4,  added_in=1, default="1.00f, 0.55f, 0.05f, 1.00f", short_desc="Edge Color"),
         field("face_color",      Vec4,  added_in=1, default="1.00f, 0.55f, 0.05f, 0.35f", short_desc="Face Color"),
         field("hover_color",     Vec4,  added_in=1, default="1.00f, 1.00f, 1.00f, 0.80f", short_desc="Hover Color"),
+        field("hard_edge_color", Vec4,  added_in=2, default="0.00f, 0.80f, 1.00f, 1.00f", short_desc="Hard Edge Color"),
         # Negative = constant screen-space pixel width (see Primitive_renderer::get_line_width).
         field("edge_thickness",  Float, added_in=1, default="-3.0f",   short_desc="Edge Thickness"),
         # Vertex handle size as a fraction of the distance to the camera, so the

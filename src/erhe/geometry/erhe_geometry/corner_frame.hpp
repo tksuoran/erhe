@@ -63,6 +63,70 @@ void               write_corner_frame      (Mesh_attributes& attributes, GEO::in
 [[nodiscard]] auto rotate_frame   (const Corner_frame& frame, const glm::dquat& rotation) -> Corner_frame;
 [[nodiscard]] auto flip_handedness(const Corner_frame& frame) -> Corner_frame;
 
+// Welded corners of a point share their normal: the same direction within 0.1 degrees.
+[[nodiscard]] auto are_normals_welded(const GEO::vec3f& lhs, const GEO::vec3f& rhs) -> bool;
+
+// The corner normals a mesh shows under one Normal_style, by corner.
+void get_shown_normals(const Geometry& geometry, Normal_style normal_style, std::vector<GEO::vec3f>& out_normals);
+
+// An edge with two sides whose corners are not welded at one of its ends. Needs process_flag_build_edges.
+[[nodiscard]] auto is_hard_edge(const Geometry& geometry, GEO::index_t edge, std::span<const GEO::vec3f> shown_normals) -> bool;
+
+// The welded corners of every point, and the hard edges.
+class Weld_state
+{
+public:
+    class Group
+    {
+    public:
+        GEO::index_t vertex             {GEO::NO_INDEX};
+        std::size_t  first              {0}; // in corners
+        std::size_t  count              {0};
+        std::size_t  vertex_corner_count{0};
+    };
+
+    std::vector<Group>        groups;        // ascending vertices
+    std::vector<GEO::index_t> corners;       // of the groups, ascending in each
+    std::vector<GEO::index_t> corner_facets; // parallel to corners
+    std::vector<std::size_t>  corner_groups; // by mesh corner, in groups
+    std::vector<GEO::index_t> hard_edges;    // ascending
+};
+
+// Without connectivity every corner is a group of its own.
+void compute_weld_state(const Geometry& geometry, Normal_style normal_style, Weld_state& out_state);
+
+enum class Weld_action : unsigned int
+{
+    weld   = 0,
+    unweld = 1
+};
+
+enum class Weld_elements : unsigned int
+{
+    vertices = 0,
+    corners  = 1,
+    edges    = 2,
+    facets   = 3
+};
+
+class Corner_normal
+{
+public:
+    GEO::index_t corner{GEO::NO_INDEX};
+    GEO::vec3f   normal;
+};
+
+// The new normals of the corners a weld or unweld of the elements changes, ascending; it changes nothing itself.
+// Needs process_flag_build_edges.
+void compute_weld_normals(
+    const Geometry&               geometry,
+    Normal_style                  normal_style,
+    Weld_action                   action,
+    Weld_elements                 kind,
+    std::span<const GEO::index_t> elements,
+    std::vector<Corner_normal>&   out_normals
+);
+
 // The stored attributes of one element; an attribute the element does not carry is empty.
 class Stored_frame
 {

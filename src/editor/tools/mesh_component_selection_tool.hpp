@@ -5,6 +5,7 @@
 #include "app_message.hpp"
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode
 #include "tools/screen_snap.hpp"
+#include "tools/weld_state_cache.hpp"
 #include "transform/mesh_component_transform.hpp" // Scalar_input, Scalar_topology_step
 #include "erhe_commands/command.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
@@ -524,7 +525,7 @@ public:
     // Implements Tool
     void tool_render(const Render_context& context) override;
 
-    // Contributes the mode buttons + clear button to the viewport toolbar
+    // Contributes the component mode controls to the viewport toolbar
     // (called from Viewport_scene_view::viewport_toolbar).
     void viewport_toolbar();
 
@@ -549,7 +550,7 @@ public:
     [[nodiscard]] auto on_loop_select(Loop_select_gesture gesture, uint32_t modifier_mask) -> bool;
 
     // The edge loop delimit loop select uses: outer corners, plus creases
-    // while the toolbar's "Loop stops at creases" is checked.
+    // while "Loop stops at creases" is checked.
     [[nodiscard]] auto get_loop_delimit() const -> erhe::geometry::Edge_loop_delimit;
 
     // Called by the editor's key event handler when the Shift / Ctrl / Alt
@@ -716,6 +717,9 @@ public:
     // Vertex / Edge mode through the CPU projection over the last hovered
     // viewport (the first viewport window when none was hovered).
     void debug_region_select(int x, int y, int width, int height, bool is_brush, float brush_radius, bool replace, bool subtract);
+
+    // The welded corners and hard edges the component modes draw for a mesh primitive with a Geometry.
+    [[nodiscard]] auto get_weld_state(const erhe::scene::Mesh& mesh, std::size_t primitive_index) -> const erhe::geometry::Weld_state&;
 
     // Highlight one component from outside the viewport - the Geometry
     // Spreadsheet row under the pointer - drawn in the hover color like the
@@ -1144,6 +1148,7 @@ private:
         any   = 0,
         front = 1
     };
+    void append_mark(const Corner_mark_view& view, const glm::vec3& position, const glm::vec3& normal, float half_size, Corner_mark_facing facing);
     void append_corner_mark(
         const Corner_mark_view& view,
         const GEO::Mesh&        geo_mesh,
@@ -1152,14 +1157,60 @@ private:
         float                   scale,
         Corner_mark_facing      facing
     );
-    // The corners that are not in `selected` (null: none is), of the whole mesh or of the points of one facet.
-    void append_unselected_corner_marks(const Corner_mark_view& view, const GEO::Mesh& geo_mesh, const Component_set<GEO::index_t>* selected);
-    void append_unselected_corner_marks_of_facet(
+    void append_group_mark(
+        const Corner_mark_view&           view,
+        const GEO::Mesh&                  geo_mesh,
+        const erhe::geometry::Weld_state& weld_state,
+        std::size_t                       group,
+        float                             scale,
+        Corner_mark_facing                facing
+    );
+    // The groups that are not in `selected` as a whole (null: none is), of the whole mesh or of the points of one facet.
+    void append_unselected_marks(
+        const Corner_mark_view&            view,
+        const GEO::Mesh&                   geo_mesh,
+        const erhe::geometry::Weld_state&  weld_state,
+        const Component_set<GEO::index_t>* selected
+    );
+    void append_unselected_marks_of_facet(
         const Corner_mark_view&            view,
         const erhe::geometry::Geometry&    geometry,
+        const erhe::geometry::Weld_state&  weld_state,
         GEO::index_t                       facet,
         const Component_set<GEO::index_t>* selected
     );
+    // A group selected as a whole has one mark, else each selected corner has its own.
+    void append_selected_marks(
+        const Corner_mark_view&            view,
+        const GEO::Mesh&                   geo_mesh,
+        const erhe::geometry::Weld_state&  weld_state,
+        const Component_set<GEO::index_t>& selected
+    );
+
+    // Fills the surface line scratch.
+    void begin_surface_lines ();
+    void append_surface_line (const erhe::geometry::Geometry& geometry, const glm::mat4& world_from_node, const glm::mat3& normal_matrix, GEO::index_t v0, GEO::index_t v1);
+    void submit_surface_lines(erhe::renderer::Primitive_renderer& line_renderer, const glm::mat4& world_from_node, const glm::vec4& color, float thickness);
+    // Draws the hard edges while they fit the budget, and takes them from it.
+    void draw_hard_edges(
+        erhe::renderer::Primitive_renderer& line_renderer,
+        const erhe::scene::Mesh&            mesh,
+        const erhe::geometry::Geometry&     geometry,
+        std::size_t                         primitive_index,
+        std::size_t&                        budget
+    );
+
+    // The toolbar's parts, each drawn in the modes it acts in (doc/editor/mesh_component_selection.md "Toolbar").
+    void mode_toolbar     ();
+    void weld_toolbar     ();
+    void gesture_toolbar  ();
+    void edit_mode_toolbar();
+    void transform_toolbar();
+    void select_menu      ();
+    void crease_menu      ();
+    void crease_range_text();
+
+    Weld_state_cache m_weld_states;
 
     Mesh_component_selection&                                 m_mesh_component_selection;
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;

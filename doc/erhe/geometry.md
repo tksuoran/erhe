@@ -210,6 +210,43 @@ those vertices. The rules:
   is recomputed, and created where it is absent. No other absent attribute is
   created.
 
+### Welded corners and hard edges
+
+Whether the corners of a point share a normal is read from the normals a mesh
+shows; no flag is stored.
+
+- `are_normals_welded()`: the directions agree within 0.1 degrees, the test
+  that makes a fan of `Frame_carry`. `is_hard_edge()`: two sides of the edge
+  are not welded at one of its ends. A boundary edge has one side and is never
+  hard; a non-manifold edge is hard when any two of its sides differ.
+- `compute_weld_state()` fills a `Weld_state`: the groups of welded corners of
+  every point, and the hard edges. Corners on two sides of a hard edge whose
+  normals agree are one group all the same.
+- `compute_weld_normals()` gives the new normals a weld or an unweld of some
+  vertices, corners, edges or facets makes, only for corners that change (by
+  more than 1e-5 radians), and changes nothing itself. The caller applies them
+  with `set_normal()`, so each corner keeps its own tangent side and handedness.
+  A smooth normal is the direction of the sum of unit facet normals, with the
+  bits of `compute_mesh_vertex_normal_smooth()`. Facets whose sum has no
+  direction change nothing.
+
+| Elements | Weld | Unweld |
+|----------|------|--------|
+| Vertices | All corners of the vertex get their smooth normal | Each corner gets its facet's normal |
+| Corners | The same for the given corners of each vertex; one alone does not change | Each given corner gets its facet's normal |
+| Edges | The two sides join at both ends | The two sides separate at both ends |
+| Facets | The sides of an edge between two given facets join | The given facets separate from all others |
+
+For edges and facets the corners around a vertex form groups: neighbours across
+an edge are in one group while they are welded there. Joining and separating
+all given elements at once makes the new groups. A group whose members change
+gets the smooth normal of its own facets; every other group keeps its normals,
+hand edits included. So one separated edge inside a smooth surface leaves its
+ends whole, since the corners are still connected around the other way, and two
+in line, or one that reaches a boundary or another hard edge, split the point.
+An unweld of edges also separates at a hard edge that ended at the vertex: the
+next edge continues the line.
+
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.

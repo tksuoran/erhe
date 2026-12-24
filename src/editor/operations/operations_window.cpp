@@ -1,4 +1,5 @@
 #include "operations/operations_window.hpp"
+#include "operations/normal_weld.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "prefabs/instance_structure.hpp"
@@ -613,40 +614,53 @@ void Operations::shrink_component_selection()
 namespace {
 
 // A geometry operation edits the meshes of its items: a locked kit layout node's children are not edited directly.
-[[nodiscard]] auto refuses_locked_layout_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> bool
+[[nodiscard]] auto get_items_refusal(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> std::optional<std::string>
 {
     for (const std::shared_ptr<erhe::Item_base>& item : items) {
         const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(item.get());
         if ((node != nullptr) && is_locked_kit_layout(*node)) {
-            log_operations->info("Operation refused: '{}' is a locked kit layout node; its children are made from its values", node->get_name());
-            return true;
+            return fmt::format("'{}' is a locked kit layout node; its children are made from its values", node->get_name());
         }
-        const std::optional<std::string> refusal = read_only_part_refusal(*item);
-        if (refusal.has_value()) {
-            log_operations->info("Operation refused: {}", refusal.value());
-            return true;
+        if (std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
+            return refusal;
         }
     }
-    return false;
+    return {};
 }
 
 } // anonymous namespace
+
+auto Operations::refuse(std::string reason) -> bool
+{
+    log_operations->info("Operation refused: {}", reason);
+    m_operation_refusal = std::move(reason);
+    return false;
+}
+
+auto Operations::run_reporting_refusal(const std::function<void()>& operation) -> std::string
+{
+    m_operation_refusal.clear();
+    operation();
+    return std::exchange(m_operation_refusal, std::string{});
+}
 
 auto Operations::resolve_operation_items(
     const bool                                     selection_aware,
     const Operation_reference                      reference,
     std::vector<std::shared_ptr<erhe::Item_base>>& out_items
-) const -> bool
+) -> bool
 {
+    const auto accept_items = [this, &out_items]() -> bool {
+        std::optional<std::string> refusal = get_items_refusal(out_items);
+        return refusal.has_value() ? refuse(std::move(refusal.value())) : true;
+    };
     out_items.clear();
     if (is_component_selection_active()) {
         if (!selection_aware) {
-            log_operations->info("Operation is not available while a mesh-component selection is active");
-            return false;
+            return refuse("the operation is not available while a mesh component selection is active");
         }
         if (!is_topology_edit_mode(m_context.mesh_component_selection->get_mode()) && m_context.mesh_component_selection->has_live_mode_selection()) {
-            log_operations->info("Operation is not available in Corner mode: it needs Point, Edge or Face mode");
-            return false;
+            return refuse("the operation is not available in Corner mode: it needs Point, Edge or Face mode");
         }
         // Gather the distinct nodes carrying a live component selection.
         Mesh_component_selection* mesh_component_selection = m_context.mesh_component_selection;
@@ -672,7 +686,7 @@ auto Operations::resolve_operation_items(
             }
         }
         if (!out_items.empty()) {
-            return !refuses_locked_layout_items(out_items);
+            return accept_items();
         }
         // A component mode is active but nothing is live (e.g. all entries dormant):
         // fall through to the object selection rather than silently doing nothing.
@@ -682,7 +696,7 @@ auto Operations::resolve_operation_items(
     // invisible participant in an operation).
     const std::shared_ptr<Scene_root> active_scene_root = m_context.selection->get_active_scene_root();
     if (!active_scene_root) {
-        return false;
+        return refuse("no active scene");
     }
     out_items = m_context.selection->get_hosted_selection(static_cast<erhe::Item_host*>(active_scene_root.get()));
 
@@ -708,7 +722,7 @@ auto Operations::resolve_operation_items(
             out_items.insert(out_items.begin(), active_node);
         }
     }
-    return !refuses_locked_layout_items(out_items);
+    return accept_items();
 }
 
 template<typename T>
@@ -871,6 +885,8 @@ Operations::Operations(
     , m_flip_normals_command               {commands, "Geometry.Normals.Flip",               [this]() -> bool { return flip_normals(); } }
     , m_recalculate_normals_outside_command{commands, "Geometry.Normals.RecalculateOutside", [this]() -> bool { return recalculate_normals(erhe::geometry::operation::Normal_side::outside); } }
     , m_recalculate_normals_inside_command {commands, "Geometry.Normals.RecalculateInside",  [this]() -> bool { return recalculate_normals(erhe::geometry::operation::Normal_side::inside); } }
+    , m_weld_normals_command               {commands, "Geometry.Normals.Weld",               [this]() -> bool { return weld_normals(erhe::geometry::Weld_action::weld  ).is_queued(); } }
+    , m_unweld_normals_command             {commands, "Geometry.Normals.Unweld",             [this]() -> bool { return weld_normals(erhe::geometry::Weld_action::unweld).is_queued(); } }
     , m_smooth_vertices_command            {commands, "Geometry.Smooth.Vertices",            [this]() -> bool { return smooth_vertices(); } }
 
     , m_generate_tangents_command {commands, "Geometry.GenerateTangents",          [this]() -> bool { generate_tangents(); return true; } }
@@ -955,6 +971,8 @@ Operations::Operations(
     commands.register_command(&m_flip_normals_command);
     commands.register_command(&m_recalculate_normals_outside_command);
     commands.register_command(&m_recalculate_normals_inside_command);
+    commands.register_command(&m_weld_normals_command);
+    commands.register_command(&m_unweld_normals_command);
     commands.register_command(&m_smooth_vertices_command);
     commands.register_command(&m_generate_tangents_command );
     commands.register_command(&m_generate_frame_field_tangents_command );
@@ -1036,6 +1054,8 @@ Operations::Operations(
     commands.bind_command_to_menu(&m_flip_normals_command,                "Geometry.Normals.Flip");
     commands.bind_command_to_menu(&m_recalculate_normals_outside_command, "Geometry.Normals.Recalculate Outside");
     commands.bind_command_to_menu(&m_recalculate_normals_inside_command,  "Geometry.Normals.Recalculate Inside");
+    commands.bind_command_to_menu(&m_weld_normals_command,                "Geometry.Normals.Weld");
+    commands.bind_command_to_menu(&m_unweld_normals_command,              "Geometry.Normals.Unweld");
     commands.bind_command_to_menu(&m_smooth_vertices_command,             "Geometry.Smooth Vertices");
     commands.bind_command_to_menu(&m_dissolve_faces_command,              "Geometry.Dissolve.Faces");
     commands.bind_command_to_menu(&m_dissolve_edges_command,              "Geometry.Dissolve.Edges");
@@ -1720,6 +1740,17 @@ void Operations::imgui()
             }
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("Makes the normals of the selected faces point inside (object mode: every face of the selected meshes)");
+            }
+        }
+        for (const erhe::geometry::Weld_action action : {erhe::geometry::Weld_action::weld, erhe::geometry::Weld_action::unweld}) {
+            const char* const label = (action == erhe::geometry::Weld_action::weld) ? "Weld Normals" : "Unweld Normals";
+            if (visible(label)) {
+                if (make_button(label, can_weld_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled, button_size)) {
+                    weld_normals(action);
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", get_normal_weld_tooltip(action, current_component_mode));
+                }
             }
         }
         if (visible("Smooth Vertices")) {
@@ -3548,6 +3579,19 @@ auto Operations::recalculate_normals(const erhe::geometry::operation::Normal_sid
         true
     );
     return true;
+}
+
+auto Operations::weld_normals(const erhe::geometry::Weld_action action) -> Normal_weld_result
+{
+    Normal_weld_result result = make_normal_weld_operation(m_context, action);
+    if (result.is_queued() && (m_context.operation_stack->queue(result.operation) == Operation_outcome::refused)) {
+        result.status  = Normal_weld_status::refused;
+        result.message = result.operation->get_error();
+    }
+    if (!result.is_queued()) {
+        log_operations->info("{}: {}", c_str(action), result.message);
+    }
+    return result;
 }
 
 auto Operations::smooth_vertices() -> bool

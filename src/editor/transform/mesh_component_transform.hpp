@@ -329,9 +329,6 @@ private:
     // True when a vertex of the group is off its captured start position.
     [[nodiscard]] auto has_moved_vertex(const Group& group) const -> bool;
 
-    // True if any mesh OTHER than `mesh` references `geometry` in the scene.
-    [[nodiscard]] auto is_geometry_shared(App_context& context, const std::shared_ptr<erhe::scene::Mesh>& mesh, const erhe::geometry::Geometry* geometry) const -> bool;
-
     // Deep-copy this group's geometry onto a new primitive for its mesh only, swap
     // it in, redirect the group + its component-selection entry to the fork.
     void fork_group(App_context& context, Group& group);

@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -890,4 +891,424 @@ TEST(Corner_frame, attributes_the_mesh_does_not_carry_stay_absent)
     EXPECT_TRUE (attributes.vertex_normal_smooth.has(6));
     frame_carry.write(attributes, Frame_carry_state::before);
     EXPECT_FALSE(attributes.vertex_normal_smooth.has(6));
+}
+
+namespace {
+
+using erhe::geometry::Corner_normal;
+using erhe::geometry::Weld_action;
+using erhe::geometry::Weld_elements;
+using erhe::geometry::Weld_state;
+
+// Applies a weld as the editor does and returns the corners it changed.
+auto weld(Geometry& geometry, const Weld_action action, const Weld_elements kind, const std::vector<GEO::index_t>& elements) -> std::vector<GEO::index_t>
+{
+    std::vector<Corner_normal> normals;
+    erhe::geometry::compute_weld_normals(geometry, Normal_style::corner_normals, action, kind, elements, normals);
+    std::vector<GEO::index_t> corners;
+    for (const Corner_normal& entry : normals) {
+        corners.push_back(entry.corner);
+        const Corner_frame frame = erhe::geometry::resolve_corner_frame(geometry, entry.corner, Normal_style::corner_normals);
+        erhe::geometry::write_corner_frame(geometry.get_attributes(), entry.corner, erhe::geometry::set_normal(frame, entry.normal));
+    }
+    EXPECT_EQ(corners, sorted(corners));
+    return corners;
+}
+
+[[nodiscard]] auto get_weld_state(const Geometry& geometry) -> Weld_state
+{
+    Weld_state state;
+    erhe::geometry::compute_weld_state(geometry, Normal_style::corner_normals, state);
+    return state;
+}
+
+// The group sizes of a vertex, descending.
+[[nodiscard]] auto get_group_sizes(const Geometry& geometry, const GEO::index_t vertex) -> std::vector<std::size_t>
+{
+    std::vector<std::size_t> sizes;
+    for (const Weld_state::Group& group : get_weld_state(geometry).groups) {
+        if (group.vertex == vertex) {
+            EXPECT_EQ(group.vertex_corner_count, geometry.get_vertex_corners(vertex).size());
+            sizes.push_back(group.count);
+        }
+    }
+    std::sort(sizes.rbegin(), sizes.rend());
+    return sizes;
+}
+
+[[nodiscard]] auto get_normals(const Geometry& geometry) -> std::vector<GEO::vec3f>
+{
+    std::vector<GEO::vec3f> normals;
+    erhe::geometry::get_shown_normals(geometry, Normal_style::corner_normals, normals);
+    return normals;
+}
+
+void expect_normals(const Geometry& geometry, const std::vector<GEO::vec3f>& expected)
+{
+    const std::vector<GEO::vec3f> normals = get_normals(geometry);
+    ASSERT_EQ(normals.size(), expected.size());
+    for (std::size_t i = 0, end = normals.size(); i < end; ++i) {
+        expect_vector(normals[i], expected[i]);
+    }
+}
+
+void expect_smooth(const Geometry& geometry, const GEO::index_t vertex)
+{
+    for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+        expect_vector(geometry.get_attributes().corner_normal.get(corner), get_smooth_normal(geometry, vertex));
+    }
+}
+
+template <typename T>
+[[nodiscard]] auto get_all(const T& elements) -> std::vector<GEO::index_t>
+{
+    std::vector<GEO::index_t> result;
+    for (const GEO::index_t element : elements) {
+        result.push_back(element);
+    }
+    return result;
+}
+
+[[nodiscard]] auto grid_vertex(const GEO::index_t x, const GEO::index_t z) -> GEO::index_t
+{
+    return (z * 5) + x;
+}
+
+// A 4 x 4 grid bent both ways, smooth: vertex (x, z) is grid_vertex(x, z).
+void make_bent_grid(Geometry& geometry)
+{
+    make_grid(geometry, 4);
+    for (GEO::index_t z = 0; z <= 4; ++z) {
+        for (GEO::index_t x = 0; x <= 4; ++x) {
+            const float dx = static_cast<float>(x) - 2.0f;
+            const float dz = static_cast<float>(z) - 2.0f;
+            move_vertex(geometry, grid_vertex(x, z), GEO::vec3f{0.0f, -0.15f * ((dx * dx) + (dz * dz)), 0.0f});
+        }
+    }
+    weld(geometry, Weld_action::weld, Weld_elements::vertices, get_all(geometry.get_mesh().vertices));
+}
+
+// The edges from x to x + 1 along the row z, for every x in [first, last).
+[[nodiscard]] auto get_row(const Geometry& geometry, const GEO::index_t first, const GEO::index_t last, const GEO::index_t z) -> std::vector<GEO::index_t>
+{
+    std::vector<GEO::index_t> edges;
+    for (GEO::index_t x = first; x < last; ++x) {
+        edges.push_back(geometry.get_edge(grid_vertex(x, z), grid_vertex(x + 1, z)));
+        EXPECT_NE(edges.back(), GEO::NO_INDEX);
+    }
+    return edges;
+}
+
+} // anonymous namespace
+
+TEST(Corner_frame, weld_of_every_point_equals_smooth_and_unweld_equals_flat)
+{
+    for (const Weld_elements kind : {Weld_elements::vertices, Weld_elements::corners, Weld_elements::edges, Weld_elements::facets}) {
+        for (const bool is_box : {true, false}) {
+            Geometry geometry{"mesh"};
+            if (is_box) {
+                make_box(geometry, 3);
+            } else {
+                make_sphere(geometry, Sphere_normals::uniform);
+            }
+            const GEO::Mesh&                mesh     = geometry.get_mesh();
+            const std::vector<GEO::index_t> elements =
+                (kind == Weld_elements::vertices) ? get_all(mesh.vertices) :
+                (kind == Weld_elements::corners ) ? get_all(mesh.facet_corners) :
+                (kind == Weld_elements::edges   ) ? get_all(mesh.edges) : get_all(mesh.facets);
+            // Every face selected: nothing is around them to separate from.
+            const Weld_elements unweld_kind = (kind == Weld_elements::facets) ? Weld_elements::corners : kind;
+
+            weld(geometry, Weld_action::unweld, unweld_kind, (kind == Weld_elements::facets) ? get_all(mesh.facet_corners) : elements);
+            for (const GEO::index_t corner : mesh.facet_corners) {
+                expect_vector(geometry.get_attributes().corner_normal.get(corner), get_unit_facet_normal(geometry, corner));
+            }
+            EXPECT_TRUE(weld(geometry, Weld_action::unweld, kind, elements).empty());
+            EXPECT_FALSE(get_weld_state(geometry).hard_edges.empty());
+
+            weld(geometry, Weld_action::weld, kind, elements);
+            for (const GEO::index_t vertex : mesh.vertices) {
+                expect_smooth(geometry, vertex);
+            }
+            EXPECT_TRUE(weld(geometry, Weld_action::weld, kind, elements).empty());
+            const Weld_state state = get_weld_state(geometry);
+            EXPECT_TRUE(state.hard_edges.empty());
+            EXPECT_EQ(state.groups.size(), static_cast<std::size_t>(mesh.vertices.nb()));
+            expect_stored_frames_orthonormal(geometry, 1.0f);
+        }
+    }
+}
+
+TEST(Corner_frame, weld_uses_the_bits_of_the_smooth_normals)
+{
+    Geometry geometry{"sphere"};
+    make_sphere(geometry, Sphere_normals::area_weighted);
+    std::vector<Corner_normal> normals;
+    erhe::geometry::compute_weld_normals(geometry, Normal_style::corner_normals, Weld_action::weld, Weld_elements::vertices, get_all(geometry.get_mesh().vertices), normals);
+    EXPECT_FALSE(normals.empty());
+    for (const Corner_normal& entry : normals) {
+        const GEO::vec3f smooth = geometry.get_attributes().vertex_normal_smooth.get(geometry.get_mesh().facet_corners.vertex(entry.corner));
+        EXPECT_EQ(entry.normal.x, smooth.x);
+        EXPECT_EQ(entry.normal.y, smooth.y);
+        EXPECT_EQ(entry.normal.z, smooth.z);
+    }
+}
+
+TEST(Corner_frame, weld_and_unweld_of_one_box_point)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::vec3f>   flat    = get_normals(geometry);
+    const std::vector<GEO::index_t> corners = sorted(get_all(geometry.get_vertex_corners(0)));
+    ASSERT_EQ(corners.size(), 3u);
+    EXPECT_EQ(get_weld_state(geometry).hard_edges.size(), 12u);
+    EXPECT_EQ(get_group_sizes(geometry, 0), (std::vector<std::size_t>{1, 1, 1}));
+
+    EXPECT_EQ(weld(geometry, Weld_action::weld, Weld_elements::vertices, {0}), corners);
+    expect_smooth(geometry, 0);
+    EXPECT_EQ(get_group_sizes(geometry, 0), (std::vector<std::size_t>{3}));
+    // Its three edges stay hard: their other ends are.
+    EXPECT_EQ(get_weld_state(geometry).hard_edges.size(), 12u);
+    EXPECT_EQ(weld(geometry, Weld_action::unweld, Weld_elements::vertices, {0}), corners);
+    expect_normals(geometry, flat);
+}
+
+TEST(Corner_frame, corner_weld_reads_the_selected_corners_only)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::vec3f>   flat    = get_normals(geometry);
+    const std::vector<GEO::index_t> corners = sorted(get_all(geometry.get_vertex_corners(0)));
+    const GEO::index_t              alone   = geometry.get_vertex_corners(6).front();
+
+    EXPECT_TRUE(weld(geometry, Weld_action::weld, Weld_elements::corners, {corners[0], alone}).empty());
+    EXPECT_EQ(weld(geometry, Weld_action::weld, Weld_elements::corners, {corners[2], alone, corners[0]}), (std::vector<GEO::index_t>{corners[0], corners[2]}));
+    const Mesh_attributes& attributes = geometry.get_attributes();
+    const GEO::vec3f       expected   = GEO::normalize(flat[corners[0]] + flat[corners[2]]);
+    expect_vector(attributes.corner_normal.get(corners[0]), expected);
+    expect_vector(attributes.corner_normal.get(corners[2]), expected);
+    expect_vector(attributes.corner_normal.get(corners[1]), flat[corners[1]]);
+    EXPECT_EQ(get_group_sizes(geometry, 0), (std::vector<std::size_t>{2, 1}));
+
+    EXPECT_EQ(weld(geometry, Weld_action::unweld, Weld_elements::corners, {corners[0]}), (std::vector<GEO::index_t>{corners[0]}));
+    expect_vector(attributes.corner_normal.get(corners[0]), flat[corners[0]]);
+    expect_vector(attributes.corner_normal.get(corners[2]), expected);
+}
+
+TEST(Corner_frame, one_hard_edge_inside_a_smooth_surface_splits_nothing_and_a_chain_does)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    const std::vector<GEO::vec3f> smooth = get_normals(geometry);
+
+    EXPECT_TRUE(weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 1, 2, 2)).empty());
+
+    // Two edges in line split the point between them, not their outer ends.
+    const std::vector<GEO::index_t> chain = get_row(geometry, 1, 3, 2);
+    EXPECT_EQ(weld(geometry, Weld_action::unweld, Weld_elements::edges, chain), sorted(get_all(geometry.get_vertex_corners(grid_vertex(2, 2)))));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(1, 2)), (std::vector<std::size_t>{4}));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(2, 2)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(3, 2)), (std::vector<std::size_t>{4}));
+    EXPECT_EQ(sorted(get_weld_state(geometry).hard_edges), sorted(chain));
+
+    // The next edge continues the hard edge that ended at its point.
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 0, 1, 2));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(1, 2)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(sorted(get_weld_state(geometry).hard_edges), sorted(get_row(geometry, 0, 3, 2)));
+
+    weld(geometry, Weld_action::weld, Weld_elements::edges, get_row(geometry, 0, 3, 2));
+    expect_normals(geometry, smooth);
+}
+
+TEST(Corner_frame, a_boundary_ends_a_hard_edge)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    const std::vector<GEO::vec3f> smooth = get_normals(geometry);
+
+    // The edge runs from the boundary point (0, 2) into the grid; the boundary edge itself has one side.
+    const std::vector<GEO::index_t> edge = get_row(geometry, 0, 1, 2);
+    EXPECT_EQ(weld(geometry, Weld_action::unweld, Weld_elements::edges, edge), sorted(get_all(geometry.get_vertex_corners(grid_vertex(0, 2)))));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(0, 2)), (std::vector<std::size_t>{1, 1}));
+    EXPECT_EQ(get_weld_state(geometry).hard_edges, edge);
+    weld(geometry, Weld_action::weld, Weld_elements::edges, edge);
+    expect_normals(geometry, smooth);
+
+    EXPECT_TRUE(weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 0, 4, 0)).empty());
+    EXPECT_TRUE(weld(geometry, Weld_action::weld,   Weld_elements::edges, get_row(geometry, 0, 4, 0)).empty());
+}
+
+TEST(Corner_frame, box_edge_weld_joins_its_two_sides)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::vec3f> flat = get_normals(geometry);
+    const GEO::index_t            edge = 0;
+    std::vector<GEO::index_t>     sides;
+    erhe::geometry::get_corners_of_edge(geometry, edge, sides);
+    ASSERT_EQ(sides.size(), 4u);
+    const GEO::vec3f expected = GEO::normalize(flat[sides.front()] + flat[sides.back()]);
+
+    EXPECT_EQ(weld(geometry, Weld_action::weld, Weld_elements::edges, {edge}), sorted(sides));
+    std::vector<GEO::vec3f> normals = flat;
+    for (const GEO::index_t corner : sides) {
+        normals[corner] = expected;
+    }
+    expect_normals(geometry, normals); // the third face of each point keeps its normal
+    EXPECT_EQ(get_weld_state(geometry).hard_edges.size(), 11u);
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, {edge});
+    expect_normals(geometry, flat);
+}
+
+TEST(Corner_frame, edge_weld_does_not_depend_on_the_order)
+{
+    std::vector<GEO::vec3f> expected;
+    for (const bool is_reversed : {false, true}) {
+        Geometry geometry{"grid"};
+        make_bent_grid(geometry);
+        std::vector<GEO::index_t> edges = get_row(geometry, 0, 4, 2);
+        for (GEO::index_t z = 0; z < 4; ++z) {
+            edges.push_back(geometry.get_edge(grid_vertex(2, z), grid_vertex(2, z + 1)));
+        }
+        if (is_reversed) {
+            std::reverse(edges.begin(), edges.end());
+        }
+        weld(geometry, Weld_action::unweld, Weld_elements::edges, edges);
+        EXPECT_EQ(get_group_sizes(geometry, grid_vertex(2, 2)), (std::vector<std::size_t>{1, 1, 1, 1}));
+        if (is_reversed) {
+            expect_normals(geometry, expected);
+        }
+        expected = get_normals(geometry);
+    }
+}
+
+TEST(Corner_frame, a_tilted_corner_beside_the_edit_keeps_its_normal)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    const GEO::index_t              point   = grid_vertex(2, 2);
+    const std::vector<GEO::index_t> corners = sorted(get_all(geometry.get_vertex_corners(point)));
+    const GEO::index_t              tilted  = corners[0]; // of the face between (1, 1) and (2, 2)
+    tilt(geometry, tilted, 0.4f);
+    const GEO::vec3f normal = geometry.get_attributes().corner_normal.get(tilted);
+
+    // The edge to (3, 2) and the two sides of the tilted corner bound the groups.
+    const std::vector<GEO::index_t> edge = get_row(geometry, 2, 3, 2);
+    const std::vector<GEO::index_t> rest{corners[1], corners[2], corners[3]};
+    EXPECT_EQ(weld(geometry, Weld_action::unweld, Weld_elements::edges, edge), rest);
+    EXPECT_EQ(get_group_sizes(geometry, point), (std::vector<std::size_t>{2, 1, 1}));
+    expect_vector(geometry.get_attributes().corner_normal.get(tilted), normal);
+    weld(geometry, Weld_action::weld, Weld_elements::edges, edge);
+    EXPECT_EQ(get_group_sizes(geometry, point), (std::vector<std::size_t>{3, 1}));
+    expect_vector(geometry.get_attributes().corner_normal.get(tilted), normal);
+}
+
+TEST(Corner_frame, face_unweld_separates_the_faces_and_keeps_them_smooth_among_themselves)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    const std::vector<GEO::vec3f> smooth = get_normals(geometry);
+    // Two faces side by side, (1, 1) and (2, 1).
+    const std::vector<GEO::index_t> facets{5, 6};
+    weld(geometry, Weld_action::unweld, Weld_elements::facets, facets);
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(2, 1)), (std::vector<std::size_t>{2, 2}));
+    EXPECT_EQ(get_group_sizes(geometry, grid_vertex(1, 1)), (std::vector<std::size_t>{3, 1}));
+    EXPECT_EQ(get_weld_state(geometry).hard_edges.size(), 6u); // the outline
+    EXPECT_FALSE(erhe::geometry::is_hard_edge(geometry, geometry.get_edge(grid_vertex(2, 1), grid_vertex(2, 2)), get_normals(geometry)));
+
+    // Both faces are separate from the others, so welding them to each other changes nothing.
+    EXPECT_TRUE(weld(geometry, Weld_action::weld, Weld_elements::facets, facets).empty());
+    weld(geometry, Weld_action::weld, Weld_elements::facets, get_all(geometry.get_mesh().facets));
+    expect_normals(geometry, smooth);
+}
+
+TEST(Corner_frame, face_weld_joins_the_faces_across_their_common_edges)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::vec3f>       flat = get_normals(geometry);
+    const std::span<const GEO::index_t> pair = geometry.get_edge_facets(0);
+    std::vector<GEO::index_t>           sides;
+    erhe::geometry::get_corners_of_edge(geometry, 0, sides);
+    EXPECT_EQ(weld(geometry, Weld_action::weld, Weld_elements::facets, {pair[0], pair[1]}), sorted(sides));
+    EXPECT_TRUE(weld(geometry, Weld_action::weld, Weld_elements::facets, {pair[0]}).empty());
+    weld(geometry, Weld_action::unweld, Weld_elements::facets, {pair[0]});
+    expect_normals(geometry, flat);
+}
+
+TEST(Corner_frame, weld_joins_the_selected_sides_of_a_non_manifold_edge)
+{
+    // Three wings around the edge from (0, 0, 0) to (0, 1, 0).
+    Geometry   geometry{"wings"};
+    GEO::Mesh& mesh = geometry.get_mesh();
+    mesh.vertices.create_vertices(5);
+    set_pointf(mesh.vertices, 0, GEO::vec3f{0.0f, 0.0f, 0.0f});
+    set_pointf(mesh.vertices, 1, GEO::vec3f{0.0f, 1.0f, 0.0f});
+    set_pointf(mesh.vertices, 2, GEO::vec3f{1.0f, 0.0f, 0.0f});
+    set_pointf(mesh.vertices, 3, GEO::vec3f{-0.5f, 0.0f, 0.8f});
+    set_pointf(mesh.vertices, 4, GEO::vec3f{-0.5f, 0.0f, -0.8f});
+    for (const GEO::index_t wing : {2, 3, 4}) {
+        mesh.facets.create_triangle(0, wing, 1);
+    }
+    process(geometry);
+    for (const GEO::index_t corner : mesh.facet_corners) {
+        static_cast<void>(erhe::geometry::materialize_corner_frame(geometry, corner, Normal_style::corner_normals));
+    }
+    const GEO::index_t edge = geometry.get_edge(0, 1);
+    EXPECT_EQ(get_weld_state(geometry).hard_edges, (std::vector<GEO::index_t>{edge}));
+    weld(geometry, Weld_action::weld, Weld_elements::facets, {0, 1});
+    EXPECT_EQ(get_group_sizes(geometry, 0), (std::vector<std::size_t>{2, 1}));
+    EXPECT_EQ(get_weld_state(geometry).hard_edges, (std::vector<GEO::index_t>{edge}));
+}
+
+TEST(Corner_frame, weld_keeps_each_corners_tangent_side_and_handedness)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::index_t> corners = sorted(get_all(geometry.get_vertex_corners(0)));
+    Mesh_attributes&                attributes = geometry.get_attributes();
+    erhe::geometry::write_corner_frame(attributes, corners[1], erhe::geometry::flip_handedness(erhe::geometry::resolve_corner_frame(geometry, corners[1], Normal_style::corner_normals)));
+    std::vector<GEO::vec4f> before;
+    for (const GEO::index_t corner : corners) {
+        before.push_back(attributes.corner_tangent.get(corner));
+    }
+    weld(geometry, Weld_action::weld, Weld_elements::vertices, {0});
+    for (std::size_t i = 0; i < 3; ++i) {
+        const GEO::vec4f tangent = attributes.corner_tangent.get(corners[i]);
+        const GEO::vec3f normal  = attributes.corner_normal .get(corners[i]);
+        EXPECT_EQ(tangent.w, before[i].w);
+        expect_vector(xyz(tangent), GEO::normalize(xyz(before[i]) - GEO::dot(xyz(before[i]), normal) * normal));
+    }
+}
+
+TEST(Corner_frame, a_vertex_move_keeps_welded_and_hard_edges)
+{
+    Geometry geometry{"grid"};
+    make_bent_grid(geometry);
+    weld(geometry, Weld_action::unweld, Weld_elements::edges, get_row(geometry, 0, 4, 2));
+    const std::vector<GEO::index_t> hard_edges = get_weld_state(geometry).hard_edges;
+    const std::size_t               groups     = get_weld_state(geometry).groups.size();
+    EXPECT_EQ(sorted(hard_edges), sorted(get_row(geometry, 0, 4, 2)));
+    carry(geometry, {grid_vertex(2, 2), grid_vertex(1, 3)}, GEO::vec3f{0.2f, 0.5f, 0.1f});
+    EXPECT_EQ(get_weld_state(geometry).hard_edges, hard_edges);
+    EXPECT_EQ(get_weld_state(geometry).groups.size(), groups);
+    expect_smooth(geometry, grid_vertex(1, 3));
+}
+
+TEST(Corner_frame, weld_state_covers_every_corner_once)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 3);
+    const Weld_state          state = get_weld_state(geometry);
+    std::vector<GEO::index_t> corners;
+    for (std::size_t i = 0, end = state.groups.size(); i < end; ++i) {
+        const Weld_state::Group& group = state.groups[i];
+        for (std::size_t j = group.first; j < (group.first + group.count); ++j) {
+            EXPECT_EQ(state.corner_groups[state.corners[j]], i);
+            EXPECT_EQ(state.corner_facets[j], geometry.get_corner_facet(state.corners[j]));
+            EXPECT_EQ(geometry.get_mesh().facet_corners.vertex(state.corners[j]), group.vertex);
+            corners.push_back(state.corners[j]);
+        }
+    }
+    EXPECT_EQ(sorted(corners), get_all(geometry.get_mesh().facet_corners));
 }

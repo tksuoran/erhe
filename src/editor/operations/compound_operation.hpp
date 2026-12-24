@@ -14,6 +14,7 @@ public:
     {
     public:
         std::vector<std::shared_ptr<Operation>> operations;
+        std::string                             description{}; // empty: the list of the operations
     };
 
     explicit Compound_operation(Parameters&& parameters);

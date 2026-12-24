@@ -8,7 +8,28 @@
 #include <memory>
 #include <string>
 
+namespace erhe::geometry { class Geometry; }
+
 namespace editor {
+
+// A deep copy of one mesh primitive's Geometry, for that mesh alone.
+class Geometry_fork
+{
+public:
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    erhe::scene::Mesh_primitive               before; // with the shared Geometry
+    erhe::scene::Mesh_primitive               after;
+};
+
+// True if any mesh other than `mesh` references `geometry` in the scene.
+[[nodiscard]] auto is_geometry_shared(const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) -> bool;
+
+// Builds the fork without giving it to the mesh; the component selection on the shared Geometry is copied to it.
+[[nodiscard]] auto make_geometry_fork(
+    App_context&                              context,
+    const std::shared_ptr<erhe::scene::Mesh>& mesh,
+    std::size_t                               primitive_index
+) -> Geometry_fork;
 
 // Swaps a single mesh's primitive at one index between a "before" and "after"
 // Mesh_primitive. Used by fork-on-edit: 'before' is the shared primitive, 'after'

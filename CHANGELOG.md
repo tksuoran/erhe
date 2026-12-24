@@ -80,6 +80,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
   `is_valid_shader_debug_range()` and `uses_shader_debug_range()`.
 - `erhe::geometry`: `c_min_tangent_sine` in `corner_frame.hpp`, the sine below which a tangent counts as parallel to the
   normal.
+- `erhe::geometry`: `corner_frame.hpp`: `compute_weld_normals()` gives the normals that weld or unweld the corners of vertices, corners, edges or facets, and `compute_weld_state()` finds the welded corners and the hard edges, with `are_normals_welded()`, `is_hard_edge()` and `get_shown_normals()` (`doc/erhe/geometry.md` "Welded corners and hard edges").
 - `erhe::geometry`: `corner_frame.hpp`: `Corner_frame` with corner sets of vertices, facets and edges, `resolve_raw_corner_frame()` (the frame a primitive build uses for a corner), `materialize_corner_frame()`, `set_normal()`, `rotate_frame()` and `flip_handedness()`; `Frame_carry` turns stored normals and tangents with the surface through a vertex move (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.

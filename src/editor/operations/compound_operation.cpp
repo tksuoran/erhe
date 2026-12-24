@@ -14,6 +14,10 @@ Compound_operation::Compound_operation(Parameters&& parameters)
 
 void Compound_operation::update_description()
 {
+    if (!m_parameters.description.empty()) {
+        set_description(std::string{m_parameters.description});
+        return;
+    }
     std::stringstream ss;
     ss << fmt::format("[{}] Compound ", get_serial());
     bool first = true;

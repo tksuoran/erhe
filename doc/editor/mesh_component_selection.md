@@ -77,8 +77,24 @@ so in corner mode
 - Delete and Ctrl+X do not reach the object selection while a corner selection
   is live.
 
-Welding of corner normals (`doc/plans/mesh_normal_editing.md`) and the edits of
-corner frames start from `get_selected_corners()` (section 3).
+Weld and Unweld (`doc/editor/operations.md` "Weld and unweld") work in corner
+mode as in the other three. Edits of corner frames start from
+`get_selected_corners()` (section 3).
+
+### Toolbar
+
+The viewport toolbar shows each control in the modes where it acts, so the
+whole toolbar fits the viewport of the default layout:
+
+| Control | Modes |
+|---------|-------|
+| Mode buttons | All |
+| Weld, Unweld: enabled with a selection, the tooltip says what they do in the mode | Point, Corner, Edge, Face |
+| Gesture combo, and the brush radius with Paint | Point, Corner, Edge, Face |
+| Shared / Fork combo | Point, Corner, Edge, Face |
+| Transform mode combo, and Snap with Move | Point, Edge, Face |
+| Select menu: All, None, Invert, Linked | Point, Corner, Edge, Face |
+| Crease menu: "Loop stops at creases"; in Edge mode also the crease sharpness of the selected edges | Point, Corner, Edge |
 
 ### Box and paint select
 
@@ -129,7 +145,7 @@ and a `log_selection` warning names the Geometry.
   edge loop. The tool keeps the last picked boundary edge and whether its
   click selected the boundary loop.
 - **Delimit.** The edge loop stops at outer corners (valence-2 boundary
-  vertices) and, while the toolbar checkbox "Loop stops at creases" (vertex,
+  vertices) and, while "Loop stops at creases" in the toolbar's Crease menu (vertex,
   corner and edge mode, default on) is checked, at creases: a crease edge
   continues only onto crease edges, a plain edge stops at a vertex with a
   crease edge.
@@ -152,7 +168,7 @@ Bone mode the key falls through to other bindings.
 | Command | Key | Action |
 |---------|-----|--------|
 | `Mesh_component_selection.select_all` | Ctrl+A | Select every element of the targets in the current mode |
-| `Mesh_component_selection.select_none` | Alt+A | Deselect everything (as the Clear button, cancelling pending region scans) |
+| `Mesh_component_selection.select_none` | Alt+A | Deselect everything, pending region scans included |
 | `Mesh_component_selection.invert` | Ctrl+I | Replace the current mode's set of every live entry with its complement |
 | `Mesh_component_selection.select_linked_under_cursor` | L | Add the connected region grown from the hovered facet's vertices |
 | `Mesh_component_selection.select_linked_from_selection` | Ctrl+L | Add the connected region grown from the vertices of every selected element |
@@ -267,8 +283,8 @@ outset / individual / boundary / relative offset, E even offset, Ctrl held
 drags the depth, and the modal commands above confirm and cancel. The whole
 list and the gesture are in `doc/editor/mesh_modeling.md`.
 
-The toolbar has All / None / Invert / Linked buttons (Linked is the
-from-selection form) beside Clear while a component mode is active. Ctrl+A
+The toolbar's Select menu has All, None, Invert and Linked (the
+from-selection form). Ctrl+A
 and Alt+A share the A key with the fly camera's strafe binding, which has no
 modifier mask; `erhe::commands` dispatches key bindings with a modifier mask
 first (`doc/erhe/commands.md`), so the selection commands see the chord.
@@ -373,6 +389,12 @@ command ends with a flush (section 3).
 - `rip_mesh_vertices` - optional `direction` ([x, y, z] in the mesh's local
   space; the side toward it is ripped, omitted: the library's deterministic
   side); needs a live selection in vertex or edge mode.
+- `weld_mesh_normals`, `unweld_mesh_normals` - no options; need a live selection
+  in vertex, corner, edge or face mode (`doc/editor/operations.md` "Weld and
+  unweld").
+- `get_mesh_weld_state` - `scene_name` + node + `primitive_index`, optional
+  `vertices`: the groups of welded corners per point and the hard edges, from the
+  state the viewport draws ("Welded corners and hard edges" in section 5).
 - `separate_mesh_selection` - no options; needs a live selection holding a
   complete face; returns `node_id` and `node_name` of the new node (`nodes`
   lists one per separated mesh), which joins the scene when the queued
@@ -581,15 +603,40 @@ The tool draws, for the active mesh:
   space, sized as a fraction of the camera distance for a roughly constant on-
   screen size);
 - in corner mode the corner marks (below) in place of the vertices;
+- in corner and edge mode the hard edges (below), of the meshes with a selection
+  and the hovered mesh;
 - the hovered component (in the active mode) in a distinct highlight color.
 
 `tool_render` clears and refills persistent scratch buffers each frame
 (positions / indices / lines), so steady-state frames do not allocate (see the
 run-time allocation discipline in `AGENTS.md`).
 
+### Welded corners and hard edges
+
+`Weld_state_cache` (`tools/weld_state_cache.hpp`) holds the `Weld_state`
+(`doc/erhe/geometry.md` "Welded corners and hard edges") of each Geometry that
+corner or edge mode has drawn. `Mesh_geometry_changed_message` drops the entry
+of the changed mesh, the next use computes it again, and leaving the component
+modes drops all. A vertex drag keeps the groups, since stored frames turn with
+the surface.
+
+- Welded corners share one mark. For all corners of a point it is on the point;
+  for a part of them it is on the surface between their faces, for two corners
+  beside a box edge on that edge. Three corners of which two agree have two
+  marks.
+- A click or hover still names one corner, that of the face under the pointer,
+  and the hover color shows it at that corner's own place on its face. A
+  selected corner of a larger group has its own mark there, in the selection
+  color, beside the shared mark, which stays dark; with the whole group selected
+  the shared mark alone has the selection color.
+- Hard edges are lines in `Mesh_component_style::hard_edge_color` (cyan), one
+  pixel wider than selected and crease edges, which are drawn over them and keep
+  a rim of that color. A mesh whose hard edges exceed what is left of 4096 per
+  view shows none.
+
 ### Corner marks
 
-A corner's mark is a camera-facing quad on its facet, moved from the vertex
+A corner's own mark is a camera-facing quad on its facet, moved from the vertex
 toward the facet's centre, so the corners of one vertex are separate marks
 (`make_corner_mark()`, `append_corner_mark()`):
 
@@ -606,7 +653,7 @@ toward the facet's centre, so the corners of one vertex are separate marks
   times the size, unselected ones a dark shade of the vertex color at 0.7 times
   the size.
 
-Unselected marks are drawn on facets that face the camera, for the meshes with
+Marks are on top of the hard edges that meet at them. Unselected marks are drawn on facets that face the camera, for the meshes with
 a selection and the hovered mesh, up to 4096 corners per view; on a larger
 hovered mesh, the corners at the hovered facet's vertices. The marks depend on
 the camera, so they are placed when drawn, into the persistent scratch buffers.
@@ -649,7 +696,8 @@ region (the box rectangle or the brush disk, in the viewport pixels of
 3. in Vertex mode adds (or, with Ctrl, erases) the vertices inside the
    region; in Edge mode the edges whose both endpoints are inside, walked
    from the facet corners; Corner mode projects the corner marks instead of
-   the vertices and takes the corners whose mark centre is inside;
+   the vertices and takes the corners whose mark centre is inside, all
+   corners of a shared mark;
 4. flushes (section 3).
 
 The selection goes through the mesh: vertices, corners and edges hidden behind

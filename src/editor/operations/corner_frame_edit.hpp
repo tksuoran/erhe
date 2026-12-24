@@ -29,13 +29,21 @@ public:
     GEO::vec3f                                  normal; // set_normal() on the frame the corner shows when the edit runs
 };
 
+// What an edit of a Geometry that other meshes share changes.
+enum class Shared_geometry_edit : unsigned int {
+    all_instances       = 0,
+    geometry_edit_mode  = 1  // the editor's Shared / Fork setting, as for a component move
+};
+
 // The one undoable operation that applies the edits (doc/editor/operations.md "Corner frame edits").
-// Checks the input and changes nothing. Returns null with out_error set when the mesh cannot be edited or the input is invalid.
+// Checks the input and changes no mesh. Returns null with out_error set when the mesh cannot be edited or the input is invalid.
 [[nodiscard]] auto make_set_corner_frames_operation(
     App_context&                                  context,
     const std::shared_ptr<erhe::scene::Mesh>&     mesh,
     std::size_t                                   primitive_index,
     std::span<const Corner_frame_edit>            edits,
+    Shared_geometry_edit                          shared_geometry_edit,
+    std::string                                   description, // empty: a default one
     std::string&                                  out_error
 ) -> std::shared_ptr<Operation>;
 
