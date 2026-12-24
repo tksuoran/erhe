@@ -83,7 +83,31 @@ Units 0 to 10 are built, and reviewed by Fable with the findings fixed. The user
 written. `get_kit_near_miss_shapes()` lists the plants of which two separate leaves may almost
 meet, as C++ shapes and as files (ruled 2026-12-24, for the user's review). In order:
 
-1. **Unit 11**, then (user, 2026-12-24) a rebase on `main`, the same checks again, and `main` fast-forwarded to it.
+1. **`main` fast-forwarded to this work** (user, 2026-12-24), once the release work on `main` is done: rebase on `main`, run
+   the final pass again (`ctest`, the whole `kit_shape_files_verify.py`, `kit_shape_graph_verify.py`, `geometry_nodes_smoke_test.py`,
+   `schematic_verify.py` and `level_tools_verify.py`, from a copy of the committed `config/`), then the fast-forward.
+2. **The user's review**, below.
+3. **The C++ originals go** when the user says so.
+
+**For the user's review.** Choices made while the user was away, and limits that stay:
+
+- Near misses between separate leaves are allowed to `bamboo`, `leaf_plant` and `palm_shrub` alone; two vertices of one body are refused to them too.
+- Every part: at most 1e6 m from the origin, scale 1e-4 to 1e4, and at most 1e6 times its scale from the origin.
+- C++ shapes changed in last bits of normals, tangents or points (at least 17 shapes, 11 nature shapes, the rope bridge, hill and land mass;
+  the largest difference of the last two is not measured). Prepared scenes keep the old values until the next export.
+- Box textures move by up to 2.0e-3 tile (crane at an extreme), 3.7e-5 at the defaults. Cracked floor slabs of 8 m and longer, about 8 times
+  as long as wide, change by 0.9 mm (0.1 x 16 m) to 176 mm (64 x 0.1 m).
+- Hard edge angle 45 to 50 for `basic.cylinder` and `ruin.broken_pillar`, 45 to 46 for `architecture.tunnel`. The same rounding tie is left in
+  `architecture.pillar` (round, 8 sides) and `ruin.broken_arch` (4 or 5 segments, rise half the span).
+- Small changes of the C++ shapes at rare values: tower, broken arch, connecting rod; caps of hip and pyramid roofs; garland items shrink when crowded.
+- Drag steps over 5 ms in Debug for many shapes, about those of C++: bamboo 59 against 51 ms. The graph with its mesh alone takes over
+  twice the C++ time for rock arch, water, hill, land mass and shell, at most 1.5 ms.
+- Graphs of more than 40 nodes: window wall, stairs with walls, fire, rope bridge, tree, column, bush, log, shell, blocky tree, the leafy
+  plants, bamboo and the palms. The pins of Ring Wall are hard to use by hand.
+- An instance of a shape's group in an ordinary graph takes raw defaults; the angle of a USD spot light is not decided.
+- A NaN that a graph computes can still end the editor at `output` and `lattice` (`doc/plans/open_items/level_kit.md`); about 10 places of the
+  texture graph nodes read numbers unchecked.
+- To look at: the new nodes on the canvas, wind motion of the plants. Not run: arm64, GCC, an FMA build since the cracked floor, `foliage_wind_verify.py`.
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
