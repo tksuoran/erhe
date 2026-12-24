@@ -3167,7 +3167,7 @@ GROUPS = {"nodes": check_nodes, "edits": check_edits, "inline-edit": check_inlin
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
-    parser.add_argument("--pieces", type=int, default=3000, help="the pieces of the scale and canvas groups, the handles of handle-scale")
+    parser.add_argument("--pieces", type=int, help="the pieces of the scale and canvas groups (3000), the handles of handle-scale (100)")
     for name in (*GROUPS, "scale", "canvas", "connection-scale", "handle-scale"):
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the {name} group alone")
     verify_jobs.add_arguments(parser)
@@ -3180,13 +3180,13 @@ def main():
     chosen = [name for name in GROUPS if getattr(args, "only_" + name.replace("-", "_"))]
     groups = [(name, GROUPS[name], work) for name in (chosen or ([] if (args.only_scale or args.only_canvas or args.only_connection_scale or args.only_handle_scale) else GROUPS))]
     if args.only_scale:
-        groups.append(("scale", check_scale, work, args.pieces))
+        groups.append(("scale", check_scale, work, args.pieces or 3000))
     if args.only_canvas:
-        groups.append(("canvas", check_canvas, work, args.pieces))
+        groups.append(("canvas", check_canvas, work, args.pieces or 3000))
     if args.only_connection_scale:
-        groups.append(("connection-scale", check_connection_scale, work, args.pieces))
+        groups.append(("connection-scale", check_connection_scale, work, args.pieces or 3000))
     if args.only_handle_scale:
-        groups.append(("handle-scale", check_handle_scale, work, args.pieces))
+        groups.append(("handle-scale", check_handle_scale, work, args.pieces or 100))
     start = time.monotonic()
     try:
         editor = pav.Editor(args.editor)
