@@ -101,7 +101,8 @@ dedicated editor started with a configure-time test token
   null device (a fixture setup test must exit before its dependents run, CMake
   itself cannot start a process without waiting for it, and a child that
   inherits ctest's output pipe makes ctest wait for it, so the editor's console
-  output is not captured - read `logs/log.txt`), refuses when something already
+  output is not captured - read `logs/log.txt`; the next launch keeps the log of
+  an editor that did not shut down as `logs/mcp_editor_<port>_ended.txt`), refuses when something already
   answers on the port, and exits once `GET /health` answers 200 (it answers 503
   until the main loop serves requests); the cases wait for that 200 too and run
   one at a time.

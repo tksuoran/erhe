@@ -461,6 +461,12 @@ void Clipboard::set_contents(const std::shared_ptr<erhe::Item_base>& item)
     update_asset_userships();
 }
 
+void Clipboard::clear()
+{
+    set_contents(std::vector<std::shared_ptr<erhe::Item_base>>{});
+    set_property_contents(erhe::property::Property_set{}, {});
+}
+
 void Clipboard::copy_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items)
 {
     std::vector<std::shared_ptr<erhe::Item_base>> snapshots;

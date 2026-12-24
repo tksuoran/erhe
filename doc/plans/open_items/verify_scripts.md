@@ -11,6 +11,9 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 - `geometry_nodes_smoke_test.py --jobs 2`: `group_convert` ends with an
   IndexError in the jobs' 1536 x 960 window on an edited `config/editor`
   (developer mode on among the edits), and passes on the committed one.
+- `schematic_verify.py --jobs 2`: four checks (Delete of a mixed selection, a
+  linked handle's hover and its drag, a drag in the plane xz) fail in the jobs'
+  1536 x 960 window and pass in the full one. Split by `--only-<group>` instead.
 - `level_tools_verify.py --only-walkable`: "under a kit layout node the Create
   menu's layout entries are disabled" fails when the script runs in a working tree
   with an edited `config/editor`, and passes from a scratch directory;

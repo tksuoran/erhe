@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -218,6 +219,28 @@ auto spawn_editor(
 #endif
 }
 
+#if defined(ERHE_MCP_TEST_REPO_ROOT)
+// The next editor overwrites logs/log.txt: the log of one that did not shut down is kept beside it.
+void keep_log_of_ended_editor(const std::filesystem::path& directory, const int port)
+{
+    const std::filesystem::path log_path = directory / "logs" / "log.txt";
+    std::ifstream in{log_path, std::ios::binary};
+    if (!in) {
+        return;
+    }
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    if (buffer.str().find("MCP server: stopped") != std::string::npos) {
+        return;
+    }
+    const std::filesystem::path kept_path = directory / "logs" / ("mcp_editor_" + std::to_string(port) + "_ended.txt");
+    std::error_code error;
+    std::filesystem::copy_file(log_path, kept_path, std::filesystem::copy_options::overwrite_existing, error);
+    std::cerr << "mcp_server_tests: the previous editor did not shut down; its log "
+              << (error ? "could not be kept: " + error.message() : "is " + kept_path.string()) << "\n";
+}
+#endif
+
 } // namespace
 
 auto compiled_in_token_file() -> std::string
@@ -281,6 +304,8 @@ auto launch_editor(
     std::cout << "mcp_server_tests: no MCP server at " << host << ":" << port
               << "; launching " << editor_path << " from " << working_directory
               << (token_file.empty() ? "" : " with token file " + token_file) << "\n";
+
+    keep_log_of_ended_editor(working_directory, port);
 
     Launched_editor editor;
     editor.host  = host;

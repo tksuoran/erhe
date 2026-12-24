@@ -247,6 +247,8 @@ class Editor:
                 self.process.kill()
                 self.process.wait()
             scan_file_parse_reads(self.read_log())
+            if (os.name != "nt") and (self.process.returncode != 0):  # on Windows SIGTERM is TerminateProcess(), which sets the code
+                check("the editor ended without an error", False, f"exit code {self.process.returncode}, log {self.log_path}")
 
     def out_of_gpu_memory(self, error):
         """The log line of the failed GPU allocation that ended this editor, or None. error is what a call raised: after a

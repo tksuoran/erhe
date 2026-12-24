@@ -4819,9 +4819,9 @@ public:
         m_default_content_library.reset();
 
         // The clipboard is declared before the mesh memory, so it is destroyed
-        // after it: the copied meshes release their buffer allocations here.
+        // after it: copied meshes and brushes release their buffer allocations here.
         if (m_clipboard) {
-            m_clipboard->set_contents(std::vector<std::shared_ptr<erhe::Item_base>>{});
+            m_clipboard->clear();
         }
 
         // A message still queued can hold the last reference to a scene, whose buffers need the device.

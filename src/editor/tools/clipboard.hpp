@@ -71,6 +71,7 @@ public:
     // The contents become snapshots of the items, with the schematic links into the kit pieces among them.
     void copy_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items);
     auto get_contents() -> const std::vector<std::shared_ptr<erhe::Item_base>>&;
+    void clear       (); // the item contents and the property contents, whose values can hold items too
 
     // Copy / Paste Properties (doc/erhe/property_system.md D12): a bag of
     // (property, value) read from one item's local values, applied to the

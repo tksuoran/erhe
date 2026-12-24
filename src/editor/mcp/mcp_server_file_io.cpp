@@ -948,7 +948,7 @@ auto Mcp_server::action_reset_editor_state(const json& args) -> std::string
         m_context.mesh_component_selection->set_mode(Mesh_component_mode::object);
     }
     if (m_context.clipboard != nullptr) {
-        m_context.clipboard->set_contents(std::vector<std::shared_ptr<erhe::Item_base>>{});
+        m_context.clipboard->clear();
     }
     // Undo / redo stacks and the not-yet-executed operation queue: every
     // recorded operation holds shared_ptrs to scene content, and a queued one
