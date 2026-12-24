@@ -31,6 +31,11 @@ physics: `doc/editor/physics.md`.
   windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
   The script passes whole with `--headless` (2461 checks, 2026-12-12).
 
+## An agent can close
+
+- Mesh normal and tangent frame editing: `doc/plans/mesh_normal_editing.md`,
+  steps in order.
+
 ## Needs the user
 
 - On Quest, a scene saved with its sky on shows the sky and hides the camera

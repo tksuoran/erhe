@@ -1,0 +1,84 @@
+# Mesh normal and tangent frame editing
+
+Status: in progress
+
+Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
+
+## Goal
+
+- Select vertices, corners, edges or faces of a mesh and edit their normals, or their whole tangent frames, together or one at a time.
+- See the vectors in the viewport. Each edit is one undo entry and survives vertex moves, save and load.
+- A debug shader colours the surface by local curvature.
+
+## What exists today
+
+- Vertices, corners and faces can each store a normal, tangent and bitangent. Edges store only sharpness.
+- By default the renderer uses the corner's value, then the face's, then the vertex's.
+- The shader derives the bitangent from normal, tangent and a handedness sign, so only square (orthonormal) frames can be shown.
+- Reusable: vertex / edge / face selection, the gizmo with live GPU updates and undo, the Geometry Spreadsheet, shader debug views, MCP attribute access.
+- Missing: corner selection, vector display, a normal / frame gizmo, Properties rows, commands.
+- Existing problem: moving a vertex recomputes all stored normals of that geometry as smooth, so hard edges are lost, and leaves tangents stale.
+
+## Decisions
+
+- **Storage:** every edit writes corner values. Vertex, edge and face are ways to select corners; edges get no normal of their own.
+- **Edge meaning:** the corners at the edge's two ends, in the faces on either side of it.
+- **Relative edits** (gizmo, tip drag) turn each corner's own frame, so splits stay. **Absolute edits** (typed value, align, average, paste) give all selected corners one value.
+- **Normal edit:** the tangent is made square to the new normal. **Frame edit:** both rotate together. Handedness changes only by Flip Handedness or mirroring.
+- **Protection:** a vertex move turns the stored frames with the surface instead of replacing them. Smooth meshes look as they do today, hard edges stay hard, hand edits keep their angle.
+- **Topology operations** (Catmull-Clark, Conway) keep interpolating the values. Smooth Normals, Generate Tangents and Reset overwrite them on request.
+- **Live:** every drag step shows the full result, including in solid wireframe, which has its own vertex copy. Release makes one undo entry; cancel restores the start.
+- **Placement:** Properties edits the selected elements' Normal, Tangent and Handedness. The Mesh Components window holds display settings and command defaults.
+- **Display:** normal blue, tangent red, bitangent green (magenta when mirrored). Selected and hovered elements are bright, others dimmed, with a cap on the number drawn.
+- **Scope:** the meshes component selection accepts today: not skinned, not locked, with a Geometry (imported meshes after Make Geometry).
+
+## Steps
+
+- **S1 Frame library:** corner sets, frame rules and carrying frames through moves, in new `erhe_geometry/corner_frame.*`, shared with `primitive_builder.cpp`. Check: new `Corner_frame.*` unit tests.
+- **S2 Operation and MCP:** `Set_geometry_attribute_operation` handles several attributes in one undo entry; MCP tools get and set corner frames. First usable editing, by script. Check: new `scripts/normal_edit_verify.py --only numeric`, covering GPU bytes, undo and glTF scene save / open.
+- **S3 Curvature debug shader:** see below; independent of S1 and S2 apart from its live-edit check, which runs after S7.
+- **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.
+- **S5 Corner selection:** a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
+- **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
+- **S7 Gizmo:** Rotate Normals and Rotate Frames modes in new `transform/mesh_frame_transform.*`. Check: drag equals commit, one undo entry, cancel, shared geometry forks.
+- **S8 Tip drag:** grab the tip of one vector and swing it. Check: scripted pointer input.
+- **S9 Properties:** numeric rows that show "mixed" when values differ. Check: type a value and read it back.
+- **S10 Commands:** Reset (smooth, flat, by angle), Flatten, Average, Split, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
+- **S11 USD:** write and read tangents; only normals are saved there today. Check: new `scene_roundtrip_verify.py` cases.
+- **S12 Final pass:** documentation, changelog and the full test runs below.
+
+## Curvature debug shader (S3)
+
+- A new "Normal Curvature" entry in the viewport's existing shader debug list, computed in `standard.frag`; also reachable over MCP.
+- It shows signed mean curvature of the shading normals before normal mapping, so edited normals show up in it. Unit: 1 / world length.
+- It uses screen derivatives of normal and position. Zoom largely cancels out, and it follows a drag with no extra CPU work.
+- White is flat, red convex, blue concave. A per-viewport range sets the scale.
+- Limits: flat-shaded faces read 0, hard edges show as a step with no spike, coarse meshes show their triangles, and silhouettes fall back to white.
+- Check: a radius 2 sphere reads 1/2, a plane 0, a sphere scaled by 2 half its value; a held normal drag changes the image. Vulkan and OpenGL here, Metal in a macOS session.
+
+## Risks
+
+- Corner mode touches many places in the large selection tool, so S5 reruns its existing checks.
+- S4 changes every vertex move; the S1 tests pin smooth meshes to today's result.
+- Not yet traced: how brush instances share geometry, and when graph and kit meshes regenerate. S2 settles both before the gizmo work.
+
+## Harness
+
+- Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
+- Opus codes S1, S3-S8 and S11; Sonnet codes S2, S9, S10 and S12.
+- Fable medium reviews after S4, S8 and S11, with the Vulkan and OpenGL trees built each time.
+- Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
+- For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
+
+## Rulings
+
+The user, 2026-12-24: "proceed as recommended".
+
+- **Q1** A normal edit keeps the tangent and makes it square to the new normal; regeneration from UVs is the explicit command.
+- **Q2** A vertex move turns the stored frames with the surface on every mesh, hand-edited or not.
+- **Q3** Vector length is relative to the mesh (a multiplier of the mean edge length).
+- **Q4** Vectors are drawn up to a cap; the shader debug views show whole large meshes. GPU-drawn vectors are not built.
+- **Q5** USD tangents are included (S11).
+- **Q6** Corner normals in plain glTF for other viewers are a separate task.
+- **Q7** The curvature view shows mean curvature of the shading normals only.
+- **Q8** Geometry graph and kit meshes take frame edits under the same rule as vertex edits today.

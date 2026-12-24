@@ -546,6 +546,7 @@ flowchart TD
 - [plans/memory_budget.md](plans/memory_budget.md) (in progress): Texture / mesh memory budget for scene loads: Sponza memory analysis, oversize staging fix, dedicated large textures, load-time BC7 / ASTC encoding and downscaling to fit
 - [plans/mesh_memory.md](plans/mesh_memory.md) (proposed): Mesh memory and primitive shapes: outstanding work
 - [plans/mesh_modeling.md](plans/mesh_modeling.md) (in progress): Blender-style mesh modeling operations: remaining work
+- [plans/mesh_normal_editing.md](plans/mesh_normal_editing.md) (in progress): Editing normals and tangent frames per vertex, corner, edge and face; curvature debug view
 - [plans/meshoptimizer.md](plans/meshoptimizer.md) (proposed): Mesh optimization: outstanding work
 - [plans/node_editor_native_rendering.md](plans/node_editor_native_rendering.md) (in progress): Node editor native-resolution rendering: live-interaction verification
 - [plans/level_tools.md](plans/level_tools.md) (proposed): Level tools: requirements (kit-bashing shape kits, basic and parametric shapes, placement tools, walkable area reads and spatial queries over UI and MCP)

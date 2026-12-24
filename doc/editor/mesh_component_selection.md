@@ -671,3 +671,5 @@ in place of the object selection:
 - [plans/mesh_modeling.md](../plans/mesh_modeling.md) - the remaining
   modeling work: grid fill, the rest of bevel, knife project and bisect,
   proportional and symmetry editing, compute box select.
+- [plans/mesh_normal_editing.md](../plans/mesh_normal_editing.md) - corner
+  selection, and editing normals and tangent frames.
