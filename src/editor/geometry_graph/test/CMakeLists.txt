@@ -221,6 +221,7 @@ add_executable(${_target}
     test_pin_filter.cpp
     test_schematic.cpp
     test_timing.cpp
+    test_wrong_values.cpp
 )
 
 target_link_libraries(${_target} PRIVATE ${_objects} GTest::gtest)

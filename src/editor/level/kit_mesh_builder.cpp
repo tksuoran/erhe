@@ -546,15 +546,29 @@ auto Kit_mesh_builder::get_facet_count() const -> uint32_t
     return static_cast<uint32_t>(m_facets.size());
 }
 
-void Kit_mesh_builder::finish_facet()
+auto Kit_mesh_builder::begin_corner_params() -> std::size_t
 {
-    const std::vector<uint32_t>& corners = m_facets.back();
     m_facet_slots.push_back(m_slot);
     m_facet_texture_kinds.push_back(m_texture_kind);
     m_facet_periods.push_back(glm::vec2{m_s_period, m_t_period});
     const std::size_t first = m_corner_params.size();
     m_facet_corner_offsets.push_back(first);
-    m_corner_params.resize(first + corners.size());
+    m_corner_params.resize(first + m_facets.back().size());
+    return first;
+}
+
+void Kit_mesh_builder::add_facet(const std::span<const uint32_t> corners, const std::span<const glm::vec2> params)
+{
+    ERHE_VERIFY(params.size() == corners.size());
+    m_facets.emplace_back(corners.begin(), corners.end());
+    const std::size_t first = begin_corner_params();
+    std::ranges::copy(params, m_corner_params.begin() + static_cast<std::ptrdiff_t>(first));
+}
+
+void Kit_mesh_builder::finish_facet()
+{
+    const std::vector<uint32_t>& corners = m_facets.back();
+    const std::size_t            first   = begin_corner_params();
     if (!m_vertex_params_read) {
         return;
     }
@@ -1090,6 +1104,37 @@ void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet, const Kit_cr
     }
 }
 
+void Kit_mesh_builder::split_at_doubled_corner(const std::size_t facet)
+{
+    std::vector<uint32_t>& corners = m_facets[facet];
+    const std::size_t      count   = corners.size();
+    for (std::size_t length = 2; (length + 2) <= count; ++length) { // the shortest loop first: it has no doubled corner
+        for (std::size_t i = 0; (i + length) < count; ++i) {
+            const auto is_other = [doubled = corners[i]](const uint32_t corner) { return corner != doubled; };
+            const auto begin    = corners.begin() + static_cast<std::ptrdiff_t>(i);
+            const auto end      = begin + static_cast<std::ptrdiff_t>(length);
+            if (is_other(*end) || std::none_of(begin, end, is_other) || (std::none_of(corners.begin(), begin, is_other) && std::none_of(end, corners.end(), is_other))) {
+                continue; // corners that are one with the one beside them are none of a loop
+            }
+            // The loop from i on is a facet of its own; here its corners become the one it hangs on, which then goes.
+            const std::size_t     first = m_facet_corner_offsets[facet];
+            std::vector<uint32_t> loop{begin, end};
+            m_facet_corner_offsets.push_back(m_corner_params.size());
+            for (std::size_t c = i; c < (i + length); ++c) {
+                const std::optional<glm::vec2> param = m_corner_params[first + c];
+                m_corner_params.push_back(param);
+                corners[c] = corners[i + length];
+            }
+            m_facet_slots        .push_back(m_facet_slots[facet]);
+            m_facet_texture_kinds.push_back(m_facet_texture_kinds[facet]);
+            m_facet_periods      .push_back(m_facet_periods[facet]);
+            m_facets             .push_back(std::move(loop)); // corners is no longer valid
+            split_at_doubled_corner(facet);
+            return;
+        }
+    }
+}
+
 void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t first_facet)
 {
     ERHE_VERIFY((first_vertex <= m_positions.size()) && (first_facet <= m_facets.size()));
@@ -1213,6 +1258,13 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
     }
     m_hard_edges = std::move(hard_edges);
 
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        for (uint32_t& corner : m_facets[f]) {
+            corner = get_new(corner);
+        }
+        split_at_doubled_corner(f);
+    }
+
     // A corner that joins the one before it goes, and a facet left with fewer than three.
     const std::size_t normal_count = m_corner_normals.size();
     std::size_t       new_facet    = first_facet;
@@ -1222,9 +1274,6 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
         const std::size_t      first_corner = m_facet_corner_offsets[f];
         const std::size_t      corner_begin = new_corner;
         std::size_t            count        = 0;
-        for (uint32_t& corner : corners) {
-            corner = get_new(corner);
-        }
         for (std::size_t c = 0, corner_count = corners.size(); c < corner_count; ++c) {
             if ((count > 0) && (corners[c] == corners[count - 1])) {
                 continue;

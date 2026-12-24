@@ -145,14 +145,30 @@ public:
     [[nodiscard]] auto has_wind_branch() const -> bool;
     // The reason of the first part that is refused; null: none is.
     [[nodiscard]] auto get_refusal   () const -> const std::string*;
+    [[nodiscard]] auto check_placed  () const -> std::string; // empty when the parts stay near enough and of a size to make
 
 private:
+    // How far the frames of the parts are from the origin, and what they scale by at least and at most.
+    class Placed
+    {
+    public:
+        double reach{0.0};
+        double least{1.0};
+        double most {1.0};
+    };
+    [[nodiscard]] static auto measure(const glm::dmat4& transform) -> Placed;
+
     Content            m_content;
     std::size_t        m_part_count{0};
     std::size_t        m_slot_count{0};
     bool               m_has_wind_branch{false};
+    Placed             m_placed;
     const std::string* m_refusal   {nullptr}; // of this list or of one it holds
 };
+
+// The farthest a piece reaches from its origin, and a part from that of the shape, in meters; and the most a part is scaled by, or its inverse.
+constexpr float c_most_kit_reach      = 1.0e6f;
+constexpr float c_most_kit_part_scale = 1.0e4f;
 
 // The most parts a list may have to be run.
 constexpr std::size_t c_max_kit_part_count = 10000;

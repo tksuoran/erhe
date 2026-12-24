@@ -148,6 +148,11 @@ constexpr Block_input c_tube_inputs[] = {
     {.name = "steps",        .key = "steps",        .type = Block_input_type::count,   .tooltip = "Bands along the tube", .value = glm::vec3{8.0f}},
     {.name = "widest",       .key = "widest",       .type = Block_input_type::number,  .tooltip = "The share of the radius that the texture has its length around from, for one that does not follow the taper; 0: the widest of the taper"}
 };
+constexpr const char*  c_tube_axes[]    = {"curve", "line"};
+constexpr Block_choice c_tube_choices[] = {
+    c_limb_choices[0],
+    {.key = "axis", .label = "Axis", .tooltip = "curve - a cubic Bezier curve by the two handles\nline - the line from the start to the end, whatever the handles are", .names = c_tube_axes}
+};
 
 enum Leaf_row : std::size_t {
     leaf_frame = 0, leaf_base, leaf_base_handle, leaf_tip_handle, leaf_tip, leaf_width, leaf_thickness, leaf_base_width, leaf_widest_at, leaf_widest_end, leaf_fold, leaf_roll,
@@ -401,7 +406,7 @@ auto Stem_node::make() const -> Made
 }
 
 Tube_node::Tube_node()
-    : Block_part_node{"Tube", Block_table{.inputs = c_tube_inputs, .choices = c_limb_choices}}
+    : Block_part_node{"Tube", Block_table{.inputs = c_tube_inputs, .choices = c_tube_choices}}
 {
 }
 
@@ -411,8 +416,10 @@ auto Tube_node::make() const -> Made
     if (!taper && is_linked(get_input_pins()[tube_taper])) {
         return Made{.refusal = "The taper has no output"};
     }
+    const bool is_line = get_choice<int>(1) == 1;
     Kit_tube tube{
-        .spine  = {get_vector(tube_start), get_vector(tube_start_handle), get_vector(tube_end_handle), get_vector(tube_end)},
+        .spine  = is_line ? std::vector<glm::vec3>{get_vector(tube_start), get_vector(tube_end)}
+                          : std::vector<glm::vec3>{get_vector(tube_start), get_vector(tube_start_handle), get_vector(tube_end_handle), get_vector(tube_end)},
         .sides  = get_count(tube_sides),
         .radius = get_number(tube_radius),
         .taper  = taper ? taper->points : std::vector<glm::vec2>{},

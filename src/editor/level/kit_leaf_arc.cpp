@@ -431,7 +431,7 @@ auto check_kit_frond(const Kit_frond& frond) -> std::string
     for (const Kit_leaflet_pair& pair : frond.leaflets) {
         longest = std::max(longest, pair.length);
     }
-    const float reach = get_kit_reach(std::array{frond.arc.base}) + frond.arc.length + ((1.0f + std::abs(frond.sag)) * longest);
+    const float reach = get_kit_reach(std::array{frond.arc.base}) + frond.arc.length + ((1.0f + std::abs(frond.sag)) * longest) + frond.rachis_width + frond.leaflet_width;
     if (std::string refusal = check_kit_piece_size("rachis width", frond.rachis_width, reach); !refusal.empty()) {
         return refusal;
     }

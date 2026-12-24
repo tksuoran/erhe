@@ -706,7 +706,8 @@ output pin for each row:
   `p.x`, `p.y` and `p.z`. The formulas compute in double precision; `single(x)`
   rounds to a float. One bit decides a count at a whole number of steps, so a
   formula that must give the count of C++ float code writes the quotient as
-  `single(length / step)`.
+  `single(length / step)`. `single_sin(x)`, `single_cos(x)` and `single_tan(x)` are the
+  functions of a float, whose last bit differs from the rounded double ones for a few values.
 - `draw(seed, k)` is the draw `k` of a seed, counted from 0: a number from 0 to below
   1, the one a `random` node without a stream name gives at the index `k`, to the bit. It
   takes the same time at any `k`. So the rows of `formula_profile`, `formula_points` and
@@ -936,7 +937,7 @@ the block keeps the form. All take a `frame` and a `slot`.
 | `leaf` | a leaf or blade along a cubic curve, its section `flat`, `folded` or `thick` | `add_leaf()` |
 | `leaf_shell` | a thin closed leaf over `points`: the hub, then the rim | `add_leaf_shell()` |
 | `stem` | an uneven stem on the ground through `stations`, rows of (height share, radius share, flare), up to a point | `add_kit_stem()` |
-| `tube` | a smooth round sweep along a cubic curve, as thick as its `taper` profile says | `add_kit_tube()` |
+| `tube` | a smooth round sweep along a cubic curve, or with `axis` `line` along the line from `start` to `end`, as thick as its `taper` profile says | `add_kit_tube()` |
 | `ribbon` | a blade, a stalk or a rolled leaf along an `arc`, pointed at both ends, through `stations` | `add_kit_ribbon()` |
 | `frond` | a midrib along an `arc` with pairs of `leaflets` | `add_kit_frond()` |
 | `pointed_leaf` | a small leaf of six facets with a keel, such as a bamboo's | `add_kit_pointed_leaf()` |
@@ -1012,6 +1013,24 @@ warning (`get_evaluation_problem()`), which refuses a level kit shape at those v
 - **`hex_lattice`** starts at the middle of a cell and widens the spacing by a twentieth until
   there are at most `most` cells, up to 256. The profile goes to `over` of a `formula_points`, the
   count to a for-each group. `limit_rise` takes at most 256 points.
+
+### Wrong values
+
+A value that makes no part ends in a message, never in a fault. The check of a block (`check_kit_...()`)
+refuses it before the block runs, the node gives a refused part, and the reason is a warning of the node and of
+those after it. These limits hold for all parts:
+
+- **Size**: no point of a piece is more than 1e6 m from its origin (`check_kit_reach()`), and a width or a length of
+  the foliage, leaf and rock pieces is over 1e-5 of the reach of the piece (`check_kit_piece_size()`).
+- **Place**: the frames, transforms and repeats of a part together put it at most 1e6 m from the origin and scale
+  it by 1e-4 to 1e4. At a reach of r meters its least scale is 1e-6 r, as nearer points would round to one
+  (`Kit_part_list::check_placed()`). The limits of a list are taken from the largest values in it.
+- **Weld**: a facet of which two corners become one is split there, and what has no area goes.
+
+`Wrong_values_of` (`test_wrong_values.cpp`) gives every value of every node with a `part` output, and of the nodes
+linked to it, extreme values, and runs each to a finite mesh or a warning, also welded and transformed.
+A node with a `part` output needs an entry in its `get_setups()`, which
+`Wrong_values.every_part_node_is_set_up` demands.
 
 ## Groups
 

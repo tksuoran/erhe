@@ -138,6 +138,13 @@ void graph_show_warnings(const std::span<const std::string> warnings)
     }
 }
 
+void add_part_refusal(const std::shared_ptr<const Kit_part_list>& part, std::vector<std::string>& out_warnings)
+{
+    if (part && (part->get_refusal() != nullptr)) {
+        out_warnings.push_back(*part->get_refusal());
+    }
+}
+
 auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>
 {
     if ((part.get_part_count() == 0) || (part.get_part_count() > c_max_kit_part_count)) {

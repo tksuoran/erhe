@@ -326,6 +326,8 @@ public:
     auto add_vertex  (const glm::vec3& position, const glm::vec2& param) -> uint32_t;
     void add_triangle(uint32_t a, uint32_t b, uint32_t c);
     void add_quad    (uint32_t a, uint32_t b, uint32_t c, uint32_t d);
+    // With the corner coordinates as they are: those of the vertices are not read, so a facet may go any way around.
+    void add_facet   (std::span<const uint32_t> corners, std::span<const glm::vec2> params);
     void add_polygon (std::span<const uint32_t> corners);
 
     // The box [lo, hi] of the piece's frame, mapped upright.
@@ -381,6 +383,8 @@ public:
 private:
     friend class Kit_texture_scope;
     void finish_facet();
+    auto begin_corner_params() -> std::size_t; // of the facet added last
+    void split_at_doubled_corner(std::size_t facet); // the facets it makes are the last
     // Index into m_corner_params of the facet's first corner; the end of m_corner_params for facet == facet count.
     [[nodiscard]] auto get_corner_offset(uint32_t facet) const -> std::size_t;
     // The facet's coordinates on the plane of the normal, as map_planar() directs them.

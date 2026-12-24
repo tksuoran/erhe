@@ -914,6 +914,12 @@ TEST(Nature_nodes, a_stem_and_a_tube_are_their_blocks_in_the_frame)
         GEO::Mesh scratch{3, true};
         editor::add_kit_tube(builder, twice, scratch);
     }));
+    // Along a line the handles tell nothing.
+    Geometry_graph_node& straight = test.add("tube", {{"axis", "line"}, {"start_handle", {0.0f, 0.0f, 0.0f}}, {"end", {0.0f, 1.5f, 0.5f}}});
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(test.run(straight)->get_mesh()), build([](Kit_mesh_builder& builder) {
+        GEO::Mesh scratch{3, true};
+        editor::add_kit_tube(builder, editor::Kit_tube{.spine = {{0.0f, 0.0f, 0.0f}, {0.0f, 1.5f, 0.5f}}}, scratch);
+    }));
 }
 
 // The arc is the branch: a ring has its share of the length, and a pair of leaflets that of the rachis where it leaves it.
@@ -1045,6 +1051,7 @@ TEST(Nature_nodes, a_wrong_value_of_a_leaf_ends_in_a_message)
         Case{"tube",         {{"radius", 0.0f}},             {},    "The radius is 0"},
         Case{"tube",         {{"steps", 2000000000}},        {},    "2000000000 steps"},
         Case{"tube",         {{"start_handle", {0.0f, 0.0f, 0.0f}}}, {}, "no direction at an end"},
+        Case{"tube",         {{"axis", "line"}, {"end", {0.0f, 0.0f, 0.0f}}}, {}, "The tube has no length"},
         Case{"trunk",        {{"detail", 1.0e9f}},           {},    "The detail is 1e+09"}
     }) {
         Nature_graph         test;
@@ -1060,64 +1067,5 @@ TEST(Nature_nodes, a_wrong_value_of_a_leaf_ends_in_a_message)
         const std::string what = std::string{entry.type} + ": " + entry.message;
         ASSERT_EQ(node.get_warnings().size(), 1u) << what;
         EXPECT_NE(node.get_warnings().front().find(entry.message), std::string::npos) << what << ", not " << node.get_warnings().front();
-    }
-    // No value of an input makes a fault: each ends in a mesh or in a message.
-    for (const auto& [type, pin, rows] : {
-        std::tuple{"leaf_arc", "", json{}}, std::tuple{"ribbon", "stations", blade}, std::tuple{"frond", "leaflets", pair}, std::tuple{"pointed_leaf", "", json{}}, std::tuple{"stem", "stations", stem},
-        std::tuple{"tube", "", json{}}, std::tuple{"leaf", "", json{}}, std::tuple{"limb", "", json{}}, std::tuple{"trunk", "", json{}}, std::tuple{"foliage_clump", "", json{}}, std::tuple{"foliage_tier", "", json{}},
-        std::tuple{"leaf_shell", "points", json{"cos(i); 0; -sin(i)"}}
-    }) {
-        const std::shared_ptr<Geometry_graph_node> given = editor::make_geometry_graph_node(editor::test::get_empty_context(), type);
-        json parameters = json::object();
-        given->write_parameters(parameters);
-        for (const auto& [key, constant] : parameters.items()) {
-            for (const float value : {0.0f, -1.0f, 1.0e30f, 1.0e-30f, -1.0e30f}) {
-                json change = constant;
-                if (constant.is_array()) {
-                    change = json{value, value, value};
-                } else if (constant.is_number_float()) {
-                    change = value;
-                } else if (constant.is_number_integer() && (std::abs(value) == std::round(std::abs(value))) && (std::abs(value) < 2.0f) && given->refuse_parameters({{key, static_cast<int>(value)}}).empty()) {
-                    change = static_cast<int>(value);
-                } else {
-                    continue;
-                }
-                Nature_graph         test;
-                Geometry_graph_node& node = test.add(type, {{key, change}});
-                if (!rows.is_null()) {
-                    test.connect(test.add("formula_points", {{"rows", rows}, {"count", (std::string_view{type} == "frond") ? 1 : 3}}), node, pin);
-                }
-                for (const erhe::graph::Pin& input : node.get_input_pins()) {
-                    if (input.get_name() == "arc") {
-                        test.connect(test.add("leaf_arc"), node, "arc");
-                        break;
-                    }
-                }
-                if (!node.get_output_pins().empty() && (node.get_output_pins()[0].get_name() == "part")) {
-                    test.connect(node, test.add("part_to_geometry"), "part");
-                }
-                test.graph.evaluate();
-            }
-        }
-    }
-    // Nor does an arc of such values on a leaf.
-    const std::shared_ptr<Geometry_graph_node> given_arc = editor::make_geometry_graph_node(editor::test::get_empty_context(), "leaf_arc");
-    json arc_parameters = json::object();
-    given_arc->write_parameters(arc_parameters);
-    for (const auto& [key, constant] : arc_parameters.items()) {
-        if (!constant.is_array() && !constant.is_number_float()) {
-            continue;
-        }
-        for (const float value : {0.0f, -1.0f, 1.0e30f, 1.0e5f, 1.0e-4f, 1.0e-30f, -1.0e30f}) {
-            Nature_graph         test;
-            Geometry_graph_node& arc = test.add("leaf_arc", {{key, constant.is_array() ? json{value, value, value} : json(value)}});
-            for (const auto& [type, pin, rows, count] : {std::tuple{"ribbon", "stations", blade, 3}, std::tuple{"frond", "leaflets", pair, 1}}) {
-                Geometry_graph_node& leaf = test.add(type);
-                test.connect(test.add("formula_points", {{"rows", rows}, {"count", count}}), leaf, pin);
-                test.connect(arc,  leaf, "arc");
-                test.connect(leaf, test.add("part_to_geometry"), "part");
-            }
-            test.graph.evaluate();
-        }
     }
 }

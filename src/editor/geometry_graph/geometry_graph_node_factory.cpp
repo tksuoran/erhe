@@ -244,6 +244,18 @@ auto is_geometry_graph_node_type(const std::string_view type_name) -> bool
         (erhe::sdf::find_sdf_function_descriptor(type_name) != nullptr);
 }
 
+auto get_geometry_graph_node_types() -> std::vector<std::string_view>
+{
+    std::vector<std::string_view> names;
+    for (const Node_type& type : c_node_types) {
+        names.push_back(type.name);
+    }
+    for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {
+        names.push_back(info.type_name);
+    }
+    return names;
+}
+
 auto get_graph_mesh_kind() -> const Geometry_graph_kind&
 {
     static constexpr Geometry_graph_kind s_kind{.name = "geometry graph", .offers = [](const std::string_view type_name) {

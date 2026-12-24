@@ -735,6 +735,9 @@ auto check_kit_ring_wall(const Kit_ring_wall& wall) -> std::string
         }
     }
     const float extent = get_extent(wall);
+    if (std::string refusal = check_kit_reach(extent); !refusal.empty()) {
+        return refusal;
+    }
     for (std::size_t k = 0; k < wall.outer.size(); ++k) {
         const std::size_t next = (k + 1) % wall.outer.size();
         if (!is_convex(std::array{wall.outer[k], wall.outer[next], wall.inner[next], wall.inner[k]}, extent)) {

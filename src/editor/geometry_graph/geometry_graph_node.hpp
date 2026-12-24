@@ -47,6 +47,8 @@ void process_for_graph(erhe::geometry::Geometry& geometry);
 
 // The mesh the part list makes, processed for the graph; null for a list of no parts or more than c_max_kit_part_count.
 [[nodiscard]] auto make_part_geometry(const Kit_part_list& part, float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>;
+// Adds the reason of a refused part, of this node or of one before it.
+void add_part_refusal(const std::shared_ptr<const Kit_part_list>& part, std::vector<std::string>& out_warnings);
 
 // Draws Geometry_graph_node::get_warnings() at the end of a node's content.
 void graph_show_warnings(const Geometry_graph_node& node);

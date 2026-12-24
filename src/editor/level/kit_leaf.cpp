@@ -479,7 +479,7 @@ void add_kit_tube(Kit_mesh_builder& builder, const Kit_tube& tube, GEO::Mesh& sc
 auto check_kit_tube(const Kit_tube& tube) -> std::string
 {
     if ((tube.spine.size() < 2) || (tube.spine[0] == tube.spine[1]) || (tube.spine[tube.spine.size() - 2] == tube.spine.back())) {
-        return "The tube has no direction at an end: a handle is at the start or at the end";
+        return (tube.spine.size() == 2) ? "The tube has no length" : "The tube has no direction at an end: a handle is at the start or at the end";
     }
     if (!(tube.radius > 0.0f) || !(tube.widest >= 0.0f)) {
         return fmt::format("The radius is {} and the widest {}; a radius is above 0 and the widest 0 or more", tube.radius, tube.widest);

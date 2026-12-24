@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace editor {
 
@@ -54,6 +55,9 @@ inline constexpr std::string_view c_schematic_piece_type_name{"schematic_piece"}
 
 // Whether the factory owns that type name, also for a node this build leaves out; no group entry takes it.
 [[nodiscard]] auto is_geometry_graph_node_type(std::string_view type_name) -> bool;
+
+// The type names the factory knows but those of a table elsewhere: the Conway operators and the sdf functions.
+[[nodiscard]] auto get_geometry_graph_node_types() -> std::vector<std::string_view>;
 
 // As above for a graph that owns a group table: the name of an entry makes an instance of it.
 [[nodiscard]] auto make_geometry_graph_node(App_context& context, const Embedded_group_table& groups, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;

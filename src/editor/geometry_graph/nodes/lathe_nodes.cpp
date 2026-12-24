@@ -373,6 +373,21 @@ auto Lathe_part_node::get_refusal() const -> std::string
             return fmt::format("The point {} of the profile has no radius", i + 1);
         }
     }
+    float reach = std::max(std::abs(lathe.bottom_y), std::abs(lathe.top_y));
+    float wide  = 1.0f; // of the plan or the point scales
+    for (const glm::vec2& point : profile->points) {
+        reach = std::max({reach, point.x, std::abs(point.y)});
+    }
+    for (const std::shared_ptr<const Kit_profile>& factors : {plan, scales}) {
+        float most = 0.0f;
+        for (std::size_t i = 0; factors && (i < factors->points.size()); ++i) {
+            most = std::max({most, std::abs(factors->points[i].x), (factors == plan) ? std::abs(factors->points[i].y) : 0.0f});
+        }
+        wide *= factors ? std::max(most, 1.0f) : 1.0f;
+    }
+    if (std::string refusal = check_kit_reach(wide * reach); !refusal.empty()) {
+        return refusal;
+    }
     const bool is_loop = (lathe.bottom == Kit_lathe_cap::loop) || (lathe.top == Kit_lathe_cap::loop);
     if (const std::size_t i = find_doubled_kit_point(profile->points, is_loop ? Kit_loft_wrap::closed : Kit_loft_wrap::open); i < profile->points.size()) {
         return fmt::format("The points {} and {} of the profile are one", i + 1, ((i + 1) % profile->points.size()) + 1);
@@ -461,9 +476,7 @@ void Lathe_part_node::imgui()
 auto Lathe_part_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    if (std::string refusal = get_refusal(); !refusal.empty()) {
-        warnings.push_back(std::move(refusal));
-    }
+    add_part_refusal(get_output(0).get_part(), warnings);
     return warnings;
 }
 

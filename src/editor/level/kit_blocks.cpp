@@ -288,9 +288,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         glm::vec2 param;
     };
     const auto add_triangle = [&builder](const Corner& a, const Corner& b, const Corner& c) {
-        builder.add_triangle(a.vertex, b.vertex, c.vertex);
-        const std::array<glm::vec2, 3> params{a.param, b.param, c.param};
-        builder.set_facet_params(params);
+        builder.add_facet(std::array<uint32_t, 3>{a.vertex, b.vertex, c.vertex}, std::array<glm::vec2, 3>{a.param, b.param, c.param});
     };
 
     // The bands, cell by cell; every cell states its corners from the (ring, point) grid, so no vertex doubles at a seam.
@@ -332,9 +330,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 add_triangle(a, b, d);
                 add_triangle(b, c, d);
             } else {
-                builder.add_quad(a.vertex, b.vertex, c.vertex, d.vertex);
-                const std::array<glm::vec2, 4> params{a.param, b.param, c.param, d.param};
-                builder.set_facet_params(params);
+                builder.add_facet(std::array<uint32_t, 4>{a.vertex, b.vertex, c.vertex, d.vertex}, std::array<glm::vec2, 4>{a.param, b.param, c.param, d.param});
             }
         }
         if (flat_bands[band]) {

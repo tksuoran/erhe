@@ -1,6 +1,8 @@
 #include "level/kit_grid_solid.hpp"
 #include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
+#include "level/kit_shape_checks.hpp"
 
 #include <fmt/format.h>
 
@@ -192,6 +194,12 @@ auto check_kit_grid_solid(const Kit_grid_solid& solid) -> std::string
     }
     const std::size_t rows    = count / n;
     const bool        is_wall = solid.side == Kit_grid_side::wall;
+    const float       reach   = std::max(get_kit_reach(solid.points), std::abs(solid.end));
+    if (std::string refusal = check_kit_reach(reach); !refusal.empty()) {
+        return refusal;
+    }
+    // Neighbours stay apart, as those of a loft do.
+    const float least = c_kit_near_miss_distance * std::max(1.0f, reach);
     // Along a row, from row to row and away from the end the grid only goes forward.
     for (std::size_t k = 0; k < count; ++k) {
         const glm::vec3&  p      = solid.points[k];
@@ -199,11 +207,22 @@ auto check_kit_grid_solid(const Kit_grid_solid& solid) -> std::string
         const std::size_t place  = k % n;
         const glm::vec3   along  = ((place + 1) < n)    ? (solid.points[k + 1] - p) : glm::vec3{1.0f};
         const glm::vec3   across = ((row   + 1) < rows) ? (solid.points[k + n] - p) : glm::vec3{1.0f};
-        if (is_wall ? (!(along.x > 0.0f) || !(across.y > 0.0f)) : (!(along.z > 0.0f) || !(across.x > 0.0f))) {
+        if (is_wall ? (!(along.x > least) || !(across.y > least)) : (!(along.z > least) || !(across.x > least))) {
             return fmt::format("The grid turns back at the point {} of the row {}", place + 1, row + 1);
         }
         if (is_wall ? !(p.z > solid.end) : !(p.y > solid.end)) {
             return fmt::format("The point {} of the row {} is at {}, past the end of the solid at {}", place + 1, row + 1, is_wall ? p.z : p.y, solid.end);
+        }
+        // Seen from above the triangles of a cell of the ground run one way, however it is split.
+        if (!is_wall && ((place + 1) < n) && ((row + 1) < rows)) {
+            const std::array<glm::vec3, 4> cell{p, solid.points[k + 1], solid.points[k + n + 1], solid.points[k + n]};
+            for (std::size_t c = 0; c < cell.size(); ++c) {
+                const glm::vec3 a = cell[(c + 1) % 4] - cell[c];
+                const glm::vec3 b = cell[(c + 3) % 4] - cell[c];
+                if (!(((a.z * b.x) - (a.x * b.z)) > 0.0f)) {
+                    return fmt::format("The grid folds over at the point {} of the row {}", place + 1, row + 1);
+                }
+            }
         }
         const float level = is_wall ? p.y : 0.0f;
         if (is_wall && ((row == 0) || ((row + 1) == rows)) && (level != solid.points[row * n].y)) {
@@ -233,17 +252,21 @@ auto check_kit_grid_solid(const Kit_grid_solid& solid) -> std::string
 
 void add_kit_grid_solid(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_grid_solid& solid)
 {
+    // Made about the origin of the frame: far from it points of the grid would be one.
+    const Kit_frame turn{.origin = glm::vec3{0.0f}, .x = frame.x, .y = frame.y, .z = frame.z};
+    const uint32_t  first = static_cast<uint32_t>(builder.get_positions().size());
     std::vector<glm::vec3> points;
     points.reserve(solid.points.size());
     for (const glm::vec3& point : solid.points) {
-        points.push_back(frame.at(point));
+        points.push_back(turn.at(point));
     }
     const std::size_t row_count = points.size() / static_cast<std::size_t>(solid.row_points);
     if (solid.side == Kit_grid_side::wall) {
-        add_wall(builder, frame, solid, points, row_count);
+        add_wall(builder, turn, solid, points, row_count);
     } else {
-        add_ground(builder, frame, solid, points, row_count);
+        add_ground(builder, turn, solid, points, row_count);
     }
+    builder.place_from(first, Kit_frame{.origin = frame.origin}, Kit_branch_w1::from_scope);
 }
 
 Kit_grid_solid_part::Kit_grid_solid_part(const std::shared_ptr<const std::vector<glm::vec3>>& points, const Kit_grid_solid& solid)

@@ -208,10 +208,7 @@ void Block_part_node::make_shown(Shown& out) const
     if (!m_problem.empty()) {
         out.warnings.push_back(fmt::format("No output: {}", m_problem));
     }
-    const std::shared_ptr<const Kit_part_list> part = get_output(c_part_output).get_part();
-    if (part && (part->get_refusal() != nullptr)) {
-        out.warnings.push_back(*part->get_refusal());
-    }
+    add_part_refusal(get_output(c_part_output).get_part(), out.warnings);
 }
 
 void Block_part_node::imgui()

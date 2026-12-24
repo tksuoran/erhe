@@ -27,6 +27,15 @@ namespace {
     return std::isfinite(v.x) && std::isfinite(v.y);
 }
 
+[[nodiscard]] auto get_reach(const std::vector<glm::vec2>& points) -> float
+{
+    float reach = 0.0f;
+    for (const glm::vec2& point : points) {
+        reach = std::max({reach, std::abs(point.x), std::abs(point.y)});
+    }
+    return reach;
+}
+
 [[nodiscard]] auto is_convex(const std::vector<glm::vec2>& points, const float turn) -> bool
 {
     float extent = 0.0f;
@@ -144,6 +153,9 @@ enum class Ring_path : unsigned int { open, loop }; // whether the last ring joi
     if (!std::ranges::all_of(points, is_finite_point)) {
         return "The points are not finite";
     }
+    if (std::string refusal = check_kit_reach(get_kit_reach(points)); !refusal.empty()) {
+        return refusal;
+    }
     const float       least = c_kit_near_miss_distance * get_extent(points);
     const std::size_t rings = points.size() / n;
     for (std::size_t r = 0; r < rings; ++r) {
@@ -218,22 +230,27 @@ auto get_kit_reach(const std::span<const glm::vec3> points) -> float
     float reach = 0.0f;
     for (const glm::vec3& point : points) {
         for (const float coordinate : {point.x, point.y, point.z}) {
-            if (!(std::abs(coordinate) <= reach)) { // takes a NaN, which the size check refuses
-                reach = std::abs(coordinate);
+            if (std::isnan(coordinate)) {
+                return coordinate; // the size check refuses it
             }
+            reach = std::max(reach, std::abs(coordinate));
         }
     }
     return reach;
 }
 
+auto check_kit_reach(const float reach) -> std::string
+{
+    return (reach <= c_most_kit_reach) ? std::string{} : fmt::format("The piece reaches {} m; it takes up to {}", reach, c_most_kit_reach);
+}
+
 auto check_kit_piece_size(const char* const name, const float size, const float reach) -> std::string
 {
-    constexpr float c_most_reach = 1.0e6f;
-    if (!(reach <= c_most_reach)) {
-        return fmt::format("The piece reaches {} m; it takes up to {}", reach, c_most_reach);
+    if (std::string refusal = check_kit_reach(reach); !refusal.empty()) {
+        return refusal;
     }
     const float least = c_kit_near_miss_distance * std::max(1.0f, reach);
-    return ((size > least) && (size <= c_most_reach)) ? std::string{} : fmt::format("The {} is {}; it is above {} for a piece that reaches {} m", name, size, least, reach);
+    return ((size > least) && (size <= c_most_kit_reach)) ? std::string{} : fmt::format("The {} is {}; it is above {} for a piece that reaches {} m", name, size, least, reach);
 }
 
 auto c_str(const Kit_map_space space) -> const char*
@@ -404,6 +421,9 @@ auto check_kit_extrusion(const Kit_profile& outline, const Kit_extrusion_shape& 
     }
     if ((shape.end == Kit_extrusion_end::point) && !is_finite(shape.point)) {
         return "The point of the end is not finite";
+    }
+    if (std::string refusal = check_kit_reach(std::max(get_reach(points), get_kit_reach(std::array{glm::vec3{shape.front, shape.back, 0.0f}, glm::vec3{(shape.end == Kit_extrusion_end::point) ? shape.point : glm::vec2{0.0f}, 0.0f}}))); !refusal.empty()) {
+        return refusal;
     }
     // (z, y) and (x, z) are left-handed seen from the end of their axis.
     const float side = (shape.front > shape.back) ? 1.0f : -1.0f;
@@ -611,6 +631,9 @@ auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& 
     const bool is_last_point  = !shape.is_loop() && (shape.last_end  == Kit_loft_part_end::point);
     if ((is_first_point && !is_finite_point(shape.first_point)) || (is_last_point && !is_finite_point(shape.last_point))) {
         return "The point of an end is not finite";
+    }
+    if (std::string refusal = check_kit_reach(get_kit_reach(std::array{is_first_point ? shape.first_point : glm::vec3{0.0f}, is_last_point ? shape.last_point : glm::vec3{0.0f}})); !refusal.empty()) {
+        return refusal;
     }
     const bool is_solid = shape.is_loop() || ((shape.first_end != Kit_loft_part_end::open) && (shape.last_end != Kit_loft_part_end::open));
     if (is_solid && !(get_solid_volume(points, n, path, is_first_point ? &shape.first_point : nullptr, is_last_point ? &shape.last_point : nullptr) > 0.0)) {
@@ -840,6 +863,9 @@ auto check_kit_bored_plate(const Kit_profile& outline, const Kit_bored_plate_sha
     if (!std::isfinite(shape.bore) || !(shape.bore > 0.0f)) {
         return "The bore has no radius";
     }
+    if (std::string refusal = check_kit_reach(std::max(get_reach(points), get_kit_reach(std::array{glm::vec3{shape.low_y, shape.high_y, 0.0f}}))); !refusal.empty()) {
+        return refusal;
+    }
     float turned = 0.0f;
     for (std::size_t i = 0; i < points.size(); ++i) {
         const glm::vec2& a = points[i];
@@ -892,7 +918,9 @@ auto check_kit_leaf_shell(const std::vector<glm::vec3>& points, const Kit_leaf_s
     if ((shape.image_half_width > 0.0f) && !check_kit_piece_size("image", std::min(shape.image_half_width, shape.image_to - shape.image_from), reach + get_kit_reach(std::array{glm::vec3{shape.image_from, shape.image_to, shape.image_half_width}})).empty()) {
         return fmt::format("The image is from {} to {} with the half width {}", shape.image_from, shape.image_to, shape.image_half_width);
     }
-    if (!(glm::length(glm::cross(shape.direction, shape.normal)) > 0.0f)) {
+    // A length that is no float makes a NaN of its unit vector.
+    const glm::vec3 across = glm::cross(glm::normalize(shape.direction), glm::normalize(shape.normal));
+    if (!(glm::length(across) > 1.0e-4f)) {
         return "The normal of the leaf is along its direction, or one of them has no length";
     }
     if (!(shape.image_half_width >= 0.0f) || ((shape.image_half_width > 0.0f) && !(shape.image_to > shape.image_from))) {
@@ -920,14 +948,17 @@ Kit_leaf_shell_part::Kit_leaf_shell_part(const std::shared_ptr<const std::vector
 
 void Kit_leaf_shell_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
 {
+    // Made about the origin of the frame: far from it the two sides would be one.
+    const auto get_vector = [&frame](const glm::vec3& v) -> glm::vec3 { return (v.x * frame.x) + (v.y * frame.y) + (v.z * frame.z); };
     std::vector<glm::vec3> points;
     points.reserve(m_points->size());
     for (const glm::vec3& point : *m_points) {
-        points.push_back(frame.at(point));
+        points.push_back(get_vector(point));
     }
-    const auto get_vector = [&frame](const glm::vec3& v) -> glm::vec3 { return (v.x * frame.x) + (v.y * frame.y) + (v.z * frame.z); };
     const glm::vec3 direction = glm::normalize(get_vector(m_shape.direction));
-    const glm::vec3 up        = get_vector(glm::normalize(m_shape.normal));
+    // A normal that is unit already keeps its bits: a thin wall far from the origin shows them.
+    const bool      is_unit   = std::abs(glm::dot(m_shape.normal, m_shape.normal) - 1.0f) <= 1.0e-6f;
+    const glm::vec3 up        = get_vector(is_unit ? m_shape.normal : glm::normalize(m_shape.normal));
     const glm::vec3 normal    = glm::normalize(up - (glm::dot(up, direction) * direction));
     std::vector<uint32_t> folds;
     const std::size_t fold_count = (m_shape.folds == Kit_shell_folds::none) ? 0 : ((m_shape.folds == Kit_shell_folds::first) ? 1 : (points.size() - 1));
@@ -952,6 +983,7 @@ void Kit_leaf_shell_part::add_to(Kit_mesh_builder& builder, const Kit_frame& fra
     if (m_shape.tip_x > 0.0f) {
         builder.set_leaf_x_by_distance(first, points.front(), scale * m_shape.thickness, m_shape.tip_x);
     }
+    builder.place_from(first, Kit_frame{.origin = frame.origin}, Kit_branch_w1::from_scope);
 }
 
 Kit_mesh_part::Kit_mesh_part(Kit_mesh_copy&& mesh)
@@ -1087,6 +1119,9 @@ auto check_kit_faces(const std::vector<glm::vec3>& points, const std::vector<glm
     }
     if (!std::ranges::all_of(points, is_finite_point)) {
         return "The points are not finite";
+    }
+    if (std::string refusal = check_kit_reach(get_kit_reach(points)); !refusal.empty()) {
+        return refusal;
     }
     if (!std::isfinite(shape.s_period) || !std::isfinite(shape.t_period) || (shape.s_period < 0.0f) || (shape.t_period < 0.0f)) {
         return fmt::format("The periods are {} and {}", shape.s_period, shape.t_period);

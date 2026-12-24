@@ -1,6 +1,7 @@
 #include "level/kit_rock_shaft.hpp"
 #include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
 #include "level/kit_shapes.hpp"
 
 #include <fmt/format.h>
@@ -177,6 +178,18 @@ auto check_kit_rock_shaft(const Kit_rock_shaft& shaft) -> std::string
     }
     if ((strata < 2) || (ledges > c_most_ledges)) {
         return fmt::format("The rock shaft has {} strata and {} ledges; it takes 2 strata or more and up to {} ledges", strata, ledges, c_most_ledges);
+    }
+    float least = 1.0f;
+    float most  = 1.0f;
+    for (const Kit_rock_shaft_row& row : shaft.rows) {
+        least = std::min(least, row.scale * row.band * (1.0f - row.cut));
+        most  = std::max(most,  row.scale * row.band);
+    }
+    const float reach = (shaft.radius * most) + (shaft.height * (1.0f + std::abs(shaft.lean))) + shaft.apex_rise + std::abs(shaft.apex_drift);
+    for (const auto& [name, size] : {std::pair{"radius", shaft.radius * least}, std::pair{"height", shaft.height}}) {
+        if (std::string refusal = check_kit_piece_size(name, size, reach); !refusal.empty()) {
+            return refusal;
+        }
     }
     return {};
 }

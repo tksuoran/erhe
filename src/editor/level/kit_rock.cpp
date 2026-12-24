@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -119,6 +120,40 @@ private:
     return (fracture_one_in < 1) ? std::string{"One side in 0 is no share"} : std::string{};
 }
 
+// Past this the rounding of an angle is no longer small against the step between two sides.
+[[nodiscard]] auto check_turn(const float turn) -> std::string
+{
+    constexpr float c_most_turn = 1.0e4f;
+    return (std::abs(turn) <= c_most_turn) ? std::string{} : fmt::format("The turn is {} radians; it takes up to {} either way", turn, c_most_turn);
+}
+
+// The factors are what the form adds to the width and to the height at most.
+[[nodiscard]] auto check_rock_size(
+    const std::span<const Kit_rock_station> stations,
+    const glm::vec3&                        origin,
+    const float                             width,
+    const float                             depth,
+    const float                             height,
+    const float                             width_factor,
+    const float                             height_factor
+) -> std::string
+{
+    float least = 1.0f;
+    float most  = 1.0f;
+    for (const Kit_rock_station& station : stations) {
+        least = std::min(least, station.scale);
+        most  = std::max(most,  station.scale);
+    }
+    const float across = width * std::max(depth, 1.0f) * most * width_factor;
+    const float reach  = get_kit_reach(std::array{origin}) + ((across + height) * height_factor);
+    for (const auto& [name, size] : {std::pair{"width", width * least}, std::pair{"depth", width * depth * least}, std::pair{"height", height}}) {
+        if (std::string refusal = check_kit_piece_size(name, size, reach); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
 } // anonymous namespace
 
 auto check_kit_rock_piece(const Kit_rock_form& form, const Kit_rock_piece& piece) -> std::string
@@ -132,13 +167,17 @@ auto check_kit_rock_piece(const Kit_rock_form& form, const Kit_rock_piece& piece
     if (!(piece.size > 0.0f) || !(form.height > 0.0f) || !(form.depth > 0.0f)) {
         return "The rock has no size";
     }
+    if (std::string refusal = check_turn(piece.turn); !refusal.empty()) {
+        return refusal;
+    }
     if ((piece.roughness < 0.0f) || (piece.roughness > 1.0f)) {
         return fmt::format("The roughness is {}; it takes 0 to 1", piece.roughness);
     }
     if ((form.flare < 0.0f) || (form.dip < 0.0f) || (form.lean < 0.0f) || (form.top_tilt < 0.0f) || (form.crown < 0.0f)) {
         return "Flare, dip, lean, top tilt and crown are 0 or more";
     }
-    return {};
+    const float tall = form.height * piece.size;
+    return check_rock_size(form.stations, piece.origin, piece.size, form.depth, tall, 1.0f + form.flare, 1.0f + form.dip + form.lean + form.top_tilt + form.crown);
 }
 
 void add_kit_rock_piece(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random& random, const Kit_rock_form& form, const Kit_rock_piece& piece)
@@ -327,6 +366,9 @@ auto check_kit_stone(const Kit_stone_form& form, const Kit_stone_piece& piece) -
     if (!(piece.size > 0.0f) || !(piece.height > 0.0f) || !(form.base_scale > 0.0f)) {
         return "The stone has no size";
     }
+    if (std::string refusal = check_turn(piece.turn); !refusal.empty()) {
+        return refusal;
+    }
     if (!(form.depth > 0.0f) || (form.depth > 2.0f)) {
         return fmt::format("The depth is {}; it takes more than 0 to 2", form.depth);
     }
@@ -339,7 +381,7 @@ auto check_kit_stone(const Kit_stone_form& form, const Kit_stone_piece& piece) -
     if ((form.dip < 0.0f) || (form.lean < 0.0f) || (form.top_tilt < 0.0f) || (form.crown < 0.0f)) {
         return "Dip, lean, top tilt and crown are 0 or more";
     }
-    return {};
+    return check_rock_size(form.stations, piece.origin, piece.size, form.depth, piece.height, 1.0f + form.base_scale + form.variation, 1.0f + form.dip + form.lean + form.top_tilt + form.crown);
 }
 
 void add_kit_stone(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random& random, const Kit_stone_form& form, const Kit_stone_piece& piece)

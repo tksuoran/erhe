@@ -81,10 +81,7 @@ void Extrusion_part_node::make_shown(Shown& out) const
     const std::shared_ptr<const Kit_profile> outline = get_input(c_outline_slot).get_profile();
     out.inputs.push_back(get_input_pins()[c_frame_slot].get_links().empty() ? "identity" : "linked");
     out.inputs.push_back(outline ? fmt::format("{} points", outline->points.size()) : std::string{"none"});
-    const std::shared_ptr<const Kit_part_list> part = get_output(0).get_part();
-    if (part && (part->get_refusal() != nullptr)) {
-        out.warnings.push_back(*part->get_refusal());
-    }
+    add_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
 void Extrusion_part_node::imgui()

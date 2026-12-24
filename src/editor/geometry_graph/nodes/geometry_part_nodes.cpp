@@ -152,6 +152,9 @@ auto Geometry_part_node::check_inputs() const -> std::string
 
 auto Geometry_part_node::check_mesh(const Kit_mesh_copy& copy) const -> std::string
 {
+    if (std::string problem = check_kit_reach(get_kit_reach(copy.positions)); !problem.empty()) {
+        return problem;
+    }
     Kit_mesh_builder builder;
     builder.add_mesh(copy, Kit_frame{});
     GEO::Mesh mesh{3, true};
@@ -213,9 +216,8 @@ void Geometry_part_node::take_evaluation_state(const Geometry_graph_node& from)
 auto Geometry_part_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    if (!m_problem.empty()) {
-        warnings.push_back(m_problem);
-    } else if (!m_has_texcoords) {
+    add_part_refusal(get_output(0).get_part(), warnings);
+    if (m_problem.empty() && !m_has_texcoords) {
         warnings.push_back("Faces without texture coordinates; put a Kit Texture Map node before it");
     }
     return warnings;

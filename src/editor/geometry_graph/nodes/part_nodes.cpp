@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -181,11 +182,15 @@ auto Box_part_node::get_corner(const std::size_t first_slot, const glm::vec3& co
 
 auto Box_part_node::get_refusal() const -> std::string
 {
-    const glm::vec3 extent = glm::abs(get_corner(c_box_hi_slot, m_hi) - get_corner(c_box_lo_slot, m_lo));
+    const std::array corners{get_corner(c_box_lo_slot, m_lo), get_corner(c_box_hi_slot, m_hi)};
+    const glm::vec3  extent = glm::abs(corners[1] - corners[0]);
     for (glm::length_t axis = 0; axis < 3; ++axis) {
         if (!std::isfinite(extent[axis]) || !(extent[axis] > 0.0f)) {
             return fmt::format("The box has no thickness along {}", "xyz"[axis]);
         }
+    }
+    if (std::string refusal = check_kit_reach(get_kit_reach(corners)); !refusal.empty()) {
+        return refusal;
     }
     for (const std::size_t slot : {c_box_frame_slot, c_box_texture_frame_slot}) {
         if (!is_kit_part_transform(get_input(slot).get_mat4())) {
@@ -279,10 +284,7 @@ void Box_part_node::imgui()
 auto Box_part_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    std::string              refusal  = get_refusal();
-    if (!refusal.empty()) {
-        warnings.push_back(std::move(refusal));
-    }
+    add_part_refusal(get_output(0).get_part(), warnings);
     return warnings;
 }
 
@@ -412,7 +414,9 @@ auto Prism_part_node::get_refusal() const -> std::string
 {
     const int   segments = get_input(c_prism_segments_slot).get_int  (m_segments);
     const float radius   = get_input(c_prism_radius_slot  ).get_float(m_radius);
-    const float height   = std::abs(get_input(c_prism_high_y_slot).get_float(m_high_y) - get_input(c_prism_low_y_slot).get_float(m_low_y));
+    const float high_y   = get_input(c_prism_high_y_slot  ).get_float(m_high_y);
+    const float low_y    = get_input(c_prism_low_y_slot   ).get_float(m_low_y);
+    const float height   = std::abs(high_y - low_y);
     if ((segments < c_min_kit_part_segments) || (segments > c_max_kit_part_segments)) {
         return fmt::format("The prism has {} sides; it takes {} to {}", segments, c_min_kit_part_segments, c_max_kit_part_segments);
     }
@@ -421,6 +425,9 @@ auto Prism_part_node::get_refusal() const -> std::string
     }
     if (!std::isfinite(height) || !(height > 0.0f)) {
         return "The prism has no height";
+    }
+    if (std::string refusal = check_kit_reach(get_kit_reach(std::array{glm::vec3{radius, low_y, high_y}})); !refusal.empty()) {
+        return refusal;
     }
     return is_kit_part_transform(get_input(c_prism_frame_slot).get_mat4()) ? std::string{} : std::string{"The frame mirrors or flattens"};
 }
@@ -479,10 +486,7 @@ void Prism_part_node::imgui()
 auto Prism_part_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
-    std::string              refusal  = get_refusal();
-    if (!refusal.empty()) {
-        warnings.push_back(std::move(refusal));
-    }
+    add_part_refusal(get_output(0).get_part(), warnings);
     return warnings;
 }
 

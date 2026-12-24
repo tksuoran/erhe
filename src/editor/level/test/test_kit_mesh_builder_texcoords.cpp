@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <numeric>
 #include <random>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -400,6 +401,33 @@ TEST(Kit_mesh_builder_texcoords, a_weld_finds_every_pair)
         builder.weld_from(0, 0);
         EXPECT_LT(expected.size(), points.size());
         EXPECT_EQ(builder.get_positions(), expected) << seed;
+    }
+}
+
+// Opposite corners that are one: of a quad nothing is left, and of a bow of six corners its two triangles.
+TEST(Kit_mesh_builder_texcoords, a_weld_splits_a_facet_at_a_corner_it_has_twice)
+{
+    const auto weld = [](const std::vector<glm::vec3>& points) {
+        Kit_mesh_builder      builder;
+        std::vector<uint32_t> corners;
+        for (const glm::vec3& point : points) {
+            corners.push_back(builder.add_vertex(point, glm::vec2{point}));
+        }
+        builder.add_polygon(corners);
+        builder.weld_from(0, 0);
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        builder.write(*mesh);
+        return mesh;
+    };
+    EXPECT_EQ(weld({{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0e-6f, 0.0f}, {-1.0f, 0.0f, 0.0f}})->facets.nb(), 0u);
+    const std::unique_ptr<GEO::Mesh> bow = weld({{0.0f, 0.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {0.0f, 1.0e-6f, 0.0f}, {-1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f}});
+    ASSERT_EQ(bow->facets.nb(), 2u);
+    for (const GEO::index_t facet : bow->facets) {
+        ASSERT_EQ(bow->facets.nb_vertices(facet), 3u);
+        for (GEO::index_t c = 0; c < 3; ++c) {
+            const GEO::vec3f p = erhe::geometry::get_pointf(bow->vertices, bow->facets.vertex(facet, c));
+            expect_near(texcoord_at(*bow, facet, c), glm::vec2{p.x, p.y});
+        }
     }
 }
 

@@ -78,13 +78,6 @@ constexpr const char* c_along_tooltip =
     return profile ? fmt::format("{} points", profile->points.size()) : std::string{none};
 }
 
-void show_part_refusal(const std::shared_ptr<const Kit_part_list>& part, std::vector<std::string>& out_warnings)
-{
-    if (part && (part->get_refusal() != nullptr)) {
-        out_warnings.push_back(*part->get_refusal());
-    }
-}
-
 [[nodiscard]] auto make_part_payload(std::string&& refusal, std::shared_ptr<const Kit_part_block>&& block, const glm::mat4& frame, const int slot) -> Geometry_payload
 {
     return Geometry_payload{
@@ -315,7 +308,7 @@ void Loft_part_node::make_shown(Shown& out) const
     for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot, c_loft_ring_weights_slot}) {
         out.inputs[slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(slot).get_points()}, "none");
     }
-    show_part_refusal(get_output(0).get_part(), out.warnings);
+    add_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
 void Loft_part_node::imgui()
@@ -557,7 +550,7 @@ void Sweep_part_node::make_shown(Shown& out) const
     out.inputs[c_sweep_ups_slot]     = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_sweep_ups_slot).get_points()}, "by Up");
     out.inputs[c_sweep_section_slot] = get_point_text(get_input(c_sweep_section_slot).get_profile(), "a wire");
     out.inputs[c_sweep_profile_slot] = get_point_text(get_input(c_sweep_profile_slot).get_profile(), "none");
-    show_part_refusal(get_output(0).get_part(), out.warnings);
+    add_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
 void Sweep_part_node::imgui()
@@ -694,7 +687,7 @@ void Bored_plate_part_node::make_shown(Shown& out) const
 {
     out.inputs.push_back(is_linked(get_input_pins()[c_plate_frame_slot]) ? "linked" : "identity");
     out.inputs.push_back(get_point_text(get_input(c_plate_outline_slot).get_profile(), "none"));
-    show_part_refusal(get_output(0).get_part(), out.warnings);
+    add_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
 void Bored_plate_part_node::imgui()
@@ -843,7 +836,7 @@ void Ring_wall_part_node::make_shown(Shown& out) const
     for (const std::size_t slot : {c_wall_openings_slot, c_wall_splayed_slot}) {
         out.inputs[slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(slot).get_points()}, "none");
     }
-    show_part_refusal(get_output(0).get_part(), out.warnings);
+    add_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
 void Ring_wall_part_node::imgui()

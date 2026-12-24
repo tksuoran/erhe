@@ -1020,7 +1020,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"leaf_shell",   {{"direction", {0.0f, 0.0f, 1.0f}}, {"normal", {1.0f, 0.0f, 0.0f}}, {"thickness", 0.5f}, {"floor", 0.25f}, {"image_from", -0.5f}, {"image_to", 2.0f}, {"image_half_width", 1.5f},
                           {"flutter", 0.5f},                           {"rim", "open"}, {"folds", "first"}, {"ground", "over_floor"}, {"slot", 1}}},
         {"stem",         {{"height", 3.0f}, {"radius", 0.5f}, {"sides", 9}, {"lean", {1.0f, 0.0f, 2.0f}}, {"scales", 0.25f}, {"detail", 0.5f}, {"seed", 2}, {"first_draw", 3}, {"stream", "a"}, {"slot", 1}}},
-        {"tube",         {{"start", {1.0f, 2.0f, 3.0f}}, {"start_handle", {4.0f, 5.0f, 6.0f}}, {"end_handle", {7.0f, 8.0f, 9.0f}}, {"end", {0.0f, 1.0f, 0.0f}}, {"radius", 0.5f}, {"sides", 9}, {"steps", 3},
+        {"tube",         {{"axis", "line"}, {"start", {1.0f, 2.0f, 3.0f}}, {"start_handle", {4.0f, 5.0f, 6.0f}}, {"end_handle", {7.0f, 8.0f, 9.0f}}, {"end", {0.0f, 1.0f, 0.0f}}, {"radius", 0.5f}, {"sides", 9}, {"steps", 3},
                           {"widest", 1.5f}, {"weight", "along"}, {"slot", 1}}},
         {"leaf_arc",     {{"base", {1.0f, 2.0f, 3.0f}}, {"azimuth", 0.5f}, {"length", 2.0f}, {"elevation", 0.25f}, {"end_elevation", -0.5f}, {"power", 1.5f}, {"roll", 0.125f}, {"twist", 0.75f}, {"lowest", 0.5f},
                           {"steps", 10}, {"at", 0.25f}, {"fall", "over_lowest"}}},

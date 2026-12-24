@@ -3,7 +3,10 @@
 
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -126,14 +129,23 @@ Kit_part_list::Kit_part_list(Content&& content)
         m_slot_count = std::max(m_slot_count, list.m_slot_count);
         m_refusal    = (m_refusal != nullptr) ? m_refusal : list.m_refusal;
         m_has_wind_branch = m_has_wind_branch || list.m_has_wind_branch;
+        m_placed.reach    = std::max(m_placed.reach, list.m_placed.reach);
+        m_placed.least    = std::min(m_placed.least, list.m_placed.least);
+        m_placed.most     = std::max(m_placed.most,  list.m_placed.most);
     };
     if (const Joined* const joined = std::get_if<Joined>(&m_content); joined != nullptr) {
         take(*joined->first,  1);
         take(*joined->second, 1);
     } else if (const Transformed* const transformed = std::get_if<Transformed>(&m_content); transformed != nullptr) {
         take(*transformed->list, 1);
+        const Placed by = measure(transformed->transform);
+        m_placed = Placed{.reach = by.reach + (by.most * m_placed.reach), .least = by.least * m_placed.least, .most = by.most * m_placed.most};
     } else if (const Repeated* const repeated = std::get_if<Repeated>(&m_content); repeated != nullptr) {
         take(*repeated->list, static_cast<std::size_t>(repeated->count));
+        const Placed by    = measure(repeated->step);
+        const double steps = static_cast<double>(repeated->count - 1);
+        const double most  = std::pow(std::max(by.most, 1.0), steps);
+        m_placed = Placed{.reach = most * ((steps * by.reach) + m_placed.reach), .least = std::pow(std::min(by.least, 1.0), steps) * m_placed.least, .most = most * m_placed.most};
     } else if (const Welded* const welded = std::get_if<Welded>(&m_content); welded != nullptr) {
         take(*welded->list, 1);
     } else if (const Branched* const branched = std::get_if<Branched>(&m_content); branched != nullptr) {
@@ -148,7 +160,36 @@ Kit_part_list::Kit_part_list(Content&& content)
         const Part& part = std::get<Part>(m_content);
         m_slot_count = std::max(static_cast<std::size_t>(part.slot) + 1, part.block->get_slot_count());
         m_has_wind_branch = part.block->has_wind_branch();
+        m_placed = measure(glm::dmat4{glm::dvec4{part.frame.x, 0.0}, glm::dvec4{part.frame.y, 0.0}, glm::dvec4{part.frame.z, 0.0}, glm::dvec4{part.frame.origin, 1.0}});
     }
+}
+
+auto Kit_part_list::measure(const glm::dmat4& transform) -> Placed
+{
+    std::array<double, 3> lengths{glm::length(glm::dvec3{transform[0]}), glm::length(glm::dvec3{transform[1]}), glm::length(glm::dvec3{transform[2]})};
+    std::ranges::sort(lengths);
+    // The least height of the unit box: the length of the shortest side where the sides are at right angles.
+    return Placed{
+        .reach = glm::length(glm::dvec3{transform[3]}),
+        .least = glm::determinant(glm::dmat3{transform}) / (lengths[1] * lengths[2]),
+        .most  = lengths[2]
+    };
+}
+
+auto Kit_part_list::check_placed() const -> std::string
+{
+    constexpr double c_noise = 1.0 + 1.0e-3; // of many turns, each a float
+    if (!(m_placed.reach <= c_most_kit_reach)) {
+        return fmt::format("A part is placed {:.6g} m from the origin; it takes up to {}", m_placed.reach, c_most_kit_reach);
+    }
+    if (!((m_placed.most / c_noise) <= c_most_kit_part_scale) || !((m_placed.least * c_noise * c_most_kit_part_scale) >= 1.0)) {
+        return fmt::format("A part is scaled by {:.6g} to {:.6g}; it takes {} to {}", m_placed.least, m_placed.most, 1.0f / c_most_kit_part_scale, c_most_kit_part_scale);
+    }
+    // Past this the rounding of a position is no longer small against the part.
+    if (!((m_placed.least * c_most_kit_reach) >= m_placed.reach)) {
+        return fmt::format("A part is scaled by {:.6g} at {:.6g} m from the origin, where its points would be one", m_placed.least, m_placed.reach);
+    }
+    return {};
 }
 
 auto c_str(const Kit_weld_edges edges) -> const char*
@@ -185,9 +226,19 @@ auto Kit_part_list::get_refusal() const -> const std::string*
     return m_refusal;
 }
 
+namespace {
+
+[[nodiscard]] auto refuse_misplaced(std::shared_ptr<const Kit_part_list>&& list) -> std::shared_ptr<const Kit_part_list>
+{
+    std::string refusal = (list->get_refusal() == nullptr) ? list->check_placed() : std::string{};
+    return refusal.empty() ? std::move(list) : make_refused_kit_part(std::move(refusal));
+}
+
+} // anonymous namespace
+
 auto make_kit_part(const std::shared_ptr<const Kit_part_block>& block, const Kit_frame& frame, const uint32_t slot) -> std::shared_ptr<const Kit_part_list>
 {
-    return std::make_shared<const Kit_part_list>(Kit_part_list::Part{.block = block, .frame = frame, .slot = slot});
+    return refuse_misplaced(std::make_shared<const Kit_part_list>(Kit_part_list::Part{.block = block, .frame = frame, .slot = slot}));
 }
 
 auto make_refused_kit_part(std::string&& reason) -> std::shared_ptr<const Kit_part_list>
@@ -202,13 +253,13 @@ auto join_kit_parts(const std::shared_ptr<const Kit_part_list>& first, const std
 
 auto transform_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& transform) -> std::shared_ptr<const Kit_part_list>
 {
-    return std::make_shared<const Kit_part_list>(Kit_part_list::Transformed{.list = list, .transform = glm::dmat4{transform}});
+    return refuse_misplaced(std::make_shared<const Kit_part_list>(Kit_part_list::Transformed{.list = list, .transform = glm::dmat4{transform}}));
 }
 
 auto repeat_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, const int count) -> std::shared_ptr<const Kit_part_list>
 {
     ERHE_VERIFY(count >= 1);
-    return std::make_shared<const Kit_part_list>(Kit_part_list::Repeated{.list = list, .step = glm::dmat4{step}, .count = count});
+    return refuse_misplaced(std::make_shared<const Kit_part_list>(Kit_part_list::Repeated{.list = list, .step = glm::dmat4{step}, .count = count}));
 }
 
 auto weld_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_weld_edges edges) -> std::shared_ptr<const Kit_part_list>

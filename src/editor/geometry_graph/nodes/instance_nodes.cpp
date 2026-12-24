@@ -451,7 +451,10 @@ auto Repeat_node::get_warnings() const -> std::vector<std::string>
     if (count > c_max_count) {
         warnings.push_back(fmt::format("Count {} limited to {}", count, c_max_count));
     }
-    if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_input(2).get_mat4())) {
+    const std::shared_ptr<const Kit_part_list> part = get_output(0).get_part();
+    if (part && (part->get_refusal() != nullptr)) {
+        warnings.push_back(*part->get_refusal());
+    } else if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_input(2).get_mat4())) {
         warnings.emplace_back(c_kit_part_transform_refusal);
     }
     return warnings;
