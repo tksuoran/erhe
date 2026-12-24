@@ -40,5 +40,5 @@ target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAK
 
 erhe_target_settings(${_target} "erhe/tests")
 
-erhe_add_test(${_target})
+erhe_add_test(${_target} SHARDS 4)
 add_dependencies(erhe_tests ${_target})
