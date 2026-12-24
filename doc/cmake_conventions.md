@@ -80,8 +80,8 @@ what a package of the program holds ([building.md](building.md) "Release package
 - **A configuration file** goes into `CONFIG`, by name: a developer's `config/<program>/` also has the files that
   running the program wrote.
 - **A shared library** needs nothing when it is a target of the build: those in the link closure of the program are
-  installed beside it, with the run path `$ORIGIN`, but for one that the linker left out since nothing of it is used
-  (`--as-needed`, the default of the GCC of Ubuntu). An imported library, one of the system or one that is opened by name at
+  installed beside it, with the run path `$ORIGIN` (on macOS into `Contents/Frameworks`, named through `@rpath`), but for one
+  that the linker left out since nothing of it is used (`--as-needed`, the default of the GCC of Ubuntu). An imported library, one of the system or one that is opened by name at
   run time is not.
 - Only a committed file gets into a package, since `scripts/package.py` takes them from the commit.
 

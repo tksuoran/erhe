@@ -295,8 +295,8 @@ themselves (see `doc/agents/windows.md`):
 
 ## Release packages
 
-`python3 scripts/package.py` makes the packages of `editor`, `hextiles` and `bfxr` (on Linux; Windows and macOS:
-[plans/releases.md](plans/releases.md) step 9). It
+`python3 scripts/package.py` makes the packages of `editor`, `hextiles` and `bfxr` (on Linux and macOS; Windows:
+[plans/releases.md](plans/releases.md) step 9). It needs Python 3.12 or newer. The names below are those of Linux; "Packages of macOS" says what differs. It
 
 1. refuses a working tree with uncommitted changes, unless `--allow-dirty` is given; the version of the programs then says `-dirty`;
 2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
@@ -328,12 +328,36 @@ repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front)
 
 An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `manual.html` (hextiles), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
 and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
+On macOS all of it is in a bundle ("Packages of macOS").
 The notices begin with where the source is: the repository, the commit of the program, and how to build the package again with a
 changed library, which the licence of libdwarf (LGPL) asks for.
 `cmake --install <build tree> --component <program> --prefix <directory>` lays out the same directory from any build
 tree, unstripped and with the files of the working tree. Always name the component: without one the
 install rules of the dependencies run too. What a package holds is written in the `CMakeLists.txt` of the program
 ([cmake_conventions.md](cmake_conventions.md) "Packages").
+
+### Packages of macOS
+
+`scripts/configure_release_macos.sh` configures `build_release_macos/` with Ninja, for Apple silicon, the Metal backend and
+the other options of the Linux wrapper. The archives are `<program>-<version>-macos-arm64.zip`, each with one
+`<program>.app`. Unpack one with Finder, `ditto -x -k` or `unzip`, which keep its symbolic links and execute bits.
+
+| In `<program>.app/Contents/` | Is |
+| --- | --- |
+| `Info.plist` | Made from `cmake/Info.plist.in`: the identifier `io.github.tksuoran.erhe.<program>`, the version, the least macOS. SDL ends a bundle without an identifier at its start |
+| `MacOS/<program>` | The program, with the one run path `@executable_path/../Frameworks` |
+| `Frameworks/` | Geogram and oneTBB, which all three programs need (`erhe::renderer`). They are named through `@rpath` |
+| `Resources/` | `res/`, `config/<program>/`, `manual.html`, the licence texts and `erhe_package.txt` |
+| `_CodeSignature/` | The ad-hoc signature, which covers every file: a changed file in the bundle makes it invalid |
+
+The bundle is made by the install rules only; the program of the build tree is a plain file, as in the other trees. The install signs
+last, after the strip and the new run paths, which break an earlier signature.
+
+The symbols are in `build_release_macos/symbols/`, `<file>.dSYM` for each program and library. `dsymutil` reads them from the object
+files, so they are made on the machine and in the tree of the build. lldb finds a `.dSYM` by its UUID, and an address of a
+backtrace is read with `atos -arch arm64 -o editor.dSYM -l <load address> <address>`.
+
+A downloaded package is not notarized, so macOS refuses its first start ("Releases" has the text for the user).
 
 ### Testing a package
 
@@ -355,7 +379,7 @@ fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`
 
 | Checked | For |
 | --- | --- |
-| The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; on macOS every run path is relative | all |
+| The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; on macOS every run path is relative, `codesign --verify --deep --strict` accepts the bundle, and `Info.plist` names the program and its version | all |
 | `LICENSE.txt` and the licence files that the table names for the assets of the program are those of the repository; `res/NOTICES.md` names every file of `res/` for the program; `THIRD_PARTY_NOTICES.txt` names the program and its source, holds what the table lists for the program, and is that of `build_release_<platform>/` when there is one | all |
 | The package is as it was after the runs, and the working directory is empty | all |
 | `manual.html` is there and of the version of the package | hextiles |

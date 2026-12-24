@@ -41,7 +41,7 @@ function (erhe_install_program target)
     endif ()
     cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "" "CONFIG;RESOURCES;EXCLUDE")
 
-    # The layout. The macOS bundle has no Info.plist yet (doc/plans/releases.md step 9).
+    # The layout. On macOS the program of the build tree stays a plain file, and the install makes the bundle.
     if (APPLE)
         set(_program_directory  "${target}.app/Contents/MacOS")
         set(_library_directory  "${target}.app/Contents/Frameworks")
@@ -74,7 +74,8 @@ function (erhe_install_program target)
         if ((NOT _type STREQUAL "SHARED_LIBRARY") OR _is_imported OR _aliased)
             continue ()
         endif ()
-        set_target_properties(${_library} PROPERTIES INSTALL_RPATH "${_library_run_path}")
+        # INSTALL_NAME_DIR is of macOS: geogram names /usr/local/lib, and then every program looks for it there
+        set_target_properties(${_library} PROPERTIES INSTALL_RPATH "${_library_run_path}" INSTALL_NAME_DIR "@rpath")
         install(TARGETS ${_library}
             LIBRARY DESTINATION "${_library_directory}" COMPONENT ${target} NAMELINK_SKIP
             RUNTIME DESTINATION "${_program_directory}" COMPONENT ${target}
@@ -171,6 +172,29 @@ function (erhe_install_program target)
         string(REPLACE \"@ERHE_COMMIT@\" \"\${_commit}\" _notices \"\${_notices}\")
         file(WRITE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_resource_directory}/THIRD_PARTY_NOTICES.txt\" \"\${_notices}\")
     " COMPONENT ${target})
+
+    # The bundle. The signature comes last: it covers every file, and a strip or a new run path breaks an earlier one.
+    if (APPLE)
+        configure_file("${PROJECT_SOURCE_DIR}/cmake/Info.plist.in" "${CMAKE_BINARY_DIR}/Info_${target}.plist" @ONLY)
+        install(FILES "${CMAKE_BINARY_DIR}/Info_${target}.plist"
+            DESTINATION "${target}.app/Contents" COMPONENT ${target} RENAME Info.plist)
+        install(CODE "
+            set(_bundle \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${target}.app\")
+            file(GLOB _libraries \"\${_bundle}/Contents/Frameworks/*.dylib\")
+            foreach (_path IN LISTS _libraries ITEMS \"\${_bundle}\")
+                if (NOT IS_SYMLINK \"\${_path}\")
+                    execute_process(
+                        COMMAND         codesign --force --sign - --timestamp=none \"\${_path}\"
+                        ERROR_VARIABLE  _output
+                        RESULT_VARIABLE _result
+                    )
+                    if (NOT _result EQUAL 0)
+                        message(FATAL_ERROR \"codesign of \${_path} failed: \${_output}\")
+                    endif ()
+                endif ()
+            endforeach ()
+        " COMPONENT ${target})
+    endif ()
 
     # The archive
     string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _processor)

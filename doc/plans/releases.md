@@ -73,8 +73,8 @@ only for this reason (`android-project/app/build.gradle:164`).
 
 ### Build, libraries, CI
 
-P10. The Linux packages are made by `scripts/package.py` ([../building.md](../building.md) "Release packages"). No bundle property,
-release wrapper for Windows or macOS, or release workflow exists.
+P10. The Linux and macOS packages are made by `scripts/package.py` ([../building.md](../building.md) "Release packages"). No release
+wrapper for Windows exists.
 P11. The wrappers for development put their own options after the caller's, so a caller cannot turn Tracy or the tests
 off (`doc/building.md` "Notes on Specific Options"): a release has wrappers of its own (R10). The Windows wrappers
 set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=lightusd`; Linux sets `box3d`
@@ -101,8 +101,7 @@ P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built w
 P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`): `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, and for the
 editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (measured with `dumpbin`), the Vulkan loader
 is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), so a double
-click opens a console window too. macOS: no bundle, Xcode signing is switched off (`CMakeLists.txt:125`), no
-deployment target or architecture is set, and the Vulkan build looks for an installed Vulkan SDK
+click opens a console window too. macOS: the install rules make the bundle ([../building.md](../building.md) "Packages of macOS"), and the Vulkan build looks for an installed Vulkan SDK
 (`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
 Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.2.dylib` and
 `libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
@@ -381,22 +380,19 @@ that the user starts.
    ([../editor/grid.md](../editor/grid.md) "Line coverage"), the shard noise (P21); the licences of Mango's AES and fast_float are in the table. Left:
    - the shaders are not compiled with Metal or OpenGL (step 9 builds the Metal editor).
 7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
-   - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
+   - the Windows branch in `cmake/package.cmake` is written, not run (step 9).
 8. Done on Linux: `scripts/package_verify.py` with the trace (R13 - R15, "Package test";
    [../building.md](../building.md) "Testing a package"). Left:
    - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
 8b. Done on Linux: the fixes of the review of 7 and 8. Left:
-   - Windows and macOS: the script is not run there. Not run: `dumpbin` and its list (P13), `taskkill`, `otool -L` and `otool -l`
-     (the parser of run paths and the symbolic links of a `.zip` are checked by hand on Linux), `SO_EXCLUSIVEADDRUSE` of `find_free_port()`;
+   - Windows: the script is not run there. Not run: `dumpbin` and its list (P13), `taskkill`, `SO_EXCLUSIVEADDRUSE` of `find_free_port()`;
    - without `build_release_<platform>/` beside the scripts, a library that only the link closure tells is not missed in the notices.
-9. Windows and macOS packaging: C runtime, bundle with `Info.plist`, ad-hoc signature, the windowed subsystem
-   on Windows (P13). Check: the automatic rows of "Package test" on each platform. To do in `cmake/package.cmake`:
+9. macOS is done: the wrapper, the bundle, the signature, the symbols and the package test on Apple silicon
+   ([../building.md](../building.md) "Packages of macOS"). Left there: a first start of a downloaded, quarantined package through "Open Anyway" (D4);
+   an icon, which no program has; the local network question of macOS, which hextiles gets without a text of its own
+   (`NSLocalNetworkUsageDescription`).
+   Windows packaging: C runtime, the windowed subsystem (P13). Check: the automatic rows of "Package test". To do in `cmake/package.cmake`:
    - MSVC gets no `/Zi` (and `/DEBUG`), so there is no PDB, and no path trimming: the binaries name the paths of the build machine;
-   - macOS: `dsymutil` makes the dSYM before CPack strips, and the ad-hoc signature comes after the strip, which breaks an earlier one;
-   - macOS: `Info.plist` needs `CFBundleIdentifier`, `CFBundleExecutable` and `CFBundlePackageType`: without the first, SDL
-     aborts the program at its start, headless too. The dylibs go to `Contents/Frameworks`, with run paths relative to the executable;
-   - `editor_build.launch_editor()` does not pass `--mcp`, which a packaged editor needs, and then waits until its timeout;
-   - `install(TARGETS ... RUNTIME)` of a `MACOSX_BUNDLE` target needs a `BUNDLE DESTINATION`;
    - `InstallRequiredSystemLibraries` (R8) is not included yet: the package test fails for a C runtime DLL that the package has not.
 10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
     (D13; [../hextiles.md](../hextiles.md) "The manual"). Left:
@@ -406,9 +402,9 @@ that the user starts.
 11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
     rule of `doc/README.md`. Left:
     - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
-    - the macOS and Windows jobs wait for step 9: `scripts/configure_release_<platform>`, symbols in
-      `build_release_<platform>/symbols/`, and a `package_verify.py` that passes on the hosted runner (no GPU is promised
-      there, and the Windows runner has no Vulkan driver);
+    - the Windows job waits for step 9: `scripts/configure_release_windows.bat`, symbols in `build_release_windows/symbols/`;
+    - `package_verify.py` has not run on a hosted macOS or Windows runner (no GPU is promised there, and the Windows runner has no
+      Vulkan driver);
     - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
       and drop from its first sentence a platform that has no package yet.
 12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the
@@ -455,7 +451,7 @@ package and its test, before the workflow), and in step 12 before the first tag.
 
 ## Unverified
 
-- That USD builds on macOS (D8): step 9.
+- Nothing at present.
 - Whether `InstallRequiredSystemLibraries` finds the C runtime DLLs of P13 (R8): step 9.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current
   macOS, which is one reason for D3: start one from the Downloads folder and read the roots in the log.

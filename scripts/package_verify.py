@@ -24,6 +24,7 @@ import importlib.util
 import itertools
 import json
 import os
+import plistlib
 import re
 import secrets
 import shutil
@@ -37,6 +38,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import xml.parsers.expat
 import zipfile
 
 import bfxr_verify
@@ -565,6 +567,7 @@ def check_files_and_start(package):
         if sys.platform == "darwin":
             run_paths = {path for binary in binaries for path in get_run_paths(run_library_tool(["otool", "-l", binary], environment))}
             report.check(all(path.startswith("@") for path in run_paths), f"otool: the run paths are relative to the program: {', '.join(sorted(run_paths))}")
+            check_bundle(package, report)
 
     code, text = package.run("help", [package.executable, "--help"], environment)
     report.check(code == 0, f"--help exits with {code}")
@@ -585,6 +588,22 @@ def check_files_and_start(package):
     commit = re.search(r"\((.+)\)", text)
     check_licenses(package, report, commit.group(1) if commit else "")
     return report
+
+
+def check_bundle(package, report):
+    """What macOS reads of a bundle before it starts the program."""
+    bundle = os.path.dirname(os.path.dirname(package.programs))
+    result = subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", bundle], capture_output=True, text=True, timeout=CALL_TIMEOUT_S, check=False)
+    report.check(result.returncode == 0, "codesign: the signature covers the bundle as it is" + (f": {result.stderr.strip()}" if result.returncode != 0 else ""))
+    try:
+        with open(os.path.join(bundle, "Contents", "Info.plist"), "rb") as file:
+            information = plistlib.load(file)
+    except (OSError, plistlib.InvalidFileException, xml.parsers.expat.ExpatError) as error:
+        report.check(False, f"Info.plist can be read: {error}")
+        return
+    report.check(information.get("CFBundleExecutable") == package.program and information.get("CFBundlePackageType") == "APPL" and bool(information.get("CFBundleIdentifier")),
+                 f"Info.plist names the program {information.get('CFBundleExecutable')} and the bundle {information.get('CFBundleIdentifier')}")
+    report.check(information.get("CFBundleShortVersionString") == package.version, f"and the version {information.get('CFBundleShortVersionString')}")
 
 
 def check_manual(package, report):
