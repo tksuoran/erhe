@@ -117,7 +117,7 @@ P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release
 The steps 3 to 7 are built and run there too: network and file tests, and the program directories from a clone, a package layout and
 a bundle layout (made by hand). Windows (MSVC 14.52, Vulkan): the three programs build in Debug and Release, run headless in Release and
 draw; `game`, `animation`, `rejoin`, `continue` and `tileset` of `hextiles_verify.py` and all of `bfxr_verify.py` pass, and so does
-each deviceless test suite in Debug (nobody listened; the headless wrapper is not built; steps 3 to 5 are not built there). The map of hextiles has not run on OpenGL.
+each deviceless test suite in Debug; the user listened to hextiles and bfxr and found a window on a scaled display sharp (the headless wrapper is not built; steps 3 to 5 are not built there). The map of hextiles has not run on OpenGL.
 P16. Version: `project(erhe VERSION 0.1.0)`; the editor, hextiles and bfxr have `--version`, every program's first
 log line has the version, and the title of hextiles and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
 tag exists. `CHANGELOG.md` has `[Unreleased]` only, with a `### Programs` group. The Android package
@@ -367,7 +367,7 @@ that the user starts.
 4b. Done on Linux: the fixes of the review of 3 and 4. Checked with a read-only package in a directory with a non-ASCII name and with
    `ERHE_USER_DIRECTORY` in a clone: a shipped file and the user's are one asset, and nothing is written into the package.
    Checked on Windows with MSVC: the manifests, a package and user directory with a Japanese name, junctions and `subst`,
-   `erhe_asset_store_tests`. Left: the manifests of a clang-cl build, and whether a window on a scaled display is sharp.
+   `erhe_asset_store_tests`. Left: the manifests of a clang-cl build.
 5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
 6b. Done on Linux: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
