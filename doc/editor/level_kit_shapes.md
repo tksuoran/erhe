@@ -893,7 +893,8 @@ Handles: a line of `radius` across the top cap to +x and a face of `height`
 front edge at +Z. Parameters `rise` (the height climbed, 1 wall height),
 `width` (1 module) and `step_rise_limit` (the highest single step, 0.2 m,
 0.05 - 1; never derived): the step count is the least that keeps each step
-within the limit and the tread depth is 1.5 times the step rise. Connectors
+within the limit and the tread depth is 1.5 times the step rise. Built from
+`res/editor/kit_shapes/basic.stairs.json`. Connectors
 bottom, top and base as the wedge's; a triangle mesh body; mirror plane x;
 tags `walkable` and `stairs`. The side walls are a column per step - a
 trapezoid from the base up to the line of the riser feet and the step's
@@ -1090,7 +1091,8 @@ It is a rider (`doc/editor/level_tools.md` "Riders"): its base accepts `rail`
 and `generic`, and it maps `child.length` to `length`.
 Handles: faces of `length` (x) and `height` (+y) and a nominal line of `depth`
 (z, centered, 0.22 up: the architrave, under the cornice that widens the
-bounds). `cornice` is a trim size.
+bounds). `cornice` is a trim size. Built from
+`res/editor/kit_shapes/architecture.entablature.json`.
 
 - The profile, bottom to top: two fasciae and a taenia (the architrave, 0.35
   of the height), the frieze recessed 4 cm behind the architrave's face (0.38),
@@ -1158,7 +1160,8 @@ Handles: faces of `length` (x, half way up to the sill); on the front face
 lines of `height` (+y, to the sill), `merlon_height` (+y, from the sill to the
 copings' top) and `thickness` (z, centered, 0.2 of the way up the breastwork,
 whose band and copings overhang the faces). `merlon_width` and `crenel_width`
-are nominal (the bay count derives) and have none.
+are nominal (the bay count derives) and have none. Built from
+`res/editor/kit_shapes/architecture.battlement.json`.
 
 - A closed part per piece of masonry, overlapping. A breastwork (a box flush
   with the wall it stands on) carries a sill band - the crenels' sill stones
@@ -1373,7 +1376,8 @@ leaves), `dentils` (under each rake, 9, 0 - 16) and `seed` (draws nothing);
 slots `trim` and `wall` (the field); connectors base, start and end (the
 ends of the base); a triangle mesh body; mirror planes x and z; seam side -y.
 Handles: faces of `width` (x, low at the ends) and `depth` (z, on the base's
-frame). `pitch` is an angle and `recess` a trim size.
+frame). `pitch` is an angle and `recess` a trim size. Built from
+`res/editor/kit_shapes/architecture.pediment.json`.
 
 - The outline is the bottom, two upright eave ends and the two rakes to the
   apex over the origin; the apex stands the eave's height plus the half
@@ -1525,7 +1529,8 @@ flight: `walled` at the -z end, `u_landing` at the +z end, `l_landing` at the
 +x end; and proportional ones of `width` (x) for `walled` and `u_landing`,
 whose side walls widen the bounds past it. The width of `l_landing` has none:
 both sides of the bounds in x and z are one flight's width and the other's
-run. `wall_height` and `step_rise_limit` locate nothing alone.
+run. `wall_height` and `step_rise_limit` locate nothing alone. Built from
+`res/editor/kit_shapes/architecture.stairs.json`.
 
 - Steps follow `basic.stairs`: the step count is the least that keeps a step
   within the limit, the tread depth 1.5 times the step rise. At most 64 steps;

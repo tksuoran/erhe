@@ -1,0 +1,872 @@
+{
+    "label": "Stairs",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "rise",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "width",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "limit",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "half_x",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "half_x",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "half_run",
+            "sink_slot": 5,
+            "source_node": 5,
+            "source_pin": "half_run",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "run",
+            "sink_slot": 6,
+            "source_node": 5,
+            "source_pin": "run",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "steps",
+            "sink_slot": 7,
+            "source_node": 5,
+            "source_pin": "steps",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "rise",
+            "sink_slot": 8,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "columns",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "run",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "run",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "steps",
+            "sink_slot": 5,
+            "source_node": 5,
+            "source_pin": "steps",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "width",
+            "sink_slot": 6,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "columns",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "points",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "steps",
+            "sink_slot": 9,
+            "source_node": 5,
+            "source_pin": "steps",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "corners",
+            "sink_slot": 10,
+            "source_node": 5,
+            "source_pin": "corners",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "count",
+            "sink_slot": 6,
+            "source_node": 5,
+            "source_pin": "cells",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "texture points",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "bottom",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 10,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "top",
+            "source_slot": 11
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 11,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 12,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "steps",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "c",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "d",
+            "sink_slot": 3,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 14,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "step_rise",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "max climb",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 15,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "slope",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "max slope",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 16,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "clear width",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 17,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 18,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 19,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "edges": "by_angle",
+                "inputs": [
+                    {
+                        "name": "steps",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "corners",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "map": "planar",
+                "map_space": "part",
+                "rows": [
+                    "int k = floor(i / 2)",
+                    "int r = 3 * k",
+                    "int nose = 3 * k + 1",
+                    "bool stair = lt(i, 2 * steps)",
+                    "bool riser = and(stair, eq(i % 2, 0))",
+                    "int under = i - 2 * steps",
+                    "bool bottom = and(ge(under, 0), lt(under, steps))",
+                    "int front = max(3 * under - 1, 0)",
+                    "int behind = 3 * under + 2",
+                    "int side = i - 3 * steps - 1",
+                    "int wall = ge(side, 2 * steps)",
+                    "int cell = side - 2 * steps * wall",
+                    "int col = floor(cell / 2)",
+                    "int o = wall * corners",
+                    "int bn = max(3 * col - 1, 0) + o",
+                    "int bm = 3 * col + 2 + o",
+                    "int rn = select(eq(col, 0), 1, 3 * col) + o",
+                    "int rm = 3 * col + 3 + o",
+                    "bool quad = and(ge(side, 0), eq(cell % 2, 0))",
+                    "bool tri = and(ge(side, 0), and(eq(cell % 2, 1), gt(col, 0)))",
+                    "int a = select(stair, select(riser, r, nose), bn)",
+                    "int b = select(stair, select(riser, r, nose) + corners, select(wall, bm, rn))",
+                    "int c = select(stair, select(riser, nose, r + 3) + corners, rm)",
+                    "int d = select(stair, select(riser, nose, r + 3), select(wall, rn, bm))",
+                    "if stair + quad: a; b; c; d",
+                    "if bottom: given front; behind; behind + corners; front + corners",
+                    "if eq(under, steps): first_edge 3 * steps - 1; 3 * steps; 3 * steps + corners; 3 * steps - 1 + corners",
+                    "if tri: 3 * col + o; 3 * col + o + select(wall, 3, 1); 3 * col + o + select(wall, 1, 3)"
+                ],
+                "s_period": 0.0,
+                "slot": 0,
+                "t_period": 0.0
+            },
+            "type": "faces",
+            "width": 620.0,
+            "x": 1700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "max": 1.5,
+                    "min": 0.25,
+                    "step": 0.05
+                },
+                "description": "Total height climbed",
+                "max": 16.0,
+                "min": 0.1,
+                "name": "rise",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 3.0,
+                    "min": 1.0,
+                    "step": 0.25
+                },
+                "description": "Size along X",
+                "max": 32.0,
+                "min": 0.3,
+                "name": "width",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.2,
+                "description": "Highest allowed single step",
+                "max": 1.0,
+                "min": 0.05,
+                "name": "step_rise_limit",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "limit",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int steps = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
+                    "step_rise = rise / steps",
+                    "tread = 1.5 * step_rise",
+                    "run = tread * steps",
+                    "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))",
+                    "int columns = 2 * (steps + 1)",
+                    "int cells = 7 * steps + 1",
+                    "int corners = 3 * steps + 1",
+                    "half_x = width / 2",
+                    "half_run = run / 2",
+                    "vec3 bottom = 0; 0; half_run",
+                    "vec3 top = 0; rise; -half_run"
+                ]
+            },
+            "type": "formulas",
+            "width": 540.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "half_x",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half_run",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "run",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "steps",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int col = i % (steps + 1)",
+                    "bool left = lt(i, steps + 1)",
+                    "x = select(left, -half_x, half_x)",
+                    "z = half_run - run * col / steps",
+                    "x; 0; z",
+                    "if gt(col, 0): x; rise * col / steps; z",
+                    "if lt(col, steps): x; rise * (col + 1) / steps; z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1000.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "run",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "steps",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int col = i % (steps + 1)",
+                    "bool left = lt(i, steps + 1)",
+                    "s = run * col / steps",
+                    "t = left * width",
+                    "s; t; 0",
+                    "if gt(col, 0): s; t; 0",
+                    "if lt(col, steps): s; t; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1000.0,
+            "y": 620.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "faceted",
+                "description": "Straight run of equal steps rising toward -Z from the front edge at +Z; the step count is the least that keeps each step within the step rise limit and the tread depth is 1.5 times the step rise.",
+                "display_name": "Straight stairs",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "basic.stairs",
+                "kit": "basic",
+                "material_slots": [
+                    "stone"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [
+                    "x"
+                ],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "seam_sides": [
+                    "-y",
+                    "-z"
+                ],
+                "tags": [
+                    "walkable",
+                    "stairs",
+                    "size:1xNx1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 3300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "bottom",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2000.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "outward": [
+                    0.0,
+                    0.0,
+                    -1.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2000.0,
+            "y": 630.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 2,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2000.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 128.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "combination",
+                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                "order": 0
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1300.0
+        },
+        {
+            "parameters": {},
+            "type": "agent",
+            "x": 340.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "step rise {a} m is higher than the agent's climb {b} m",
+                "order": 1
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1600.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "slope {a} degrees is steeper than the agent's {b} degrees",
+                "order": 2
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1900.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "walkability",
+                "message": "'width' {a} m is narrower than the agent's {b} m",
+                "order": 3
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 2200.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2950.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2950.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 2950.0,
+            "y": 240.0
+        }
+    ],
+    "version": 1
+}

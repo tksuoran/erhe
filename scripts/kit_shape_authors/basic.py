@@ -72,4 +72,107 @@ def author_cylinder(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "basic.cylinder": author_cylinder}
+def author_stairs(editor):
+    shape = Shape_author(editor, "Stairs", part="faces")
+    shape.image_zoom = 0.4
+    rise = shape.length((0, 0), "rise", "Total height climbed", 1.0, (0.1, 16.0), (0.25, 1.5, 0.05), scale="wall_heights")
+    width = shape.length((0, 420), "width", "Size along X", 1.0, (0.3, 32.0), (1.0, 3.0, 0.25))
+    limit = shape.input((0, 840), name="step_rise_limit", type="float", default=0.2, description="Highest allowed single step", unit="m",
+                        min=0.05, max=1.0, default_scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"rise": rise, "width": width, "limit": limit}, [
+        # single(): a count from a length
+        "int steps = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
+        "step_rise = rise / steps",
+        "tread = 1.5 * step_rise",
+        "run = tread * steps",
+        "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))",  # degrees; single(): a check shows it
+        "int columns = 2 * (steps + 1)",                 # of the two sides
+        "int cells = 7 * steps + 1",                     # risers and treads, the bottom, the back, the two side walls
+        "int corners = 3 * steps + 1",                   # the points of a side
+        "half_x = width / 2",
+        "half_run = run / 2",
+        "vec3 bottom = 0; 0; half_run",
+        "vec3 top = 0; rise; -half_run"
+    ], width=540)
+    # A side's points from the front, column by column: the foot on the ground, the foot of the riser (the first is the ground's) and its
+    # top. The left side, then the right.
+    column = [
+        "int col = i % (steps + 1)",
+        "bool left = lt(i, steps + 1)"
+    ]
+    points = shape.formula_points((1000, 0), {**sizes.take("half_x", "half_run", "run", steps="int"), "rise": rise}, column + [
+        "x = select(left, -half_x, half_x)",
+        "z = half_run - run * col / steps",
+        "x; 0; z",
+        "if gt(col, 0): x; rise * col / steps; z",
+        "if lt(col, steps): x; rise * (col + 1) / steps; z"
+    ], count=sizes["columns"], width=460)
+    # The bottom's coordinates, run along the stairs: s from the front, t from the +X side.
+    lengths = shape.formula_points((1000, 620), {**sizes.take("run", steps="int"), "width": width}, column + [
+        "s = run * col / steps",
+        "t = left * width",
+        "s; t; 0",
+        "if gt(col, 0): s; t; 0",
+        "if lt(col, steps): s; t; 0"
+    ], count=sizes["columns"], width=460)
+    body = shape.faces((1700, 0), points, sizes.take(steps="int", corners="int"), [
+        # The facets are few enough rows for 128 steps: the faces node takes 4096 for its count times its rows.
+        # The riser's foot (r) and nose of a column k on the left; those of the right side are corners further.
+        "int k = floor(i / 2)",
+        "int r = 3 * k",
+        "int nose = 3 * k + 1",
+        "bool stair = lt(i, 2 * steps)",
+        "bool riser = and(stair, eq(i % 2, 0))",
+        "int under = i - 2 * steps",                     # the bottom's cell
+        "bool bottom = and(ge(under, 0), lt(under, steps))",
+        "int front = max(3 * under - 1, 0)",             # the point of the ground at its front
+        "int behind = 3 * under + 2",
+        # The side walls, the left one and then the right: a quad below each step and the triangle of the step above it.
+        "int side = i - 3 * steps - 1",
+        "int wall = ge(side, 2 * steps)",
+        "int cell = side - 2 * steps * wall",
+        "int col = floor(cell / 2)",
+        "int o = wall * corners",
+        "int bn = max(3 * col - 1, 0) + o",
+        "int bm = 3 * col + 2 + o",
+        "int rn = select(eq(col, 0), 1, 3 * col) + o",       # the upper point at the front of a column
+        "int rm = 3 * col + 3 + o",
+        "bool quad = and(ge(side, 0), eq(cell % 2, 0))",
+        "bool tri = and(ge(side, 0), and(eq(cell % 2, 1), gt(col, 0)))",
+        # A riser, a tread or a side quad.
+        "int a = select(stair, select(riser, r, nose), bn)",
+        "int b = select(stair, select(riser, r, nose) + corners, select(wall, bm, rn))",
+        "int c = select(stair, select(riser, nose, r + 3) + corners, rm)",
+        "int d = select(stair, select(riser, nose, r + 3), select(wall, rn, bm))",
+        "if stair + quad: a; b; c; d",
+        "if bottom: given front; behind; behind + corners; front + corners",
+        "if eq(under, steps): first_edge 3 * steps - 1; 3 * steps; 3 * steps + corners; 3 * steps - 1 + corners",
+        "if tri: 3 * col + o; 3 * col + o + select(wall, 3, 1); 3 * col + o + select(wall, 1, 3)"
+    ], node=shape.part, count=sizes["cells"], width=620, map="planar", links={"texture points": lengths})
+
+    shape.shape_output(
+        (3300, 0), (2950, 0), body,
+        id="basic.stairs", kit="basic", display_name="Straight stairs",
+        description="Straight run of equal steps rising toward -Z from the front edge at +Z; the step count is the least that keeps each "
+                    "step within the step rise limit and the tread depth is 1.5 times the step rise.",
+        tags=["walkable", "stairs", "size:1xNx1"], material_slots=["stone"], collision="triangle_mesh", mirror_planes=["x"], seam_sides=["-y", "-z"]
+    )
+    # "bottom" at the front edge of the base, "top" at the back edge of the top, then "base".
+    shape.connector((2000, 420), "bottom", SIDES["+z"], at=("position", sizes["bottom"]))
+    shape.connector((2000, 630), "top", SIDES["-z"], at=("position", sizes["top"]))
+    shape.connector((2000, 840), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.check((2450, 1300), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                sizes["steps"], 128.0, rise, limit)
+    agent = shape.add("agent", (340, 1500))
+    shape.check((2450, 1600), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", sizes["step_rise"], (agent, "max climb"))
+    shape.check((2450, 1900), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", sizes["slope"], (agent, "max slope"))
+    shape.check((2450, 2200), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
+    for side in ("+x", "-x"):
+        shape.handle(width, side)
+    shape.handle(rise, "+y", "from_base", at=(0.5, 0.5, 0.05))  # on the top step
+    return shape
+
+
+AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "basic.cylinder": author_cylinder, "basic.stairs": author_stairs}

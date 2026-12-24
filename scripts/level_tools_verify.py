@@ -20025,7 +20025,7 @@ def check_create_menu(editor):
     close_menus(editor)
     editor.wait_idle()
     check("under a kit layout node the Create menu's layout entries are disabled",
-          (entry is not None) and entry["status"].get("disabled") and (len(new_layouts(editor, scene, set(layouts_by_id(editor, scene)) - {unlocked["id"]})) <= 1), "")
+          (entry is not None) and entry["status"].get("disabled") and (len(new_layouts(editor, scene, set(layouts_by_id(editor, scene)) - {unlocked["id"]})) <= 1), "no entry" if entry is None else json.dumps(entry["status"]))
     editor.call("select_items", {"scene_name": scene, "ids": []})
     editor.close(scene)
     hide_windows_shown_since(editor, windows)

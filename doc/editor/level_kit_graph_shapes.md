@@ -296,9 +296,10 @@ by its reach along 26 directions and its point count (`hull_reach` and `hull_poi
 of `level_get_pieces`), not by the count of points it was made of, which depends on
 the last bit of points that nearly coincide.
 
-`architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`, `architecture.pillar`, `architecture.railing`,
-`architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
-`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `harbour.crane`,
+`architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
+`architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
+`architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
+`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`,
@@ -406,6 +407,16 @@ The door wall and the stone lantern, measured the same way:
 
 Without the preview (`Kit_shape_timing.DISABLED_drag_step`) the door wall takes
 1.8 ms in C++ and 3.2 ms from its file, the stone lantern 4.4 ms and 6.8 ms.
+
+The stairs, the battlement, the pediment and the entablature, measured the same way:
+
+| Shape | C++ | File |
+|---|---|---|
+| basic stairs | 3.05 | 3.12 |
+| stairs with side walls | 14.8 | 17.0 |
+| battlement | 10.1 | 11.2 |
+| pediment | 13.4 | 14.4 |
+| entablature | 33.3 | 34.7 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

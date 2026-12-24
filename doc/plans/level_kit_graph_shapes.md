@@ -77,8 +77,8 @@ are under "Decisions".
 
 ### Next steps
 
-51 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 6 are built (0 to 5 reviewed by Fable). The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+56 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 6 are built (0 to 5 reviewed by Fable), and the first batch of unit 7. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
@@ -145,7 +145,12 @@ disk.
    - `faces` alone: `basic.wedge`, `basic.stairs`; with boxes, lofts and extrusions: `architecture.battlement`, `pediment` (rows of `hard`), `entablature` (`first_edge`), `stairs` (the flight's body), `machine.bolt` (the helix is `given`);
    - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
    - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
-7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation. Still missing, by the same reading:
+7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
+   - built: `basic.stairs`; `architecture.battlement`, `pediment`, `entablature`, `stairs`.
+   - waits, each for a part of a node or of the formulas that is missing:
+     - `machine.bolt` and `architecture.arch`: an `edges` choice of `faces` and `weld` that keeps the named hard edges alone. Both add the sharp edges that reach a hard one, so the bolt's neck ring (from a diameter of about 0.08 m) and the arch's crown (at a high rise) turn hard where the C++ shape is smooth;
+     - `basic.wedge`: `atan2f` in formulas. The formulas take the angle in double precision, and the walkability message prints the slope, which differs in its sixth decimal (run 2.5 m, rise 1 m);
+   - open: the roof, window wall, column, spiral stairs, boat, tower and the other hand-built shapes. Still missing, by the same reading:
    - `architecture.tower`: a block for its wall. It sorts the corners, door jambs and slit jambs of two rings by angle and joins rings of unequal counts by triangles; the rest are lathes, lofts, boxes and `faces`;
    - `architecture.window_wall`: a sum or a least value over the rows of a list as a number, for the length of its fine outline and the least room around it;
    - `harbour.boat`: texture lengths over a grid, summed along each strake with the greatest of a band;
