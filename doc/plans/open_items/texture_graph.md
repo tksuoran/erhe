@@ -10,6 +10,11 @@ model.
 
 ## An agent can close
 
+- Record the reference of `shard_fbm` on macOS (Metal), where the other
+  entries of `generators.json` agree, and check there that they do:
+  `scripts/texture_graph_node_verify.py --only-nodes shard_fbm --record`.
+  Its entry is from NVIDIA, where nine seeded generators and `bricks` miss
+  check 5 by the driver's hash arithmetic; Intel and lavapipe miss it too.
 - `scripts/texture_graph_node_verify.py` non-finite results: since
   `count_nonfinite` tests the float values on the CPU, NVIDIA reports cases
   its shader compiler hid before. Not finite at a parameter's end and in no
@@ -18,7 +23,7 @@ model.
   by driver: `gaussian_blur_x_hq` and `_y_hq` size, `dilate_dilate_pass_1`
   and `fill2_dilate_pass_1` d. Compare each with Material Maker's code, then
   fix the port or list it. `NONFINITE_OK` is two-sided, and these entries are
-  finite here: `voronoi_triangle` randomness (both), `tones` in_mid and
+  finite here: `tones` in_mid and
   in_max, `fill_to_uv2` (NVIDIA); decide whether an entry may name its
   drivers.
 - Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of

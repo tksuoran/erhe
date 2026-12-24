@@ -133,7 +133,7 @@ D11, and HLBFGS (non-commercial purposes only), D15; erhe calls neither of the f
 Terms that bind a package of the Linux Vulkan build (the table states each): Mango compiles UnRAR (its
 licence forbids re-creating RAR compression and its text goes into the documentation); libdwarf, linked statically
 through cpptrace, is LGPL 2.1 (the notices of a package say where the source of the build is and how to build it with a changed one); one texture graph shader
-function is CC BY-SA 3.0; the originals of two texture graph nodes state no licence (P21); FreeType (FTL),
+function is CC BY-SA 3.0; FreeType (FTL),
 the BSD and Apache parts ask for their notices in the documentation, which the notices file is.
 P19. Assets with a stated licence: the icon font (`res/fonts/MaterialDesignIcons-LICENSE.txt`), the Source fonts (`res/fonts/OFL.txt`), the texture graph library
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
@@ -154,13 +154,10 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
   word for word but for the canvas line, the others are edited). Neither the gist, bfxr2 nor the code download of
   Farnell's book "Designing Sound" gives a licence for them.
 
-P21. The code taken from others without a stated licence (looked up on 2026-12-23; shadertoy.com refuses automated
-reading, so its line comes from a search index). Shadertoy's terms put a shader without a licence under CC BY-NC-SA, which is no
-open source licence and asks for the same terms of what is built on it.
-
-| Code | Licence of the original | To do |
-| --- | --- | --- |
-| Texture graph nodes shard FBM and triangle Voronoi (shadertoy dlKyWw, ss3fW4, through Material Maker) | not found | the user: replace, remove, or ask the authors |
+P21. Code from others without a stated licence: the look-up of 2026-12-23 found some, and all of it is out of the packages (step 6b).
+The texture graph nodes shard FBM and triangle Voronoi
+came through Material Maker from two shadertoy shaders that state none (dlKyWw, ss3fW4); the user, 2026-12-24: "Replace".
+Shard FBM is written anew, triangle Voronoi is removed ([../editor/texture_graph.md](../editor/texture_graph.md) "Shard FBM").
 
 ## Decisions for the user
 
@@ -214,8 +211,8 @@ D14. Publishing. Recommended: the workflow makes a draft release; the user publi
 Reason: two of three platforms cannot be run on a hosted runner (P14).
 
 Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non commercial."): D15 as recommended;
-UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The snippets that state
-no licence and the footstep patches stay open, since nobody has given a permission for them.
+UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The footstep
+patches stay open, since nobody has given a permission for them.
 
 D15. HLBFGS (P18): done, `GEOGRAM_WITH_HLBFGS` is `OFF` for every build. Reason: its non-commercial term is no part of an
 open source licence, and binds who takes erhe further. `remesh()` runs 200 Lloyd iterations in place of 5 and 30 Newton
@@ -377,9 +374,9 @@ that the user starts.
    - `erhe_asset_store_tests`, for the URI that `immutable_read_only` makes of a path with a drive letter.
 5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
-6b. Done on Linux, but for the row left in P21: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
+6b. Done on Linux: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
    ([../erhe/scene_renderer.md](../erhe/scene_renderer.md) "Microfacet BRDFs") from their papers, a grid line coverage of our own
-   ([../editor/grid.md](../editor/grid.md) "Line coverage"); the licences of Mango's AES and fast_float are in the table. Left:
+   ([../editor/grid.md](../editor/grid.md) "Line coverage"), the shard noise (P21); the licences of Mango's AES and fast_float are in the table. Left:
    - the shaders are not compiled with Metal or OpenGL (step 9 builds the Metal editor).
 7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
    - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).

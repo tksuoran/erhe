@@ -816,15 +816,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright 2010 Thomas Vian
         File:      src/erhe/bfxr/LICENSE
 
- * Shadertoy shard FBM and triangle Voronoi
-        Origin:    <https://www.shadertoy.com/view/dlKyWw>
-        Comes in:  copied to src/editor/texture_graph/nodes/descriptors/texture_nodes_generators.cpp
-        Used for:  texture graph nodes
-        License:   no licence stated
-        Copyright: @ENDESGA and the author of shadertoy ss3fW4
-        File:      none
-        Note:      no licence stated (shadertoy dlKyWw, ss3fW4)
-
  * simdjson
         Origin:    <https://github.com/simdjson/simdjson>
         Comes in:  fetched by CMake (CPM)

@@ -79,11 +79,10 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `noise`               | Generators | `noise2.mmg`                 | Full. |
 | `color_noise`         | Generators | `color_noise.mmg`            | Full. |
 | `perlin_color`        | Generators | `perlin_color.mmg`           | Full. |
-| `voronoi_triangle`    | Generators | `voronoi_triangle.mmg`       | Full (all 5 outputs). Helpers prefixed `tri_*` to keep generic names out of the shared global namespace. |
 | `wavelet_noise`       | Generators | `wavelet_noise2.mmg`         | Full. |
 | `noise_anisotropic`   | Generators | `noise_anisotropic.mmg`      | Full. |
 | `noise_white`         | Generators | `noise_white.mmg`            | Full; MM's instance wrapper written directly (one call site). |
-| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Full; `hash` renamed `shard_hash`, and `pow(2, ...)` corrected to `pow(2.0, ...)` for glslang. |
+| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Same inputs and parameters, noise function of erhe's own ("Shard FBM"). |
 | `gradient`            | Gradients  | `gradient.mmg`               | Full (repeat / rotate / mirror + gradient widget). |
 | `circular_gradient`   | Gradients  | `circular_gradient.mmg`      | Full. |
 | `radial_gradient`     | Gradients  | `radial_gradient.mmg`        | Full. |
@@ -346,6 +345,28 @@ parameters, ports and GLSL verbatim.
 | `wavelet_noise_legacy` | `wavelet_noise.mmg` | Full; globals `wavelet` and `wavelet_noise` renamed `old_wavelet`, `old_wavelet_noise`, since `wavelet_noise` defines them differently. |
 | `weave_legacy` | `weave.mmg` | Full. |
 
+### Shard FBM
+
+Material Maker's `shard_fbm` and `voronoi_triangle` are adapted from two
+shaders of shadertoy.com (dlKyWw, ss3fW4) that state no licence, so erhe takes
+neither function. `voronoi_triangle` has no erhe node. `shard_fbm` is erhe's
+own noise behind the inputs and parameters of Material Maker's node: an
+imported graph keeps its links and values, and its image is similar, not equal.
+
+One octave (`shard_ramps()`) looks at the 27 lattice cells around the
+position. A cell has an anchor point, random in the middle half of the cell,
+and a plane through it with a random normal. The value of the cell is
+`atan(steepness * distance to the plane)`: a ramp for a small steepness, a
+sharp edge for a large one. The octave is the average of the cells' values,
+weighted with `(1 - d^2 / 1.5625)^6` of the distance `d` to the anchor. The
+weight ends at 1.25 cells, which is the nearest an anchor outside the 27 cells
+can be, so no cell appears or vanishes with a step. The cells repeat with the
+scale, which makes the texture and a sweep of Offset from 0 to 1 seamless.
+
+`shard_fbm()` sums the octaves: each doubles the scale and multiplies the
+amplitude with Persistence, and Folds applies `|2 v - 1|` to an octave's value
+that many times.
+
 ### Material Maker families beyond erhe's original node set
 
 Counts are approximate `.mmg` file counts per family. Each family is scored so
@@ -374,7 +395,7 @@ is still missing is in "Future work".
 | Image / texture input        | 2      | `image`, `texture` (engine) | 2 | 5 | 2.5 | `image` ported as a sampler source over the scene's content library textures ("Image node"); `texture` not ported. |
 | Transform / UV warps         | 25     | `translate`, `rotate`, `scale`, `shear`, `skew`, `warp`, `directional_warp`, `multi_warp`, `warp_dilation*`, `swirl`, `twist`, `spherize`, `kaleidoscope`, `mirror`, `repeat`, `custom_uv`, `distort`, `refract`, `magnify` | 2 | 5 | 2.5 | Descriptors: rotate, scale, shear, skew, mirror, repeat, swirl, spherize, magnify, kaleidoscope2, warp, directional_warp, refract, transform2, custom_uv2, translate, the tiler family; `distort` with the point-list nodes. Library groups: `multi_warp2` and `warp_dilation3` (both `groups_warp`), `morphology3` and `slope`. Still absent: `twist` (sdf3d, out of scope). |
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported as descriptors; `auto_tones` is a library group (`groups_iterate`), as are `convert_from_rgb`, `convert_to_rgb` and `colorspace_roundtrip` (`groups_plain`). `tones` needed no levels widget after all: it is five color parameters. |
-| Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported as descriptors. `voronoi2` replaces the `voronoi` node. `clouds_noise2`, `directional_noise` and `crystal` are library groups (`groups_noise`, `groups_noise`, `groups_plain`). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
+| Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 4 nodes ported as descriptors, `shard_fbm` written anew and `voronoi_triangle` left out ("Shard FBM"). `voronoi2` replaces the `voronoi` node. `clouds_noise2`, `directional_noise` and `crystal` are library groups (`groups_noise`, `groups_noise`, `groups_plain`). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
 | Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 13 nodes ported, `splines` and `polycurve` with the point-list parameters ("Point-list parameters"). `dirt` is a library group (`groups_noise`), as is `fibers` (`groups_plain`). |
 | 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | The `sdf2d` value type, 30 shapes, 11 operators, `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` ported; `sdpolygon` is ported with the point-list parameters. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Descriptors: `normal_map_convert`, `normal_blend2`, `height_to_angle`, `height_to_offset`, `normal2height_simple`. Library groups (`groups_height`): `normal_map`, `normal2height`, `occlusion2` (with its hidden inner graph `occlusion2_fast_blur`), `hbao`, `slope`, `smooth_curvature`, `smooth_curvature2`. |
@@ -2504,7 +2525,7 @@ erhe node except those "Scope" leaves out and these:
   iterations read back from the GPU. Until then `fill2`, `fill_from_colors`
   and `sd_mask_to_sdf` run all 50 iterations.
 - The nodes left out: `text` (a string rasterized into a texture),
-  `custom`, `pixels`, `pixels_smooth`.
+  `custom`, `pixels`, `pixels_smooth`, and `voronoi_triangle` ("Shard FBM").
 - "Group selected nodes" as one undoable step in the window.
 - A library group's own seed: Material Maker adds the compound's seed to
   every unlocked inner seed, so reseeding an instance varies it; the

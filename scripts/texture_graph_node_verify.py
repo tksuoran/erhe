@@ -357,7 +357,6 @@ NONFINITE_OK = {
     "slope_dilate_pass_1:d=min": "Length 0 divides by the zero d, as in Material Maker",
     "slope_dilate_pass_2:d=min": "Length 0 divides by the zero d, as in Material Maker",
     "smooth_curvature2_598:radius=min": "Radius 0 divides 0 by 0 in the curvature code, as in Material Maker",
-    "voronoi_triangle:randomness=min": "on the regular grid of randomness 0 the normal output normalizes a zero corner, as in Material Maker",
     "pattern:mix=Pow": "pow() of the sine wave 0.5 - 0.5 cos, which rounds below 0 at its minimum, as in Material Maker",
     "tones:in_min=max": "In Black = In White divides by zero in Material Maker's adjust_levels",
     "tones:in_max=min": "In White = In Black divides by zero in Material Maker's adjust_levels",

@@ -401,7 +401,6 @@ NODE_SPECS = {
     "decompose":           (["rgba"],                ["f", "f", "f", "f"], {}),
     "swap_channels":       (["rgba"],                ["rgba"], {"out_r": 2, "out_g": 4, "out_b": 6, "out_a": 8}),
     "reroute":             (["rgba"],                ["rgba"], {}),
-    "voronoi_triangle":    ([],                      ["f", "f", "rgb", "rgb", "rgb"], {"scale_x": 4.0, "randomness": 0.85}),
     "wavelet_noise":       ([],                      ["f"],    {"type": 0, "scale_x": 1.0, "iterations": 3.0}),
     "noise_anisotropic":   ([],                      ["f"],    {"scale_x": 4.0, "scale_y": 256.0, "smoothness": 1.0}),
     "noise_white":         ([],                      ["f"],    {"size": 11}),
@@ -1209,8 +1208,6 @@ def section_noise_variants():
 
     A generator that compiles but produces a constant is broken in a way an
     export-succeeded check cannot see, so each is asserted to actually vary.
-    voronoi_triangle is additionally checked on every one of its five outputs,
-    since a wrong swizzle in any of them still compiles.
     """
     S = "noise-variants"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -1245,20 +1242,8 @@ def section_noise_variants():
     check(S, "shard_fbm renders and varies when driven by a height map",
           (delta is not None) and (delta > 16), f"max-min={delta}")
 
-    # Every voronoi_triangle output must render (a bad swizzle still compiles).
-    fresh_graph()
-    tri = add_node("voronoi_triangle")["id"]
-    graph = get_graph()
-    node = node_by_id(graph, tri)
-    check(S, "voronoi_triangle exposes 5 outputs", len(node["outputs"]) == 5,
-          f"count={len(node['outputs'])}")
-    for slot in range(len(node["outputs"])):
-        delta = spread(tri, "voronoi_triangle", output_slot=slot)
-        check(S, f"voronoi_triangle output {slot} renders and varies",
-              (delta is not None) and (delta > 8), f"max-min={delta}")
-
-    # Coexistence: the renamed globals (shard_hash, tri_*) must not collide with
-    # each other or with the existing voronoi / perlin nodes in one shader.
+    # Coexistence: the globals must not collide with each other or with those of
+    # the voronoi / perlin nodes in one shader.
     fresh_graph()
     blend = add_node("blend")["id"]
     left = add_node("colorize")["id"]
@@ -1267,14 +1252,12 @@ def section_noise_variants():
     shard = add_node("shard_fbm")["id"]
     voronoi = add_node("voronoi")["id"]
     perlin = add_node("perlin")["id"]
-    tri = add_node("voronoi_triangle")["id"]
     connect(wavelet, 0, left, 0)
     connect(shard, 0, right, 0)
     connect(left, 0, blend, 0)
     connect(right, 0, blend, 1)
     connect(voronoi, 0, shard, 0)
     connect(perlin, 0, shard, 1)
-    connect(tri, 0, left, 0)
     all_png = TMP_DIR / "noise_all_chained.png"
     result = export_png(blend, all_png, size=64)
     check(S, "new noise nodes coexist with voronoi/perlin in ONE shader",
@@ -1486,8 +1469,8 @@ def section_deterministic_patterns():
         connect(node_id, 0, left_mix if (index % 2 == 0) else right_mix, 0)
     # The existing generators share the shader too: pattern's wave_*, runes' and
     # roman_numerals' inlined sdLine, and japanese_glyphs' jg_* must not collide
-    # with voronoi / perlin / voronoi_triangle / shard_fbm.
-    for type_name in ["voronoi", "perlin", "voronoi_triangle", "shard_fbm"]:
+    # with voronoi / perlin / shard_fbm.
+    for type_name in ["voronoi", "perlin", "shard_fbm"]:
         node_id = add_node(type_name)["id"]
         connect(node_id, 0, left_mix, 0)
     chained = TMP_DIR / "pattern_all_chained.png"

@@ -1007,17 +1007,15 @@ auto build_uniform_greyscale() -> Node_descriptor
 // ---------------------------------------------------------------------------
 // Noise variants
 //
-// Ported from Material Maker voronoi_triangle.mmg, wavelet_noise.mmg,
-// noise_anisotropic.mmg, noise_white.mmg, perlin_color.mmg and shard_fbm.mmg
-// (MIT); shard_fbm's core is adapted from https://www.shadertoy.com/view/dlKyWw
-// by @ENDESGA.
+// Ported from Material Maker wavelet_noise.mmg, noise_anisotropic.mmg,
+// noise_white.mmg and perlin_color.mmg (MIT). shard_fbm is erhe's own noise
+// (doc/editor/texture_graph.md "Shard FBM").
 //
 // Symbols Material Maker gives generic names are prefixed here, because erhe
 // deduplicates globals by exact string match: a bare "hash", "vmax",
 // "cellPoint" or "s3" would sooner or later be defined by a second descriptor
 // and emitted twice, failing to link only when both nodes share a graph (see
-// the Transform family note). shard_fbm's hash -> shard_hash, and
-// voronoi_triangle's helpers -> tri_*.
+// the Transform family note).
 //
 // Not ported:
 // - voronoi2: its global, inline code and parameters are byte identical to
@@ -1025,6 +1023,8 @@ auto build_uniform_greyscale() -> Node_descriptor
 //   difference is a "fill" output needing the Fill family's iterate-buffer
 //   machinery, so porting it would add a duplicate node and a
 //   double-definition hazard for no capability.
+// - voronoi_triangle: its original states no licence
+//   (doc/editor/texture_graph.md "Shard FBM").
 // - clouds_noise, directional_noise, crystal: compound nodes with no
 //   shader_model of their own.
 // - fbm2 / fbm3 / fbm4: 13-17 KB of near-duplicate basis libraries. What is
@@ -1032,177 +1032,6 @@ auto build_uniform_greyscale() -> Node_descriptor
 //   gabor), which belong as added values on the existing fbm node's enum
 //   rather than as three more nodes.
 // ---------------------------------------------------------------------------
-
-// Voronoi (triangle) - ported from Material Maker voronoi_triangle.mmg (MIT).
-// Triangular-cell Voronoi, with distance, border, cell-color, UV and normal
-// outputs.
-auto build_voronoi_triangle() -> Node_descriptor
-{
-    Node_descriptor d{};
-    d.name     = "voronoi_triangle";
-    d.label    = "Voronoi Triangle";
-    d.category = "Generators";
-    d.global =
-        "// Based on https://www.shadertoy.com/view/ss3fW4\n"
-        "const float tri_s3 = 0.866025;\n"
-        "\n"
-        "vec3 tri_sd_edges(vec2 p) {\n"
-        "    return vec3(\n"
-        "        dot(p, vec2(0,-1)),\n"
-        "        dot(p, vec2(tri_s3, 0.5)),\n"
-        "        dot(p, vec2(-tri_s3, 0.5))\n"
-        "    );\n"
-        "}\n"
-        "\n"
-        "float tri_sd(vec2 p) {\n"
-        "    vec3 t = tri_sd_edges(p);\n"
-        "    return max(t.x, max(t.y, t.z));\n"
-        "}\n"
-        "\n"
-        "vec3 tri_primary_axis(vec3 p) {\n"
-        "    vec3 a = abs(p);\n"
-        "    return (1.0-step(a.xyz, a.yzx))*step(a.zxy, a.xyz)*sign(p);\n"
-        "}\n"
-        "\n"
-        "vec3 tri_sdg_border(vec2 pt1, vec2 pt2) {\n"
-        "    vec3 tbRel = tri_sd_edges(pt2 - pt1);\n"
-        "    vec3 axis = tri_primary_axis(tbRel);\n"
-        "\n"
-        "    vec2 gA = vec2(0,-1);\n"
-        "    vec2 gB = vec2(tri_s3, 0.5);\n"
-        "    vec2 gC = vec2(-tri_s3, 0.5);\n"
-        "\n"
-        "    vec2 norA = gC * axis.x + gA * axis.y + gB * axis.z;\n"
-        "    vec2 norB = gB * -axis.x + gC * -axis.y + gA * -axis.z;\n"
-        "\n"
-        "    vec2 dir = gA * axis.x + gB * axis.y + gC * axis.z;\n"
-        "    vec2 corner = dir * dot(dir, pt1 - pt2) * 2.0/3.0;\n"
-        "\n"
-        "    mat2 r90 = mat2(vec2(0.0,-1.0),vec2(1.0,0.0));\n"
-        "\n"
-        "    bool isEdge = axis.x + axis.y + axis.z < 0.0;\n"
-        "\n"
-        "    if (isEdge) {\n"
-        "        corner = pt2 + corner;\n"
-        "        vec2 ca = corner + min(0.0, dot(corner, -norA)) * norA;\n"
-        "        vec2 cb = corner + max(0.0, dot(corner, -norB)) * norB;\n"
-        "        float side = step(dot(corner, dir * r90), 0.0);\n"
-        "        corner = mix(cb, ca, side);\n"
-        "    } else {\n"
-        "        corner = pt1 - corner;\n"
-        "        vec2 ca = corner + max(0.0, dot(corner, -norA)) * norA;\n"
-        "        vec2 cb = corner + min(0.0, dot(corner, -norB)) * norB;\n"
-        "        float side = step(dot(corner, dir * r90), 0.0);\n"
-        "        corner = mix(ca, cb, side);\n"
-        "    }\n"
-        "\n"
-        "    vec2 nor = normalize(corner);\n"
-        "    float d = length(corner);\n"
-        "    return vec3(abs(d), nor);\n"
-        "}\n"
-        "\n"
-        "float tri_vmax(vec3 v) { return max(v.x, max(v.y, v.z)); }\n"
-        "\n"
-        "vec4 tri_cell_point(vec2 n, vec2 f, vec2 cell, float r, float seed, vec2 s, vec2 st) {\n"
-        "    vec2 coord = n + cell;\n"
-        "    vec2 o = r*rand2(seed + mod(n + cell + s, s));\n"
-        "    vec2 point = cell + o - f;\n"
-        "    point *= st;\n"
-        "    return vec4(point, coord);\n"
-        "}\n"
-        "\n"
-        "vec2 tri_coord(vec2 x, vec2 s, vec2 st, float r, float seed) {\n"
-        "    vec2 n = floor(x);\n"
-        "    vec2 f = fract(x);\n"
-        "\n"
-        "    vec2 closestCoord;\n"
-        "\n"
-        "    const int reach = 2;\n"
-        "    float closestDist = 8.0;\n"
-        "    for( int j = -reach; j <= reach; j++ )\n"
-        "    for( int i = -reach; i <= reach; i++ )\n"
-        "    {\n"
-        "        vec2 cell = vec2(float(i), float(j));\n"
-        "        vec4 point = tri_cell_point(n,f,cell,r,seed,s,st);\n"
-        "\n"
-        "        float dist = tri_vmax(tri_sd_edges(point.xy));\n"
-        "\n"
-        "        if( tri_vmax(tri_sd_edges(point.xy)) < closestDist )\n"
-        "        {\n"
-        "            closestDist = dist;\n"
-        "            closestCoord = point.zw;\n"
-        "        }\n"
-        "    }\n"
-        "    return closestCoord;\n"
-        "}\n"
-        "\n"
-        "mat3 tri_voronoi( vec2 x, vec2 s, vec2 st, float r, float seed) {\n"
-        "    x *= s;\n"
-        "    vec2 n = floor(x);\n"
-        "    vec2 f = fract(x);\n"
-        "\n"
-        "    vec2 closestCell, closestPoint, nor;\n"
-        "\n"
-        "    const int reach = 3;\n"
-        "    float closestDist = 8.0;\n"
-        "\n"
-        "    for( int j = -reach; j <= reach; j++ )\n"
-        "    for( int i = -reach; i <= reach; i++ )\n"
-        "    {\n"
-        "        vec2 cell = vec2(float(i), float(j));\n"
-        "        vec2 point = tri_cell_point(n,f,cell,r,seed,s,st).xy;\n"
-        "\n"
-        "        float dist = tri_sd(point);\n"
-        "\n"
-        "        if( dist < closestDist )\n"
-        "        {\n"
-        "            closestDist = dist;\n"
-        "            closestPoint = point;\n"
-        "            closestCell = cell;\n"
-        "        }\n"
-        "    }\n"
-        "\n"
-        "    closestDist = 8.0;\n"
-        "    for( int j = -reach-1; j <= reach+1; j++ )\n"
-        "    for( int i = -reach-1; i <= reach+1; i++ )\n"
-        "    {\n"
-        "        vec2 cell = closestCell + vec2(float(i), float(j));\n"
-        "        vec2 coord = n + cell;\n"
-        "            vec2 o = r*rand2(seed + mod(n + cell + s, s));\n"
-        "            vec2 point = cell + o - f;\n"
-        "        point *= st;\n"
-        "\n"
-        "        float dist = tri_sd(closestPoint - point);\n"
-        "\n"
-        "        if( dist > 0.00001 ) {\n"
-        "            vec3 sdg = tri_sdg_border(closestPoint, point);\n"
-        "            if (sdg.x < closestDist) {\n"
-        "                closestDist = sdg.x;\n"
-        "                nor = sdg.zy;\n"
-        "            }\n"
-        "        }\n"
-        "    }\n"
-        "\n"
-        "    return mat3(\n"
-        "        vec3(closestDist,closestPoint),\n"
-        "        vec3(nor,0),\n"
-        "        vec3(tri_coord(x,s,st,r,seed),0));\n"
-        "}\n";
-    add_float(d, "scale_x",    "Scale X",    4.0f,  1.0f, 32.0f, 1.0f);
-    add_float(d, "scale_y",    "Scale Y",    4.0f,  1.0f, 32.0f, 1.0f);
-    add_float(d, "stretch_x",  "Stretch X",  1.0f,  0.0f,  1.0f, 0.01f);
-    add_float(d, "stretch_y",  "Stretch Y",  1.0f,  0.0f,  1.0f, 0.01f);
-    add_float(d, "randomness", "Randomness", 0.85f, 0.0f,  1.0f, 0.01f);
-    d.code =
-        "mat3 $(name_uv)_m3 = tri_voronoi($uv, vec2($scale_x, $scale_y), vec2($stretch_y,$stretch_x), $randomness, $seed);\n";
-    add_output(d, Value_type::grayscale, "length($(name_uv)_m3[0].yz)");
-    add_output(d, Value_type::grayscale, "$(name_uv)_m3[0].x");
-    add_output(d, Value_type::rgb,       "rand3(floor(fract($(name_uv)_m3[2].xy/vec2($scale_x,$scale_y))*vec2($scale_x,$scale_y)))");
-    add_output(d, Value_type::rgb,       "vec3(-$(name_uv)_m3[0].yz*0.5+0.5,rand(fract($(name_uv)_m3[2].xy/vec2($scale_x,$scale_y))))");
-    add_output(d, Value_type::rgb,       "vec3(0.5)+0.5*normalize(vec3(vec2(-$(name_uv)_m3[1].y,-$(name_uv)_m3[1].x), -1.0))");
-    return d;
-}
-
 
 // Wavelet Noise - ported from Material Maker wavelet_noise2.mmg (MIT).
 auto build_wavelet_noise() -> Node_descriptor
@@ -1372,13 +1201,8 @@ auto build_perlin_color() -> Node_descriptor
 }
 
 
-// Shard FBM - ported from Material Maker shard_fbm.mmg (MIT), whose core is
-// adapted from https://www.shadertoy.com/view/dlKyWw by @ENDESGA. Both map
-// inputs default to their matching parameter, as in Material Maker.
-//
-// Two fixes against the .mmg: its output calls pow(2, ...) with an int literal.
-// Godot's compiler accepts that; glslang is stricter about pow's genType
-// arguments, so it is written pow(2.0, ...).
+// Shard FBM: erhe's own noise with the parameters of Material Maker's node, so
+// an imported graph keeps its values (doc/editor/texture_graph.md "Shard FBM").
 auto build_shard_fbm() -> Node_descriptor
 {
     Node_descriptor d{};
@@ -1386,56 +1210,43 @@ auto build_shard_fbm() -> Node_descriptor
     d.label    = "Shard FBM";
     d.category = "Generators";
     d.global =
-        "// Adapted from https://www.shadertoy.com/view/dlKyWw by @ENDESGA\n"
-        "\n"
-        "vec3 shard_hash(vec3 p)\n"
-        "{\n"
-        "    p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5,183.3,246.1)), dot(p, vec3(113.5, 271.9, 124.6)));\n"
-        "    p = fract(sin(p) * 43758.5453123);\n"
-        "    return p;\n"
+        "// One octave: soft half spaces through a random point of each cell, blended by distance.\n"
+        "float shard_ramps(vec3 position, vec3 period, float steepness, float seed) {\n"
+        "    const float reach_squared = 1.5625;\n"
+        "    vec3  base         = floor(position);\n"
+        "    float weighted_sum = 0.0;\n"
+        "    float weight_sum   = 0.0001;\n"
+        "    for (int i = 0; i < 27; ++i) {\n"
+        "        vec3  cell     = base + vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0;\n"
+        "        vec4  key      = vec4(mod(cell, period), 7.31 * seed);\n"
+        "        vec3  anchor   = cell + 0.25 + 0.5 * rand3_4d(key);\n"
+        "        vec3  offset   = position - anchor;\n"
+        "        float falloff  = max(0.0, 1.0 - dot(offset, offset) / reach_squared);\n"
+        "        float weight   = falloff * falloff * falloff;\n"
+        "        weight *= weight;\n"
+        "        vec2  turn     = rand3_4d(key + 19.7).xy * vec2(6.2831853, 2.0) - vec2(0.0, 1.0);\n"
+        "        vec3  normal   = vec3(sqrt(max(0.0, 1.0 - turn.y * turn.y)) * vec2(cos(turn.x), sin(turn.x)), turn.y);\n"
+        "        weighted_sum  += weight * atan(steepness * dot(offset, normal));\n"
+        "        weight_sum    += weight;\n"
+        "    }\n"
+        "    return 0.5 + weighted_sum / (3.1415927 * weight_sum);\n"
         "}\n"
         "\n"
-        "float shard_noise(vec3 p, vec3 size, float sharpness, float seed) {\n"
-        "    vec3 ip = floor(p);\n"
-        "    vec3 fp = fract(p);\n"
-        "\n"
-        "    float v = 0.0, t = 0.0;\n"
-        "\n"
-        "    for (int z = -1; z <= 1; z++) {\n"
-        "        for (int y = -2; y <= 2; y++) {\n"
-        "            for (int x = -2; x <= 2; x++) {\n"
-        "\n"
-        "                vec3 o = vec3(float(x), float(y), float(z));\n"
-        "                vec3 io = mod(ip + o, size);\n"
-        "                vec3 h = shard_hash(io + seed);\n"
-        "                vec3 r = fp - (o + h);\n"
-        "\n"
-        "                float w = exp2(-6.283185*dot(r, r));\n"
-        "                // tanh deconstruction and optimization by @Xor\n"
-        "                float s = sharpness * dot(r, shard_hash(io + vec3(11, 31, 47)) - 0.5);\n"
-        "                v += w * s*inversesqrt(1.0+s*s);\n"
-        "                t += w;\n"
-        "            }\n"
+        "float shard_fbm(vec3 position, vec3 period, int folds, int octaves, float persistence, float steepness, float seed) {\n"
+        "    float sum             = 0.0;\n"
+        "    float amplitude       = 1.0;\n"
+        "    float amplitude_total = 0.0;\n"
+        "    for (int octave = 0; octave < octaves; ++octave) {\n"
+        "        float value = shard_ramps(position * period, period, steepness, seed);\n"
+        "        for (int fold = 0; fold < folds; ++fold) {\n"
+        "            value = abs(2.0 * value - 1.0);\n"
         "        }\n"
+        "        sum             += amplitude * value;\n"
+        "        amplitude_total += amplitude;\n"
+        "        amplitude       *= persistence;\n"
+        "        period          *= 2.0;\n"
         "    }\n"
-        "    return ((v / t) * 0.5) + 0.5;\n"
-        "}\n"
-        "\n"
-        "float fbm_shard(vec3 coord, vec3 size, int folds, int octaves, float persistence, float sharpness, float seed) {\n"
-        "    float normalize_factor = 0.0;\n"
-        "    float value = 0.0;\n"
-        "    float scale = 1.0;\n"
-        "    for (int i = 0; i < octaves; i++) {\n"
-        "        float noise = shard_noise(coord*size, size, sharpness, seed);\n"
-        "        for (int f = 0; f < folds; ++f) {\n"
-        "            noise = abs(2.0*noise-1.0);\n"
-        "        }\n"
-        "        value += noise * scale;\n"
-        "        normalize_factor += scale;\n"
-        "        size *= 2.0;\n"
-        "        scale *= persistence;\n"
-        "    }\n"
-        "    return value / normalize_factor;\n"
+        "    return sum / amplitude_total;\n"
         "}\n";
     add_input(d, "sharp_in",  Value_type::grayscale, "$sharp");
     add_input(d, "offset_in", Value_type::grayscale, "$off");
@@ -1448,8 +1259,8 @@ auto build_shard_fbm() -> Node_descriptor
     add_float(d, "off",    "Offset",      0.0f, 0.0f,  1.0f, 0.01f);
     add_output(
         d, Value_type::grayscale,
-        "fbm_shard(vec3($uv, $offset_in($uv)), vec3($sx, $sy, 1.0), int($folds), int($iter), $per, "
-        "pow(2.0, $sharp_in($uv)*$sharp*8.0), $seed)"
+        "shard_fbm(vec3($uv, $offset_in($uv)), vec3($sx, $sy, 1.0), int($folds), int($iter), $per, "
+        "exp2($sharp_in($uv)*$sharp*8.0), $seed)"
     );
     return d;
 }
@@ -1492,7 +1303,6 @@ void register_texture_nodes_generators(Texture_node_registry& registry)
     registry.add(build_fbm(), Palette_visibility::visible, "generators");
     registry.add(build_noise(), Palette_visibility::visible, "generators");
     registry.add(build_color_noise(), Palette_visibility::visible, "generators");
-    registry.add(build_voronoi_triangle(), Palette_visibility::visible, "generators");
     registry.add(build_wavelet_noise(), Palette_visibility::visible, "generators");
     registry.add(build_noise_anisotropic(), Palette_visibility::visible, "generators");
     registry.add(build_noise_white(), Palette_visibility::visible, "generators");

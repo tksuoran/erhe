@@ -13768,7 +13768,6 @@
             "combine",
             "decompose",
             "swap_channels",
-            "voronoi_triangle",
             "wavelet_noise",
             "noise_anisotropic",
             "noise_white",

@@ -19,5 +19,4 @@ and `doc/cmake_conventions.md`.
 
 - Ask Andy Farnell for permission to ship the footstep patches of bfxr, or rule that Footsteppr stays out of packages
   (D12 in `doc/plans/releases.md`).
-- Decide about the texture graph nodes shard FBM and triangle Voronoi, whose shadertoy originals state no licence (P21 of the plan).
 - Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).
