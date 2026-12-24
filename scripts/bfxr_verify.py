@@ -166,15 +166,13 @@ class Program:
         path = self.group.path(f"{self.name}_view_{n}.json")
         self.group.write_script(f"{self.name}_steps_{n}.json", [*steps, {"view": path}, self._next_steps(n + 1)])
         try:
-            editor_build.wait_for_process_condition(self.process, lambda: os.path.isfile(path), ANSWER_TIMEOUT_S, f"the steps {n} of {self.name}")
+            return editor_build.wait_for_json_file(self.process, path, ANSWER_TIMEOUT_S, f"the steps {n} of {self.name}")
         except RuntimeError:
             log = self.group.path(f"{self.name}_log.txt")
             print(f"--- end of {log}")
             with open(log, encoding="utf-8", errors="replace") as file:
                 print("".join(file.readlines()[-12:]))
             raise
-        with open(path, encoding="utf-8") as file:
-            return json.load(file)
 
     def screenshot(self, name):
         path = self.group.path(name + ".png")

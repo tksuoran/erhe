@@ -119,6 +119,22 @@ def wait_for_process_condition(process, condition, timeout_s, description):
         raise RuntimeError(f"process {process.pid} exited with {code} while waiting for {description}")
 
 
+def wait_for_json_file(process, path, timeout_s, description):
+    """The content of a file that the process writes under another name and renames to path."""
+    def read():
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return [json.load(handle)]
+        except FileNotFoundError:
+            return None
+        except PermissionError:  # Windows refuses to open a file that is still being renamed to this path
+            if sys.platform != "win32":
+                raise
+            return None
+
+    return wait_for_process_condition(process, read, timeout_s, description)[0]
+
+
 def wait_for_log_marker(process, log, marker, timeout_s):
     def marker_written():
         try:
