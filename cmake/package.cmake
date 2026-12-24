@@ -33,7 +33,7 @@ erhe_install_program(<target>
 )
 
 Installs a program as the component <target>, which holds nothing else, and writes <build>/CPack_<target>.cmake, with
-which cpack makes its archive. MANUAL: the program opens manual.html, which scripts/package.py puts beside res/ and config/.
+which cpack makes its archive. MANUAL: the program opens doc/manual.html, which scripts/package.py puts beside res/ and config/.
 ]==]
 function (erhe_install_program target)
     if (ERHE_TARGET_OS_ANDROID)
@@ -145,9 +145,9 @@ function (erhe_install_program target)
         endif ()
     endforeach ()
 
-    # Texts. The repository has no manual.html, so an install without scripts/package.py goes without it.
+    # Texts. The repository has no doc/manual.html, so an install without scripts/package.py goes without it.
     if (_arg_MANUAL)
-        install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/manual.html" DESTINATION "${_resource_directory}" COMPONENT ${target} OPTIONAL)
+        install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/doc/manual.html" DESTINATION "${_resource_directory}/doc" COMPONENT ${target} OPTIONAL)
     endif ()
     install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/src/erhe/LICENSE"
         DESTINATION "${_resource_directory}" COMPONENT ${target} RENAME LICENSE.txt)

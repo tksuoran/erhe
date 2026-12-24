@@ -256,7 +256,7 @@ CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux), with one 
 name of the top directory is one for a whole configuration.
 R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
 macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res/`, `config/<program>/`, `LICENSE.txt`,
-`THIRD_PARTY_NOTICES.txt`, and for hextiles `manual.html`. The run path is `$ORIGIN` and
+`THIRD_PARTY_NOTICES.txt`, and for hextiles `doc/manual.html`. The run path is `$ORIGIN` and
 `@executable_path/../Frameworks`. The libraries are the shared library targets in the link closure of the program
 (`install(RUNTIME_DEPENDENCY_SET)` leaves out what the build itself makes), and on Windows those of `InstallRequiredSystemLibraries` for
 the C runtime.

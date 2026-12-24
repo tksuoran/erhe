@@ -20,7 +20,7 @@ Manual::Manual(const Run_kind run_kind)
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
     std::error_code             error;
-    const std::filesystem::path path = std::filesystem::absolute(erhe::file::get_resource_path("manual.html"), error);
+    const std::filesystem::path path = std::filesystem::absolute(erhe::file::get_resource_path("doc/manual.html"), error);
     m_is_there = !error && std::filesystem::is_regular_file(path, error);
     m_url      = make_file_url(path);
 #endif

@@ -302,7 +302,7 @@ themselves (see `doc/agents/windows.md`):
 2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
    working tree has beside or in place of the committed files gets into a package;
 3. runs `scripts/configure_release_linux.sh` and builds the programs in `build_release_linux/`;
-4. puts `manual.html` of hextiles beside the resources: the file of `--manual`, else a new one that `scripts/hextiles_manual.py` makes with the
+4. puts `doc/manual.html` of hextiles beside the resources: the file of `--manual`, else a new one that `scripts/hextiles_manual.py` makes with the
    hextiles just built, which needs pandoc and Pillow ([hextiles.md](hextiles.md) "The manual");
 5. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
 6. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package, and removes
@@ -326,7 +326,7 @@ keeps the paths of the build machine out of the programs (`-ffile-prefix-map`; t
 repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front) and gives the symbol files line numbers (`-g1`). A backtrace of a user is read with
 `addr2line -Cfe editor.debug <address>`, and gdb takes the file with `symbol-file`.
 
-An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `manual.html` (hextiles), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
+An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `doc/manual.html` (hextiles), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
 and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
 On macOS all of it is in a bundle ("Packages of macOS").
 The notices begin with where the source is: the repository, the commit of the program, and how to build the package again with a
@@ -347,7 +347,7 @@ the other options of the Linux wrapper. The archives are `<program>-<version>-ma
 | `Info.plist` | Made from `cmake/Info.plist.in`: the identifier `io.github.tksuoran.erhe.<program>`, the version, the least macOS. SDL ends a bundle without an identifier at its start |
 | `MacOS/<program>` | The program, with the one run path `@executable_path/../Frameworks` |
 | `Frameworks/` | Geogram and oneTBB, which all three programs need (`erhe::renderer`). They are named through `@rpath` |
-| `Resources/` | `res/`, `config/<program>/`, `manual.html`, the licence texts and `erhe_package.txt` |
+| `Resources/` | `res/`, `config/<program>/`, `doc/manual.html`, the licence texts and `erhe_package.txt` |
 | `_CodeSignature/` | The ad-hoc signature, which covers every file: a changed file in the bundle makes it invalid |
 
 The bundle is made by the install rules only; the program of the build tree is a plain file, as in the other trees. The install signs
@@ -382,7 +382,7 @@ fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`
 | The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; on macOS every run path is relative, `codesign --verify --deep --strict` accepts the bundle, and `Info.plist` names the program and its version | all |
 | `LICENSE.txt` and the licence files that the table names for the assets of the program are those of the repository; `res/NOTICES.md` names every file of `res/` for the program; `THIRD_PARTY_NOTICES.txt` names the program and its source, holds what the table lists for the program, and is that of `build_release_<platform>/` when there is one | all |
 | The package is as it was after the runs, and the working directory is empty | all |
-| `manual.html` is there and of the version of the package | hextiles |
+| `doc/manual.html` is there and of the version of the package | hextiles |
 | Ten headless frames draw a picture | hextiles, bfxr |
 | `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
 | `hextiles_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | hextiles |

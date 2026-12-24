@@ -1494,9 +1494,9 @@ before the mixer and the samples are freed. The option `--sound` is `standard`, 
 
 ## The manual
 
-[hextiles_manual.md](hextiles_manual.md) is the source of `manual.html`, one file with its pictures inside, which a package has beside
-`res/` and `config/`. Manual in the menu and Help > Manual give it to the browser of the system (`Manual`, `manual.hpp`). It is looked for once, at
-the start. Without the file, as in a build tree, the two items are disabled and their tooltip says why: an item that is
+[hextiles_manual.md](hextiles_manual.md) is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside
+`res/` and `config/`. Manual in the menu, Help > Manual and the button of the Help window give it to the browser of the system (`Manual`, `manual.hpp`). It is
+looked for once, at the start. Without the file, as in a build tree, the three are disabled and a text says why: an item that is
 missing would leave a player who reads "Manual" somewhere without an answer. An automated run counts the openings and logs the URL, and starts no browser.
 
 `python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>]` makes it in about half a minute, by default as

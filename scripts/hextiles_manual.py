@@ -60,7 +60,8 @@ class Program(hextiles_verify.Player):
 
     def __init__(self, seen, executable, directory, name):
         hextiles_verify.make_working_directory(str(directory))
-        (Path(directory) / "manual.html").touch() # so that the item of the menu is as in a package
+        (Path(directory) / "doc").mkdir(exist_ok=True)
+        (Path(directory) / "doc" / "manual.html").touch() # so that the item of the menu is as in a package
         super().__init__(name, str(executable), str(directory), "manual", environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1"})
         self.seen = seen
 

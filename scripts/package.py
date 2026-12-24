@@ -92,8 +92,9 @@ def configure(platform, package_source):
 
 
 def add_manual(manual, hextiles, package_source):
-    """manual.html beside the resources: the file that was built before, or a new one with the pictures of this program."""
-    target = package_source / "manual.html"
+    """doc/manual.html beside the resources: the file that was built before, or a new one with the pictures of this program."""
+    target = package_source / "doc" / "manual.html"
+    target.parent.mkdir(exist_ok=True)
     if manual:
         shutil.copyfile(manual, target)
     else:

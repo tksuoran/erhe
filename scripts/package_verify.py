@@ -607,9 +607,9 @@ def check_bundle(package, report):
 
 
 def check_manual(package, report):
-    path = os.path.join(package.resources, "manual.html")
+    path = os.path.join(package.resources, "doc", "manual.html")
     if not os.path.isfile(path):
-        report.check(False, "manual.html is there")
+        report.check(False, "doc/manual.html is there")
         return
     with open(path, encoding="utf-8") as file:
         made_with = re.search(r'<meta name="generator" content="hextiles ([^"]+)">', file.read())

@@ -6,7 +6,7 @@
 
 namespace hextiles {
 
-// The manual of a package, manual.html in the resource root (doc/hextiles.md "The manual")
+// The manual of a package, doc/manual.html in the resource root (doc/hextiles.md "The manual")
 class Manual
 {
 public:

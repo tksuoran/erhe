@@ -2819,24 +2819,25 @@ def check_ranged(host, client, players):
 
 
 def check_manual(host):
-    """The Manual item with and without manual.html in the resource root. A script run never starts the browser."""
+    """The Manual item with and without doc/manual.html in the resource root. A script run never starts the browser."""
     item = ["Menu", "Manual"]
     view = host.play()
     check(has_item(host, "Manual", "Menu"), "the menu has the item Manual")
     if PACKAGED:
         reader = host
     else:
-        check(not view["manual"]["is_there"] and item in view["disabled_items"], "it is disabled without manual.html")
+        check(not view["manual"]["is_there"] and item in view["disabled_items"], "it is disabled without doc/manual.html")
         directory = host.working_directory + "_manual"
         make_working_directory(directory)
-        with open(os.path.join(directory, "manual.html"), "w", encoding="utf-8") as file:
+        os.makedirs(os.path.join(directory, "doc"), exist_ok=True)
+        with open(os.path.join(directory, "doc", "manual.html"), "w", encoding="utf-8") as file:
             file.write("<!DOCTYPE html><title>Manual</title>")
         reader = Player("reader", host.executable, directory, "hextiles_verify")
     try:
         view = reader.play()
-        check(view["manual"]["is_there"] and item not in view["disabled_items"], "it can be used with manual.html")
+        check(view["manual"]["is_there"] and item not in view["disabled_items"], "it can be used with doc/manual.html")
         view = reader.play(click("Manual", "Menu"))
-        check(view["manual"]["open_count"] == 1 and re.fullmatch(r"file:///.*/manual\.html", view["manual"]["url"]) is not None,
+        check(view["manual"]["open_count"] == 1 and re.fullmatch(r"file:///.*/doc/manual\.html", view["manual"]["url"]) is not None,
               f"and opens the manual: {view['manual']['url']}")
         view = reader.play(click("Help"), {"wait": {"item": {"item": "Manual", "window": "Help"}}}, click("Manual", "Help"))
         check(view["manual"]["open_count"] == 2, "Help > Manual opens it too")

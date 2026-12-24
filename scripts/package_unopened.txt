@@ -11,4 +11,4 @@ editor res/fonts/MaterialDesignIcons-LICENSE.txt the licence of the icon font, w
 editor res/shaders/pnanovdb/openvdb_license.txt the licence of PNanoVDB.h, which goes with it
 editor res/shaders/pnanovdb/PNanoVDB.h part of the raymarch program of an SDF field that samples a NanoVDB grid; no check builds one
 
-hextiles manual.html the Manual item gives it to the browser of the system, which no automated run starts
+hextiles doc/manual.html the Manual item gives it to the browser of the system, which no automated run starts
