@@ -160,8 +160,13 @@ inventory (and the owner's design section when the design changed).
   or to every property of it (`add_observer` without a property).
 - **`Formula`** (`formula.hpp`) - one tinyexpr formula over named variables,
   with the function table `Expression` uses. Evaluating it allocates nothing.
-  `single(x)` rounds to a float. `has_name()` tells whether the language has a
-  function or constant of a name.
+  `single(x)` rounds to a float. `draw(seed, number)` is a draw of
+  `erhe::utility::Seeded_random` by its number, from 0 to below 1, in constant
+  time; `has_draw()` tells whether a formula makes one. A seed that is no int or
+  a number that is no whole number from 0 makes the whole result a NaN,
+  `get_problem()` says so, and a formula in which it is constant does not
+  compile. `has_name()` tells whether the language has a function or constant of
+  a name.
 - **`Expression`** (`expression.hpp`) - a compiled formula driving one
   property (`doc/erhe/property_system.md` D22): comma-separated tinyexpr
   expressions, one per component, with `{[object/]property[.x|.y|.z|.w]}`

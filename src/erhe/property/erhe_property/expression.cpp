@@ -324,7 +324,8 @@ auto Expression::evaluate(const Enum_info* enum_info) -> std::optional<Property_
         }
         const double v = formula.evaluate(m_values);
         if (std::isnan(v)) {
-            m_error = (count == 1) ? std::string{"result is not a number"} : fmt::format("component {} is not a number", component_letter(k));
+            const std::string problem = formula.get_problem();
+            m_error = !problem.empty() ? problem : (count == 1) ? std::string{"result is not a number"} : fmt::format("component {} is not a number", component_letter(k));
             return std::nullopt;
         }
         result[k] = v;

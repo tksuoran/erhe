@@ -1,4 +1,5 @@
 #include "erhe_property/formula.hpp"
+#include "erhe_utility/seeded_random.hpp"
 
 #include <gtest/gtest.h>
 
@@ -109,4 +110,43 @@ TEST(Formula, formulas_of_one_text_run_on_several_threads)
     for (std::size_t t = 0; t < sums.size(); ++t) {
         EXPECT_EQ(sums[t], static_cast<double>(t) * 199990000.0);
     }
+}
+
+TEST(Formula, a_draw_is_that_of_the_stream_of_its_seed)
+{
+    const std::unique_ptr<Formula> formula = compile("draw(a, b)");
+    ASSERT_NE(formula, nullptr);
+    for (const int seed : {0, 1, -7, std::numeric_limits<int>::max(), std::numeric_limits<int>::min()}) {
+        erhe::utility::Seeded_random random{seed};
+        for (int number = 0; number < 50; ++number) {
+            const std::array<double, 5> values{static_cast<double>(seed), static_cast<double>(number)};
+            EXPECT_EQ(formula->evaluate(values), static_cast<double>(random.next_unit())) << seed << ", " << number;
+        }
+    }
+    erhe::utility::Seeded_random late{3};
+    late.skip(1'000'000'000'000ull);
+    EXPECT_EQ(formula->evaluate(std::array{3.0, 1.0e12, 0.0, 0.0, 0.0}), static_cast<double>(late.next_unit()));
+    EXPECT_TRUE(formula->uses(0));
+    EXPECT_TRUE(formula->uses(1));
+    EXPECT_FALSE(formula->uses(2));
+    EXPECT_TRUE (formula->has_draw());
+    EXPECT_TRUE (compile("1 + max(draw(3, c), 0)")->has_draw());
+    EXPECT_FALSE(compile("max(a, b) + sin(c)")->has_draw());
+    EXPECT_FALSE(compile("draw(5, 2)")->has_draw());
+    EXPECT_EQ(compile("draw(5, 2)")->evaluate(std::array<double, 5>{}), formula->evaluate(std::array{5.0, 2.0, 0.0, 0.0, 0.0}));
+}
+
+TEST(Formula, a_draw_that_is_none_gives_no_number_and_says_why)
+{
+    const std::unique_ptr<Formula> hidden = compile("lt(draw(a, b), 2)"); // a comparison with a NaN is 0
+    ASSERT_NE(hidden, nullptr);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto& [seed, number] : std::initializer_list<std::pair<double, double>>{{1.0, -1.0}, {1.0, 0.5}, {0.5, 1.0}, {3.0e9, 1.0}, {1.0, 1.0e17}, {nan, 1.0}, {1.0, nan}}) {
+        EXPECT_TRUE(std::isnan(hidden->evaluate(std::array{seed, number, 0.0, 0.0, 0.0}))) << seed << ", " << number;
+        EXPECT_NE(hidden->get_problem().find("a draw takes a whole number"), std::string::npos);
+        EXPECT_EQ(hidden->evaluate(std::array{1.0, 1.0, 0.0, 0.0, 0.0}), 1.0);
+        EXPECT_EQ(hidden->get_problem(), "");
+    }
+    EXPECT_EQ(get_error("a + draw(1, -1)"), "draw(1, -1): a draw takes a whole number as its seed and a whole number from 0 as its number");
+    EXPECT_NE(get_error("draw(1)"), "");
 }

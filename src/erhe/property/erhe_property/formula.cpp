@@ -1,5 +1,6 @@
 #include "erhe_property/formula.hpp"
 
+#include "erhe_utility/seeded_random.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include "tinyexpr/tinyexpr.h"
@@ -9,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 
 namespace erhe::property {
 
@@ -109,15 +112,17 @@ const te_variable c_functions[] = {
     {"rndi",       reinterpret_cast<const void*>(&fn_rndi),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
 };
 
-[[nodiscard]] auto reads(const te_expr* const tree, const double* const value) -> bool
+constexpr int c_call_flags = TE_FUNCTION0 | TE_CLOSURE0;
+
+// Whether the predicate holds for a node of the tree.
+[[nodiscard]] auto any_node(const te_expr* const tree, const auto& predicate) -> bool
 {
-    constexpr int c_call_flags = TE_FUNCTION0 | TE_CLOSURE0;
-    if ((tree->type & c_call_flags) == 0) {
-        return (tree->type == TE_VARIABLE) && (tree->bound == value);
+    if (predicate(*tree)) {
+        return true;
     }
     constexpr int c_arity_mask = 7;
-    for (int i = 0, end = tree->type & c_arity_mask; i < end; ++i) {
-        if (reads(static_cast<const te_expr*>(tree->parameters[i]), value)) {
+    for (int i = 0, end = ((tree->type & c_call_flags) != 0) ? (tree->type & c_arity_mask) : 0; i < end; ++i) {
+        if (any_node(static_cast<const te_expr*>(tree->parameters[i]), predicate)) {
             return true;
         }
     }
@@ -154,18 +159,45 @@ auto Formula::compile(const std::string_view text, const std::span<const std::st
     formula->m_values.assign(variables.size(), 0.0);
     const std::vector<std::string> names{variables.begin(), variables.end()};
     std::vector<te_variable>       lookup;
-    lookup.reserve(names.size() + std::size(c_functions));
+    lookup.reserve(names.size() + std::size(c_functions) + 1);
     for (std::size_t i = 0; i < names.size(); ++i) {
         lookup.push_back(te_variable{.name = names[i].c_str(), .address = &formula->m_values[i], .type = TE_VARIABLE, .context = nullptr});
     }
     lookup.insert(lookup.end(), std::begin(c_functions), std::end(c_functions));
+    lookup.push_back(te_variable{.name = "draw", .address = reinterpret_cast<const void*>(&Formula::draw), .type = TE_CLOSURE2 | TE_FLAG_PURE, .context = &formula->m_refused_draw});
     int position = 0;
     formula->m_tree = te_compile(std::string{text}.c_str(), lookup.data(), static_cast<int>(lookup.size()), &position);
     if (formula->m_tree == nullptr) {
         out_error = fmt::format("syntax error near position {}", position);
         return nullptr;
     }
+    out_error = formula->get_problem(); // a draw() of constants is made once, here
+    if (!out_error.empty()) {
+        return nullptr;
+    }
     return formula;
+}
+
+auto Formula::draw(void* const context, const double seed, const double number) -> double
+{
+    constexpr double c_seed_limit   = 2147483648.0;       // the seeds are the ints
+    constexpr double c_number_limit = 9007199254740992.0; // beyond it a double skips whole numbers
+    const bool is_seed   = (seed   >= -c_seed_limit) && (seed   < c_seed_limit)   && (seed   == std::floor(seed));
+    const bool is_number = (number >= 0.0)           && (number < c_number_limit) && (number == std::floor(number));
+    if (!is_seed || !is_number) {
+        *static_cast<Refused_draw*>(context) = Refused_draw{.seed = seed, .number = number, .is_set = true};
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    erhe::utility::Seeded_random random{static_cast<int>(seed)};
+    random.skip(static_cast<uint64_t>(number));
+    return static_cast<double>(random.next_unit());
+}
+
+auto Formula::get_problem() const -> std::string
+{
+    return m_refused_draw.is_set
+        ? fmt::format("draw({}, {}): a draw takes a whole number as its seed and a whole number from 0 as its number", m_refused_draw.seed, m_refused_draw.number)
+        : std::string{};
 }
 
 auto Formula::has_name(const std::string_view name) -> bool
@@ -187,12 +219,20 @@ auto Formula::evaluate(const std::span<const double> values) -> double
 {
     ERHE_VERIFY(values.size() == m_values.size());
     std::ranges::copy(values, m_values.begin());
-    return te_eval(m_tree);
+    m_refused_draw.is_set = false;
+    const double result = te_eval(m_tree);
+    return m_refused_draw.is_set ? std::numeric_limits<double>::quiet_NaN() : result; // a comparison would hide the NaN
 }
 
 auto Formula::uses(const std::size_t variable) const -> bool
 {
-    return reads(m_tree, &m_values.at(variable));
+    const double* const value = &m_values.at(variable);
+    return any_node(m_tree, [value](const te_expr& node) { return ((node.type & c_call_flags) == 0) && (node.type == TE_VARIABLE) && (node.bound == value); });
+}
+
+auto Formula::has_draw() const -> bool
+{
+    return any_node(m_tree, [](const te_expr& node) { return (node.type & TE_CLOSURE0) != 0; }); // the one closure there is
 }
 
 } // namespace erhe::property

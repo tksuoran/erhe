@@ -16,6 +16,8 @@ erhe_target_sources_grouped(
     erhe_utility/memory_budget.hpp
     erhe_utility/pimpl_ptr.cpp
     erhe_utility/pimpl_ptr.hpp
+    erhe_utility/seeded_random.cpp
+    erhe_utility/seeded_random.hpp
     erhe_utility/thread_roles.cpp
     erhe_utility/thread_roles.hpp
 )
