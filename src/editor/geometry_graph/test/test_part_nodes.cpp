@@ -467,11 +467,11 @@ TEST(Geometry_graph_parts, the_pieces_of_an_extrusion_may_repeat_by_formulas)
         EXPECT_EQ(extrusion.get_warnings(), std::vector<std::string>{});
         std::vector<glm::vec3>             points;
         std::vector<std::vector<uint32_t>> pieces;
-        for (uint32_t i = 0; i < count; ++i) {
-            points.push_back(glm::vec3{0.0f - static_cast<float>(i), 2.0f, 0.25f});
+        for (uint32_t i = 0; i < count; ++i) { // negated as an int: GCC compiles 0.0f - float(i) to -float(i), which is -0 for 0
+            points.push_back(glm::vec3{static_cast<float>(-static_cast<int>(i)), 2.0f, 0.25f});
         }
         for (uint32_t i = count; i-- > 0; ) {
-            points.push_back(glm::vec3{0.0f - static_cast<float>(i), 0.5f * static_cast<float>(i % 2), 0.25f});
+            points.push_back(glm::vec3{static_cast<float>(-static_cast<int>(i)), 0.5f * static_cast<float>(i % 2), 0.25f});
         }
         for (uint32_t i = 0; (i + 1) < count; ++i) {
             pieces.push_back({(2 * count) - 2 - i, (2 * count) - 1 - i, i, i + 1});
