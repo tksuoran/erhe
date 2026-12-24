@@ -174,13 +174,12 @@ constexpr Block_input c_branch_inputs[] = {
     {.name = "flexibility", .key = "flexibility", .type = Block_input_type::number, .tooltip = "0 to 1, a factor on that of the shape", .value = glm::vec3{1.0f}},
     {.name = "weight",      .key = "weight",      .type = Block_input_type::number, .tooltip = "With the weights 'one': how far the parts follow the tip, 0 to 1", .value = glm::vec3{1.0f}}
 };
-enum class Branch_weights : unsigned int { by_place = 0, one };
-constexpr const char*  c_branch_weights[] = {"by_place", "one"};
+constexpr const char*  c_branch_weights[] = {"by_place", "one", "ends"}; // Kit_part_w1
 constexpr Block_choice c_branch_choices[] = {
     {
         .key     = "weights",
         .label   = "Weights",
-        .tooltip = "Of the parts that do not state theirs:\nby_place - from 0 at the root to 1 at the tip, by the place along the line between them\none - the weight above, for parts that hang on one point of the branch",
+        .tooltip = "Of the parts that do not state theirs:\nby_place - from 0 at the root to 1 at the tip, by the place along the line between them\none - the weight above, for parts that hang on one point of the branch\nends - 0 up to the middle of the line and 1 past it, for a beam whose end faces move as a whole; also of the parts that state theirs",
         .names   = c_branch_weights
     }
 };
@@ -189,9 +188,16 @@ enum Coordinate_row : std::size_t { coordinate_part = 0, coordinate_attachment, 
 constexpr Block_input c_coordinate_inputs[] = {
     {.name = "part",       .key = nullptr,      .type = Block_input_type::part,   .tooltip = "Leaves that are held at one point"},
     {.name = "attachment", .key = "attachment", .type = Block_input_type::vector, .tooltip = "Where they are held"},
-    {.name = "inner",      .key = "inner",      .type = Block_input_type::number, .tooltip = "Points up to so far beyond the one nearest to the attachment do not flutter"},
-    {.name = "flutter",    .key = "flutter",    .type = Block_input_type::number, .tooltip = "The leaf coordinate of the farthest point, 0 to 1", .value = glm::vec3{1.0f}}
+    {.name = "inner",      .key = "inner",      .type = Block_input_type::number, .tooltip = "Points up to so far beyond the one nearest to the attachment, or so high over it, do not flutter"},
+    {.name = "flutter",    .key = "flutter",    .type = Block_input_type::number, .tooltip = "The leaf coordinate of the farthest or highest point, 0 to 1", .value = glm::vec3{1.0f}}
 };
+constexpr const char*  c_coordinate_measures[] = {"distance", "height"}; // Kit_leaf_measure
+constexpr Block_choice c_coordinate_choices[]  = {{
+    .key     = "measure",
+    .label   = "Measure",
+    .tooltip = "What the flutter rises with: the distance from the attachment, or the height over it",
+    .names   = c_coordinate_measures
+}};
 
 [[nodiscard]] auto make_stations(const Kit_profile& profile) -> std::vector<Kit_rock_station>
 {
@@ -416,12 +422,11 @@ auto Wind_branch_node::make() const -> Made
     if (!(branch.flexibility >= 0.0f) || !(branch.flexibility <= 1.0f) || !(weight >= 0.0f) || !(weight <= 1.0f)) {
         return Made{.refusal = fmt::format("The flexibility is {} and the weight {}; each takes 0 to 1", branch.flexibility, weight)};
     }
-    const std::optional<float> w1 = (get_choice<Branch_weights>(0) == Branch_weights::one) ? std::optional<float>{weight} : std::nullopt;
-    return Made{.parts = branch_kit_parts(get_input(branch_part).get_part(), branch, w1)};
+    return Made{.parts = branch_kit_parts(get_input(branch_part).get_part(), branch, get_choice<Kit_part_w1>(0), weight)};
 }
 
 Leaf_coordinate_node::Leaf_coordinate_node()
-    : Block_part_node{"Leaf Coordinate", Block_table{.inputs = c_coordinate_inputs, .slot = Block_slot::none}}
+    : Block_part_node{"Leaf Coordinate", Block_table{.inputs = c_coordinate_inputs, .choices = c_coordinate_choices, .slot = Block_slot::none}}
 {
 }
 
@@ -432,7 +437,7 @@ auto Leaf_coordinate_node::make() const -> Made
     if (!(inner >= 0.0f) || !(flutter >= 0.0f) || !(flutter <= 1.0f)) {
         return Made{.refusal = fmt::format("The inner distance is {}, which takes 0 or more, and the flutter {}, which takes 0 to 1", inner, flutter)};
     }
-    return Made{.parts = set_kit_parts_leaf(get_input(coordinate_part).get_part(), get_vector(coordinate_attachment), inner, flutter)};
+    return Made{.parts = set_kit_parts_leaf(get_input(coordinate_part).get_part(), get_vector(coordinate_attachment), inner, flutter, get_choice<Kit_leaf_measure>(0))};
 }
 
 } // namespace editor

@@ -50,10 +50,14 @@ void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Ki
         branch.root = placement.place_point(branch.root);
         branch.tip  = placement.place_point(branch.tip);
         Kit_wind_branch_scope scope{builder, branch};
-        if (branched->w1.has_value()) {
-            scope.set_w1(branched->w1.value());
+        if (branched->weights == Kit_part_w1::stated) {
+            scope.set_w1(branched->w1);
         }
+        const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
         run_list(*branched->list, placement, builder);
+        if (branched->weights == Kit_part_w1::by_end) {
+            builder.set_w1_by_end(first);
+        }
         return;
     }
     if (const Kit_part_list::Leaf* const leaf = std::get_if<Kit_part_list::Leaf>(&content); leaf != nullptr) {
@@ -61,7 +65,12 @@ void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Ki
         run_list(*leaf->list, placement, builder);
         if (first < builder.get_positions().size()) {
             const float inner = glm::length(placement.place_vector(glm::vec3{leaf->inner, 0.0f, 0.0f}));
-            builder.set_leaf_x_by_distance(first, placement.place_point(leaf->attachment), inner, leaf->tip_x);
+            const glm::vec3 attachment = placement.place_point(leaf->attachment);
+            if (leaf->measure == Kit_leaf_measure::height) {
+                builder.set_leaf_x_by_height(first, attachment, glm::normalize(placement.place_vector(kit_y_axis)), inner, leaf->tip_x);
+            } else {
+                builder.set_leaf_x_by_distance(first, attachment, inner, leaf->tip_x);
+            }
         }
         return;
     }
@@ -207,7 +216,7 @@ auto weld_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_
     return std::make_shared<const Kit_part_list>(Kit_part_list::Welded{.list = list, .edges = edges});
 }
 
-auto branch_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, const std::optional<float> w1) -> std::shared_ptr<const Kit_part_list>
+auto branch_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, const Kit_part_w1 weights, const float w1) -> std::shared_ptr<const Kit_part_list>
 {
     if (list->has_wind_branch()) {
         return make_refused_kit_part("A part is on a wind branch already, and a part is on one alone");
@@ -215,12 +224,12 @@ auto branch_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Ki
     if (branch.root == branch.tip) {
         return make_refused_kit_part("The root and the tip of the wind branch are one point");
     }
-    return std::make_shared<const Kit_part_list>(Kit_part_list::Branched{.list = list, .branch = branch, .w1 = w1});
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Branched{.list = list, .branch = branch, .weights = weights, .w1 = w1});
 }
 
-auto set_kit_parts_leaf(const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, const float inner, const float tip_x) -> std::shared_ptr<const Kit_part_list>
+auto set_kit_parts_leaf(const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, const float inner, const float tip_x, const Kit_leaf_measure measure) -> std::shared_ptr<const Kit_part_list>
 {
-    return std::make_shared<const Kit_part_list>(Kit_part_list::Leaf{.list = list, .attachment = attachment, .inner = inner, .tip_x = tip_x});
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Leaf{.list = list, .attachment = attachment, .inner = inner, .tip_x = tip_x, .measure = measure});
 }
 
 auto is_kit_part_transform(const glm::mat4& transform) -> bool

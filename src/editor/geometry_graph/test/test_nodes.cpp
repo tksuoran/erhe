@@ -767,7 +767,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "rock_piece", "stone", "rock_shaft", "rock_face", "grid_solid", "loft_lengths", "hex_lattice", "limit_rise", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "rock_piece", "stone", "rock_shaft", "rock_face", "grid_solid", "loft_lengths", "loft_slope", "hex_lattice", "limit_rise", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -1007,6 +1007,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
                           {"seed", 3}, {"first_draw", 9}, {"stream", "a"}}},
         {"grid_solid",   {{"side", "ground"}, {"row_points", 7}, {"end", -1.0f}, {"top_slot", 2}, {"slot", 1}}},
         {"loft_lengths", {{"ring_points", 7}, {"wrap", "open"}}},
+        {"loft_slope",   {{"ring_points", 7}, {"first_ring", 1}, {"last_point", {1.0f, 2.0f, 3.0f}}, {"last_end", "open"}}},
         {"hex_lattice",  {{"radius", 2.0f}, {"spacing", 0.25f}, {"most", 9}}},
         {"limit_rise",   {{"reach", 2.0f}, {"rise", 0.25f}}},
         {"trunk",        {{"height", 3.0f}, {"radius", 0.5f}, {"bend", {1.0f, 0.0f, 2.0f}}, {"detail", 0.5f}, {"seed", 2}, {"first_draw", 3}, {"stream", ""}, {"slot", 1}}},
@@ -1018,7 +1019,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
                           {"widest_at", 0.25f}, {"widest_end", 0.75f}, {"fold", 0.5f}, {"roll", 1.0f}, {"steps", 7}, {"across", 3}, {"flutter", 0.5f}, {"section", "folded"}, {"weight", "along"}, {"flutters", "across"}, {"slot", 1}}},
         {"leaf_shell",   {{"direction", {0.0f, 0.0f, 1.0f}}, {"normal", {1.0f, 0.0f, 0.0f}}, {"thickness", 0.5f}, {"rim", "open"}, {"folds", "first"}, {"slot", 1}}},
         {"wind_branch",  {{"root", {1.0f, 2.0f, 3.0f}}, {"tip", {4.0f, 5.0f, 6.0f}}, {"phase", 0.5f}, {"flexibility", 0.25f}, {"weight", 0.75f}, {"weights", "one"}}},
-        {"leaf_coordinate", {{"attachment", {1.0f, 2.0f, 3.0f}}, {"inner", 0.5f}, {"flutter", 0.25f}}},
+        {"leaf_coordinate", {{"attachment", {1.0f, 2.0f, 3.0f}}, {"inner", 0.5f}, {"flutter", 0.25f}, {"measure", "height"}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},
                           {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},

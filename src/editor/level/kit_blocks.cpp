@@ -918,6 +918,52 @@ auto get_kit_loft_lengths(const std::span<const glm::vec3> points, const int poi
     return lengths;
 }
 
+auto get_kit_loft_steepest_degrees(const std::span<const glm::vec3> points, const int point_count, const std::optional<glm::vec3>& last_point) -> float
+{
+    const std::size_t n         = static_cast<std::size_t>(point_count);
+    double            lowest_up = 1.0; // in double: at a gentle slope the cosine hardly changes with the angle
+    const auto visit = [&lowest_up](const glm::dvec3& a, const glm::dvec3& b, const glm::dvec3& c) {
+        const glm::dvec3 normal = glm::cross(b - a, c - a);
+        const double     length = glm::length(normal);
+        if (length > 0.0) {
+            lowest_up = std::min(lowest_up, normal.y / length);
+        }
+    };
+    for (std::size_t first = 0; (first + n) <= points.size(); first += n) {
+        const bool is_last = (first + n) == points.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const glm::dvec3 a{points[first + i]};
+            const glm::dvec3 b{points[first + ((i + 1) % n)]};
+            if (!is_last) {
+                const glm::dvec3 c{points[first + n + ((i + 1) % n)]};
+                visit(a, b, c);
+                visit(a, c, glm::dvec3{points[first + n + i]});
+            } else if (last_point.has_value()) {
+                visit(a, b, glm::dvec3{last_point.value()});
+            }
+        }
+    }
+    return static_cast<float>(glm::degrees(std::acos(std::clamp(lowest_up, -1.0, 1.0))));
+}
+
+void get_kit_ring_shares(const std::span<const glm::vec3> points, const int point_count, std::vector<float>& out_point_s)
+{
+    const std::size_t n = static_cast<std::size_t>(point_count);
+    out_point_s.assign(n, 0.0f);
+    float total = 0.0f;
+    for (std::size_t first = 0; (first + n) <= points.size(); first += n) {
+        float run = 0.0f;
+        for (std::size_t i = 0; i < n; ++i) {
+            out_point_s[i] += run;
+            run            += glm::length(points[first + ((i + 1) % n)] - points[first + i]);
+        }
+        total += run;
+    }
+    for (float& share : out_point_s) {
+        share /= total;
+    }
+}
+
 auto get_kit_widest_cell_s(const std::span<const glm::vec3> points, const int point_count, const Kit_loft_wrap wrap, std::vector<float>& out_point_s) -> float
 {
     const std::size_t n          = static_cast<std::size_t>(point_count);

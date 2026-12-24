@@ -47,6 +47,16 @@ private:
     [[nodiscard]] auto make() const -> Made override;
 };
 
+// get_kit_loft_steepest_degrees(): the steepest facet of a loft's rings.
+class Loft_slope_node : public Block_part_node
+{
+public:
+    Loft_slope_node();
+
+private:
+    [[nodiscard]] auto make() const -> Made override;
+};
+
 // make_kit_hex_lattice(): the middles of hexagonal cells in a circle.
 class Hex_lattice_node : public Block_part_node
 {

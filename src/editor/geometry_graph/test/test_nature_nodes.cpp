@@ -380,6 +380,31 @@ TEST(Nature_nodes, weights_and_leaf_coordinates_are_those_stated)
         EXPECT_TRUE((wind.leaf.x == 0.0f) || (wind.leaf.x == 0.5f)) << wind.leaf.x; // the low corners and the high ones
     }
 
+    // The end faces of a beam move as a whole, also where the block states its weights.
+    Geometry_graph_node& ends = test.add("wind_branch", {{"tip", {1.0f, 1.0f, 0.0f}}, {"weights", "ends"}});
+    test.connect(limb, ends, "part");
+    const std::shared_ptr<erhe::geometry::Geometry> stiff = test.run(ends);
+    const std::vector<Wind>                         faces = get_wind(stiff->get_mesh());
+    ASSERT_EQ(faces.size(), 17u);
+    for (std::size_t v = 0; v < faces.size(); ++v) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(stiff->get_mesh().vertices, static_cast<GEO::index_t>(v));
+        EXPECT_EQ(faces[v].origin.w, ((p.x + p.y) > 1.0f) ? 1.0f : 0.0f) << v;
+    }
+
+    // By the height over the attachment along the up axis of the parts, which a transform turns.
+    Geometry_graph_node& tower  = test.add("box", {{"lo", {-1.0f, 0.0f, -1.0f}}, {"hi", {5.0f, 2.0f, 1.0f}}});
+    Geometry_graph_node& rising = test.add("leaf_coordinate", {{"attachment", {0.0f, 1.0f, 0.0f}}, {"flutter", 0.5f}, {"measure", "height"}});
+    Geometry_graph_node& turned = test.add("transform_part", {{"rotation", {0.0f, 0.0f, 90.0f}}});
+    test.connect(tower, rising, "part");
+    test.connect(rising, turned, turned.get_input_pins().at(0).get_name());
+    const std::shared_ptr<erhe::geometry::Geometry> lying = test.run(turned);
+    const std::vector<Wind>                         waves = get_wind(lying->get_mesh());
+    ASSERT_EQ(waves.size(), 8u);
+    for (std::size_t v = 0; v < waves.size(); ++v) {
+        const float x = erhe::geometry::get_pointf(lying->get_mesh().vertices, static_cast<GEO::index_t>(v)).x;
+        EXPECT_EQ(waves[v].leaf.x, (x < -1.0f) ? 0.5f : 0.0f) << v; // up is -x now
+    }
+
     // A geometry with leaf coordinates alone can be put on a branch.
     Geometry_graph_node& mesh  = test.add("part_to_geometry");
     Geometry_graph_node& part  = test.add("geometry_part");
@@ -664,6 +689,22 @@ TEST(Nature_nodes, lists_of_points_are_measured_laid_out_and_levelled)
     EXPECT_FLOAT_EQ(closed.get_output(1).get_float(), 4.0f + std::sqrt(9.0f + 4.0f) + std::sqrt(25.0f + 4.0f));
     EXPECT_FLOAT_EQ(open.get_output(1).get_float(), std::sqrt(9.0f + 4.0f) + std::sqrt(25.0f + 4.0f));
 
+    // A pyramid of 45 degrees on a steeper foot.
+    Geometry_graph_node& steps = test.add("formula_points", {{"rows", {"r = select(eq(i, 0), 1.1, 1)", "a = pi / 2 * j", "r * cos(a); i; -r * sin(a)"}}, {"count", 2}, {"around", 4}});
+    Geometry_graph_node& whole = test.add("loft_slope", {{"last_point", {0.0f, 1.0f + std::sqrt(0.5f), 0.0f}}});
+    Geometry_graph_node& roof  = test.add("loft_slope", {{"last_point", {0.0f, 1.0f + std::sqrt(0.5f), 0.0f}}, {"first_ring", 1}});
+    Geometry_graph_node& foot  = test.add("loft_slope", {{"last_end", "open"}});
+    Geometry_graph_node& flat  = test.add("loft_slope", {{"last_end", "open"}, {"first_ring", 1}});
+    for (Geometry_graph_node* const slope : {&whole, &roof, &foot, &flat}) {
+        test.connect(steps, *slope, "points");
+    }
+    test.graph.evaluate();
+    const float steep = glm::degrees(std::atan(1.0f / (0.1f * std::sqrt(0.5f))));
+    EXPECT_NEAR(whole.get_output(0).get_float(), steep, 1.0e-3f);
+    EXPECT_NEAR(foot.get_output(0).get_float(), steep, 1.0e-3f);
+    EXPECT_NEAR(roof.get_output(0).get_float(), 45.0f, 1.0e-3f);
+    EXPECT_EQ(flat.get_output(0).get_float(), 0.0f); // no facet
+
     // The middle and the six about it.
     EXPECT_EQ(lattice.get_output(1).get_int(), 7);
     EXPECT_EQ(lattice.get_output(2).get_float(), 1.0f);
@@ -726,6 +767,10 @@ TEST(Nature_nodes, values_that_make_no_rock_or_list_are_refused)
         Case{"grid_solid",   {{"row_points", 2}, {"end", 0.0f}},         "points", {"0; 0; 1", "1; 0; 1", "0; 1; 1", "1; 1; 1", "0; 1.1; 5", "1; 1.1; 5"}, "hides a part of itself"},
         Case{"loft_lengths", json::object(),                             nullptr,  {}, "there is no list"},
         Case{"loft_lengths", {{"ring_points", 0}},                       "points", {"0; 0; 0"}, "no rings of 0"},
+        Case{"loft_slope",   json::object(),                             nullptr,  {}, "there is no list"},
+        Case{"loft_slope",   {{"ring_points", 2}},                       "points", {"0; 0; 0", "1; 0; 0"}, "no rings of 2"},
+        Case{"loft_slope",   {{"ring_points", 3}, {"first_ring", 1}},    "points", {"0; 0; 0", "1; 0; 0", "0; 0; 1"}, "The first ring is 1 of 1"},
+        Case{"loft_slope",   {{"ring_points", 3}, {"first_ring", -1}},   "points", {"0; 0; 0", "1; 0; 0", "0; 0; 1"}, "The first ring is -1 of 1"},
         Case{"hex_lattice",  {{"spacing", 0.0f}},                        nullptr,  {}, "the spacing 0"},
         Case{"hex_lattice",  {{"spacing", 0.0001f}},                     nullptr,  {}, "up to 256 cells"},
         Case{"hex_lattice",  {{"most", 257}},                            nullptr,  {}, "The most cells are 257"},

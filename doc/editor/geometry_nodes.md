@@ -614,7 +614,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `weld` makes one skin of several parts ("Faces" below).
 - **Nature**: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`,
   `rock_piece`, `stone`, `wind_branch` and `leaf_coordinate` ("Trees, leaves, rocks and wind" below);
-  `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `hex_lattice` and `limit_rise`
+  `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `loft_slope`, `hex_lattice` and `limit_rise`
   ("Rock faces, ground and lattices" below).
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
@@ -798,15 +798,24 @@ make no solid, or one that is inside out, give no part and a warning.
 - `loft` is `add_loft()` over rings of `ring points` points, each counter-clockwise
   seen from the last ring's end.
   - An end is the ring's `polygon`, a `point`, `open`, or both are a `loop`. A
-    concave polygon states its convex `pieces` as an `extrusion` does.
+    concave polygon states its convex `pieces` as an `extrusion` does. The pieces `i i+1 n-2-i n-1-i`
+    are strips that pair the points of its two sides, for a level end such as a crest.
   - `cells` is a formula over the band `i`, the rings `n`, the point `j` and the
     points `m` of a ring: 0 is a quad, 1 and 2 are two triangles split from the
     cell's first or second point. Where `hard rings` over `i` and `hard lines` over
     `j` are not 0, a ring or the line through the rings is a hard edge.
-  - `around` measures the texture around the longest ring, or by the widest cell
-    of each column; an `around length` above 0 is the length instead. An `along length` above 0 is
+  - `cell slots` is a list whose x is the slot of each cell, band after band, and then, if there
+    are more, of the cells of the ends in a point, the first end's first. -1 is the slot of the band
+    or the end.
+  - `around` measures the texture around the longest ring, by the widest cell
+    of each column, or by the shares of a point on `all_rings` together, so that no ring's own bulge
+    moves the others; an `around length` above 0 is the length instead. An `along length` above 0 is
     the length that the bands of `along` `longest_cell` share, for a form whose texture is to
     keep its length whatever its draws are.
+  - `point places` and `ring places` state the places in place of `around` and `along`, for a texture that
+    does not follow the draws. The x of a point place is the share of the way around, rising by
+    less than 1 in all. That of a ring place is the length in meters up to the ring, on a
+    loop up to the first ring again; two more are those of the points of the first and the last end.
   - `along` is the mean step from ring to ring (`middle`), the longest cell of each
     band, on a loop scaled to whole tiles, or the length along the points of
     `profile`.
@@ -938,8 +947,10 @@ the block keeps the form. All take a `frame` and a `slot`.
   `weights` `by_place` the weight of a point is its place along the branch, from 0 to 1, but
   where the block states it: a `limb` or a `leaf` whose `weight` is `along` gives each ring its
   share of the length. `one` gives all other points the `weight` of the node, for a clump at the end of a limb.
+  `ends` gives every point 0 up to the middle of the branch and 1 past it, for a beam whose end faces move as a whole.
 - **`leaf_coordinate`** makes parts flutter as leaves: 0 out to `inner` beyond the point
-  nearest to `attachment`, rising to `flutter` at the farthest. `leaf` has `flutters` for the
+  nearest to `attachment`, rising to `flutter` at the farthest. With `measure` `height` it rises with
+  the height over the attachment, along the y of the parts. `leaf` has `flutters` for the
   same along or across itself.
 - Every part node carries the wind on: transforms (they move the root and the tip), repeats, switches, for-each
   groups and `weld`, which keeps the wind of the first of the points it joins. The
@@ -960,6 +971,7 @@ warning (`get_evaluation_problem()`), which refuses a level kit shape at those v
 | `rock_face` | `points`: a grid of a face of rock, `columns` + 1 to a row | `make_kit_rock_face()` |
 | `grid_solid` | a part: the solid behind (`wall`) or under (`ground`) a grid of points | `add_kit_grid_solid()` |
 | `loft_lengths` | `along` and `around`: the longest line through rings of points, and the longest ring | `get_kit_loft_lengths()` |
+| `loft_slope` | `degrees`: the steepest facet of rings with the cells 1, from `first ring` on, and of the fan to `last point` | `get_kit_loft_steepest_degrees()` |
 | `hex_lattice` | a `profile` of (x, z), its `count` and the `spacing` used | `make_kit_hex_lattice()` |
 | `limit_rise` | the `points`, each lowered to at most `rise` over those within `reach` | `limit_kit_rise()` |
 

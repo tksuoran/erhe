@@ -132,6 +132,7 @@ constexpr Node_type c_node_types[] = {
     { "rock_face",               &make_node<Rock_face_node> },
     { "grid_solid",              &make_node<Grid_solid_node> },
     { "loft_lengths",            &make_node<Loft_lengths_node> },
+    { "loft_slope",              &make_node<Loft_slope_node> },
     { "hex_lattice",             &make_node<Hex_lattice_node> },
     { "limit_rise",              &make_node<Limit_rise_node> },
     { "trunk",                   &make_node<Trunk_node> },

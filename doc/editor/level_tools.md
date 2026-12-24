@@ -3540,7 +3540,8 @@ with the scope's `set_w1()` for the vertices added after it in a station
 loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x)` on an
 added vertex. `add_loft()` takes a per-ring w1 span (`ring_w1`) inside a
 scope: each ring takes its value and a fan end's point its end ring's, so
-a limb's whole root ring sits at w1 = 0.
+a limb's whole root ring sits at w1 = 0. `Kit_mesh_builder::set_w1_by_end(first)`
+does the same for a straight beam: 1 past the middle of the branch, else 0.
 `Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
 added vertex on a branch of its own outside any scope, for the radial
 branches of one ring solid or a part built before its branch is known; it
@@ -3557,7 +3558,8 @@ flutters along the node's axes);
 `set_leaf_x_by_distance(first, attachment, inner, tip_x)` gives the
 vertices from first to the last added 0 out to `inner` beyond the one
 nearest to the attachment point, rising with the distance from it to
-`tip_x` at the farthest. `Kit_leaf::leaf_x` (`Kit_leaf_x`) says how a
+`tip_x` at the farthest, and `set_leaf_x_by_height()` the same by the height over it (a canopy block
+of the blocky tree). `Kit_leaf::leaf_x` (`Kit_leaf_x`) says how a
 swept leaf takes it: `none` (0: a stalk, a stiff or dead leaf), `along`
 (by the distance from its base: a blade) or `across` (the distance from
 the midrib over the widest half width, times the station's taper: a

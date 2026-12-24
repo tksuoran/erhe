@@ -108,6 +108,22 @@ void Kit_mesh_builder::set_leaf_x_by_distance(const uint32_t first, const glm::v
     }
 }
 
+void Kit_mesh_builder::set_leaf_x_by_height(const uint32_t first, const glm::vec3& attachment, const glm::vec3& up, const float inner, const float tip_x)
+{
+    const uint32_t end = static_cast<uint32_t>(m_positions.size());
+    ERHE_VERIFY(first < end);
+    const float start   = std::max(inner, 0.0f);
+    float       highest = start;
+    for (uint32_t v = first; v < end; ++v) {
+        highest = std::max(highest, glm::dot(m_positions[v] - attachment, up));
+    }
+    const float span = highest - start;
+    for (uint32_t v = first; v < end; ++v) {
+        const float share = (span > 0.0f) ? std::clamp((glm::dot(m_positions[v] - attachment, up) - start) / span, 0.0f, 1.0f) : 0.0f;
+        set_vertex_leaf_x(v, tip_x * share);
+    }
+}
+
 void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_wind_branch& branch, const float w1)
 {
     ERHE_VERIFY(!m_wind_branch.has_value());
@@ -127,6 +143,17 @@ void Kit_mesh_builder::set_vertex_w1(const uint32_t vertex, const float w1)
 {
     ERHE_VERIFY(m_wind_branch.has_value() && (vertex < m_wind_vertices.size()));
     m_wind_vertices[vertex].branch_origin.w = w1;
+}
+
+void Kit_mesh_builder::set_w1_by_end(const uint32_t first)
+{
+    ERHE_VERIFY(m_wind_branch.has_value());
+    const glm::vec3 root = m_wind_branch->root;
+    const glm::vec3 axis = m_wind_branch->tip - root;
+    for (uint32_t v = first, end = static_cast<uint32_t>(m_positions.size()); v < end; ++v) {
+        const bool at_tip = glm::dot(m_positions[v] - root, axis) > (0.5f * glm::dot(axis, axis));
+        set_vertex_w1(v, at_tip ? 1.0f : 0.0f);
+    }
 }
 
 auto Kit_mesh_builder::is_in_wind_branch() const -> bool

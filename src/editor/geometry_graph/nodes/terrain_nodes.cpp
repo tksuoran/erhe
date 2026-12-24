@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <utility>
 
 namespace editor {
@@ -97,6 +99,17 @@ constexpr const char*  c_lengths_wraps[]    = {"closed", "open"}; // Kit_loft_wr
 constexpr Block_choice c_lengths_choices[]  = {{.key = "wrap", .label = "Rings", .tooltip = "closed - a ring goes on from its last point to its first\nopen - it is a row", .names = c_lengths_wraps}};
 constexpr Block_output c_lengths_outputs[]  = {{.name = "along", .key = Geometry_pin_key::float_value}, {.name = "around", .key = Geometry_pin_key::float_value}};
 
+enum Slope_row : std::size_t { slope_points = 0, slope_ring_points, slope_first_ring, slope_last_point };
+constexpr Block_input c_slope_inputs[] = {
+    {.name = "points",      .key = nullptr,       .type = Block_input_type::points, .tooltip = "Ring after ring, as those of a loft with the cells 1, each counter-clockwise seen from above"},
+    {.name = "ring points", .key = "ring_points", .type = Block_input_type::count,  .tooltip = "How many points a ring has", .value = glm::vec3{4.0f}},
+    {.name = "first ring",  .key = "first_ring",  .type = Block_input_type::count,  .tooltip = "The rings before this one do not count; from 0"},
+    {.name = "last point",  .key = "last_point",  .type = Block_input_type::vector, .tooltip = "Of an end in a point"}
+};
+constexpr const char*  c_slope_ends[]    = {"point", "open"};
+constexpr Block_choice c_slope_choices[] = {{.key = "last_end", .label = "Last end", .tooltip = "point - the facets from the last ring to the last point count too\nopen - they do not", .names = c_slope_ends}};
+constexpr Block_output c_slope_outputs[] = {{.name = "degrees", .key = Geometry_pin_key::float_value}};
+
 enum Lattice_row : std::size_t { lattice_radius = 0, lattice_spacing, lattice_most };
 constexpr Block_input c_lattice_inputs[] = {
     {.name = "radius",  .key = "radius",  .type = Block_input_type::number, .tooltip = "The cells stay in a circle about 0", .value = glm::vec3{1.0f}},
@@ -130,6 +143,18 @@ constexpr Block_input c_rise_inputs[] = {
 [[nodiscard]] auto is_slot(const int slot) -> bool
 {
     return (slot >= 0) && (slot <= c_last_kit_part_slot);
+}
+
+// Why the points make no rings of n, else empty.
+[[nodiscard]] auto refuse_rings(const std::shared_ptr<const Point_cloud>& points, const int n, const int least) -> std::string
+{
+    if (!points) {
+        return "there is no list of points";
+    }
+    if ((n < least) || points->positions.empty() || ((points->positions.size() % static_cast<std::size_t>(n)) != 0)) {
+        return fmt::format("{} points make no rings of {}", points->positions.size(), n);
+    }
+    return {};
 }
 
 [[nodiscard]] auto get_amounts(const std::shared_ptr<const Point_cloud>& points) -> std::vector<float>
@@ -306,17 +331,39 @@ auto Loft_lengths_node::make() const -> Made
 {
     const std::shared_ptr<const Point_cloud> points = get_input(lengths_points).get_points();
     const int                                n      = get_count(lengths_ring_points);
-    if (!points) {
-        return Made{.refusal = "there is no list of points"};
-    }
-    if ((n < 1) || points->positions.empty() || ((points->positions.size() % static_cast<std::size_t>(n)) != 0)) {
-        return Made{.refusal = fmt::format("{} points make no rings of {}", points->positions.size(), n)};
+    if (std::string refusal = refuse_rings(points, n, 1); !refusal.empty()) {
+        return Made{.refusal = std::move(refusal)};
     }
     const Kit_loft_lengths lengths = get_kit_loft_lengths(points->positions, n, get_choice<Kit_loft_wrap>(0));
     if (!std::isfinite(lengths.along) || !std::isfinite(lengths.around)) {
         return Made{.refusal = "a point is not finite"};
     }
     return Made{.values = {Geometry_payload{.value = lengths.along}, Geometry_payload{.value = lengths.around}}};
+}
+
+Loft_slope_node::Loft_slope_node()
+    : Block_part_node{"Loft Slope", Block_table{.inputs = c_slope_inputs, .choices = c_slope_choices, .slot = Block_slot::none, .outputs = c_slope_outputs}}
+{
+}
+
+auto Loft_slope_node::make() const -> Made
+{
+    const std::shared_ptr<const Point_cloud> points = get_input(slope_points).get_points();
+    const int                                n      = get_count(slope_ring_points);
+    if (std::string refusal = refuse_rings(points, n, 3); !refusal.empty()) {
+        return Made{.refusal = std::move(refusal)};
+    }
+    if (!std::ranges::all_of(points->positions, [](const glm::vec3& p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); })) {
+        return Made{.refusal = "a point is not finite"};
+    }
+    const std::size_t rings      = points->positions.size() / static_cast<std::size_t>(n);
+    const int         first_ring = get_count(slope_first_ring);
+    if ((first_ring < 0) || (static_cast<std::size_t>(first_ring) >= rings)) {
+        return Made{.refusal = fmt::format("The first ring is {} of {}, counted from 0", first_ring, rings)};
+    }
+    const std::span<const glm::vec3> counted    = std::span<const glm::vec3>{points->positions}.subspan(static_cast<std::size_t>(first_ring) * static_cast<std::size_t>(n));
+    const std::optional<glm::vec3>   last_point = (get_choice<int>(0) == 0) ? std::optional<glm::vec3>{get_vector(slope_last_point)} : std::nullopt;
+    return Made{.values = {Geometry_payload{.value = get_kit_loft_steepest_degrees(counted, n, last_point)}}};
 }
 
 Hex_lattice_node::Hex_lattice_node()

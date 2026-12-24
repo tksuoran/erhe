@@ -273,6 +273,8 @@ public:
     // The leaf coordinate of the vertices from first to the last added: 0 out to inner beyond the one nearest to
     // attachment, rising with the distance from attachment to tip_x at the farthest.
     void set_leaf_x_by_distance(uint32_t first, const glm::vec3& attachment, float inner, float tip_x);
+    // The same by the height over attachment along up, a unit vector: 0 up to inner over it, tip_x at the highest.
+    void set_leaf_x_by_height(uint32_t first, const glm::vec3& attachment, const glm::vec3& up, float inner, float tip_x);
     // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid); its leaf
     // coordinate stays.
     void set_vertex_wind_branch(uint32_t vertex, const Kit_wind_branch& branch, float w1);
@@ -280,6 +282,8 @@ public:
     [[nodiscard]] auto is_in_wind_branch() const -> bool;
     // The w1 of an added vertex of the open branch scope.
     void set_vertex_w1    (uint32_t vertex, float w1);
+    // The w1 of the vertices of the open branch scope from first to the last added: 1 past the middle of the branch, else 0.
+    void set_w1_by_end    (uint32_t first);
     // Inside a branch scope: as Kit_wind_branch_scope::set_w1(), for a helper given the builder alone.
     void set_wind_w1      (float w1);
 

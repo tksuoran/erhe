@@ -35,6 +35,9 @@ constexpr std::size_t c_loft_around_length_slot = 6;
 constexpr std::size_t c_loft_seam_point_slot    = 7;
 constexpr std::size_t c_loft_piece_count_slot   = 8;
 constexpr std::size_t c_loft_along_length_slot  = 9;
+constexpr std::size_t c_loft_cell_slots_slot    = 10;
+constexpr std::size_t c_loft_point_places_slot  = 11;
+constexpr std::size_t c_loft_ring_places_slot   = 12;
 
 constexpr std::size_t c_sweep_frame_slot      = 0;
 constexpr std::size_t c_sweep_centers_slot    = 1;
@@ -182,6 +185,9 @@ Loft_part_node::Loft_part_node()
     make_input_pin(Geometry_pin_key::int_value,   "seam point");
     make_input_pin(Geometry_pin_key::int_value,   "piece count");
     make_input_pin(Geometry_pin_key::float_value, "along length");
+    make_input_pin(Geometry_pin_key::points,      "cell slots");
+    make_input_pin(Geometry_pin_key::points,      "point places");
+    make_input_pin(Geometry_pin_key::points,      "ring places");
     make_output_pin(Geometry_pin_key::part, "part");
 }
 
@@ -217,6 +223,26 @@ auto Loft_part_node::make_lists(const std::size_t point_count, Kit_loft_shape& i
     const std::size_t n = point_count / m;
     if (std::string refusal = m_pieces.make(m, get_input(c_loft_piece_count_slot).get_int(m_piece_count), io_shape.pieces); !refusal.empty()) {
         return refusal;
+    }
+    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot}) {
+        const std::shared_ptr<const Point_cloud> list = get_input(slot).get_points();
+        if (!list && !is_linked(get_input_pins()[slot])) {
+            continue;
+        }
+        if (!list || list->positions.empty()) {
+            return fmt::format("The {} have no points", get_input_pins()[slot].get_name());
+        }
+        for (const glm::vec3& point : list->positions) {
+            if (slot == c_loft_cell_slots_slot) {
+                io_shape.cell_slots.push_back(((point.x >= -1.0f) && (point.x <= static_cast<float>(c_last_kit_part_slot)) && (point.x == std::round(point.x))) ? static_cast<int>(point.x) : -2);
+            } else {
+                ((slot == c_loft_point_places_slot) ? io_shape.point_s : io_shape.ring_t).push_back(point.x);
+            }
+        }
+    }
+    if (!io_shape.is_loop() && (io_shape.ring_t.size() == (n + 2))) {
+        io_shape.end_t.assign(io_shape.ring_t.end() - 2, io_shape.ring_t.end());
+        io_shape.ring_t.resize(n);
     }
     const std::size_t band_count = io_shape.is_loop() ? n : ((n > 0) ? (n - 1) : 0);
     if (!m_cells.is_empty()) {
@@ -278,10 +304,13 @@ void Loft_part_node::evaluate(Geometry_graph&)
 
 void Loft_part_node::make_shown(Shown& out) const
 {
-    out.inputs.resize(c_loft_profile_slot + 1);
+    out.inputs.resize(c_loft_ring_places_slot + 1);
     out.inputs[c_loft_frame_slot]   = is_linked(get_input_pins()[c_loft_frame_slot]) ? "linked" : "identity";
     out.inputs[c_loft_points_slot]  = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_loft_points_slot).get_points()}, "none");
     out.inputs[c_loft_profile_slot] = get_point_text(get_input(c_loft_profile_slot).get_profile(), "none");
+    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot}) {
+        out.inputs[slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(slot).get_points()}, "none");
+    }
     show_part_refusal(get_output(0).get_part(), out.warnings);
 }
 
@@ -289,7 +318,7 @@ void Loft_part_node::imgui()
 {
     constexpr const char* c_ends   [] = {"Polygon", "Point", "Open", "Loop"};
     constexpr const char* c_maps   [] = {"Around", "Along"};
-    constexpr const char* c_arounds[] = {"Longest ring", "Widest cell"};
+    constexpr const char* c_arounds[] = {"Longest ring", "Widest cell", "All rings"};
     show_input_text(c_loft_frame_slot);
     show_input_text(c_loft_points_slot);
     const Kit_loft_shape shape = get_shape();
@@ -310,7 +339,9 @@ void Loft_part_node::imgui()
     }
     is_changed = graph_enum_row("Texture map", m_shape.map, c_maps, content_scale()) || is_changed;
     is_changed = graph_enum_row("Around", m_shape.around, c_arounds, content_scale()) || is_changed;
-    ImGui::SetItemTooltip("%s", "Each point's share of the way around, and the length around where it is 0 below");
+    ImGui::SetItemTooltip("%s", "Each point's share of the way around: that on the longest ring, by the widest cell of each column, or by all rings together. The length around is that of the longest ring or of the widest cells where it is 0 below");
+    show_input_text(c_loft_point_places_slot);
+    ImGui::SetItemTooltip("%s", "In place of it: the x of each is the share of a point of a ring, rising by less than 1 in all");
     is_changed = graph_input_row(get_input_pins()[c_loft_around_length_slot], "around length", m_shape.around_length, shape.around_length, Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 1.0e6f}) || is_changed;
     is_changed = graph_enum_row("Along", m_shape.along, c_along_names, content_scale()) || is_changed;
     ImGui::SetItemTooltip("%s", c_along_tooltip);
@@ -318,6 +349,8 @@ void Loft_part_node::imgui()
         is_changed = graph_input_row(pin, "along length", m_shape.along_length, shape.along_length, Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 1.0e6f}) || is_changed;
         ImGui::SetItemTooltip("%s", "The length that the longest cells of the bands share; 0: their sum");
     }
+    show_input_text(c_loft_ring_places_slot);
+    ImGui::SetItemTooltip("%s", "In place of Along: the x of each is the length in meters up to a ring, on a loop up to the first again; then, if there are two more, up to the points of the first and the last end");
     is_changed = graph_input_row(
         get_input_pins()[c_loft_seam_point_slot], "seam point", m_shape.seam_point, shape.seam_point,
         Graph_drag{.speed = 0.05f, .min_value = static_cast<float>(c_kit_loft_seam_by_rule), .max_value = static_cast<float>(c_max_kit_part_segments - 1), .flags = ImGuiSliderFlags_AlwaysClamp}
@@ -332,6 +365,8 @@ void Loft_part_node::imgui()
         ImGui::SetItemTooltip("%s", "How often the pieces repeat; i counts from 0");
     }
     is_changed = slot_imgui("Slot",       m_slot,             0)                   || is_changed;
+    show_input_text(c_loft_cell_slots_slot);
+    ImGui::SetItemTooltip("%s", "The x of each is the slot of a cell, band after band, and then, if there are more, of the cells of the ends in a point; -1: as its band or end");
     is_changed = slot_imgui("First slot", m_shape.first_slot, c_kit_part_own_slot) || is_changed;
     is_changed = slot_imgui("Last slot",  m_shape.last_slot,  c_kit_part_own_slot) || is_changed;
     if (is_changed) {
@@ -383,7 +418,7 @@ auto Loft_part_node::read_fields(const nlohmann::json& in) -> std::string
     reader.read_vec3  ("first_point",   shape.first_point);
     reader.read_vec3  ("last_point",    shape.last_point);
     reader.read_name  ("map",           Kit_loft_part_map::along, shape.map);
-    reader.read_name  ("around",        Kit_loft_around::widest_cell, shape.around);
+    reader.read_name  ("around",        Kit_loft_around::all_rings, shape.around);
     reader.read_float ("around_length", shape.around_length);
     reader.read_name  ("along",         Kit_along::profile, shape.along);
     reader.read_float ("along_length",  shape.along_length);

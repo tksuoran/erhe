@@ -952,31 +952,6 @@ enum class Shell_form : unsigned int { conch = 0, scallop, starfish };
     return Shell_form::conch;
 }
 
-// Each point's share of the way around a loft's rings `first` to `first + count - 1`: its run over those rings summed by
-// their lengths, so no ring's own bulge (a lip's flare, the knobs) decides where the others' points lie.
-void get_ring_shares(
-    const std::span<const glm::vec3> points,
-    const uint32_t                   point_count,
-    const uint32_t                   first,
-    const uint32_t                   count,
-    std::vector<float>&              out_shares
-)
-{
-    out_shares.assign(point_count, 0.0f);
-    float total = 0.0f;
-    for (uint32_t r = first; r < (first + count); ++r) {
-        float run = 0.0f;
-        for (uint32_t i = 0; i < point_count; ++i) {
-            out_shares[i] += run;
-            run           += glm::length(points[(r * point_count) + ((i + 1) % point_count)] - points[(r * point_count) + i]);
-        }
-        total += run;
-    }
-    for (float& share : out_shares) {
-        share /= total;
-    }
-}
-
 // A scallop's upper valve over a flat underside: rays from the umbo at the back to the rim, a furrow and a rib in
 // turn, between the two ears along the hinge; an ear ends at a short ray beside the fan, which notches the outline.
 void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Kit_random& random)
@@ -1298,7 +1273,7 @@ void add_conch(Kit_mesh_builder& builder, const float size, const int ribs, Kit_
         }
     }
     std::vector<float> point_s;
-    get_ring_shares(points, count, 0, rings, point_s);
+    get_kit_ring_shares(points, n, point_s);
     std::vector<float> ring_t;
     get_kit_longest_cell_t(points, n, ring_t);
     add_loft(builder, Kit_loft{
@@ -1392,15 +1367,7 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
         builder.add_box(make_turned_frame(base_center + normal + aside + (up * kit_y_axis), yaw), glm::vec3{-bud, 0.0f, -bud}, glm::vec3{bud, 2.0f * bud, bud});
     }
     // The leaf coordinate: 0 on the block's foot, where its trunk or beam holds it, rising with the height to its top.
-    const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
-    float          top = base_center.y;
-    for (uint32_t v = first; v < end; ++v) {
-        top = std::max(top, builder.get_positions()[v].y);
-    }
-    for (uint32_t v = first; v < end; ++v) {
-        const float rise = builder.get_positions()[v].y - base_center.y;
-        builder.set_vertex_leaf_x(v, (top > base_center.y) ? std::clamp(rise / (top - base_center.y), 0.0f, 1.0f) : 0.0f);
-    }
+    builder.set_leaf_x_by_height(first, base_center, kit_y_axis, 0.0f, 1.0f);
 }
 
 void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1488,11 +1455,7 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const Kit_wind_branch_scope branch{builder, beam};
             const uint32_t beam_first = static_cast<uint32_t>(builder.get_positions().size());
             builder.add_beam(beam.root, beam.tip, 1.1f * trunk, 1.1f * trunk);
-            const glm::vec3 axis = beam.tip - beam.root;
-            for (uint32_t v = beam_first, end = static_cast<uint32_t>(builder.get_positions().size()); v < end; ++v) {
-                const bool at_tip = glm::dot(builder.get_positions()[v] - beam.root, axis) > (0.5f * glm::dot(axis, axis));
-                builder.set_vertex_w1(v, at_tip ? 1.0f : 0.0f);
-            }
+            builder.set_w1_by_end(beam_first);
         }
     }
     builder.write(mesh);

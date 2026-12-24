@@ -1439,6 +1439,7 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "rock_face",       .label = "Rock Face"},
                 Palette_entry{.type_name = "grid_solid",      .label = "Grid Solid"},
                 Palette_entry{.type_name = "loft_lengths",    .label = "Loft Lengths"},
+                Palette_entry{.type_name = "loft_slope",      .label = "Loft Slope"},
                 Palette_entry{.type_name = "hex_lattice",     .label = "Hex Lattice"},
                 Palette_entry{.type_name = "limit_rise",      .label = "Limit Rise"},
                 Palette_entry{.type_name = "trunk",           .label = "Trunk"},

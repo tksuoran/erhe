@@ -55,6 +55,19 @@ enum class Kit_weld_edges : unsigned int {
 };
 [[nodiscard]] auto c_str(Kit_weld_edges edges) -> const char*;
 
+// What the leaf coordinate of parts rises with.
+enum class Kit_leaf_measure : unsigned int {
+    distance = 0, // from the attachment
+    height        // over the attachment, along the y of the parts
+};
+
+// The w1 of parts on a wind branch.
+enum class Kit_part_w1 : unsigned int {
+    by_place = 0, // the projection on the branch, but where a block states it
+    stated,       // one value, but where a block states it
+    by_end        // Kit_mesh_builder::set_w1_by_end()
+};
+
 // Immutable and shared: joining, transforming and repeating make one entry that refers to the lists it is made from.
 class Kit_part_list
 {
@@ -98,9 +111,10 @@ public:
     public:
         std::shared_ptr<const Kit_part_list> list;
         Kit_wind_branch                      branch;
-        std::optional<float>                 w1; // of those no block states; empty: the projection on the branch
+        Kit_part_w1                          weights{Kit_part_w1::by_place};
+        float                                w1     {1.0f}; // Kit_part_w1::stated
     };
-    // The leaf coordinate of the vertices: Kit_mesh_builder::set_leaf_x_by_distance().
+    // The leaf coordinate of the vertices: Kit_mesh_builder::set_leaf_x_by_distance() or set_leaf_x_by_height().
     class Leaf
     {
     public:
@@ -108,6 +122,7 @@ public:
         glm::vec3                            attachment{0.0f};
         float                                inner     {0.0f};
         float                                tip_x     {1.0f};
+        Kit_leaf_measure                     measure   {Kit_leaf_measure::distance};
     };
     // A part its node could not make. A run leaves it out; a sink that needs every part refuses the list.
     class Refused
@@ -151,8 +166,8 @@ constexpr std::size_t c_max_kit_part_count = 10000;
 // The list on one skin: parts that meet share their points.
 [[nodiscard]] auto weld_kit_parts     (const std::shared_ptr<const Kit_part_list>& list, Kit_weld_edges edges) -> std::shared_ptr<const Kit_part_list>;
 // The list on the branch; refused where a part is on one already, or the branch has no length.
-[[nodiscard]] auto branch_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, std::optional<float> w1) -> std::shared_ptr<const Kit_part_list>;
-[[nodiscard]] auto set_kit_parts_leaf (const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, float inner, float tip_x) -> std::shared_ptr<const Kit_part_list>;
+[[nodiscard]] auto branch_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, Kit_part_w1 weights, float w1) -> std::shared_ptr<const Kit_part_list>;
+[[nodiscard]] auto set_kit_parts_leaf (const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, float inner, float tip_x, Kit_leaf_measure measure) -> std::shared_ptr<const Kit_part_list>;
 
 inline constexpr const char* c_kit_part_transform_refusal = "A part cannot be mirrored or flattened";
 // Finite, and neither mirrors nor flattens: a mirrored block would be inside out.

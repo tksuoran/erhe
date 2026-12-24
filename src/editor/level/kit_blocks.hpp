@@ -215,6 +215,11 @@ public:
 };
 // Of rings of point_count points.
 [[nodiscard]] auto get_kit_loft_lengths(std::span<const glm::vec3> points, int point_count, Kit_loft_wrap wrap) -> Kit_loft_lengths;
+// The steepest facet of a loft in degrees from level, 180 facing down: its cells are diagonal_a, its rings closed; with a last point also the fan to it.
+[[nodiscard]] auto get_kit_loft_steepest_degrees(std::span<const glm::vec3> points, int point_count, const std::optional<glm::vec3>& last_point) -> float;
+// Each point's share of the way around closed rings (a loft's point_s): its run over all rings summed by their lengths, so
+// no ring's own bulge decides where the others' points lie.
+void get_kit_ring_shares(std::span<const glm::vec3> points, int point_count, std::vector<float>& out_point_s);
 // The station_s of a wire by get_kit_longest_cell_t() over its four corners.
 void get_kit_wire_station_s(std::span<const Kit_sweep_station> points, float half_up, float half_side, std::vector<float>& out_station_s);
 

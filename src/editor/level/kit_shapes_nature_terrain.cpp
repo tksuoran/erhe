@@ -6,8 +6,6 @@
 #include "level/kit_rock_face.hpp"
 #include "level/kit_shapes.hpp"
 
-#include "erhe_geometry/geometry.hpp"
-
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 
@@ -469,7 +467,8 @@ private:
     std::array<float, 3> m_phases{};
 };
 
-void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
+// The rings of the patch: the outline on the ground, the edge's and the dome's.
+[[nodiscard]] auto make_ground_patch_rings(const Kit_parameter_values& values) -> std::vector<glm::vec3>
 {
     const float radius    = 0.5f * values.get_float("size");
     const float thickness = values.get_float("thickness");
@@ -487,6 +486,18 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
             points.emplace_back(r * std::cos(angle), ring.x, -r * std::sin(angle));
         }
     }
+    return points;
+}
+
+[[nodiscard]] auto get_ground_patch_top(const Kit_parameter_values& values) -> glm::vec3
+{
+    return glm::vec3{0.0f, values.get_float("thickness") + (values.get_float("dome") * values.get_float("size")), 0.0f};
+}
+
+void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
+{
+    const std::vector<glm::vec3> points   = make_ground_patch_rings(values);
+    const int                    segments = values.get_int("segments");
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_loft(builder, Kit_loft{
         .points        = points,
@@ -494,9 +505,9 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_end     = Kit_loft_end::fan,
         .last_end      = Kit_loft_end::fan,
         .first_point   = glm::vec3{0.0f},
-        .last_point    = glm::vec3{0.0f, thickness + dome, 0.0f},
+        .last_point    = get_ground_patch_top(values),
         .cell          = Kit_loft_cell::diagonal_a,
-        .around_length = kit_two_pi * radius,
+        .around_length = kit_two_pi * (0.5f * values.get_float("size")),
         .seam_point    = get_kit_loft_texture_seam_point(points, segments)
     });
     builder.write(mesh);
@@ -505,23 +516,9 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
 // The steepest top triangle of the patch in degrees; the bevelled edge, no higher than the thickness, is a step.
 [[nodiscard]] auto ground_patch_steepest_degrees(const Kit_parameter_values& values) -> float
 {
-    GEO::Mesh mesh{3, true};
-    generate_ground_patch(values, mesh);
-    const float edge     = values.get_float("thickness");
-    float       steepest = 0.0f;
-    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
-        std::array<glm::vec3, 3> p{};
-        for (GEO::index_t c = 0; c < 3; ++c) {
-            const GEO::vec3f q = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
-            p[c] = glm::vec3{q.x, q.y, q.z};
-        }
-        const glm::vec3 normal = glm::cross(p[1] - p[0], p[2] - p[0]);
-        if ((normal.y <= 0.0f) || (std::min({p[0].y, p[1].y, p[2].y}) < edge)) {
-            continue;
-        }
-        steepest = std::max(steepest, glm::degrees(std::acos(std::min(1.0f, normal.y / glm::length(normal)))));
-    }
-    return steepest;
+    const int                    segments = values.get_int("segments");
+    const std::vector<glm::vec3> points   = make_ground_patch_rings(values);
+    return get_kit_loft_steepest_degrees(std::span<const glm::vec3>{points}.subspan(static_cast<std::size_t>(segments)), segments, get_ground_patch_top(values));
 }
 
 } // anonymous namespace

@@ -1445,6 +1445,87 @@ TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
     EXPECT_FALSE(sweep.refuse_parameters({{"cell", "mirrored"}}).empty());
 }
 
+TEST(Geometry_graph_parts, a_loft_takes_the_places_of_points_and_rings_and_the_slots_of_cells)
+{
+    const nlohmann::json rows{"a = 2 * pi * (j + 0.3 * i) / m", "(2 - i * 0.5) * cos(a); i; -(2 - i * 0.5) * sin(a)"};
+    const nlohmann::json ends{{"ring_points", 5}, {"first_end", "point"}, {"last_end", "point"}, {"last_point", {0.0f, 3.0f, 0.0f}}, {"cells", "1"}, {"first_slot", 1}, {"last_slot", 2}, {"slot", 3}, {"seam_point", 0}};
+    Loft_case            loft;
+    Geometry_graph_node& rings  = loft.add_rings(rows, 3, 5);
+    Geometry_graph_node& part   = loft.test.add("loft", ends);
+    Geometry_graph_node& shares = loft.test.add("formula_points", {{"rows", {"i / 5 + 0.05 * (i % 2); 9; 9"}}, {"count", 5}});
+    Geometry_graph_node& places = loft.test.add("formula_points", {{"rows", {"2 * i; 0; 0", "if eq(i, 2): -7; 0; 0", "if eq(i, 2): 9; 0; 0"}}, {"count", 3}});
+    Geometry_graph_node& slots  = loft.test.add("formula_points", {{"rows", {"select(eq(j, 1), 4 + i, -1); 0; 0"}}, {"count", 4}, {"around", 5}}); // two bands and two ends
+    loft.test.connect(rings,  part, 1);
+    loft.test.connect(slots,  part, 10);
+    loft.test.connect(shares, part, 11);
+    loft.test.connect(places, part, 12);
+    const Bits                   bits   = loft.run(part);
+    const std::vector<glm::vec3> points = positions_of(rings);
+    const std::vector<float>     point_s{0.0f, 0.25f, 0.4f, 0.65f, 0.8f};
+    const std::vector<float>     ring_t {0.0f, 2.0f, 4.0f};
+    const std::vector<float>     end_t  {-7.0f, 9.0f};
+    const std::vector<uint32_t>  cell_slots    {3, 4, 3, 3, 3, 3, 5, 3, 3, 3};
+    const std::vector<uint32_t>  end_cell_slots{1, 6, 1, 1, 1, 2, 7, 2, 2, 2};
+    const auto make = [&](const editor::Kit_loft& expected) { return build([&expected](Kit_mesh_builder& builder) { static_cast<void>(editor::add_loft(builder, expected)); }); };
+    editor::Kit_loft expected{
+        .points = points, .point_count = 5, .first_end = editor::Kit_loft_end::fan, .last_end = editor::Kit_loft_end::fan, .last_point = glm::vec3{0.0f, 3.0f, 0.0f},
+        .cell = editor::Kit_loft_cell::diagonal_a, .cell_slots = cell_slots, .end_cell_slots = end_cell_slots, .point_s = point_s, .ring_t = ring_t, .end_t = end_t
+    };
+    EXPECT_EQ(bits, make(expected));
+
+    // The shares of all rings, and the slots of the bands alone.
+    Loft_case            measured;
+    Geometry_graph_node& same = measured.add_rings(rows, 3, 5);
+    Geometry_graph_node& all  = measured.test.add("loft", ends);
+    all.read_parameters({{"around", "all_rings"}});
+    Geometry_graph_node& bands = measured.test.add("formula_points", {{"rows", {"select(eq(j, 1), 4 + i, -1); 0; 0"}}, {"count", 2}, {"around", 5}});
+    measured.test.connect(same,  all, 1);
+    measured.test.connect(bands, all, 10);
+    std::vector<float>          ring_shares;
+    const std::vector<uint32_t> end_slots{1, 2};
+    editor::get_kit_ring_shares(points, 5, ring_shares);
+    expected.point_s        = ring_shares;
+    expected.ring_t         = {};
+    expected.end_t          = {};
+    expected.end_slots      = end_slots;
+    expected.end_cell_slots = {};
+    EXPECT_EQ(measured.run(all), make(expected));
+}
+
+TEST(Geometry_graph_parts, lists_that_do_not_fit_a_loft_are_refused)
+{
+    for (const auto& [slot, rows, count, message] : std::initializer_list<std::tuple<std::size_t, const char*, int, const char*>>{
+        {10, "0; 0; 0",                   5,  "There are 5 cell slots; the bands have 4 cells and the ends in a point 4"},
+        {10, "0; 0; 0",                   9,  "There are 9 cell slots"},
+        {10, "16; 0; 0",                  4,  "The slot of a cell is no whole number from -1 to 15"},
+        {10, "0.5; 0; 0",                 4,  "The slot of a cell is no whole number"},
+        {10, "-2; 0; 0",                  8,  "The slot of a cell is no whole number"},
+        {10, "1e30; 0; 0",                8,  "The slot of a cell is no whole number"},
+        {10, "1 / i; 0; 0",               4,  "The cell slots have no points"}, // nor has a list with a value that is not finite
+        {10, "0; 0; 0",                   0,  "The cell slots have no points"},
+        {11, "i / 3; 0; 0",               3,  "There are 3 point places; a ring has 4 points"},
+        {11, "0.5; 0; 0",                 4,  "The place 0.5 of the point 1 is not past"},
+        {11, "i / 3; 0; 0",               4,  "The point places go from 0 to 1"},
+        {12, "i; 0; 0",                   3,  "There are 3 ring places; it takes 2, and 2 more"},
+        {12, "-i; 0; 0",                  2,  "The place -1 of the ring 1 is before"},
+        {12, "i; 0; 0",                   2,  ""},
+        {12, "i; 0; 0",                   4,  ""},
+        {12, "0; 0; 0",                   2,  ""}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& points = test.add("formula_points", {{"rows", {"1; i; -1", "-1; i; -1", "-1; i; 1", "1; i; 1"}}, {"count", 2}});
+        Geometry_graph_node& list   = test.add("formula_points", {{"rows", {rows}}, {"count", count}});
+        Geometry_graph_node& part   = test.add("loft", {{"last_end", "point"}, {"last_point", {0.0f, 2.0f, 0.0f}}});
+        test.connect(points, part, 1);
+        test.connect(list,   part, slot);
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        ASSERT_EQ(warnings.size(), std::string_view{message}.empty() ? 0u : 1u) << rows << " " << message << (warnings.empty() ? "" : warnings.front());
+        EXPECT_TRUE(warnings.empty() || warnings.front().starts_with(message)) << warnings.front();
+        EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), warnings.empty() ? 1u : 0u);
+    }
+}
+
 TEST(Geometry_graph_parts, a_linked_profile_without_an_output_is_refused)
 {
     constexpr std::size_t c_centers_slot = 1;

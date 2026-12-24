@@ -469,6 +469,7 @@ auto c_str(const Kit_loft_around around) -> const char*
     switch (around) {
         case Kit_loft_around::longest_ring: return "longest_ring";
         case Kit_loft_around::widest_cell:  return "widest_cell";
+        case Kit_loft_around::all_rings:    return "all_rings";
         default:                            return "?";
     }
 }
@@ -487,6 +488,55 @@ auto Kit_loft_shape::is_loop() const -> bool
 {
     return (first_end == Kit_loft_part_end::loop) || (last_end == Kit_loft_part_end::loop);
 }
+
+namespace {
+
+// The lists of a loft that are given in place of those the block measures, and the slots of cells.
+[[nodiscard]] auto check_loft_lists(const Kit_loft_shape& shape, const std::size_t n, const std::size_t rings) -> std::string
+{
+    if (!shape.point_s.empty()) {
+        if (shape.point_s.size() != n) {
+            return fmt::format("There are {} point places; a ring has {} points", shape.point_s.size(), n);
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!std::isfinite(shape.point_s[i]) || ((i > 0) && !(shape.point_s[i] > shape.point_s[i - 1]))) {
+                return fmt::format("The place {} of the point {} is not past that of the point before it", shape.point_s[i], i);
+            }
+        }
+        if (!((shape.point_s.back() - shape.point_s.front()) < 1.0f)) {
+            return fmt::format("The point places go from {} to {}; they are shares of one way around", shape.point_s.front(), shape.point_s.back());
+        }
+    }
+    if (!shape.ring_t.empty()) {
+        const std::size_t stations = shape.is_loop() ? (rings + 1) : rings;
+        if (shape.ring_t.size() != stations) {
+            return fmt::format("There are {} ring places; it takes {}, and 2 more for the points of the ends", shape.ring_t.size(), stations);
+        }
+        for (std::size_t r = 0; r < stations; ++r) {
+            if (!std::isfinite(shape.ring_t[r]) || ((r > 0) && !(shape.ring_t[r] >= shape.ring_t[r - 1]))) {
+                return fmt::format("The place {} of the ring {} is before that of the ring before it", shape.ring_t[r], r);
+            }
+        }
+        if (!std::ranges::all_of(shape.end_t, [](const float t) { return std::isfinite(t); })) {
+            return "The place of the point of an end is not finite";
+        }
+    }
+    if (!shape.cell_slots.empty()) {
+        const std::size_t cells     = (shape.is_loop() ? rings : (rings - 1)) * n;
+        const std::size_t end_cells = shape.is_loop() ? 0 : (((shape.first_end == Kit_loft_part_end::point) ? n : 0) + ((shape.last_end == Kit_loft_part_end::point) ? n : 0));
+        if ((shape.cell_slots.size() != cells) && (shape.cell_slots.size() != (cells + end_cells))) {
+            return fmt::format("There are {} cell slots; the bands have {} cells and the ends in a point {}", shape.cell_slots.size(), cells, end_cells);
+        }
+        for (const int slot : shape.cell_slots) {
+            if ((slot < c_kit_part_own_slot) || (slot > c_last_kit_part_slot)) {
+                return fmt::format("The slot of a cell is no whole number from {} to {}", c_kit_part_own_slot, c_last_kit_part_slot);
+            }
+        }
+    }
+    return {};
+}
+
+} // anonymous namespace
 
 auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& shape, const Kit_profile* const profile) -> std::string
 {
@@ -513,6 +563,9 @@ auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& 
     }
     if ((shape.seam_point < c_kit_loft_seam_by_rule) || (shape.seam_point >= shape.ring_points)) {
         return fmt::format("The seam is at the point {} of {}, counted from 0", shape.seam_point, n);
+    }
+    if (std::string refusal = check_loft_lists(shape, n, rings); !refusal.empty()) {
+        return refusal;
     }
     if (std::string refusal = check_along_profile(shape.along, profile, shape.is_loop() ? (rings + 1) : rings); !refusal.empty()) {
         return refusal;
@@ -572,8 +625,10 @@ void Kit_loft_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, co
         .around_length = m_shape.around_length,
         .flat_frame    = get_kit_flat_frame(frame)
     };
-    std::vector<float> ring_t;
-    if (m_shape.along == Kit_along::profile) {
+    std::vector<float> ring_t = m_shape.ring_t;
+    if (!ring_t.empty()) {
+        loft.end_t = m_shape.end_t;
+    } else if (m_shape.along == Kit_along::profile) {
         get_profile_lengths(*m_profile, station_count, ring_t);
     } else if (m_shape.along == Kit_along::longest_cell) {
         if (is_loop) {
@@ -595,6 +650,11 @@ void Kit_loft_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, co
     if (m_shape.around == Kit_loft_around::widest_cell) {
         const float length = get_kit_widest_cell_s(points, m_shape.ring_points, Kit_loft_wrap::closed, point_s);
         loft.around_length = (m_shape.around_length > 0.0f) ? m_shape.around_length : length;
+    } else if (m_shape.around == Kit_loft_around::all_rings) {
+        get_kit_ring_shares(points, m_shape.ring_points, point_s);
+    }
+    if (!m_shape.point_s.empty()) {
+        point_s = m_shape.point_s;
     }
     std::vector<uint32_t> band_slots;
     if (m_profile && !m_profile->slots.empty()) {
@@ -607,6 +667,18 @@ void Kit_loft_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, co
         resolve_slot(m_shape.first_slot, band_slots.empty() ? builder.get_slot() : band_slots.front()),
         resolve_slot(m_shape.last_slot,  band_slots.empty() ? builder.get_slot() : band_slots.back())
     };
+    const std::size_t     cell_count = (station_count - 1) * n;
+    std::vector<uint32_t> cell_slots;
+    for (std::size_t i = 0; i < m_shape.cell_slots.size(); ++i) {
+        const bool     is_last_end = (i >= cell_count) && ((m_shape.first_end != Kit_loft_part_end::point) || (i >= (cell_count + n)));
+        const uint32_t whole       = (i >= cell_count) ? end_slots[is_last_end ? 1 : 0] : (band_slots.empty() ? builder.get_slot() : band_slots[i / n]);
+        cell_slots.push_back(resolve_slot(m_shape.cell_slots[i], whole));
+    }
+    const std::span<const uint32_t> all_cell_slots{cell_slots};
+    if (!cell_slots.empty()) {
+        loft.cell_slots     = all_cell_slots.first(cell_count);
+        loft.end_cell_slots = all_cell_slots.subspan(cell_count);
+    }
     loft.points     = points;
     loft.ring_t     = ring_t;
     loft.point_s    = point_s;
@@ -626,6 +698,9 @@ auto Kit_loft_part::get_slot_count() const -> std::size_t
     int last = std::max(m_shape.first_slot, m_shape.last_slot);
     if (m_profile && !m_profile->slots.empty()) {
         last = std::max(last, *std::ranges::max_element(m_profile->slots));
+    }
+    if (!m_shape.cell_slots.empty()) {
+        last = std::max(last, *std::ranges::max_element(m_shape.cell_slots));
     }
     return static_cast<std::size_t>(last + 1);
 }

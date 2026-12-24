@@ -26,6 +26,13 @@ namespace editor {
 
 namespace {
 
+// get_kit_around_y() with the sine and the cosine rounded from double, as the formulas of a shape file have them: facets far
+// out and nearly level show the last bit of a point.
+[[nodiscard]] auto get_rounded_around_y(const float angle) -> glm::vec3
+{
+    return glm::vec3{static_cast<float>(std::cos(static_cast<double>(angle))), 0.0f, static_cast<float>(-std::sin(static_cast<double>(angle)))};
+}
+
 // Radius factors in [1 - depth, 1] around a ring: three lobes of random phase and weight, so an outline is no circle.
 class Lobes
 {
@@ -212,7 +219,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float offset = random.next_range(-0.22f, 0.22f);
         gullies[i]    = random.next_unit();
         point_s[i]    = (static_cast<float>(i) + offset) / static_cast<float>(n);
-        directions[i] = get_kit_around_y(kit_two_pi * point_s[i]);
+        directions[i] = get_rounded_around_y(kit_two_pi * point_s[i]);
     }
 
     // Two benches by angle, from a stream of their own: the columns within each one's window; 2 is a full bench,
@@ -340,7 +347,7 @@ public:
     // is the same at every detail).
     [[nodiscard]] auto get_point(const Lobes& lobes, const float angle, const float t) const -> glm::vec3
     {
-        const glm::vec3 rim  = (radius * lobes.get(angle)) * get_kit_around_y(angle);
+        const glm::vec3 rim  = (radius * lobes.get(angle)) * get_rounded_around_y(angle);
         const glm::vec3 p    = crest + (t * (rim - crest));
         const float     spur = std::cos((2.0f * angle) + spur_phase);
         return glm::vec3{p.x, height * hill_profile(t) * (1.0f + (hill_middle(t) * hill_spur_rise * spur)), p.z};
@@ -362,14 +369,14 @@ public:
     std::vector<glm::vec3> rim(n);
     for (uint32_t i = 0; i < n; ++i) {
         const float offset = random.next_range(-0.15f, 0.15f);
-        rim[i] = (surface.radius * column_lobes[i]) * get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
+        rim[i] = (surface.radius * column_lobes[i]) * get_rounded_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
     }
     // The crest stands toward a direction drawn by angle, not by column, from a stream of its own, so neither the
     // columns nor their draws move it (the columns follow the detail).
     Kit_random crest_random{values.get_seed(), "hill crest"};
     surface.steep_angle = crest_random.next_range(0.0f, kit_two_pi);
     const float crest_draw = crest_random.next_range(hill_crest_reach_min, hill_crest_reach_max);
-    surface.crest = (crest_draw * surface.radius * lobes.get(surface.steep_angle)) * get_kit_around_y(surface.steep_angle);
+    surface.crest = (crest_draw * surface.radius * lobes.get(surface.steep_angle)) * get_rounded_around_y(surface.steep_angle);
     // A spur: the flank stands higher along one direction and lower across it.
     surface.spur_phase = crest_random.next_range(0.0f, kit_two_pi);
     for (uint32_t r = 0; r < surface.rings; ++r) {
@@ -390,26 +397,7 @@ public:
 // The steepest of the hill's facets, in degrees from level.
 [[nodiscard]] auto get_hill_steepest_degrees(const Hill_surface& surface) -> float
 {
-    float lowest_up = 1.0f;
-    const auto visit = [&surface, &lowest_up](const std::size_t a, const std::size_t b, const std::size_t c) {
-        const glm::vec3 normal = glm::normalize(glm::cross(surface.points[b] - surface.points[a], surface.points[c] - surface.points[a]));
-        lowest_up = std::min(lowest_up, normal.y);
-    };
-    const std::size_t n     = surface.n;
-    const std::size_t crest = surface.points.size() - 1;
-    for (std::size_t r = 0; r < surface.rings; ++r) {
-        for (std::size_t i = 0; i < n; ++i) {
-            const std::size_t j     = (i + 1) % n;
-            const std::size_t lower = r * n;
-            if ((r + 1) == surface.rings) {
-                visit(lower + i, lower + j, crest);
-                continue;
-            }
-            visit(lower + i, lower + j, lower + n + j);
-            visit(lower + i, lower + n + j, lower + n + i);
-        }
-    }
-    return glm::degrees(std::acos(std::clamp(lowest_up, -1.0f, 1.0f)));
+    return get_kit_loft_steepest_degrees(std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * surface.n), static_cast<int>(surface.n), surface.points.back());
 }
 
 constexpr int      hill_rock_max         = 4;

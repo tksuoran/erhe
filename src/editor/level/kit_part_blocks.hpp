@@ -145,7 +145,8 @@ enum class Kit_loft_part_map : unsigned int {
 // The texture's length around the rings of a loft and each point's share of it.
 enum class Kit_loft_around : unsigned int {
     longest_ring = 0, // as measured along the longest ring
-    widest_cell       // get_kit_widest_cell_s()
+    widest_cell,      // get_kit_widest_cell_s()
+    all_rings         // get_kit_ring_shares(), the length that of the longest ring
 };
 [[nodiscard]] auto c_str(Kit_loft_around around) -> const char*;
 
@@ -179,6 +180,10 @@ public:
     float                              around_length{0.0f}; // metres; 0: by around
     Kit_along                          along        {Kit_along::middle};
     float                              along_length {0.0f}; // of the longest_cell, metres; 0: as measured
+    std::vector<float>                 point_s;            // when given: each point's share of the way around, in place of around's
+    std::vector<float>                 ring_t;             // when given: each ring's metres along, a loop's closing one too, in place of along's
+    std::vector<float>                 end_t;              // with ring_t: those of the points of the two ends
+    std::vector<int>                   cell_slots;         // when given: per cell, band after band, then per cell of the ends in a point
     int                                seam_point   {c_kit_loft_seam_by_rule};
     int                                first_slot   {c_kit_part_own_slot}; // own: that of the band beside the end
     int                                last_slot    {c_kit_part_own_slot};
