@@ -97,7 +97,7 @@ whole toolbar fits the viewport of the default layout:
 | Snap with Move | Point, Edge, Face |
 | Select menu: All, None, Invert, Linked | Point, Corner, Edge, Face |
 | Vectors menu: which frame vectors are drawn, and their length (section 5) | Point, Corner, Edge, Face |
-| Crease menu: "Loop stops at creases"; in Edge mode also the crease sharpness of the selected edges | Point, Corner, Edge |
+| Crease menu: "Loop stops at creases" and the crease sharpness of the selected edges | Edge |
 
 ### Box and paint select
 
@@ -120,24 +120,26 @@ modes project the vertices or corner marks on the CPU (section 7).
 
 ### Loop and ring select
 
-Two `Component_loop_select_command`s bound to the left mouse button (on
+Loop and ring select exist in Edge and Face mode (`has_loop_select()`). Two
+`Component_loop_select_command`s are bound to the left mouse button (on
 release) with an exact modifier mask, so at the tool's priority they
 dispatch before the mask-less single-click select, and the fly camera's Alt
 drags (right and middle button) are unaffected:
 
 | Command | Keys | Action |
 |---------|------|--------|
-| `Mesh_component_selection.loop_select` | Alt+click, Shift+Alt+click | Edge loop (vertex, corner and edge mode), face loop (face mode) |
-| `Mesh_component_selection.ring_select` | Ctrl+Alt+click, Shift+Ctrl+Alt+click | Edge ring (vertex, corner and edge mode), face loop (face mode) |
+| `Mesh_component_selection.loop_select` | Alt+click, Shift+Alt+click | Edge loop (edge mode), face loop (face mode) |
+| `Mesh_component_selection.ring_select` | Ctrl+Alt+click, Shift+Ctrl+Alt+click | Edge ring (edge mode), face loop (face mode) |
+
+In Point and Corner mode the commands leave the click to the single-click
+select, which treats it as a click without Alt (Shift and Ctrl extend).
 
 The walk starts from the picked edge, which is the facet boundary edge
 nearest to the pointer in every mode (section 4), and runs the walkers of
 `erhe_geometry/topology.hpp` (`doc/erhe/geometry.md`) through
-`Mesh_component_selection::select_loop()`. The walked elements go into the
-current mode's set: edge mode takes the walked edges, vertex mode their
-vertices, corner mode the corners at their ends in the facets beside them, face
-mode the walked facets; then the selection flushes (section
-3). A plain click replaces the selection; Shift extends it, or deselects the
+`Mesh_component_selection::select_loop()`. Edge mode takes the walked edges
+and face mode the walked facets; then the selection flushes (section 3).
+A plain click replaces the selection; Shift extends it, or deselects the
 walked set when every element of it is already selected. The walk needs the
 Geometry's vertex and edge connectivity; without it the click is consumed
 and a `log_selection` warning names the Geometry.
@@ -148,12 +150,11 @@ and a `log_selection` warning names the Geometry.
   edge loop. The tool keeps the last picked boundary edge and whether its
   click selected the boundary loop.
 - **Delimit.** The edge loop stops at outer corners (valence-2 boundary
-  vertices) and, while "Loop stops at creases" in the toolbar's Crease menu (vertex,
-  corner and edge mode, default on) is checked, at creases: a crease edge
-  continues only onto crease edges, a plain edge stops at a vertex with a
+  vertices) and, while "Loop stops at creases" in the toolbar's Crease menu (edge
+  mode, default on) is checked, at creases: a crease edge continues only onto crease edges, a plain edge stops at a vertex with a
   crease edge.
-- **Preview.** While Alt (or Ctrl+Alt) is held over a component, the tool
-  draws the loop, ring or face loop a click would select in the hover color.
+- **Preview.** In Edge and Face mode, while Alt (or Ctrl+Alt) is held over a
+  component, the tool draws the loop, ring or face loop a click would select in the hover color.
   The walk runs only when its key changes (scene view, mesh, primitive,
   Geometry, picked edge, kind, delimit): on `Hover_mesh_message` (the hovered
   mesh or the pointer ray changed), on the hovered scene view changing, on
@@ -334,9 +335,9 @@ command ends with a flush (section 3).
   ([v0, v1]), `kind` (`edge_loop`, the default, `edge_ring`,
   `boundary_loop` or `face_loop`), `action` (`replace`, the default,
   `extend` or `deselect`) and `delimit_crease` (default true): loop / ring
-  select without the pointer. The edge kinds apply in vertex, corner and edge
-  mode, `face_loop` in face mode; the result carries `walked`, the element count
-  of the walk.
+  select without the pointer. The edge kinds apply in edge mode, `face_loop`
+  in face mode, and the other modes are refused; the result carries `walked`,
+  the element count of the walk.
 - `clear_mesh_component_selection` - select none.
 - `debug_region_select` - a box (or, with `is_brush`, a brush disk) select
   over a rectangle in viewport pixels in `mode` (`vertex`, `corner`, `edge` or

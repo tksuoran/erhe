@@ -287,10 +287,17 @@ def run_loop_select_mcp(e):
            (selection["walked"], counts_of(selection, BOX)), (1, (2, 1, 0)))
     selection = loop(BOX, seed, "edge_ring")
     expect("box edge ring from a cube edge -> 4 edges", (selection["walked"], counts_of(selection, BOX)[1]), (4, 4))
-    e.call("set_mesh_component_mode", {"mode": "vertex"})
-    selection = loop(BOX, seed, "edge_ring")
-    expect("box edge ring in vertex mode selects the ring's 8 vertices (flush derives every edge)",
-           counts_of(selection, BOX), (8, 12, 6))
+    ring_vertices = sorted({v for edge in entry_of(selection, BOX)["edges"] for v in edge})
+    e.select(mode="vertex", vertices=ring_vertices)
+    expect("the ring's 8 vertices in vertex mode (flush derives every edge)",
+           counts_of(e.call("get_mesh_component_selection"), BOX), (8, 12, 6))
+    for mode in ["vertex", "corner"]:
+        e.call("set_mesh_component_mode", {"mode": mode})
+        try:
+            loop(BOX, seed, "edge_ring")
+            check_true(f"select_mesh_loop is refused in {mode} mode", False, "no error")
+        except RuntimeError as error:
+            check_true(f"select_mesh_loop is refused in {mode} mode", "edge or face mode" in str(error), str(error))
     e.call("set_mesh_component_mode", {"mode": "face"})
     selection = loop(BOX, seed, "face_loop")
     expect("box face loop -> 4 facets (flushing to 8 vertices, 12 edges)",
@@ -366,6 +373,9 @@ def run_loop_select_clicks(e):
     e.call("clear_mesh_component_selection")
     expect("Alt+click in face mode -> the 4-facet face loop", counts_of(click(["menu"]), BOX)[2], 4)
     expect("Ctrl+Alt+click in face mode -> the face loop too", counts_of(click(["ctrl", "menu"]), BOX)[2], 4)
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+    e.call("clear_mesh_component_selection")
+    expect("Alt+click in vertex mode -> a plain click, one vertex", counts_of(click(["menu"]), BOX), (1, 0, 0))
     e.call("clear_mesh_component_selection")
 
     # An open mesh: a one-sided rectangle, 4 boundary edges with valence-2

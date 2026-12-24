@@ -1277,9 +1277,7 @@ def corner_commands(e, view, box, open_box):
     e.call("key_press", {"key": "a", "modifiers": ["menu"]})
     check_true("Alt+A selects none", not selection_of(e, CORNER_BOX)["corner"])
     edge = min(box.edge_corners)
-    reply = e.scene_call("select_mesh_loop", {"node_name": CORNER_BOX, "edge": list(edge), "kind": "edge_ring"})
-    ring  = selection_of(e, CORNER_BOX)
-    check_true("edge ring: the corners at its 4 edges", (reply["walked"] == 4) and (len(ring["corner"]) == 16) and (len(ring["edge"]) == 4), f"{len(ring['corner'])} corners")
+    check_refused("loop select in corner mode", lambda: e.scene_call("select_mesh_loop", {"node_name": CORNER_BOX, "edge": list(edge), "kind": "edge_ring"}), "edge or face mode")
 
     def box_select(center, size, **args):
         x, y = center[0] - view.viewport["x"], center[1] - view.viewport["y"]

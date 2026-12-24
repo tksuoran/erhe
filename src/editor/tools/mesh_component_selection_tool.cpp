@@ -1379,7 +1379,7 @@ auto Mesh_component_selection_tool::on_loop_select(const Loop_select_gesture ges
 {
     Mesh_component_selection& selection = m_mesh_component_selection;
     const Mesh_component_mode mode      = selection.get_mode();
-    if (!is_mesh_component_mode(mode)) {
+    if (!has_loop_select(mode)) {
         return false;
     }
     Scene_view* scene_view = get_hover_scene_view();
@@ -1463,7 +1463,7 @@ void Mesh_component_selection_tool::update_loop_preview()
     const bool                alt_held   = (m_context.input_state != nullptr) && m_context.input_state->alt;
     const bool                ctrl_held  = (m_context.input_state != nullptr) && m_context.input_state->control;
     Scene_view* const         scene_view = get_hover_scene_view();
-    if (!is_mesh_component_mode(mode) || !alt_held || (scene_view == nullptr)) {
+    if (!has_loop_select(mode) || !alt_held || (scene_view == nullptr)) {
         m_loop_preview = Loop_preview{};
         m_loop_preview_elements.clear();
         return;
@@ -5116,7 +5116,7 @@ void Mesh_component_selection_tool::viewport_toolbar()
         ImGui::Separator();
         select_menu();
         vectors_menu();
-        if (mode != Mesh_component_mode::face) {
+        if (mode == Mesh_component_mode::edge) {
             crease_menu();
         }
         ImGui::Separator();
@@ -5344,13 +5344,12 @@ void Mesh_component_selection_tool::vectors_menu()
     ImGui::EndMenu();
 }
 
-// The edge loop's crease delimit, and in edge mode the sharpness of the selected edges (doc/erhe/subdivision_crease_edges.md).
+// Edge mode: the edge loop's crease delimit and the sharpness of the selected edges (doc/erhe/subdivision_crease_edges.md).
 void Mesh_component_selection_tool::crease_menu()
 {
-    const bool is_edge_mode = m_mesh_component_selection.get_mode() == Mesh_component_mode::edge;
-    const bool is_open      = ImGui::BeginMenu("Crease");
+    const bool is_open = ImGui::BeginMenu("Crease");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_edge_mode ? "Loop select at creases; crease sharpness of the selected edges" : "Loop select at creases");
+        ImGui::SetTooltip("Loop select at creases; crease sharpness of the selected edges");
     }
     if (!is_open) {
         return;
@@ -5361,34 +5360,32 @@ void Mesh_component_selection_tool::crease_menu()
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Alt+click edge loop select: a crease edge continues only onto crease edges, a plain edge stops at a vertex with a crease edge");
     }
-    if (is_edge_mode) {
-        ImGui::Separator();
-        ImGui::SetNextItemWidth(110.0f);
-        ImGui::BeginDisabled(m_crease_infinite);
-        ImGui::DragFloat("##crease_sharpness", &m_crease_sharpness, 0.05f, 0.0f, 100.0f, "Crease %.2f");
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Crease sharpness: number of Catmull-Clark levels subdivided with the sharp rules (fractional part blends)");
-        }
-        ImGui::Checkbox("Inf##crease_infinite", &m_crease_infinite);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Infinitely sharp crease");
-        }
-        if (ImGui::Button("Set Crease")) {
-            const float value = m_crease_infinite ? std::numeric_limits<float>::infinity() : m_crease_sharpness;
-            apply_crease_sharpness(value);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Set crease sharpness on the selected edges");
-        }
-        if (ImGui::Button("Clear Crease")) {
-            apply_crease_sharpness(std::optional<float>{});
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Remove crease sharpness from the selected edges");
-        }
-        crease_range_text();
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(110.0f);
+    ImGui::BeginDisabled(m_crease_infinite);
+    ImGui::DragFloat("##crease_sharpness", &m_crease_sharpness, 0.05f, 0.0f, 100.0f, "Crease %.2f");
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Crease sharpness: number of Catmull-Clark levels subdivided with the sharp rules (fractional part blends)");
     }
+    ImGui::Checkbox("Inf##crease_infinite", &m_crease_infinite);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Infinitely sharp crease");
+    }
+    if (ImGui::Button("Set Crease")) {
+        const float value = m_crease_infinite ? std::numeric_limits<float>::infinity() : m_crease_sharpness;
+        apply_crease_sharpness(value);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Set crease sharpness on the selected edges");
+    }
+    if (ImGui::Button("Clear Crease")) {
+        apply_crease_sharpness(std::optional<float>{});
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Remove crease sharpness from the selected edges");
+    }
+    crease_range_text();
     ImGui::EndMenu();
 }
 

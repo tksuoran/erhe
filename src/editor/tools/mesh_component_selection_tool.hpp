@@ -192,8 +192,8 @@ enum class Loop_select_gesture : unsigned int {
 
 // Left-mouse release with Alt (loop) or Ctrl+Alt (ring), each also with
 // Shift: loop / ring select from the edge nearest to the pointer
-// (doc/editor/mesh_component_selection.md section 2). Ready only while a mesh
-// component mode is active and a component is under the pointer.
+// (doc/editor/mesh_component_selection.md "Loop and ring select"). Consumes
+// the click only in a mode with loop select (has_loop_select()).
 class Component_loop_select_command : public erhe::commands::Command
 {
 public:
@@ -553,7 +553,7 @@ public:
 
     // Called by Component_loop_select_command: the section 4.2 dispatch of
     // doc/plans/mesh_modeling.md. The mode picks the walk (face mode: face
-    // loop; otherwise the gesture's edge loop or edge ring), Shift in
+    // loop; edge mode: the gesture's edge loop or edge ring), Shift in
     // modifier_mask extends, or deselects when the walked set is already
     // selected, and a plain Alt+click on a boundary edge whose loop is
     // already selected cycles to the whole boundary loop and back.

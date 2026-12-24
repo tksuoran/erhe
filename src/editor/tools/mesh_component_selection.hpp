@@ -53,6 +53,9 @@ enum class Mesh_component_mode {
 // The modes (vertex / edge / face) whose selection moves points and feeds the topology edits; corner mode does neither.
 [[nodiscard]] auto is_topology_edit_mode(Mesh_component_mode mode) -> bool;
 
+// Loop and ring select (and their preview) exist in these modes.
+[[nodiscard]] auto has_loop_select       (Mesh_component_mode mode) -> bool;
+
 // How a mode switch converts the selection (doc/editor/mesh_component_selection.md
 // "Flush and mode conversion").
 //   flush  - keep the new mode's set and derive the others from it
@@ -275,11 +278,9 @@ public:
 
     // Loop / ring select (doc/plans/mesh_modeling.md section 4.2): runs the
     // `kind` walk from edge_key on the target's Geometry and applies `action`
-    // to the current mode's set of the target's entry, then flushes. Vertex
-    // mode takes the walked edges' vertices, corner mode their corners, edge
-    // mode the walked edges, face mode the walked facets; the edge kinds apply
-    // in vertex, corner and edge mode, face_loop in face mode only. Returns the number of walked elements, 0
-    // (changing nothing) when the kind does not apply in the current mode, the
+    // to the current mode's set of the target's entry, then flushes. The edge
+    // kinds apply in edge mode, face_loop in face mode. Returns the number of
+    // walked elements, 0 (changing nothing) when the kind does not apply in the current mode, the
     // walk is empty, or the Geometry lacks connectivity (logged as a warning).
     auto select_loop(
         const Mesh_component_target&      target,
@@ -403,7 +404,6 @@ private:
 
     // Loop select scratch (cleared at use, capacity kept).
     std::vector<GEO::index_t>         m_loop_elements{};
-    std::vector<GEO::index_t>         m_loop_corners {}; // of one walked edge
 
     // Select linked scratch (cleared at use, capacity kept).
     std::vector<GEO::index_t>         m_seed_vertices  {};

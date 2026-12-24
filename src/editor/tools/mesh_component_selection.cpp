@@ -46,6 +46,11 @@ auto is_topology_edit_mode(const Mesh_component_mode mode) -> bool
            (mode == Mesh_component_mode::face);
 }
 
+auto has_loop_select(const Mesh_component_mode mode) -> bool
+{
+    return (mode == Mesh_component_mode::edge) || (mode == Mesh_component_mode::face);
+}
+
 auto get_component_edit_block(const erhe::scene::Mesh& mesh) -> Component_edit_block
 {
     if (mesh.skin) {
@@ -1006,10 +1011,7 @@ namespace {
 
 [[nodiscard]] auto loop_kind_applies(const Loop_kind kind, const Mesh_component_mode mode) -> bool
 {
-    if (kind == Loop_kind::face_loop) {
-        return mode == Mesh_component_mode::face;
-    }
-    return (mode == Mesh_component_mode::vertex) || (mode == Mesh_component_mode::corner) || (mode == Mesh_component_mode::edge);
+    return has_loop_select(mode) && ((kind == Loop_kind::face_loop) == (mode == Mesh_component_mode::face));
 }
 
 } // anonymous namespace
@@ -1050,36 +1052,12 @@ auto Mesh_component_selection::select_loop(
     const bool            add      = (action != Select_action::deselect);
     const GEO::Mesh&      geo_mesh = target.geometry->get_mesh();
     Mesh_component_entry& entry    = find_or_create_entry(target.mesh, target.primitive_index, target.geometry);
-    const auto apply_vertex = [&entry, add](const GEO::index_t vertex) {
-        if (add) { entry.vertices.insert(vertex); } else { entry.vertices.erase(vertex); }
-    };
     for (const GEO::index_t element : m_loop_elements) {
-        switch (m_mode) {
-            case Mesh_component_mode::vertex: {
-                apply_vertex(geo_mesh.edges.vertex(element, 0));
-                apply_vertex(geo_mesh.edges.vertex(element, 1));
-                break;
-            }
-            case Mesh_component_mode::corner: {
-                erhe::geometry::get_corners_of_edge(*target.geometry, element, m_loop_corners);
-                for (const GEO::index_t corner : m_loop_corners) {
-                    if (add) { entry.corners.insert(corner); } else { entry.corners.erase(corner); }
-                }
-                break;
-            }
-            case Mesh_component_mode::edge: {
-                const Mesh_edge_key key = make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1));
-                if (add) { entry.edges.insert(key); } else { entry.edges.erase(key); }
-                break;
-            }
-            case Mesh_component_mode::face: {
-                if (add) { entry.facets.insert(element); } else { entry.facets.erase(element); }
-                break;
-            }
-            case Mesh_component_mode::object:
-            default: {
-                break;
-            }
+        if (m_mode == Mesh_component_mode::face) {
+            if (add) { entry.facets.insert(element); } else { entry.facets.erase(element); }
+        } else {
+            const Mesh_edge_key key = make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1));
+            if (add) { entry.edges.insert(key); } else { entry.edges.erase(key); }
         }
     }
     flush_entry(*target.geometry, m_mode, entry);
@@ -1102,38 +1080,11 @@ auto Mesh_component_selection::is_loop_selected(
     }
     const GEO::Mesh& geo_mesh = target.geometry->get_mesh();
     for (const GEO::index_t element : m_loop_elements) {
-        switch (m_mode) {
-            case Mesh_component_mode::vertex: {
-                if (!entry->vertices.contains(geo_mesh.edges.vertex(element, 0)) || !entry->vertices.contains(geo_mesh.edges.vertex(element, 1))) {
-                    return false;
-                }
-                break;
-            }
-            case Mesh_component_mode::corner: {
-                erhe::geometry::get_corners_of_edge(*target.geometry, element, m_loop_corners);
-                for (const GEO::index_t corner : m_loop_corners) {
-                    if (!entry->corners.contains(corner)) {
-                        return false;
-                    }
-                }
-                break;
-            }
-            case Mesh_component_mode::edge: {
-                if (!entry->edges.contains(make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1)))) {
-                    return false;
-                }
-                break;
-            }
-            case Mesh_component_mode::face: {
-                if (!entry->facets.contains(element)) {
-                    return false;
-                }
-                break;
-            }
-            case Mesh_component_mode::object:
-            default: {
-                return false;
-            }
+        const bool selected = (m_mode == Mesh_component_mode::face)
+            ? entry->facets.contains(element)
+            : entry->edges.contains(make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1)));
+        if (!selected) {
+            return false;
         }
     }
     return true;

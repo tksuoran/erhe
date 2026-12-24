@@ -10048,7 +10048,7 @@
     "name": "select_linked_mesh_components"
   },
   {
-    "description": "Blender loop / ring select (Alt+click / Ctrl+Alt+click): run the kind walk from the edge [v0, v1] of one node's mesh primitive and apply action to the current mode's set, then flush. edge_loop, edge_ring and boundary_loop yield edges and apply in vertex mode (their vertices), corner mode (the corners at their ends in the facets beside them) and edge mode; face_loop yields facets and applies in face mode only. delimit_crease (default true) stops an edge loop at crease edges (edge_sharpness > 0); an edge loop always stops at outer corners. Errors in object mode, when the kind does not apply in the mode, when [v0, v1] is not an edge and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection) plus walked, the number of elements the walk yielded (0 changes nothing).",
+    "description": "Blender loop / ring select (Alt+click / Ctrl+Alt+click): run the kind walk from the edge [v0, v1] of one node's mesh primitive and apply action to the current mode's set, then flush. edge_loop, edge_ring and boundary_loop yield edges and apply in edge mode; face_loop yields facets and applies in face mode only. delimit_crease (default true) stops an edge loop at crease edges (edge_sharpness > 0); an edge loop always stops at outer corners. Errors in any mode but edge and face, when the kind does not apply in the mode, when [v0, v1] is not an edge and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection) plus walked, the number of elements the walk yielded (0 changes nothing).",
     "inputSchema": {
       "properties": {
         "action": {

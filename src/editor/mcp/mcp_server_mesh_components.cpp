@@ -615,8 +615,8 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
     if (selection == nullptr) {
         return make_error_content("Mesh component selection not available");
     }
-    if (!is_mesh_component_mode(selection->get_mode())) {
-        return make_error_content("select_mesh_loop needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
+    if (!has_loop_select(selection->get_mode())) {
+        return make_error_content("select_mesh_loop needs edge or face mode (set_mesh_component_mode)");
     }
     const std::string kind_str = args.value("kind", "edge_loop");
     Loop_kind kind = Loop_kind::edge_loop;
@@ -629,7 +629,7 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
     }
     const bool face_mode = (selection->get_mode() == Mesh_component_mode::face);
     if ((kind == Loop_kind::face_loop) != face_mode) {
-        return make_error_content("kind " + kind_str + " does not apply in " + mesh_component_mode_lc(selection->get_mode()) + " mode (face_loop: face mode; the edge kinds: vertex, corner and edge mode)");
+        return make_error_content("kind " + kind_str + " does not apply in " + mesh_component_mode_lc(selection->get_mode()) + " mode (face_loop: face mode; the edge kinds: edge mode)");
     }
     const std::string action_str = args.value("action", "replace");
     Select_action action = Select_action::replace;
