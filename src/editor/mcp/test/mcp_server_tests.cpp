@@ -7904,6 +7904,23 @@ public:
         advance_frames(m_client, frames);
     }
 
+    // The bodies in the frame of the play's start: any number of frames can pass between two requests.
+    auto play_and_read(const std::vector<const char*>& names) -> std::vector<json>
+    {
+        json calls = json::array();
+        calls.push_back(json{{"tool", "physics_play"}, {"arguments", {{"scene_name", m_scene}}}});
+        for (const char* const name : names) {
+            calls.push_back(json{{"tool", "get_physics_state"}, {"arguments", {{"scene_name", m_scene}, {"node_name", name}}}});
+        }
+        const Mcp_client::Tool_result reply = m_client.call_tool("batch", json{{"calls", calls}});
+        EXPECT_FALSE(reply.is_error) << reply.text;
+        std::vector<json> bodies;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            bodies.push_back(reply.payload.at("results").at(i + 1).at("result"));
+        }
+        return bodies;
+    }
+
     auto body(const char* const name) -> json
     {
         return call("get_physics_state", json{{"node_name", name}});
@@ -8476,13 +8493,13 @@ TEST_F(Mcp_test, physics_stopped_body_gets_its_initial_velocity_at_each_play)
         expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "stopped, " + when);
         advance_frames(client, 10);
         expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "stopped for 10 frames, " + when);
-        played.play_for(10);
-        const json body = played.body("thrown");
+        const json body = played.play_and_read({"thrown"}).front();
         for (std::size_t i = 0; i < 3; ++i) {
             EXPECT_NEAR(body.at("linear_velocity") [i].get<double>(), (std::array<double, 3>{3.0, 0.0, -1.0})[i], 0.1) << "axis " << i << ", " << when;
             EXPECT_NEAR(body.at("angular_velocity")[i].get<double>(), (std::array<double, 3>{0.0, 2.0, 0.0}) [i], 0.1) << "axis " << i << ", " << when;
         }
-        EXPECT_GT(body.at("position")[0].get<double>(), 0.2) << when;
+        advance_frames(client, 10);
+        EXPECT_GT(played.body("thrown").at("position")[0].get<double>(), 0.2) << when;
         played.call("physics_stop", json{{"result", "revert"}});
         expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "reverted, " + when);
     };
@@ -8555,9 +8572,13 @@ TEST_F(Mcp_test, physics_stopped_terrain_stroke_lifts_bodies_at_the_play)
         for (const Box& box : boxes) {
             expect_body_at(played, box.name, box.start, "stopped, " + when);
         }
-        played.play_for(1);
+        std::vector<const char*> names;
         for (const Box& box : boxes) {
-            EXPECT_NEAR(played.body(box.name).at("position")[1].get<double>(), box.played_y, 0.05) << box.name << " at the start, " << when;
+            names.push_back(box.name);
+        }
+        const std::vector<json> started = played.play_and_read(names);
+        for (std::size_t i = 0; i < boxes.size(); ++i) {
+            EXPECT_NEAR(started.at(i).at("position")[1].get<double>(), boxes[i].played_y, 0.05) << boxes[i].name << " at the start, " << when;
         }
         advance_frames(client, 60);
         for (const Box& box : boxes) {
@@ -8584,8 +8605,7 @@ TEST_F(Mcp_test, physics_stopped_terrain_stroke_lifts_bodies_at_the_play)
     const double kept_y = scene.local_transform("lift_single").at("translation")[1].get<double>();
     EXPECT_NEAR(kept_y, 6.5, 0.03);
     ASSERT_EQ(scene.stacks().at("undo").size(), depth + 1);
-    scene.play_for(1);
-    EXPECT_NEAR(scene.body("lift_single").at("position")[1].get<double>(), kept_y, 0.005);
+    EXPECT_NEAR(scene.play_and_read({"lift_single"}).front().at("position")[1].get<double>(), kept_y, 0.005);
     scene.call("physics_stop", json{{"result", "revert"}});
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
     EXPECT_EQ(transforms(), before) << "after the undo of the keep";
@@ -8635,9 +8655,15 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
     EXPECT_EQ(chain.call("physics_stop", json{{"result", "revert"}}).at("state"), "stopped");
     EXPECT_EQ(chain.call("get_game_state", json::object()).at("input_focus"), false);
 
-    // Work in flight: the import still loads in the next call.
-    ASSERT_FALSE(client.call_tool("import_gltf", json{{"scene_name", scene}, {"path", c_textured_gltf}}).is_error);
-    expect_refusal("physics_play", json::object(), "have not finished");
+    // Work in flight: in one batch, since an import can be finished at the next request.
+    const Mcp_client::Tool_result in_flight = client.call_tool("batch", json{{"calls", json::array({
+        json{{"tool", "import_gltf"},  {"arguments", {{"scene_name", scene}, {"path", c_textured_gltf}}}},
+        json{{"tool", "physics_play"}, {"arguments", {{"scene_name", scene}}}}
+    })}});
+    const json& results = in_flight.payload.at("results");
+    EXPECT_TRUE (results.at(0).at("ok").get<bool>()) << in_flight.text;
+    EXPECT_FALSE(results.at(1).at("ok").get<bool>()) << in_flight.text;
+    EXPECT_NE(results.at(1).at("result").dump().find("have not finished"), std::string::npos) << in_flight.text;
     ASSERT_TRUE(wait_until_idle(client, 60000));
 }
 
@@ -8656,7 +8682,8 @@ TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
     // Names, ids and parents: the poses move while the scene plays.
     const auto structure = [&chain]() -> std::string {
         json result = json::array();
-        for (const json& node : chain.call("get_scene_nodes", json::object()).at("nodes")) {
+        const json reply = chain.call("get_scene_nodes", json::object());
+        for (const json& node : reply.at("nodes")) {
             result.push_back(json{node.at("id"), node.at("name"), node.value("parent_id", json{}), node.value("parent", json{})});
         }
         return result.dump();
@@ -9819,14 +9846,14 @@ TEST_F(Mcp_test, animation_key_refusals_leave_nothing_behind)
 
 namespace {
 
-// A scene whose node "free" moves from its authored place to `end` in one second, stopped.
-void key_move(Property_keying_scene& scene, const json& end)
+// A scene whose node "free" moves from its authored place to `end` in `seconds`, stopped.
+void key_move(Property_keying_scene& scene, const json& end, const double seconds)
 {
     const json start = scene.local_transform("free").at("translation");
     scene.key("free", json{"translation"}, 0.0);
     scene.stop();
     scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", end}});
-    scene.key("free", json{"translation"}, 1.0);
+    scene.key("free", json{"translation"}, seconds);
     scene.stop();
     scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", start}});
 }
@@ -9850,8 +9877,9 @@ TEST_F(Mcp_test, animation_two_scenes_play_and_stop_on_their_own)
     Mcp_client&           client = Mcp_env::get().client();
     Property_keying_scene first {client};
     Property_keying_scene second{client};
-    key_move(first,  {9.0, 0.0, 0.0});
-    key_move(second, {0.0, 9.0, 0.0});
+    // Longer than the test plays: as the target a scene plays on past the last key, where the pose rests.
+    key_move(first,  {9.0, 0.0, 0.0}, 1000.0);
+    key_move(second, {0.0, 9.0, 0.0}, 1000.0);
     const auto state = [](Property_keying_scene& scene) -> json { return scene.call("animation_playback", json::object()); };
     const json authored = second.local_transform("free");
 
@@ -9905,7 +9933,7 @@ TEST_F(Mcp_test, animation_play_of_the_same_frames_gives_identical_poses)
         GTEST_SKIP() << "the editor runs on the wall clock";
     }
     Property_keying_scene scene{client};
-    key_move(scene, {9.1, -3.3, 0.7});
+    key_move(scene, {9.1, -3.3, 0.7}, 1.0);
     const json pause = json{{"tool", "animation_playback"}, {"arguments", {{"scene_name", scene.get_name()}, {"action", "pause"}}}};
     const json nodes = json{{"tool", "get_scene_nodes"},    {"arguments", {{"scene_name", scene.get_name()}}}};
 
@@ -9938,8 +9966,8 @@ TEST_F(Mcp_test, animation_edit_adopts_while_another_scene_plays)
     Mcp_client&           client = Mcp_env::get().client();
     Property_keying_scene playing{client};
     Property_keying_scene paused {client};
-    key_move(playing, {9.0, 0.0, 0.0});
-    key_move(paused,  {0.0, 9.0, 0.0});
+    key_move(playing, {9.0, 0.0, 0.0}, 1.0);
+    key_move(paused,  {0.0, 9.0, 0.0}, 1.0);
     playing.playback(json{{"action", "play"}, {"looping", true}});
     paused.seek(0.5);
     const std::string pose = paused.property("free", "translation");

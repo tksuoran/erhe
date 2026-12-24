@@ -80,7 +80,7 @@ protected:
         }
         ASSERT_EQ(host.start_game(), Host_result::ok);
         raw->send(encode(Command_message{.request = 1, .command = Resign_command{}})); // the others play on, and it gets the updates
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300}; // Debug of MSVC takes 20 s, and 70 s beside the other suites
         while (!host.get_view()->players[2].eliminated || (clients[0]->get_session_state() != Session_state::playing)) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             host.poll(0);
