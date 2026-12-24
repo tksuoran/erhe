@@ -77,11 +77,6 @@ target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAK
 
 erhe_target_settings(${_target} "erhe/tests")
 
-# As the program (src/hextiles/CMakeLists.txt), for test_fbm_noise.cpp
-if (NOT MSVC)
-    target_compile_options(${_target} PRIVATE -ffp-contract=off)
-endif ()
-
 if (MSVC)
     # A test holds several Bot of 0.3 MB each on the stack; Windows reserves 1 MB, Linux 8 MB
     target_link_options(${_target} PRIVATE /STACK:8388608)

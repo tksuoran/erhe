@@ -1,3 +1,8 @@
+# A seed makes the same map on every platform: MSVC fuses no multiply-add, clang does by default (doc/cmake_conventions.md).
+if (NOT MSVC)
+    add_compile_options(-ffp-contract=off) # before the subdirectories
+endif ()
+
 message(STATUS "Configuring executable 'hextiles'.")
 add_subdirectory(core)
 add_subdirectory(net)
@@ -199,11 +204,6 @@ set_target_properties(
 )
 
 erhe_target_settings(${_target} "erhe-executables")
-
-# A seed makes the same map on every platform: MSVC fuses no multiply-add, clang does by default (doc/cmake_conventions.md).
-if (NOT MSVC)
-    target_compile_options(${_target} PRIVATE -ffp-contract=off)
-endif ()
 erhe_target_windows_manifest(${_target})
 erhe_install_program(${_target}
     CONFIG
