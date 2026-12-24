@@ -92,15 +92,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright 2022 Arsene Perard-Gayot
         File:      LICENSE.txt of the package
 
- * Compile-time XXH32
-        Origin:    <https://github.com/Cyan4973/xxHash/issues/496>
-        Comes in:  copied to src/erhe/hash/erhe_hash/xxhash.hpp
-        Used for:  string hashing at compile time
-        License:   no licence stated
-        Copyright: author not named
-        File:      none
-        Note:      no licence stated
-
  * concurrentqueue
         Origin:    <https://github.com/cameron314/concurrentqueue>
         Comes in:  fetched by CMake (CPM)

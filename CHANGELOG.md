@@ -804,6 +804,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::hash`: `compiletime_strlen()` and the namespace `compiletime_xxhash::detail` of `xxhash.hpp`, which nothing calls; `ERHE_HASH()` and `compiletime_xxhash::xxh32()` give the same values (`doc/erhe/hash.md` "XXH32").
 - `erhe::file`: `ensure_working_directory_contains()`; a program calls `enter_program_directories()` (`doc/erhe/file.md` "Program directories").
 - `erhe::scene`: `clear_animated_values_of_dropped_channels()`; `Animation_evaluator::set_arrangement()` drops the pose of a removed channel (`doc/erhe/scene.md` "Animation evaluator").
 - `erhe::graphics`: `Mip_filter::kaiser`; `Mip_filter::lanczos` replaces it for the levels of the texture graph bakes, the one caller it had (`doc/erhe/graphics.md` "Image reduction").
