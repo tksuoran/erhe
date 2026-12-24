@@ -170,7 +170,7 @@ def pad_tiles(pad, name):
 
 def add_uv_material(editor, scene, repeat):
     """Makes the scene's material UV_MATERIAL: the grid texture, repeating `repeat` times per tile, through a one-material glTF."""
-    directory = os.path.join(pav.REPO_ROOT, "logs", "uv_check")
+    directory = os.path.join(os.path.abspath(editor.workdir), "logs", "uv_check")  # its own: another run rewrites a shared one
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(pav.REPO_ROOT, UV_TEXTURE), os.path.join(directory, "uv_check_grid.png"))
     builder = pav.Gltf_builder()
