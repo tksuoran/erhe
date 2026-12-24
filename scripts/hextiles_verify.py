@@ -212,12 +212,10 @@ class Player:
         """The view after the last steps."""
         path = self._path(f"view_{self.request_count}.json")
         try:
-            editor_build.wait_for_process_condition(self.process, lambda: os.path.isfile(path), ANSWER_TIMEOUT_S, f"the steps of {self.name}")
+            self.view = editor_build.wait_for_json_file(self.process, path, ANSWER_TIMEOUT_S, f"the steps of {self.name}")
         except RuntimeError:
             self.print_log_end()
             raise
-        with open(path, encoding="utf-8") as file:
-            self.view = json.load(file)
         return self.view
 
     def print_log_end(self):
