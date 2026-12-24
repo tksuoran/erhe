@@ -48,7 +48,7 @@ public:
 
 constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}, {96, 54, "96x54"}, {128, 72, "128x72"}}}; // in the order of Land_map_size
 
-constexpr std::array<const char*, 3> c_map_choices{"Map of the Map Editor", "One Land Mass", "Free Form"}; // in the order of Map_choice
+constexpr std::array<const char*, 3> c_map_choices{"Map from the Map Editor", "One Land Mass", "Free Form"}; // in the order of Map_choice
 constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_mass", "free_form"}; // for scripts
 
 constexpr float one_land_mass_water_share = 0.25f; // little water leaves the land connected
@@ -115,7 +115,7 @@ void local_address_warning(const Public_address& public_address)
 {
     if (erhe::net::get_ipv4_scope(public_address.address) == erhe::net::Ipv4_scope::local) {
         ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
-        ImGui::TextWrapped("This is a private address: players elsewhere can not reach it, except in the same VPN");
+        ImGui::TextWrapped("This is a private address: players elsewhere cannot reach it, except in the same VPN");
         ImGui::PopStyleColor();
     }
 }
@@ -539,7 +539,7 @@ void Host_window::imgui()
 void Host_window::fixed_settings_imgui()
 {
     const int         turn_limit      = static_cast<int>(m_settings.turn_limit.count());
-    const std::string turn_limit_text = (turn_limit > 0) ? fmt::format("{} seconds for a turn", turn_limit) : std::string{"no limit for a turn"};
+    const std::string turn_limit_text = (turn_limit > 0) ? fmt::format("{} seconds per turn", turn_limit) : std::string{"no turn time limit"};
     const std::string role            = is_observer() ? std::string{"You observe"} : fmt::format("You play as {}", m_settings.player_name);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled(
@@ -622,11 +622,11 @@ void Host_window::addresses_imgui()
     if (m_addresses.empty()) {
         ImGui::TextColored(warning_color, "This computer has no network address");
     } else if (m_addresses.size() > 1) {
-        ImGui::TextDisabled("One of them is right for the network of the others");
+        ImGui::TextDisabled("Give the other players the address that is in their network");
     }
     if (key.has_value()) {
         internet_imgui(key.value());
-        ImGui::TextDisabled("Who has an invitation can join: send it only to those who play");
+        ImGui::TextDisabled("Anyone with the invitation can join, so send it only to the players");
     }
 }
 
@@ -746,7 +746,7 @@ void Host_window::settings_imgui()
     ImGui::SameLine(0.0f, scaled(16.0f));
     ImGui::SetNextItemWidth(scaled(60.0f));
     int turn_limit = static_cast<int>(m_settings.turn_limit.count());
-    if (ImGui::InputInt("Seconds for a Turn", &turn_limit, 0, 0)) {
+    if (ImGui::InputInt("Seconds per Turn", &turn_limit, 0, 0)) {
         set_turn_limit(turn_limit);
     }
     ImGui::SetItemTooltip("For AI agents and bots; a human has no limit. 0 is no limit.");
@@ -756,7 +756,7 @@ void Host_window::settings_imgui()
     if (ImGui::Checkbox("Require Invitation", &is_invitation_required)) {
         set_access(is_invitation_required ? Host_access::by_invitation : Host_access::open);
     }
-    ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted.");
+    ImGui::SetItemTooltip("Only players with the invitation from the lobby can join, and the connection is encrypted.");
     ImGui::EndDisabled();
     if (m_settings.reach == Host_reach::forwarded_by_hand) {
         public_address_imgui();
@@ -774,8 +774,8 @@ void Host_window::reach_imgui()
     };
     constexpr std::array<Choice, 3> c_choices{{
         {Host_reach::local_network,     "Own Network",       "For players in the same network"},
-        {Host_reach::opened_by_router,  "Open to Internet",  "Asks the router to let players elsewhere connect to this game, until you leave it. They need an invitation."},
-        {Host_reach::forwarded_by_hand, "Port Forwarded by Hand", "For players elsewhere, when you have forwarded the port in the settings of your router. The router is not asked. They need an invitation."}
+        {Host_reach::opened_by_router,  "Open to the Internet",  "Asks the router to let players elsewhere connect to this game, until you leave it. They need an invitation."},
+        {Host_reach::forwarded_by_hand, "Manual Port Forwarding", "For players elsewhere, when you have forwarded the port in the settings of your router. The router is not asked. They need an invitation."}
     }};
     for (const Choice& choice : c_choices) {
         if (choice.reach != c_choices.front().reach) {

@@ -192,7 +192,7 @@ auto Command_batch::get_command_formats() -> std::string
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
         "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next turns. "
-            "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it; when the unit can not enter it, on the nearest one it can. "
+            "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it; when the unit cannot enter it, on the nearest one it can. "
             "It goes around terrain that takes hp when that is not much longer, and waits up to {} turns for own units in its way that have a goto. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
             "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer. No aircraft goes where it has no fuel to come back; goto! sends it\n"
@@ -811,7 +811,7 @@ auto Command_batch::describe_many_goto(const Goto_order& order) const -> std::st
         text += fmt::format("; {} may stop before a hex that could destroy them", order.may_stop_count);
     }
     if (!order.nearest.empty()) {
-        text += fmt::format("; {} can not enter {} and go to the nearest hex that they can", order.nearest.size(), to_text(order.target));
+        text += fmt::format("; {} cannot enter {} and go to the nearest hex that they can", order.nearest.size(), to_text(order.target));
     }
     const std::string refused = order.refused.get_text();
     return refused.empty() ? text : fmt::format("{}; not for{}", text, refused);
@@ -826,7 +826,7 @@ auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
     }
     const std::optional<Tile_coordinate> nearest = order.find_nearest(unit_id);
     const std::string closed = nearest.has_value()
-        ? fmt::format("; it can not enter {} and goes to {}, the nearest hex that it can", to_text(order.target), to_text(nearest.value()))
+        ? fmt::format("; it cannot enter {} and goes to {}, the nearest hex that it can", to_text(order.target), to_text(nearest.value()))
         : std::string{};
     if (unit->location == nearest.value_or(order.target)) {
         return nearest.has_value() ? fmt::format("arrived at {}, the nearest hex to {} that it can enter", to_text(nearest.value()), to_text(order.target)) : std::string{"arrived"};

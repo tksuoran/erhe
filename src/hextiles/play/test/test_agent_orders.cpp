@@ -709,14 +709,14 @@ TEST_F(Corridor_test, a_goto_into_the_unexplored_names_the_own_unit_too)
 TEST_F(Corridor_test, a_goto_tells_the_other_causes)
 {
     const std::string id = to_unit_text(front);
-    EXPECT_TRUE(run({"goto " + id + " 11,10"}).starts_with("1 ok: at 10,8, 1 hexes to go, 1 more turns; it can not enter 11,10 and goes to 10,9, the nearest hex that it can\n"));
-    EXPECT_TRUE(has(run({"goto " + id + " 11,9"}), " terrain_closed: " + id + " to 11,9, the unit can not enter its terrain, and can come no nearer. Take another target or use a carrier.\n"));
+    EXPECT_TRUE(run({"goto " + id + " 11,10"}).starts_with("1 ok: at 10,8, 1 hexes to go, 1 more turns; it cannot enter 11,10 and goes to 10,9, the nearest hex that it can\n"));
+    EXPECT_TRUE(has(run({"goto " + id + " 11,9"}), " terrain_closed: " + id + " to 11,9, the unit cannot enter its terrain, and can come no nearer. Take another target or use a carrier.\n"));
     state.find_unit(front)->location = {10, 6};
     set_terrain({15, 10}, Terrain_default);
     const unit_id_t enemy = add(1, infantry_unit_type, {10, 8});
     learn_map();
     connect();
-    EXPECT_TRUE(has(run({"goto " + id + " 15,10"}), " no_way: " + id + " to 15,10, terrain that the unit can not enter is between. Take another target or use a carrier.\n"));
+    EXPECT_TRUE(has(run({"goto " + id + " 15,10"}), " no_way: " + id + " to 15,10, terrain that the unit cannot enter is between. Take another target or use a carrier.\n"));
     EXPECT_TRUE(has(run({"goto " + id + " 10,13"}), " enemy_in_way: " + id + " to 10,13, enemy " + to_unit_text(enemy) + " at 10,8 is in the way. Attack it or take another target.\n"));
     state.remove_unit(enemy);
     state.known_terrain[0].known[static_cast<std::size_t>(10 + (11 * state.map.width()))] = false;

@@ -198,7 +198,7 @@ auto main(int argc, char** argv) -> int
     }
     initialize_logging(settings.name, directories);
     if (!hextiles::initialize_sessions()) {
-        hextiles::log_agent->error("The network can not be used");
+        hextiles::log_agent->error("The network cannot be used");
         return EXIT_FAILURE;
     }
     hextiles::log_agent->set_level(spdlog::level::info);

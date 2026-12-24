@@ -289,7 +289,7 @@ private:
         );
         if (result != MA_SUCCESS) {
             ma_data_source_uninit(&voice.source.base);
-            log_sound->warn("A sound can not be played: {}", ma_result_description(result));
+            log_sound->warn("A sound cannot be played: {}", ma_result_description(result));
             return nullptr;
         }
         voice.is_made = true;

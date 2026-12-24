@@ -289,7 +289,7 @@ public:
             std::string                  error;
             std::shared_ptr<const Tiles> tiles = make_tiles(texts, error);
             if (!tiles) {
-                return make_result(Recording_status::definitions, fmt::format("The unit and terrain definitions of the recording can not be used: {}", error));
+                return make_result(Recording_status::definitions, fmt::format("The unit and terrain definitions of the recording cannot be used: {}", error));
             }
             m_tiles = std::move(tiles);
             m_texts = std::move(texts);
@@ -856,7 +856,7 @@ auto read_recording_bytes(const std::filesystem::path& path, std::string& out_te
         return make_result(Recording_status::locked, "The game is still being played");
     }
     if (opened != Open_result::ok) {
-        return make_result(Recording_status::cannot_open, fmt::format("The file can not be opened: {}", error));
+        return make_result(Recording_status::cannot_open, fmt::format("The file cannot be opened: {}", error));
     }
     const std::uint64_t size = file.get_size();
     if (size > max_recording_file_size) {
@@ -865,7 +865,7 @@ auto read_recording_bytes(const std::filesystem::path& path, std::string& out_te
     out_text.assign(static_cast<std::size_t>(size), '\0');
     std::size_t count = 0;
     if (!file.read(out_text.data(), out_text.size(), count)) {
-        return make_result(Recording_status::cannot_open, "The file can not be read");
+        return make_result(Recording_status::cannot_open, "The file cannot be read");
     }
     out_text.resize(count);
     return {};
@@ -896,7 +896,7 @@ namespace {
         return fail(Recording_status::locked, "The game is still being played");
     }
     if (opened != Open_result::ok) {
-        return fail(Recording_status::cannot_open, fmt::format("The file can not be opened: {}", error));
+        return fail(Recording_status::cannot_open, fmt::format("The file cannot be opened: {}", error));
     }
     summary.file_size = file.get_size();
     std::string first_line;
@@ -909,7 +909,7 @@ namespace {
         return fail(first, fmt::format("The first line has more than {} bytes", max_recording_header_size));
     }
     if (first != Recording_status::ok) {
-        return fail(first, "The file can not be read");
+        return fail(first, "The file cannot be read");
     }
     const Json json = parse(first_line);
     if (!json.is_object()) {
@@ -942,7 +942,7 @@ namespace {
         std::size_t         count      = 0;
         tail.resize(static_cast<std::size_t>(summary.file_size - tail_start));
         if (!file.seek(tail_start) || !file.read(tail.data(), tail.size(), count)) {
-            return fail(Recording_status::cannot_open, "The file can not be read");
+            return fail(Recording_status::cannot_open, "The file cannot be read");
         }
         tail.resize(count);
         std::size_t begin = 0;
@@ -1019,7 +1019,7 @@ auto Recording_writer::open(
     std::error_code directory_error;
     std::filesystem::create_directories(directory, directory_error);
     if (directory_error) {
-        m_error = fmt::format("The directory {} can not be made: {}", directory.string(), directory_error.message());
+        m_error = fmt::format("The directory {} cannot be made: {}", directory.string(), directory_error.message());
         return false;
     }
     const std::string stem = make_recording_file_name(started, header.players);
@@ -1034,7 +1034,7 @@ auto Recording_writer::open(
             continue; // a recording is never overwritten
         }
         if (result != Open_result::ok) {
-            m_error = fmt::format("The file {} can not be made: {}", m_path.string(), error);
+            m_error = fmt::format("The file {} cannot be made: {}", m_path.string(), error);
             return false;
         }
         is_created = true;
@@ -1089,7 +1089,7 @@ void Recording_writer::write_lines(const std::string_view lines)
 {
     std::string error;
     if (m_error.empty() && m_file && !m_file->write_all(lines, error)) {
-        m_error = fmt::format("The file {} can not be written: {}", m_path.string(), error);
+        m_error = fmt::format("The file {} cannot be written: {}", m_path.string(), error);
     }
 }
 
@@ -1104,7 +1104,7 @@ void Recording_writer::write_line(const std::string& line, const std::size_t lim
     }
     std::string error;
     if (!m_file->write_all(line, error)) {
-        m_error = fmt::format("The file {} can not be written: {}", m_path.string(), error);
+        m_error = fmt::format("The file {} cannot be written: {}", m_path.string(), error);
     }
 }
 

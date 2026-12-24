@@ -76,7 +76,7 @@ auto get_failure_text(const erhe::net::Port_mapping_failure failure) -> const ch
         case Port_mapping_failure::no_test_router:    return "This is an automated run, which asks no router.";
         case Port_mapping_failure::no_router:         return "This computer has no router. Connect it to the network first.";
         case Port_mapping_failure::no_answer:         return "The router does not answer. Turn on UPnP or NAT-PMP in its settings, or forward the port by hand there.";
-        case Port_mapping_failure::bad_answer:        return "The answer of the router can not be used. Forward the port by hand in its settings.";
+        case Port_mapping_failure::bad_answer:        return "The answer of the router cannot be used. Forward the port by hand in its settings.";
         case Port_mapping_failure::refused:           return "The router refuses. Allow UPnP or NAT-PMP for this computer in its settings, or forward the port by hand there.";
         case Port_mapping_failure::port_taken:        return "Other computers have this port and the next ones in the router. Close the lobby and choose another port.";
         case Port_mapping_failure::permanent_only:    return "The router opens ports for good only. Forward the port by hand in its settings, and end that after the game.";

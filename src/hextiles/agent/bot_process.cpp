@@ -37,7 +37,7 @@ void Bot_process::attempt(const Entry_kind entry)
         static_cast<void>(m_bot.rejoin(m_settings.address, m_settings.port, m_token));
     } else if (!m_bot.connect(m_settings.address, m_settings.port, m_settings.name)) {
         if (m_bot.get_session().get_end() == Session_end::none) {
-            fail("The name can not be used");
+            fail("The name cannot be used");
         }
     }
 }

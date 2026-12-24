@@ -326,7 +326,7 @@ auto c_str(const Refusal_reason reason) -> const char*
         case Refusal_reason::unknown:              return "The host refused the connection";
         case Refusal_reason::bad_message:          return "The host did not understand a message";
         case Refusal_reason::wrong_version:        return "The host has another version of the game";
-        case Refusal_reason::bad_name:             return "The name can not be used";
+        case Refusal_reason::bad_name:             return "The name cannot be used";
         case Refusal_reason::name_taken:           return "Another player has the same name";
         case Refusal_reason::game_full:            return "The game has no free place";
         case Refusal_reason::game_running:         return "The game has started already";

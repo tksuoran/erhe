@@ -110,7 +110,7 @@ void Rejoin_store::save(const Rejoin_ticket& ticket)
     }
     const std::string text = json.dump(1, ' ', false, nlohmann::json::error_handler_t::replace);
     if (error || !erhe::file::write_file_via_temp(get_path(ticket), text)) {
-        log_session->warn("The place in the game could not be stored, so a restarted program can not come back to it");
+        log_session->warn("The place in the game could not be stored, so a restarted program cannot come back to it");
     }
     load();
 }

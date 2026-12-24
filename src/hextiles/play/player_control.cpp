@@ -545,7 +545,7 @@ void Player_control::update_demolition_preview(const Unit& unit, const Tile_coor
     m_demolition_preview.now    = now;
     m_demolition_preview.text   = (now == Command_result::ok)
         ? fmt::format("Demolish: {} -> {}", describe_terrain(m_tiles->get_terrain_type(terrain)), describe_terrain(m_tiles->get_terrain_type(result.value())))
-        : fmt::format("Can not demolish the {}", describe_terrain(m_tiles->get_terrain_type(terrain)));
+        : fmt::format("Cannot demolish the {}", describe_terrain(m_tiles->get_terrain_type(terrain)));
     m_demolition_preview.note   = (now == Command_result::ok) ? "A right click demolishes at once" : fmt::format("Not now: {}", c_str(now));
     m_has_demolition_preview = true;
 }

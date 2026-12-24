@@ -229,7 +229,7 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
 {
     m_tileset_image = load_png(erhe::file::get_resource_path("res/hextiles/hextiles.png"));
     if (m_tileset_image.data.empty()) {
-        ERHE_FATAL("The tileset can not be read");
+        ERHE_FATAL("The tileset cannot be read");
     }
 
     // Tile layout:
@@ -772,7 +772,7 @@ auto Tile_renderer::reload_saved_terrain_set(erhe::graphics::Command_buffer& com
     }
     ERHE_VERIFY(!m_can_blit && !m_vertex_buffer_range.has_value()); // no quads refer to the old textures
     if (!load_terrain_textures(command_buffer, m_terrain_set_name)) {
-        log_tile_renderer->error("The saved images of terrain set '{}' can not be used, keeping those before", m_terrain_set_name);
+        log_tile_renderer->error("The saved images of terrain set '{}' cannot be used, keeping those before", m_terrain_set_name);
         return false;
     }
     ++m_terrain_reload_count;
@@ -787,15 +787,15 @@ void Tile_renderer::load_terrain_set(erhe::graphics::Command_buffer& command_buf
         return;
     }
     if (name != c_default_terrain_set) {
-        log_tile_renderer->warn("Terrain set '{}' can not be read, using '{}'", name, c_default_terrain_set);
+        log_tile_renderer->warn("Terrain set '{}' cannot be read, using '{}'", name, c_default_terrain_set);
         m_terrain_set_watcher.watch(get_terrain_sets_directory() / c_default_terrain_set);
         if (load_terrain_textures(command_buffer, c_default_terrain_set)) {
             m_terrain_set_name = c_default_terrain_set;
             return;
         }
     }
-    log_tile_renderer->error("The terrain set '{}' can not be read: check res/hextiles/tilesets and the working directory", c_default_terrain_set);
-    ERHE_FATAL("The default terrain set can not be read");
+    log_tile_renderer->error("The terrain set '{}' cannot be read: check res/hextiles/tilesets and the working directory", c_default_terrain_set);
+    ERHE_FATAL("The default terrain set cannot be read");
 }
 
 auto Tile_renderer::load_terrain_textures(erhe::graphics::Command_buffer& command_buffer, const std::string& name) -> bool
@@ -836,7 +836,7 @@ auto Tile_renderer::load_terrain_textures(erhe::graphics::Command_buffer& comman
         const std::filesystem::path path = directory / fmt::format("terrain_{}.png", scale);
         Image                       image = load_png(path);
         if (image.data.empty()) {
-            log_tile_renderer->error("{}: can not be read", path.string());
+            log_tile_renderer->error("{}: cannot be read", path.string());
             return false;
         }
         if ((image.info.width != (Tile_group::width * Tile_shape::full_width * scale)) || (image.info.height != (terrain_row_count * Tile_shape::height * scale))) {

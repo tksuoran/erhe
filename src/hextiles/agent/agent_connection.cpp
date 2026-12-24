@@ -116,7 +116,7 @@ auto Agent_connection::make_slot(const Entry_kind entry) -> std::unique_ptr<Slot
 void Agent_connection::start()
 {
     if (!is_valid_player_name(m_settings.name)) {
-        stop(fmt::format("The name can not be used: 1 to {} bytes of text without control characters, and no space at either end", max_name_length));
+        stop(fmt::format("The name cannot be used: 1 to {} bytes of text without control characters, and no space at either end", max_name_length));
         return;
     }
     m_store.load();

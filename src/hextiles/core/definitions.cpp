@@ -267,7 +267,7 @@ private:
 {
     Limit_check limits{make_type_name("terrain type", index, type.name)};
     if (!is_valid_city_name(type.name)) {
-        limits.fail("name is too long or has characters that can not be shown");
+        limits.fail("name is too long or has characters that cannot be shown");
     }
     limits.check_bits("move_type_allow_mask", type.move_type_allow_mask, Movement_type::bit_count);
     limits.check_bits("move_type_level_mask", type.move_type_level_mask, Movement_type::bit_count);
@@ -359,7 +359,7 @@ constexpr std::size_t min_unit_type_count = 2; // none and the start unit
     const bool  is_in_game = (index != static_cast<std::size_t>(Unit_none)) && (is_city || (type.production_time > 0) || is_start_unit(type));
     const bool  is_carrier = (type.cargo_space > 0) && (type.cargo_types != 0u);
     if (!is_valid_city_name(type.name)) {
-        limits.fail("name is too long or has characters that can not be shown");
+        limits.fail("name is too long or has characters that cannot be shown");
     }
     limits.check     ("tech_level",                type.tech_level,                0, max_value);
     limits.check     ("production_time",           type.production_time,           0, max_value);
@@ -671,7 +671,7 @@ auto read_definitions(const std::span<const Definition_text> texts, Definitions&
     for (const Definition_text& text : texts) {
         const std::array<const char*, definition_file_count>::const_iterator i = std::find(file_names.begin(), file_names.end(), text.name);
         if (i == file_names.end()) {
-            return fmt::format("this program does not read the file {}", is_valid_city_name(text.name) ? text.name : std::string{"with a name that can not be shown"});
+            return fmt::format("this program does not read the file {}", is_valid_city_name(text.name) ? text.name : std::string{"with a name that cannot be shown"});
         }
         const Definition_text*& file = files[static_cast<std::size_t>(i - file_names.begin())];
         if (file != nullptr) {

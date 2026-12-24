@@ -26,7 +26,7 @@ auto c_str(const Transport_wait wait) -> const char*
         case Transport_wait::none:                      return "It goes on";
         case Transport_wait::units_on_their_way:        return "Units are on their way";
         case Transport_wait::carrier_on_its_way:        return "The carrier is on its way";
-        case Transport_wait::loading_limit:             return "The carrier can not load or unload more in this turn";
+        case Transport_wait::loading_limit:             return "The carrier cannot load or unload more in this turn";
         case Transport_wait::refueling:                 return "It takes fuel";
         case Transport_wait::place_taken:               return "An own unit is in the way";
         case Transport_wait::landed_units_on_their_way: return "The units are ashore and on their way";

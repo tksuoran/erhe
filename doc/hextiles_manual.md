@@ -509,7 +509,7 @@ because the game stops for everybody when you leave.
 In the **Host Game** window, you choose what kind of game it will be:
 
 - **Player Limit**: how many players can join. The game can start with fewer, but it needs at least two.
-- **Seconds for a Turn**: the time limit for a turn. It applies to bots only; human players have all the time they
+- **Seconds per Turn**: the time limit for a turn. It applies to bots only; human players have all the time they
   want.
 - **Coastal Cities** and **Land Cities**: how many cities the map has. **Starting Cities**: how many cities each
   player has at the beginning. **Minimum City Distance**: the smallest distance between two cities.
@@ -521,7 +521,7 @@ In the **Host Game** window, you choose what kind of game it will be:
 - **Seed**: the number that determines the map, the cities, and the luck of the game. **New Seed** picks another one.
 
 There are three choices for the map. **One Land Mass** connects all the land. **Free Form** can be anything from
-islands to continents, and **Water** sets how much of the map is sea. **Map of the Map Editor** is the map that you
+islands to continents, and **Water** sets how much of the map is sea. **Map from the Map Editor** is the map that you
 have drawn yourself (see [The editors](#the-editors)). The three sizes are for short, medium, and long games.
 
 ### Bots
@@ -565,9 +565,9 @@ everything else, and click **Connect**. Anyone who has the text can join, so sen
 To play over the Internet, the host's router must let the other players in. There are two ways to arrange this, and
 both require an invitation:
 
-- **Open to Internet**: Hextiles asks your router to open the port for as long as the game lasts. The router must
+- **Open to the Internet**: Hextiles asks your router to open the port for as long as the game lasts. The router must
   allow this. In its settings, the feature is called UPnP or NAT-PMP.
-- **Port Forwarded by Hand**: you open the port yourself in the settings of the router. This way is safer, because
+- **Manual Port Forwarding**: you open the port yourself in the settings of the router. This way is safer, because
   with UPnP any program or device on your network can open ports.
 
 To forward the port by hand, follow these steps:
@@ -578,7 +578,7 @@ To forward the port by hand, follow these steps:
 3. Look up the public address of the router. If it starts with 10, 192.168, 172.16 to 172.31, or 100.64 to 100.127,
    this way does not work with your connection. Ask your Internet provider for a public address, or let another player
    host.
-4. In **Host Game**, choose **Port Forwarded by Hand**, enter that address in **Public Address**, and open the lobby.
+4. In **Host Game**, choose **Manual Port Forwarding**, enter that address in **Public Address**, and open the lobby.
    Use the lower **Copy Invitation** button.
 5. Turn the rule off again when you are not playing.
 
@@ -697,7 +697,7 @@ without asking, and they have no undo.
 
 **Map Editor**: choose a terrain in the **Terrain Palette**, and paint with the left mouse button. **Save Map** and
 **Load Map** in the **Map Tool** window write a map to a file and read it back. **Generator** makes a new map from
-numbers. To play on your map, go back to the **Menu**, choose **Host Game**, and choose **Map of the Map Editor**
+numbers. To play on your map, go back to the **Menu**, choose **Host Game**, and choose **Map from the Map Editor**
 there.
 
 <!-- picture: map-editor: The **Map Editor**. -->
@@ -729,7 +729,9 @@ did on the first day.
 
 ### Reporting a problem
 
-Describe what you did and what happened, and send the file `logs/log.txt` from that folder. Copy the file before you
-start Hextiles again, because every start begins a new log. If the problem occurred in a game, send the saved game
-too: with it, other people can see the whole game. A saved game contains the names of the players and all the
-messages that they wrote.
+Report problems at <https://github.com/tksuoran/erhe/issues>. You need a free GitHub account to write a report there.
+
+Describe what you did and what happened, and attach the file `logs/log.txt` from that folder. Copy the file before you
+start Hextiles again, because every start begins a new log. If the problem occurred in a game, attach the saved game
+too: with it, other people can see the whole game. Everyone can read a report and its files, and a saved game contains
+the names of the players and all the messages that they wrote. Leave it out if they should not be public.

@@ -78,7 +78,7 @@ auto load_tile_mask() -> Tile_mask
 {
     const Image mask = load_png(erhe::file::get_resource_path("res/hextiles/mask.png"));
     if (mask.data.empty()) {
-        log_image->error("The shape of the hexes can not be loaded: check the working directory and ERHE_PNG_LIBRARY");
+        log_image->error("The shape of the hexes cannot be loaded: check the working directory and ERHE_PNG_LIBRARY");
         std::abort();
     }
     if ((mask.info.width != Tile_shape::full_width) || (mask.info.height != Tile_shape::height)) {

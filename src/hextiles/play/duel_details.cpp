@@ -97,10 +97,10 @@ auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& is
         texts.push_back(fmt::format("{} never attacks, it only strikes back", attacker));
     }
     if (issues.attacker_can_not_stand) {
-        texts.push_back(fmt::format("{} can not stand on {}", attacker, attacker_terrain));
+        texts.push_back(fmt::format("{} cannot stand on {}", attacker, attacker_terrain));
     }
     if (issues.defender_can_not_stand) {
-        texts.push_back(fmt::format("{} can not stand on {}", defender, defender_terrain));
+        texts.push_back(fmt::format("{} cannot stand on {}", defender, defender_terrain));
     }
     if (issues.attacker_lacks_move_points) {
         texts.push_back(fmt::format("{} has too few move points to attack into {}", attacker, defender_terrain));
@@ -112,10 +112,10 @@ auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& is
         texts.push_back(fmt::format("{} does not fire from an owned city", attacker));
     }
     if (issues.attacker_can_not_hide) {
-        texts.push_back(fmt::format("{} can not hide on {}", attacker, attacker_terrain));
+        texts.push_back(fmt::format("{} cannot hide on {}", attacker, attacker_terrain));
     }
     if (issues.defender_can_not_hide) {
-        texts.push_back(fmt::format("{} can not hide on {}", defender, defender_terrain));
+        texts.push_back(fmt::format("{} cannot hide on {}", defender, defender_terrain));
     }
     return texts;
 }

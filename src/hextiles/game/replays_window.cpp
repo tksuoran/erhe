@@ -183,7 +183,7 @@ void Replays_window::unfinished_imgui()
 {
     ImGui::TextWrapped("%s", m_rows.empty() ? "No game waits to go on. Every game that this program hosts is saved here while it is played." : "Games without a winner. They go on where they were stopped.");
     if (m_unreadable_count > 0) {
-        ImGui::TextDisabled("%d file%s can not be read; Replays tells why", m_unreadable_count, (m_unreadable_count == 1) ? "" : "s");
+        ImGui::TextDisabled("%d file%s cannot be read; Replays tells why", m_unreadable_count, (m_unreadable_count == 1) ? "" : "s");
     }
     if (m_rows.empty() || !ImGui::BeginTable("##unfinished", 4, table_flags)) {
         return;

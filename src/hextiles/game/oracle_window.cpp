@@ -520,7 +520,7 @@ void Oracle_window::legend_imgui()
     );
     ImGui::SameLine(0.0f, scaled(4.0f));
     ImGui::TextDisabled("not allowed");
-    ImGui::SetItemTooltip("One of the two can not stand there, or the attacker has too few move points. The fight is computed all the same.");
+    ImGui::SetItemTooltip("One of the two cannot stand there, or the attacker has too few move points. The fight is computed all the same.");
 }
 
 void Oracle_window::matrix_imgui(const float width)
@@ -721,10 +721,10 @@ void Oracle_window::cell_tooltip(const Shown_cell& cell)
         attacker, get_value(values, Matrix_measure::production_won), get_value(values, Matrix_measure::production_return)
     );
     if (values.issues.attacker_can_not_stand) {
-        ImGui::TextColored(warning_color, "%s can not stand there", attacker);
+        ImGui::TextColored(warning_color, "%s cannot stand there", attacker);
     }
     if (values.issues.defender_can_not_stand) {
-        ImGui::TextColored(warning_color, "%s can not stand there", defender);
+        ImGui::TextColored(warning_color, "%s cannot stand there", defender);
     }
     if (values.issues.attacker_is_silent_in_city) {
         ImGui::TextColored(warning_color, "%s does not fire from an owned city", attacker);

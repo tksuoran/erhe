@@ -161,7 +161,7 @@ class Host:
         view = self.play({"continue": {"path": os.path.abspath(arguments.continue_file), "port": arguments.port, "turn_limit": arguments.turn_seconds}},
                          {"wait": {}, "timeout_s": LOAD_TIME_S})
         if view["state"] != "lobby":
-            raise RuntimeError(f"the game can not go on: {view['replays']['message']}")
+            raise RuntimeError(f"the game cannot go on: {view['replays']['message']}")
         for name in arguments.drop or []:
             player = view["lobby"].index(name) if name in view["lobby"] else None
             if player is None or view["seat_states"][player] != "open":

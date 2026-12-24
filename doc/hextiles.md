@@ -231,7 +231,7 @@ expansion, early attacks, defence, aircraft, tanks, siege guns or ships ("Bot", 
 game and the order in which the bots were added, so that they differ. The lobby shows every player the style of each bot that was chosen, and "By Seed" for the others
 (`Style_display`; only the recording has their styles, and the Replays window names them when the game is over). The style is sent with the join (`Join_message::style`)
 and stored with the player in the recording, so a bot of a continued game keeps it; for a recording without styles the seed of its game decides. Bots are slow to cross water, so
-a game of bots on islands can last long; One Land Mass suits them. Seconds for a Turn limits the turns of bots and AI agents ("Turn time limit").
+a game of bots on islands can last long; One Land Mass suits them. Seconds per Turn limits the turns of bots and AI agents ("Turn time limit").
 
 `Game` owns the bots of its process. Each is a `Bot_player` that joins through 127.0.0.1 like any other player and is polled once per frame
 after the host session, so it plays at most one command in a frame. Leaving the game, closing the lobby and the end of the program close the
@@ -340,8 +340,8 @@ Host Game has one choice for who can reach the game, stored like Require Invitat
 | Choice | For |
 | --- | --- |
 | Own Network | The first one. Players in the same network |
-| Open to Internet | Hextiles asks the router to open the port while the game is there ("Open to the Internet") |
-| Port Forwarded by Hand | The host has forwarded the port in the settings of the router and enters the public address ("Forwarding a port by hand") |
+| Open to the Internet | Hextiles asks the router to open the port while the game is there ("Open to the Internet") |
+| Manual Port Forwarding | The host has forwarded the port in the settings of the router and enters the public address ("Forwarding a port by hand") |
 
 The last two turn Require Invitation on and keep it on (`get_required_access()`); `Game::open_host()` sees to it whatever asks for the lobby. With each of them the lobby has a part For Players Elsewhere below its own addresses.
 Players in the same network take one of the other invitations in each case.
@@ -357,7 +357,7 @@ port to one computer, and UPnP and NAT-PMP can stay off for the whole network. T
 3. Let the port in at the firewall of the computer, as for players in the same network ("Playing on two or more computers"). With Windows this can need the same for public networks when the network is marked as one.
 4. Look up the public address of the router in its settings, at the Internet or WAN status. When that address starts with 10, 192.168, 172.16 - 172.31 or 100.64 - 100.127, or is not the one that the Internet sees, the router is behind another one
    or the provider shares one address among its customers, and forwarding does not help: ask the provider for a public address, or let a player elsewhere host.
-5. In Host Game choose Port Forwarded by Hand and enter the address in Public Address, with `:port` when the external port is another one than that of the lobby. A name from a dynamic DNS service works too, and stays right when the address changes.
+5. In Host Game choose Manual Port Forwarding and enter the address in Public Address, with `:port` when the external port is another one than that of the lobby. A name from a dynamic DNS service works too, and stays right when the address changes.
    Open the lobby, and send the invitation of the part For Players Elsewhere.
 6. Keep Require Invitation in mind when you host for the own network only: as long as the rule is on, a game without a key at this port is open to everybody on the Internet.
 7. Turn the rule off in the router, or remove it, when nobody plays.
@@ -371,7 +371,7 @@ port to one computer, and UPnP and NAT-PMP can stay off for the whole network. T
 
 ## Open to the Internet
 
-With Open to Internet the host sets up nothing by hand but UPnP or NAT-PMP. When the lobby is open, hextiles asks the router to lead a port of
+With Open to the Internet the host sets up nothing by hand but UPnP or NAT-PMP. When the lobby is open, hextiles asks the router to lead a port of
 its public address to the lobby, and the part For Players Elsewhere shows how it goes: the address and the port with a Copy Invitation of their own, or why the port is not open and what to do about it, with
 Try Again. The port of the router can be another one than that of the lobby.
 
@@ -1581,7 +1581,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Port Forwarded by Hand; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Manual Port Forwarding; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
 | ... with `shown_place` and `start_time` | For pictures that are always the same: the `addresses` and the `port` that the lobby shows in place of its own, and the start of the game in its recording, in seconds since 1970 |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `own_turn`, `current_player` (index), `min_turn`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_holding` (the map holds still while a computer plays), `recap_playing`, `min_recap_position` |
@@ -1624,6 +1624,6 @@ in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its
 `--only-continue` lets two players write messages, kills the host twice and continues the game from the Replays window and from the command line, with a refused name, a dropped seat and a player who comes late, refuses a game that is over, and continues a game of bots; then a program with other unit types hosts a game, which a client with the shipped ones joins and programs with the shipped ones continue and replay. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map, which the other player looks back at with the turn recap: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge, and the gun breaks the road.
 `--only-invitation` hosts with Require Invitation: a client without a key and one with the key of an earlier lobby are refused, one that pastes the invitation plays a turn with a bot in the game, comes back as a new process and joins again when the
-game goes on from its recording, and no file but the rejoin file has the key. `--only-internet` hosts with Open to Internet and a router that `scripts/hextiles_fake_router.py` plays: a run without it asks nobody, a port that
-another computer has, the invitation, a lost and a changed address, a router that refuses, the port closed by Leave Game, Close Lobby and the end of the program, and a game that goes on after its host was killed; then with Port Forwarded by Hand: texts that are no public address, the invitations with and without a port, a private address,
+game goes on from its recording, and no file but the rejoin file has the key. `--only-internet` hosts with Open to the Internet and a router that `scripts/hextiles_fake_router.py` plays: a run without it asks nobody, a port that
+another computer has, the invitation, a lost and a changed address, a router that refuses, the port closed by Leave Game, Close Lobby and the end of the program, and a game that goes on after its host was killed; then with Manual Port Forwarding: texts that are no public address, the invitations with and without a port, a private address,
 a game that goes on, and that the router is not asked and no file but `connection.json` has the address.

@@ -128,7 +128,7 @@ void Game_window::observer_imgui(Host_session& host)
         if (!replay.get_error().empty()) {
             ImGui::TextWrapped("%s", replay.get_error().c_str());
         } else {
-            ImGui::TextWrapped("You can not watch this game, because a human plays in it. Only a game of AI agents and bots can be watched.");
+            ImGui::TextWrapped("You cannot watch this game, because a human plays in it. Only a game of AI agents and bots can be watched.");
         }
         ImGui::Spacing();
         const std::vector<std::string>& names = host.get_lobby().player_names;
@@ -458,7 +458,7 @@ void Game_window::resign_away_player_imgui(const std::string& name)
     if (!ImGui::BeginPopupModal(resign_other_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         return;
     }
-    ImGui::Text("The units and cities of %s are removed, and %s can not play on.", name.c_str(), name.c_str());
+    ImGui::Text("The units and cities of %s are removed, and %s cannot continue to play.", name.c_str(), name.c_str());
     const bool is_away = m_game.get_session()->is_away(m_resigning_player);
     if (is_away && ImGui::Button("Resign Player", get_popup_button_size())) {
         static_cast<void>(m_game.get_host_session()->resign_away_player(m_resigning_player)); // the next view shows it
@@ -508,9 +508,9 @@ void Game_window::leave_text_imgui()
     if (host->get_public_status().winner != no_player) {
         ImGui::TextUnformatted("The game is over. Menu > Replays shows it again.");
     } else if (host->get_recording_error().empty() && !host->get_recording_path().empty()) {
-        ImGui::TextUnformatted("The game is saved. Go on later with Menu > Continue Game.");
+        ImGui::TextUnformatted("The game is saved. Continue it later with Menu > Continue Game.");
     } else {
-        ImGui::TextColored(bad_color, "The game is not saved, and it can not go on later.");
+        ImGui::TextColored(bad_color, "The game is not saved, and it cannot be continued later.");
     }
     const std::size_t here_count = m_game.get_bot_count() + (m_game.is_observer() ? 0 : 1);
     if (host->get_lobby().player_names.size() > here_count) {

@@ -1,4 +1,4 @@
-"""A router on 127.0.0.1 for the tests of "Open to Internet" (doc/hextiles.md), so that no test asks a real one.
+"""A router on 127.0.0.1 for the tests of "Open to the Internet" (doc/hextiles.md), so that no test asks a real one.
 
 It answers UPnP (the search, the description and the requests of WANIPConnection:1) and NAT-PMP, and keeps a list of
 the open ports in place of opening them. hextiles asks it when ERHE_TEST_ROUTER has the value of get_environment().

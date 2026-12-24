@@ -353,7 +353,7 @@ void Selection_window::city_fields_imgui(const Player_view& view, const Unit& ci
         const int factor         = view.parameters.production_factor;
         const int time           = get_production_time(get_tiles(), map, city, city.production, factor);
         const int without_fields = get_production_time(get_tiles(), city.type, city.production, factor, 0);
-        ImGui::Text("Fields %d of %d: %d turns instead of %d", field_count, max_city_field_count, time, without_fields);
+        ImGui::Text("Fields %d of %d: %d turn%s instead of %d", field_count, max_city_field_count, time, (time == 1) ? "" : "s", without_fields);
     }
     ImGui::SetItemTooltip(
         "Each field at most %d hexes from the city, up to %d of them, makes it produce as if it were half a size bigger. Engineers build fields.",
@@ -380,7 +380,7 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
     const int time      = get_production_time(get_tiles(), m_source->get_view()->known_terrain.terrain, city, city.production, factor);
     const int remaining = std::max(1, time - city.production_progress);
     std::array<char, 32> overlay;
-    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} turns", city.production_progress, time).out = '\0';
+    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} turn{}", city.production_progress, time, (time == 1) ? "" : "s").out = '\0';
     ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(std::max(1, time)), ImVec2{-1.0f, 0.0f}, overlay.data());
     ImGui::Text("Ready in %d turn%s", remaining, (remaining == 1) ? "" : "s");
 }
@@ -513,12 +513,12 @@ void Selection_window::orders_imgui(Player_control& control, const Unit& unit)
     if (ImGui::Button("Skip", get_button_size())) {
         control.skip_selected();
     }
-    ImGui::SetItemTooltip("Not again in this turn (Space)");
+    ImGui::SetItemTooltip("Passes over this unit for the rest of the turn (Space)");
     ImGui::SameLine();
     if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", get_button_size())) {
         control.toggle_sentry_selected();
     }
-    ImGui::SetItemTooltip("Not again until it wakes up (F)");
+    ImGui::SetItemTooltip("Passes over this unit until it wakes up (F)");
     ImGui::SameLine();
     if (ImGui::Button("Disband", get_button_size())) {
         m_disbanding_unit     = unit.id;
@@ -546,7 +546,7 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
             ImGui::SetTooltip("%s", c_str(m_mode_result));
         } else if (is_low) {
             ImGui::SetTooltip(
-                "Now attack x %.1f, defense x %.1f. Lost move points do not come back in this turn (H)",
+                "Now attack x %.1f, defense x %.1f. Lost move points do not come back this turn (H)",
                 0.1 * unit_type.stealth_attack, 0.1 * unit_type.stealth_defense
             );
         } else {

@@ -436,7 +436,7 @@ def pictures_of_the_rest(new_program):
         p.play({"key": "escape"}, {"key": "escape"}, CORNER)
 
     # An invitation, for the own network and for players elsewhere
-    p.play(click("Host Game", "Menu"), {"wait": {"item": "Open Lobby"}}, click("Port Forwarded by Hand", "Host Game"), {"wait": {"item": "Public Address"}})
+    p.play(click("Host Game", "Menu"), {"wait": {"item": "Open Lobby"}}, click("Manual Port Forwarding", "Host Game"), {"wait": {"item": "Public Address"}})
     p.host(player_limit=4, public_address="games.example.org", map="one_land_mass", map_size="64x36", parameters={"seed": 63})
     p.play({"wait": {"item": "Copy Invitation"}}, click("Style", "Host Game"), {"wait": {"item": "Builder"}})
     p.play({"key": "escape"}, CORNER)

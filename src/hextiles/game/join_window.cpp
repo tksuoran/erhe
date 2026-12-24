@@ -45,7 +45,7 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
     if (is_observed) {
         const bool has_human = std::find(lobby.player_kinds.begin(), lobby.player_kinds.end(), Seat_kind::human) != lobby.player_kinds.end();
         ImGui::PushStyleColor(ImGuiCol_Text, waiting_color);
-        ImGui::TextWrapped("%s", has_human ? "The host does not play, and can not watch while a human plays" : "The host does not play and watches the whole game");
+        ImGui::TextWrapped("%s", has_human ? "The host does not play, and cannot watch while a human plays" : "The host does not play and watches the whole game");
         ImGui::PopStyleColor();
     }
     for (int player = 0; player < static_cast<int>(lobby.player_names.size()); ++player) {

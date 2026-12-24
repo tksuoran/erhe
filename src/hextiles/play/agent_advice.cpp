@@ -40,8 +40,8 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::unit_is_carried,        "unit_is_carried",        "Take it out first: unload <unit> <direction>."},
     Advice<Command_result>{Command_result::terrain_not_passable,   "terrain_not_passable",   "Go around it: goto finds the way; get_moves shows what the neighbor hexes allow."},
     Advice<Command_result>{Command_result::not_enough_move_points, "not_enough_move_points", "It has all of them again next turn; goto continues by itself then."},
-    Advice<Command_result>{Command_result::out_of_fuel,            "out_of_fuel",            "It can not move until it refuels in an own city or inside a carrier."},
-    Advice<Command_result>{Command_result::target_has_enemy,       "target_has_enemy",       "Unload to another hex: a carried unit can not attack."},
+    Advice<Command_result>{Command_result::out_of_fuel,            "out_of_fuel",            "It cannot move until it refuels in an own city or inside a carrier."},
+    Advice<Command_result>{Command_result::target_has_enemy,       "target_has_enemy",       "Unload to another hex: a carried unit cannot attack."},
     Advice<Command_result>{Command_result::protection_in_force,    "protection_in_force",    "Until then explore, take free cities and build."},
     Advice<Command_result>{Command_result::battle_type_taken,      "battle_type_taken",      "Outside your cities a hex holds one unit of each battle type: move that one away first, or take another hex."},
     Advice<Command_result>{Command_result::stack_full,             "stack_full",             "Move a unit out of the city first."},
@@ -86,7 +86,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::not_connected,     "not_connected",     "The connection to the host is lost: call wait, which comes back to the game when that is possible."},
     Advice<Tool_error>{Tool_error::connection_lost,   "connection_lost",   "Whether this command was carried out is not known: call wait, then get_state."},
     Advice<Tool_error>{Tool_error::the_game_is_over,  "game_over",         "Nothing can be commanded any more; note can still send a comment."},
-    Advice<Tool_error>{Tool_error::you_are_out,       "you_are_out",       "You have no units and cities left and can not command."},
+    Advice<Tool_error>{Tool_error::you_are_out,       "you_are_out",       "You have no units and cities left and cannot command."},
     Advice<Tool_error>{Tool_error::not_your_turn,     "not_your_turn",     "Call wait, which returns when your turn begins."},
     Advice<Tool_error>{Tool_error::turn_over,         "turn_over",         "Your turn ended before this command: call wait and decide again what is still right."},
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
@@ -212,7 +212,7 @@ public:
         }
         switch (result) {
             case Command_result::target_not_neighbor:  return fmt::format("{} is {} away", to_text(target.value()), state.map.distance(unit.location, target.value()));
-            case Command_result::terrain_not_passable: return fmt::format("{} can not enter {}", describe_unit(unit), describe_hex(target.value()));
+            case Command_result::terrain_not_passable: return fmt::format("{} cannot enter {}", describe_unit(unit), describe_hex(target.value()));
             case Command_result::not_enough_move_points:
                 return describe_move_points(unit, target.value());
             case Command_result::own_unit_in_target: {
@@ -356,8 +356,8 @@ auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orde
     switch (cause.obstacle) {
         case Way_obstacle::target_terrain:
             return (cause.hex == unit.location)
-                ? "the unit can not enter its terrain, and can come no nearer"
-                : fmt::format("the unit can not enter its terrain, the nearest hex that it can reach is {}", to_text(cause.hex));
+                ? "the unit cannot enter its terrain, and can come no nearer"
+                : fmt::format("the unit cannot enter its terrain, the nearest hex that it can reach is {}", to_text(cause.hex));
         case Way_obstacle::own_unit:
             return fmt::format(
                 "your {} at {} is in the way, {}", to_unit_text(cause.unit), to_text(cause.hex),
@@ -366,7 +366,7 @@ auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orde
         case Way_obstacle::enemy_unit: return fmt::format("enemy {} at {} is in the way", to_unit_text(cause.unit), to_text(cause.hex));
         case Way_obstacle::unexplored: return fmt::format("the explored hexes do not connect, the first unexplored one on the way is {}", to_text(cause.hex));
         case Way_obstacle::low_mode:   return "the unit is hidden";
-        default:                       return "terrain that the unit can not enter is between";
+        default:                       return "terrain that the unit cannot enter is between";
     }
 }
 

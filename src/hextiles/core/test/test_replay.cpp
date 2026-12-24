@@ -370,7 +370,7 @@ TEST(Replay, refuses_an_impossible_header)
         changed.header.parameters.*parameter = std::numeric_limits<int>::min();
         expect_refused(changed, c_str(Setup_result::bad_parameters));
         changed.header.parameters.*parameter = std::numeric_limits<int>::max();
-        expect_refused(changed, "can not be created");
+        expect_refused(changed, "cannot be created");
     }
 }
 

@@ -61,7 +61,7 @@ Replay::Replay(const Tiles& tiles, const Game_recording& recording, const Replay
     }
     const Setup_result result = create_game(tiles, header.map, header.parameters, player_names, m_state);
     if (result != Setup_result::ok) {
-        fail(fmt::format("The game of the recording can not be created: {}", c_str(result)));
+        fail(fmt::format("The game of the recording cannot be created: {}", c_str(result)));
         return;
     }
     start();

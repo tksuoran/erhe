@@ -54,12 +54,12 @@ auto c_str(const Host_result result) -> const char*
 {
     switch (result) {
         case Host_result::ok:               return "OK";
-        case Host_result::bad_player_name:  return "The name can not be used";
+        case Host_result::bad_player_name:  return "The name cannot be used";
         case Host_result::bad_player_count: return "The number of players is not supported";
-        case Host_result::listen_failed:    return "The port can not be used";
+        case Host_result::listen_failed:    return "The port cannot be used";
         case Host_result::not_in_lobby:     return "The lobby is not open";
         case Host_result::no_map:           return "No map was chosen";
-        case Host_result::setup_failed:     return "The game can not be set up";
+        case Host_result::setup_failed:     return "The game cannot be set up";
         case Host_result::not_playing:      return "The game does not run";
         case Host_result::player_not_away:  return "The player is not away";
         case Host_result::player_is_out:    return "The player is out of the game";

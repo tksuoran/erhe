@@ -51,9 +51,9 @@ Groups; without an --only-* option all of them run:
                  types, which a client with the shipped ones joins, and which programs with the shipped ones continue and show
   --only-invitation a host with Require Invitation: what a wrong key and no key lead to, a player who pastes the invitation and plays a
                  turn with a bot in the game, comes back as a new process, and joins the game when it goes on; where the key is stored
-  --only-internet a host with Open to Internet and a router that scripts/hextiles_fake_router.py plays on this computer: a port that others
+  --only-internet a host with Open to the Internet and a router that scripts/hextiles_fake_router.py plays on this computer: a port that others
                  have, the invitation for players elsewhere, a changed and a lost address, a router that refuses, the port is closed when the game,
-                 the lobby and the program end, a game that goes on; then Port Forwarded by Hand: the public address that is refused or taken, its
+                 the lobby and the program end, a game that goes on; then Manual Port Forwarding: the public address that is refused or taken, its
                  invitation, a private address, a game that goes on; no router is asked for it, and no real one at all
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
@@ -1472,7 +1472,7 @@ def check_map_seed(host):
     host.screenshot("00_host_game_free_form")
     wet = host.play(click("Water", "Host Game"), {"wait": {"item": "55 %"}}, click("55 %"))["host_map"]
     check(abs(wet["water_share"] - 0.55) < 0.001 and wet["seed"] == free["seed"] and wet["terrain_hash"] != free["terrain_hash"], "Water changes the map and not the seed")
-    editor = choose_map(host, "Map of the Map Editor")["host_map"]
+    editor = choose_map(host, "Map from the Map Editor")["host_map"]
     generated = host.play({"wait": {"item": {"item": "Generate Map", "window": "Host Game"}}}, click("Generate Map", "Host Game"))["host_map"]
     check(generated["seed"] == editor["seed"] and generated["terrain_hash"] != editor["terrain_hash"], "Generate Map makes the map of the map editor from the same seed")
     reseeded = host.play(click("New Seed", "Host Game"))["host_map"]
@@ -2380,7 +2380,7 @@ def check_ranged_oracle(player):
     shots = matchups[("open", pair["attacker"], pair["defender"])]["shots"]
     chances = [after["destroyed"] for after in pair["defender_after"]]
     check(names[pair["attacker"]] == "Artillery" and len(chances) == shots and chances == sorted(chances), f"the pair has the state after each of {shots} shots: {chances}")
-    check(oracle["counter_attack"]["issues"] == ["Infantry has no ranged attack"], f"and says who can not fire: {oracle['counter_attack']['issues']}")
+    check(oracle["counter_attack"]["issues"] == ["Infantry has no ranged attack"], f"and says who cannot fire: {oracle['counter_attack']['issues']}")
     player.screenshot("50_oracle_ranged")
     oracle = player.play(click("Close Attacks", "Battle Oracle"))["oracle"]
     check(len(oracle["rows"]) == PRODUCED_TYPE_COUNT and not oracle["attack"]["is_ranged"] and oracle["attack"]["attacker_loss"] > 0.0, "Close Attacks brings the others back")
@@ -2616,7 +2616,7 @@ def check_hiding_and_disbanding(host, client):
     place = min(places, key=lambda hex: distance(host.view, hex, start))
     if start != place:
         view = host.play({"key": "h"})
-        check(not own_unit(view, infantry)["is_low"] and "can not hide or dive on this terrain" in view["message"], f"H on open terrain says why not: {view['message']}")
+        check(not own_unit(view, infantry)["is_low"] and "cannot hide or dive on this terrain" in view["message"], f"H on open terrain says why not: {view['message']}")
         host.play(click_hex(place, "right"))
     for _ in range(8):
         if own_unit(host.view, infantry)["location"] == place:
@@ -2711,7 +2711,7 @@ def check_building(host, client):
     select_unit(host, own_unit(host.view, builder))
     view = host.play({"key": "r"})
     # Only a demolition of a neighbor hex is possible from a city (rule R25)
-    check("can not be built on this terrain" in view["message"] and view["can_build"] in ([], ["demolition"]), f"R in the city says why not: {view['message']}, {view['can_build']}")
+    check("cannot be built on this terrain" in view["message"] and view["can_build"] in ([], ["demolition"]), f"R in the city says why not: {view['message']}, {view['can_build']}")
     water, first, second = BUILDING_HEXES
     report_count = len(client.play()["reports"])
     go_to(host, client, builder, first)
@@ -2799,7 +2799,7 @@ def check_shift_demolition(host, client):
     far = next(hex for hex in ([fortress[0], fortress[1] + 2], [fortress[0], fortress[1] - 2]) if distance(view, builder["location"], hex) >= 2)
     view = host.play(point_hex(far), click_hex(far, "right"))
     check(view["demolition_preview"]["now"] == view["message"] == "The target is not next to the unit",
-          f"a hex further away can not be demolished, and the message says why: {view['message']}, {view['demolition_preview']}")
+          f"a hex further away cannot be demolished, and the message says why: {view['message']}, {view['demolition_preview']}")
     check(own_unit(view, builder["id"])["location"] == builder["location"], "and the Engineers stay where they are")
     view = host.play(click_hex(fortress, "right"))
     check(view["message"] == "" and terrain_tile(host, fortress) != FORTRESS_TILE, f"Shift and a right click demolish the fortress: tile {terrain_tile(host, fortress)}")
@@ -4131,7 +4131,7 @@ def play_bot_game(host):
         check_hide_and_disband(host, ann)
         city = next(row.split()[0] for row in parse_agent_state(ann.call("get_state", {"full": True})[1])["cities"])
         text = ann.call("command", {"commands": [f"skip {city}", f"produce {city} none"]})[1]
-        check(text.count(" city_must_produce: ") == 2, "a city can not be skipped and not told to make nothing")
+        check(text.count(" city_must_produce: ") == 2, "a city cannot be skipped and not told to make nothing")
         view = host.play({"wait": {"min_turn": 3}})
         check(view["turn"] >= 3 and bot.is_running(), "the bot process plays its turns")
         ann.call("wait", {"timeout_s": 50})
@@ -4573,7 +4573,7 @@ def play_forwarded_games(start_host, client, players, router, port):
     router.change(has_nat_pmp=True, refuses=False, address=PUBLIC_ADDRESS, entries={}, requests=[])
     host = start_host("forwarding host")
     host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}}, {"enter": {"item": "Port", "text": str(port)}},
-              click("Port Forwarded by Hand", "Host Game"), {"wait": {"item": {"item": "Public Address"}}})
+              click("Manual Port Forwarding", "Host Game"), {"wait": {"item": {"item": "Public Address"}}})
     host.screenshot("10_no_address")
     disabled = ["Host Game", "Open Lobby"]
     check(disabled in host.view["disabled_items"] and ["Host Game", "Require Invitation"] in host.view["disabled_items"], "without a public address no lobby can be opened, and the invitation is required")
@@ -4655,10 +4655,10 @@ def play_internet_games(host, client, players):
         host = start_host("second host")
         is_on = last_connection(host).get("open_to_internet", False) if os.path.isfile(stored_path) else False
         host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}}, {"enter": {"item": "Port", "text": str(port)}},
-                  *([] if is_on else [click("Open to Internet", "Host Game")]), {"screenshot": host._path("01_settings.png")},
+                  *([] if is_on else [click("Open to the Internet", "Host Game")]), {"screenshot": host._path("01_settings.png")},
                   click("Open Lobby", "Host Game"), {"wait": {"state": "lobby", "internet": "open", "item": {"item": "Copy Invitation"}}})
         stored = last_connection(host)
-        check(stored["open_to_internet"] is True and stored["require_invitation"] is True, "Open to Internet is stored, and requires an invitation")
+        check(stored["open_to_internet"] is True and stored["require_invitation"] is True, "Open to the Internet is stored, and requires an invitation")
         check(host.view["internet"]["external_port"] == port + 1, "the port of another computer is left alone, and the next one is open")
         check(router.entries[port] == NEIGHBOR and router.entries[port + 1][1] == port, "the router leads it to the port of the lobby")
         local_invitation = copy_invitation(host, "local")
@@ -5070,7 +5070,7 @@ def check_launcher_with_a_host(host, directory):
     check(new_path != path and old_lines(new_path).startswith(old_lines(path)), "the new recording begins with the old one")
     process, output_path = run_launcher(host, directory, 0, "--host", "--continue", new_path, keep=True)
     code, text = finish_launcher(process, output_path)
-    check(code == 1 and "failed: the game can not go on: " in text and "The game is over" in text and "the host opened no lobby" in text, "a game that is over is refused with the reason")
+    check(code == 1 and "failed: the game cannot go on: " in text and "The game is over" in text and "the host opened no lobby" in text, "a game that is over is refused with the reason")
     check(wait_for_no_process(read_fake_pids(directory)) == [], "no process is left")
 
 

@@ -111,7 +111,7 @@ TEST(Definitions, a_list_of_files_that_is_not_complete_is_refused)
     other[unit_types].name = "unit_types_v1.json";
     expect_refused(other, "does not read the file unit_types_v1.json");
     other[unit_types].name = "a\nb";
-    expect_refused(other, "can not be shown");
+    expect_refused(other, "cannot be shown");
     expect_refused({}, "is missing");
 }
 

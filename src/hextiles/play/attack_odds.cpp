@@ -57,7 +57,7 @@ auto calculate_terrain_odds(
             "One shot turns the {} into {}: {:.0f}%",
             describe_terrain(terrain_type), describe_terrain(tiles.get_terrain_type(terrain_type.damaged_version)), 100.0 * out_odds.chance
         )
-        : fmt::format("A shot of this unit can not damage the {}", describe_terrain(terrain_type));
+        : fmt::format("A shot of this unit cannot damage the {}", describe_terrain(terrain_type));
     out_odds.shots_text  = describe_shots(type, unit);
     out_odds.note        = (now != Command_result::ok)
         ? fmt::format("Not now: {}", c_str(now))

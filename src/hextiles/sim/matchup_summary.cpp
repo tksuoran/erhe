@@ -180,7 +180,7 @@ private:
                 c_str(static_cast<Terrain_class>(i)), terrain_type.name, m_matchups.terrains[i], terrain_type.defence_bonus
             );
         }
-        add("\nAttackers stand on open land, or on open water when they can not enter that. A city stands on the terrain of\nits size.\n");
+        add("\nAttackers stand on open land, or on open water when they cannot enter that. A city stands on the terrain of\nits size.\n");
     }
 
     void add_agreement(const std::span<const Matchup> matchups)
@@ -559,7 +559,7 @@ private:
     void add_shots()
     {
         add_heading("Ranged attacks");
-        add("All shots of one turn of a new unit on open land, or on open water when it can not enter that, at a new unit on\n");
+        add("All shots of one turn of a new unit on open land, or on open water when it cannot enter that, at a new unit on\n");
         add("open terrain. Nobody strikes back, so the shooter loses nothing; how long it can fire before the enemy comes next\n");
         add("to it is not measured here.\n\n");
         add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8} {:>6}\n", "", "range", "shots", "turns", "time", "modifier", "vision");
@@ -632,7 +632,7 @@ private:
                     no_stand.push_back(type);
                 }
             }
-            add("- {}: too few move points to attack into it: {}; can not stand there: {}\n", c_str(terrain_class), get_names(no_attack), get_names(no_stand));
+            add("- {}: too few move points to attack into it: {}; cannot stand there: {}\n", c_str(terrain_class), get_names(no_attack), get_names(no_stand));
         }
     }
 

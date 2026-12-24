@@ -286,7 +286,7 @@ TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_impassable)
     ASSERT_NO_FATAL_FAILURE(order(target));
     ASSERT_NO_FATAL_FAILURE(play(target));
     ASSERT_EQ(ends.size(), 1u);
-    EXPECT_NE(ends[0].reason.find("explored now: the unit can not enter its terrain"), std::string::npos) << ends[0].reason;
+    EXPECT_NE(ends[0].reason.find("explored now: the unit cannot enter its terrain"), std::string::npos) << ends[0].reason;
 }
 
 TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_behind_water)

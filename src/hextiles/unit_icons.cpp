@@ -118,7 +118,7 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
         }
         Document document{load_document(entry.path())};
         if (!document) {
-            log_tiles->warn("The unit icon {} can not be read", erhe::file::to_string(entry.path()));
+            log_tiles->warn("The unit icon {} cannot be read", erhe::file::to_string(entry.path()));
             continue;
         }
         m_documents[static_cast<std::size_t>(unit)] = std::move(document);
@@ -129,7 +129,7 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
     const std::filesystem::path markers_path = directory / "markers.svg";
     m_markers = Document{load_document(markers_path)};
     if (!m_markers) {
-        log_tiles->warn("The markers {} can not be read; the markers of the tileset are drawn", erhe::file::to_string(markers_path));
+        log_tiles->warn("The markers {} cannot be read; the markers of the tileset are drawn", erhe::file::to_string(markers_path));
     }
 #endif
 }
@@ -183,7 +183,7 @@ void Unit_icons::draw_icon(const plutosvg_document* const document, const char* 
     plutovg_canvas_t* const  canvas  = plutovg_canvas_create(surface);
     plutovg_canvas_scale(canvas, scale, scale);
     if (!plutosvg_document_render(document, id, canvas, nullptr, nullptr, nullptr)) {
-        log_tiles->warn("The icon {} can not be drawn", (id != nullptr) ? id : "of a unit");
+        log_tiles->warn("The icon {} cannot be drawn", (id != nullptr) ? id : "of a unit");
     }
     const unsigned char* const data   = plutovg_surface_get_data(surface);
     const int                  stride = plutovg_surface_get_stride(surface);

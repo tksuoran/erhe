@@ -401,7 +401,7 @@ def print_command(command, prompt_path):
 
 
 def find_name_error(names):
-    """Why the agents can not have these names, or None."""
+    """Why the agents cannot have these names, or None."""
     directories = {}
     for name in names:
         key = make_safe_name(name).lower()  # some file systems do not tell upper from lower case

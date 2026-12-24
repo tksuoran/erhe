@@ -242,7 +242,7 @@ private:
                 return false;
             }
             if (!is_valid_note(call.text)) {
-                check.set_error(make_tool_error_text("text is empty or has characters that a note can not have", "send 1 to 1000 bytes of text without control characters"));
+                check.set_error(make_tool_error_text("text is empty or has characters that a note cannot have", "send 1 to 1000 bytes of text without control characters"));
                 return false;
             }
             return true;

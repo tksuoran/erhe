@@ -67,9 +67,9 @@ void product_combo(
                 const int kept = get_kept_progress(tiles, city, type);
                 const int time = get_production_time(tiles, view.known_terrain.terrain, city, type, factor);
                 if (kept == city.production_progress) {
-                    ImGui::TextDisabled("%d turns", time);
+                    ImGui::TextDisabled("%d turn%s", time, (time == 1) ? "" : "s");
                 } else {
-                    ImGui::TextDisabled("%d turns, keeps %d of %d", time, kept, city.production_progress);
+                    ImGui::TextDisabled("%d turn%s, keeps %d of %d", time, (time == 1) ? "" : "s", kept, city.production_progress);
                 }
             } else if (!has_way_out) {
                 ImGui::TextDisabled("no way out of the city");

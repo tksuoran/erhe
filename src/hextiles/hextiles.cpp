@@ -363,7 +363,7 @@ public:
             if (starts_by_itself && (m_frame_number == 0)) { // the first frame has carried the request out; nobody sees the window
                 const std::string& message = m_menu_window.get_game().get_replays_window().get_message();
                 if (!message.empty()) {
-                    log_startup->error("The game can not go on: {}", message);
+                    log_startup->error("The game cannot go on: {}", message);
                     return EXIT_FAILURE;
                 }
             }
@@ -812,7 +812,7 @@ auto run_hextiles(const Run_options& given_options) -> int
     hextiles::initialize_core_logging();
     hextiles::initialize_logging();
     if (!hextiles::initialize_sessions()) {
-        log_startup->error("The network can not be used");
+        log_startup->error("The network cannot be used");
         return EXIT_FAILURE;
     }
 

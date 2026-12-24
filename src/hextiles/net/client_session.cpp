@@ -24,7 +24,7 @@ auto c_str(const Session_end end) -> const char*
         case Session_end::closed_by_host:  return "The host closed the connection";
         case Session_end::connection_lost: return "The connection to the host was lost";
         case Session_end::bad_host:        return "The host sent something that is not valid";
-        case Session_end::bad_definitions: return "The unit and terrain definitions of the host can not be used";
+        case Session_end::bad_definitions: return "The unit and terrain definitions of the host cannot be used";
         default:                           return "?";
     }
 }
