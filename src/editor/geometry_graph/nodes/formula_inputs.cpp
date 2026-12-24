@@ -105,6 +105,12 @@ auto trim_formula_text(const std::string_view text) -> std::string_view
     return (first == std::string_view::npos) ? std::string_view{} : text.substr(first, text.find_last_not_of(" \t") - first + 1);
 }
 
+auto describe_formula_result(const Formula& formula, const double result) -> std::string
+{
+    const std::string problem = formula.get_problem();
+    return problem.empty() ? fmt::format("{}", result) : fmt::format("{}: {}", result, problem);
+}
+
 auto parse_formula_name(const std::string_view text, std::size_t& out_key, std::string_view& out_name) -> std::string
 {
     out_name = trim_formula_text(text);

@@ -15,7 +15,7 @@ with one `shape_output` node.
   `order`. A `group_input` may state a description, unit, range, default scale,
   derive rule, value labels and text presence; a parameter needs a range or
   labels. An int input `seed` is needed when a value derives from the seed or a
-  `random` node is used. An input with a derive rule has a pin `seed`, which
+  `random` node or a `draw()` is used. An input with a derive rule has a pin `seed`, which
   takes a link from the input `seed`; without it the shape is refused. `finish_kit_shape_definition()` adds `shading` and
   `detail`, for C++ shapes too, so no input has these names. A shape has at
   most 32 parameters, `shading` and `detail` included, as its schematic node has
@@ -41,7 +41,12 @@ with one `shape_output` node.
   the shape's interface.
 - A `check` fails when its value `a` is `less`, or `greater`, than `b`, and
   only if its input `only if` is true or unlinked. Its message shows the values
-  where it has `{a}` to `{d}`; other braces are refused. The first check by
+  where it has `{a}` to `{d}`, with 3 decimals for metres, or as many as stated:
+  `{a:2}` for degrees, `{a:0}` for a count; other braces are refused. The condition is
+  that of the values themselves. Where `a` and `b` print alike, `a` shows one unit of the
+  last digit beyond `b`, so a message reads "0.799 m is narrower than 0.800 m", never as
+  if the check held. The C++ shapes print by the same functions
+  (`level/kit_check_text.hpp`). The first check by
   `order` that fails gives the message, those of the kind `combination` before
   the error an evaluation gives at the same values. Several conditions at once
   are a bool row of `formulas` linked to `only if`.
@@ -285,10 +290,10 @@ bit beside a multiple of another length, and sets of values spread over the
 ranges; those sets for several seeds too, and the insides and the sets for each pair
 of other labels of two enums. Walkability is asked for the default
 agent and for four that are stricter in one field each. Two check messages are
-equal when their texts and numbers are; numbers that both print three or more
+equal when their texts and numbers are; numbers that both print two or more
 decimals, as many as the other, may differ by one unit of the last digit, since
-formulas compute in double and the C++ in float (`is_same_check_message()`);
-`single()` rounds as that does ("Formulas" in `doc/editor/geometry_nodes.md`).
+formulas compute in double and the C++ in float (`is_same_check_message()`). So no
+formula needs `single()` for a number that a message prints.
 `editor_level_tests` loads the shipped files too, so its cases check the file's
 shape. Mesh keys are the id and the parameter text, so a conversion with equal
 meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
@@ -308,9 +313,13 @@ the last bit of points that nearly coincide.
 
 A seeded shape is compared as every other one, its mesh at each seed too. A generator draws
 from one stream in order, and draw n of a stream is what a `random` node gives at the index n, so its
-graph takes the same draws by a `random` node without a stream name (`Shape_author.draw()`): in a loop of k draws the
-index is `first + k * i + j`. The generator needs no change for it, and a piece keeps its look at
-its seed when its shape becomes a file. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
+graph takes the same draws by a `random` node without a stream name (`Shape_author.draw()`) or by `draw(seed, n)` in a
+formula (`drawn()` in `scripts/kit_shape_authors/common.py`): in a loop of k draws the
+index is `first + k * i + j`. What a generator carries over its drawn indices, or the highest of them, is a row of a
+list ("Formula profile" in `doc/editor/geometry_nodes.md`), as in `ruin.broken_wall`, `ruin.rubble` and
+`traversal.rope_bridge`. A piece keeps its look at its seed when its shape becomes a file. Where a last bit decides
+(a hard edge at 45 degrees, an angle of many turns), the generator computes in double and rounds where the rows of
+the formulas do, as `ruin.broken_pillar` does. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
 draw otherwise than its C++ shape. `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
@@ -321,13 +330,14 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`, `architecture.tunnel`,
 `architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.buoy`, `harbour.cargo`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.mooring`, `harbour.pier`, `harbour.quay_wall`, `industrial.antenna`, `industrial.container`, `industrial.pipe`,
-`industrial.tank`, `industrial.truss`, `industrial.vent`, `light.garland`, `light.lamp_post`, `light.lantern`,
+`industrial.tank`, `industrial.truss`, `industrial.vent`, `light.fire`, `light.garland`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
-`traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
+`ruin.broken_pillar`, `ruin.broken_wall`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
+`traversal.scaffold` and `traversal.trestle`
 are the files with a C++ shape; `architecture.opening_wall` is a file without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
@@ -482,6 +492,17 @@ four dishes and a signpost of four boards), the mean of two runs:
 | buoy | 8.75 | 8.65 |
 | mooring | 12.5 | 12.4 |
 | cargo | 17.0 | 16.9 |
+
+The fire, the broken pillar, the broken wall, the rubble and the rope bridge, the mean of two
+runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| broken pillar | 3.74 | 3.76 |
+| broken wall | 4.45 | 5.05 |
+| rubble | 5.93 | 5.92 |
+| fire | 7.42 | 7.40 |
+| rope bridge | 39.8 | 39.8 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

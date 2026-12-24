@@ -23,6 +23,7 @@ public:
     Formulas_node();
 
     void evaluate(Geometry_graph&) override;
+    [[nodiscard]] auto makes_draws() const -> bool override;
     void imgui   () override;
     [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
     void take_evaluation_state(const Geometry_graph_node& from) override;

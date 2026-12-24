@@ -196,7 +196,7 @@ def run_with_fixed_file(editor, scene_path, placed):
 
 
 class Switch_shape:
-    """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target)."""
+    """What the scene of the switch has of one shape: pieces of these values, and two joined by these connectors (piece, target), None for a shape without connectors."""
 
     def __init__(self, shape, sizes, edit, join, layout, drag, near=False, drag_from=0.5, fixed=None, has_handles=True):
         self.shape = shape
@@ -527,6 +527,28 @@ SWITCH_SHAPES = [
                  [{}, {"arms": 4, "lean": 6.0, "seed": 3}, {"arms": 1, "lean": 0.0, "seed": 5}, {"arms": 3, "seed": 8}, {"height": 1.0, "arm_length": 1.5, "arms": 4, "seed": 9},
                   {"height": 6.0, "arm_length": 0.3, "arms": 4, "lean": 6.0, "seed": 1000000}, {"seed": 17, "derive": ["height", "arms", "arm_length", "lean"]}, {"shading": "smooth"}],
                  {"arms": 4, "lean": 5.0}, ("base", "base"), {"arms": 1}, "height", near=True, drag_from=2.0, fixed={"derive": []}),
+    Switch_shape("light.fire",
+                 [{}, {"form": "torch", "seed": 3}, {"form": "campfire", "seed": 5}, {"form": "campfire", "size": 2.0, "flame": 0.1, "seed": 1000000}, {"size": 0.3, "flame": 1.5, "seed": 8},
+                  {"form": "torch", "size": 2.0, "flame": 1.5}, {"seed": 17, "derive": ["form", "size", "flame"]}, {"shading": "faceted"}],
+                 {"size": 0.8, "flame": 0.7}, ("base", "base"), {"form": "torch"}, "size", near=True, fixed={"derive": []}),
+    Switch_shape("ruin.broken_pillar",
+                 [{}, {"profile": "round", "seed": 3}, {"profile": "round", "segments": 3, "fallen": 3, "seed": 5}, {"profile": "round", "segments": 64, "fallen": 0, "standing": 0.7, "seed": 8},
+                  {"width": 16.0, "height": 0.1, "fallen": 1, "seed": 1000000}, {"width": 0.05, "height": 64.0, "fallen": 3}, {"profile": "round", "segments": 40, "detail": 0.1},
+                  {"seed": 17, "derive": ["profile", "width", "height", "standing", "fallen"]}, {"shading": "faceted"}],
+                 {"profile": "round", "fallen": 3}, ("base", "base"), {"fallen": 1}, "width", near=True, fixed={"derive": []}),
+    Switch_shape("ruin.broken_wall",
+                 [{}, {"break": "jagged", "seed": 3}, {"break": "slope", "seed": 5}, {"steps": 3, "intact": 0.3, "seed": 8}, {"steps": 24, "intact": 0.8, "course": 0.05, "seed": 9},
+                  {"break": "jagged", "steps": 24, "course": 1.0, "length": 64.0, "height": 32.0, "seed": 1000000}, {"break": "slope", "steps": 3, "length": 0.1, "height": 0.1, "thickness": 0.02},
+                  {"seed": 17, "derive": ["length", "height", "thickness", "intact", "break", "course", "steps"]}, {"shading": "smooth"}],
+                 {"break": "jagged", "steps": 12}, ("start", "end"), {"steps": 5}, "length", near=True, drag_from=3.0, fixed={"derive": []}),
+    Switch_shape("ruin.rubble",
+                 [{}, {"blocks": 4, "seed": 3}, {"blocks": 48, "seed": 5}, {"radius": 8.0, "height": 0.6, "block_size": 1.5, "seed": 8}, {"radius": 0.3, "height": 0.2, "block_size": 1.5, "seed": 9},
+                  {"blocks": 13, "block_size": 0.1, "seed": 1000000}, {"seed": 17, "derive": ["radius", "height", "blocks", "block_size"]}, {"shading": "smooth"}],
+                 {"blocks": 24, "height": 0.5}, None, {"blocks": 9}, "radius", near=True, fixed={"derive": []}),
+    Switch_shape("traversal.rope_bridge",
+                 [{}, {"span": 2.0, "sag": 0.03, "seed": 3}, {"span": 16.0, "width": 3.0, "sag": 0.1, "plank_gap": 0.01, "missing": 0.15, "seed": 5}, {"missing": 0.0, "plank_gap": 0.04, "rail_height": 0.6},
+                  {"span": 9.5, "missing": 0.15, "rail_height": 1.5, "seed": 1000000}, {"seed": 17, "derive": ["span", "sag", "missing", "rail_height"]}, {"shading": "faceted"}],
+                 {"span": 8.0, "missing": 0.15}, ("start", "end"), {"span": 4.0}, "span", near=True, drag_from=4.0, fixed={"derive": []}),
     Switch_shape("architecture.tower",
                  [{}, {"top": "flat", "slit_rows": 0}, {"profile": "square", "slit_rows": 2, "height": 7.0}, {"width": 2.5, "height": 3.5, "batter": 0.0, "wall": 0.2, "opening_width": 0.8, "opening_height": 2.0},
                   {"width": 16.0, "height": 30.0, "batter": 10.0, "wall": 0.7, "opening_width": 1.8, "opening_height": 3.4, "slit_rows": 2}, {"profile": "square", "top": "flat", "width": 2.5, "height": 3.5, "wall": 0.2},
@@ -670,9 +692,9 @@ def make_switch_scene(editor, shapes):
         steps = (
             ("level_set_piece_parameters", {"node_id": ids["edited"], "parameters": entry.edit}),
             ("level_replace_pieces",       {"node_ids": [ids["replaced"]], "shape": entry.shape}),
-            ("level_connect_pieces",       {"node_id": ids["joined"], "connector": entry.join[0], "to_piece_id": ids["host"], "to_connector": entry.join[1]}),
             ("level_create_layout",        {"position": [left, 0.0, -30.0], "items": [{"shape": entry.shape, "parameters": entry.layout}], "pattern": {"kind": "line", "count": 5, "step": 1.5}}),
-        ) + ((("level_drag_piece_handle", {"node_id": ids["dragged"], "index": 0, "offset": 0.4}),) if entry.has_handles else ())
+        ) + ((("level_drag_piece_handle", {"node_id": ids["dragged"], "index": 0, "offset": 0.4}),) if entry.has_handles else ()) + (
+            (("level_connect_pieces", {"node_id": ids["joined"], "connector": entry.join[0], "to_piece_id": ids["host"], "to_connector": entry.join[1]}),) if entry.join else ())
         for tool, arguments in steps:
             editor.call(tool, {"scene_name": scene, **arguments})
             editor.wait_idle()

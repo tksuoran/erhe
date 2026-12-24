@@ -25,6 +25,9 @@ constexpr std::size_t c_max_formula_row_length = 1000; // bounds the depth of th
 
 [[nodiscard]] auto trim_formula_text(std::string_view text) -> std::string_view;
 
+// "nan", with why where the formula knows.
+[[nodiscard]] auto describe_formula_result(const erhe::property::Formula& formula, double result) -> std::string;
+
 // "name", or a type and a name: "int count". Returns the refusal, else empty.
 [[nodiscard]] auto parse_formula_name(std::string_view text, std::size_t& out_key, std::string_view& out_name) -> std::string;
 

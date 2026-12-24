@@ -14,6 +14,11 @@ def circle_point(index="i", count="total", angle="angle", x="cx", z="cz"):
     return [f"{angle} = 2 * pi * {index} / {count}", f"{x} = cos({angle})", f"{z} = -sin({angle})"]
 
 
+def drawn(index, low=0, high=1):
+    """The draw `index` of `seed`, an input, from low to high, in a formula: what Shape_author.draw() gives as a node."""
+    return f"lerp({low}, {high}, draw(seed, {index}))"
+
+
 class Rows(dict):
     """The rows of a formulas node: rows["name"] is the source of a link."""
 
@@ -266,6 +271,11 @@ class Shape_author:
         for pin, source in links.items():
             self.link(source, node, pin)
         return node
+
+    def drop_first_part(self):
+        """Takes out the part node the shape began with, for a shape whose parts are all made by for_each()."""
+        self.editor.call("geometry_graph_remove_node", {"node_id": self.part})
+        self.part = None
 
     def show_parts(self, *parts):
         """Adds parts to the mesh after the one shape_output() was given."""

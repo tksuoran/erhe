@@ -118,6 +118,11 @@ Random_node::Random_node()
     make_output_pin(Geometry_pin_key::int_value,   "int");
 }
 
+auto Random_node::makes_draws() const -> bool
+{
+    return true;
+}
+
 void Random_node::evaluate(Geometry_graph&)
 {
     pull_inputs();

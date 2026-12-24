@@ -59,6 +59,7 @@ class Formula_rows_node : public Shown_text_node
 {
 public:
     [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    [[nodiscard]] auto makes_draws() const -> bool override;
     void take_evaluation_state(const Geometry_graph_node& from) override;
     [[nodiscard]] auto takes_results_of(const Geometry_graph_node& shadow_node) const -> bool override;
     void write_parameters(nlohmann::json& out) const override;

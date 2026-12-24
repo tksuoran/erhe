@@ -1,6 +1,6 @@
 """Kit light."""
 
-from .common import SIDES, Shape_author, circle_point
+from .common import SIDES, Shape_author, circle_point, drawn
 
 
 def beam(shape, position, start, end, width, height, node=None, **parameters):
@@ -466,4 +466,118 @@ def author_garland(editor):
     return shape
 
 
-AUTHORS = {"light.lantern": author_lantern, "light.lamp_post": author_lamp_post, "light.garland": author_garland}
+def author_fire(editor):
+    shape = Shape_author(editor, "Fire", part="switch_part")
+    shape.image_zoom = 0.38
+    form = shape.choice((0, 0), "form", "Brazier, torch or campfire", ("brazier", "torch", "campfire"))
+    size = shape.length((0, 260), "size", "A brazier's width and height, a torch's length, half a campfire's width", 0.6, (0.3, 2.0), (0.5, 0.8, 0.1), scale="meters")
+    flame = shape.length((0, 680), "flame", "Height of the flame", 0.4, (0.1, 1.5), (0.3, 0.6, 0.05), scale="meters", by_default=True)
+    seed = shape.seed((-300, 0))
+
+    # The flame's foot, its half width, and what has three legs: a brazier, and a campfire under its tripod.
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "s": size, "flame": flame, "seed": ("int", seed)}, [
+        "bool torch = eq(form, 1)",
+        "bool campfire = eq(form, 2)",
+        "vec3 root = 0; s * select(torch, 0.97, select(campfire, 0.1, 0.95)); s * select(torch, 0.32, 0)",
+        "wide = s * select(torch, 0.11, select(campfire, 0.3, 0.24))",
+        "vec3 light = 0; root.y + flame + 0.06; root.z",         # over the tip
+        "vec3 back = 0; s * select(torch, 0.46, 0); -s * select(torch, 0.12, select(campfire, 0.95, 0.56))",
+        "int stones = 7 * campfire",
+        # The draws of the flame come after four for each stone. Its tip stands off the foot by up to half its width.
+        "int first = 4 * stones",
+        f"lean_x = {drawn('first + 6', -0.5, 0.5)} * wide / flame",
+        f"lean_z = {drawn('first + 7', -0.5, 0.5)} * wide / flame",
+        "leg = select(campfire, 1.5 * s + flame, 0.72 * s)",     # its length
+        "apart = select(campfire, 1.05, 0.42) * s",              # of a leg's foot from the axis
+        "foot = select(campfire, 0, 0.08) * s",
+        "lean = select(campfire, 1.05 * s / (0.85 * leg), 0.3)",  # the rods of a tripod cross under their heads
+        "half = select(campfire, 0.02, 0.03) * s"
+    ], width=560)
+
+    round_ = {"segments": 8}
+    plinth = shape.turned((1800, 0), {"s": size}, ["0.56 * s; 0", "0.56 * s; 0.07 * s", "0.5 * s; 0.1 * s"], slot=2, **round_)
+    three = shape.add("integer", (1080, 560), value=3)
+    with shape.for_each((1800, 480), "Legs", "box", three, **sizes.take("apart", "foot", "lean", "half", "leg")) as each:
+        leg = each.formulas([
+            *circle_point(count="3"),
+            "vec3 at = apart * cx; foot; apart * cz",
+            "lean_x = -lean * cx", "lean_z = -lean * cz", "minus_half = -half"
+        ])
+        frame = shape.part_node("frame", (760, 340), {"origin": leg["at"], "lean x": leg["lean_x"], "lean z": leg["lean_z"]}, form=2)
+        shape.box((1140, 340), (leg["minus_half"], 0.0, leg["minus_half"]), (each.inputs["half"], each.inputs["leg"], each.inputs["half"]), node=each.part, frame=frame,
+                  map_mode="along", map_axis="y")
+        shape.placed[each.output] = (1520, 340)
+    legs = each.node
+    bowl = shape.turned((1800, 1000), {"s": size}, ["0.16 * s; 0.7 * s", "0.45 * s; 0.85 * s", "0.5 * s; s", "0.44 * s; s", "0.38 * s; 0.9 * s"], **round_)
+    embers = shape.turned((1800, 1480), {"s": size, "campfire": ("bool", sizes["campfire"])}, [
+        "if not(campfire): 0.36 * s; 0.88 * s", "if not(campfire): 0.28 * s; 0.97 * s",
+        "if campfire: 0.52 * s; 0", "if campfire: 0.4 * s; 0.08 * s", "if campfire: 0.16 * s; 0.14 * s"
+    ], slot=1, **round_)
+
+    # The torch: a stone on the wall, a shaft leaning out of a ring on an arm, a cup.
+    torch = shape.formulas((1080, 1960), {"s": size}, [
+        "x0 = -0.15 * s", "y0 = 0.22 * s", "z0 = -0.12 * s", "x1 = 0.15 * s", "y1 = 0.7 * s", "z1 = -0.05 * s",
+        "thick = 0.035 * s", "minus_thick = -thick", "long = 0.9 * s",
+        "arm_x = 0.03 * s", "minus_arm_x = -arm_x", "arm_y0 = 0.42 * s", "arm_y1 = 0.48 * s", "arm_z0 = -0.07 * s", "arm_z1 = 0.19 * s",
+        "vec3 cup = 0; 0; 0.3 * s"
+    ], width=300)
+    stone = shape.box((1800, 1960), (torch["x0"], torch["y0"], torch["z0"]), (torch["x1"], torch["y1"], torch["z1"]), slot=2)
+    leaning = shape.part_node("frame", (1420, 2480), {}, form=2, lean_z=0.34)
+    shaft = shape.box((1800, 2480), (torch["minus_thick"], 0.0, torch["minus_thick"]), (torch["thick"], torch["long"], torch["thick"]), frame=leaning,
+                      map_mode="along", map_axis="y")
+    arm = shape.box((1800, 3000), (torch["minus_arm_x"], torch["arm_y0"], torch["arm_z0"]), (torch["arm_x"], torch["arm_y1"], torch["arm_z1"]),
+                    map_mode="along", map_axis="z")
+    over = shape.part_node("frame", (1420, 3520), {"origin": torch["cup"]}, form=0)
+    cup = shape.turned((1800, 3520), {"s": size}, ["0.06 * s; 0.84 * s", "0.13 * s; 0.98 * s"], {"frame": over}, segments=6)
+
+    # The campfire's stones, each across its radius.
+    with shape.for_each((1800, 4000), "Stones", "box", sizes["stones"], seed=("int", seed), s=size) as each:
+        stone_at = each.formulas([
+            f"turn = {drawn('4 * i', -0.3, 0.3)}",
+            f"long = s * {drawn('4 * i + 1', 0.14, 0.2)}",
+            f"high = s * {drawn('4 * i + 2', 0.12, 0.2)}",
+            f"deep = s * {drawn('4 * i + 3', 0.1, 0.14)}",
+            "angle = 2 * pi * (i + turn / 2) / 7",
+            "vec3 at = 0.75 * s * cos(angle); 0; -0.75 * s * sin(angle)",
+            "vec3 across = -sin(angle); 0; -cos(angle)",
+            "minus_long = -long", "minus_deep = -deep"
+        ], width=440, seed=("int", each.inputs["seed"]))
+        frame = shape.part_node("frame", (860, 340), {"origin": stone_at["at"], "direction": stone_at["across"]}, form=1)
+        shape.box((1240, 340), (stone_at["minus_long"], 0.0, stone_at["minus_deep"]), (stone_at["long"], stone_at["high"], stone_at["deep"]), node=each.part,
+                  frame=frame, slot=2)
+        shape.placed[each.output] = (1620, 340)
+    stones = each.node
+
+    body = shape.part_node("switch_part", (2300, 0), {"index": form}, node=shape.part)
+    for option, parts in enumerate(((plinth, legs, bowl, embers), (stone, shaft, arm, cup), (stones, embers, legs))):
+        shape.join_option(body, option, *parts)
+
+    # The flame: rings that wander with the seed, up to a point.
+    scales = shape.formula_profile((1420, 4480), {"seed": ("int", seed), "first": ("int", sizes["first"])}, [f"{drawn('first + i', 0.75, 1.2)}; 0"], count=6)
+    standing = shape.part_node("frame", (1420, 4900), {"origin": sizes["root"], "lean x": sizes["lean_x"], "lean z": sizes["lean_z"]}, form=2)
+    burning = shape.turned((2300, 4480), {"wide": sizes["wide"], "flame": flame}, [
+        "0.55 * wide; 0", "wide; 0.22 * flame", "0.78 * wide; 0.5 * flame", "0.4 * wide; 0.78 * flame"
+    ], {"frame": standing, "top y": flame, "point scales": scales}, segments=6, top="point", slot=1)
+
+    shape.shape_output(
+        (3100, 0), (2700, 0), body,
+        id="light.fire", kit="light", display_name="Fire",
+        description="Open flame at its origin over glowing embers. Brazier: a bowl one size high on three legs on a plinth of "
+                    "stone. Torch: a shaft leaning out of a ring on an arm from a stone on the wall behind it (-Z), under a "
+                    "cup. Campfire: embers in a ring of seven stones 1.5 sizes wide under a tripod of three rods. The flame is "
+                    "seeded; one point light stands over its tip.",
+        tags=["decoration", "light", "fire", "size:0.6x1"], material_slots=["metal", "glow", "stone"],
+        default_shading="smooth", collision="convex_hull"
+    )
+    shape.show_parts(burning)
+    shape.connector((2700, 900), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((2700, 1110), "back", SIDES["-z"], at=("position", sizes["back"]))
+    shape.light_frame((2700, 1320), "light", at=(("position", sizes["light"]),), direction=[0.0, -1.0, 0.0], color=[1.0, 0.62, 0.3])
+    for label, height in (("brazier", 0.55), ("campfire", 0.04)):  # on the bowl's rim, at the poles' feet
+        for side in ("+x", "-x"):
+            shape.handle(size, side, "proportional", at=(0.5, height, 0.5), only_if=(form, [label]))
+    shape.handle(size, "+y", "proportional", only_if=(form, ["torch"]))
+    return shape
+
+
+AUTHORS = {"light.lantern": author_lantern, "light.lamp_post": author_lamp_post, "light.garland": author_garland, "light.fire": author_fire}

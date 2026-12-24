@@ -3082,6 +3082,7 @@ Derive ranges: `length`, `height` and `thickness` as the wall's, `intact`
 6 - 12. `intact` is in the default mask.
 
 At the defaults it has 96 triangles (budget 100); the most is 288 (24 columns).
+Built from `res/editor/kit_shapes/ruin.broken_wall.json`.
 
 ### Rubble
 
@@ -3109,6 +3110,7 @@ Derive ranges: `radius` 0.5 - 2 modules (step 0.25), `height` 0.2 - 0.6 (0.05),
 the default mask.
 
 At the defaults it has 238 triangles (budget 240); the most is 622 (48 blocks).
+Built from `res/editor/kit_shapes/ruin.rubble.json`.
 
 ### Broken pillar
 
@@ -3136,7 +3138,8 @@ Derive ranges: `profile`, `width` and `height` as the pillar's, `standing`
 default mask.
 
 At the default seed it has 24 triangles (one derived drum; budget 60); the most
-is 1008 (three drums of 64 points).
+is 1008 (three drums of 64 points). Built from
+`res/editor/kit_shapes/ruin.broken_pillar.json`.
 
 ### Broken arch
 
@@ -3353,7 +3356,8 @@ Derive ranges: `span` 4 - 10 modules (step 1), `sag` 0.03 - 0.1 (0.01),
 are in the default mask.
 
 At the defaults it has 1000 triangles (budget 1010); the most is 1696 (16 m of
-the narrowest planks).
+the narrowest planks). Built from
+`res/editor/kit_shapes/traversal.rope_bridge.json`.
 
 ## Harbour kit
 
@@ -3776,6 +3780,7 @@ Derive ranges: `form` all values, `size` 0.5 - 0.8 m (step 0.1), `flame`
 0.3 - 0.6 m (0.05). `flame` is in the default mask.
 
 At the defaults it has 230 triangles (budget 240), which is also the most.
+Built from `res/editor/kit_shapes/light.fire.json`.
 
 ### Garland
 

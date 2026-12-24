@@ -371,6 +371,48 @@ TEST(Geometry_graph_nodes, random_is_the_kit_stream_at_the_index)
     EXPECT_NE(other_seed.get_output(0), first.get_output(0));
 }
 
+TEST(Geometry_graph_nodes, the_draws_of_rows_are_those_of_a_random_node)
+{
+    const nlohmann::json inputs{{{"name", "seed"}, {"type", "int"}, {"value", 42}}, {{"name", "first"}, {"type", "int"}, {"value", 3}}};
+    Test_graph           test;
+    Geometry_graph_node& profile = test.add("formula_profile", {{"inputs", inputs}, {"count", 6}, {"rows", {
+        "most = max(most, draw(seed, first + 2 * i))", "draw(seed, first + 2 * i); draw(seed, first + 2 * i + 1)", "if eq(i, n - 1): most; 0"
+    }}});
+    Geometry_graph_node& points  = test.add("formula_points",  {{"inputs", inputs}, {"count", 6}, {"around", 2}, {"rows", {"draw(seed, first + 2 * i + j); 0; 0"}}});
+    Geometry_graph_node& row     = test.add("formulas",        {{"inputs", inputs}, {"rows", {"x = draw(seed, first)"}}});
+    std::vector<Geometry_graph_node*> draws;
+    for (int k = 0; k < 12; ++k) {
+        draws.push_back(&test.add("random", {{"seed", 42}, {"stream", ""}, {"index", 3 + k}, {"minimum", 0.0f}, {"maximum", 1.0f}}));
+    }
+    test.graph.evaluate();
+    const std::vector<glm::vec2>& pairs = profile.get_output(0).get_profile()->points;
+    ASSERT_EQ(pairs.size(), 7u);
+    float most = 0.0f;
+    for (std::size_t k = 0; k < 12; ++k) {
+        const float expected = draws[k]->get_output(0).get_float();
+        EXPECT_EQ(pairs[k / 2][static_cast<glm::length_t>(k % 2)],    expected) << k;
+        EXPECT_EQ(points.get_output(0).get_points()->positions[k].x, expected) << k;
+        most = std::max(most, ((k % 2) == 0) ? expected : 0.0f);
+    }
+    EXPECT_EQ(pairs.back().x, most);
+    EXPECT_EQ(row.get_output(0).get_float(), draws[0]->get_output(0).get_float());
+}
+
+TEST(Geometry_graph_nodes, a_draw_that_is_none_gives_no_output_and_says_why)
+{
+    for (const auto& [type, rows, cause] : std::initializer_list<std::tuple<const char*, nlohmann::json, const char*>>{
+        {"formula_points",  {"draw(1, i - 1); 0; 0"},                    "the row 1 is nan: draw(1, -1): a draw takes"},
+        {"formula_profile", {"bool low = lt(draw(1, i - 1), 0.5)", "low; 0"}, "the row 'low' is nan: draw(1, -1): a draw takes"},
+        {"formula_profile", {"if lt(draw(i + 0.5, 0), 2): 0; 0"},        "the condition of the row 1 is nan: draw(0.5, 0): a draw takes"},
+        {"formulas",        {"k = 0 - 1", "bool low = gt(draw(1, k), 0.5)"}, "the row 'low' is nan: draw(1, -1): a draw takes"}
+    }) {
+        Test_graph           test;
+        Geometry_graph_node& node = test.add(type, {{"rows", rows}});
+        test.graph.evaluate();
+        EXPECT_NE(node.get_evaluation_problem().find(cause), std::string::npos) << node.get_evaluation_problem();
+    }
+}
+
 TEST(Geometry_graph_nodes, random_int_covers_both_ends)
 {
     const auto draw = [](const float minimum, const float maximum, const int index) -> int {

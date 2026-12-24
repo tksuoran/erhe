@@ -18,6 +18,7 @@
 
 #include "erhe_geometry/geometry.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -707,6 +708,22 @@ TEST(Kit_graph_shape, every_field_reads_back)
     json written = json::object();
     write_kit_shape_fields(read, written);
     EXPECT_EQ(written, fields);
+}
+
+TEST(Kit_graph_shape, a_formula_with_a_draw_makes_a_random_shape)
+{
+    const auto get_randomness = [](const char* const type, const json& fields) {
+        Block_builder block;
+        block.builder.add_node(type, fields);
+        return make_shape(block, 1).randomness;
+    };
+    const char* const draw = "draw(k, 2)";
+    const json inputs{{{"name", "k"}, {"type", "int"}, {"value", 1}}};
+    EXPECT_EQ(get_randomness("formulas",        {{"inputs", inputs}, {"rows", {"x = k", fmt::format("vec3 at = 0; {}; 0", draw)}}}),  Kit_randomness::seeded);
+    EXPECT_EQ(get_randomness("formula_profile", {{"inputs", inputs}, {"rows", {fmt::format("if lt({}, 0.5): 0; 0", draw)}}}),         Kit_randomness::seeded);
+    EXPECT_EQ(get_randomness("formula_points",  {{"inputs", inputs}, {"rows", {fmt::format("{}; 0; 0", draw)}}}),                     Kit_randomness::seeded);
+    EXPECT_EQ(get_randomness("expression",      {{"formula", "draw(0 * a, 2)"}}),                                                     Kit_randomness::seeded);
+    EXPECT_EQ(get_randomness("formulas",        {{"inputs", inputs}, {"rows", {"x = k + 2"}}}),                                       Kit_randomness::none);
 }
 
 TEST(Kit_graph_shape, the_inputs_give_the_callbacks_and_the_parameters_their_kinds)

@@ -15,6 +15,7 @@ public:
     Random_node();
 
     void evaluate(Geometry_graph&) override;
+    [[nodiscard]] auto makes_draws() const -> bool override;
     void imgui   () override;
     [[nodiscard]] auto get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value> override;
     void write_parameters(nlohmann::json& out) const override;

@@ -106,7 +106,7 @@ constexpr std::string_view c_node_types[] = {
         const std::string&      type_name = node.get_factory_type_name();
         const Group_node* const enclosing = static_cast<const Group_node*>(node.get_enclosing_group());
         const std::string&      label     = enclosing->get_label().empty() ? enclosing->get_path() : enclosing->get_label();
-        if (type_name == "random") {
+        if (node.makes_draws()) {
             out_randomness = Kit_randomness::seeded;
         }
         if (!refusal.empty()) {

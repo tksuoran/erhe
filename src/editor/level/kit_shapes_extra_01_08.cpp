@@ -354,22 +354,24 @@ public:
         const float      count   = static_cast<float>(columns);
         Kit_random random{values.get_seed()};
         // The share of the height left at u, 0 at the start to 1 at the end: whole, then falling through a break to a
-        // low stub; its mean is `intact`.
-        constexpr float stub = 0.15f;
-        const float center = (intact - stub) / (1.0f - stub);
-        const float half   = 0.9f * std::min({center, 1.0f - center, 0.3f});
+        // low stub; its mean is `intact`. In double, as a break in a high wall is steep.
+        constexpr double stub = 0.15;
+        const float center = static_cast<float>((static_cast<double>(intact) - stub) / (1.0 - stub));
+        const float half   = static_cast<float>(0.9 * std::min({static_cast<double>(center), 1.0 - static_cast<double>(center), 0.3}));
+        const float from   = center - half;
+        const float to     = center + half;
         const auto get_target = [=](const float u) -> float {
-            const float t = std::clamp((u - (center - half)) / (2.0f * half), 0.0f, 1.0f);
-            return height * (1.0f - ((1.0f - stub) * t * t * (3.0f - (2.0f * t))));
+            const double t = std::clamp((static_cast<double>(u) - static_cast<double>(from)) / (static_cast<double>(to) - static_cast<double>(from)), 0.0, 1.0);
+            return static_cast<float>(static_cast<double>(height) * (1.0 - ((1.0 - stub) * t * t * (3.0 - (2.0 * t)))));
         };
         // The least fall from a level top to the next, and the size of a tooth.
         const float fall  = std::min(0.12f * course, 0.4f * height / count);
         const float tooth = std::min(course, 0.6f * height / count);
         std::vector<float> u(static_cast<std::size_t>(columns) + 1, 0.0f);
         for (int i = 0; i <= columns; ++i) {
-            const float jitter = 0.38f * draw_kit_signed(random);
-            const bool  inside = (i > 0) && (i < columns);
-            u[static_cast<std::size_t>(i)] = (static_cast<float>(i) + (inside ? jitter : 0.0f)) / count;
+            const double jitter = 0.38 * static_cast<double>(draw_kit_signed(random));
+            const bool   inside = (i > 0) && (i < columns);
+            u[static_cast<std::size_t>(i)] = static_cast<float>((static_cast<double>(i) + (inside ? jitter : 0.0)) / static_cast<double>(columns));
             x.push_back(length * (u[static_cast<std::size_t>(i)] - 0.5f));
         }
         float previous = height; // the end of the column before
@@ -513,7 +515,7 @@ void generate_rubble(const Kit_parameter_values& values, GEO::Mesh& mesh)
             block.center = (distance * get_kit_around_y(angle)) + block.y;
         } else {
             // Tilted about a level axis, half sunk into the mound.
-            const float     angle    = (2.39996323f * static_cast<float>(i)) + turn;
+            const float     angle    = static_cast<float>(std::fmod((2.39996323 * static_cast<double>(i)) + static_cast<double>(turn), 2.0 * std::numbers::pi)); // the last of 48 turns by 100
             const float     distance = 0.6f * (radius - reach) * std::sqrt(out);
             const glm::vec3 axis     = get_kit_around_y(roll);
             const float     c        = std::cos(tilt);

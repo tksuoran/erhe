@@ -702,6 +702,13 @@ output pin for each row:
   rounds to a float. One bit decides a count at a whole number of steps, so a
   formula that must give the count of C++ float code writes the quotient as
   `single(length / step)`.
+- `draw(seed, k)` is the draw `k` of a seed, counted from 0: a number from 0 to below
+  1, the one a `random` node without a stream name gives at the index `k`, to the bit. It
+  takes the same time at any `k`. So the rows of `formula_profile`, `formula_points` and
+  `faces` take draws by index, carry a value from one to the next or keep the highest;
+  `lerp(low, high, draw(seed, k))` is a draw from a range. A seed that is no whole number,
+  or a `k` that is none or below 0, gives no output and a warning, also where `select` does
+  not take the draw. A graph with such a formula is a random one, as with a `random` node.
 - A name is a letter and then letters, digits and `_`, at most 64 characters,
   not a type, not used twice, without two `_` side by side, and no function or
   constant of the language (`pi`, `e`, `min`, `step`). A node has at most 32

@@ -276,7 +276,7 @@ auto Formula_rows_node::run_named_row(Row& row) -> std::string
     for (std::size_t c = 0, end = get_width(row.key); c < end; ++c) {
         result[c] = static_cast<float>(row.formulas[c]->evaluate(m_values));
         if (!std::isfinite(result[c])) {
-            return fmt::format("the row '{}' is {}", row.name, result[c]);
+            return fmt::format("the row '{}' is {}", row.name, describe_formula_result(*row.formulas[c], result[c]));
         }
     }
     double* const value = &m_values[row.first_value];
@@ -305,7 +305,7 @@ auto Formula_rows_node::run_row(const std::size_t row_index, const std::size_t i
     if (row.condition) {
         const double condition = row.condition->evaluate(m_values);
         if (!std::isfinite(condition)) {
-            return fmt::format("the condition of the row {} is {}", row_index + 1, condition);
+            return fmt::format("the condition of the row {} is {}", row_index + 1, describe_formula_result(*row.condition, condition));
         }
         if (condition == 0.0) {
             return {};
@@ -314,6 +314,9 @@ auto Formula_rows_node::run_row(const std::size_t row_index, const std::size_t i
     m_row_values.clear();
     for (const std::unique_ptr<Formula>& formula : row.formulas) {
         m_row_values.push_back(formula->evaluate(m_values));
+        if (const std::string problem = formula->get_problem(); !problem.empty()) {
+            return fmt::format("the row {} is {}", row_index + 1, describe_formula_result(*formula, m_row_values.back()));
+        }
     }
     return take_row(Row_result{.row = row_index, .word = row.word, .i = i, .j = j, .slot = row.slot ? std::optional<double>{row.slot->evaluate(m_values)} : std::nullopt, .values = m_row_values});
 }
@@ -424,6 +427,12 @@ auto Formula_rows_node::run_rows(const int count, const int around, const std::s
     return {};
 }
 
+auto Formula_rows_node::makes_draws() const -> bool
+{
+    const auto draws = [](const std::unique_ptr<Formula>& formula) { return formula && formula->has_draw(); };
+    return std::ranges::any_of(m_rows, [&draws](const Row& row) { return std::ranges::any_of(row.formulas, draws) || draws(row.slot) || draws(row.condition); });
+}
+
 auto Formula_rows_node::get_evaluation_problem() const -> std::string
 {
     return m_problem;
@@ -515,7 +524,8 @@ void Formula_rows_node::rows_imgui()
         ImGui::SetItemTooltip(
             "%.*s, over the inputs, the indices and the named rows\n"
             "if condition: before it - it is there only where the condition is not 0\n"
-            "name = formula - a value for the rows; a row above it, or itself, reads that of the index before, 0 at the first%s",
+            "name = formula - a value for the rows; a row above it, or itself, reads that of the index before, 0 at the first\n"
+            "draw(seed, k) - the draw k of a seed, from 0 to below 1%s",
             static_cast<int>(m_form.row_form.size()), m_form.row_form.data(),
             has_around() ? "\nA row that depends on j runs after all rows without j and reads their values of this index, wherever they stand" : ""
         );

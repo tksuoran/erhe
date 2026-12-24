@@ -83,7 +83,7 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Level kit shapes as geometry graphs, 39 of 104 remain: read
+- **52.** Level kit shapes as geometry graphs, 27 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.
@@ -111,8 +111,9 @@ one support carrying 1,000 items.
   without texture length (`check_along_profile()`); not tested.
 - Kit shapes with two vertices that almost meet at some values
   (`get_kit_near_miss_shapes()`): nature.bamboo, nature.palm_shrub,
-  ruin.cracked_floor. Make the parts share the point or stand apart, then
-  remove the shape from the list.
+  ruin.cracked_floor (strips of 16 m and longer, at least 16 times as long as wide).
+  Make the parts share the point or stand apart, then remove the shape from the list.
+  The graph of `ruin.cracked_floor` waits for it.
 - `architecture.roof` as a pyramid of pitch 60, four to five times as long as wide,
   has two corners that almost meet at single values (32 of 18,720 swept), where a
   corner of a hip's cap crosses the middle. Only the tests check for it.

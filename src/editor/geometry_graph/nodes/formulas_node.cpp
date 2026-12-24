@@ -28,7 +28,7 @@ namespace {
 constexpr const char* c_row_form =
     "name = formula, over the inputs and the rows above; int, bool or vec3 (x; y; z) may go before the name.\n"
     "An int is rounded to the nearest: floor() cuts a positive value as a C++ cast does, ceil() a negative one.\n"
-    "p.x, p.y and p.z read a vec3 p; single() rounds to a float";
+    "p.x, p.y and p.z read a vec3 p; single() rounds to a float; draw(seed, k) is the draw k of a seed, from 0 to below 1";
 
 } // anonymous namespace
 
@@ -193,7 +193,7 @@ auto Formulas_node::compute() -> std::string
                 result[c] = static_cast<float>(row.formulas[static_cast<std::size_t>(c)]->evaluate(values));
                 is_good   = std::isfinite(result[c]);
                 if (!is_good) {
-                    problem = fmt::format("the row '{}' is {}", row.name, result[c]);
+                    problem = fmt::format("the row '{}' is {}", row.name, describe_formula_result(*row.formulas[static_cast<std::size_t>(c)], result[c]));
                 }
             }
         }
@@ -231,6 +231,13 @@ auto Formulas_node::compute() -> std::string
         }
     }
     return problem;
+}
+
+auto Formulas_node::makes_draws() const -> bool
+{
+    return std::ranges::any_of(m_state.rows, [](const Row& row) {
+        return std::ranges::any_of(row.formulas, [](const std::unique_ptr<Formula>& formula) { return formula && formula->has_draw(); });
+    });
 }
 
 void Formulas_node::evaluate(Geometry_graph&)

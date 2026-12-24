@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_utility/seeded_random.hpp"
+
 #include <cstdint>
 #include <string_view>
 
@@ -20,7 +22,7 @@ public:
     void skip(uint64_t count);
 
 private:
-    uint64_t m_state{0};
+    erhe::utility::Seeded_random m_random;
 };
 
 } // namespace editor

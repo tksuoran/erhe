@@ -1,6 +1,6 @@
 """Kit traversal."""
 
-from .common import SIDES, Shape_author
+from .common import CLEAR_WIDTH, SIDES, Shape_author, drawn
 
 
 def author_ladder(editor):
@@ -263,4 +263,128 @@ def author_scaffold(editor):
     return shape
 
 
-AUTHORS = {"traversal.ladder": author_ladder, "traversal.trestle": author_trestle, "traversal.scaffold": author_scaffold}
+def author_rope_bridge(editor):
+    shape = Shape_author(editor, "Rope bridge")
+    shape.drop_first_part()
+    shape.image_zoom = 0.45
+    span = shape.length((0, 0), "span", "From end to end along X", 6.0, (2.0, 16.0), (4.0, 10.0, 1.0))
+    width = shape.input((0, 420), name="width", type="float", default=1.0, description="Size along Z between the hand ropes", unit="m", min=1.0, max=3.0,
+                        default_scale="meters")
+    sag = shape.input((0, 680), name="sag", type="float", default=0.06, description="How far the deck's middle hangs under its ends, in spans", unit="ratio",
+                      min=0.03, max=0.1, derive={"min": 0.03, "max": 0.1, "step": 0.01, "by_default": True})
+    plank_gap = shape.input((0, 1100), name="plank_gap", type="float", default=0.03, description="The gap between two planks", unit="m", min=0.01, max=0.04,
+                            default_scale="meters")
+    missing = shape.input((0, 1360), name="missing", type="float", default=0.08, description="Share of planks that lie loose and leave a gap", unit="ratio",
+                          min=0.0, max=0.15, derive={"min": 0.0, "max": 0.15, "step": 0.01, "by_default": True})
+    rail = shape.length((0, 1780), "rail_height", "Height of the hand ropes over the deck at the ends", 1.0, (0.6, 1.5), (0.9, 1.2, 0.1), scale="meters")
+    seed = shape.seed((-300, 0))
+
+    # The deck hangs in a parabola: its walking surface is at low + drop * (2 * x / span) ^ 2.
+    sizes = shape.formulas((340, 0), {"span": span, "width": width, "sag": sag, "gap": plank_gap, "missing": missing, "rail": rail}, [
+        # single(): a count from a length
+        "int planks = clamp(round(single(span / single(0.2 + gap))), 4, 64)",
+        "pitch = span / planks",                                 # a plank and its gap
+        "wide = pitch * 0.2 / (0.2 + gap)",                      # of a plank
+        "drop = sag * span",
+        "low = max(0.08 - drop / 225, 0.12 - drop)",             # the lowest point: the deck ropes beside the middle, or the posts' feet
+        "half_w = width / 2",
+        "half_l = span / 2",
+        "ends = low + drop",
+        "vec3 start = -half_l; ends; 0", "vec3 end = half_l; ends; 0",
+        "int hangers = 2 * ceil((planks - 2) / 4)",              # a pair at every fourth plank
+        # What the checks ask for.
+        "clear = width - 0.04",                                  # between the hand ropes
+        "steepest = deg(atan(4 * sag))",
+        "widest = select(missing, 2 * pitch - wide, pitch - wide)"
+    ], width=560)
+
+    # Which planks lie loose: not the first two, not the last two, and never two in a row.
+    loose = shape.formula_points((1000, -420), {"seed": ("int", seed), "missing": missing}, [
+        "bool loose = and(lt(draw(seed, 5 * i), missing), and(not(loose), and(gt(i, 1), lt(i, n - 2))))",
+        "loose; 0; 0"
+    ], count=sizes["planks"], width=520)
+    form = sizes.take("low", "drop", "half_w")
+    with shape.for_each((1700, 0), "Planks", "transform_part", sizes["planks"], loose=("points", loose), seed=("int", seed), span=span, **form,
+                        **sizes.take("pitch", "wide")) as each:
+        is_loose = shape.part_node("point_at", (0, 1700), {"points": each.inputs["loose"], "index": each.i})
+        plank = shape.formulas((340, 0), {"i": each.i, "loose": (is_loose, "x"), "seed": ("int", each.inputs["seed"]),
+                                          **{name: each.inputs[name] for name in ("span", "low", "drop", "half_w", "pitch", "wide")}}, [
+            "x = pitch * (i + 0.5 + loose) - span / 2 - 0.2 * wide * loose",
+            "slope = 8 * drop * x / span ^ 2",
+            # A loose plank lies turned on the next one, raised by the deck's bend at its corners' reach so that they stay over it.
+            f"turn = select(loose, {drawn('5 * i + 3', 0.25, 0.6)} * select(lt(draw(seed, 5 * i + 4), 0.5), -1, 1), 0)",
+            "reach = wide / 2 * cos(turn) + half_w * abs(sin(turn))",
+            f"lift = select(loose, drop * (2 * reach / span) ^ 2 + 0.044, {drawn('5 * i + 2', 0, -0.008)})",
+            f"vec3 at = x; low + drop * (2 * x / span) ^ 2 + lift; {drawn('5 * i + 1', -0.02, 0.02)}",
+            "vec3 ahead = cos(turn); 0; -sin(turn)",
+            "right = wide / 2", "left = -right", "back = -half_w"
+        ], width=560)
+        turned = shape.part_node("frame", (1000, 0), {"direction": plank["ahead"]}, form=1)
+        rising = shape.part_node("frame", (1000, 340), {"origin": plank["at"], "rise": plank["slope"]}, form=4)
+        board = shape.box((1380, 0), (plank["left"], -0.04, plank["back"]), (plank["right"], 0.0, each.inputs["half_w"]), frame=turned, map_mode="along", map_axis="z")
+        shape.part_node("transform_part", (1760, 0), {"in": board, "matrix": rising}, node=each.part)
+        shape.placed[each.output] = (2120, 0)
+    planks = each.node
+
+    # Two ropes under the planks and two hand ropes, which hang a little deeper than the deck.
+    four = shape.add("integer", (1340, 480), value=4)
+    with shape.for_each((1700, 480), "Ropes", "sweep", four, span=span, rail=rail, **form) as each:
+        centers = shape.formula_points((340, 0), {"k": each.i, **{name: each.inputs[name] for name in ("span", "rail", "low", "drop", "half_w")}}, [
+            "bool hand = k % 2",
+            "side = select(ge(k, 2), 1, -1)",
+            "share = 2 * i / 15 - 1",
+            "share * span / 2; low + drop * share ^ 2 + select(hand, rail * (0.78 + 0.22 * share ^ 2), -0.06); side * half_w * select(hand, 1, 0.84)"
+        ], count=16, width=640)
+        shape.part_node("sweep", (1040, 0), {"centers": centers}, node=each.part, side=[0.0, 0.0, -1.0], up=[0.0, 1.0, 0.0], side_scale=0.02, up_scale=0.02,
+                        shading="smooth", slot=1)
+        shape.placed[each.output] = (1400, 0)
+    ropes = each.node
+
+    # A hanger from each hand rope to the deck's edge, thin and upright.
+    with shape.for_each((1700, 960), "Hangers", "box", sizes["hangers"], span=span, rail=rail, pitch=sizes["pitch"], **form) as each:
+        at = each.formulas([
+            "x = pitch * (4 * floor(i / 2) + 2.5) - span / 2",
+            "z = select(i % 2, 1, -1) * (half_w - 0.012)",
+            "deck = low + drop * (2 * x / span) ^ 2",
+            "x0 = x - 0.008", "y0 = deck - 0.032", "z0 = z - 0.008",
+            "x1 = x + 0.008", "y1 = deck + rail * (0.78 + 0.22 * (2 * x / span) ^ 2)", "z1 = z + 0.008"
+        ], width=460)
+        each.boxes(((at["x0"], at["y0"], at["z0"]), (at["x1"], at["y1"], at["z1"]), {"map_mode": "along", "map_axis": "y", "slot": 1}))
+    hangers = each.node
+
+    # Two posts at each end carry the hand ropes.
+    with shape.for_each((1700, 1440), "Posts", "box", four, half_l=sizes["half_l"], half_w=sizes["half_w"], ends=sizes["ends"], rail=rail) as each:
+        at = each.formulas([
+            "x = select(ge(i, 2), 1, -1) * (half_l - 0.06)",
+            "z = select(i % 2, 1, -1) * (half_w + 0.05)",
+            "x0 = x - 0.06", "y0 = ends - 0.12", "z0 = z - 0.06",
+            "x1 = x + 0.06", "y1 = ends + rail + 0.1", "z1 = z + 0.06"
+        ])
+        each.boxes(((at["x0"], at["y0"], at["z0"]), (at["x1"], at["y1"], at["z1"]), {"map_mode": "along", "map_axis": "y"}))
+    posts = each.node
+
+    shape.shape_output(
+        (2700, 0), (2300, 0), planks,
+        id="traversal.rope_bridge", kit="traversal", display_name="Rope bridge",
+        description="Rope bridge along X between its two ends: planks across two ropes that hang in a parabola, under two hand "
+                    "ropes (slot cloth) on hangers, between two posts at each end. With missing, a seeded share of the planks "
+                    "lie loose on the next plank and leave a gap. The origin is under mid span at the lowest point; the ends "
+                    "of the walking surface are the connectors.",
+        tags=["walkable", "traversal", "bridge", "rope", "size:6x1"], material_slots=["wood", "cloth"], default_shading="smooth", collision="triangle_mesh"
+    )
+    shape.show_parts(ropes, hangers, posts)
+    shape.connector((2300, 700), "start", SIDES["-x"], at=("position", sizes["start"]))
+    shape.connector((2300, 910), "end", SIDES["+x"], at=("position", sizes["end"]))
+    agent = shape.add("agent", (1950, 1300))
+    shape.check((2300, 1200), "walkability", "less", "the clear width {a} m between the hand ropes is narrower than the agent's {b} m", sizes["clear"], (agent, CLEAR_WIDTH))
+    shape.check((2300, 1500), "walkability", "greater", "the deck's ends rise at {a:2} degrees, steeper than the agent's {b:2}", sizes["steepest"], (agent, "max slope"))
+    shape.check((2300, 1800), "walkability", "greater", "the widest gap {a} m between planks is wider than the agent's radius {b} m", sizes["widest"], (agent, "radius"))
+    for side in ("+x", "-x"):
+        shape.handle(span, side, at=(0.5, 0.75, 0.05))           # on an end post
+    for side in ("+z", "-z"):
+        shape.handle(width, side, kind="line", at=(0.02, 0.9, 0.5))  # on the end posts, over the span's grip
+    return shape
+
+
+AUTHORS = {"traversal.ladder": author_ladder, "traversal.trestle": author_trestle, "traversal.scaffold": author_scaffold,
+           "traversal.rope_bridge": author_rope_bridge}

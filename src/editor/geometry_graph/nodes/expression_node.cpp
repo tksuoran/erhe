@@ -1,5 +1,7 @@
 #include "geometry_graph/nodes/expression_node.hpp"
+
 #include "editor_log.hpp"
+#include "geometry_graph/nodes/formula_inputs.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "level/kit_field_reader.hpp"
@@ -144,7 +146,12 @@ auto Expression_node::compute(float& out) const -> std::string
         values[i] = static_cast<double>(value);
     }
     out = static_cast<float>(m_compiled->evaluate(values));
-    return std::isfinite(out) ? std::string{} : fmt::format("the result is {}", out);
+    return std::isfinite(out) ? std::string{} : fmt::format("the result is {}", describe_formula_result(*m_compiled, out));
+}
+
+auto Expression_node::makes_draws() const -> bool
+{
+    return m_compiled->has_draw();
 }
 
 void Expression_node::evaluate(Geometry_graph&)

@@ -159,6 +159,9 @@ public:
     // Why the last evaluation gave no value although the node makes one: a kit shape is refused for it. Empty: none.
     [[nodiscard]] virtual auto get_evaluation_problem() const -> std::string { return {}; }
 
+    // Whether the outputs follow draws of a seed.
+    [[nodiscard]] virtual auto makes_draws() const -> bool { return false; }
+
     // Why a parameter edit (Geometry_graph_window::set_node_parameters()) is refused; empty accepts it.
     [[nodiscard]] virtual auto refuse_parameters(const nlohmann::json&) const -> std::string { return {}; }
 
