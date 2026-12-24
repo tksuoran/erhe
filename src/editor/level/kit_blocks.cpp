@@ -37,21 +37,24 @@ namespace {
         return false;
     }
     normal /= normal_length;
-    glm::vec3 center{0.0f};
+    glm::dvec3 sum{0.0};
     for (const glm::vec3& p : lower) {
-        center += p;
+        sum += p;
     }
-    center /= static_cast<float>(lower.size());
-    float extent = 0.0f;
+    const glm::dvec3 center = sum / static_cast<double>(lower.size());
+    double extent = 0.0;
+    double reach  = 0.0;
     for (const std::span<const glm::vec3> ring : {lower, upper}) {
         for (const glm::vec3& p : ring) {
-            extent = std::max(extent, glm::length(p - center));
+            extent = std::max(extent, glm::length(glm::dvec3{p} - center));
+            reach  = std::max({reach, std::abs(static_cast<double>(p.x)), std::abs(static_cast<double>(p.y)), std::abs(static_cast<double>(p.z))});
         }
     }
-    const float tolerance = 1.0e-4f * std::max(extent, 1.0e-2f);
+    // The last bits of the coordinates of a thin ring far from the origin decide nothing.
+    const double tolerance = (1.0e-4 * std::max(extent, 1.0e-2)) + (4.0 * static_cast<double>(std::numeric_limits<float>::epsilon()) * reach);
     for (const std::span<const glm::vec3> ring : {lower, upper}) {
         for (const glm::vec3& p : ring) {
-            if (std::abs(glm::dot(p - center, normal)) > tolerance) {
+            if (std::abs(glm::dot(glm::dvec3{p} - center, glm::dvec3{normal})) > tolerance) {
                 return false;
             }
         }

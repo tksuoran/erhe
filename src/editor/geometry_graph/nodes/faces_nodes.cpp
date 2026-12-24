@@ -172,7 +172,7 @@ auto Faces_part_node::make_facets(const Kit_faces_shape& shape) -> std::string
             return fmt::format("The {} mirrors or flattens", c_own_inputs[slot].name);
         }
     }
-    return {};
+    return check_kit_texture_frame(get_input(c_texture_frame_slot).get_mat4());
 }
 
 void Faces_part_node::evaluate(Geometry_graph&)

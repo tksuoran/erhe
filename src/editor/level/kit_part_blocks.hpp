@@ -26,6 +26,7 @@ constexpr int c_last_kit_part_slot    = 15;
 // Of a width or a length of a piece whose points are up to reach from the origin; empty when its points stay apart.
 [[nodiscard]] auto get_kit_reach(std::span<const glm::vec3> points) -> float; // the greatest coordinate
 [[nodiscard]] auto check_kit_reach     (float reach) -> std::string;
+[[nodiscard]] auto check_kit_texture_frame(const glm::mat4& frame) -> std::string; // a texture coordinate from it is finite
 [[nodiscard]] auto check_kit_piece_size(const char* name, float size, float reach) -> std::string;
 
 // The most points of a list in space: the rings of a loft, the stations of a sweep.

@@ -155,6 +155,7 @@ private:
         double reach{0.0};
         double least{1.0};
         double most {1.0};
+        double ratio{0.0}; // the greatest reach of one part over its own least scale
     };
     [[nodiscard]] static auto measure(const glm::dmat4& transform) -> Placed;
 

@@ -197,7 +197,7 @@ auto Box_part_node::get_refusal() const -> std::string
             return fmt::format("The {} mirrors or flattens", (slot == c_box_frame_slot) ? "frame" : "texture frame");
         }
     }
-    return {};
+    return check_kit_texture_frame(get_input(c_box_texture_frame_slot).get_mat4());
 }
 
 void Box_part_node::evaluate(Geometry_graph&)

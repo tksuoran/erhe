@@ -3,6 +3,8 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "level/kit_part_blocks.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/link.hpp"
@@ -11,6 +13,7 @@
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <geogram/mesh/mesh.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -19,6 +22,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -86,6 +90,21 @@ public:
         for (const GEO::index_t vertex : mesh.vertices) {
             const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
             if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+                return false;
+            }
+        }
+        const erhe::geometry::Mesh_attributes& attributes = geometry->get_attributes();
+        for (const GEO::index_t vertex : mesh.vertices) {
+            for (const auto* const attribute : {&attributes.vertex_wind_branch_origin, &attributes.vertex_wind_branch_axis, &attributes.vertex_wind_leaf}) {
+                if (const std::optional<GEO::vec4f> v = attribute->try_get(vertex); v.has_value() && !(std::isfinite(v->x) && std::isfinite(v->y) && std::isfinite(v->z) && std::isfinite(v->w))) {
+                    return false;
+                }
+            }
+        }
+        for (const GEO::index_t corner : mesh.facet_corners) {
+            const std::optional<GEO::vec2f> t = attributes.corner_texcoord_0.try_get(corner);
+            const std::optional<GEO::vec3f> n = attributes.corner_normal.try_get(corner);
+            if ((t.has_value() && !(std::isfinite(t->x) && std::isfinite(t->y))) || (n.has_value() && !(std::isfinite(n->x) && std::isfinite(n->y) && std::isfinite(n->z)))) {
                 return false;
             }
         }
@@ -382,6 +401,22 @@ TEST(Wrong_values, every_part_node_is_set_up)
             EXPECT_TRUE(set_up.contains(type)) << type;
         }
     }
+}
+
+// A part is judged by its own scale at its own place, whatever it is joined with and in every order.
+TEST(Wrong_values, a_small_part_and_a_far_one_are_one_list)
+{
+    using Part = std::shared_ptr<const editor::Kit_part_list>;
+    editor::Kit_profile triangle;
+    triangle.points = {glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{0.5f, 1.0f}};
+    const Part      piece = editor::make_kit_part(std::make_shared<const editor::Kit_extrusion_part>(std::make_shared<const editor::Kit_profile>(triangle), editor::Kit_extrusion_shape{}), editor::Kit_frame{}, 0);
+    const glm::mat4 tiny  = glm::scale(glm::mat4{1.0f}, glm::vec3{1.0e-3f});
+    const glm::mat4 away  = glm::translate(glm::mat4{1.0f}, glm::vec3{1.0e4f, 0.0f, 0.0f});
+    const Part      both  = editor::join_kit_parts(editor::transform_kit_parts(piece, tiny), editor::transform_kit_parts(piece, away));
+    ASSERT_EQ(both->get_refusal(), nullptr);
+    EXPECT_EQ(editor::transform_kit_parts(both, glm::mat4{1.0f})->get_refusal(), nullptr);
+    EXPECT_NE(editor::transform_kit_parts(both, away)->get_refusal(), nullptr); // the small one is far now
+    EXPECT_NE(editor::transform_kit_parts(editor::transform_kit_parts(piece, tiny), away)->get_refusal(), nullptr);
 }
 
 [[nodiscard]] auto describe(const Source& source) -> json

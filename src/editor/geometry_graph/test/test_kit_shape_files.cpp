@@ -760,6 +760,25 @@ TEST_P(Kit_shape_match, the_file_matches_the_code_shape)
     EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(*reference, *shape), "");
 }
 
+// The shaft's top is a flat face at a height of 22 m and a radius of 7 cm, where the last bit of a height once decided its texture map.
+TEST(Kit_shape_files, a_thin_tall_column_matches_the_code_shape)
+{
+    const std::string     name = "architecture.column.json";
+    const Shape_directory directory;
+    std::filesystem::copy_file(std::filesystem::path{ERHE_KIT_SHAPE_DIR} / name, std::filesystem::path{directory.get_path()} / name);
+    Kit_shape_library library;
+    load(directory.get_path(), library);
+    const Kit_shape_definition* const reference = library.get_reference_shape("architecture.column");
+    const Kit_shape_definition* const shape     = library.find("architecture.column");
+    ASSERT_TRUE((reference != nullptr) && (shape != nullptr) && !shape->file.empty());
+    for (const char* const taper : {"0x1.328208p-4", "0x0p+0"}) {
+        Kit_parameter_values values{*reference};
+        const std::string    text = fmt::format(R"({{"order":"ionic","height":"0x1.5e9294p+4","width":"0x1.3cfp-3","flutes":9,"taper":"{}","seed":3,"segments":12,"detail":"0x1p+0"}})", taper);
+        ASSERT_EQ(parse_canonical_text(*reference, text, values), "");
+        EXPECT_EQ(kit_test::compare_kit_shapes(*reference, *shape, values), "") << taper;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_converted_shape_ids()), [](const ::testing::TestParamInfo<std::string>& info) {
     std::string name = info.param;
     std::ranges::replace(name, '.', '_');

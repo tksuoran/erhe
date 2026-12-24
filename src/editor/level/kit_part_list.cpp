@@ -1,5 +1,6 @@
 #include "level/kit_part_list.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -67,9 +68,10 @@ void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Ki
         const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
         run_list(*leaf->list, placement, builder);
         if (first < builder.get_positions().size()) {
-            const float inner = glm::length(placement.place_vector(glm::vec3{leaf->inner, 0.0f, 0.0f}));
+            const bool  is_height = (leaf->measure == Kit_leaf_measure::height);
+            const float inner     = glm::length(placement.place_vector(leaf->inner * (is_height ? kit_y_axis : glm::vec3{1.0f, 0.0f, 0.0f})));
             const glm::vec3 attachment = placement.place_point(leaf->attachment);
-            if (leaf->measure == Kit_leaf_measure::height) {
+            if (is_height) {
                 builder.set_leaf_x_by_height(first, attachment, glm::normalize(placement.place_vector(kit_y_axis)), inner, leaf->tip_x);
             } else {
                 builder.set_leaf_x_by_distance(first, attachment, inner, leaf->tip_x);
@@ -132,6 +134,7 @@ Kit_part_list::Kit_part_list(Content&& content)
         m_placed.reach    = std::max(m_placed.reach, list.m_placed.reach);
         m_placed.least    = std::min(m_placed.least, list.m_placed.least);
         m_placed.most     = std::max(m_placed.most,  list.m_placed.most);
+        m_placed.ratio    = std::max(m_placed.ratio, list.m_placed.ratio);
     };
     if (const Joined* const joined = std::get_if<Joined>(&m_content); joined != nullptr) {
         take(*joined->first,  1);
@@ -139,13 +142,24 @@ Kit_part_list::Kit_part_list(Content&& content)
     } else if (const Transformed* const transformed = std::get_if<Transformed>(&m_content); transformed != nullptr) {
         take(*transformed->list, 1);
         const Placed by = measure(transformed->transform);
-        m_placed = Placed{.reach = by.reach + (by.most * m_placed.reach), .least = by.least * m_placed.least, .most = by.most * m_placed.most};
+        m_placed = Placed{
+            .reach = by.reach + (by.most * m_placed.reach),
+            .least = by.least * m_placed.least,
+            .most  = by.most * m_placed.most,
+            .ratio = (by.reach / (by.least * m_placed.least)) + ((by.most / by.least) * m_placed.ratio)
+        };
     } else if (const Repeated* const repeated = std::get_if<Repeated>(&m_content); repeated != nullptr) {
         take(*repeated->list, static_cast<std::size_t>(repeated->count));
         const Placed by    = measure(repeated->step);
         const double steps = static_cast<double>(repeated->count - 1);
         const double most  = std::pow(std::max(by.most, 1.0), steps);
-        m_placed = Placed{.reach = most * ((steps * by.reach) + m_placed.reach), .least = std::pow(std::min(by.least, 1.0), steps) * m_placed.least, .most = most * m_placed.most};
+        const double least = std::pow(std::min(by.least, 1.0), steps);
+        m_placed = Placed{
+            .reach = most * ((steps * by.reach) + m_placed.reach),
+            .least = least * m_placed.least,
+            .most  = most * m_placed.most,
+            .ratio = (most / least) * (((steps * by.reach) / m_placed.least) + m_placed.ratio)
+        };
     } else if (const Welded* const welded = std::get_if<Welded>(&m_content); welded != nullptr) {
         take(*welded->list, 1);
     } else if (const Branched* const branched = std::get_if<Branched>(&m_content); branched != nullptr) {
@@ -169,11 +183,9 @@ auto Kit_part_list::measure(const glm::dmat4& transform) -> Placed
     std::array<double, 3> lengths{glm::length(glm::dvec3{transform[0]}), glm::length(glm::dvec3{transform[1]}), glm::length(glm::dvec3{transform[2]})};
     std::ranges::sort(lengths);
     // The least height of the unit box: the length of the shortest side where the sides are at right angles.
-    return Placed{
-        .reach = glm::length(glm::dvec3{transform[3]}),
-        .least = glm::determinant(glm::dmat3{transform}) / (lengths[1] * lengths[2]),
-        .most  = lengths[2]
-    };
+    const double reach = glm::length(glm::dvec3{transform[3]});
+    const double least = glm::determinant(glm::dmat3{transform}) / (lengths[1] * lengths[2]);
+    return Placed{.reach = reach, .least = least, .most = lengths[2], .ratio = reach / least};
 }
 
 auto Kit_part_list::check_placed() const -> std::string
@@ -186,8 +198,8 @@ auto Kit_part_list::check_placed() const -> std::string
         return fmt::format("A part is scaled by {:.6g} to {:.6g}; it takes {} to {}", m_placed.least, m_placed.most, 1.0f / c_most_kit_part_scale, c_most_kit_part_scale);
     }
     // Past this the rounding of a position is no longer small against the part.
-    if (!((m_placed.least * c_most_kit_reach) >= m_placed.reach)) {
-        return fmt::format("A part is scaled by {:.6g} at {:.6g} m from the origin, where its points would be one", m_placed.least, m_placed.reach);
+    if (!((m_placed.ratio / c_noise) <= c_most_kit_reach)) {
+        return fmt::format("A part is {:.6g} times its scale from the origin, where its points would be one; it takes up to {}", m_placed.ratio, c_most_kit_reach);
     }
     return {};
 }
@@ -275,11 +287,17 @@ auto branch_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Ki
     if (branch.root == branch.tip) {
         return make_refused_kit_part("The root and the tip of the wind branch are one point");
     }
+    if (std::string refusal = check_kit_reach(get_kit_reach(std::array{branch.root, branch.tip})); !refusal.empty()) {
+        return make_refused_kit_part(std::move(refusal));
+    }
     return std::make_shared<const Kit_part_list>(Kit_part_list::Branched{.list = list, .branch = branch, .weights = weights, .w1 = w1});
 }
 
 auto set_kit_parts_leaf(const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, const float inner, const float tip_x, const Kit_leaf_measure measure) -> std::shared_ptr<const Kit_part_list>
 {
+    if (std::string refusal = check_kit_reach(std::max(get_kit_reach(std::array{attachment}), inner)); !refusal.empty()) {
+        return make_refused_kit_part(std::move(refusal));
+    }
     return std::make_shared<const Kit_part_list>(Kit_part_list::Leaf{.list = list, .attachment = attachment, .inner = inner, .tip_x = tip_x, .measure = measure});
 }
 

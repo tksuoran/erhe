@@ -1123,6 +1123,11 @@ void Kit_mesh_builder::split_at_doubled_corner(const std::size_t facet)
             for (std::size_t c = i; c < (i + length); ++c) {
                 const std::optional<glm::vec2> param = m_corner_params[first + c];
                 m_corner_params.push_back(param);
+                if (((first + c) < m_corner_normals.size()) && m_corner_normals[first + c].has_value()) {
+                    const glm::vec3 normal = m_corner_normals[first + c].value();
+                    m_corner_normals.resize(m_corner_params.size());
+                    m_corner_normals.back() = normal;
+                }
                 corners[c] = corners[i + length];
             }
             m_facet_slots        .push_back(m_facet_slots[facet]);

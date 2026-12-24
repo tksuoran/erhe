@@ -78,16 +78,12 @@ are under "Decisions".
 ### Next steps
 
 All 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 10 are built, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+Units 0 to 10 are built, and reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
-written. In order:
+written. `get_kit_near_miss_shapes()` lists the plants of which two separate leaves may almost
+meet, as C++ shapes and as files (ruled 2026-12-24, for the user's review). In order:
 
-1. **The Fable review of units 9 and 10.** It includes the limits of size and place that every part node has
-   ("Wrong values" in `doc/editor/geometry_nodes.md`).
-   - Near misses of a crown (ruled 2026-12-24, for the user's review): vertices of two separate leaves almost meet by chance.
-     `get_kit_near_miss_shapes()` lists the shapes that may have them, as C++ shapes and as files; two vertices of one body are
-     refused to these too. `bamboo` is listed.
-2. **Unit 11.**
+1. **Unit 11**, then (user, 2026-12-24) a rebase on `main`, the same checks again, and `main` fast-forwarded to it.
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the

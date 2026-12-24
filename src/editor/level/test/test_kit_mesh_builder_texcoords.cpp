@@ -431,6 +431,37 @@ TEST(Kit_mesh_builder_texcoords, a_weld_splits_a_facet_at_a_corner_it_has_twice)
     }
 }
 
+TEST(Kit_mesh_builder_texcoords, a_facet_split_by_a_weld_keeps_its_given_normals)
+{
+    Kit_mesh_builder bow;
+    std::vector<uint32_t> corners;
+    for (const glm::vec3& point : {glm::vec3{0.0f}, glm::vec3{1.0f, -1.0f, 0.0f}, glm::vec3{1.0f, 1.0f, 0.0f}, glm::vec3{0.0f, 1.0e-6f, 0.0f}, glm::vec3{-1.0f, 1.0f, 0.0f}, glm::vec3{-1.0f, -1.0f, 0.0f}}) {
+        corners.push_back(bow.add_vertex(point));
+    }
+    bow.add_polygon(corners);
+    GEO::Mesh source{3, true};
+    bow.write(source);
+    editor::Kit_mesh_copy copy{source, editor::Kit_mesh_slots::of_part, editor::Kit_mesh_edges::as_given};
+    const auto get_normal = [](const float x, const float y) { return glm::normalize(glm::vec3{0.25f * x, 0.125f * y, 1.0f}); };
+    copy.corner_normals.clear();
+    for (const uint32_t vertex : copy.corner_vertices) {
+        copy.corner_normals.push_back(get_normal(copy.positions[vertex].x, copy.positions[vertex].y));
+    }
+    Kit_mesh_builder builder;
+    builder.add_mesh(copy, editor::Kit_frame{});
+    builder.weld_from(0, 0);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    ASSERT_EQ(mesh.facets.nb(), 2u);
+    const erhe::geometry::Mesh_attributes attributes{mesh};
+    for (const GEO::index_t corner : mesh.facet_corners) {
+        const GEO::vec3f                p = erhe::geometry::get_pointf(mesh.vertices, mesh.facet_corners.vertex(corner));
+        const std::optional<GEO::vec3f> n = attributes.corner_normal.try_get(corner);
+        ASSERT_TRUE(n.has_value()) << corner;
+        EXPECT_LT(glm::distance(glm::vec3{n->x, n->y, n->z}, get_normal(p.x, p.y)), 1.0e-5f) << corner;
+    }
+}
+
 // Two grids at one place in a plane across x: the search along x alone took a minute for them.
 TEST(Kit_mesh_builder_texcoords, a_weld_of_a_plane_takes_no_square_of_its_points)
 {

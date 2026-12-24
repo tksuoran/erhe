@@ -295,7 +295,8 @@ Kit_map_node::Kit_map_node()
 
 auto Kit_map_node::get_refusal() const -> std::string
 {
-    return is_kit_part_transform(get_input(c_frame_slot).get_mat4()) ? std::string{} : std::string{"The frame mirrors or flattens"};
+    const glm::mat4 frame = get_input(c_frame_slot).get_mat4();
+    return is_kit_part_transform(frame) ? check_kit_texture_frame(frame) : std::string{"The frame mirrors or flattens"};
 }
 
 void Kit_map_node::evaluate(Geometry_graph&)

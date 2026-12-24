@@ -188,6 +188,9 @@ enum class Ring_path : unsigned int { open, loop }; // whether the last ring joi
     if (!std::ranges::all_of(profile->points, is_finite)) {
         return "The profile is not finite";
     }
+    if (std::string refusal = check_kit_reach(get_reach(profile->points)); !refusal.empty()) {
+        return refusal;
+    }
     if (get_profile_step(*profile, station_count) == 0) {
         return fmt::format("The profile has {} points; it takes {}, or a whole number of points more for each band", profile->points.size(), station_count);
     }
@@ -242,6 +245,11 @@ auto get_kit_reach(const std::span<const glm::vec3> points) -> float
 auto check_kit_reach(const float reach) -> std::string
 {
     return (reach <= c_most_kit_reach) ? std::string{} : fmt::format("The piece reaches {} m; it takes up to {}", reach, c_most_kit_reach);
+}
+
+auto check_kit_texture_frame(const glm::mat4& frame) -> std::string
+{
+    return check_kit_reach(get_kit_reach(std::array{glm::vec3{frame[0]}, glm::vec3{frame[1]}, glm::vec3{frame[2]}, glm::vec3{frame[3]}}));
 }
 
 auto check_kit_piece_size(const char* const name, const float size, const float reach) -> std::string
@@ -617,6 +625,9 @@ auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& 
     }
     if (!std::isfinite(shape.along_length) || (shape.along_length < 0.0f)) {
         return fmt::format("The length along is {}", shape.along_length);
+    }
+    if (std::string refusal = check_kit_reach(std::max(shape.around_length, shape.along_length)); !refusal.empty()) {
+        return refusal;
     }
     if ((shape.seam_point < c_kit_loft_seam_by_rule) || (shape.seam_point >= shape.ring_points)) {
         return fmt::format("The seam is at the point {} of {}, counted from 0", shape.seam_point, n);
@@ -1136,6 +1147,9 @@ auto check_kit_faces(const std::vector<glm::vec3>& points, const std::vector<glm
         }
         if (!std::ranges::all_of(*texture_points, is_finite_point)) {
             return "The texture points are not finite";
+        }
+        if (std::string refusal = check_kit_reach(get_kit_reach(*texture_points)); !refusal.empty()) {
+            return refusal;
         }
     }
     float extent = 1.0f;
