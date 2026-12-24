@@ -10,12 +10,6 @@ model.
 
 ## An agent can close
 
-- Record the references of the seeded generators again: `perlin`, `voronoi`,
-  `shape`, `noise`, `color_noise`, `noise_anisotropic`, `perlin_color` and
-  `shard_fbm` of `generators.json` miss check 5 of
-  `scripts/texture_graph_node_verify.py` on Metal (2026-12-24), most likely
-  since b780aa7e5 changed the hashes; NVIDIA, Intel and lavapipe miss it
-  too. Look at the pictures (`--sheet`) before `--record`.
 - `scripts/texture_graph_node_verify.py` non-finite results: since
   `count_nonfinite` tests the float values on the CPU, NVIDIA reports cases
   its shader compiler hid before. Not finite at a parameter's end and in no
@@ -54,12 +48,13 @@ model.
   not reproduce on macOS (Metal headless, glTF + USD legs, editor exit);
   re-check on Windows.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
-  `scripts/texture_graph_reference/` were recorded on Metal with `precise`
-  hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
-  so seeded nodes may differ from them on other drivers. The user handles
-  the Metal and cross-driver references separately (2026-12-11); not
-  re-recorded yet. On Linux the whole sweep fails 283 of 1473 checks
-  (2026-12-14), 254 of them check 5.
+  `scripts/texture_graph_reference/` are recorded on Metal. The hashes are
+  Material Maker's text (`doc/erhe/texgen.md`), whose result depends on the
+  driver, so seeded nodes differ from them on other drivers. The user
+  handles the cross-driver references separately (2026-12-11). With the
+  `generators.json` of 2026-12-24 all 15 generators pass on Metal, and on
+  NVIDIA 12 of them miss check 5, `shard_fbm` by one block. On Linux the
+  whole sweep fails 283 of 1473 checks (2026-12-14), 254 of them check 5.
 
 ## Needs the user
 
