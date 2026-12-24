@@ -620,6 +620,47 @@ TEST(Kit_shape_files, every_file_registers)
     }
 }
 
+// With every derivable value from the seed too, so that counts and forms change with it.
+TEST(Kit_shape_files, every_seed_of_a_seeded_file_gives_a_shape_of_its_own)
+{
+    Kit_shape_library library;
+    load(ERHE_KIT_SHAPE_DIR, library);
+    for (const Kit_shape_definition& shape : library.get_shapes()) {
+        if (shape.file.empty() || (shape.randomness != Kit_randomness::seeded)) {
+            continue;
+        }
+        const Kit_shape_definition* const reference = library.get_reference_shape(shape.id);
+        std::unique_ptr<GEO::Mesh>        before;
+        for (int seed = 0; seed < 100; ++seed) {
+            SCOPED_TRACE(shape.id + " " + std::to_string(seed));
+            Kit_parameter_values values = make_default_values(shape, 1.0f, 3.0f);
+            for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
+                values.set_value_source(i, Kit_value_source::explicit_value);
+            }
+            ASSERT_TRUE(values.set_int("seed", seed));
+            std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+            shape.generator(values, *mesh);
+            EXPECT_TRUE(!before || !kit_meshes_equal(*before, *mesh)); // by the draws alone
+            before = std::move(mesh);
+
+            for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
+                if (shape.parameters[i].derive == Kit_derive::derivable) {
+                    values.set_value_source(i, Kit_value_source::seed);
+                }
+            }
+            values.resolve_derived(1.0f, 3.0f);
+            const Kit_mesh_report report = check_kit_shape(values);
+            EXPECT_TRUE(report.is_valid()) << (report.problems.empty() ? std::string{} : report.problems.front());
+            EXPECT_LE(report.triangle_count, library.get_triangle_ceiling(values));
+            if (reference != nullptr) {
+                Kit_parameter_values reference_values;
+                ASSERT_EQ(parse_canonical_text(*reference, values.to_canonical_text(), reference_values), "");
+                EXPECT_EQ(kit_test::compare_kit_shapes(*reference, shape, reference_values), "");
+            }
+        }
+    }
+}
+
 // In another graph, by the shape_output alone: the mesh of a piece with the same values.
 TEST(Kit_shape_files, every_file_gives_its_mesh_to_other_graphs)
 {

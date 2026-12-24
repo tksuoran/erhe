@@ -1,6 +1,6 @@
 """Kit harbour."""
 
-from .common import CLEAR_WIDTH, SIDES, Shape_author
+from .common import CLEAR_WIDTH, SIDES, TURN, Shape_author
 from .light import beam
 
 
@@ -628,4 +628,412 @@ def author_boat(editor):
     return shape
 
 
-AUTHORS = {"harbour.boat": author_boat, "harbour.crane": author_crane, "harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}
+def author_buoy(editor):
+    shape = Shape_author(editor, "Buoy", part="lathe")
+    shape.image_zoom = 0.45
+    form = shape.choice((0, 0), "form", "Can, cone, sphere or spar", ("can", "cone", "sphere", "spar"))
+    size = shape.length((0, 260), "size", "A can's height and a sphere's width", 1.0, (0.4, 3.0), (0.8, 1.2, 0.1), scale="meters")
+    tilt = shape.input((0, 680), name="tilt", type="float", default=4.0, description="How far it leans from upright", unit="degrees",
+                       min=0.0, max=12.0, derive={"min": 1.0, "max": 12.0, "step": 1.0, "by_default": True})
+    bands = shape.seeded_int((0, 1100), "bands", "Bands of trim around the float", 1, (1, 3), (1, 3))
+    seed = shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 1520), "segments", "Points around the float", 10, (8, 16))
+
+    heading = shape.draw((340, 900), seed, 0, 0.0, TURN)
+    sizes = shape.formulas((640, 0), {"form": ("int", form), "s": size, "tilt": tilt, "heading": heading}, [
+        "high = s * select(eq(form, 1), 1.25, select(eq(form, 3), 2.6, 1))",  # of the float
+        "slope = tan(rad(tilt))",
+        "lean_x = slope * cos(heading)",
+        "lean_z = -slope * sin(heading)",
+        "lamp = high + 0.5 * s",
+        "vec3 light = lean_x * lamp; lamp; lean_z * lamp"  # over the lamp
+    ])
+    leaning = shape.part_node("frame", (1180, 900), {"lean x": sizes["lean_x"], "lean z": sizes["lean_z"]}, form=2)
+
+    # Stripes up the float: metal, and a band of trim between each two.
+    float_rows = shape.formula_profile((1180, 0), {"form": ("int", form), "s": size, "high": sizes["high"], "bands": ("int", bands)}, [
+        "v = i / (n - 1)",
+        "foot = 0.35 * (0.7 + 0.3 * min(v / 0.08, 1))",
+        "can = foot * (1 - 0.25 * max((v - 0.92) / 0.08, 0))",
+        "cone = foot * (1 - 0.8 * max((v - 0.5) / 0.5, 0))",
+        "ball = 0.5 * max(sqrt(max(1 - (2 * v - 1) ^ 2, 0)), 0.3)",
+        "spar = select(and(gt(v, 0.2), lt(v, 0.45)), 0.26, 0.12)",
+        "int stripe = floor(max(i - 1, 0) * (2 * bands + 1) / (n - 1))",
+        "s * select(eq(form, 0), can, select(eq(form, 1), cone, select(eq(form, 2), ball, spar))); v * high; stripe % 2"
+    ], count=13)
+    shape.widths[float_rows] = 560
+    float_part = shape.lathe((1840, 0), float_rows, {"frame": leaning, "segments": segments}, node=shape.part)
+
+    mast_sizes = shape.formulas((1180, 1300), {"s": size, "high": sizes["high"]}, [
+        "low = high - 0.05 * s", "top = high + 0.3 * s", "half = 0.03 * s", "minus_half = -half",
+        "arm_low = high + 0.14 * s", "arm_top = high + 0.19 * s", "arm = 0.14 * s", "minus_arm = -arm", "thin = 0.02 * s", "minus_thin = -thin"
+    ], width=300)
+    mast = shape.box((1840, 560), (mast_sizes["minus_half"], mast_sizes["low"], mast_sizes["minus_half"]), (mast_sizes["half"], mast_sizes["top"], mast_sizes["half"]),
+                     frame=leaning, map_mode="along", map_axis="y")
+    cross = shape.box((1840, 1120), (mast_sizes["minus_arm"], mast_sizes["arm_low"], mast_sizes["minus_thin"]),
+                      (mast_sizes["arm"], mast_sizes["arm_top"], mast_sizes["thin"]), frame=leaning, map_mode="along", map_axis="x")
+    lamp = shape.turned((1840, 1960), {"s": size, "high": sizes["high"]},
+                        ["0.06 * s; high + 0.28 * s", "0.085 * s; high + 0.36 * s", "0.05 * s; high + 0.43 * s"], {"frame": leaning}, segments=6, slot=2)
+
+    shape.shape_output(
+        (2700, 0), (2300, 0), float_part,
+        id="harbour.buoy", kit="harbour", display_name="Buoy",
+        description="Buoy at its origin, standing on its foot: a float in stripes of metal and trim under a mast with a cross "
+                    "piece and a glowing lamp, leaning in a seeded direction. Can: a drum one size high. Cone: a drum under a "
+                    "cone. Sphere: a ball one size wide. Spar: a pole 2.6 sizes high with a float collar. It carries one point "
+                    "light over its lamp.",
+        tags=["decoration", "obstacle", "harbour", "buoy", "light", "size:0.7x1.4"], material_slots=["metal", "trim", "glow"],
+        default_shading="smooth", collision="convex_hull"
+    )
+    shape.show_parts(mast, cross, lamp)
+    shape.connector((2300, 700), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.light_frame((2300, 960), "light", at=(("position", sizes["light"]),), direction=[0.0, -1.0, 0.0])
+    shape.detail_count(segments)
+    shape.handle(size, "+y", "proportional")
+    return shape
+
+
+def author_mooring(editor):
+    shape = Shape_author(editor, "Mooring", part="switch_part")
+    shape.image_zoom = 0.27
+    form = shape.choice((0, 0), "form", "Bollard, cleat, post or pile cluster", ("bollard", "cleat", "post", "pile_cluster"))
+    size = shape.length((0, 260), "size", "A bollard's height and a cleat's length; a post is 2.4 and a pile cluster 4 of it high", 0.5, (0.2, 2.0),
+                        (0.4, 0.6, 0.05), scale="meters")
+    lean = shape.input((0, 680), name="lean", type="float", default=3.0, description="How far it leans from upright", unit="degrees",
+                       min=0.0, max=8.0, derive={"min": 1.0, "max": 8.0, "step": 1.0, "by_default": True})
+    rope = shape.choice((0, 1100), "rope", "Three turns of rope around it", ("none", "coil"))
+    seed = shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 1360), "segments", "Points around the round parts", 10, (6, 16))
+
+    heading = shape.draw((340, 1100), seed, 0, 0.0, TURN)
+    turn = shape.draw((340, 1420), seed, 1, 0.0, TURN)  # of the first pile
+    sizes = shape.formulas((640, 0), {"form": ("int", form), "s": size, "lean": lean, "rope": ("int", rope), "heading": heading, "turn": turn,
+                                      "segments": ("int", segments)}, [
+        "slope = tan(rad(lean))",
+        "lean_x = slope * cos(heading)",
+        "lean_z = -slope * sin(heading)",
+        "cluster = eq(form, 3)",
+        "vec3 foot = 0; s * select(eq(form, 0), 0.06, select(eq(form, 1), 0.08, 0)); 0",
+        "vec3 ahead = select(cluster, cos(turn), 1); 0; select(cluster, -sin(turn), 0)",
+        "int turns = 3 * rope",
+        "int around = select(cluster, 12, segments)",            # four points to a pile
+        # The rope: its coil's radius and lowest turn, and the number of its first draw.
+        "thick = 0.04 * s",
+        "reach = s * (0.34 * (1 - 0.55 * 2.3 / 4) + 0.19)",      # of the three piles at the rope
+        "coil = select(cluster, reach + 0.2 * thick, select(eq(form, 0), 0.25 * s, select(eq(form, 1), 0.31 * s, 0.2 * s + 0.6 * thick)))",
+        "low = s * select(cluster, 2.2, select(eq(form, 0), 0.2, select(eq(form, 1), 0.06, 0.9)))",
+        "int first = select(cluster, 8, 1)"
+    ], width=620)
+    # What follows three piles: wide at a pile, close between two.
+    scales = shape.formula_profile((1400, 1700), {"cluster": sizes["cluster"]},
+                                   ["select(cluster, select(eq(i % 4, 0), 1, select(eq(i % 4, 2), 0.78, 0.88)), 1); 0"], count=sizes["around"])
+
+    pad = shape.formulas((1400, 0), {"s": size}, [
+        "wide = 0.55 * s", "minus_wide = -wide", "high = 0.08 * s", "long = 0.6 * s", "minus_long = -long", "deep = 0.3 * s", "minus_deep = -deep", "tall = 0.1 * s"
+    ], width=280)
+    bollard_pad = shape.box((2100, 0), (pad["minus_wide"], 0.0, pad["minus_wide"]), (pad["wide"], pad["high"], pad["wide"]), slot=1)
+    cleat_pad = shape.box((2100, 520), (pad["minus_long"], 0.0, pad["minus_deep"]), (pad["long"], pad["tall"], pad["deep"]), slot=1)
+
+    three = shape.add("integer", (1700, 1040), value=3)
+    with shape.for_each((2100, 1040), "Piles", "lathe", three, seed=("int", seed), s=size, turn=turn, lean_x=sizes["lean_x"], lean_z=sizes["lean_z"],
+                        segments=("int", segments)) as each:
+        number = shape.formulas((340, 0), {"i": each.i}, ["int short = 2 * i + 2", "int inward = 2 * i + 3"], width=240)
+        short = shape.draw((640, 0), each.inputs["seed"], number["short"], 0.0, 1.0)
+        inward = shape.draw((640, 320), each.inputs["seed"], number["inward"], -1.0, 1.0)
+        pile = each.formulas([
+            "angle = turn + 2 * pi * i / 3",
+            "x = cos(angle)", "z = -sin(angle)",
+            "vec3 foot = 0.34 * s * x; 0; 0.34 * s * z",
+            "toward = (0.55 + 0.1 * inward) * 0.34 / 4",         # how far it leans to the others
+            "pile_x = lean_x - toward * x", "pile_z = lean_z - toward * z",
+            "high = 4 * s * (1 - select(i, 0.1 * short, 0))"     # the first is the longest
+        ], position=(980, 0), short=short, inward=inward)
+        frame = shape.part_node("frame", (1480, 0), {"origin": pile["foot"], "lean x": pile["pile_x"], "lean z": pile["pile_z"]}, form=2)
+        shape.turned((1860, 420), {"s": each.inputs["s"], "high": pile["high"]}, ["0.2 * s; 0", "0.184 * s; high - 0.2 * s", "0.12 * s; high"],
+                     {"frame": frame, "segments": each.inputs["segments"]}, node=each.part, slot=1)
+        shape.placed[each.output] = (2240, 420)
+    piles = each.node
+    grounded = shape.part_node("switch_part", (2500, 0), {"index": form, "option 0": bollard_pad, "option 1": cleat_pad, "option 3": piles}, node=shape.part)
+
+    # What stands upright, and leans with the whole.
+    round_ = {"segments": segments}
+    bollard = shape.turned((2100, 1560), {"s": size}, [
+        "0.38 * s; 0", "0.38 * s; 0.07 * s", "0.25 * s; 0.14 * s", "0.2 * s; 0.46 * s", "0.22 * s; 0.6 * s", "0.36 * s; 0.69 * s", "0.38 * s; 0.8 * s",
+        "0.3 * s; 0.9 * s", "0.12 * s; 0.94 * s"
+    ], round_)
+    leg = shape.formulas((1400, 2100), {"s": size}, [
+        "right = 0.25 * s", "right_in = 0.15 * s", "left = -right", "left_in = -right_in", "high = 0.24 * s", "deep = 0.07 * s", "minus_deep = -deep",
+        "vec3 bar = 0; 0.27 * s; 0", "tip = 0.5 * s", "minus_tip = -tip"
+    ], width=280)
+    legs = [shape.box((2100, 2100 + 520 * n), (leg[low], 0.0, leg["minus_deep"]), (leg[high], leg["high"], leg["deep"]))
+            for n, (low, high) in enumerate((("left", "left_in"), ("right_in", "right")))]
+    lying = shape.part_node("frame", (1720, 3500), {"origin": leg["bar"]}, form=5, direction=[1.0, 0.0, 0.0])
+    bar = shape.turned((2100, 3140), {"s": size}, ["0.04 * s; -0.44 * s", "0.075 * s; -0.22 * s", "0.085 * s; 0", "0.075 * s; 0.22 * s", "0.04 * s; 0.44 * s"],
+                       {"frame": lying, "bottom y": leg["minus_tip"], "top y": leg["tip"]}, segments=6, phase="side", bottom="point", top="point")
+    post = shape.turned((2100, 3800), {"s": size}, [
+        "0.2 * s; 0; 1", "0.2 * s; 1.7 * s; 1", "0.218 * s; 1.7 * s; 0", "0.218 * s; 1.9 * s; 0", "0.2 * s; 1.9 * s; 0", "0.2 * s; 2.2 * s; 1",
+        "0.218 * s; 2.2 * s; 0", "0.218 * s; 2.32 * s; 0", "0.14 * s; 2.4 * s; 0"
+    ], round_)
+    hoop = shape.lathe((2100, 4400), shape.formula_profile((1720, 4400), {"s": size}, [
+        "outer = s * (0.34 * (1 - 0.55 * 3 / 4) + 0.22)", "inner = s * (0.34 * (1 - 0.55 * 3.22 / 4) + 0.13)",
+        "outer; 3 * s", "outer; 3.22 * s", "inner; 3.22 * s", "inner; 3 * s"
+    ]), {"segments": sizes["around"], "point scales": scales}, bottom="loop", top="loop")
+    upright = shape.part_node("switch_part", (2500, 1560), {"index": form, "option 0": bollard, "option 2": post, "option 3": hoop})
+    shape.join_option(upright, 1, *legs, bar)
+
+    # Turns of rope, each a ring of a square section on its corner, tilted a little.
+    with shape.for_each((2500, 2400), "Rope", "transform_part", sizes["turns"], seed=("int", seed), first=("int", sizes["first"]), thick=sizes["thick"],
+                        coil=sizes["coil"], low=sizes["low"], around=("int", sizes["around"]), scales=("profile", scales)) as each:
+        number = shape.formulas((340, 0), {"i": each.i, "first": ("int", each.inputs["first"])},
+                                ["int tilt_x = first + 3 * i", "int tilt_z = tilt_x + 1", "int wide = tilt_x + 2"], width=260)
+        tilt_x = shape.draw((660, 0), each.inputs["seed"], number["tilt_x"], -0.07, 0.07)
+        tilt_z = shape.draw((660, 320), each.inputs["seed"], number["tilt_z"], -0.07, 0.07)
+        wide = shape.draw((660, 640), each.inputs["seed"], number["wide"], 1.0, 1.06)
+        place = shape.formulas((980, 0), {"i": each.i, "thick": each.inputs["thick"], "low": each.inputs["low"]}, ["vec3 at = 0; low + 2 * thick * i; 0"], width=300)
+        sloping = shape.part_node("frame", (980, 300), {"slope": tilt_z}, form=3)
+        rising = shape.part_node("frame", (1320, 0), {"origin": place["at"], "rise": tilt_x}, form=4)
+        section = shape.formula_profile((980, 620), {"coil": each.inputs["coil"], "wide": wide, "thick": each.inputs["thick"]},
+                                        ["r = coil * wide", "r + thick; 0", "r; thick", "r - thick; 0", "r; -thick"])
+        ring = shape.lathe((1320, 420), section, {"frame": sloping, "segments": each.inputs["around"], "point scales": each.inputs["scales"]},
+                           bottom="loop", top="loop", slot=1)
+        shape.part_node("transform_part", (1700, 300), {"in": ring, "matrix": rising}, node=each.part)
+        shape.placed[each.output] = (2060, 300)
+    coil = each.node
+
+    turned = shape.part_node("frame", (2500, 3000), {"direction": sizes["ahead"]}, form=1)
+    leaning = shape.part_node("frame", (2500, 3400), {"origin": sizes["foot"], "lean x": sizes["lean_x"], "lean z": sizes["lean_z"]}, form=2)
+    facing = shape.part_node("transform_part", (2900, 1560), {"in": upright, "matrix": turned})
+    shape.link(coil, facing, "in")
+    standing = shape.part_node("transform_part", (2900, 2100), {"in": facing, "matrix": leaning})
+
+    shape.shape_output(
+        (3700, 0), (3300, 0), grounded,
+        id="harbour.mooring", kit="harbour", display_name="Mooring",
+        description="Mooring fixture at its origin. Bollard: a cast bollard one size high on a timber pad. Cleat: a horn "
+                    "cleat one size long along X on a timber pad. Post: a timber post 2.4 sizes high under an iron band and "
+                    "cap. Pile cluster: three piles 4 sizes high leaning together, bound by an iron hoop. Each leans in a "
+                    "seeded direction, and takes three turns of rope (slot wood).",
+        tags=["obstacle", "decoration", "harbour", "mooring", "size:0.5x0.5"], material_slots=["metal", "wood"],
+        default_shading="smooth", collision="convex_hull"
+    )
+    shape.show_parts(standing)
+    shape.connector((3300, 800), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.detail_count(segments)
+    shape.handle(size, "+y", "proportional", only_if=(form, ["bollard", "post", "pile_cluster"]))
+    for side in ("+x", "-x"):
+        shape.handle(size, side, "proportional", at=(0.5, 0.12, 0.5), only_if=(form, ["cleat"]))
+    return shape
+
+
+def author_pier(editor):
+    shape = Shape_author(editor, "Pier")
+    shape.image_zoom = 0.33
+    length = shape.length((0, 0), "length", "Size along X", 2.0, (1.0, 16.0), (2.0, 6.0, 1.0))
+    width = shape.input((0, 420), name="width", type="float", default=2.0, description="Size along Z", unit="m", min=1.2, max=8.0)
+    depth = shape.length((0, 760), "pile_depth", "Height of the walking surface over the piles' feet", 1.0, (0.5, 16.0), (0.5, 1.25, 0.25), scale="wall_heights")
+    spacing = shape.length((0, 1180), "pile_spacing", "From a bent of piles to the next", 2.0, (1.0, 8.0), (1.5, 3.0, 0.5), scale="meters")
+    braces = shape.choice((0, 1600), "braces", "Cross braces between the piles of a bent", ("none", "cross"), default=1)
+    jitter = shape.input((0, 1860), name="plank_jitter", type="float", default=0.4, description="How unevenly the planks' ends stand back", unit="ratio",
+                         min=0.0, max=1.0, derive={"min": 0.2, "max": 1.0, "step": 0.1, "by_default": True})
+    seed = shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2280), "segments", "Points around a pile", 8, (6, 12))
+
+    sizes = shape.formulas((340, 0), {"length": length, "width": width, "deck": depth, "spacing": spacing}, [
+        "int planks = clamp(4 * length, 1, 64)",
+        "int bents = clamp(single(length / spacing), 1, 8)",
+        "right = length / 2",
+        "left = -right",
+        "half_w = width / 2",
+        "minus_half_w = -half_w",
+        "pitch = length / planks",                # a plank and its gap
+        "gap = min(0.02, 0.1 * pitch)",
+        "plank = min(0.05, 0.1 * deck)",          # thickness
+        "stringer = min(0.14, 0.25 * deck)",      # height
+        "cap = min(0.14, 0.2 * deck)",            # height of the cap beams
+        "pile = clamp(0.06 * width, 0.07, 0.14)",  # radius at the cap
+        "pile_z = 0.72 * half_w",
+        "cap_low = deck - plank - stringer - cap",
+        "plank_low = deck - plank"
+    ], width=360)
+
+    # The planks: with jitter their ends stand back unevenly and their tops lie a little low.
+    with shape.for_each((1700, 0), "Planks", "box", sizes["planks"], seed=("int", seed), jitter=jitter, deck=depth,
+                        **{name: sizes[name] for name in ("left", "pitch", "gap", "half_w", "plank_low")}) as each:
+        number = shape.formulas((340, 0), {"i": each.i}, ["int front = 3 * i", "int back = front + 1", "int sag = front + 2"], width=240)
+        draws = {name: shape.draw((660, 320 * n), each.inputs["seed"], number[name], 0.0, 1.0) for n, name in enumerate(("front", "back", "sag"))}
+        plank = each.formulas([
+            "x0 = left + pitch * i + gap / 2",
+            "x1 = left + pitch * (i + 1) - gap / 2",
+            "z0 = 0.01 + 0.1 * jitter * back - half_w",
+            "z1 = half_w - 0.01 - 0.1 * jitter * front",
+            "top = deck - 0.008 * jitter * sag"
+        ], position=(980, 0), width=360, **draws)
+        shape.box((1420, 0), (plank["x0"], each.inputs["plank_low"], plank["z0"]), (plank["x1"], plank["top"], plank["z1"]), node=each.part,
+                  map_mode="along", map_axis="z")
+        shape.placed[each.output] = (1800, 0)
+    planks = each.node
+
+    beams = shape.formulas((900, 560), {"deck": depth, **sizes.take("half_w", "plank", "stringer")}, [
+        "half = min(0.05, 0.06 * half_w)",
+        "low = deck - plank - stringer",
+        "high = deck - 0.8 * plank",
+        "front0 = 0.56 * half_w - half", "front1 = 0.56 * half_w + half",
+        "back0 = -front1", "back1 = -front0"
+    ], width=300)
+    stringers = [shape.box((1700, 560 + 520 * n), (sizes["left"], beams["low"], beams[f"{side}0"]), (sizes["right"], beams["high"], beams[f"{side}1"]),
+                           node=shape.part if n == 0 else None, map_mode="along", map_axis="x") for n, side in enumerate(("back", "front"))]
+
+    with shape.for_each((1700, 1680), "Bents", "box", sizes["bents"], length=length, braces=("int", braces), segments=("int", segments),
+                        **{name: sizes[name] for name in ("half_w", "minus_half_w", "pile", "pile_z", "cap", "cap_low")}) as each:
+        bent = each.formulas([
+            "x = length * ((i + 0.5) / n - 0.5)",
+            "cap_x0 = x - 0.8 * pile", "cap_x1 = x + 0.8 * pile", "cap_high = cap_low + 1.1 * cap",
+            "pile_top = cap_low + 0.3 * cap",
+            "vec3 back = x; 0; -pile_z", "vec3 front = x; 0; pile_z",
+            # Two braces across, one on each face of the piles.
+            "low = 0.2 * pile_top", "high = 0.88 * pile_top",
+            "vec3 first = x + 0.9 * pile; low; -pile_z",
+            "vec3 second = x - 0.9 * pile; low; pile_z",
+            "vec3 first_way = 0; high - low; 2 * pile_z",
+            "vec3 second_way = 0; high - low; -2 * pile_z",
+            "reach = sqrt((high - low) ^ 2 + 4 * pile_z ^ 2)",
+            "wide1 = min(0.04, 0.4 * pile) / 2", "wide0 = -wide1",
+            "deep1 = min(0.11, 0.12 * pile_top) / 2", "deep0 = -deep1"
+        ], width=460, n=("int", each.n))
+        shape.box((1280, 0), (bent["cap_x0"], each.inputs["cap_low"], each.inputs["minus_half_w"]), (bent["cap_x1"], bent["cap_high"], each.inputs["half_w"]),
+                  node=each.part, map_mode="along", map_axis="z")
+        profile = shape.formula_profile((900, 560), {"pile": each.inputs["pile"], "top": bent["pile_top"]}, ["0.85 * pile; 0", "pile; top"])
+        parts = []
+        for k, side in enumerate(("back", "front")):
+            frame = shape.part_node("frame", (900, 900 + 380 * k), {"origin": bent[side]}, form=0)
+            parts.append(shape.lathe((1280, 560 + 420 * k), profile, {"frame": frame, "segments": each.inputs["segments"]}))
+        crossed = shape.part_node("switch_part", (1660, 1400), {"index": each.inputs["braces"]})
+        shape.join_option(crossed, 1, *[
+            beam(shape, (1280, 1700 + 560 * k), bent[way], {"direction": bent[f"{way}_way"], "length": bent["reach"]}, (bent["wide0"], bent["wide1"]),
+                 (bent["deep0"], bent["deep1"])) for k, way in enumerate(("first", "second"))])
+        for part in (*parts, crossed):
+            shape.link(part, each.output, "part")
+        shape.placed[each.output] = (2040, 0)
+    bents = each.node
+
+    shape.shape_output(
+        (2600, 0), (2200, 0), planks,
+        id="harbour.pier", kit="harbour", display_name="Pier",
+        description="Timber pier along X: planks across two stringers, on bents of two round piles under a cap beam, a bent "
+                    "to every pile spacing. The piles stand on the base and reach pile_depth up to the walking surface, so "
+                    "the piece is sunk into the water by what the piles stand in. Cross braces tie the piles of a bent. With "
+                    "plank_jitter the planks' ends stand back unevenly.",
+        tags=["walkable", "pier", "harbour", "floor", "tiles", "size:2x2"], material_slots=["wood"], default_shading="smooth", collision="triangle_mesh"
+    )
+    shape.show_parts(*stringers, bents)
+    for n, (name, side, axis, reach) in enumerate((("start", "-x", "x", "left"), ("end", "+x", "x", "right"), ("left", "-z", "z", "minus_half_w"),
+                                                   ("right", "+z", "z", "half_w"))):
+        connector = shape.connector((2200, 900 + 210 * n), name, SIDES[side], at=(axis, sizes[reach]))
+        shape.link(depth, connector, "y")
+    shape.detail_count(segments)
+    for side in ("+x", "-x"):
+        shape.handle(length, side, at=(0.5, (0.97, depth), 0.25))  # on the deck's edge
+    for side in ("+z", "-z"):
+        shape.handle(width, side, at=(0.25, (0.97, depth), 0.5))
+    shape.from_base_handle(depth, "+y", at=(0.5, 0.5, 1.0))
+    agent = shape.add("agent", (1700, 2300))
+    step = shape.times((2000, 2500), (agent, "radius"), 0.1)
+    shape.check((2200, 1800), "walkability", "less", "the deck's width {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
+    shape.check((2200, 2100), "walkability", "greater", "the gap between planks {a} m is wider than {b} m", sizes["gap"], step)
+    return shape
+
+
+def author_cargo(editor):
+    shape = Shape_author(editor, "Cargo")
+    shape.image_zoom = 0.4
+    load = shape.choice((0, 0), "load", "Crates, sacks, barrels, or a layer of each", ("crates", "sacks", "barrels", "mixed"))
+    layers = shape.seeded_int((0, 260), "layers", "Layers of goods", 2, (1, 3), (1, 3), by_default=True)
+    fill = shape.input((0, 680), name="fill", type="float", default=0.8, description="Share of the pallet the goods cover", unit="ratio", min=0.5, max=1.0,
+                       derive={"min": 0.5, "max": 1.0, "step": 0.05, "by_default": True})
+    width = shape.length((0, 1100), "width", "Size of the pallet along X and Z", 1.0, (0.6, 3.0), (1.0, 1.25, 0.25))
+    seed = shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"load": ("int", load), "layers": ("int", layers), "fill": fill, "w": width}, [
+        "pallet = clamp(0.14 * w, 0.08, 0.16)",   # height
+        "side = 0.415 * w * sqrt(fill)",          # of a good
+        # The four goods of a layer stand off the middle by their reach at the most turn and offset, so they stay apart.
+        "apart = 0.5 * side * (cos(0.1) + sin(0.1)) + 0.022 * w",
+        "each = select(eq(load, 0), 0.36, select(eq(load, 1), 0.15, 0.4))",
+        "stack = select(eq(load, 3), select(eq(layers, 1), 0.36, select(eq(layers, 2), 0.51, 0.91)), layers * each)",
+        "tarp_low = pallet + w * stack",
+        "top = tarp_low + 0.02 * w",
+        "int goods = 4 * layers",
+        "int last = 12 * layers"                  # the draw of the tarp, after three for each good
+    ], width=620)
+
+    # The pallet: three runners along X under five boards along Z.
+    three, five = shape.add("integer", (1040, -260), value=3), shape.add("integer", (1040, 260), value=5)
+    with shape.for_each((1400, -260), "Runners", "box", three, w=width, pallet=sizes["pallet"]) as each:
+        at = each.formulas(["z = 0.44 * w * (i - 1)", "x1 = w / 2", "x0 = -x1", "high = 0.72 * pallet", "z0 = z - 0.05 * w", "z1 = z + 0.05 * w"])
+        each.boxes(((at["x0"], 0.0, at["z0"]), (at["x1"], at["high"], at["z1"]), {"map_mode": "along", "map_axis": "x"}))
+    runners = each.node
+    with shape.for_each((1400, 260), "Boards", "box", five, w=width, pallet=sizes["pallet"]) as each:
+        at = each.formulas(["x = 0.42 * w * (i / 2 - 1)", "z1 = w / 2 - 0.004", "z0 = -z1", "low = 0.7 * pallet", "x0 = x - 0.075 * w", "x1 = x + 0.075 * w"])
+        each.boxes(((at["x0"], at["low"], at["z0"]), (at["x1"], each.inputs["pallet"], at["z1"]), {"map_mode": "along", "map_axis": "z"}))
+    boards = each.node
+
+    with shape.for_each((1400, 780), "Goods", "transform_part", sizes["goods"], seed=("int", seed), load=("int", load), w=width, side=sizes["side"],
+                        apart=sizes["apart"], pallet=sizes["pallet"], each=sizes["each"]) as each:
+        number = shape.formulas((340, 0), {"i": each.i}, ["int off_x = 3 * i", "int off_z = off_x + 1", "int turn = off_x + 2"], width=240)
+        draws = {name: shape.draw((660, 320 * n), each.inputs["seed"], number[name], -reach, reach)
+                 for n, (name, reach) in enumerate((("off_x", 0.02), ("off_z", 0.02), ("turn", 0.1)))}
+        good = each.formulas([
+            "layer = floor(i / 4)",
+            "k = i % 4",
+            "int kind = select(eq(load, 3), layer, load)",       # a mixed load is crates under sacks under barrels
+            "mixed_foot = select(eq(layer, 0), 0, select(eq(layer, 1), 0.36, 0.51))",
+            "foot = pallet + w * select(eq(load, 3), mixed_foot, layer * each)",
+            "high = w * select(eq(kind, 0), 0.36, select(eq(kind, 1), 0.15, 0.4))",
+            "half = side / 2",
+            "vec3 at = select(k % 2, apart, -apart) + w * off_x; foot; select(ge(k, 2), apart, -apart) + w * off_z",
+            "vec3 ahead = cos(turn); 0; -sin(turn)",
+            "body = 0.94 * half", "minus_body = -body", "body_top = 0.9 * high", "lid_low = 0.86 * high", "minus_half = -half"
+        ], position=(980, 0), width=560, **draws)
+        crate = shape.box((1640, 0), (good["minus_body"], 0.0, good["minus_body"]), (good["body"], good["body_top"], good["body"]))
+        lid = shape.box((1640, 520), (good["minus_half"], good["lid_low"], good["minus_half"]), (good["half"], good["high"], good["half"]))
+        form = {"half": good["half"], "high": good["high"]}
+        sack = shape.turned((1640, 1040), form, ["0.6 * half; 0", "0.96 * half; 0.3 * high", "half; 0.6 * high", "0.78 * half; 0.9 * high", "0.45 * half; high"],
+                            segments=6, slot=1)
+        flat = shape.part_node("transform_part", (2000, 1040), {"in": sack}, scale=[1.0, 1.0, 0.74])  # longer than wide
+        barrel = shape.turned((1640, 1560), form, ["0.736 * half; 0", "0.92 * half; 0.3 * high", "0.92 * half; 0.7 * high", "0.736 * half; high"], segments=8)
+        chosen = shape.part_node("switch_part", (2360, 0), {"index": good["kind"], "option 1": flat, "option 2": barrel})
+        shape.join_option(chosen, 0, crate, lid)
+        place = shape.part_node("frame", (2360, 520), {"origin": good["at"], "direction": good["ahead"]}, form=1)
+        shape.part_node("transform_part", (2720, 0), {"in": chosen, "matrix": place}, node=each.part)
+        shape.placed[each.output] = (3080, 0)
+    goods = each.node
+
+    # A folded tarp on the load.
+    turn = shape.draw((1040, 1200), seed, sizes["last"], -0.3, 0.3)
+    tarp = shape.formulas((1400, 1400), {"side": sizes["side"], "w": width, "low": sizes["tarp_low"], "turn": turn}, [
+        "vec3 at = 0; low; 0", "vec3 ahead = cos(turn); 0; -sin(turn)", "long = 0.7 * side", "minus_long = -long", "deep = 0.45 * side", "minus_deep = -deep",
+        "high = 0.02 * w"
+    ], width=300)
+    place = shape.part_node("frame", (1760, 1200), {"origin": tarp["at"], "direction": tarp["ahead"]}, form=1)
+    cloth = shape.box((2100, 1200), (tarp["minus_long"], -0.002, tarp["minus_deep"]), (tarp["long"], tarp["high"], tarp["deep"]), node=shape.part, frame=place, slot=1)
+
+    shape.shape_output(
+        (2900, 0), (2500, 0), runners,
+        id="harbour.cargo", kit="harbour", display_name="Cargo",
+        description="Pallet with a stack of goods at its origin: three runners under five boards, one to three layers of four "
+                    "goods each, and a folded tarp (slot cloth) on the load. The goods are crates, sacks (slot cloth), barrels, "
+                    "or mixed: crates under sacks under barrels. The fill is the share of the pallet the goods cover; the seed "
+                    "moves and turns each a little.",
+        tags=["obstacle", "decoration", "harbour", "cargo", "stack", "size:1x1"], material_slots=["wood", "cloth"], collision="convex_hull"
+    )
+    shape.show_parts(boards, goods, cloth)
+    shape.base_and_top((2500, 700), sizes["top"])
+    for side in ("+x", "-x"):
+        shape.handle(width, side, at=(0.5, 0.05, 0.5))  # on the pallet
+    for side in ("+z", "-z"):
+        shape.handle(width, side, kind="line", at=(1.0, 0.07, 0.5))
+    return shape
+
+
+AUTHORS = {"harbour.cargo": author_cargo, "harbour.boat": author_boat, "harbour.buoy": author_buoy, "harbour.mooring": author_mooring, "harbour.pier": author_pier,
+           "harbour.crane": author_crane, "harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}

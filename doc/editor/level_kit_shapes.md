@@ -3039,7 +3039,8 @@ Derive ranges: `height` 0.7 - 0.9 wall heights (step 0.05), `arms` 1 - 4,
 in the default mask.
 
 At the default seed it has 74 triangles (three derived arms; budget 100); the
-most is 90 (four arms).
+most is 90 (four arms). Built from
+`res/editor/kit_shapes/prop.signpost.json`.
 
 ## Ruin kit
 
@@ -3400,7 +3401,8 @@ heights (0.25), `pile_spacing` 1.5 - 3 m (0.5), `braces` all values,
 `plank_jitter` 0.2 - 1 (0.1). `plank_jitter` is in the default mask.
 
 At the defaults it has 212 triangles (budget 220); the most is 1784 (16 m on
-eight braced bents of piles of twelve points).
+eight braced bents of piles of twelve points). Built from
+`res/editor/kit_shapes/harbour.pier.json`.
 
 ### Mooring
 
@@ -3434,7 +3436,8 @@ Derive ranges: `form` all values, `size` 0.4 - 0.6 m (step 0.05), `lean`
 1 - 8 degrees (1), `rope` all values. `lean` is in the default mask.
 
 At the defaults it has 188 triangles (budget 200); the most is 680 (a bollard
-of 16 points with a rope).
+of 16 points with a rope). Built from
+`res/editor/kit_shapes/harbour.mooring.json`.
 
 ### Quay wall
 
@@ -3503,6 +3506,8 @@ Derive ranges: `form` all values, `size` 0.8 - 1.2 m (step 0.1), `tilt`
 1 - 12 degrees (1), `bands` 1 - 3. `tilt` is in the default mask.
 
 At the defaults it has 312 triangles (budget 320); the most is 468 (16 points).
+Built from
+`res/editor/kit_shapes/harbour.buoy.json`.
 
 ### Cargo
 
@@ -3534,7 +3539,8 @@ Derive ranges: `load` all values, `layers` 1 - 3, `fill` 0.5 - 1 (step 0.05),
 `width` 1 - 1.25 modules (0.25). `layers` and `fill` are in the default mask.
 
 At the default seed it has 300 triangles (budget 320); the most is 828 (three
-layers of barrels).
+layers of barrels). Built from
+`res/editor/kit_shapes/harbour.cargo.json`.
 
 ### Crane
 
@@ -3996,7 +4002,8 @@ Derive ranges: `form` all values, `height` 0.75 - 1.5 wall heights (step
 in the default mask.
 
 At the default seed it has 208 triangles (budget 220); the most is 472 (five
-dishes).
+dishes). Built from
+`res/editor/kit_shapes/industrial.antenna.json`.
 
 ## Machine kit
 

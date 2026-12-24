@@ -1,6 +1,6 @@
 """Kit industrial."""
 
-from .common import SIDES, Shape_author, circle_point
+from .common import SIDES, TURN, Shape_author, circle_point
 
 
 def author_tank(editor):
@@ -613,4 +613,78 @@ def author_vent(editor):
     return shape
 
 
-AUTHORS = {"industrial.pipe": author_pipe, "industrial.truss": author_truss, "industrial.vent": author_vent, "industrial.tank": author_tank, "industrial.container": author_container}
+def author_antenna(editor):
+    shape = Shape_author(editor, "Antenna")
+    shape.image_zoom = 0.5
+    form = shape.choice((0, 0), "form", "Dishes, whips or bars", ("dish", "whip", "array"))
+    height = shape.length((0, 260), "height", "Size along Y", 1.0, (1.0, 20.0), (0.75, 1.5, 0.25), scale="wall_heights")
+    elements = shape.seeded_int((0, 680), "elements", "Dishes, whips or bars", 2, (1, 5), (1, 5), by_default=True)
+    tilt = shape.input((0, 1100), name="tilt", type="float", default=15.0, description="How far a dish looks up, a whip leans out, a bar rolls", unit="degrees",
+                       min=0.0, max=40.0, derive={"min": 0.0, "max": 40.0, "step": 5.0, "by_default": True})
+    seed = shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "height": height, "elements": ("int", elements)}, [
+        "u = clamp(0.03 * height, 0.04, 0.15)",       # width of the mast
+        "mast = height * select(eq(form, 1), 0.55, 1)",
+        # The radius of a dish of size 1. One reaches at most 1.06 radii over its middle and 1 under it, so two stay apart.
+        "dish = min(clamp(0.1 * height, 0.15, 0.7), select(gt(elements, 1), (0.15 * height - 0.01) / 2.06, 1))",
+        "half_bar = clamp(0.3 * height, 0.4, 2) / 2",
+        "foot = 2.5 * u", "minus_foot = -foot", "plate = 0.4 * u"
+    ], width=600)
+    plate = shape.box((1360, 0), (sizes["minus_foot"], 0.0, sizes["minus_foot"]), (sizes["foot"], sizes["plate"], sizes["foot"]), node=shape.part)
+    mast = shape.turned((1700, 560), sizes.take("u", "mast"), ["0.55 * u; 0.2 * u", "0.45 * u; mast"], segments=6)
+
+    with shape.for_each((1700, 1080), "Elements", "switch_part", elements, seed=("int", seed), form=("int", form), height=height, tilt=tilt,
+                        **sizes.take("u", "dish", "half_bar")) as each:
+        number = shape.formulas((340, 0), {"i": each.i}, ["int heading = 2 * i", "int size = heading + 1"], width=240)
+        draws = {"heading": shape.draw((640, 0), each.inputs["seed"], number["heading"], 0.0, TURN),
+                 "size": shape.draw((640, 320), each.inputs["seed"], number["size"], 0.6, 1.0)}
+        way = each.formulas([
+            "x = cos(heading)", "z = -sin(heading)",
+            "level = cos(rad(tilt))", "up = sin(rad(tilt))",
+            "vec3 tilted = level * x; up; level * z",
+            # A dish on the mast's side, its axis tilted up from the heading.
+            "r = dish * size",
+            "vec3 dish_at = 0.3 * u * x; height * (0.86 - 0.15 * i); 0.3 * u * z",
+            "arm = 0.03 * r", "minus_arm = -arm", "arm_low = 0.1 * r", "arm_high = 0.6 * r",
+            # A rod from the mast's head, leaning out along the heading; the first reaches the height.
+            "vec3 rod_at = 0.5 * u * x; 0.5 * height; 0.5 * u * z",
+            "rod_x = tan(rad(tilt)) * x", "rod_z = tan(rad(tilt)) * z",
+            "rod = 0.12 * u", "minus_rod = -rod", "rod_high = 0.5 * height * select(i, size, 1)",
+            # A bar across the mast, level along the heading and rolled by the tilt.
+            "vec3 bar_at = -0.6 * u * z; height * (0.92 - 0.12 * i); 0.6 * u * x",
+            "bar = half_bar * size", "minus_bar = -bar", "thick = 0.15 * u", "minus_thick = -thick"
+        ], position=(940, 0), width=480, **draws)
+        # The dish lies along its axis, its first point to the side.
+        aside = shape.part_node("frame", (1500, 0), {}, form=1, direction=[0.0, 0.0, -1.0])
+        along = shape.part_node("frame", (1900, 700), {"origin": way["dish_at"], "direction": way["tilted"]}, form=5)
+        bowl = shape.turned((1900, 0), {"r": way["r"]}, ["0.14 * r; 0", "0.6 * r; 0.12 * r", "r; 0.34 * r", "0.94 * r; 0.34 * r", "0.5 * r; 0.14 * r"],
+                            {"frame": aside}, segments=8)
+        feed = shape.box((1900, 1100), (way["minus_arm"], way["arm_low"], way["minus_arm"]), (way["arm"], way["arm_high"], way["arm"]), frame=aside,
+                         map_mode="along", map_axis="y")
+        dish = shape.part_node("transform_part", (2300, 0), {"in": bowl, "matrix": along})
+        shape.link(feed, dish, "in")
+        leaning = shape.part_node("frame", (1500, 1700), {"origin": way["rod_at"], "lean x": way["rod_x"], "lean z": way["rod_z"]}, form=2)
+        rod = shape.box((1900, 1700), (way["minus_rod"], 0.0, way["minus_rod"]), (way["rod"], way["rod_high"], way["rod"]), frame=leaning, map_mode="along", map_axis="y")
+        rolled = shape.part_node("frame", (1500, 2260), {"origin": way["bar_at"], "direction": way["tilted"]}, form=6)
+        bar = shape.box((1900, 2260), (way["minus_bar"], way["minus_thick"], way["minus_thick"]), (way["bar"], way["thick"], way["thick"]), frame=rolled,
+                        map_mode="along", map_axis="x")
+        shape.part_node("switch_part", (2700, 0), {"index": each.inputs["form"], "option 0": dish, "option 1": rod, "option 2": bar}, node=each.part)
+        shape.placed[each.output] = (3060, 0)
+
+    shape.shape_output(
+        (2500, 0), (2100, 0), plate,
+        id="industrial.antenna", kit="industrial", display_name="Antenna",
+        description="Antenna mast on a plate at its origin with one to five elements at seeded headings. Dish: dishes down "
+                    "the mast's side, their axes tilted up. Whip: rods over a short mast, leaning out by the tilt, the first "
+                    "up to the height. Array: bars across the mast, one under the other, rolled by the tilt.",
+        tags=["decoration", "obstacle", "industrial", "antenna", "roof", "size:1x3"], material_slots=["metal"], default_shading="smooth",
+        collision="triangle_mesh"
+    )
+    shape.show_parts(mast, each.node)
+    shape.connector((2100, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.from_base_handle(height, "+y", at=((0.0, None), 0.5, (0.0, None)))  # up the mast
+    return shape
+
+
+AUTHORS = {"industrial.antenna": author_antenna, "industrial.pipe": author_pipe, "industrial.truss": author_truss, "industrial.vent": author_vent, "industrial.tank": author_tank, "industrial.container": author_container}

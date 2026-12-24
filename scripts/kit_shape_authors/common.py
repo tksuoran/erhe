@@ -1,9 +1,11 @@
 """The Shape_author of scripts/kit_shape_author.py and the helpers that shapes share."""
 
+import math
 import os
 
 WINDOW = "Geometry Graph"
 IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
+TURN = 2 * math.pi  # the end of the draws of an angle
 SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "description": "Random seed; equal seeds give equal meshes and equal derived values"}
 
 
@@ -52,9 +54,9 @@ class For_each:
         self.i, self.n = (self.index, "index"), (self.index, "count")
         return self
 
-    def formulas(self, rows, width=340, position=(340, 340)):
-        """Formulas in the body over i and the inputs of the group."""
-        inputs = {"i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}}
+    def formulas(self, rows, width=340, position=(340, 340), **more):
+        """Formulas in the body over i, the inputs of the group and more of them, name=source."""
+        inputs = {**more, "i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}}
         return self.shape.formulas(position, inputs, rows, width=width)
 
     def boxes(self, *specs):
@@ -169,6 +171,18 @@ class Shape_author:
         node = self.input(position, **SEED)
         for derived in self.derived_inputs:
             self.link(node, derived, "seed")
+        return node
+
+    def draw(self, position, seed, index, low, high):
+        """The draw `index`, a number or a source, of a seed, from low to high. The stream without a name is that of the C++ shapes, which
+        take its draws in their order."""
+        node = self.add("random", position, stream="", minimum=low, maximum=high)
+        self.link(seed, node, "seed")
+        if self.is_number(index):
+            self.set(node, index=index)
+        else:
+            self.link(index, node, "index")
+        return node
 
     def shape_output(self, position, members, part, **parameters):
         """The node that states the shape. members is where the first member() goes; the others go below it."""
@@ -264,9 +278,9 @@ class Shape_author:
         self.connector((x, y), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
         self.connector((x, y + 210), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height))
 
-    def seeded_int(self, position, name, description, default, range_, derive=None, **parameters):
-        """An int input with a range; derive is the (min, max) a seed draws from."""
-        rule = {} if derive is None else {"derive": {"min": derive[0], "max": derive[1]}}
+    def seeded_int(self, position, name, description, default, range_, derive=None, by_default=False, **parameters):
+        """An int input with a range; derive is the (min, max) a seed draws from, by_default as for length()."""
+        rule = {} if derive is None else {"derive": {"min": derive[0], "max": derive[1], **({"by_default": True} if by_default else {})}}
         return self.input(position, name=name, type="int", default=default, description=description, unit="count", min=range_[0], max=range_[1], **rule, **parameters)
 
     def choice(self, position, name, description, labels, default=0):

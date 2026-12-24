@@ -1,0 +1,2184 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Runners",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "w",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "pallet",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 6,
+                        "source_pin": "x0",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 6,
+                        "source_pin": "z0",
+                        "source_slot": 4
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "x1",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 6,
+                        "source_pin": "high",
+                        "source_slot": 3
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 6,
+                        "source_pin": "z1",
+                        "source_slot": 5
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "x",
+                            "map_mode": "along",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 900.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1240.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "w",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "pallet",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "w",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "pallet",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "z = 0.44 * w * (i - 1)",
+                                "x1 = w / 2",
+                                "x0 = -x1",
+                                "high = 0.72 * pallet",
+                                "z0 = z - 0.05 * w",
+                                "z1 = z + 0.05 * w"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 340.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_4b3861f2e8b62d96"
+        },
+        {
+            "asset": {
+                "label": "Boards",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "w",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "pallet",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 6,
+                        "source_pin": "x0",
+                        "source_slot": 4
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low y",
+                        "sink_slot": 2,
+                        "source_node": 6,
+                        "source_pin": "low",
+                        "source_slot": 3
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 6,
+                        "source_pin": "z0",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "x1",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 6,
+                        "source_pin": "z1",
+                        "source_slot": 1
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "z",
+                            "map_mode": "along",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 900.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1240.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "w",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "pallet",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "w",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "pallet",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "x = 0.42 * w * (i / 2 - 1)",
+                                "z1 = w / 2 - 0.004",
+                                "z0 = -z1",
+                                "low = 0.7 * pallet",
+                                "x0 = x - 0.075 * w",
+                                "x1 = x + 0.075 * w"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 340.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_dc64c1239d6ef571"
+        },
+        {
+            "asset": {
+                "label": "Goods",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 10,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 12,
+                        "sink_pin": "seed",
+                        "sink_slot": 0,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 12,
+                        "sink_pin": "index",
+                        "sink_slot": 1,
+                        "source_node": 11,
+                        "source_pin": "off_x",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "seed",
+                        "sink_slot": 0,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "index",
+                        "sink_slot": 1,
+                        "source_node": 11,
+                        "source_pin": "off_z",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 14,
+                        "sink_pin": "seed",
+                        "sink_slot": 0,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 14,
+                        "sink_pin": "index",
+                        "sink_slot": 1,
+                        "source_node": 11,
+                        "source_pin": "turn",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "off_x",
+                        "sink_slot": 0,
+                        "source_node": 12,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "off_z",
+                        "sink_slot": 1,
+                        "source_node": 13,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "turn",
+                        "sink_slot": 2,
+                        "source_node": 14,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "i",
+                        "sink_slot": 3,
+                        "source_node": 10,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "seed",
+                        "sink_slot": 4,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "load",
+                        "sink_slot": 5,
+                        "source_node": 4,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "w",
+                        "sink_slot": 6,
+                        "source_node": 5,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "side",
+                        "sink_slot": 7,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "apart",
+                        "sink_slot": 8,
+                        "source_node": 7,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "pallet",
+                        "sink_slot": 9,
+                        "source_node": 8,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 15,
+                        "sink_pin": "each",
+                        "sink_slot": 10,
+                        "source_node": 9,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 16,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 15,
+                        "source_pin": "minus_body",
+                        "source_slot": 10
+                    },
+                    {
+                        "sink_node": 16,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 15,
+                        "source_pin": "minus_body",
+                        "source_slot": 10
+                    },
+                    {
+                        "sink_node": 16,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 15,
+                        "source_pin": "body",
+                        "source_slot": 9
+                    },
+                    {
+                        "sink_node": 16,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 15,
+                        "source_pin": "body_top",
+                        "source_slot": 11
+                    },
+                    {
+                        "sink_node": 16,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 15,
+                        "source_pin": "body",
+                        "source_slot": 9
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 15,
+                        "source_pin": "minus_half",
+                        "source_slot": 13
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "low y",
+                        "sink_slot": 2,
+                        "source_node": 15,
+                        "source_pin": "lid_low",
+                        "source_slot": 12
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 15,
+                        "source_pin": "minus_half",
+                        "source_slot": 13
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 15,
+                        "source_pin": "half",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 15,
+                        "source_pin": "high",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 15,
+                        "source_pin": "half",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "half",
+                        "sink_slot": 2,
+                        "source_node": 15,
+                        "source_pin": "half",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "high",
+                        "sink_slot": 3,
+                        "source_node": 15,
+                        "source_pin": "high",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 19,
+                        "sink_pin": "profile",
+                        "sink_slot": 1,
+                        "source_node": 18,
+                        "source_pin": "profile",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 20,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 19,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 21,
+                        "sink_pin": "half",
+                        "sink_slot": 2,
+                        "source_node": 15,
+                        "source_pin": "half",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 21,
+                        "sink_pin": "high",
+                        "sink_slot": 3,
+                        "source_node": 15,
+                        "source_pin": "high",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 22,
+                        "sink_pin": "profile",
+                        "sink_slot": 1,
+                        "source_node": 21,
+                        "source_pin": "profile",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 23,
+                        "sink_pin": "index",
+                        "sink_slot": 0,
+                        "source_node": 15,
+                        "source_pin": "kind",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 23,
+                        "sink_pin": "option 1",
+                        "sink_slot": 2,
+                        "source_node": 20,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 23,
+                        "sink_pin": "option 2",
+                        "sink_slot": 3,
+                        "source_node": 22,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 23,
+                        "sink_pin": "option 0",
+                        "sink_slot": 1,
+                        "source_node": 16,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 23,
+                        "sink_pin": "option 0",
+                        "sink_slot": 1,
+                        "source_node": 17,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 24,
+                        "sink_pin": "origin",
+                        "sink_slot": 0,
+                        "source_node": 15,
+                        "source_pin": "at",
+                        "source_slot": 7
+                    },
+                    {
+                        "sink_node": 24,
+                        "sink_pin": "direction",
+                        "sink_slot": 1,
+                        "source_node": 15,
+                        "source_pin": "ahead",
+                        "source_slot": 8
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 23,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "matrix",
+                        "sink_slot": 4,
+                        "source_node": 24,
+                        "source_pin": "frame",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "rotation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform_part",
+                        "x": 2720.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 3080.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "seed",
+                            "order": 1,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "load",
+                            "order": 2,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "w",
+                            "order": 3,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "side",
+                            "order": 4,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "apart",
+                            "order": 5,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "pallet",
+                            "order": 6,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1020.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "each",
+                            "order": 7,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1190.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 1360.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "int off_x = 3 * i",
+                                "int off_z = off_x + 1",
+                                "int turn = off_x + 2"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 240.0,
+                        "x": 340.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "index": 0,
+                            "maximum": 0.019999999552965164,
+                            "minimum": -0.019999999552965164,
+                            "seed": 1,
+                            "stream": ""
+                        },
+                        "type": "random",
+                        "x": 660.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "index": 0,
+                            "maximum": 0.019999999552965164,
+                            "minimum": -0.019999999552965164,
+                            "seed": 1,
+                            "stream": ""
+                        },
+                        "type": "random",
+                        "x": 660.0,
+                        "y": 320.0
+                    },
+                    {
+                        "parameters": {
+                            "index": 0,
+                            "maximum": 0.10000000149011612,
+                            "minimum": -0.10000000149011612,
+                            "seed": 1,
+                            "stream": ""
+                        },
+                        "type": "random",
+                        "x": 660.0,
+                        "y": 640.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "off_x",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "off_z",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "turn",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "seed",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "load",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "w",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "side",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "apart",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "pallet",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "each",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "layer = floor(i / 4)",
+                                "k = i % 4",
+                                "int kind = select(eq(load, 3), layer, load)",
+                                "mixed_foot = select(eq(layer, 0), 0, select(eq(layer, 1), 0.36, 0.51))",
+                                "foot = pallet + w * select(eq(load, 3), mixed_foot, layer * each)",
+                                "high = w * select(eq(kind, 0), 0.36, select(eq(kind, 1), 0.15, 0.4))",
+                                "half = side / 2",
+                                "vec3 at = select(k % 2, apart, -apart) + w * off_x; foot; select(ge(k, 2), apart, -apart) + w * off_z",
+                                "vec3 ahead = cos(turn); 0; -sin(turn)",
+                                "body = 0.94 * half",
+                                "minus_body = -body",
+                                "body_top = 0.9 * high",
+                                "lid_low = 0.86 * high",
+                                "minus_half = -half"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 560.0,
+                        "x": 980.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "x",
+                            "map_mode": "upright",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 1640.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "x",
+                            "map_mode": "upright",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 1640.0,
+                        "y": 520.0
+                    },
+                    {
+                        "parameters": {
+                            "count": 1,
+                            "inputs": [
+                                {
+                                    "name": "half",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "high",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "0.6 * half; 0",
+                                "0.96 * half; 0.3 * high",
+                                "half; 0.6 * high",
+                                "0.78 * half; 0.9 * high",
+                                "0.45 * half; high"
+                            ]
+                        },
+                        "type": "formula_profile",
+                        "x": 1260.0,
+                        "y": 1040.0
+                    },
+                    {
+                        "parameters": {
+                            "bottom": "polygon",
+                            "bottom_y": 0.0,
+                            "phase": "point",
+                            "segments": 6,
+                            "slot": 1,
+                            "top": "polygon",
+                            "top_y": 1.0
+                        },
+                        "type": "lathe",
+                        "x": 1640.0,
+                        "y": 1040.0
+                    },
+                    {
+                        "parameters": {
+                            "rotation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                0.7400000095367432
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform_part",
+                        "x": 2000.0,
+                        "y": 1040.0
+                    },
+                    {
+                        "parameters": {
+                            "count": 1,
+                            "inputs": [
+                                {
+                                    "name": "half",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "high",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "0.736 * half; 0",
+                                "0.92 * half; 0.3 * high",
+                                "0.92 * half; 0.7 * high",
+                                "0.736 * half; high"
+                            ]
+                        },
+                        "type": "formula_profile",
+                        "x": 1260.0,
+                        "y": 1560.0
+                    },
+                    {
+                        "parameters": {
+                            "bottom": "polygon",
+                            "bottom_y": 0.0,
+                            "phase": "point",
+                            "segments": 8,
+                            "slot": 0,
+                            "top": "polygon",
+                            "top_y": 1.0
+                        },
+                        "type": "lathe",
+                        "x": 1640.0,
+                        "y": 1560.0
+                    },
+                    {
+                        "parameters": {
+                            "index": 0
+                        },
+                        "type": "switch_part",
+                        "x": 2360.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "direction": [
+                                1.0,
+                                0.0,
+                                0.0
+                            ],
+                            "form": 1,
+                            "lean_x": 0.0,
+                            "lean_z": 0.0,
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rise": 0.0,
+                            "slope": 0.0
+                        },
+                        "type": "frame",
+                        "x": 2360.0,
+                        "y": 520.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_2e439d0f68cddeb4"
+        }
+    ],
+    "label": "Cargo",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "load",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "layers",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "fill",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "w",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "value",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "w",
+            "sink_slot": 1,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "pallet",
+            "sink_slot": 2,
+            "source_node": 6,
+            "source_pin": "pallet",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "value",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "w",
+            "sink_slot": 1,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "pallet",
+            "sink_slot": 2,
+            "source_node": 6,
+            "source_pin": "pallet",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "goods",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "seed",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "load",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "w",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "side",
+            "sink_slot": 4,
+            "source_node": 6,
+            "source_pin": "side",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "apart",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "apart",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "pallet",
+            "sink_slot": 6,
+            "source_node": 6,
+            "source_pin": "pallet",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "each",
+            "sink_slot": 7,
+            "source_node": 6,
+            "source_pin": "each",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "index",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "last",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "side",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "side",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "w",
+            "sink_slot": 1,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "low",
+            "sink_slot": 2,
+            "source_node": 6,
+            "source_pin": "tarp_low",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "turn",
+            "sink_slot": 3,
+            "source_node": 12,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "origin",
+            "sink_slot": 0,
+            "source_node": 13,
+            "source_pin": "at",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "direction",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "ahead",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "low x",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "minus_long",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "low z",
+            "sink_slot": 3,
+            "source_node": 13,
+            "source_pin": "minus_deep",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high x",
+            "sink_slot": 4,
+            "source_node": 13,
+            "source_pin": "long",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high y",
+            "sink_slot": 5,
+            "source_node": 13,
+            "source_pin": "high",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high z",
+            "sink_slot": 6,
+            "source_node": 13,
+            "source_pin": "deep",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "frame",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "frame",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 16,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 17,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 6,
+            "source_pin": "top",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 18,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 19,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 20,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 21,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "hi": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "lo": [
+                    0.0,
+                    -0.0020000000949949026,
+                    0.0
+                ],
+                "longest_ratio": 4.0,
+                "map_axis": "x",
+                "map_mode": "upright",
+                "map_space": "part",
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "quarter_turns": 0,
+                "slot": 1
+            },
+            "type": "box",
+            "x": 2100.0,
+            "y": 1200.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "Crates, sacks, barrels, or a layer of each",
+                "labels": [
+                    "crates",
+                    "sacks",
+                    "barrels",
+                    "mixed"
+                ],
+                "name": "load",
+                "order": 0,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 2,
+                "derive": {
+                    "by_default": true,
+                    "max": 3,
+                    "min": 1
+                },
+                "description": "Layers of goods",
+                "max": 3,
+                "min": 1,
+                "name": "layers",
+                "order": 1,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 260.0
+        },
+        {
+            "parameters": {
+                "default": 0.8,
+                "derive": {
+                    "by_default": true,
+                    "max": 1.0,
+                    "min": 0.5,
+                    "step": 0.05
+                },
+                "description": "Share of the pallet the goods cover",
+                "max": 1.0,
+                "min": 0.5,
+                "name": "fill",
+                "order": 2,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 680.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 1.25,
+                    "min": 1.0,
+                    "step": 0.25
+                },
+                "description": "Size of the pallet along X and Z",
+                "max": 3.0,
+                "min": 0.6,
+                "name": "width",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 4,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "load",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "layers",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "fill",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "w",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "pallet = clamp(0.14 * w, 0.08, 0.16)",
+                    "side = 0.415 * w * sqrt(fill)",
+                    "apart = 0.5 * side * (cos(0.1) + sin(0.1)) + 0.022 * w",
+                    "each = select(eq(load, 0), 0.36, select(eq(load, 1), 0.15, 0.4))",
+                    "stack = select(eq(load, 3), select(eq(layers, 1), 0.36, select(eq(layers, 2), 0.51, 0.91)), layers * each)",
+                    "tarp_low = pallet + w * stack",
+                    "top = tarp_low + 0.02 * w",
+                    "int goods = 4 * layers",
+                    "int last = 12 * layers"
+                ]
+            },
+            "type": "formulas",
+            "width": 620.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "value": 3
+            },
+            "type": "integer",
+            "x": 1040.0,
+            "y": -260.0
+        },
+        {
+            "parameters": {
+                "value": 5
+            },
+            "type": "integer",
+            "x": 1040.0,
+            "y": 260.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "w",
+                            "type": "float"
+                        },
+                        {
+                            "name": "pallet",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_4b3861f2e8b62d96",
+            "x": 1400.0,
+            "y": -260.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "w",
+                            "type": "float"
+                        },
+                        {
+                            "name": "pallet",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_dc64c1239d6ef571",
+            "x": 1400.0,
+            "y": 260.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "seed",
+                            "type": "int"
+                        },
+                        {
+                            "name": "load",
+                            "type": "int"
+                        },
+                        {
+                            "name": "w",
+                            "type": "float"
+                        },
+                        {
+                            "name": "side",
+                            "type": "float"
+                        },
+                        {
+                            "name": "apart",
+                            "type": "float"
+                        },
+                        {
+                            "name": "pallet",
+                            "type": "float"
+                        },
+                        {
+                            "name": "each",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_2e439d0f68cddeb4",
+            "x": 1400.0,
+            "y": 780.0
+        },
+        {
+            "parameters": {
+                "index": 0,
+                "maximum": 0.30000001192092896,
+                "minimum": -0.30000001192092896,
+                "seed": 1,
+                "stream": ""
+            },
+            "type": "random",
+            "x": 1040.0,
+            "y": 1200.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "side",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "w",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "low",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "turn",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "vec3 at = 0; low; 0",
+                    "vec3 ahead = cos(turn); 0; -sin(turn)",
+                    "long = 0.7 * side",
+                    "minus_long = -long",
+                    "deep = 0.45 * side",
+                    "minus_deep = -deep",
+                    "high = 0.02 * w"
+                ]
+            },
+            "type": "formulas",
+            "width": 300.0,
+            "x": 1400.0,
+            "y": 1400.0
+        },
+        {
+            "parameters": {
+                "direction": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "form": 1,
+                "lean_x": 0.0,
+                "lean_z": 0.0,
+                "origin": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rise": 0.0,
+                "slope": 0.0
+            },
+            "type": "frame",
+            "x": 1760.0,
+            "y": 1200.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "convex_hull",
+                "default_shading": "faceted",
+                "description": "Pallet with a stack of goods at its origin: three runners under five boards, one to three layers of four goods each, and a folded tarp (slot cloth) on the load. The goods are crates, sacks (slot cloth), barrels, or mixed: crates under sacks under barrels. The fill is the share of the pallet the goods cover; the seed moves and turns each a little.",
+                "display_name": "Cargo",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "harbour.cargo",
+                "kit": "harbour",
+                "material_slots": [
+                    "wood",
+                    "cloth"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "decoration",
+                    "harbour",
+                    "cargo",
+                    "stack",
+                    "size:1x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2900.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2500.0,
+            "y": 700.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "outward": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2500.0,
+            "y": 910.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2500.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2500.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.07000000029802322
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 2,
+                "side": "+z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2500.0,
+            "y": 240.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 1.0
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.07000000029802322
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 3,
+                "side": "-z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2500.0,
+            "y": 360.0
+        }
+    ],
+    "version": 1
+}

@@ -77,18 +77,20 @@ are under "Decisions".
 
 ### Next steps
 
-66 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 6 are built, and unit 7 but `architecture.column`; all but `architecture.tunnel` is reviewed by Fable. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+72 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 6 are built, and unit 7 but `architecture.column`; all but `architecture.tunnel` is reviewed by Fable. Half of unit 8 is built and not reviewed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 7 to 11**. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`: 38, each in one unit.
+   `res/editor/kit_shapes/`: 32, each in one unit.
    - Unit 7: `architecture.column`, whose order with leaves waits for the leaf node of unit 9.
-   - Unit 8, 12 seeded shapes: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`;
-     `light.fire`; `prop.signpost`; `ruin.broken_pillar`, `broken_wall`, `cracked_floor`,
-     `rubble`; `traversal.rope_bridge`.
+   - Unit 8, 6 seeded shapes: `light.fire`; `ruin.broken_pillar`, `broken_wall`, `cracked_floor`,
+     `rubble`; `traversal.rope_bridge`. The number of each of their draws is a formula of the parameters. `broken_wall` and
+     `rope_bridge` carry a value from one drawn index to the next, and `rubble` takes the highest of its drawn blocks, which no node gives yet: the rows of
+     `formula_profile` and `formula_points` need the draws of an index, for instance as a function of the seed and
+     the number. The five scales of the flame of `light.fire` fit `point scales` of `lathe`.
    - Unit 9, its pilots: `nature.rock`, `nature.tree`.
    - Unit 10, the other 23 of `nature`: `bamboo`, `basalt_columns`, `blocky_tree`,
      `boulder_cluster`, `bush`, `cliff`, `dune`, `grass_tuft`, `ground_patch`, `hill`, `land_mass`,
@@ -134,10 +136,10 @@ disk.
    - built: `industrial.tank`, `container`; `machine.rack`, `piston`, `connecting_rod`, `follower`, `pulley`, `cylinder`;
    - built: `machine.pillow_block`, `bearing`; `light.lantern`, `lamp_post`; `traversal.trestle`, `scaffold`; `industrial.truss`, `vent`;
    - built: `architecture.buttress`; `machine.crankshaft`; `harbour.crane`;
-   - built in later units: `machine.cam`, `camshaft`, `washer`, `bevel_gear`, `architecture.stepped_platform` (unit 5), `stone_lantern` (unit 6), `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (unit 7); waiting for unit 8 (seeded): `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna`.
+   - built in later units: `machine.cam`, `camshaft`, `washer`, `bevel_gear`, `architecture.stepped_platform` (unit 5), `stone_lantern` (unit 6), `basic.wedge`, `architecture.pediment`, `entablature`, `battlement` (unit 7); `harbour.mooring`, `buoy`, `prop.signpost`, `industrial.antenna` (unit 8).
 4. **Point lists**, built: `formula_points`, `loft`, `sweep` (a wire too) and `bored_plate`. Pilot: `industrial.pipe`.
    - The list is the `points` value the graph had for `distribute`: positions, ring after ring.
-   - **State carried from one index to the next** is a named row in `formula_points` or `formula_profile` that reads itself or a row below it: that gives the value of the index before, 0 at the first ("Formula profile" in `doc/editor/geometry_nodes.md`). For-each runs share nothing, so they stay free to run in any order. Arc length sums mostly need no state: the `along` of a loft or a sweep is the length of a profile. Barrel bands are rows with `if`. The foots of a cargo stack are a closed form with `select`. The arch's voussoirs are carried rows (unit 7). The loose planks of the rope bridge compare the `random` of neighboring indices, so its draws differ from the original's.
+   - **State carried from one index to the next** is a named row in `formula_points` or `formula_profile` that reads itself or a row below it: that gives the value of the index before, 0 at the first ("Formula profile" in `doc/editor/geometry_nodes.md`). For-each runs share nothing, so they stay free to run in any order. Arc length sums mostly need no state: the `along` of a loft or a sweep is the length of a profile. Barrel bands are rows with `if`. The foots of a cargo stack are a closed form with `select`. The arch's voussoirs are carried rows (unit 7). The loose planks of the rope bridge depend on the plank before, over drawn values (unit 8).
    - By a reading of the generators, not yet by files, the nodes also cover the ropes of `traversal.rope_bridge` and
      the shape `ruin.broken_pillar` (unit 8).
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
@@ -149,7 +151,8 @@ disk.
    - the tower's wall is the node `ring_wall`, whose block the C++ tower calls too. In formulas the order of the corners and jambs is a state carried from cell to cell, which the points, the texture, the facets and the level faces would each repeat for six bands and 28 cells, more points than a list takes;
    - open: `architecture.column`: the order with leaves waits for the leaf node (unit 9).
    - The Fable review of units 6 and 7 is done and its findings are fixed; `architecture.tunnel` is not part of it.
-8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
+8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"), and a graph takes the same draws by their number ("Converting a C++ shape" in `doc/editor/level_kit_graph_shapes.md`), so the two are compared exactly without a change of the generators.
+   - built: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`; `prop.signpost`. `lathe` has the pin `point scales` for the hoop of the pile cluster.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
@@ -395,7 +398,7 @@ The nodes are the general ones of the overview's S4, usable in every
 geometry graph: `repeat` (on parts: the list once per instance under the
 step applied i times), `random` (a draw from `Kit_random(seed, stream
 name)` advanced to the index, so it depends on the seed, the name and the
-index alone and does not reproduce a sequential stream, G7, OB4),
+index alone, G7, OB4),
 `switch` (also on `part` and `profile`, B2 and B12), `compare`. Counts
 from lengths (a ladder's rungs) are `math` nodes with `ceil` and `floor`;
 the `expression` node only by U4.

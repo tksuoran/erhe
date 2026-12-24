@@ -306,17 +306,27 @@ by its reach along 26 directions and its point count (`hull_reach` and `hull_poi
 of `level_get_pieces`), not by the count of points it was made of, which depends on
 the last bit of points that nearly coincide.
 
+A seeded shape is compared as every other one, its mesh at each seed too. A generator draws
+from one stream in order, and draw n of a stream is what a `random` node gives at the index n, so its
+graph takes the same draws by a `random` node without a stream name (`Shape_author.draw()`): in a loop of k draws the
+index is `first + k * i + j`. The generator needs no change for it, and a piece keeps its look at
+its seed when its shape becomes a file. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
+draw otherwise than its C++ shape. `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
+checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
+another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
+equals the C++ shape. The bodies are made in the editor alone, so the switch check covers them at its few seeds.
+
 `architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
 `architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`, `architecture.tunnel`,
-`architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.crane`,
-`harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
+`architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.buoy`, `harbour.cargo`, `harbour.crane`,
+`harbour.lighthouse`, `harbour.mooring`, `harbour.pier`, `harbour.quay_wall`, `industrial.antenna`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.garland`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
-`prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`, `ruin.broken_arch`,
+`prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
 are the files with a C++ shape; `architecture.opening_wall` is a file without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
@@ -460,6 +470,18 @@ The boat (a skiff), the tower (a square one) and the tunnel (a round head), the 
 | boat | 18.0 | 23.2 |
 | tower | 40.8 | 38.1 |
 | tunnel | 3.6 | 3.7 |
+
+The first seeded shapes (a cone buoy, a pile cluster with a rope, a mixed cargo of three layers, an antenna of
+four dishes and a signpost of four boards), the mean of two runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| signpost | 2.37 | 2.56 |
+| pier | 7.80 | 7.98 |
+| antenna | 8.10 | 8.37 |
+| buoy | 8.75 | 8.65 |
+| mooring | 12.5 | 12.4 |
+| cargo | 17.0 | 16.9 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

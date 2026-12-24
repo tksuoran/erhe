@@ -1,6 +1,6 @@
 """Kit prop."""
 
-from .common import SIDES, Shape_author
+from .common import SIDES, TURN, Shape_author
 
 
 def author_crate(editor):
@@ -1268,4 +1268,66 @@ def author_barrel(editor):
         shape.handle(radius, side, "proportional", only_if=(pose, ["lying"]))
     return shape
 
-AUTHORS = {"prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel}
+def author_signpost(editor):
+    shape = Shape_author(editor, "Signpost")
+    shape.image_zoom = 0.5
+    height = shape.length((0, 0), "height", "Size along Y", 0.8, (1.0, 6.0), (0.7, 0.9, 0.05), scale="wall_heights")
+    arms = shape.seeded_int((0, 420), "arms", "Arrow boards", 2, (1, 4), (1, 4), by_default=True)
+    length = shape.length((0, 840), "arm_length", "Length of a board", 0.6, (0.3, 1.5), (0.5, 0.8, 0.1), scale="meters")
+    lean = shape.input((0, 1260), name="lean", type="float", default=2.0, description="How far the post leans from upright", unit="degrees",
+                       min=0.0, max=6.0, derive={"min": 0.0, "max": 6.0, "step": 1.0, "by_default": True})
+    seed = shape.seed((-300, 0))
+
+    heading = shape.draw((340, 900), seed, 0, 0.0, TURN)
+    sizes = shape.formulas((640, 0), {"height": height, "length": length, "lean": lean, "heading": heading}, [
+        "slope = tan(rad(lean))",
+        "lean_x = slope * cos(heading)",
+        "lean_z = -slope * sin(heading)",
+        "half = clamp(0.022 * height, 0.035, 0.07)",  # of the post
+        "foot = 2.2 * half", "minus_foot = -foot", "foot_high = 1.2 * half",
+        "board = clamp(0.28 * length, 0.1, 0.26)",    # height of a board
+        "thick = min(0.03, 0.25 * board)",
+        "first = height - 3 * half - 0.6 * board",
+        "pitch = min(1.25 * board, (first - 0.35 * height) / 4)"
+    ], width=360)
+    foot = shape.box((1500, 0), (sizes["minus_foot"], 0.0, sizes["minus_foot"]), (sizes["foot"], sizes["foot_high"], sizes["foot"]), node=shape.part)
+    leaning = shape.part_node("frame", (1100, 900), {"lean x": sizes["lean_x"], "lean z": sizes["lean_z"]}, form=2)
+    # A square post under a point.
+    post = shape.turned((1500, 560), {"half": sizes["half"], "height": height}, ["half * sqrt(2); 0.4 * half", "half * sqrt(2); height - 2 * half"],
+                        {"frame": leaning, "top y": height}, segments=4, phase="side", top="point")
+
+    with shape.for_each((1500, 1080), "Boards", "extrusion", arms, seed=("int", seed), length=length,
+                        **sizes.take("lean_x", "lean_z", "half", "board", "thick", "first", "pitch")) as each:
+        number = shape.formulas((340, 0), {"i": each.i}, ["int turn = 2 * i + 1", "int shift = turn + 1"], width=240)
+        draws = {"turn": shape.draw((640, 0), each.inputs["seed"], number["turn"], 0.0, TURN),
+                 "shift": shape.draw((640, 320), each.inputs["seed"], number["shift"], -0.1, 0.1)}
+        # The board lies against the post's side, off its corners, its point ahead.
+        place = each.formulas([
+            "y = first - pitch * (i + shift)",
+            "vec3 ahead = cos(turn); 0; -sin(turn)",
+            "off = half * (abs(ahead.x) + abs(ahead.z)) + thick + 0.004",
+            "vec3 at = lean_x * y - off * ahead.z; y; lean_z * y + off * ahead.x",
+            "back = -thick"
+        ], position=(940, 0), width=440, **draws)
+        frame = shape.part_node("frame", (1460, 0), {"origin": place["at"], "direction": place["ahead"]}, form=1)
+        arrow = shape.formula_profile((1460, 420), {name: each.inputs[name] for name in ("length", "board")}, [
+            "neck = 0.78 * length - 0.8 * board",
+            "-0.22 * length; -board / 2", "neck; -board / 2", "0.78 * length; 0", "neck; board / 2", "-0.22 * length; board / 2"
+        ])
+        shape.part_node("extrusion", (1860, 0), {"frame": frame, "outline": arrow, "back": place["back"]}, node=each.part, axis="z", front=0.0, map_space="piece")
+        shape.placed[each.output] = (2220, 0)
+
+    shape.shape_output(
+        (2300, 0), (1900, 0), foot,
+        id="prop.signpost", kit="prop", display_name="Signpost",
+        description="Signpost at its origin: a square post under a point, on a foot block, leaning in a seeded direction, "
+                    "with one to four arrow boards against its sides at seeded headings, one under the other.",
+        tags=["decoration", "obstacle", "prop", "sign", "size:0.6x2.4"], material_slots=["wood"], collision="triangle_mesh"
+    )
+    shape.show_parts(post, each.node)
+    shape.connector((1900, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.from_base_handle(height, "+y", at=((0.0, None), 0.5, (0.0, None)))
+    return shape
+
+
+AUTHORS = {"prop.signpost": author_signpost, "prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel}
