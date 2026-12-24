@@ -60,6 +60,14 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
 - **S11 USD:** built (`doc/erhe/usd.md` "Tangents"). USD tree: `build/Ninja_Vulkan_Usd_Debug_clang`. Open: the glTF sections of `scene_roundtrip_verify.py` were not run with it (S12 does); a wrong-sized `normals` array is not reported (from reading the code).
+- **S11b Fixes from review R3:** the next step, coded by Opus. All were found by reading; the first and third need a repro before the fix.
+  - Escape that closes a combo, context menu or main menu also deselects everything (`Selection_clear_command::try_call_with_input()`).
+  - `bind_clear_key()` binds with a modifier mask, and `Commands` tries masked key bindings first, so clear comes ahead of the mask-less Escape commands: a press on a ring or tip not yet moved, then Escape, deselects.
+  - `mesh_edit_target.cpp` `end_cancelled()` queues the finalize only with `optimize_meshes` on; with it off, a mesh whose finalize ran during the cancelled edit keeps the proxy raytrace or lacks edge lines.
+  - `Frame_pick_stamp::changes` adds the list revision and the node serials, which can cancel out: a still pointer then keeps the old pick.
+  - Typing the first corner's value into a "mixed" Properties component is no edit, so the other corners keep theirs.
+  - `prepare_geometry_buffer_mesh()` makes the Geometry before its early returns, and returns false for a complete shape without one.
+  - Not reviewed: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
 - **S12 Final pass:** documentation, changelog and the full test runs below.
 
 ## Risks
@@ -71,7 +79,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
 - Opus codes S1, S3-S8 (with S5b) and S11; Sonnet codes S2, S8f, S9, S10 and S12.
-- Fable medium reviews after S4 and S8 (done) and after S11, which also covers S8b to S8f, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
+- Fable medium reviews after S4, S8 and S11 (done), the last also for S8b to S8g, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
 - Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
 - For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
 
