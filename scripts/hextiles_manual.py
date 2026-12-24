@@ -206,7 +206,13 @@ def pictures_of_first_game(new_program):
     p.play(CORNER)
     p.picture("lobby", "Host Game")
     p.start()
+    p.play({"key": "f1"}, {"wait": {"item": "Manual"}}, CORNER)
+    p.picture("help", "Help")
+    p.play({"key": "f1"}, CORNER)
     p.picture("first-turn")
+    p.play(click("Cities", "Game"), CORNER)
+    p.picture("first-cities", "Cities")
+    p.play(click("Cities", "Game"), CORNER)
 
     southern_city = max(cities(p.view), key=lambda city: city["location"][1])
     p.select(southern_city)
