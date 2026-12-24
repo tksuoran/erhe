@@ -128,18 +128,15 @@ def author_lighthouse(editor):
         "door_top = min(2.2, 0.12 * height)"
     ])
 
-    def turned(y, inputs, rows, node=None, count=None, **parameters):
-        profile = shape.formula_profile((900, y), inputs, rows, count=count)
-        return shape.part_node("lathe", (1280, y), {"profile": profile, "segments": segments}, node=node, **parameters)
-
-    tower = turned(0, {"foot": radius, "head": sizes["head"], "shaft": sizes["shaft"]},
-                   ["foot + (head - foot) * i / (n - 1); shaft * i / (n - 1); 1 - i % 2"], node=shape.part, count=sizes["rings"])
-    floor = turned(520, {"head": sizes["head"], "shaft": sizes["shaft"], "height": height, "edge": sizes["edge"], "deck": sizes["deck"]},
-                   ["0.98 * head; shaft - 0.02 * height", "edge; shaft - 0.003 * height", "edge; deck"], slot=1)
-    room = turned(1040, {"room": sizes["room"], "deck": sizes["deck"], "glass": sizes["glass"], "height": height},
-                  ["room; deck - 0.004 * height", "room; glass"], slot=2)
-    roof = turned(1560, {"head": sizes["head"], "glass": sizes["glass"], "height": height},
-                  ["0.8 * head; glass - 0.004 * height", "0.74 * head; glass + 0.012 * height", "0.2 * head; 0.97 * height"], slot=1, top="point")
+    around = {"segments": segments}
+    tower = shape.turned((1280, 0), {"foot": radius, "head": sizes["head"], "shaft": sizes["shaft"]},
+                         ["foot + (head - foot) * i / (n - 1); shaft * i / (n - 1); 1 - i % 2"], around, node=shape.part, count=sizes["rings"])
+    floor = shape.turned((1280, 520), {"head": sizes["head"], "shaft": sizes["shaft"], "height": height, "edge": sizes["edge"], "deck": sizes["deck"]},
+                         ["0.98 * head; shaft - 0.02 * height", "edge; shaft - 0.003 * height", "edge; deck"], around, slot=1)
+    room = shape.turned((1280, 1040), {"room": sizes["room"], "deck": sizes["deck"], "glass": sizes["glass"], "height": height},
+                        ["room; deck - 0.004 * height", "room; glass"], around, slot=2)
+    roof = shape.turned((1280, 1560), {"head": sizes["head"], "glass": sizes["glass"], "height": height},
+                        ["0.8 * head; glass - 0.004 * height", "0.74 * head; glass + 0.012 * height", "0.2 * head; 0.97 * height"], around, slot=1, top="point")
     shape.link(height, roof, "top y")
     door = shape.box((1280, 2120), (sizes["door_back"], 0.02, -0.5), (sizes["door_front"], sizes["door_top"], 0.5), slot=1)
 
@@ -163,9 +160,9 @@ def author_lighthouse(editor):
         shape.part_node("box", (900, 340), {"low x": place["low_x"], "low y": each.inputs["foot"], "low z": place["low_z"], "high x": place["high_x"],
                                             "high y": each.inputs["top"], "high z": place["high_z"]}, node=each.part, map_mode="along", map_axis="y", slot=1)
         shape.placed[each.output] = (1240, 340)
-    ring = turned(3140, {"at": rail["at"], "half": rail["half"], "top": rail["top"]},
-                  ["at + 1.5 * half; top - 2 * half", "at + 1.5 * half; top + half", "at - 1.5 * half; top + half", "at - 1.5 * half; top - 2 * half"],
-                  slot=1, bottom="loop", top="loop")
+    ring = shape.turned((1280, 3140), {"at": rail["at"], "half": rail["half"], "top": rail["top"]},
+                        ["at + 1.5 * half; top - 2 * half", "at + 1.5 * half; top + half", "at - 1.5 * half; top + half", "at - 1.5 * half; top - 2 * half"], around,
+                        slot=1, bottom="loop", top="loop")
     railing = shape.part_node("switch_part", (1600, 2680), {"index": gallery, "option 1": each.node})
     shape.link(ring, railing, "option 1")
 
@@ -200,29 +197,28 @@ def author_crane(editor):
                        min=10.0, max=60.0, derive={"min": 10.0, "max": 60.0, "step": 5.0})
     shape.seed((-300, 0))
 
-    # In the code's single precision: the check shows these numbers.
     sizes = shape.formulas((340, 0), {"form": ("int", form), "height": height, "jib": jib, "heading": heading, "angle": rise}, [
         "int which = form",
-        "turn = single(heading * single(pi / 180))",
-        "lift = single(angle * single(pi / 180))",
-        "ahead_x = single(cos(turn))",
-        "ahead_z = -single(sin(turn))",
-        "level = single(cos(lift))",
-        "up = single(sin(lift))",
-        "post = clamp(single(single(0.035) * height), single(0.1), single(0.4))",
-        "chord = clamp(single(single(0.012) * height), single(0.05), single(0.15))",
-        "half = clamp(single(single(0.06) * height), single(0.35), single(1.2))",
-        "deck = single(single(0.8) * height)",
-        "out = select(eq(form, 1), half, single(single(0.7) * post))",
-        "pivot_x = single(out * ahead_x)",
-        "pivot_y = select(eq(form, 1), single(deck + single(3 * chord)), single(single(0.12) * height))",
-        "pivot_z = single(out * ahead_z)",
-        "tip_x = single(pivot_x + single(jib * single(level * ahead_x)))",
-        "tip_y = single(pivot_y + single(jib * up))",
-        "tip_z = single(pivot_z + single(jib * single(level * ahead_z)))",
-        "tip_reach = single(sqrt(single(single(tip_x * tip_x) + single(tip_z * tip_z))))",
-        "deck_reach = single(single(single(1.2) * half) * single(sqrt(2)))",
-        "least = single(single(deck_reach + single(single(0.6) * single(2 * chord))) + single(0.01))",
+        "turn = rad(heading)",
+        "lift = rad(angle)",
+        "ahead_x = cos(turn)",
+        "ahead_z = -sin(turn)",
+        "level = cos(lift)",
+        "up = sin(lift)",
+        "post = clamp(0.035 * height, 0.1, 0.4)",
+        "chord = clamp(0.012 * height, 0.05, 0.15)",
+        "half = clamp(0.06 * height, 0.35, 1.2)",
+        "deck = 0.8 * height",
+        "out = select(eq(form, 1), half, 0.7 * post)",
+        "pivot_x = out * ahead_x",
+        "pivot_y = select(eq(form, 1), deck + 3 * chord, 0.12 * height)",
+        "pivot_z = out * ahead_z",
+        "tip_x = pivot_x + jib * level * ahead_x",
+        "tip_y = pivot_y + jib * up",
+        "tip_z = pivot_z + jib * level * ahead_z",
+        "tip_reach = sqrt(tip_x * tip_x + tip_z * tip_z)",
+        "deck_reach = 1.2 * half * sqrt(2)",
+        "least = deck_reach + 1.2 * chord + 0.01",
         "reach_shown = select(eq(form, 1), tip_reach, 1)",
         "least_shown = select(eq(form, 1), least, 0)",
         "vec3 ahead = ahead_x; 0; ahead_z",

@@ -2335,7 +2335,7 @@
                     "hw = 0.5 * width",
                     "hd = 0.5 * depth",
                     "pole = single(clamp(single(single(0.03) * width), single(0.05), single(0.07)))",
-                    "top = single(level * levels)",
+                    "top = level * levels",
                     "clear = single(2 * single(single(hd - single(0.02)) - pole))",
                     "headroom = single(level - single(0.12))",
                     "x_mid = hw - 0.02 - 0.5 * pole",

@@ -42,7 +42,7 @@
                         "sink_slot": 0,
                         "source_node": 6,
                         "source_pin": "foot",
-                        "source_slot": 4
+                        "source_slot": 3
                     },
                     {
                         "sink_node": 7,
@@ -50,7 +50,7 @@
                         "sink_slot": 1,
                         "source_node": 6,
                         "source_pin": "along",
-                        "source_slot": 6
+                        "source_slot": 5
                     },
                     {
                         "sink_node": 0,
@@ -58,7 +58,7 @@
                         "sink_slot": 2,
                         "source_node": 6,
                         "source_pin": "low",
-                        "source_slot": 9
+                        "source_slot": 8
                     },
                     {
                         "sink_node": 0,
@@ -66,7 +66,7 @@
                         "sink_slot": 3,
                         "source_node": 6,
                         "source_pin": "low",
-                        "source_slot": 9
+                        "source_slot": 8
                     },
                     {
                         "sink_node": 0,
@@ -74,7 +74,7 @@
                         "sink_slot": 4,
                         "source_node": 6,
                         "source_pin": "length",
-                        "source_slot": 7
+                        "source_slot": 6
                     },
                     {
                         "sink_node": 0,
@@ -82,7 +82,7 @@
                         "sink_slot": 5,
                         "source_node": 6,
                         "source_pin": "high",
-                        "source_slot": 8
+                        "source_slot": 7
                     },
                     {
                         "sink_node": 0,
@@ -90,7 +90,7 @@
                         "sink_slot": 6,
                         "source_node": 6,
                         "source_pin": "high",
-                        "source_slot": 8
+                        "source_slot": 7
                     },
                     {
                         "sink_node": 0,
@@ -195,10 +195,9 @@
                                 }
                             ],
                             "rows": [
-                                "back = min(i, total - i)",
-                                "angle = single(single(single(2 * pi) * back) / total)",
-                                "cx = select(eq(4 * back, total), 0, single(cos(angle)))",
-                                "cz = select(eq(back, 0), 0, select(eq(2 * back, total), 0, select(gt(2 * i, total), single(sin(angle)), -single(sin(angle)))))",
+                                "angle = 2 * pi * i / total",
+                                "cx = cos(angle)",
+                                "cz = -sin(angle)",
                                 "vec3 foot = 0.45 * s * cx; 0.1 * s; 0.45 * s * cz",
                                 "vec3 head = 0.53 * s * cx; 1.04 * s; 0.53 * s * cz",
                                 "vec3 along = head.x - foot.x; head.y - foot.y; head.z - foot.z",
@@ -237,7 +236,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_c4fdef3ac8f172a4"
+            "name": "geometry_group_f40de395aaaba7bf"
         },
         {
             "asset": {
@@ -1678,7 +1677,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_c4fdef3ac8f172a4",
+            "type": "geometry_group_f40de395aaaba7bf",
             "x": 1700.0,
             "y": 1040.0
         },

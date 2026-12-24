@@ -1,6 +1,6 @@
 """Kit machine."""
 
-from .common import SIDES, Shape_author
+from .common import SIDES, Shape_author, circle_point
 
 
 def author_gear(editor):
@@ -27,14 +27,10 @@ def author_gear(editor):
     ])
 
     def turned(y, inputs, rows, node=None):
-        return shape.part_node("lathe", (1280, y), {"profile": shape.formula_profile((900, y), inputs, rows), "segments": sizes["segments"]}, node=node,
-                               bottom="loop", top="loop")
+        return shape.turned((1280, y), inputs, rows, {"segments": sizes["segments"]}, node=node, bottom="loop", top="loop")
 
-    def take(*names):
-        return {name: width if name == "width" else sizes[name] for name in names}
-
-    solid = turned(0, take("hole", "root", "hub", "top", "width"), ["hole; 0", "root; 0", "root; width", "hub; width", "hub; top", "hole; top"], node=shape.part)
-    web = turned(560, take("hole", "root", "hub", "rim", "top", "width"), [
+    solid = turned(0, {**sizes.take("hole", "root", "hub", "top"), "width": width}, ["hole; 0", "root; 0", "root; width", "hub; width", "hub; top", "hole; top"], node=shape.part)
+    web = turned(560, {**sizes.take("hole", "root", "hub", "rim", "top"), "width": width}, [
         "hole; 0", "hub; 0", "hub; 0.33 * width", "rim; 0.33 * width", "rim; 0", "root; 0",
         "root; width", "rim; width", "rim; 0.67 * width", "hub; 0.67 * width", "hub; top", "hole; top"
     ])
@@ -121,14 +117,6 @@ def ring_rows(inside, outside, low, high):
     return [f"{outside}; {low}", f"{outside}; {high}", f"{inside}; {high}", f"{inside}; {low}"]
 
 
-def turned(shape, position, links, node=None, slot=0, **parameters):
-    return shape.part_node("lathe", position, links, node=node, slot=slot, **parameters)
-
-
-def ring(shape, position, profile, segments, node=None, slot=0, **links):
-    return turned(shape, position, {"profile": profile, **links}, node=node, slot=slot, segments=segments, bottom="loop", top="loop")
-
-
 def author_rack(editor):
     shape = Shape_author(editor, "Gear rack")
     shape.image_zoom = 0.45
@@ -213,10 +201,10 @@ def author_piston(editor):
     shape.link(skirt, grooves, "before")
     crown = shape.formula_profile((900, 620), {"r": sizes["r"], "height": height}, ["r; 0.96 * height; 0", "0.94 * r; height; 0"])
     shape.link(grooves, crown, "before")
-    body = turned(shape, (1280, 0), {"profile": crown}, node=shape.part, segments=16, phase="side")
+    body = shape.lathe((1280, 0), crown, node=shape.part, segments=16, phase="side")
     pins = shape.formula_profile((900, 900), {name: sizes[name] for name in ("pin", "pin_low", "pin_high")}, ["pin; pin_low", "pin; pin_high"])
     place = shape.part_node("frame", (900, 1160), {"origin": sizes["pin_at"], "direction": sizes["along"]}, form=5)
-    wrist = turned(shape, (1280, 900), {"frame": place, "profile": pins}, slot=1, segments=8)
+    wrist = shape.lathe((1280, 900), pins, {"frame": place}, slot=1, segments=8)
 
     machine_shape_output(
         shape, body, (2350, 0), (2000, 0),
@@ -305,7 +293,7 @@ def author_connecting_rod(editor):
         profile = shape.formula_profile((900, y), {"inside": eyes[f"{name}_hole"], "outside": eyes[f"{name}_outer"], "t": thickness},
                                         ring_rows("inside", "outside", "0", "t"))
         place = shape.part_node("frame", (900, y + 250), {"origin": eyes[f"{name}_at"]})
-        ends.append(ring(shape, (1280, y), profile, segments, node=shape.part if n == 0 else None, frame=place))
+        ends.append(shape.ring((1280, y), profile, segments, node=shape.part if n == 0 else None, links={"frame": place}))
     web = shape.box((1280, 1040), (shank["x0"], shank["web_low"], shank["web_back"]), (shank["x1"], shank["web_high"], shank["web_front"]), map_mode="along", map_axis="x")
     flange_back = shape.box((1280, 1560), (shank["f0"], shank["flange_low"], shank["front"]), (shank["f1"], shank["flange_high"], shank["back"]), map_mode="along", map_axis="x")
     flange_front = shape.box((1280, 2080), (shank["f0"], shank["flange_low"], shank["inner"]), (shank["f1"], shank["flange_high"], shank["z"]), map_mode="along", map_axis="x")
@@ -346,14 +334,10 @@ def author_follower(editor):
         "vec3 along = 0; 0; 1"
     ], width=520)
 
-    def turned_part(position, inputs, rows, node=None, slot=0, **parameters):
-        profile = shape.formula_profile((position[0] - 380, position[1]), inputs, rows)
-        return turned(shape, position, {"profile": profile, **parameters.pop("links", {})}, node=node, slot=slot, **parameters)
-
     d = {"d": diameter}
     place = shape.part_node("frame", (900, -340), {"origin": sizes["axle_at"], "direction": sizes["along"]}, form=5)
-    roller = turned_part((1700, 0), d, ["d; -0.4 * d", "d; 0.4 * d"], node=shape.part, segments=12, phase="side", links={"frame": place})
-    axle = turned_part((1700, 520), d, ["0.2 * d; -0.7 * d", "0.2 * d; 0.7 * d"], slot=1, segments=8, links={"frame": place})
+    roller = shape.turned((1700, 0), d, ["d; -0.4 * d", "d; 0.4 * d"], node=shape.part, segments=12, phase="side", links={"frame": place})
+    axle = shape.turned((1700, 520), d, ["0.2 * d; -0.7 * d", "0.2 * d; 0.7 * d"], slot=1, segments=8, links={"frame": place})
     fork = shape.formulas((900, 1040), d, [
         "left = -0.35 * d",
         "right = 0.35 * d",
@@ -366,8 +350,8 @@ def author_follower(editor):
     ], width=300)
     plates = [shape.box((1700, 1040 + 520 * n), (fork["left"], fork["low"], fork[f"{end}_low"]), (fork["right"], fork["high"], fork[f"{end}_high"]), slot=1)
               for n, end in enumerate(("far", "near"))]
-    flange = turned_part((1700, 2080), {"d": diameter, "head": sizes["head"]}, ["0.85 * d; head", "0.85 * d; head + 0.3 * d"], segments=10, phase="side")
-    flat = turned_part((1700, 2600), d, ["1.5 * d; 0", "1.5 * d; 0.3 * d"], segments=12, phase="side")
+    flange = shape.turned((1700, 2080), {"d": diameter, "head": sizes["head"]}, ["0.85 * d; head", "0.85 * d; head + 0.3 * d"], segments=10, phase="side")
+    flat = shape.turned((1700, 2600), d, ["1.5 * d; 0", "1.5 * d; 0.3 * d"], segments=12, phase="side")
     # A wedge whose edge, a narrow land around the origin, lies along Z on the ground; the land's first point is underneath.
     outline = shape.formula_profile((900, 3120), d, ["-0.05 * d; 0", "0.05 * d; 0", "0.6 * d; 1.5 * d", "-0.6 * d; 1.5 * d"])
     ends = shape.formulas((900, 3380), d, ["front = 0.6 * d", "back = -front"], width=240)
@@ -375,9 +359,9 @@ def author_follower(editor):
 
     head = shape.part_node("switch_part", (2100, 0), {"index": form, "option 0": knife, "option 1": roller, "option 2": flat})
     shape.join_option(head, 1, axle, *plates, flange)
-    rod = turned_part((1700, 3640), {"d": diameter, "head": sizes["head"], "top": sizes["top"]}, ["0.5 * d; head", "0.5 * d; top"], segments=10)
+    rod = shape.turned((1700, 3640), {"d": diameter, "head": sizes["head"], "top": sizes["top"]}, ["0.5 * d; head", "0.5 * d; top"], segments=10)
     # The sleeve's bore lies a little inside the stem, so the sleeve holds it.
-    sleeve = turned_part((1700, 4160), {"d": diameter, "head": sizes["head"], "stem": stem},
+    sleeve = shape.turned((1700, 4160), {"d": diameter, "head": sizes["head"], "stem": stem},
                          ring_rows("0.48 * d", "d", "head + 0.45 * stem", "head + 0.75 * stem"), slot=1, segments=10, bottom="loop", top="loop")
 
     machine_shape_output(
@@ -437,10 +421,10 @@ def author_pulley(editor):
     shape.link(inner, cut, "before")
     outer = shape.formula_profile((900, 580), {"bore": belt["bore"], "radius": belt["radius"], "width": width}, ["radius; width", "bore; width"])
     shape.link(cut, outer, "before")
-    pulley = ring(shape, (1280, 0), outer, 24, node=shape.part)
+    pulley = shape.ring((1280, 0), outer, 24, node=shape.part)
     disc = shape.formula_profile((900, 1300), {**{name: sprocket[name] for name in ("bore", "root", "hub", "plate")}, "width": width},
                                  ["bore; 0", "root; 0", "root; plate", "hub; plate", "hub; width", "bore; width"])
-    hub = turned(shape, (1280, 1300), {"profile": disc, "segments": sprocket["segments"]}, bottom="loop", top="loop")
+    hub = shape.lathe((1280, 1300), disc, {"segments": sprocket["segments"]}, bottom="loop", top="loop")
 
     # The teeth stand on the pitch line, a quarter pitch before +X.
     with shape.for_each((1280, 1900), "Teeth", "extrusion", sprocket["count"], teeth=("int", teeth), module=("float", sprocket["module"]),
@@ -506,7 +490,7 @@ def author_cylinder(editor):
     ], width=340)
 
     liner = shape.formula_profile((900, 0), {"bore": sizes["bore"], "liner": sizes["liner"], "height": height}, ring_rows("bore", "liner", "0", "height"))
-    sleeve = ring(shape, (1280, 0), liner, 16, node=shape.part, slot=1)
+    sleeve = shape.ring((1280, 0), liner, 16, node=shape.part, slot=1)
     foot = shape.formula_profile((900, 320), {name: sizes[name] for name in ("inner", "outer", "flange", "foot")},
                                  ["inner; 0", "flange; 0", "flange; foot", "outer; foot"])
     rows = shape.formula_profile((900, 620), {name: sizes[name] for name in ("outer", "fin", "low", "cell", "half")}, [
@@ -518,7 +502,7 @@ def author_cylinder(editor):
     shape.link(foot, rows, "before")
     rim = shape.formula_profile((900, 960), {name: sizes[name] for name in ("inner", "outer", "top")}, ["outer; top", "inner; top"])
     shape.link(rows, rim, "before")
-    jacket = ring(shape, (1280, 500), rim, 16)
+    jacket = shape.ring((1280, 500), rim, 16)
 
     machine_shape_output(
         shape, sleeve, (2350, 0), (2000, 0),
@@ -575,10 +559,10 @@ def author_pillow_block(editor):
     turned_back = shape.part_node("frame", (900, 0), {"direction": sizes["along"]}, form=1)
     housing_rows = shape.formula_profile((900, 260), {name: sizes[name] for name in ("ring_in", "outer", "ring_low", "ring_high")},
                                          ring_rows("ring_in", "outer", "ring_low", "ring_high"))
-    housing = ring(shape, (1280, 260), housing_rows, 16, frame=turned_back)
+    housing = shape.ring((1280, 260), housing_rows, 16, links={"frame": turned_back})
     bush_rows = shape.formula_profile((900, 700), {"bush_in": sizes["bush_in"], "bush_out": sizes["bush_out"], "depth": depth},
                                       ring_rows("bush_in", "bush_out", "0", "depth"))
-    bush = ring(shape, (1280, 700), bush_rows, 12, slot=1, frame=turned_back)
+    bush = shape.ring((1280, 700), bush_rows, 12, slot=1, links={"frame": turned_back})
     quarter = shape.part_node("frame", (1280, 1200), {"direction": sizes["forward"]}, form=1)
     stood_up = shape.part_node("frame", (1280, 1460), {"origin": sizes["center"], "direction": sizes["forward"]}, form=5)
     turning = shape.part_node("transform_part", (1700, 1040), {"in": housing, "matrix": quarter})
@@ -648,7 +632,7 @@ def author_bearing(editor):
         names = [name for name in (inside, outside, low, high) if name != "0"]
         rows = shape.formula_profile((900, 440 * n), {name: width if name == "width" else sizes[name] for name in names},
                                      ring_rows(inside, outside, low, high))
-        races.append(ring(shape, (1280, 440 * n), rows, 16, node=shape.part if n == 0 else None, slot=slot))
+        races.append(shape.ring((1280, 440 * n), rows, 16, node=shape.part if n == 0 else None, slot=slot))
 
     # Balls or cylinders: two groups, of which one has no elements.
     counts = shape.formulas((900, 1400), {"shape": ("int", sizes["shape"]), "total": ("int", sizes["count"])}, [
@@ -833,12 +817,12 @@ def author_washer(editor):
 
     profile = shape.formula_profile((900, 0), {"inside": sizes["inside"], "outside": sizes["outside"], "thickness": thickness},
                                     ring_rows("inside", "outside", "0", "thickness"))
-    flat = ring(shape, (1280, 0), profile, 16, node=shape.part)
+    flat = shape.ring((1280, 0), profile, 16, node=shape.part)
 
     # Twelve stretches of a wire around 340 degrees; the first seven lie on the ground.
     stations = {"center": sizes["center"], "half": sizes["half"]}
     turn = [
-        "angle = single(rad(340) * i / 12)",
+        "angle = rad(340) * i / 12",
         "out_x = cos(angle)",
         "out_z = -sin(angle)"
     ]
@@ -853,7 +837,7 @@ def author_washer(editor):
     with shape.for_each((900, 1340), "Teeth", "box", sizes["toothed"], teeth=("int", sizes["teeth"]),
                         **{name: sizes[name] for name in ("root", "tip", "low", "high", "tooth_left", "tooth_half")}) as each:
         place = shape.formulas((340, 340), {"i": each.i, "teeth": ("int", each.inputs["teeth"])}, [
-            "angle = single(2 * pi * (i + 0.25) / teeth)",
+            "angle = 2 * pi * (i + 0.25) / teeth",
             "vec3 out = cos(angle); 0; -sin(angle)"
         ])
         frame = shape.part_node("frame", (900, 340), {"direction": place["out"]}, form=1)
@@ -892,40 +876,31 @@ def author_nut(editor):
     shape.seed((-300, 0))
 
     sizes = shape.formulas((340, 0), {"form": ("int", form), "diameter": diameter, "height": height}, [
-        "bore = single(single(0.42) * diameter)",            # each step a float, as the C++ rounds it
+        "bore = 0.42 * diameter",
         "int sides = select(eq(form, 1), 4, 6)",
-        "int points = 2 * sides",                            # a corner and the middle of a side in turn
-        "outer = single(single(select(eq(form, 1), 1.05, 0.92)) * diameter)",
+        "int points = 2 * sides",  # a corner and the middle of a side in turn
+        "outer = select(eq(form, 1), 1.05, 0.92) * diameter",
         "wing_out = 0.8 * diameter",
-        "hole = single(single(0.98) * bore)",                                # of the blind hole, so that no point of the two parts meets
-        "ceiling = max(single(single(1.15) * diameter), single(height + single(single(0.15) * diameter)))",
-        "base = max(single(ceiling - single(single(0.45) * diameter)), height)",     # where the dome starts over the sleeve
-        "dome_top = single(base + single(single(0.76) * diameter))",
+        "hole = 0.98 * bore",  # of the blind hole, so that no point of the two parts meets
+        "ceiling = max(1.15 * diameter, height + 0.15 * diameter)",
+        "base = max(ceiling - 0.45 * diameter, height)",  # where the dome starts over the sleeve
+        "dome_top = base + 0.76 * diameter",
         "top = select(eq(form, 2), 1.9 * height, select(eq(form, 3), dome_top, height))",
         "seat = select(eq(form, 3), 0, height)",
         "vec3 bolt = 0; seat; 0",
         "vec3 bolt_out = 0; select(eq(form, 3), -1, 1); 0"
     ], width=520)
 
-    # Corner k of the polygon as get_kit_circle_point() mirrors it into the first quarter, and the corner after it.
-    rows = ["int k = floor(i / 2)", "int next = (k + 1) % sides"]
-    for c, k in (("a", "k"), ("b", "next")):
-        rows += [
-            f"int {c}_half = select(gt(2 * {k}, sides), sides - {k}, {k})",
-            f"int {c}_far = gt(4 * {c}_half, sides)",
-            f"int {c}_m = select({c}_far, sides / 2 - {c}_half, {c}_half)",
-            f"{c}_angle = single(single(single(2 * pi) * {c}_m) / sides)",
-            f"{c}_x = single(outer * (select({c}_far, -1, 1) * select(eq(4 * {c}_m, sides), 0, single(cos({c}_angle)))))",
-            f"{c}_z = single(outer * (select(gt(2 * {k}, sides), -1, 1) * select(eq(4 * {c}_m, sides), -1, -single(sin({c}_angle)))))"
-        ]
-    rows.append("select(eq(i % 2, 0), a_x, single(0.5 * single(a_x + b_x))); select(eq(i % 2, 0), a_z, single(0.5 * single(a_z + b_z)))")
+    # A corner of the polygon and the middle of its side in turn.
+    rows = ["int k = floor(i / 2)", *circle_point("k", "sides", "a", "a_x", "a_z"), *circle_point("(k + 1)", "sides", "b", "b_x", "b_z"),
+            "bool corner = eq(i % 2, 0)", "outer * select(corner, a_x, (a_x + b_x) / 2); outer * select(corner, a_z, (a_z + b_z) / 2)"]
     outline = shape.formula_profile((900, 0), {"outer": sizes["outer"], "sides": ("int", sizes["sides"])}, rows, count=sizes["points"])
     shape.widths[outline] = 340
     plate = shape.part_node("bored_plate", (1280, 0), {"outline": outline, "bore": sizes["bore"], "high y": height}, node=shape.part, low_y=0.0)
 
     profile = shape.formula_profile((900, 500), {"inside": sizes["bore"], "outside": sizes["wing_out"], "height": height},
                                     ring_rows("inside", "outside", "0", "height"))
-    hub = ring(shape, (1280, 500), profile, 12)
+    hub = shape.ring((1280, 500), profile, 12)
     wings = []
     # A wing leans out of each side and reaches further outward.
     for n, (side, inner) in enumerate(((-1, -0.4), (1, -0.3))):
@@ -945,12 +920,12 @@ def author_nut(editor):
     dome = shape.formula_profile((900, 2300), {**{name: sizes[name] for name in ("hole", "ceiling", "base")}, "diameter": diameter, "height": height}, [
         "hole; ceiling",
         "hole; height",
-        "single(single(0.76) * diameter); single(single(0.96) * height)",
-        "single(single(0.76) * diameter); base",
-        "single(single(0.66) * diameter); single(base + single(single(0.38) * diameter))",
-        "single(single(0.38) * diameter); single(base + single(single(0.66) * diameter))"
+        "0.76 * diameter; 0.96 * height",
+        "0.76 * diameter; base",
+        "0.66 * diameter; base + 0.38 * diameter",
+        "0.38 * diameter; base + 0.66 * diameter"
     ])
-    cap = turned(shape, (1280, 2300), {"profile": dome, "bottom y": sizes["ceiling"], "top y": sizes["dome_top"]}, segments=12, bottom="point", top="point")
+    cap = shape.lathe((1280, 2300), dome, {"bottom y": sizes["ceiling"], "top y": sizes["dome_top"]}, segments=12, bottom="point", top="point")
 
     chosen = shape.part_node("switch_part", (1800, 0), {"index": form, "option 0": plate, "option 1": plate})
     shape.join_option(chosen, 2, hub, *wings)
@@ -1026,7 +1001,7 @@ def author_cam(editor):
     plate = shape.part_node("bored_plate", (1400, 0), {"outline": outline, "bore": sizes["bore"], "high y": thickness}, node=shape.part, low_y=0.0)
     ring_profile = shape.formula_profile((900, 800), {name: sizes[name] for name in ("collar_in", "collar_out", "collar_low", "top")},
                                          ring_rows("collar_in", "collar_out", "collar_low", "top"))
-    collar = ring(shape, (1400, 800), ring_profile, 16, slot=1)
+    collar = shape.ring((1400, 800), ring_profile, 16, slot=1)
 
     machine_shape_output(
         shape, plate, (2150, 0), (1800, 0),
@@ -1160,14 +1135,14 @@ def author_bevel_gear(editor):
 
     profile = shape.formula_profile((900, 0), {name: sizes[name] for name in ("bore", "root_r", "root_y", "small_r", "top")},
                                     ["bore; 0", "root_r; 0", "root_r; root_y", "small_r; top", "bore; top"])
-    body = turned(shape, (1400, 0), {"profile": profile, "segments": sizes["segments"]}, node=shape.part, bottom="loop", top="loop")
+    body = shape.lathe((1400, 0), profile, {"segments": sizes["segments"]}, node=shape.part, bottom="loop", top="loop")
 
     # A tooth narrows toward the cone's apex: a loft from its small end to its large end, a trapezoid across the cone.
     names = ("pitch", "foot", "sine", "cosine", "apex", "share")
     with shape.for_each((1400, 600), "Teeth", "loft", sizes["teeth"], teeth=("int", sizes["teeth"]), module=("float", module),
                         **{name: ("float", sizes[name]) for name in names}) as each:
         corner = [
-            "angle = single(2 * pi * (tooth - 0.25) / teeth)",
+            "angle = 2 * pi * (tooth - 0.25) / teeth",
             "out_x = cos(angle)",
             "out_z = -sin(angle)",
             "vec3 center = pitch * out_x; foot; pitch * out_z",
@@ -1252,9 +1227,6 @@ def author_spring(editor):
         "vec3 up = 0; not(compression); compression"
     ], width=620)
 
-    def take(*names, **typed):
-        return {**{name: sizes[name] for name in names}, **{name: (type_name, sizes[name]) for name, type_name in typed.items()}}
-
     # About Y from +X toward -Z: a flat coil on the ground, then the coils up to the top; a torsion spring has a leg more at each end.
     station = [
         "k = i - torsion",
@@ -1263,7 +1235,7 @@ def author_spring(editor):
         "bool leg_end = or(first, last)",
         "angle = 2 * pi * k / 12"
     ]
-    centers = shape.formula_points((1100, 0), take("r", "half", "second", "top", "pitch", "leg", total="int", torsion="bool", compression="bool"), station + [
+    centers = shape.formula_points((1100, 0), sizes.take("r", "half", "second", "top", "pitch", "leg", total="int", torsion="bool", compression="bool"), station + [
         "opened = select(gt(k, total - 12), top, second + (top - pitch - second) * (k - 12) / max(total - 24, 1))",
         "tight = second + (top - second) * (k - 12) / (total - 12)",
         "y = select(lt(k, 12), half, select(compression, opened, tight))",
@@ -1271,7 +1243,7 @@ def author_spring(editor):
         "z = select(leg_end, (first - last) * leg, -r * sin(angle))",
         "x; select(first, half, select(last, top, y)); z"
     ], count=sizes["stations"], width=620)
-    sides = shape.formula_points((1100, 800), take(total="int", torsion="bool"), station + [
+    sides = shape.formula_points((1100, 800), sizes.take(total="int", torsion="bool"), station + [
         "select(leg_end, 1, cos(angle)); 0; select(leg_end, 0, -sin(angle))"
     ], count=sizes["stations"])
     coil = shape.part_node("sweep", (1900, 0), {"centers": centers, "sides": sides, "side scale": sizes["minus_half"], "up scale": sizes["half"]},
@@ -1289,13 +1261,13 @@ def author_spring(editor):
         "out_y = select(hook, sin(hook_angle) * cos(pi / 12), -cos(angle))",  # a hook stands toward the coil's end point, from the axis
         "out_z = select(hook, sin(hook_angle) * sin(pi / 12), -sin(angle))"
     ]
-    centers = shape.formula_points((1100, 1500), take("r", "coil_half", "pitch", "axis_y", total="int"), station + [
+    centers = shape.formula_points((1100, 1500), sizes.take("r", "coil_half", "pitch", "axis_y", total="int"), station + [
         "x = select(hook, end * coil_half, pitch * turn - coil_half)",
         "x + r * out_x; axis_y + r * out_y; r * out_z"
     ], count=sizes["hooked"], width=620)
-    sides = shape.formula_points((1100, 2200), take(total="int"), station + ["out_x; out_y; out_z"], count=sizes["hooked"], width=620)
+    sides = shape.formula_points((1100, 2200), sizes.take(total="int"), station + ["out_x; out_y; out_z"], count=sizes["hooked"], width=620)
     # The joints are mitred between the coil's frame and the hook's.
-    ups = shape.formula_points((1100, 2800), take(total="int"), [
+    ups = shape.formula_points((1100, 2800), sizes.take(total="int"), [
         "bool joint = or(eq(i, 8), eq(i, total + 8))",
         "bool hook = or(lt(i, 8), gt(i, total + 8))",
         "bool across = or(hook, joint)",
@@ -1398,9 +1370,9 @@ def author_worm(editor):
     threads = each.node
 
     body = shape.formula_profile((900, 1300), {name: wheel[name] for name in ("bore", "root", "width")}, ring_rows("bore", "root", "0", "width"))
-    rim = turned(shape, (1280, 1300), {"profile": body, "segments": wheel["segments"]}, node=shape.part, bottom="loop", top="loop")
+    rim = shape.lathe((1280, 1300), body, {"segments": wheel["segments"]}, node=shape.part, bottom="loop", top="loop")
     bush = shape.formula_profile((900, 1700), {name: wheel[name] for name in ("bush_in", "bush_out", "bush_top")}, ring_rows("bush_in", "bush_out", "0", "bush_top"))
-    bush = ring(shape, (1280, 1700), bush, 12, slot=1)
+    bush = shape.ring((1280, 1700), bush, 12, slot=1)
     with shape.for_each((1280, 2100), "Teeth", "loft", wheel["cut"], module=module, **{name: wheel[name] for name in ("pitch", "width", "lean")}) as each:
         # Ring 0 is the foot. Its corners stand out along (x, z) and lean along (z, -x), centered halfway up.
         points = shape.formula_points((340, 340), {"tooth": ("int", each.i), "teeth": ("int", each.n), **{name: each.inputs[name] for name in ("module", "pitch", "width", "lean")}}, [

@@ -892,8 +892,8 @@
                                 }
                             ],
                             "rows": [
-                                "angle = single(single(single(pi) * i) / total)",
-                                "vec3 out = single(cos(angle)); 0; -single(sin(angle))",
+                                "angle = pi * i / total",
+                                "vec3 out = cos(angle); 0; -sin(angle)",
                                 "vec3 at = 0; 0.87 * h; 0",
                                 "x1 = 0.9 * hw",
                                 "x0 = -0.9 * hw",
@@ -932,7 +932,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_07e478cc55701b67"
+            "name": "geometry_group_98c266d2ffd315c7"
         },
         {
             "asset": {
@@ -984,7 +984,7 @@
                         "sink_slot": 1,
                         "source_node": 7,
                         "source_pin": "x0",
-                        "source_slot": 6
+                        "source_slot": 5
                     },
                     {
                         "sink_node": 0,
@@ -992,7 +992,7 @@
                         "sink_slot": 2,
                         "source_node": 7,
                         "source_pin": "low",
-                        "source_slot": 10
+                        "source_slot": 9
                     },
                     {
                         "sink_node": 0,
@@ -1000,7 +1000,7 @@
                         "sink_slot": 3,
                         "source_node": 7,
                         "source_pin": "z0",
-                        "source_slot": 8
+                        "source_slot": 7
                     },
                     {
                         "sink_node": 0,
@@ -1008,7 +1008,7 @@
                         "sink_slot": 4,
                         "source_node": 7,
                         "source_pin": "x1",
-                        "source_slot": 7
+                        "source_slot": 6
                     },
                     {
                         "sink_node": 0,
@@ -1016,7 +1016,7 @@
                         "sink_slot": 5,
                         "source_node": 7,
                         "source_pin": "high",
-                        "source_slot": 11
+                        "source_slot": 10
                     },
                     {
                         "sink_node": 0,
@@ -1024,7 +1024,7 @@
                         "sink_slot": 6,
                         "source_node": 7,
                         "source_pin": "z1",
-                        "source_slot": 9
+                        "source_slot": 8
                     }
                 ],
                 "nodes": [
@@ -1136,10 +1136,9 @@
                                 }
                             ],
                             "rows": [
-                                "back = min(i, total - i)",
-                                "angle = single(single(single(2 * pi) * back) / total)",
-                                "cx = select(eq(4 * back, total), 0, single(cos(angle)))",
-                                "cz = select(eq(back, 0), 0, select(eq(2 * back, total), 0, select(gt(2 * i, total), single(sin(angle)), -single(sin(angle)))))",
+                                "angle = 2 * pi * i / total",
+                                "cx = cos(angle)",
+                                "cz = -sin(angle)",
                                 "px = 0.45 * hw * cx",
                                 "pz = 0.45 * hw * cz",
                                 "x0 = px - 0.03 * hw",
@@ -1158,7 +1157,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_70cee492ca144ce1"
+            "name": "geometry_group_7bf968c818cc7f94"
         },
         {
             "asset": {
@@ -3152,7 +3151,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_07e478cc55701b67",
+            "type": "geometry_group_98c266d2ffd315c7",
             "x": 1400.0,
             "y": 3740.0
         },
@@ -3326,7 +3325,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_70cee492ca144ce1",
+            "type": "geometry_group_7bf968c818cc7f94",
             "x": 1400.0,
             "y": 5840.0
         },

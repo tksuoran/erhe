@@ -287,7 +287,7 @@
                                 }
                             ],
                             "rows": [
-                                "angle = single(2 * pi * (tooth - 0.25) / teeth)",
+                                "angle = 2 * pi * (tooth - 0.25) / teeth",
                                 "out_x = cos(angle)",
                                 "out_z = -sin(angle)",
                                 "vec3 center = pitch * out_x; foot; pitch * out_z",
@@ -312,7 +312,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_3247290cc244a586"
+            "name": "geometry_group_590b7b8e736e83b7"
         }
     ],
     "label": "Bevel gear",
@@ -987,7 +987,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_3247290cc244a586",
+            "type": "geometry_group_590b7b8e736e83b7",
             "x": 1400.0,
             "y": 600.0
         },

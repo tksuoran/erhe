@@ -625,15 +625,15 @@
                     }
                 ],
                 "rows": [
-                    "bore = single(single(0.42) * diameter)",
+                    "bore = 0.42 * diameter",
                     "int sides = select(eq(form, 1), 4, 6)",
                     "int points = 2 * sides",
-                    "outer = single(single(select(eq(form, 1), 1.05, 0.92)) * diameter)",
+                    "outer = select(eq(form, 1), 1.05, 0.92) * diameter",
                     "wing_out = 0.8 * diameter",
-                    "hole = single(single(0.98) * bore)",
-                    "ceiling = max(single(single(1.15) * diameter), single(height + single(single(0.15) * diameter)))",
-                    "base = max(single(ceiling - single(single(0.45) * diameter)), height)",
-                    "dome_top = single(base + single(single(0.76) * diameter))",
+                    "hole = 0.98 * bore",
+                    "ceiling = max(1.15 * diameter, height + 0.15 * diameter)",
+                    "base = max(ceiling - 0.45 * diameter, height)",
+                    "dome_top = base + 0.76 * diameter",
                     "top = select(eq(form, 2), 1.9 * height, select(eq(form, 3), dome_top, height))",
                     "seat = select(eq(form, 3), 0, height)",
                     "vec3 bolt = 0; seat; 0",
@@ -661,20 +661,14 @@
                 ],
                 "rows": [
                     "int k = floor(i / 2)",
-                    "int next = (k + 1) % sides",
-                    "int a_half = select(gt(2 * k, sides), sides - k, k)",
-                    "int a_far = gt(4 * a_half, sides)",
-                    "int a_m = select(a_far, sides / 2 - a_half, a_half)",
-                    "a_angle = single(single(single(2 * pi) * a_m) / sides)",
-                    "a_x = single(outer * (select(a_far, -1, 1) * select(eq(4 * a_m, sides), 0, single(cos(a_angle)))))",
-                    "a_z = single(outer * (select(gt(2 * k, sides), -1, 1) * select(eq(4 * a_m, sides), -1, -single(sin(a_angle)))))",
-                    "int b_half = select(gt(2 * next, sides), sides - next, next)",
-                    "int b_far = gt(4 * b_half, sides)",
-                    "int b_m = select(b_far, sides / 2 - b_half, b_half)",
-                    "b_angle = single(single(single(2 * pi) * b_m) / sides)",
-                    "b_x = single(outer * (select(b_far, -1, 1) * select(eq(4 * b_m, sides), 0, single(cos(b_angle)))))",
-                    "b_z = single(outer * (select(gt(2 * next, sides), -1, 1) * select(eq(4 * b_m, sides), -1, -single(sin(b_angle)))))",
-                    "select(eq(i % 2, 0), a_x, single(0.5 * single(a_x + b_x))); select(eq(i % 2, 0), a_z, single(0.5 * single(a_z + b_z)))"
+                    "a = 2 * pi * k / sides",
+                    "a_x = cos(a)",
+                    "a_z = -sin(a)",
+                    "b = 2 * pi * (k + 1) / sides",
+                    "b_x = cos(b)",
+                    "b_z = -sin(b)",
+                    "bool corner = eq(i % 2, 0)",
+                    "outer * select(corner, a_x, (a_x + b_x) / 2); outer * select(corner, a_z, (a_z + b_z) / 2)"
                 ]
             },
             "type": "formula_profile",
@@ -904,10 +898,10 @@
                 "rows": [
                     "hole; ceiling",
                     "hole; height",
-                    "single(single(0.76) * diameter); single(single(0.96) * height)",
-                    "single(single(0.76) * diameter); base",
-                    "single(single(0.66) * diameter); single(base + single(single(0.38) * diameter))",
-                    "single(single(0.38) * diameter); single(base + single(single(0.66) * diameter))"
+                    "0.76 * diameter; 0.96 * height",
+                    "0.76 * diameter; base",
+                    "0.66 * diameter; base + 0.38 * diameter",
+                    "0.38 * diameter; base + 0.66 * diameter"
                 ]
             },
             "type": "formula_profile",

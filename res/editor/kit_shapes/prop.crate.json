@@ -1098,8 +1098,8 @@
                             ],
                             "rows": [
                                 "pitch = 2 * hd / max(slats, 1)",
-                                "gap = clamp(single(0.1) * pitch, single(0.006), single(0.02))",
-                                "half = hw - single(0.25 * lip)",
+                                "gap = clamp(0.1 * pitch, 0.006, 0.02)",
+                                "half = hw - 0.25 * lip",
                                 "left = -half",
                                 "z0 = single(pitch * i) + gap / 2",
                                 "z1 = single(pitch * (i + 1)) - gap / 2"
@@ -1113,7 +1113,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_e073322f66e79f3c"
+            "name": "geometry_group_dcbd3791b2bce2e0"
         },
         {
             "asset": {
@@ -1366,7 +1366,7 @@
                                 "x = (2 * i - 1) * skid_x",
                                 "low_x = x - post / 2",
                                 "high_x = x + post / 2",
-                                "low_y = single(0.8) * plank",
+                                "low_y = 0.8 * plank",
                                 "high_y = 2 * plank",
                                 "high_z = 2 * hd - lip"
                             ]
@@ -1379,7 +1379,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_237a3a8144ea9ad8"
+            "name": "geometry_group_b54a052b2029c035"
         }
     ],
     "label": "Crate",
@@ -2279,13 +2279,13 @@
                     "hw = width / 2",
                     "hd = depth / 2",
                     "least = min(min(width, depth), height)",
-                    "post = clamp(single(0.1) * least, single(0.03), single(0.09))",
-                    "plank = clamp(single(0.03) * least, single(0.012), single(0.03))",
-                    "lip = single(0.3) * post",
+                    "post = clamp(0.1 * least, 0.03, 0.09)",
+                    "plank = clamp(0.03 * least, 0.012, 0.03)",
+                    "lip = 0.3 * post",
                     "skid = clamp(0.07 * height, 0.02, 0.07)",
                     "rim = select(eq(lid, 2), height, height - 2 * plank)",
                     "top = select(eq(lid, 1), rim, height)",
-                    "skid_x = single(0.55) * hw",
+                    "skid_x = 0.55 * hw",
                     "inset = lip + 0.5 * plank",
                     "low = skid + plank",
                     "pitch = (rim - 0.5 * plank - low) / slats",
@@ -2567,7 +2567,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_e073322f66e79f3c",
+            "type": "geometry_group_dcbd3791b2bce2e0",
             "x": 900.0,
             "y": 2300.0
         },
@@ -2610,7 +2610,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_237a3a8144ea9ad8",
+            "type": "geometry_group_b54a052b2029c035",
             "x": 900.0,
             "y": 2760.0
         },

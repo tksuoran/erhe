@@ -1,6 +1,6 @@
 """Kit industrial."""
 
-from .common import AROUND, SIDES, Shape_author
+from .common import SIDES, Shape_author, circle_point
 
 
 def author_tank(editor):
@@ -32,25 +32,16 @@ def author_tank(editor):
         "vec3 along = 1; 0; 0"
     ])
 
-    def profile(position, inputs, rows, count=None, before=None):
-        node = shape.formula_profile(position, inputs, rows, count=count)
-        if before is not None:
-            shape.link(before, node, "before")
-        return node
-
-    def take(*names):
-        return {"radius": radius, **{name: sizes[name] for name in names}}
-
-    low_dome = profile((900, 0), take("end"), ["0.45 * radius; 0", "0.85 * radius; 0.4 * end"], count=sizes["dome"])
-    low = profile((900, 300), take("end"), ["radius; end"], before=low_dome)
-    ring = profile((900, 560), take("end", "drum", "half", "stand"), [
+    low_dome = shape.formula_profile((900, 0), {"radius": radius, **sizes.take("end")}, ["0.45 * radius; 0", "0.85 * radius; 0.4 * end"], count=sizes["dome"])
+    low = shape.formula_profile((900, 300), {"radius": radius, **sizes.take("end")}, ["radius; end"], before=low_dome)
+    ring = shape.formula_profile((900, 560), {"radius": radius, **sizes.take("end", "drum", "half", "stand")}, [
         "radius; end + drum * (i + 1) / (n + 1) - half; 0",
         "radius + stand; end + drum * (i + 1) / (n + 1) - half; 1",
         "radius + stand; end + drum * (i + 1) / (n + 1) + half; 1",
         "radius; end + drum * (i + 1) / (n + 1) + half; 1"
     ], count=bands, before=low)
-    high = profile((900, 900), take("end", "long"), ["radius; long - end; 0"], before=ring)
-    outline = profile((900, 1160), take("end", "long"), ["0.85 * radius; long - 0.4 * end", "0.45 * radius; long"], count=sizes["dome"], before=high)
+    high = shape.formula_profile((900, 900), {"radius": radius, **sizes.take("end", "long")}, ["radius; long - end; 0"], before=ring)
+    outline = shape.formula_profile((900, 1160), {"radius": radius, **sizes.take("end", "long")}, ["0.85 * radius; long - 0.4 * end", "0.45 * radius; long"], count=sizes["dome"], before=high)
 
     place_upright = shape.part_node("frame", (900, 1500), {"origin": sizes["stand_at"]})
     place_lying = shape.part_node("frame", (900, 1800), {"origin": sizes["lie_at"], "direction": sizes["along"]}, form=5)
@@ -323,29 +314,20 @@ def author_pipe(editor):
         "select(elbow, bend * (cos(turn / 2) - 1) + radius * side_out.z, select(eq(form, 2), -hl, -radius))"
     ], width=620)
 
-    def take(*names):
-        return {name: sizes[name] for name in names}
-
-    def profile(position, inputs, rows, count=None, before=None):
-        node = shape.formula_profile(position, inputs, rows, count=count)
-        if before is not None:
-            shape.link(before, node, "before")
-        return node
-
     # The rings from end to end: (radius, the place along the pipe). Its length is that of the texture too.
-    start = profile((1040, 0), take("radius", "hl", "flange", "lip", "bore", "deep"), [
+    start = shape.formula_profile((1040, 0), sizes.take("radius", "hl", "flange", "lip", "bore", "deep"), [
         "bore; deep - hl", "bore; -hl",
         "if lip: flange; -hl", "if lip: flange; lip - hl",
         "radius; lip - hl"
     ])
-    bent = profile((1040, 460), take("radius", "inset", "outer"), ["radius; i * outer - inset"], count=sizes["bends"], before=start)
+    bent = shape.formula_profile((1040, 460), sizes.take("radius", "inset", "outer"), ["radius; i * outer - inset"], count=sizes["bends"], before=start)
     end_rows = [
         "radius; {0} - lip",
         "if lip: flange; {0} - lip", "if lip: flange; {0}",
         "bore; {0}", "bore; {0} - deep"
     ]
-    run = profile((1040, 780), take("radius", "tail", "flange", "lip", "bore", "deep"), [row.format("tail") for row in end_rows], before=bent)
-    rings = shape.formula_points((1420, 0), take("hl", "axis_y", "turn", "bend", "inset", "tail", "first", "elbow"), [
+    run = shape.formula_profile((1040, 780), sizes.take("radius", "tail", "flange", "lip", "bore", "deep"), [row.format("tail") for row in end_rows], before=bent)
+    rings = shape.formula_points((1420, 0), sizes.take("hl", "axis_y", "turn", "bend", "inset", "tail", "first", "elbow"), [
         "k = i - first",                                     # the ring of the bend
         "at = turn * clamp(k / 6, 0, 1)",
         "int part = select(lt(k, 0), 0, select(and(elbow, le(k, 6)), 1, 2))",  # before the bend, in it, after it
@@ -360,12 +342,12 @@ def author_pipe(editor):
                            along="profile", seam_point=0)
 
     # A tee's branch from inside the run toward -Z, in a collar when it is flanged.
-    branch = profile((1040, 1320), take("radius", "hl", "flange", "lip", "bore", "deep"), [
+    branch = shape.formula_profile((1040, 1320), sizes.take("radius", "hl", "flange", "lip", "bore", "deep"), [
         "if lip: 1.15 * radius; 0.3 * radius", "if lip: 1.15 * radius; 1.25 * radius",
         "radius; select(lip, 1.25, 0.3) * radius",
         *(row.format("hl") for row in end_rows)
     ])
-    branch_rings = shape.formula_points((1420, 1320), take("axis_y"), [
+    branch_rings = shape.formula_points((1420, 1320), sizes.take("axis_y"), [
         "a = pi * (2 * j + 1) / m",
         "-p.x * sin(a); axis_y - p.x * cos(a); -p.y"
     ], over=branch, around=segments, width=400)
@@ -520,21 +502,17 @@ def author_vent(editor):
         "int collision = select(eq(form, 0), 3, 0)",                # a louvre box is a box
     ], width=300)
 
-    def profile(position, rows):
-        return shape.formula_profile(position, {"hw": sizes["hw"], "h": height}, rows)
-
-    def turned_part(position, rows, **parameters):
-        return shape.part_node("lathe", (position[0], position[1]), {"profile": profile((position[0] - 380, position[1]), rows)}, segments=10, **parameters)
+    bounds = {"hw": sizes["hw"], "h": height}
 
     def point(position, factor):
         return shape.formulas(position, {"h": height}, [f"tip = {factor} * h"], width=240)["tip"]
 
     def box_rows(y, rows):
-        return shape.formulas((900, y), {"hw": sizes["hw"], "h": height}, rows, width=340)
+        return shape.formulas((900, y), bounds, rows, width=340)
 
     # Slats across X on the face at z, from y0 up to y1, leaning out and down toward `out` (+1 or -1 along Z).
     def add_slats(y_at, label, half_x, y0, y1, z, out, reach):
-        face = shape.formulas((900, y_at), {"hw": sizes["hw"], "h": height, "slats": ("int", sizes["slats"])}, [
+        face = shape.formulas((900, y_at), {**bounds, "slats": ("int", sizes["slats"])}, [
             f"half = {half_x} * hw", f"low = {y0} * h", f"high = {y1} * h", f"z = {z} * hw", f"out = {out}", f"reach = {reach} * hw",
             "pitch = (high - low) / slats",
         ], width=300)
@@ -568,11 +546,11 @@ def author_vent(editor):
     # Fan: a drum on a curb, blades across its mouth and a hub.
     curb = box_rows(2700, ["neg = -hw", "high = 0.14 * h"])
     fan_curb = shape.box((1400, 2700), (curb["neg"], 0.0, curb["neg"]), (sizes["hw"], curb["high"], sizes["hw"]))
-    drum = turned_part((1400, 3220), ["0.86 * hw; 0.1 * h", "0.86 * hw; 0.8 * h", "0.92 * hw; 0.8 * h", "0.92 * hw; 0.86 * h"])
+    drum = shape.turned((1400, 3220), bounds, ["0.86 * hw; 0.1 * h", "0.86 * hw; 0.8 * h", "0.92 * hw; 0.8 * h", "0.92 * hw; 0.86 * h"], segments=10)
     with shape.for_each((1400, 3740), "Blades", "box", sizes["slats"], total=("int", sizes["slats"]), hw=sizes["hw"], h=height) as each:
         v = each.formulas([
-            "angle = single(single(single(pi) * i) / total)",
-            "vec3 out = single(cos(angle)); 0; -single(sin(angle))",
+            "angle = pi * i / total",
+            "vec3 out = cos(angle); 0; -sin(angle)",
             "vec3 at = 0; 0.87 * h; 0",
             "x1 = 0.9 * hw", "x0 = -0.9 * hw", "y1 = (0.03 + 0.004 * i) * h", "z0 = -0.03 * hw", "z1 = 0.03 * hw",
         ])
@@ -580,15 +558,15 @@ def author_vent(editor):
         shape.box((1240, 340), (v["x0"], 0.0, v["z0"]), (v["x1"], v["y1"], v["z1"]), node=each.part, frame=frame, map_mode="along", map_axis="x")
     blades = each.node
     hub_tip = point((1020, 4260), 1)
-    hub_rows = profile((1020, 4400), ["0.22 * hw; 0.86 * h", "0.16 * hw; 0.97 * h"])
-    hub = shape.part_node("lathe", (1400, 4260), {"profile": hub_rows, "top y": hub_tip}, segments=10, top="point")
+    hub_rows = shape.formula_profile((1020, 4400), bounds, ["0.22 * hw; 0.86 * h", "0.16 * hw; 0.97 * h"])
+    hub = shape.lathe((1400, 4260), hub_rows, {"top y": hub_tip}, segments=10, top="point")
 
     # Stack: a pipe on a flange under a rain cap on struts.
     flange_rows = box_rows(4800, ["far = 0.7 * hw", "neg = -0.7 * hw", "high = 0.05 * h"])
     flange = shape.box((1400, 4800), (flange_rows["neg"], 0.0, flange_rows["neg"]), (flange_rows["far"], flange_rows["high"], flange_rows["far"]))
-    pipe = turned_part((1400, 5320), ["0.45 * hw; 0.03 * h", "0.45 * hw; 0.8 * h"])
+    pipe = shape.turned((1400, 5320), bounds, ["0.45 * hw; 0.03 * h", "0.45 * hw; 0.8 * h"], segments=10)
     with shape.for_each((1400, 5840), "Struts", "box", sizes["slats"], total=("int", sizes["slats"]), hw=sizes["hw"], h=height) as each:
-        v = each.formulas(AROUND + [
+        v = each.formulas(circle_point() + [
             "px = 0.45 * hw * cx", "pz = 0.45 * hw * cz",
             "x0 = px - 0.03 * hw", "x1 = px + 0.03 * hw", "z0 = pz - 0.03 * hw", "z1 = pz + 0.03 * hw",
             "low = 0.74 * h", "high = 0.9 * h",
@@ -596,13 +574,13 @@ def author_vent(editor):
         shape.box((900, 340), (v["x0"], v["low"], v["z0"]), (v["x1"], v["high"], v["z1"]), node=each.part, map_mode="along", map_axis="y")
     struts = each.node
     cap_tip = point((1020, 6360), 1)
-    cap_rows = profile((1020, 6500), ["hw; 0.87 * h", "0.97 * hw; 0.9 * h"])
-    cap = shape.part_node("lathe", (1400, 6360), {"profile": cap_rows, "top y": cap_tip}, segments=10, top="point")
+    cap_rows = shape.formula_profile((1020, 6500), bounds, ["hw; 0.87 * h", "0.97 * hw; 0.9 * h"])
+    cap = shape.lathe((1400, 6360), cap_rows, {"top y": cap_tip}, segments=10, top="point")
 
     # Duct elbow: a duct up from a curb, turning toward +Z to a mouth of slats; the duct is one solid of an L section.
     duct_rows = box_rows(6900, ["neg = -hw", "high = 0.08 * h", "curb_z = 0.1 * hw", "x = 0.8 * hw", "neg_x = -0.8 * hw"])
     duct_curb = shape.box((1400, 6900), (duct_rows["neg"], 0.0, duct_rows["neg"]), (sizes["hw"], duct_rows["high"], duct_rows["curb_z"]))
-    outline = profile((1020, 7420), [
+    outline = shape.formula_profile((1020, 7420), bounds, [
         "-0.05 * hw; 0.05 * h", "-0.9 * hw; 0.05 * h", "-0.9 * hw; 0.5 * h", "-0.9 * hw; h",
         "-0.05 * hw; h", "0.84 * hw; h", "0.84 * hw; 0.5 * h", "-0.05 * hw; 0.5 * h",
     ])

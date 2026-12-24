@@ -1944,8 +1944,8 @@
                                 }
                             ],
                             "rows": [
-                                "share = select(i, single(0.82), single(0.45))",
-                                "lift = single(share * rise)",
+                                "share = select(i, 0.82, 0.45)",
+                                "lift = share * rise",
                                 "y = seat + lift",
                                 "low = y - tall",
                                 "high = y + tall"
@@ -1959,7 +1959,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_3e8727e44cd132ca"
+            "name": "geometry_group_343671c2f1e3b349"
         },
         {
             "asset": {
@@ -3317,8 +3317,8 @@
                                 }
                             ],
                             "rows": [
-                                "reach = single(span * i)",
-                                "part = single(reach / 3)",
+                                "reach = span * i",
+                                "part = reach / 3",
                                 "top = select(eq(i, 3), height, bottom + part)",
                                 "low = top - board"
                             ]
@@ -3331,7 +3331,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_e1f618921eada84d"
+            "name": "geometry_group_46e35124697c32a9"
         },
         {
             "asset": {
@@ -5822,13 +5822,13 @@
                     "hw = width / 2",
                     "hd = depth / 2",
                     "least = min(min(width, depth), height)",
-                    "board = clamp(single(0.05) * least, single(0.015), single(0.045))",
-                    "leg = clamp(single(0.08) * least, single(0.025), single(0.07))",
+                    "board = clamp(0.05 * least, 0.015, 0.045)",
+                    "leg = clamp(0.08 * least, 0.025, 0.07)",
                     "half = leg / 2",
                     "bench = eq(form, 1)",
-                    "seat = select(bench, single(0.55) * height, height)",
+                    "seat = select(bench, 0.55 * height, height)",
                     "back = 2 * leg",
-                    "gap = min(single(0.012), single(0.05) * hd)",
+                    "gap = min(0.012, 0.05 * hd)",
                     "mid = leg",
                     "under_top = height - board",
                     "top_y = seat",
@@ -5918,14 +5918,14 @@
                     }
                 ],
                 "rows": [
-                    "inset = single(1.6) * leg",
+                    "inset = 1.6 * leg",
                     "x = hw - inset",
                     "z = half_d - inset",
-                    "apron = min(2 * leg, single(0.3) * under)",
-                    "thin = single(0.3) * leg",
-                    "lift = single(0.3) * board",
+                    "apron = min(2 * leg, 0.3 * under)",
+                    "thin = 0.3 * leg",
+                    "lift = 0.3 * board",
                     "rise = under + lift",
-                    "cover = single(0.2) * board",
+                    "cover = 0.2 * board",
                     "apron_low = under - apron",
                     "apron_high = under + cover",
                     "left = -x",
@@ -6074,22 +6074,22 @@
                     }
                 ],
                 "rows": [
-                    "x = single(0.7) * hw",
-                    "lift = single(0.3) * board",
+                    "x = 0.7 * hw",
+                    "lift = 0.3 * board",
                     "rise = under + lift",
                     "foot_z = half_d - half",
-                    "head_z = single(0.3) * half_d",
-                    "tie = single(0.7) * half",
+                    "head_z = 0.3 * half_d",
+                    "tie = 0.7 * half",
                     "tie_low = under - leg",
-                    "cover = single(0.2) * board",
+                    "cover = 0.2 * board",
                     "tie_high = under + cover",
-                    "reach = single(0.5) * half_d",
+                    "reach = 0.5 * half_d",
                     "tie_back = center_z - reach",
                     "tie_front = center_z + reach",
                     "left = -x",
-                    "low = single(0.45) * under",
+                    "low = 0.45 * under",
                     "high = low + leg",
-                    "thick = single(0.6) * half",
+                    "thick = 0.6 * half",
                     "stretcher_back = center_z - thick",
                     "stretcher_front = center_z + thick"
                 ]
@@ -6252,15 +6252,15 @@
                     "first_back = rear + back",
                     "first_front = mid - gap",
                     "second_back = mid + gap",
-                    "inset = single(1.6) * leg",
+                    "inset = 1.6 * leg",
                     "x = hw - inset",
-                    "quarter = single(0.25) * back",
-                    "three = single(0.75) * back",
+                    "quarter = 0.25 * back",
+                    "three = 0.75 * back",
                     "up_back = rear + quarter",
                     "up_front = rear + three",
                     "rise = height - seat",
-                    "tall = single(0.14) * rise",
-                    "slat = single(0.3) * back",
+                    "tall = 0.14 * rise",
+                    "slat = 0.3 * back",
                     "slat_front = rear + slat"
                 ]
             },
@@ -6413,7 +6413,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_3e8727e44cd132ca",
+            "type": "geometry_group_343671c2f1e3b349",
             "x": 1900.0,
             "y": 3520.0
         },
@@ -6446,29 +6446,29 @@
                     }
                 ],
                 "rows": [
-                    "board_x = single(0.78) * hw",
-                    "reach = single(0.85) * hd",
+                    "board_x = 0.78 * hw",
+                    "reach = 0.85 * hd",
                     "back = -reach",
-                    "cover = single(0.2) * board",
+                    "cover = 0.2 * board",
                     "board_top = under + cover",
                     "left = -board_x",
-                    "low = single(0.4) * under",
+                    "low = 0.4 * under",
                     "high = low + leg",
                     "near = -half",
                     "foot_x = hw - half",
                     "foot_z = hd - half",
-                    "head_x = single(0.62) * hw",
-                    "head_z = single(0.62) * hd",
-                    "lift = single(0.3) * board",
+                    "head_x = 0.62 * hw",
+                    "head_z = 0.62 * hd",
+                    "lift = 0.3 * board",
                     "rise = under + lift",
-                    "y = single(0.35) * under",
-                    "x = single(0.86) * foot_x",
-                    "z = single(0.86) * foot_z",
-                    "thin = single(0.3) * leg",
+                    "y = 0.35 * under",
+                    "x = 0.86 * foot_x",
+                    "z = 0.86 * foot_z",
+                    "thin = 0.3 * leg",
                     "rung_low = y - thin",
                     "rung_high = y + thin",
-                    "up = single(2.5) * thin",
-                    "upper = single(4.5) * thin",
+                    "up = 2.5 * thin",
+                    "upper = 4.5 * thin",
                     "side_low = y + up",
                     "side_high = y + upper",
                     "rung_left = -x",
@@ -6694,25 +6694,25 @@
                     }
                 ],
                 "rows": [
-                    "inset = select(trestles, board, single(0.5) * leg)",
-                    "edge = single(0.5) * inset",
+                    "inset = select(trestles, board, 0.5 * leg)",
+                    "edge = 0.5 * inset",
                     "right = hw - edge",
                     "left = -right",
-                    "gap = single(0.3) * board",
+                    "gap = 0.3 * board",
                     "front = hd - gap",
                     "rear = -front",
-                    "first = single(0.08) * height",
+                    "first = 0.08 * height",
                     "bottom = first + board",
-                    "most = single(0.92) * height",
+                    "most = 0.92 * height",
                     "span = most - board",
-                    "cap = height - single(0.5 * board)",
-                    "back_edge = single(0.4) * board",
+                    "cap = height - 0.5 * board",
+                    "back_edge = 0.4 * board",
                     "back_right = hw - back_edge",
                     "back_left = -back_right",
-                    "back_low = single(0.04) * height",
-                    "nudge = single(0.1) * board",
-                    "drop = single(0.2) * board",
-                    "deep = single(0.6) * board",
+                    "back_low = 0.04 * height",
+                    "nudge = 0.1 * board",
+                    "drop = 0.2 * board",
+                    "deep = 0.6 * board",
                     "minus = -hd",
                     "back_back = minus + nudge",
                     "back_front = minus + deep",
@@ -6775,7 +6775,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_e1f618921eada84d",
+            "type": "geometry_group_46e35124697c32a9",
             "x": 1900.0,
             "y": 6100.0
         },

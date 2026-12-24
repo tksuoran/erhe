@@ -10,6 +10,8 @@ Formulas compute in double where a C++ generator computes in float. Where a coun
 decides at a whole number of steps: write single(length / step) for the float quotient, as in
 "int count = round(single(length / step))", and floor(), ceil() or round() for the function the generator has. An int row alone
 rounds to the nearest, where static_cast<int> cuts: floor() for a positive value.
+Elsewhere formulas are plain. Besides such a condition single() is for a number a check message prints and for a point that must
+have the bits of another part's; a comment says which.
 
 Usage: python3 scripts/kit_shape_author.py <shape id> [--output FILE] [--image PNG] [--editor PATH] [--cwd DIR]
 Exit code 0 = the file is written; on any failure it is not, the last line says so and the exit code is 1.

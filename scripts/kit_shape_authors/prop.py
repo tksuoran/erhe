@@ -4,7 +4,6 @@ from .common import SIDES, Shape_author
 
 
 def author_crate(editor):
-    # The open lid is turned, where one bit of a length shows in its texture coordinates: single() computes as the C++ floats do.
     shape = Shape_author(editor, "Crate")
     shape.image_zoom = 0.38
     width, height, depth = (
@@ -19,13 +18,13 @@ def author_crate(editor):
         "hw = width / 2",
         "hd = depth / 2",
         "least = min(min(width, depth), height)",
-        "post = clamp(single(0.1) * least, single(0.03), single(0.09))",  # a corner post's width and depth
-        "plank = clamp(single(0.03) * least, single(0.012), single(0.03))",
-        "lip = single(0.3) * post",               # how far the posts stand out of the slats
+        "post = clamp(0.1 * least, 0.03, 0.09)",  # a corner post's width and depth
+        "plank = clamp(0.03 * least, 0.012, 0.03)",
+        "lip = 0.3 * post",  # how far the posts stand out of the slats
         "skid = clamp(0.07 * height, 0.02, 0.07)",
         "rim = select(eq(lid, 2), height, height - 2 * plank)",
         "top = select(eq(lid, 1), rim, height)",  # where another piece stands
-        "skid_x = single(0.55) * hw",
+        "skid_x = 0.55 * hw",
         "inset = lip + 0.5 * plank",
         "low = skid + plank",                     # of the slats
         "pitch = (rim - 0.5 * plank - low) / slats",
@@ -111,9 +110,10 @@ def author_crate(editor):
     with shape.for_each((900, 2300), "Lid planks", "box", sizes["planks"], slats=("int", slats), **{name: ("float", sizes[name]) for name in ("hw", "hd", "plank", "lip")}) as each:
         row = shape.formulas((340, 340), {"i": each.i, "slats": ("int", each.inputs["slats"]), "hw": each.inputs["hw"], "hd": each.inputs["hd"], "lip": each.inputs["lip"]}, [
             "pitch = 2 * hd / max(slats, 1)",
-            "gap = clamp(single(0.1) * pitch, single(0.006), single(0.02))",
-            "half = hw - single(0.25 * lip)",
+            "gap = clamp(0.1 * pitch, 0.006, 0.02)",
+            "half = hw - 0.25 * lip",
             "left = -half",
+            # single(): the thin sides of the turned planks take their texture axes from the last bits of these.
             "z0 = single(pitch * i) + gap / 2",
             "z1 = single(pitch * (i + 1)) - gap / 2"
         ], width=340)
@@ -126,7 +126,7 @@ def author_crate(editor):
             "x = (2 * i - 1) * skid_x",
             "low_x = x - post / 2",
             "high_x = x + post / 2",
-            "low_y = single(0.8) * plank",
+            "low_y = 0.8 * plank",
             "high_y = 2 * plank",
             "high_z = 2 * hd - lip"
         ], width=340)
@@ -185,7 +185,7 @@ def author_pot(editor):
         "hw = width / 2",
         "int around = max(segments, 6)",
         "int handles = 2 * eq(form, 1)",  # of an amphora
-        "thick = single(0.12) * hw"       # of a handle
+        "thick = 0.12 * hw"               # of a handle
     ], width=340)
 
     profiles, y = [], 0
@@ -261,13 +261,13 @@ def author_table(editor):
         "hw = width / 2",
         "hd = depth / 2",
         "least = min(min(width, depth), height)",
-        "board = clamp(single(0.05) * least, single(0.015), single(0.045))",  # thickness of a board
-        "leg = clamp(single(0.08) * least, single(0.025), single(0.07))",     # width of a leg
+        "board = clamp(0.05 * least, 0.015, 0.045)",  # thickness of a board
+        "leg = clamp(0.08 * least, 0.025, 0.07)",     # width of a leg
         "half = leg / 2",
         "bench = eq(form, 1)",
-        "seat = select(bench, single(0.55) * height, height)",                # the top of the board on the legs
+        "seat = select(bench, 0.55 * height, height)",  # the top of the board on the legs
         "back = 2 * leg",
-        "gap = min(single(0.012), single(0.05) * hd)",
+        "gap = min(0.012, 0.05 * hd)",
         "mid = leg",
         "under_top = height - board",
         "top_y = seat",                           # of the legs of a table and a bench
@@ -286,14 +286,14 @@ def author_table(editor):
 
     # A table and a bench: four posts under aprons.
     posts = shape.formulas((900, 0), {name: sizes[name] for name in ("hw", "half_d", "center_z", "leg", "board", "under", "half")}, [
-        "inset = single(1.6) * leg",
+        "inset = 1.6 * leg",
         "x = hw - inset",
         "z = half_d - inset",
-        "apron = min(2 * leg, single(0.3) * under)",
-        "thin = single(0.3) * leg",
-        "lift = single(0.3) * board",
+        "apron = min(2 * leg, 0.3 * under)",
+        "thin = 0.3 * leg",
+        "lift = 0.3 * board",
         "rise = under + lift",                    # the height of a leg
-        "cover = single(0.2) * board",
+        "cover = 0.2 * board",
         "apron_low = under - apron",
         "apron_high = under + cover",
         "left = -x",
@@ -335,22 +335,22 @@ def author_table(editor):
 
     # Or two trestles of splayed legs under a tie each, joined by a stretcher.
     splay = shape.formulas((900, 1000), {name: sizes[name] for name in ("hw", "half_d", "center_z", "leg", "board", "under", "half")}, [
-        "x = single(0.7) * hw",
-        "lift = single(0.3) * board",
+        "x = 0.7 * hw",
+        "lift = 0.3 * board",
         "rise = under + lift",
         "foot_z = half_d - half",
-        "head_z = single(0.3) * half_d",
-        "tie = single(0.7) * half",
+        "head_z = 0.3 * half_d",
+        "tie = 0.7 * half",
         "tie_low = under - leg",
-        "cover = single(0.2) * board",
+        "cover = 0.2 * board",
         "tie_high = under + cover",
-        "reach = single(0.5) * half_d",
+        "reach = 0.5 * half_d",
         "tie_back = center_z - reach",
         "tie_front = center_z + reach",
         "left = -x",
-        "low = single(0.45) * under",
+        "low = 0.45 * under",
         "high = low + leg",
-        "thick = single(0.6) * half",
+        "thick = 0.6 * half",
         "stretcher_back = center_z - thick",
         "stretcher_front = center_z + thick"
     ], width=340)
@@ -393,15 +393,15 @@ def author_table(editor):
         "first_back = rear + back",
         "first_front = mid - gap",
         "second_back = mid + gap",
-        "inset = single(1.6) * leg",
+        "inset = 1.6 * leg",
         "x = hw - inset",
-        "quarter = single(0.25) * back",
-        "three = single(0.75) * back",
+        "quarter = 0.25 * back",
+        "three = 0.75 * back",
         "up_back = rear + quarter",
         "up_front = rear + three",
         "rise = height - seat",
-        "tall = single(0.14) * rise",
-        "slat = single(0.3) * back",
+        "tall = 0.14 * rise",
+        "slat = 0.3 * back",
         "slat_front = rear + slat"
     ], width=340)
     first = shape.box((1900, 1900), (bench["left"], bench["plank_low"], bench["first_back"]), (sizes["hw"], sizes["seat"], bench["first_front"]), map_mode="along", map_axis="x")
@@ -413,8 +413,8 @@ def author_table(editor):
     with shape.for_each((1900, 3520), "Slats", "box", two, seat=sizes["seat"], rise=bench["rise"], tall=bench["tall"], left=bench["left"], hw=sizes["hw"],
                         rear=bench["rear"], front=bench["slat_front"]) as each:
         place = each.formulas([
-            "share = select(i, single(0.82), single(0.45))",
-            "lift = single(share * rise)",
+            "share = select(i, 0.82, 0.45)",
+            "lift = share * rise",
             "y = seat + lift",
             "low = y - tall",
             "high = y + tall"
@@ -425,29 +425,29 @@ def author_table(editor):
 
     # A stool: two boards and a stretcher, or four splayed legs with a rung between each two.
     stool = shape.formulas((900, 4100), {"under": sizes["under_top"]} | {name: sizes[name] for name in ("hw", "hd", "leg", "half", "board")}, [
-        "board_x = single(0.78) * hw",
-        "reach = single(0.85) * hd",
+        "board_x = 0.78 * hw",
+        "reach = 0.85 * hd",
         "back = -reach",
-        "cover = single(0.2) * board",
+        "cover = 0.2 * board",
         "board_top = under + cover",
         "left = -board_x",
-        "low = single(0.4) * under",
+        "low = 0.4 * under",
         "high = low + leg",
         "near = -half",
         "foot_x = hw - half",
         "foot_z = hd - half",
-        "head_x = single(0.62) * hw",
-        "head_z = single(0.62) * hd",
-        "lift = single(0.3) * board",
+        "head_x = 0.62 * hw",
+        "head_z = 0.62 * hd",
+        "lift = 0.3 * board",
         "rise = under + lift",
-        "y = single(0.35) * under",
-        "x = single(0.86) * foot_x",
-        "z = single(0.86) * foot_z",
-        "thin = single(0.3) * leg",
+        "y = 0.35 * under",
+        "x = 0.86 * foot_x",
+        "z = 0.86 * foot_z",
+        "thin = 0.3 * leg",
         "rung_low = y - thin",
         "rung_high = y + thin",
-        "up = single(2.5) * thin",
-        "upper = single(4.5) * thin",
+        "up = 2.5 * thin",
+        "upper = 4.5 * thin",
         "side_low = y + up",
         "side_high = y + upper",
         "rung_left = -x",
@@ -502,25 +502,25 @@ def author_table(editor):
 
     # A shelf: four shelves, between two side boards before a back board or between four posts.
     shelf = shape.formulas((900, 6100), {"height": height, "trestles": ("int", legs)} | {name: sizes[name] for name in ("hw", "hd", "leg", "board")}, [
-        "inset = select(trestles, board, single(0.5) * leg)",
-        "edge = single(0.5) * inset",
+        "inset = select(trestles, board, 0.5 * leg)",
+        "edge = 0.5 * inset",
         "right = hw - edge",
         "left = -right",
-        "gap = single(0.3) * board",
+        "gap = 0.3 * board",
         "front = hd - gap",
         "rear = -front",
-        "first = single(0.08) * height",
+        "first = 0.08 * height",
         "bottom = first + board",
-        "most = single(0.92) * height",
+        "most = 0.92 * height",
         "span = most - board",
-        "cap = height - single(0.5 * board)",
-        "back_edge = single(0.4) * board",
+        "cap = height - 0.5 * board",
+        "back_edge = 0.4 * board",
         "back_right = hw - back_edge",
         "back_left = -back_right",
-        "back_low = single(0.04) * height",
-        "nudge = single(0.1) * board",
-        "drop = single(0.2) * board",
-        "deep = single(0.6) * board",
+        "back_low = 0.04 * height",
+        "nudge = 0.1 * board",
+        "drop = 0.2 * board",
+        "deep = 0.6 * board",
         "minus = -hd",
         "back_back = minus + nudge",
         "back_front = minus + deep",
@@ -529,8 +529,8 @@ def author_table(editor):
     with shape.for_each((1900, 6100), "Shelves", "box", four, height=height, board=sizes["board"],
                         **{name: shelf[name] for name in ("bottom", "span", "left", "right", "rear", "front")}) as each:
         place = each.formulas([
-            "reach = single(span * i)",
-            "part = single(reach / 3)",
+            "reach = span * i",
+            "part = reach / 3",
             "top = select(eq(i, 3), height, bottom + part)",
             "low = top - board"
         ])
@@ -619,13 +619,13 @@ def author_market_stall(editor):
     sizes = shape.formulas((340, 420), {"form": ("int", awning), "width": width, "depth": depth, "height": height, "overhang": overhang}, [
         "hw = width / 2",
         "hd = depth / 2",
-        "post = clamp(single(0.05) * width, single(0.06), single(0.1))",
-        "cloth = single(0.03)",
-        "counter = min(single(0.9), single(0.45) * height)",
+        "post = clamp(0.05 * width, 0.06, 0.1)",
+        "cloth = 0.03",
+        "counter = min(0.9, 0.45 * height)",
         "reach = hd + overhang",
         "sloped = eq(form, 1)",
         "int peaked = eq(form, 2)",
-        "fall = select(eq(form, 0), 0, select(sloped, single(0.2), single(0.18)) * height)",
+        "fall = select(eq(form, 0), 0, select(sloped, 0.2, 0.18) * height)",
         "width_reach = 2 * reach",
         "left = -hw"
     ])
@@ -635,8 +635,8 @@ def author_market_stall(editor):
         """The rows of the cloth's upper face over z."""
         return [
             f"{name}_way = select(peaked, abs({z}), {z} + reach)",
-            f"{name}_fell = single(fall * {name}_way)",
-            f"{name}_part = single({name}_fell / select(peaked, reach, width_reach))",
+            f"{name}_fell = fall * {name}_way",
+            f"{name}_part = {name}_fell / select(peaked, reach, width_reach)",
             f"{name}_top = select(or(sloped, peaked), height - {name}_part, height)"
         ]
 
@@ -658,9 +658,9 @@ def author_market_stall(editor):
             "rail_z = side * rail_reach",
             "right = hw - half",
             "left = -right",
-            "thick = single(0.3) * post",
-            "deep = single(1.6) * post",
-            "shallow = single(0.6) * post",
+            "thick = 0.3 * post",
+            "deep = 1.6 * post",
+            "shallow = 0.6 * post",
             "rail_low = top - deep",
             "rail_high = top - shallow",
             "rail_back = rail_z - thick",
@@ -678,27 +678,27 @@ def author_market_stall(editor):
 
     # The counter: a top on a front and two sides of boards.
     counter = shape.formulas((900, 640), {name: sizes[name] for name in ("hw", "hd", "post", "counter")} | {"overhang": overhang}, [
-        "deep = min(single(0.55), single(0.9) * hd)",
-        "board = single(0.03)",
-        "trim = single(0.4) * post",
+        "deep = min(0.55, 0.9 * hd)",
+        "board = 0.03",
+        "trim = 0.4 * post",
         "right = hw - trim",
         "left = -right",
-        "top_low = counter - single(0.05)",
+        "top_low = counter - 0.05",
         "top_back = hd - deep",
-        "lip = min(single(0.08), overhang / 2)",
+        "lip = min(0.08, overhang / 2)",
         "top_front = hd + lip",
-        "set_x = single(0.6) * post",
+        "set_x = 0.6 * post",
         "front_right = hw - set_x",
         "front_left = -front_right",
-        "set_z = single(0.7) * post",
+        "set_z = 0.7 * post",
         "front_back = hd - set_z",
         "front_front = front_back + board",
-        "under = counter - single(0.04)",
+        "under = counter - 0.04",
         "side_x = hw - set_z",
         "side_inner = side_x - board",
-        "run = single(0.92) * deep",
+        "run = 0.92 * deep",
         "side_back = hd - run",
-        "set_side = single(0.8) * post",
+        "set_side = 0.8 * post",
         "side_front = hd - set_side"
     ], width=340)
     top = shape.box((1900, 640), (counter["left"], counter["top_low"], counter["top_back"]), (counter["right"], sizes["counter"], counter["top_front"]))
@@ -719,9 +719,9 @@ def author_market_stall(editor):
     # The cloth and the valance hanging flush from its front edge: one prism along X.
     cloth = shape.formulas((900, 2200), heights, [
         "int peaked_on = peaked",
-        "hem = single(0.016)",
+        "hem = 0.016",
         "inner = reach - hem",
-        "drop = min(single(0.22), single(0.1) * height)",
+        "drop = min(0.22, 0.1 * height)",
         "back = -reach",
         *cloth_top("edge", "reach"),
         *cloth_top("inner", "inner"),
@@ -782,33 +782,33 @@ def author_cart(editor):
     segments = shape.seeded_int((0, 2100), "segments", "Points around a wheel", 12, (8, 16))
     two = shape.add("integer", (900, -340), value=2)
 
-    # One operation in each row, as the C++ floats compute: the bed and what is on it are turned by the tilt.
+    # The bed and what is on it are turned by the tilt.
     sizes = shape.formulas((340, 420), {"length": length, "width": width, "wheel": wheel, "tilt_degrees": tilt, "segments": ("int", segments)}, [
         "int around = max(segments, 6)",
         "hw = width / 2",
-        "thick = clamp(single(0.12) * wheel, single(0.04), single(0.08))",  # of a wheel
-        "turn = single(2 * pi)",
+        "thick = clamp(0.12 * wheel, 0.04, 0.08)",  # of a wheel
+        "turn = 2 * pi",
         "angle = turn / (2 * around)",
-        "level = single(cos(angle))",
+        "level = cos(angle)",
         "axle_y = wheel * level",
         "inner = hw - thick",
-        "bed = inner - single(0.04)",             # half the bed's width
-        "back_reach = single(0.3) * length",
+        "bed = inner - 0.04",  # half the bed's width
+        "back_reach = 0.3 * length",
         "back = -back_reach",                     # the bed's ends and the handles' along the shafts, from the axle
-        "front = single(0.3) * length",
-        "tips = single(0.7) * length",
-        "lift = single(0.8) * axle_y",
+        "front = 0.3 * length",
+        "tips = 0.7 * length",
+        "lift = 0.8 * axle_y",
         "slope = lift / tips",
-        "most = single(asin(min(slope, 1)))",     # the handles' ends stay over the ground
-        "per_degree = single(pi / 180)",
+        "most = asin(min(slope, 1))",  # the handles' ends stay over the ground
+        "per_degree = pi / 180",
         "asked = tilt_degrees * per_degree",
         "tilt = min(asked, most)",
         "int held = lt(most, asked)",
-        "degrees = select(held, single(most / per_degree), tilt_degrees)",
-        "c = single(cos(tilt))",
-        "s = single(sin(tilt))",
-        "shaft = clamp(single(0.05) * length, single(0.03), single(0.06))",
-        "deck = single(0.6) * shaft",
+        "degrees = select(held, most / per_degree, tilt_degrees)",
+        "c = cos(tilt)",
+        "s = sin(tilt)",
+        "shaft = clamp(0.05 * length, 0.03, 0.06)",
+        "deck = 0.6 * shaft",
         "top = shaft + deck",
         "vec3 axle_at = 0; axle_y; 0",
         "vec3 turned = degrees; 0; 0",
@@ -816,7 +816,7 @@ def author_cart(editor):
     ], width=420)
 
     bed = shape.formulas((900, 0), {name: sizes[name] for name in ("bed", "shaft", "back", "deck")}, [
-        "drop = single(0.7) * shaft",
+        "drop = 0.7 * shaft",
         "at = bed - drop",
         "half = shaft / 2",
         "left_x = -at",
@@ -825,8 +825,8 @@ def author_cart(editor):
         "right_low = at - half",
         "right_high = at + half",
         "plank_left = -bed",
-        "plank_low = single(0.9) * shaft",
-        "plank_back = back + single(0.01)"
+        "plank_low = 0.9 * shaft",
+        "plank_back = back + 0.01"
     ], width=340)
     along_z = {"map_mode": "along", "map_axis": "z"}
     left_shaft = shape.box((1900, 0), (bed["left_low"], 0.0, sizes["back"]), (bed["left_high"], sizes["shaft"], sizes["tips"]), node=shape.part, **along_z)
@@ -838,22 +838,22 @@ def author_cart(editor):
 
     # Two legs from the ground up into the deck's middle under the bed's front.
     legs = shape.formulas((900, 1640), {name: sizes[name] for name in ("bed", "shaft", "deck", "front", "axle_y", "c", "s")}, [
-        "thin = single(0.1) * shaft",
+        "thin = 0.1 * shaft",
         "slab = thin + deck",
         "middle = slab / 2",
-        "over = single(0.9) * shaft",
+        "over = 0.9 * shaft",
         "py = over + middle",
-        "pz = single(0.85) * front",
-        "cy = single(c * py)",
-        "sz = single(s * pz)",
+        "pz = 0.85 * front",
+        "cy = c * py",
+        "sz = s * pz",
         "raised = axle_y + cy",
         "into_y = raised - sz",
-        "sy = single(s * py)",
-        "cz = single(c * pz)",
+        "sy = s * py",
+        "cz = c * pz",
         "into_z = sy + cz",
         "half = shaft / 2",
-        "apart = single(2.2) * shaft",
-        "at = max(single(bed - apart), single(single(0.6) * shaft))",  # apart under a narrow bed too
+        "apart = 2.2 * shaft",
+        "at = max(bed - apart, 0.6 * shaft)",  # apart under a narrow bed too
         "back = into_z - half",
         "front_z = into_z + half"
     ], width=340)
@@ -865,21 +865,21 @@ def author_cart(editor):
 
     # Two posts and a rail on each side.
     rails = shape.formulas((900, 2500), {"length": length} | {name: sizes[name] for name in ("bed", "shaft", "deck", "top", "back", "front")}, [
-        "high = min(single(0.35), single(0.3) * length)",
+        "high = min(0.35, 0.3 * length)",
         "half = shaft / 2",
         "at = bed - half",
-        "post = single(0.4) * shaft",
-        "rail = single(0.3) * shaft",
-        "sink = single(0.2) * deck",
+        "post = 0.4 * shaft",
+        "rail = 0.3 * shaft",
+        "sink = 0.2 * deck",
         "low = top - sink",
         "head = top + high",
-        "under = single(0.2) * shaft",
+        "under = 0.2 * shaft",
         "rail_low = head - under",
         "rail_high = head + half",
         "back_z = back + shaft",
         "front_z = front - shaft",
-        "rail_back = back + single(0.02)",
-        "rail_front = front - single(0.02)"
+        "rail_back = back + 0.02",
+        "rail_front = front - 0.02"
     ], width=340)
     names = ("at", "post", "rail", "low", "head", "rail_low", "rail_high", "back_z", "front_z", "rail_back", "rail_front")
     with shape.for_each((1900, 2500), "Rails", "box", two, **{name: rails[name] for name in names}) as each:
@@ -906,23 +906,23 @@ def author_cart(editor):
 
     # Or a board on each side and across both ends.
     boards = shape.formulas((900, 3300), {"length": length} | {name: sizes[name] for name in ("bed", "shaft", "deck", "top", "back", "front")}, [
-        "high = min(single(0.3), single(0.25) * length)",
+        "high = min(0.3, 0.25 * length)",
         "board = shaft / 2",
         "inner = bed - board",
-        "sink = single(0.2) * deck",
+        "sink = 0.2 * deck",
         "low = top - sink",
         "head = top + high",
-        "side_back = back + single(0.02)",
-        "side_front = front - single(0.01)",
+        "side_back = back + 0.02",
+        "side_front = front - 0.01",
         "half = board / 2",
         "end_right = bed - half",
         "end_left = -end_right",
-        "dip = single(0.1) * deck",
+        "dip = 0.1 * deck",
         "end_low = top - dip",
-        "most = single(0.95) * high",
+        "most = 0.95 * high",
         "end_head = top + most",
-        "rear = back + single(0.03)",
-        "inset = front - single(0.02)",
+        "rear = back + 0.03",
+        "inset = front - 0.02",
         "ahead = inset - board"
     ], width=340)
     names = ("inner", "low", "head", "side_back", "side_front", "end_right", "end_left", "end_low", "end_head", "rear", "ahead")
@@ -950,12 +950,12 @@ def author_cart(editor):
         "half = thick / 2",
         "right = hw - half",
         "left = -right",
-        "r = single(0.4) * shaft",
+        "r = 0.4 * shaft",
         "low = -r",
-        "a = single(0.42) * thick",
+        "a = 0.42 * thick",
         "b = thick / 2",
-        "hub = single(0.2) * wheel",
-        "tread = min(single(0.03), single(0.08) * wheel)",
+        "hub = 0.2 * wheel",
+        "tread = min(0.03, 0.08 * wheel)",
         "tyre = wheel - tread",
         "at = hw - b"
     ], width=340)
@@ -1007,19 +1007,19 @@ def author_well(editor):
     # One operation in each row, as the C++ floats compute.
     sizes = shape.formulas((340, 420), {"r": radius, "wall": wall, "segments": ("int", segments)}, [
         "int around = max(segments, 6)",
-        "thick = clamp(single(0.24) * r, single(0.1), single(0.35))",  # of the wall
-        "lip = min(single(0.04), single(0.2) * thick)",                # how far the coping stands out
-        "p = clamp(single(0.14) * r, single(0.07), single(0.14))",     # of a post
+        "thick = clamp(0.24 * r, 0.1, 0.35)",  # of the wall
+        "lip = min(0.04, 0.2 * thick)",        # how far the coping stands out
+        "p = clamp(0.14 * r, 0.07, 0.14)",     # of a post
         "out = r + lip",
-        "aside = single(0.6) * p",
+        "aside = 0.6 * p",
         "post_x = out + aside",
-        "lift = clamp(single(1.4) * r, single(0.9), single(2.2))",
+        "lift = clamp(1.4 * r, 0.9, 2.2)",
         "beam_y = wall + lift",                                        # the top of the posts' beam
-        "coping = min(single(0.1), single(0.2) * wall)",
+        "coping = min(0.1, 0.2 * wall)",
         "under = wall - coping",
         "inner = r - thick",
         "inner_lip = inner - lip",
-        "water = single(0.15) * wall",
+        "water = 0.15 * wall",
         "int collision = 1"
     ], width=380)
     ring = shape.formula_profile((900, 0), {name: sizes[name] for name in ("under", "out", "inner_lip", "inner", "water")} | {"r": radius, "wall": wall}, [
@@ -1029,18 +1029,18 @@ def author_well(editor):
 
     # The bucket stands on the coping toward +Z.
     bucket = shape.formulas((900, 500), {"wall": wall, "r": radius, "thick": sizes["thick"]}, [
-        "turn = single(0.35)",
+        "turn = 0.35",
         "half = thick / 2",
         "at = r - half",
-        "vec3 place = at * single(sin(turn)); wall; at * single(cos(turn))",
-        "b = min(single(0.14), single(0.6) * thick)",
-        "high = single(2.2) * b",
-        "foot = single(0.78) * b",
-        "lip = single(0.84) * b",
-        "bed_r = single(0.7) * b",
-        "low = single(0.68) * b",
+        "vec3 place = at * sin(turn); wall; at * cos(turn)",
+        "b = min(0.14, 0.6 * thick)",
+        "high = 2.2 * b",
+        "foot = 0.78 * b",
+        "lip = 0.84 * b",
+        "bed_r = 0.7 * b",
+        "low = 0.68 * b",
         "half_high = high / 2",
-        "deep = single(0.2) * high"
+        "deep = 0.2 * high"
     ], width=340)
     pail = shape.formula_profile((1400, 500), {name: bucket[name] for name in ("foot", "b", "high", "lip", "bed_r", "half_high", "low", "deep")}, [
         "foot; 0", "b; high", "lip; high", "bed_r; half_high", "low; deep"
@@ -1056,36 +1056,36 @@ def author_well(editor):
         "wide = post_x + p",
         "left = -wide",
         "beam_low = beam_y - p",
-        "beam_z = single(0.4) * p",
+        "beam_z = 0.4 * p",
         "beam_back = -beam_z",
         "rise = beam_y - wall",
-        "share = single(0.55) * rise",
+        "share = 0.55 * rise",
         "axle_y = wall + share",
         "vec3 axle_at = 0; axle_y; 0",
         "vec3 along = 1; 0; 0",
-        "drum = single(0.6) * p",
-        "shaft = single(0.4) * drum",
+        "drum = 0.6 * p",
+        "shaft = 0.4 * drum",
         "minus = -wide",
-        "drum_high = single(0.6) * r",
+        "drum_high = 0.6 * r",
         "drum_low = -drum_high"
     ], width=340)
     crank = shape.formulas((900, 2800), {name: head[name] for name in ("wide", "axle_y")} | {"p": sizes["p"]}, [
-        "stem = single(0.3) * p",
+        "stem = 0.3 * p",
         "stem_left = wide - stem",
-        "quarter = single(0.25) * p",
+        "quarter = 0.25 * p",
         "stem_low = axle_y - quarter",
         "stem_back = -quarter",
-        "far = single(2.2) * p",
+        "far = 2.2 * p",
         "stem_high = axle_y + far",
-        "tenth = single(0.1) * p",
+        "tenth = 0.1 * p",
         "grip_left = wide - tenth",
-        "from = single(1.8) * p",
+        "from = 1.8 * p",
         "grip_low = axle_y + from",
-        "to = single(2.15) * p",
+        "to = 2.15 * p",
         "grip_high = axle_y + to",
-        "out_reach = single(1.4) * p",
+        "out_reach = 1.4 * p",
         "grip_right = wide + out_reach",
-        "grip_z = single(0.2) * p",
+        "grip_z = 0.2 * p",
         "grip_back = -grip_z"
     ], width=340)
     upright, level = {"map_mode": "along", "map_axis": "y", "slot": 1}, {"map_mode": "along", "map_axis": "x", "slot": 1}
@@ -1109,8 +1109,8 @@ def author_well(editor):
         "across = r + pair",
         "rise = across / 2",
         "span = r + p",
-        "run = single(1.15) * span",
-        "slab = single(0.35) * p",
+        "run = 1.15 * span",
+        "slab = 0.35 * p",
         "half = post_x + pair",
         "raised = beam_y + rise",
         "ridge = raised - slab",
@@ -1119,11 +1119,11 @@ def author_well(editor):
         "eave_top = eave + slab",
         "ridge_top = ridge + slab",
         "left = -half",
-        "king = single(0.35) * p",
+        "king = 0.35 * p",
         "king_back = -king",
-        "sink = single(0.2) * p",
+        "sink = 0.2 * p",
         "low = beam_y - sink",
-        "nudge = single(0.2) * slab",
+        "nudge = 0.2 * slab",
         "high = ridge + nudge"
     ], width=340)
     slopes = shape.formula_profile((1400, 3900), {name: gable[name] for name in ("run", "eave", "ridge", "back", "eave_top", "ridge_top")}, [
@@ -1199,15 +1199,12 @@ def author_barrel(editor):
     ], width=520)
 
     # From the lower head to the upper: stations a quarter apart, but where a hoop lies.
-    def take(*names):
-        return {name: sizes[name] for name in names}
-
-    start = shape.formula_profile((900, 0), take("inner", "end_radius", "half", "recess"),
+    start = shape.formula_profile((900, 0), sizes.take("inner", "end_radius", "half", "recess"),
                                   ["inner; recess - half; 0", "inner; -half; 0", "end_radius; -half; 0"])
     staves = []
     for g in range(-3, 4):
         t = 0.25 * g
-        staves.append(f"if and(gt({t}, single(low_end + 0.04)), lt({t}, single(limit - 0.04))): radius * (1 - bulge * {t * t}); half * {t}; 0")
+        staves.append(f"if and(gt({t}, low_end + 0.04), lt({t}, limit - 0.04)): radius * (1 - bulge * {t * t}); half * {t}; 0")
 
     def center(index):
         two = f"select(eq({index}, 0), -0.78, 0.78)"
@@ -1215,13 +1212,13 @@ def author_barrel(editor):
         four = f"select(eq({index}, 0), -0.84, select(eq({index}, 1), -0.48, select(eq({index}, 2), 0.48, 0.84)))"
         return f"select(eq(hoops, 2), {two}, select(eq(hoops, 3), {three}, {four}))"
 
-    body = shape.formula_profile((900, 320), {"hoops": ("int", sizes["hoops"]), "radius": radius, **take("half", "hoop"), "bulge": bulge}, [
+    body = shape.formula_profile((900, 320), {"hoops": ("int", sizes["hoops"]), "radius": radius, **sizes.take("half", "hoop"), "bulge": bulge}, [
         "int banded = lt(i, hoops)",                          # a hoop ends this run of staves
         f"before_c = {center('i - 1')}",
         f"here_c = {center('i')}",
-        "low_end = select(eq(i, 0), -1, single(before_c + 0.07))",
-        "limit = select(banded, single(here_c - 0.07), 1)",
-        "high = single(here_c + 0.07)",
+        "low_end = select(eq(i, 0), -1, before_c + 0.07)",
+        "limit = select(banded, here_c - 0.07, 1)",
+        "high = here_c + 0.07",
         *staves,
         "radius * (1 - bulge * limit ^ 2); half * limit; 0",
         "if banded: radius * (1 - bulge * limit ^ 2) + hoop; half * limit; 1",
@@ -1230,7 +1227,7 @@ def author_barrel(editor):
     ], count=sizes["parts"])
     shape.link(start, body, "before")
     shape.widths[body] = 500
-    profile = shape.formula_profile((900, 1150), take("inner", "half", "recess"), ["inner; half; 0", "inner; half - recess; 0"])
+    profile = shape.formula_profile((900, 1150), sizes.take("inner", "half", "recess"), ["inner; half; 0", "inner; half - recess; 0"])
     shape.link(body, profile, "before")
 
     standing = shape.part_node("frame", (900, 1450), {"origin": sizes["stands"]}, form=0)
@@ -1244,7 +1241,7 @@ def author_barrel(editor):
         ["x; 0; near_z", "x; chock_high; far_z", "x; 0; far_z"],
         ["x; 0; -near_z", "x; 0; -far_z", "x; chock_high; -far_z"]
     )):
-        points = shape.formula_points((900, 2200 + 420 * n), take("half_x", "near_z", "far_z", "chock_high"),
+        points = shape.formula_points((900, 2200 + 420 * n), sizes.take("half_x", "near_z", "far_z", "chock_high"),
                                       ["x = select(eq(i, 0), -half_x, half_x)", *rows], count=2)
         chocks.append(shape.part_node("loft", (1500, 2200 + 700 * n), {"points": points}, ring_points=3, seam_point=0, map="along"))
 

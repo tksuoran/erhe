@@ -969,7 +969,7 @@
                     "hw = width / 2",
                     "int around = max(segments, 6)",
                     "int handles = 2 * eq(form, 1)",
-                    "thick = single(0.12) * hw"
+                    "thick = 0.12 * hw"
                 ]
             },
             "type": "formulas",

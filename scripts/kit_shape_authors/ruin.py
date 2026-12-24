@@ -4,7 +4,8 @@ from .common import SIDES, Shape_author
 
 
 # The rows of the angle of station g of an arm that reaches `reach` from its foot: even, or even up to the crown and one
-# segment beyond it, so that no segment lies across the crown. In the code's steps: a ring 20 m across follows the last bit.
+# segment beyond it, so that no segment lies across the crown. A reach just past the crown is even too: a segment there would
+# have no length. single(): a ring 32 m across is 1.5e-5 m off its C++ shape without it.
 def arm_angle(g):
     return [
         "half_turn = single(pi / 2)",
@@ -12,7 +13,7 @@ def arm_angle(g):
         "even = even_part / bands",
         f"crown_part = half_turn * {g}",
         "crown = crown_part / (bands - 1)",
-        f"along = select(le(reach, half_turn), even, select(eq({g}, bands), reach, crown))"
+        f"along = select(le(reach, 1.0001 * half_turn), even, select(eq({g}, bands), reach, crown))"
     ]
 
 
@@ -55,7 +56,7 @@ def arch_arm(shape, position, sizes, reach, left, node=None):
     at = "(at_cum + (u_{0} * 64 - (i - 1)) * (cum - at_cum))"
     lengths = shape.formula_profile((x, y + 1300), {**inputs, "half_span": sizes["half_span"], "rise": sizes["rise"], "thickness": sizes["thickness"],
                                                     "first": sizes["gap_end"] if left else 0.0, "span_angle": sizes["left_reach"] if left else reach}, [
-        "each = select(le(reach, single(pi / 2)), 1 / bands, pi / 2 / (bands - 1) / reach)",
+        "each = select(le(reach, 1.0001 * pi / 2), 1 / bands, pi / 2 / (bands - 1) / reach)",
         "angle = first + i / 64 * span_angle",
         "px = (half_span + thickness) * cos(angle)",
         "py = (rise + thickness) * sin(angle)",

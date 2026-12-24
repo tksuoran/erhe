@@ -899,7 +899,7 @@
                     "even = even_part / bands",
                     "crown_part = half_turn * i",
                     "crown = crown_part / (bands - 1)",
-                    "along = select(le(reach, half_turn), even, select(eq(i, bands), reach, crown))",
+                    "along = select(le(reach, 1.0001 * half_turn), even, select(eq(i, bands), reach, crown))",
                     "angle = along",
                     "bool foot = eq(i, 0)",
                     "way = 1",
@@ -952,7 +952,7 @@
                     "even = even_part / bands",
                     "crown_part = half_turn * i",
                     "crown = crown_part / (bands - 1)",
-                    "along = select(le(reach, half_turn), even, select(eq(i, bands), reach, crown))",
+                    "along = select(le(reach, 1.0001 * half_turn), even, select(eq(i, bands), reach, crown))",
                     "angle = along",
                     "bool foot = eq(i, 0)",
                     "way = 1",
@@ -1007,7 +1007,7 @@
                     }
                 ],
                 "rows": [
-                    "each = select(le(reach, single(pi / 2)), 1 / bands, pi / 2 / (bands - 1) / reach)",
+                    "each = select(le(reach, 1.0001 * pi / 2), 1 / bands, pi / 2 / (bands - 1) / reach)",
                     "angle = first + i / 64 * span_angle",
                     "px = (half_span + thickness) * cos(angle)",
                     "py = (rise + thickness) * sin(angle)",
@@ -1079,7 +1079,7 @@
                     "even = even_part / bands",
                     "crown_part = half_turn * g",
                     "crown = crown_part / (bands - 1)",
-                    "along = select(le(reach, half_turn), even, select(eq(g, bands), reach, crown))",
+                    "along = select(le(reach, 1.0001 * half_turn), even, select(eq(g, bands), reach, crown))",
                     "straight = single(pi)",
                     "angle = straight - along",
                     "bool foot = eq(i, bands)",
@@ -1134,7 +1134,7 @@
                     "even = even_part / bands",
                     "crown_part = half_turn * g",
                     "crown = crown_part / (bands - 1)",
-                    "along = select(le(reach, half_turn), even, select(eq(g, bands), reach, crown))",
+                    "along = select(le(reach, 1.0001 * half_turn), even, select(eq(g, bands), reach, crown))",
                     "straight = single(pi)",
                     "angle = straight - along",
                     "bool foot = eq(i, bands)",
@@ -1190,7 +1190,7 @@
                     }
                 ],
                 "rows": [
-                    "each = select(le(reach, single(pi / 2)), 1 / bands, pi / 2 / (bands - 1) / reach)",
+                    "each = select(le(reach, 1.0001 * pi / 2), 1 / bands, pi / 2 / (bands - 1) / reach)",
                     "angle = first + i / 64 * span_angle",
                     "px = (half_span + thickness) * cos(angle)",
                     "py = (rise + thickness) * sin(angle)",

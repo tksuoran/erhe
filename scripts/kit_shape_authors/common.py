@@ -6,13 +6,10 @@ WINDOW = "Geometry Graph"
 IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
 SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "description": "Random seed; equal seeds give equal meshes and equal derived values"}
 
-# The points of a lathe ring of `total` as get_kit_circle_point() has them on x and z: exact on the axes.
-AROUND = [
-    "back = min(i, total - i)",
-    "angle = single(single(single(2 * pi) * back) / total)",
-    "cx = select(eq(4 * back, total), 0, single(cos(angle)))",
-    "cz = select(eq(back, 0), 0, select(eq(2 * back, total), 0, select(gt(2 * i, total), single(sin(angle)), -single(sin(angle)))))",
-]
+
+def circle_point(index="i", count="total", angle="angle", x="cx", z="cz"):
+    """The rows of a point of `count` on the unit circle, from +X toward -Z as those of a lathe's ring."""
+    return [f"{angle} = 2 * pi * {index} / {count}", f"{x} = cos({angle})", f"{z} = -sin({angle})"]
 
 
 class Rows(dict):
@@ -21,6 +18,10 @@ class Rows(dict):
     def __init__(self, node, names):
         super().__init__({name: (node, name) for name in names})
         self.node = node
+
+    def take(self, *names, **typed):
+        """These rows as the inputs of another node; name="int" takes one that is no float."""
+        return {**{name: self[name] for name in names}, **{name: (type_name, self[name]) for name, type_name in typed.items()}}
 
 
 class For_each:
@@ -135,6 +136,10 @@ class Shape_author:
     def take_pins(self, node):
         self.pins[node["id"]]    = [pin["name"] for pin in node["inputs"]]
         self.outputs[node["id"]] = [pin["name"] for pin in node["outputs"]]
+
+    def is_number(self, count):
+        """Whether a count is a number; the id of a node, an int too, is a source."""
+        return isinstance(count, int) and count not in self.pins
 
     def refresh(self, node_id):
         """Reads the pins of a node again, once a parameter or its group has changed them."""
@@ -340,22 +345,37 @@ class Shape_author:
             self.link(source, node, axis)
         return node
 
-    def formula_profile(self, position, inputs, rows, count=None):
+    def formula_profile(self, position, inputs, rows, count=None, before=None):
         """rows are "x; y" or "x; y; slot" over the inputs (add_formulas()), i and n, with "if condition:" before it for a point that
-        is not always there, or "name = formula" for the rows below; count is the source of n, or its number; 1 without it."""
+        is not always there, or "name = formula" for the rows below; count is the source of n, or its number; 1 without it.
+        The points follow those of the profile before."""
         node = self.add_formulas("formula_profile", position, inputs, rows=list(rows))
-        if isinstance(count, int):
+        if self.is_number(count):
             self.set(node, count=count)
         elif count is not None:
             self.link(count, node, "count")
+        if before is not None:
+            self.link(before, node, "before")
         return node
+
+    def lathe(self, position, profile, links=None, node=None, **parameters):
+        return self.part_node("lathe", position, {"profile": profile, **(links or {})}, node=node, **parameters)
+
+    def ring(self, position, profile, segments, links=None, node=None, **parameters):
+        """A lathe of a closed profile (ring_rows())."""
+        return self.lathe(position, profile, links, node=node, segments=segments, bottom="loop", top="loop", **parameters)
+
+    def turned(self, position, inputs, rows, links=None, count=None, node=None, **parameters):
+        """A lathe with the formula_profile of its points beside it."""
+        profile = self.formula_profile((position[0] - 380, position[1]), inputs, rows, count=count)
+        return self.lathe(position, profile, links, node=node, **parameters)
 
     def formula_points(self, position, inputs, rows, over=None, count=None, around=None, width=460):
         """Points in space: rows are "x; y; z" as those of formula_profile(). Each runs for j from 0 to m, the source around (1 without it),
         at every i: a ring. over is a profile whose points are counted in place of count; the one at i is p.x and p.y."""
         node = self.add_formulas("formula_points", position, inputs, rows=list(rows))
         self.widths[node] = width
-        if isinstance(count, int) and not isinstance(count, bool):
+        if self.is_number(count):
             self.set(node, count=count)
             count = None
         for source, pin in ((over, "over"), (count, "count"), (around, "around")):
@@ -369,7 +389,7 @@ class Shape_author:
         "hard a; b" is a hard edge. links is {pin: source} for the other pins."""
         entries, sources = self.formula_inputs(inputs)
         for name, value in (("count", count), ("around", around)):
-            if isinstance(value, int):
+            if self.is_number(value):
                 parameters[name] = value
             elif value is not None:
                 sources[name] = value

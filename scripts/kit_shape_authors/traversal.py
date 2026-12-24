@@ -154,8 +154,8 @@ def author_scaffold(editor):
         "int levels = clamp(levels_in, 1, 6)",
         "hw = 0.5 * width", "hd = 0.5 * depth",
         "pole = single(clamp(single(single(0.03) * width), single(0.05), single(0.07)))",
-        "top = single(level * levels)",
-        "clear = single(2 * single(single(hd - single(0.02)) - pole))",   # between the poles of the two faces
+        "top = level * levels",
+        "clear = single(2 * single(single(hd - single(0.02)) - pole))",  # between the poles of the two faces; single(): the checks show this and the headroom
         "headroom = single(level - single(0.12))",
         "x_mid = hw - 0.02 - 0.5 * pole",                                 # a pole's middle
         "z_mid = hd - 0.02 - 0.5 * pole",

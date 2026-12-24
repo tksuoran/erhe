@@ -1,6 +1,6 @@
 """Kit light."""
 
-from .common import AROUND, SIDES, Shape_author
+from .common import SIDES, Shape_author, circle_point
 
 
 def beam(shape, position, start, end, width, height, node=None, **parameters):
@@ -8,10 +8,6 @@ def beam(shape, position, start, end, width, height, node=None, **parameters):
     frame = shape.part_node("frame", (position[0] - 380, position[1]), {"origin": start, "direction": end["direction"]}, form=6)
     return shape.box(position, (0.0, height[0], width[0]), (end["length"], height[1], width[1]), node=node, frame=frame, map_mode="along", map_axis="x",
                      **parameters)
-
-
-def lathe(shape, position, profile, links=None, node=None, **parameters):
-    return shape.part_node("lathe", position, {"profile": profile, **(links or {})}, node=node, **parameters)
 
 
 def author_lantern(editor):
@@ -38,12 +34,12 @@ def author_lantern(editor):
     def profile(y, rows):
         return shape.formula_profile((900, y), {"s": size}, rows)
 
-    plate = lathe(shape, (1280, 0), profile(0, ["0.42 * s; 0", "0.5 * s; 0.06 * s", "0.5 * s; 0.12 * s"]), node=shape.part, segments=6)
+    plate = shape.lathe((1280, 0), profile(0, ["0.42 * s; 0", "0.5 * s; 0.06 * s", "0.5 * s; 0.12 * s"]), node=shape.part, segments=6)
     shape.link(sizes["around"], plate, "segments")
-    core = lathe(shape, (1280, 520), profile(520, ["0.3 * s; 0.1 * s", "0.4 * s; 0.85 * s"]), {"segments": sizes["around"]}, slot=1)
+    core = shape.lathe((1280, 520), profile(520, ["0.3 * s; 0.1 * s", "0.4 * s; 0.85 * s"]), {"segments": sizes["around"]}, slot=1)
 
     with shape.for_each((1700, 1040), "Bars", "box", sizes["around"], total=("int", sizes["around"]), s=size) as each:
-        bar = each.formulas(AROUND + [
+        bar = each.formulas(circle_point() + [
             "vec3 foot = 0.45 * s * cx; 0.1 * s; 0.45 * s * cz",
             "vec3 head = 0.53 * s * cx; 1.04 * s; 0.53 * s * cz",
             "vec3 along = head.x - foot.x; head.y - foot.y; head.z - foot.z",
@@ -54,9 +50,9 @@ def author_lantern(editor):
              node=each.part)
     bars = each.node
 
-    eaves = lathe(shape, (1280, 1560), profile(1560, ["0.6 * s; 1.0 * s", "0.62 * s; 1.08 * s"]), {"segments": sizes["around"]})
+    eaves = shape.lathe((1280, 1560), profile(1560, ["0.6 * s; 1.0 * s", "0.62 * s; 1.08 * s"]), {"segments": sizes["around"]})
     roof_ends = shape.formulas((900, 2340), {"s": size}, ["tip = 1.56 * s"], width=240)
-    roof = lathe(shape, (1280, 2080), profile(2080, ["0.57 * s; 1.06 * s", "0.2 * s; 1.38 * s", "0.11 * s; 1.47 * s"]),
+    roof = shape.lathe((1280, 2080), profile(2080, ["0.57 * s; 1.06 * s", "0.2 * s; 1.38 * s", "0.11 * s; 1.47 * s"]),
                  {"segments": sizes["around"], "top y": roof_ends["tip"]}, top="point")
     loop_rows = shape.formulas((900, 2600), {"s": size, "body": sizes["body"]}, [
         "left = -0.05 * s", "right = 0.05 * s", "low = 1.5 * s", "back = -0.018 * s", "front = 0.018 * s",
@@ -123,7 +119,7 @@ def author_lantern(editor):
 
 # A head of the lamp post in its group: the direction of the arm i and where the head stands.
 def head_rows():
-    return AROUND + ["arm = select(eq(arms, 0), 0, arm_length)", "vec3 at = arm * cx; anchor_y; arm * cz"]
+    return circle_point() + ["arm = select(eq(arms, 0), 0, arm_length)", "vec3 at = arm * cx; anchor_y; arm * cz"]
 
 
 def author_lamp_post(editor):
@@ -160,7 +156,7 @@ def author_lamp_post(editor):
         "2 * m; 0", "2 * m; 0.05 * h", "1.4 * m; 0.07 * h", "1.4 * m; 0.2 * h", "m; 0.22 * h",
         "0.75 * m; top - 1.2 * m", "1.2 * m; top - m", "1.2 * m; top - 0.4 * m", "0.8 * m; top",
     ])
-    post = lathe(shape, (1280, 0), post_rows, {"segments": sizes["around"]}, node=shape.part)
+    post = shape.lathe((1280, 0), post_rows, {"segments": sizes["around"]}, node=shape.part)
 
     with shape.for_each((1700, 640), "Finial", "lathe", sizes["finials"], m=sizes["unit"], top=sizes["shaft_top"], h=height,
                         around=("int", sizes["around"])) as each:
@@ -171,7 +167,7 @@ def author_lamp_post(editor):
 
     with shape.for_each((1700, 1100), "Arms", "box", sizes["arms"], total=("int", sizes["heads"]), arms=("int", sizes["arms"]), m=sizes["unit"],
                         arm_length=arm_length, arm_y=sizes["arm_y"]) as each:
-        arm = each.formulas(AROUND + [
+        arm = each.formulas(circle_point() + [
             "drop = min(0.5 * arm_length, 5 * m)",
             "vec3 a = 0.2 * m * cx; arm_y; 0.2 * m * cz",
             "vec3 b = (arm_length + 0.5 * m) * cx; arm_y; (arm_length + 0.5 * m) * cz",
@@ -217,7 +213,7 @@ def author_lamp_post(editor):
         shape.box((1300, 340), (v["neck_low"], 0.0, v["neck_low"]), (v["neck"], v["neck_high"], v["neck"]), node=each.part, frame=frame)
         plate = shape.box((1300, 860), (v["plate_low"], v["neck"], v["plate_low"]), (v["plate"], v["plate_high"], v["plate"]), frame=frame)
         core_rows = shape.formula_profile((900, 1380), {"m": each.inputs["m"]}, ["0.72 * sqrt(2) * m; 0.75 * m", "1.05 * sqrt(2) * m; 2.4 * m"])
-        core = lathe(shape, (1300, 1380), core_rows, {"frame": frame}, segments=4, phase="side", slot=1)
+        core = shape.lathe((1300, 1380), core_rows, {"frame": frame}, segments=4, phase="side", slot=1)
         parts = [plate, core]
         for k in range(4):
             parts.append(beam(shape, (1300, 1900 + 520 * k), bars[f"foot{k}"], {"direction": bars[f"along{k}"], "length": bars[f"length{k}"]},
@@ -225,7 +221,7 @@ def author_lamp_post(editor):
         parts.append(shape.box((1300, 3980), (v["eaves_near"], v["eaves_low"], v["eaves_near"]), (v["eaves"], v["eaves_high"], v["eaves"]), frame=frame))
         roof_rows = shape.formula_profile((900, 4500), {"m": each.inputs["m"]},
                                           ["1.5 * sqrt(2) * m; 3.2 * m", "0.42 * sqrt(2) * m; 4.02 * m", "0.24 * sqrt(2) * m; 4.22 * m"])
-        parts.append(lathe(shape, (1300, 4500), roof_rows, {"frame": frame, "top y": v["tip"]}, segments=4, phase="side", top="point"))
+        parts.append(shape.lathe((1300, 4500), roof_rows, {"frame": frame, "top y": v["tip"]}, segments=4, phase="side", top="point"))
         for part in parts:
             shape.link(part, each.output, "part")
         shape.placed[each.output] = (1800, 340)
@@ -237,12 +233,12 @@ def author_lamp_post(editor):
         ], width=360)
         frame = shape.part_node("frame", (900, 340), {"origin": v["at"]})
         cup_rows = shape.formula_profile((900, 700), {"m": each.inputs["m"]}, ["0.7 * m; 0", "0.75 * m; 0.25 * m", "1.15 * m; 0.7 * m", "1.15 * m; 0.95 * m"])
-        lathe(shape, (1300, 340), cup_rows, {"frame": frame, "segments": each.inputs["around"]}, node=each.part)
+        shape.lathe((1300, 340), cup_rows, {"frame": frame, "segments": each.inputs["around"]}, node=each.part)
         globe_rows = shape.add_formulas("formula_profile", (900, 1100), {"radius": v["radius"], "center": v["center"]},
                                         rows=["radius * sin(pi * (i + 1) / 6); center - radius * cos(pi * (i + 1) / 6)"])
         count = shape.add("integer", (560, 1100), value=5)
         shape.link(count, globe_rows, "count")
-        globe = lathe(shape, (1300, 860), globe_rows, {"frame": frame, "bottom y": v["low"], "top y": v["high"]}, segments=8, slot=1,
+        globe = shape.lathe((1300, 860), globe_rows, {"frame": frame, "bottom y": v["low"], "top y": v["high"]}, segments=8, slot=1,
                       bottom="point", top="point")
         shape.link(globe, each.output, "part")
         shape.placed[each.output] = (1800, 340)
@@ -258,15 +254,15 @@ def author_lamp_post(editor):
         v = each.formulas(head_rows() + ["wide = 0.07 * m", "narrow = -0.07 * m", "tip = 3.6 * m"] + offsets, width=420)
         frame = shape.part_node("frame", (900, 340), {"origin": v["at"]})
         cup_rows = shape.formula_profile((900, 700), {"m": each.inputs["m"]}, ["0.7 * m; 0", "1.2 * m; 0.25 * m", "1.2 * m; 0.45 * m"])
-        lathe(shape, (1300, 340), cup_rows, {"frame": frame, "segments": each.inputs["around"]}, node=each.part)
+        shape.lathe((1300, 340), cup_rows, {"frame": frame, "segments": each.inputs["around"]}, node=each.part)
         bulb_rows = shape.formula_profile((900, 1100), {"m": each.inputs["m"]},
                                           ["0.55 * m; 0.4 * m", "0.8 * m; 0.75 * m", "0.8 * m; 1.15 * m", "0.5 * m; 1.5 * m"])
-        parts = [lathe(shape, (1300, 860), bulb_rows, {"frame": frame, "segments": each.inputs["around"]}, slot=1)]
+        parts = [shape.lathe((1300, 860), bulb_rows, {"frame": frame, "segments": each.inputs["around"]}, slot=1)]
         for k in range(4):
             parts.append(beam(shape, (1300, 1380 + 520 * k), v[f"foot{k}"], {"direction": v[f"along{k}"], "length": v[f"length{k}"]},
                               (v["narrow"], v["wide"]), (v["narrow"], v["wide"])))
         hat_rows = shape.formula_profile((900, 3460), {"m": each.inputs["m"]}, ["2.6 * m; 2.2 * m", "2.7 * m; 2.36 * m", "0.5 * m; 3.3 * m"])
-        parts.append(lathe(shape, (1300, 3460), hat_rows, {"frame": frame, "segments": each.inputs["around"], "top y": v["tip"]}, top="point"))
+        parts.append(shape.lathe((1300, 3460), hat_rows, {"frame": frame, "segments": each.inputs["around"], "top y": v["tip"]}, top="point"))
         for part in parts:
             shape.link(part, each.output, "part")
         shape.placed[each.output] = (1800, 340)
@@ -280,9 +276,9 @@ def author_lamp_post(editor):
         shape.box((1300, 340), (v["narrow"], v["low"], v["narrow"]), (v["wide"], v["high"], v["wide"]), node=each.part, frame=frame,
                   map_mode="along", map_axis="y")
         shade_rows = shape.formula_profile((900, 700), {"m": each.inputs["m"]}, ["2.4 * m; 0", "2.5 * m; 0.16 * m", "m; 0.9 * m", "0.45 * m; 1.05 * m"])
-        shade = lathe(shape, (1300, 860), shade_rows, {"frame": frame, "segments": each.inputs["around"], "top y": v["tip"]}, top="point")
+        shade = shape.lathe((1300, 860), shade_rows, {"frame": frame, "segments": each.inputs["around"], "top y": v["tip"]}, top="point")
         disc_rows = shape.formula_profile((900, 1400), {"m": each.inputs["m"]}, ["1.5 * m; -0.25 * m", "1.75 * m; 0.05 * m"])
-        disc = lathe(shape, (1300, 1380), disc_rows, {"frame": frame, "segments": each.inputs["around"]}, slot=1)
+        disc = shape.lathe((1300, 1380), disc_rows, {"frame": frame, "segments": each.inputs["around"]}, slot=1)
         for part in (shade, disc):
             shape.link(part, each.output, "part")
         shape.placed[each.output] = (1800, 340)
