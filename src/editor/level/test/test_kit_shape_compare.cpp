@@ -7,9 +7,11 @@
 
 #include "erhe_geometry/geometry.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <functional>
 
 // compare_kit_shapes() decides whether a converted shape may replace its original: each kind of difference is found, by name.
@@ -224,6 +226,74 @@ TEST(Kit_shape_compare, finds_a_difference_at_two_other_labels_alone)
     Kit_shape_definition converted = reference;
     converted.get_ceiling_scale = [](const Kit_parameter_values& values) { return ((values.get_enum("cap") == "square") && (values.get_enum("shading") == "faceted")) ? 2.0f : 1.0f; };
     EXPECT_NE(compare_kit_shapes_over_sweep(reference, converted).find("ceiling scale: 2, not 1"), std::string::npos);
+}
+
+// One bit of a step decides a count where a length is a whole number of steps and a half.
+TEST(Kit_shape_compare, finds_a_count_by_a_step_of_another_rounding)
+{
+    const auto make = [](const auto& get_step) {
+        Kit_shape_definition shape = get_shape("basic.block");
+        shape.generator = [f = shape.generator, get_step](const Kit_parameter_values& values, GEO::Mesh& mesh) {
+            f(values, mesh);
+            mesh.vertices.create_vertices(static_cast<GEO::index_t>(std::lround(values.get_float("width") / get_step(values.get_float("depth")))));
+        };
+        return shape;
+    };
+    const Kit_shape_definition reference = make([](const float depth) { return 0.2f + (0.01f * depth); });
+    EXPECT_EQ(compare_kit_shapes_over_sweep(reference, make([](const float depth) { return static_cast<float>(static_cast<double>(0.2f) + static_cast<double>(0.01f * depth)); })), "");
+    EXPECT_NE(compare_kit_shapes_over_sweep(reference, make([](const float depth) { return static_cast<float>(0.2 + static_cast<double>(0.01f * depth)); })).find("where the shape steps: vertex count"), std::string::npos);
+}
+
+TEST(Kit_shape_compare, finds_a_place_that_steps_elsewhere)
+{
+    const auto make = [](const float course) {
+        return [course](Kit_shape_definition& shape) {
+            shape.generator = [f = shape.generator, course](const Kit_parameter_values& values, GEO::Mesh& mesh) {
+                f(values, mesh);
+                erhe::geometry::set_pointf(mesh.vertices, 0, GEO::vec3f{0.0f, 0.25f * std::round(values.get_float("height") / course), 0.0f});
+            };
+        };
+    };
+    Kit_shape_definition reference = get_shape("basic.block");
+    Kit_shape_definition converted = reference;
+    make(0.25f)(reference);
+    make(0.250001f)(converted);
+    EXPECT_NE(compare_kit_shapes_over_sweep(reference, converted).find("where the shape steps: vertex 0 position"), std::string::npos);
+}
+
+// The numbers of the messages are alike within a unit of their last digit, so the place where a check fails tells.
+TEST(Kit_shape_compare, finds_a_check_that_is_off_by_a_millimetre)
+{
+    const auto add_combination = [](const float limit) {
+        Kit_shape_definition shape = get_shape("basic.block");
+        shape.check_combination = [limit](const Kit_parameter_values& values) {
+            const float width = values.get_float("width");
+            return (width < limit) ? fmt::format("the width {:.3f} m is less than {:.3f} m", width, limit) : std::string{};
+        };
+        return shape;
+    };
+    const auto add_walkability = [](const float more) {
+        Kit_shape_definition shape = get_shape("basic.block");
+        shape.check_walkability = [more](const Kit_parameter_values& values, const Kit_agent& agent) {
+            const float width = values.get_float("width") + more;
+            const float least = (2.0f * agent.radius) + kit_opening_margin;
+            return (width < least) ? fmt::format("the width {:.3f} m is less than {:.3f} m", width, least) : std::string{};
+        };
+        return shape;
+    };
+    const auto add_slope = [](const float more) {
+        Kit_shape_definition shape = get_shape("basic.block");
+        shape.check_walkability = [more](const Kit_parameter_values&, const Kit_agent& agent) {
+            return (30.0f + more > agent.max_slope_degrees) ? fmt::format("{:.2f} is steeper than {:.2f}", 30.0f + more, agent.max_slope_degrees) : std::string{};
+        };
+        return shape;
+    };
+    EXPECT_EQ(compare_kit_shapes_over_sweep(add_combination(0.8f), add_combination(0.800001f)), ""); // a formula rounds elsewhere
+    EXPECT_EQ(compare_kit_shapes_over_sweep(add_walkability(0.0f), add_walkability(0.000001f)), "");
+    EXPECT_EQ(compare_kit_shapes_over_sweep(add_slope(0.0f),       add_slope(0.00001f)), "");
+    EXPECT_NE(compare_kit_shapes_over_sweep(add_combination(0.8f), add_combination(0.801f)).find("limit of a check at 'width'"), std::string::npos);
+    EXPECT_NE(compare_kit_shapes_over_sweep(add_walkability(0.0f), add_walkability(0.001f)).find("limit of a check at "), std::string::npos);
+    EXPECT_NE(compare_kit_shapes_over_sweep(add_slope(0.0f),       add_slope(0.01f)).find("limit of a check at the agent's max slope"), std::string::npos);
 }
 
 TEST(Kit_shape_compare, finds_a_difference_at_the_values)

@@ -154,14 +154,6 @@
             "source_slot": 0
         },
         {
-            "sink_node": 9,
-            "sink_pin": "post_top",
-            "sink_slot": 9,
-            "source_node": 8,
-            "source_pin": "post_top",
-            "source_slot": 14
-        },
-        {
             "sink_node": 10,
             "sink_pin": "origin",
             "sink_slot": 0,
@@ -1242,10 +1234,6 @@
                     {
                         "name": "slant",
                         "value": 0.0
-                    },
-                    {
-                        "name": "post_top",
-                        "value": 0.0
                     }
                 ],
                 "rows": [
@@ -1264,7 +1252,7 @@
                     "strut_low = -strut_high",
                     "strut_front = 0.2 * post",
                     "strut_back = -strut_front",
-                    "top_clear = width - post - 2 * post_top * slant",
+                    "top_clear = width - post - 2 * strut_top * slant",
                     "clear_height = nuki_y - 0.5 * nuki_height"
                 ]
             },

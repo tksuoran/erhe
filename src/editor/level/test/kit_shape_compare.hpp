@@ -20,6 +20,7 @@ namespace editor::kit_test {
 
 // What the test of a converted shape runs: for the defaults and each other label the insides of the ranges, a series of
 // values over all of them and the range corners; for each two other labels the insides and the series; for three seeds the series.
+// Also the places near the first where the reference steps or a check starts to fail (doc/editor/level_kit_graph_shapes.md "Converting a C++ shape").
 [[nodiscard]] auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string;
 
 } // namespace editor::kit_test

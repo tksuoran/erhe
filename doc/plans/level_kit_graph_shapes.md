@@ -78,7 +78,7 @@ are under "Decisions".
 ### Next steps
 
 78 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 6 are built, and unit 7 but `architecture.column`; all but `architecture.tunnel` is reviewed by Fable. Unit 8 is built. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+Units 0 to 8 are built but for `architecture.column`, and reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
@@ -143,8 +143,8 @@ disk.
    - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `roof`, `spiral_stairs`, `stairs`, `tower`, `tunnel`, `window_wall` (its sums by `point_at`); `harbour.boat`; `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
    - the tower's wall is the node `ring_wall`, whose block the C++ tower calls too. In formulas the order of the corners and jambs is a state carried from cell to cell, which the points, the texture, the facets and the level faces would each repeat for six bands and 28 cells, more points than a list takes;
    - open: `architecture.column`: the order with leaves waits for the leaf node (unit 9).
-   - The Fable review of units 6 and 7 is done and its findings are fixed; `architecture.tunnel` is not part of it.
-8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"), and a graph takes the same draws by their number ("Converting a C++ shape" in `doc/editor/level_kit_graph_shapes.md`), so the two are compared exactly without a change of the generators.
+   - The Fable review of units 6 and 7 is done and its findings are fixed; that of unit 8 takes in `architecture.tunnel`.
+8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"), and a graph takes the same draws by their number ("Converting a C++ shape" in `doc/editor/level_kit_graph_shapes.md`), so the two are compared exactly. The draws need no change of a generator; four of them compute in double in part, as the formulas do, where a last bit shows: `ruin.cracked_floor` in all (its corners are made anew), the break of `ruin.broken_wall`, the angle of a tumbled block of `ruin.rubble`, and the angles of the drums of `ruin.broken_pillar`.
    - built: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`; `prop.signpost`; `light.fire`; `ruin.broken_pillar`, `broken_wall`, `rubble`, `cracked_floor`; `traversal.rope_bridge`. `lathe` has the pin `point scales` for the hoop of the pile cluster.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
@@ -178,9 +178,15 @@ Ruled by the user on 2026-12-23:
 - **Complex nature shapes** use shared C++ nodes for their algorithms, composed
   by the graph ("yes we prefer reuse").
 
-Made by the orchestrator, for the user's review: check messages print lengths with
-3 decimals and angles with 2, and such a number may differ by one unit of its last
-digit, since formulas compute in double and C++ in float.
+Made by the orchestrator, for the user's review:
+
+- Check messages print lengths with
+  3 decimals and angles with 2, and such a number may differ by one unit of its last
+  digit, since formulas compute in double and C++ in float. The place where a check starts to fail is alike within 1e-5.
+- The hard edge angle is 50 degrees of `ruin.broken_pillar` and `basic.cylinder` and 46 of
+  `architecture.tunnel`, each 45 before, at which the sides of 8 (the tunnel's head of 4) segments meet: a last bit chose which
+  edges were hard. Those are smooth now, and other looks are as before. Left as they are, since another angle changes
+  ordinary looks: `architecture.pillar` (round, 8 sides) and `ruin.broken_arch` (4 or 5 segments of a true circle), both 45.
 
 ## Source facts
 

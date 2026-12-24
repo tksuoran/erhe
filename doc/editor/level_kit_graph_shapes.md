@@ -288,7 +288,20 @@ defaults and each other enum label, one parameter at a time, through the range
 corners, a value inside each range, multiples of each default, lengths at and one
 bit beside a multiple of another length, and sets of values spread over the
 ranges; those sets for several seeds too, and the insides and the sets for each pair
-of other labels of two enums. Walkability is asked for the default
+of other labels of two enums. Beside each set of the defaults and of a label it looks for two
+kinds of places, by halving an interval of one parameter at a time:
+
+- where the C++ shape steps, so a count changes or a point jumps by a millimetre or more. Both
+  shapes are compared at the two neighbouring floats on the sides of it, whatever formula the count or the
+  place comes from: the file rounds as the C++ does or fails there.
+- where a check starts to fail, by a parameter or by a field of the agent. The file's check
+  passes and fails 1e-5 (of the unit) before and after it too, so a limit that is off by a
+  millimetre is found though both messages print alike.
+
+The number of tiles around a round form is a rounded length as well, which the sweep does not look for: at
+half a tile a last bit may give the file one tile more or less than the C++ shape.
+
+Walkability is asked for the default
 agent and for four that are stricter in one field each. Two check messages are
 equal when their texts and numbers are; numbers that both print two or more
 decimals, as many as the other, may differ by one unit of the last digit, since
@@ -313,13 +326,17 @@ the last bit of points that nearly coincide.
 
 A seeded shape is compared as every other one, its mesh at each seed too. A generator draws
 from one stream in order, and draw n of a stream is what a `random` node gives at the index n, so its
-graph takes the same draws by a `random` node without a stream name (`Shape_author.draw()`) or by `draw(seed, n)` in a
-formula (`drawn()` in `scripts/kit_shape_authors/common.py`): in a loop of k draws the
+graph takes the same draws by `draw(seed, n)` in a
+formula (`drawn()` in `scripts/kit_shape_authors/common.py`) or by a `random` node without a stream name: in a loop of k draws the
 index is `first + k * i + j`. What a generator carries over its drawn indices, or the highest of them, is a row of a
 list ("Formula profile" in `doc/editor/geometry_nodes.md`), as in `ruin.broken_wall`, `ruin.rubble` and
-`traversal.rope_bridge`. A piece keeps its look at its seed when its shape becomes a file. Where a last bit decides
-(a hard edge at 45 degrees, an angle of many turns), the generator computes in double and rounds where the rows of
-the formulas do, as `ruin.broken_pillar` does. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
+`traversal.rope_bridge`. A piece keeps its look at its seed when its shape becomes a file. Where a last bit shows,
+the generator computes in double and rounds where the rows of the formulas do: `ruin.cracked_floor` in all, the
+break of `ruin.broken_wall` (steep in a high wall), the angle of a tumbled block of `ruin.rubble` (up to 19 turns), the angles of the
+drums of `ruin.broken_pillar` (metres from the origin), and the plan angle of a point of `architecture.tower`.
+Elsewhere a formula that decides a count, a comparison or a rounded place has the roundings of the C++ by `single()`, of
+each constant that is no float too: `single(single(0.2) + gap)`. A hard edge angle is one that no count of equal sides
+meets at, such as 50 degrees, else a last bit chooses which edges are hard. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
 draw otherwise than its C++ shape. `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all

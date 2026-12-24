@@ -314,10 +314,10 @@
                             ],
                             "rows": [
                                 "side = 2 * i - 1",
-                                "vec3 neck = side * 0.5 * m * hw; 0.89 * height; 0",
-                                "vec3 elbow = side * 0.84 * hw; 0.87 * height; 0",
-                                "vec3 low = elbow.x; elbow.y + 0.3 * thick; 0",
-                                "vec3 shoulder = side * 0.8 * hw; 0.62 * height; 0",
+                                "vec3 neck = side * single(0.5 * m) * hw; single(0.89) * height; 0",
+                                "vec3 elbow = side * single(0.84) * hw; single(0.87) * height; 0",
+                                "vec3 low = elbow.x; elbow.y + single(single(0.3) * thick); 0",
+                                "vec3 shoulder = side * single(0.8) * hw; single(0.62) * height; 0",
                                 "vec3 first = elbow.x - neck.x; elbow.y - neck.y; 0",
                                 "vec3 second = shoulder.x - low.x; shoulder.y - low.y; 0",
                                 "first_length = sqrt(first.x * first.x + first.y * first.y)",
@@ -407,7 +407,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_1daec50ff003bf53"
+            "name": "geometry_group_47331fa712944bb0"
         }
     ],
     "label": "Pot",
@@ -969,7 +969,7 @@
                     "hw = width / 2",
                     "int around = max(segments, 6)",
                     "int handles = 2 * eq(form, 1)",
-                    "thick = 0.12 * hw"
+                    "thick = single(0.12) * hw"
                 ]
             },
             "type": "formulas",
@@ -1190,7 +1190,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_1daec50ff003bf53",
+            "type": "geometry_group_47331fa712944bb0",
             "x": 1600.0,
             "y": 700.0
         },

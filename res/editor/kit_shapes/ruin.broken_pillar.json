@@ -14,48 +14,40 @@
                     },
                     {
                         "sink_node": 10,
-                        "sink_pin": "seed",
-                        "sink_slot": 0,
-                        "source_node": 3,
-                        "source_pin": "int",
-                        "source_slot": 0
-                    },
-                    {
-                        "sink_node": 10,
-                        "sink_pin": "n",
-                        "sink_slot": 1,
-                        "source_node": 9,
-                        "source_pin": "count",
-                        "source_slot": 1
-                    },
-                    {
-                        "sink_node": 10,
-                        "sink_pin": "sides",
-                        "sink_slot": 2,
-                        "source_node": 5,
-                        "source_pin": "int",
-                        "source_slot": 0
-                    },
-                    {
-                        "sink_node": 10,
                         "sink_pin": "i",
-                        "sink_slot": 3,
+                        "sink_slot": 0,
                         "source_node": 9,
                         "source_pin": "index",
                         "source_slot": 0
                     },
                     {
                         "sink_node": 10,
+                        "sink_pin": "seed",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
                         "sink_pin": "width",
-                        "sink_slot": 4,
+                        "sink_slot": 2,
                         "source_node": 4,
                         "source_pin": "float",
                         "source_slot": 0
                     },
                     {
                         "sink_node": 10,
+                        "sink_pin": "sides",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
                         "sink_pin": "radius",
-                        "sink_slot": 5,
+                        "sink_slot": 4,
                         "source_node": 6,
                         "source_pin": "float",
                         "source_slot": 0
@@ -63,7 +55,7 @@
                     {
                         "sink_node": 10,
                         "sink_pin": "around",
-                        "sink_slot": 6,
+                        "sink_slot": 5,
                         "source_node": 7,
                         "source_pin": "float",
                         "source_slot": 0
@@ -71,10 +63,18 @@
                     {
                         "sink_node": 10,
                         "sink_pin": "start",
-                        "sink_slot": 7,
+                        "sink_slot": 6,
                         "source_node": 8,
                         "source_pin": "float",
                         "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "n",
+                        "sink_slot": 7,
+                        "source_node": 9,
+                        "source_pin": "count",
+                        "source_slot": 1
                     },
                     {
                         "sink_node": 11,
@@ -296,25 +296,22 @@
                         "parameters": {
                             "inputs": [
                                 {
-                                    "name": "seed",
-                                    "value": 0.0
-                                },
-                                {
-                                    "name": "n",
-                                    "type": "int",
-                                    "value": 0
-                                },
-                                {
-                                    "name": "sides",
-                                    "value": 0.0
-                                },
-                                {
                                     "name": "i",
                                     "value": 0.0
                                 },
                                 {
+                                    "name": "seed",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
                                     "name": "width",
                                     "value": 0.0
+                                },
+                                {
+                                    "name": "sides",
+                                    "type": "int",
+                                    "value": 0
                                 },
                                 {
                                     "name": "radius",
@@ -327,6 +324,11 @@
                                 {
                                     "name": "start",
                                     "value": 0.0
+                                },
+                                {
+                                    "name": "n",
+                                    "type": "int",
+                                    "value": 0
                                 }
                             ],
                             "rows": [
@@ -406,7 +408,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_01fd8bede4dd54ba"
+            "name": "geometry_group_fedea8a6b057e060"
         }
     ],
     "label": "Broken pillar",
@@ -978,7 +980,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_01fd8bede4dd54ba",
+            "type": "geometry_group_fedea8a6b057e060",
             "x": 1660.0,
             "y": 560.0
         },
@@ -990,7 +992,7 @@
                 "description": "Ruined pillar at its origin with the parameters of the pillar: its stump, standing a share of the height under a slanting break, and fallen drums lying on their sides about it, each with one slanting end.",
                 "display_name": "Broken pillar",
                 "foliage_radius": null,
-                "hard_edge_angle": 45.0,
+                "hard_edge_angle": 50.0,
                 "id": "ruin.broken_pillar",
                 "kit": "ruin",
                 "material_slots": [

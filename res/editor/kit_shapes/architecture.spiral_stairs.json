@@ -282,8 +282,8 @@
                                 }
                             ],
                             "rows": [
-                                "front = (i - 0.12) * angle",
-                                "back = (i + 1.1) * angle",
+                                "front = single(i - single(0.12)) * angle",
+                                "back = single(i + single(1.1)) * angle",
                                 "top = step_rise * (i + 1)",
                                 "bottom = max(top - thickness, 0)"
                             ]
@@ -321,7 +321,7 @@
                             "rows": [
                                 "int k = select(lt(side, 0), 4 - i, i)",
                                 "r = select(or(eq(k, 0), eq(k, 4)), 0.5 * newel, radius)",
-                                "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * (front + back), back))",
+                                "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * single(front + back), back))",
                                 "side * r * cos(a); -r * sin(a)"
                             ]
                         },
@@ -333,7 +333,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_9e8d89e813562868"
+            "name": "geometry_group_09dc1267ab404894"
         }
     ],
     "label": "Spiral stairs",
@@ -1068,7 +1068,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_9e8d89e813562868",
+            "type": "geometry_group_09dc1267ab404894",
             "x": 1100.0,
             "y": 0.0
         },

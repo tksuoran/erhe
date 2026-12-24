@@ -14,7 +14,7 @@ def author_ladder(editor):
     shape.seed((-300, 0))
 
     # Equal steps from the ground to the top, each at most the spacing; the rungs are one less.
-    rungs = shape.expression((320, 80), "ceil(a / b - 0.0001) - 1", height, spacing)
+    rungs = shape.expression((320, 80), "ceil(single(single(a / b) - single(0.0001))) - 1", height, spacing)
     rise = shape.expression((640, 80), "a / (b + 1)", height, rungs)
     count = shape.add("integer", (640, -20))
     shape.link(rungs, count, "value")
@@ -282,7 +282,7 @@ def author_rope_bridge(editor):
     # The deck hangs in a parabola: its walking surface is at low + drop * (2 * x / span) ^ 2.
     sizes = shape.formulas((340, 0), {"span": span, "width": width, "sag": sag, "gap": plank_gap, "missing": missing, "rail": rail}, [
         # single(): a count from a length
-        "int planks = clamp(round(single(span / single(0.2 + gap))), 4, 64)",
+        "int planks = clamp(round(single(span / single(single(0.2) + gap))), 4, 64)",
         "pitch = span / planks",                                 # a plank and its gap
         "wide = pitch * 0.2 / (0.2 + gap)",                      # of a plank
         "drop = sag * span",

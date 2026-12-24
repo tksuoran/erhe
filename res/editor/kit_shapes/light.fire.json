@@ -327,18 +327,18 @@
                     },
                     {
                         "sink_node": 6,
-                        "sink_pin": "seed",
+                        "sink_pin": "i",
                         "sink_slot": 0,
-                        "source_node": 3,
-                        "source_pin": "int",
+                        "source_node": 5,
+                        "source_pin": "index",
                         "source_slot": 0
                     },
                     {
                         "sink_node": 6,
-                        "sink_pin": "i",
+                        "sink_pin": "seed",
                         "sink_slot": 1,
-                        "source_node": 5,
-                        "source_pin": "index",
+                        "source_node": 3,
+                        "source_pin": "int",
                         "source_slot": 0
                     },
                     {
@@ -495,12 +495,13 @@
                         "parameters": {
                             "inputs": [
                                 {
-                                    "name": "seed",
+                                    "name": "i",
                                     "value": 0.0
                                 },
                                 {
-                                    "name": "i",
-                                    "value": 0.0
+                                    "name": "seed",
+                                    "type": "int",
+                                    "value": 0
                                 },
                                 {
                                     "name": "s",
@@ -549,7 +550,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_3cd1366b0e304392"
+            "name": "geometry_group_ebffa184b917af10"
         }
     ],
     "label": "Fire",
@@ -1785,7 +1786,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_3cd1366b0e304392",
+            "type": "geometry_group_ebffa184b917af10",
             "x": 1800.0,
             "y": 4000.0
         },

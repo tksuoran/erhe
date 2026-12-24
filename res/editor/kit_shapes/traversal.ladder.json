@@ -2,6 +2,30 @@
     "label": "Ladder",
     "links": [
         {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
             "sink_node": 6,
             "sink_pin": "a",
             "sink_slot": 0,
@@ -434,6 +458,22 @@
             "source_slot": 0
         },
         {
+            "sink_node": 31,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 32,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 31,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 33,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
             "sink_node": 33,
             "sink_pin": "y",
             "sink_slot": 2,
@@ -466,54 +506,6 @@
             "source_slot": 0
         },
         {
-            "sink_node": 1,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 2,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 4,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 5,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 31,
-            "sink_pin": "connectors",
-            "sink_slot": 9,
-            "source_node": 32,
-            "source_pin": "connector",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 31,
-            "sink_pin": "connectors",
-            "sink_slot": 9,
-            "source_node": 33,
-            "source_pin": "connector",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 35,
-            "sink_pin": "parameter",
-            "sink_slot": 0,
-            "source_node": 2,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
             "sink_node": 31,
             "sink_pin": "handles",
             "sink_slot": 10,
@@ -522,7 +514,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 36,
+            "sink_node": 35,
             "sink_pin": "parameter",
             "sink_slot": 0,
             "source_node": 2,
@@ -538,10 +530,10 @@
             "source_slot": 0
         },
         {
-            "sink_node": 37,
+            "sink_node": 36,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 1,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -551,6 +543,14 @@
             "sink_slot": 10,
             "source_node": 37,
             "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 37,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
             "source_slot": 0
         }
     ],
@@ -681,7 +681,7 @@
                 "d": 0.0,
                 "e": 0.0,
                 "f": 0.0,
-                "formula": "ceil(a / b - 0.0001) - 1",
+                "formula": "ceil(single(single(a / b) - single(0.0001))) - 1",
                 "g": 0.0,
                 "h": 0.0
             },

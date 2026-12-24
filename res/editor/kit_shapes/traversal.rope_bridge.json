@@ -1908,7 +1908,7 @@
                     }
                 ],
                 "rows": [
-                    "int planks = clamp(round(single(span / single(0.2 + gap))), 4, 64)",
+                    "int planks = clamp(round(single(span / single(single(0.2) + gap))), 4, 64)",
                     "pitch = span / planks",
                     "wide = pitch * 0.2 / (0.2 + gap)",
                     "drop = sag * span",

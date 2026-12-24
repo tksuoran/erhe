@@ -1,11 +1,9 @@
 """The Shape_author of scripts/kit_shape_author.py and the helpers that shapes share."""
 
-import math
 import os
 
 WINDOW = "Geometry Graph"
 IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
-TURN = 2 * math.pi  # the end of the draws of an angle
 SEED = {"name": "seed", "type": "int", "default": 1, "min": 0, "max": 1000000, "description": "Random seed; equal seeds give equal meshes and equal derived values"}
 
 
@@ -15,7 +13,7 @@ def circle_point(index="i", count="total", angle="angle", x="cx", z="cz"):
 
 
 def drawn(index, low=0, high=1):
-    """The draw `index` of `seed`, an input, from low to high, in a formula: what Shape_author.draw() gives as a node."""
+    """The draw `index` of `seed`, an input, from low to high, in a formula. The C++ shapes take their draws in this order."""
     return f"lerp({low}, {high}, draw(seed, {index}))"
 
 
@@ -60,8 +58,8 @@ class For_each:
         return self
 
     def formulas(self, rows, width=340, position=(340, 340), **more):
-        """Formulas in the body over i, the inputs of the group and more of them, name=source."""
-        inputs = {**more, "i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}}
+        """Formulas in the body over i, the inputs of the group and more of them, name=source, which may give an input of the group a type."""
+        inputs = {"i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}, **more}
         return self.shape.formulas(position, inputs, rows, width=width)
 
     def boxes(self, *specs):
@@ -176,17 +174,6 @@ class Shape_author:
         node = self.input(position, **SEED)
         for derived in self.derived_inputs:
             self.link(node, derived, "seed")
-        return node
-
-    def draw(self, position, seed, index, low, high):
-        """The draw `index`, a number or a source, of a seed, from low to high. The stream without a name is that of the C++ shapes, which
-        take its draws in their order."""
-        node = self.add("random", position, stream="", minimum=low, maximum=high)
-        self.link(seed, node, "seed")
-        if self.is_number(index):
-            self.set(node, index=index)
-        else:
-            self.link(index, node, "index")
         return node
 
     def shape_output(self, position, members, part, **parameters):

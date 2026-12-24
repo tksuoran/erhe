@@ -42,31 +42,31 @@ namespace {
     return Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}};
 }
 
-// A ring of `segments` points about the frame's y from 0 up to a cut through length on the axis that rises by `slope` for
-// each meter toward the angle `turn` in the frame's x and z, a loft of two rings between two polygons. A side faces x.
+// A ring of `segments` points about the frame's y from y0 up to a cut through y1 on the axis that rises by `cut` for
+// each meter along the frame's x and z, a loft of two rings between two polygons.
 void add_cut_prism(
-    Kit_mesh_builder& builder,
-    const Kit_frame&  place,
-    const int         segments,
-    const float       radius,
-    const float       length,
-    const float       slope,
-    const float       turn
+    Kit_mesh_builder&     builder,
+    const Kit_frame&      place,
+    const int             segments,
+    const Kit_lathe_phase phase,
+    const float           radius,
+    const float           y0,
+    const float           y1,
+    const glm::vec2&      cut
 )
 {
-    // In double, as the formulas of the file compute it: with 8 sides a last bit decides which edges are hard.
     std::vector<glm::vec2> outline;
     for (int i = 0; i < segments; ++i) {
-        const double angle = static_cast<double>(static_cast<float>(std::numbers::pi * ((2 * i) + 1) / segments)); // a side faces +X
-        outline.push_back(glm::vec2{static_cast<float>(static_cast<double>(radius) * std::cos(angle)), static_cast<float>(-static_cast<double>(radius) * std::sin(angle))});
+        outline.push_back(get_kit_lathe_point(i, segments, phase));
     }
     std::vector<glm::vec3> points;
-    for (const glm::vec2& point : outline) {
-        points.push_back(place.at(glm::vec3{point.x, 0.0f, point.y}));
+    for (const glm::vec2& unit : outline) {
+        const glm::vec2 point = radius * unit;
+        points.push_back(place.at(glm::vec3{point.x, y0, point.y}));
     }
-    for (const glm::vec2& point : outline) {
-        const double along = (static_cast<double>(point.x) * std::cos(static_cast<double>(turn))) + (static_cast<double>(point.y) * std::sin(static_cast<double>(turn)));
-        points.push_back(place.at(glm::vec3{point.x, static_cast<float>(static_cast<double>(length) + (static_cast<double>(slope) * along)), point.y}));
+    for (const glm::vec2& unit : outline) {
+        const glm::vec2 point = radius * unit;
+        points.push_back(place.at(glm::vec3{point.x, y1 + glm::dot(cut, point), point.y}));
     }
     // The length around is the nominal circle's, as the point count follows the detail; the cut's slant is the band's.
     std::vector<float> ring_t;
@@ -89,50 +89,44 @@ void add_cut_prism(
 constexpr uint32_t broken_pillar_slot = 0;
 constexpr int      broken_pillar_drums = 3;
 
-// Its numbers are rounded where the formulas of its file round them (add_cut_prism()).
 void generate_broken_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
-    constexpr double pi = std::numbers::pi;
-    const bool   round    = (values.get_enum("profile") == "round");
-    const double width    = static_cast<double>(values.get_float("width"));
-    const float  standing = static_cast<float>(static_cast<double>(values.get_float("standing")) * static_cast<double>(values.get_float("height")));
-    const int    fallen   = std::clamp(values.get_int("fallen"), 0, broken_pillar_drums);
-    const int    segments = round ? std::max(values.get_int("segments"), 3) : 4;
+    const bool  round    = (values.get_enum("profile") == "round");
+    const float width    = values.get_float("width");
+    const float standing = values.get_float("standing") * values.get_float("height");
+    const int   fallen   = std::clamp(values.get_int("fallen"), 0, broken_pillar_drums);
+    const int   segments = round ? std::max(values.get_int("segments"), 3) : 4;
     // A square pillar's ring is its four corners.
-    const float radius = static_cast<float>(width * (round ? 0.5 : (0.5 * std::sqrt(2.0))));
+    const float radius   = round ? (0.5f * width) : (0.5f * width * std::numbers::sqrt2_v<float>);
     Kit_random random{values.get_seed()};
-    const auto draw = [&random](const double low, const double high) -> double {
-        return low + ((high - low) * static_cast<double>(random.next_unit()));
-    };
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(broken_pillar_slot);
     {
-        const double steep = draw(0.15, 0.45);
-        const float  turn  = static_cast<float>(draw(0.0, 2.0 * pi));
-        const float  slope = static_cast<float>(std::min(steep, 0.6 * static_cast<double>(standing) / static_cast<double>(radius)));
-        add_cut_prism(builder, Kit_frame{}, segments, radius, standing, slope, turn);
+        const float steep = random.next_range(0.15f, 0.45f);
+        const float turn  = random.next_range(0.0f, kit_two_pi);
+        const float slope = std::min(steep, 0.6f * standing / radius);
+        add_cut_prism(builder, Kit_frame{}, segments, Kit_lathe_phase::side, radius, 0.0f, standing, slope * glm::vec2{std::cos(turn), std::sin(turn)});
     }
     // Each drum lies on a side in its own sector about the stump, one end broken on a slant.
-    const float axis_y = static_cast<float>(static_cast<double>(radius) * std::cos(pi / segments));
-    const float start  = static_cast<float>(draw(0.0, 2.0 * pi));
+    const float axis_y = radius * get_kit_lathe_point(0, segments, Kit_lathe_phase::side).x;
+    // Angles in double, rounded once: a last bit is 1e-5 m at the drums of a wide pillar.
+    constexpr double turn_angle = 2.0 * std::numbers::pi;
+    const float      start      = static_cast<float>(turn_angle * static_cast<double>(random.next_unit()));
     for (int k = 0; k < fallen; ++k) {
-        const double sway    = draw(-0.25, 0.25);
-        const float  away    = static_cast<float>(width * draw(1.3, 2.0));
-        const float  length  = static_cast<float>(width * draw(0.7, 1.3));
-        const double heading = static_cast<double>(static_cast<float>(draw(0.0, 2.0 * pi)));
-        const double steep   = draw(0.1, 0.35);
-        const float  turn    = static_cast<float>(draw(0.0, 2.0 * pi));
-        const double angle   = static_cast<double>(static_cast<float>(std::fmod(static_cast<double>(start) + (2.0 * pi * (k + sway) / fallen), 2.0 * pi)));
-        const float  slope   = static_cast<float>(std::min(steep, 0.4 * static_cast<double>(length) / static_cast<double>(radius)));
-        const double half    = static_cast<double>(length) / 2.0;
-        const double off     = static_cast<double>(static_cast<float>(static_cast<double>(away) + half));
-        const glm::vec3 along {static_cast<float>(std::cos(heading)), 0.0f, static_cast<float>(-std::sin(heading))};
-        const glm::vec3 origin{
-            static_cast<float>((off * std::cos(angle)) - (half * static_cast<double>(along.x))),
-            axis_y,
-            static_cast<float>((-off * std::sin(angle)) - (half * static_cast<double>(along.z)))
-        };
-        add_cut_prism(builder, make_kit_frame_along(origin, along), segments, radius, length, slope, turn);
+        const float     sway    = draw_kit_signed(random);
+        const float     away    = random.next_range(1.3f, 2.0f);
+        const float     longer  = random.next_range(0.7f, 1.3f);
+        const float     heading = static_cast<float>(turn_angle * static_cast<double>(random.next_unit()));
+        const float     steep   = random.next_range(0.1f, 0.35f);
+        const float     turn    = random.next_range(0.0f, kit_two_pi);
+        const float     length  = longer * width;
+        const double    turns   = (static_cast<double>(k) + (0.25 * static_cast<double>(sway))) / static_cast<double>(fallen);
+        const float     angle   = static_cast<float>(std::fmod(static_cast<double>(start) + (turn_angle * turns), turn_angle));
+        const glm::vec3 along   = get_kit_around_y(heading);
+        const glm::vec3 center  = ((away * width) + (0.5f * length)) * get_kit_around_y(angle);
+        const Kit_frame place = make_kit_frame_along(center - ((0.5f * length) * along) + (axis_y * kit_y_axis), along);
+        const float     slope   = std::min(steep, 0.4f * length / radius);
+        add_cut_prism(builder, place, segments, Kit_lathe_phase::side, radius, 0.0f, length, slope * glm::vec2{std::cos(turn), std::sin(turn)});
     }
     builder.write(mesh);
 }
@@ -212,9 +206,9 @@ void generate_broken_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(broken_arch_slot);
     // The angles of an arm from its foot to its break at `reach`: even, or even up to the crown and one segment
-    // beyond it, so that no segment lies across the crown.
+    // beyond it, so that no segment lies across the crown; just beyond it that segment would have no length.
     const auto get_angle = [bands](const float reach, const int i) -> float {
-        if (reach <= (0.5f * kit_pi)) {
+        if (reach <= (1.0001f * (0.5f * kit_pi))) {
             return reach * static_cast<float>(i) / static_cast<float>(bands);
         }
         return (i == bands) ? reach : ((0.5f * kit_pi) * static_cast<float>(i) / static_cast<float>(bands - 1));
@@ -948,7 +942,7 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         shape.material_slots  = {"trim"};
         shape.normal_style    = Kit_normal_style::smooth_with_hard_edges;
-        shape.hard_edge_angle_degrees = 45.0f;
+        shape.hard_edge_angle_degrees = 50.0f; // no count of equal sides meets at it
         shape.default_shading = Kit_shading::smooth;
         shape.triangle_budget = 60;
         shape.collision       = Kit_collision::triangle_mesh;
@@ -1218,7 +1212,7 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         shape.material_slots    = {"stone", "floor"};
         shape.normal_style      = Kit_normal_style::smooth_with_hard_edges;
-        shape.hard_edge_angle_degrees = 45.0f;
+        shape.hard_edge_angle_degrees = 46.0f; // the head of four segments meets at 45
         shape.default_shading   = Kit_shading::smooth;
         shape.triangle_budget   = 100;
         shape.collision         = Kit_collision::triangle_mesh;

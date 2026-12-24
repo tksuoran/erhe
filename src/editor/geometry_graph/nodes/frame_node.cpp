@@ -60,7 +60,7 @@ const erhe::property::Enum_info c_frame_form_enum_info{"Frame_form", c_frame_for
         return direction;
     }
     const float length = std::sqrt(length_squared);
-    return (std::isfinite(length) && (length > 0.0f)) ? (direction / length) : fallback;
+    return (std::isfinite(length) && (length > 0.0f)) ? glm::normalize(direction) : fallback;
 }
 
 } // anonymous namespace

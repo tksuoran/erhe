@@ -1,6 +1,6 @@
 """Kit industrial."""
 
-from .common import SIDES, TURN, Shape_author, circle_point
+from .common import SIDES, Shape_author, circle_point, drawn
 
 
 def author_tank(editor):
@@ -636,10 +636,9 @@ def author_antenna(editor):
 
     with shape.for_each((1700, 1080), "Elements", "switch_part", elements, seed=("int", seed), form=("int", form), height=height, tilt=tilt,
                         **sizes.take("u", "dish", "half_bar")) as each:
-        number = shape.formulas((340, 0), {"i": each.i}, ["int heading = 2 * i", "int size = heading + 1"], width=240)
-        draws = {"heading": shape.draw((640, 0), each.inputs["seed"], number["heading"], 0.0, TURN),
-                 "size": shape.draw((640, 320), each.inputs["seed"], number["size"], 0.6, 1.0)}
         way = each.formulas([
+            f"heading = {drawn('2 * i', 0, '2 * pi')}",
+            f"size = {drawn('2 * i + 1', 0.6, 1)}",
             "x = cos(heading)", "z = -sin(heading)",
             "level = cos(rad(tilt))", "up = sin(rad(tilt))",
             "vec3 tilted = level * x; up; level * z",
@@ -654,7 +653,7 @@ def author_antenna(editor):
             # A bar across the mast, level along the heading and rolled by the tilt.
             "vec3 bar_at = -0.6 * u * z; height * (0.92 - 0.12 * i); 0.6 * u * x",
             "bar = half_bar * size", "minus_bar = -bar", "thick = 0.15 * u", "minus_thick = -thick"
-        ], position=(940, 0), width=480, **draws)
+        ], width=480, seed=("int", each.inputs["seed"]))
         # The dish lies along its axis, its first point to the side.
         aside = shape.part_node("frame", (1500, 0), {}, form=1, direction=[0.0, 0.0, -1.0])
         along = shape.part_node("frame", (1900, 700), {"origin": way["dish_at"], "direction": way["tilted"]}, form=5)

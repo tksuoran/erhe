@@ -188,9 +188,8 @@ void generate_connecting_rod(const Kit_parameter_values& values, GEO::Mesh& mesh
     // The flanges start at the eyes' outlines at their outer sides, so their ends lie in the eyes; beside an eye
     // too small to reach them, where the web starts.
     const float small_reach = get_ring_reach(rod_small_round, rod.small_outer, z);
-    const float big_reach   = get_ring_reach(rod_big_round, rod.big_outer, z);
-    const float f0 = -half + ((small_reach > 0.0f) ? small_reach : (0.9f * rod.small_outer));
-    const float f1 = half - ((big_reach > 0.0f) ? big_reach : (0.9f * rod.big_outer));
+    const float f0 = -half + small_reach;
+    const float f1 = half - ((z < rod.big_outer) ? get_ring_reach(rod_big_round, rod.big_outer, z) : (0.9f * rod.big_outer));
     builder.add_box(Kit_frame{}, glm::vec3{f0, 0.1f * t, -z}, glm::vec3{f1, 0.9f * t, -0.75f * z}, along_x);
     builder.add_box(Kit_frame{}, glm::vec3{f0, 0.1f * t,  0.75f * z}, glm::vec3{f1, 0.9f * t, z}, along_x);
     // The cap's two bolts beside the big end.

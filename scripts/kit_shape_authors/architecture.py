@@ -766,7 +766,7 @@ def author_torii(editor):
     ], width=520)
 
     members = shape.formulas((340, 1100), {name: sizes[name] for name in ("nuki_y", "nuki_height", "nuki_depth", "nuki_half", "eaves", "shimaki_height")} |
-                             {"post": post, "width": width, "slant": sizes["slant"], "post_top": sizes["post_top"]}, [
+                             {"post": post, "width": width, "slant": sizes["slant"]}, [
         "vec3 nuki_at = -nuki_half; nuki_y; 0",
         "nuki_length = 2 * nuki_half",
         "nuki_high = 0.5 * nuki_height",
@@ -783,7 +783,7 @@ def author_torii(editor):
         "strut_front = 0.2 * post",
         "strut_back = -strut_front",
         # What check_combination and check_walkability measure.
-        "top_clear = width - post - 2 * post_top * slant",
+        "top_clear = width - post - 2 * strut_top * slant",      # at the lower lintel's middle
         "clear_height = nuki_y - 0.5 * nuki_height"
     ], width=460)
 
@@ -2099,8 +2099,8 @@ def author_entablature(editor):
         "left = -half_l",
         "half_d = depth / 2",
         "taenia_bottom = 0.30 * height",
-        "frieze_bottom = 0.35 * height",
-        "frieze_top = 0.73 * height",
+        "frieze_bottom = single(0.35) * height",
+        "frieze_top = single(0.73) * height",
         "frieze_height = frieze_top - frieze_bottom",
         "frieze_half = half_d - 0.04",
         # single(): a count from a length
@@ -2800,8 +2800,8 @@ def author_spiral_stairs(editor):
                         newel=sizes["newel"], radius=radius, side=sizes["side"]) as each:
         v = each.inputs
         at = each.formulas([
-            "front = (i - 0.12) * angle",
-            "back = (i + 1.1) * angle",
+            "front = single(i - single(0.12)) * angle",
+            "back = single(i + single(1.1)) * angle",
             "top = step_rise * (i + 1)",
             "bottom = max(top - thickness, 0)"
         ])
@@ -2809,7 +2809,7 @@ def author_spiral_stairs(editor):
         outline = shape.formula_profile((900, 800), {"front": at["front"], "back": at["back"], "newel": v["newel"], "radius": v["radius"], "side": v["side"]}, [
             "int k = select(lt(side, 0), 4 - i, i)",
             "r = select(or(eq(k, 0), eq(k, 4)), 0.5 * newel, radius)",
-            "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * (front + back), back))",
+            "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * single(front + back), back))",
             "side * r * cos(a); -r * sin(a)"
         ], count=5)
         shape.widths[outline] = 460
@@ -2880,7 +2880,7 @@ def author_roof(editor):
         "outer_z = single(0.5 * depth) + overhang",
         "least = min(outer_x, outer_z)",
         "run = select(gable, outer_z, select(shed, 2 * outer_z, least))",
-        "angle = pitch * pi / 180",
+        "angle = pitch * single(pi / 180)",
         "rise = run * single(tan(angle))",
         "int courses = clamp(round(single(single(run / single(cos(angle))) / single(0.32))), 2, 14)",   # tile courses up a slope
         "bend = 2.5 * curve",
@@ -2899,10 +2899,9 @@ def author_roof(editor):
     inside = "lt(abs(select(shed, single(outer_z - single(single(2 * outer_z) * single({q} / courses))), single(outer_z * single(1 - single({q} / courses))))), lim)"
     kept = shape.formulas((340, 1300), {"outer_z": sizes["outer_z"], "body_z": sizes["body_z"], **sizes.take(gable="bool", shed="bool", courses="int", top="int")}, [
         "lim = body_z - single(0.02)",
-        "int g = floor(select(gable, 1, 0.5) * courses * (1 - lim / outer_z))",    # i0, or one beside it
-        "bool below = " + inside.format(q="(g - 1)"),
+        "int g = select(gable, 1, 0.5) * courses * (1 - lim / outer_z)",    # the station nearest to the wall: i0, or the one before it
         "bool at = " + inside.format(q="g"),
-        "int i0 = select(below, g - 1, select(at, g, g + 1))",
+        "int i0 = select(at, g, g + 1)",
         "int body_chain = top - 2 * i0 + 3"
     ], width=760)
     # The hip and the pyramid: rings of four corners from the eave to the ridge, which is a point where it would be short.
@@ -2915,8 +2914,8 @@ def author_roof(editor):
         "wall_z = select(pyr, scale * outer_z, body_z)",
         "wall_s = select(pyr, 1 - scale, single(outer_x - body_x) / least)",
         "s_min = wall_s + single(0.02)",     # the body's rings start beyond the wall
-        "int h = floor(s_min * courses)",
-        "int k0 = select(gt(single((h - 1) / courses), s_min), h - 1, select(gt(single(h / courses), s_min), h, h + 1))",
+        "int h = s_min * courses",           # the ring nearest to it
+        "int k0 = select(gt(single(h / courses), s_min), h, h + 1)",
         "int slope_rings = courses - k0 + 1",
         "sag = 0.25 * bend * rise",                  # of a hip's middle
         "int cap_pieces = select(ge(sag, single(0.01)), max(1, floor(courses / 2)), 1)"
@@ -3480,12 +3479,12 @@ def author_tower(editor):
         "bool is_round = eq(profile, 0)",
         "radius = width / 2",
         "inner = radius - wall",
-        "int sides = select(is_round, 3 * clamp(round(pi * width / 1.6), 5, 6), 4)",
+        "int sides = select(is_round, 3 * clamp(round(single(single(single(2 * pi) * radius) / single(1.6))), 5, 6), 4)",
         "int start = 1 - sides + sides % 2",
         "corner = select(is_round, 1, sqrt(2))",
         "inscribe = select(is_round, cos(pi / sides), 1)",       # a side's distance from the axis over its corners'
         "door_half = opening_width / 2",
-        "cut_half = door_half + 0.04"                            # the wall's cut is wider than the doorway's frame
+        "cut_half = door_half + single(0.04)"                            # the wall's cut is wider than the doorway's frame
     ], width=480)
     # single() in the rows of `slits`: a comparison decides how many rows of slits fit under the corbels or the top floor.
     levels = shape.formulas((340, 1000), {"top": ("int", top), "height": height, "batter": batter, "opening_height": opening_height, "slit_rows": ("int", slit_rows)}, [
@@ -3495,7 +3494,7 @@ def author_tower(editor):
         "wall_top = height - 0.18",                              # inside the top floor
         "corbel = min(0.4, single(soffit - cut) - single(0.2))",
         "lintel = min(0.3, 0.5 * (soffit - cut))",
-        "lean = cut * tan(rad(batter))",                         # the batter's reach at the ground
+        "lean = cut * single(tan(single(batter * single(pi / 180))))",                         # the batter's reach at the ground
         "limit = select(battlement, single(soffit - corbel) - single(0.15), soffit - single(0.2))",
         "first_top = single(cut + single(0.4)) + single(0.9)",
         "second_top = single(single(cut + single(0.4)) + 1.5) + single(0.9)",
@@ -3506,12 +3505,20 @@ def author_tower(editor):
 
     def distance(lateral, scale):
         """How far a point of a wall line at `scale` lies from the axis toward the wall's front, `lateral` along the wall from it."""
-        return f"select(is_round, sqrt(max({scale} ^ 2 - ({lateral}) ^ 2, 0)), {scale})"
+        return f"select(is_round, sqrt(max(single(single({scale} ^ 2) - single(({lateral}) ^ 2)), 0)), {scale})"
+
+    def plan_corner(index):
+        """The rows of a corner (at_x, at_z) of the plan at 1. single(): a last bit decides which corners lie beside an opening, and
+        whether half a tile more goes around."""
+        return [
+            f"angle = single((2 * {index} + start) * single(pi)) / sides",
+            "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",    # a square's corners are whole
+            "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))"
+        ]
 
     outer, inner = [shape.formula_profile((1000, 400 * n), {**around, "scale": plan[scale]}, [
-        "angle = (2 * i + start) * pi / sides",
-        "r = scale * corner",
-        "r * sin(angle); r * cos(angle)"
+        *plan_corner("i"),
+        "scale * at_x; scale * at_z"
     ], count=plan["sides"]) for n, scale in enumerate(("radius", "inner"))]
     # The doorway: its side at -X from the outer face to the inner one on the ground, then that at +X at the head of the cut.
     doorway = shape.formula_points((1000, 800), {**on_wall, "cut": levels["cut"]}, [
@@ -3528,7 +3535,7 @@ def author_tower(editor):
     slits = shape.formula_points((1000, 1300), {**on_wall, "wall": wall, "cut": levels["cut"], "slits": ("int", levels["slits"])}, [
         "int row = i % slits",
         "int at = floor(i / slits)",
-        "inner_half = min(0.22, 0.2 * inner)",
+        "inner_half = min(single(0.22), single(0.2) * inner)",
         "front_outer = asin(cut_half / radius) + 0.14 / radius + asin(0.14 / radius)",   # the angle a slit at the front needs
         "front_inner = asin(cut_half / inner) + 0.14 / inner + asin(inner_half / inner)",
         "bool there = or(not(is_round), or(eq(at % 3, 0), lt(max(front_outer, front_inner), pi / 3)))",
@@ -3536,10 +3543,13 @@ def author_tower(editor):
         "along = select(is_round, 0, (at % 2 - 0.5) * inner)",
         "int through = j % 3",
         "lateral = along + select(lt(j, 3), -1, 1) * select(eq(through, 0), 0.14, select(eq(through, 1), 0.045, inner_half))",
-        "scale = select(eq(through, 0), radius, select(eq(through, 1), radius - 0.4 * wall, inner))",
+        "scale = select(eq(through, 0), radius, select(eq(through, 1), radius - single(single(0.4) * wall), inner))",
         "out = " + distance("lateral", "scale"),
         "low = cut + 0.4 + 1.5 * row",
-        "if there: lateral * cos(turn) + out * sin(turn); select(lt(j, 3), low, low + 0.9); out * cos(turn) - lateral * sin(turn)"
+        # single(): the node leaves out a corner of the plan by its distance from a slit.
+        "way_x = select(is_round, sin(turn), round(sin(turn)))",
+        "way_z = select(is_round, cos(turn), round(cos(turn)))",
+        "if there: single(lateral * way_z) + single(out * way_x); select(lt(j, 3), low, low + 0.9); single(out * way_z) - single(lateral * way_x)"
     ], count=slit_count["count"], around=6, width=860)
     shape.part_node("ring_wall", (1900, 0), {"outer": outer, "inner": inner, "high y": levels["wall_top"], "openings": doorway, "splayed openings": slits},
                     node=shape.part, clearance=0.07)
@@ -3547,14 +3557,16 @@ def author_tower(editor):
     # The battered base from one side of the doorway's frame to the other: a plinth course and the batter over it, whose back lies in
     # the wall. Its ends are in the jamb stones; the plan's corners between them go from -X around the back to +X.
     base = shape.formulas((680, 1900), {**plan.take("radius", "door_half", sides="int", start="int", is_round="bool"), "cut": levels["cut"], "lean": levels["lean"]}, [
-        "slope = cut - 0.42",                                    # its height
-        "sink = max(min(0.025, 0.15 * lean / slope), 0.005)",
+        # single(): a corner of the plan is a point of the base or not by the angle of the end.
+        "slope = cut - single(single(0.35) + single(0.07))",     # its height
+        "sink = max(min(single(0.025), single(single(0.15) * lean) / slope), single(0.005))",
         "back = radius - sink",
         "rise = min(0.15, sink * slope / max(lean, 0.000001))",
         "foot = radius + lean + 0.07",
-        "end_x = door_half + 0.14",
-        "end_angle = atan2(end_x, " + distance("end_x", "back") + ") + 0.07 / radius",
-        "int last = floor((end_angle * sides / pi - start) / 2) + 1",    # the corner beside the end at +X
+        "end_x = door_half + single(0.14)",
+        "end_angle = single(atan2(end_x, single(" + distance("end_x", "back") + "))) + single(single(0.07) / radius)",
+        "int nearest = (end_angle * sides / pi - start) / 2",    # the corner nearest to the end at +X
+        "int last = nearest + le(single(single((2 * nearest + start) * single(pi)) / sides), end_angle)",   # the first beyond it
         "int rings = 2 * (sides - last) - sides % 2 + 2",
         "frame_front = " + distance("end_x", "foot") + " + 0.06"  # the doorway's frame stands out of the plinth
     ], width=620)
@@ -3572,9 +3584,9 @@ def author_tower(editor):
                                pieces=[["3", "4", "0"], ["3", "0", "1"], ["3", "1", "2"]], **long_loft)
     # The string course over it, around the whole tower.
     course_points = shape.formula_points((1300, 2600), {**around, "radius": plan["radius"], "cut": levels["cut"]}, [
-        "angle = (2 * (n - 1 - i) + start) * pi / sides",
-        "r = corner * select(or(eq(j, 0), eq(j, 3)), radius - 0.03, radius + 0.06)",
-        "r * sin(angle); cut + select(eq(j, 0), -0.02, select(eq(j, 1), 0.02, select(eq(j, 2), 0.09, 0.15))); r * cos(angle)"
+        *plan_corner("(n - 1 - i)"),
+        "scale = select(or(eq(j, 0), eq(j, 3)), radius - single(0.03), radius + single(0.06))",
+        "scale * at_x; cut + select(eq(j, 0), -0.02, select(eq(j, 1), 0.02, select(eq(j, 2), 0.09, 0.15))); scale * at_z"
     ], count=plan["sides"], around=4, width=700)
     course = shape.part_node("loft", (2100, 2600), {"points": course_points}, ring_points=4, first_end="loop", last_end="loop", slot=1, **long_loft)
 
@@ -3629,11 +3641,15 @@ def author_tower(editor):
     def turned(y, inputs, rows):
         """The tower's plan carried up through rows of (scale, y, slot of the band below), between a ceiling and a floor. The texture takes a
         scale for the radius of a circle as long as the plan."""
-        rings = shape.formula_profile((1650, y), {"spread": head["spread"], "height": height, "soffit": levels["soffit"], **inputs}, [f"spread * ({scale}); {top_y}; {slot}" for scale, top_y, slot in rows])
-        corners = shape.formula_points((1950, y), {"spread": head["spread"], **around}, [
-            "angle = (2 * j + start) * pi / sides",
-            "r = corner * p.x / spread",
-            "r * sin(angle); p.y; r * cos(angle)"
+        given = {"height": height, "soffit": levels["soffit"], **inputs}
+        rings = shape.formula_profile((1650, y), {"spread": head["spread"], **given}, [f"spread * ({scale}); {top_y}; {slot}" for scale, top_y, slot in rows])
+        scale = rows[-1][0]
+        for k in range(len(rows) - 2, -1, -1):
+            scale = f"select(le(i, {k}), {rows[k][0]}, {scale})" if rows[k][0] != rows[k + 1][0] else scale
+        corners = shape.formula_points((1950, y), {**inputs, **around}, [
+            *plan_corner("j"),
+            f"scale = {scale}",
+            "scale * at_x; p.y; scale * at_z"
         ], over=rings, around=plan["sides"], width=320)
         return shape.part_node("loft", (2300, y), {"points": corners, "ring points": plan["sides"], "profile": rings}, along="profile", first_slot=0, last_slot=2)
 
@@ -3855,7 +3871,7 @@ def author_tunnel(editor):
         "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(at, 0)), clear))",
         "last_z = p.x",
         "last_y = p.y",
-        "if eq(i, n - 1): select(gt(h, bore), 0, clear); 0; 0"
+        "if eq(i, n - 1): select(gt(level, single(deck + bore)), 0, clear); 0; 0"
     ], over=outline, width=900)
     width = shape.part_node("point_at", (4100, 2100), {"points": walk}, index=-1)
 
@@ -3901,7 +3917,7 @@ def author_tunnel(editor):
                     "the base. The bore has jambs under a round head, a pointed head, or a lintel. Segments join end to "
                     "start.",
         tags=["walkable", "opening", "tunnel", "tiles", "size:2x2.6x2.8"], material_slots=["stone", "floor"],
-        normal_style="smooth_with_hard_edges", hard_edge_angle=45.0, default_shading="smooth", collision="triangle_mesh",
+        normal_style="smooth_with_hard_edges", hard_edge_angle=46.0, default_shading="smooth", collision="triangle_mesh",
         mirror_planes=["x"])
     for k, (name, side, x) in enumerate((("start", "-x", "start"), ("end", "+x", "half_l"))):
         connector = shape.connector((4850, 700 + 210 * k), name, SIDES[side], at=("x", form[x]))

@@ -1202,7 +1202,7 @@
                     "clear = select(eq(i, 0), 2 * a, select(edge, min(clear, 2 * max(at, 0)), clear))",
                     "last_z = p.x",
                     "last_y = p.y",
-                    "if eq(i, n - 1): select(gt(h, bore), 0, clear); 0; 0"
+                    "if eq(i, n - 1): select(gt(level, single(deck + bore)), 0, clear); 0; 0"
                 ]
             },
             "type": "formula_points",
@@ -1246,7 +1246,7 @@
                 "description": "Tunnel segment along X: a block of stone with a bore through it over a flat floor (slot floor) 0.1 m over the base. The bore has jambs under a round head, a pointed head, or a lintel. Segments join end to start.",
                 "display_name": "Tunnel",
                 "foliage_radius": null,
-                "hard_edge_angle": 45.0,
+                "hard_edge_angle": 46.0,
                 "id": "architecture.tunnel",
                 "kit": "architecture",
                 "material_slots": [

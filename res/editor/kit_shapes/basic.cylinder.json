@@ -2,6 +2,22 @@
     "label": "Cylinder",
     "links": [
         {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
             "sink_node": 0,
             "sink_pin": "radius",
             "sink_slot": 2,
@@ -34,38 +50,6 @@
             "source_slot": 0
         },
         {
-            "sink_node": 7,
-            "sink_pin": "y",
-            "sink_slot": 2,
-            "source_node": 2,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 10,
-            "sink_pin": "parameter",
-            "sink_slot": 0,
-            "source_node": 3,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 1,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 4,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 2,
-            "sink_pin": "seed",
-            "sink_slot": 0,
-            "source_node": 4,
-            "source_pin": "int",
-            "source_slot": 0
-        },
-        {
             "sink_node": 5,
             "sink_pin": "connectors",
             "sink_slot": 9,
@@ -82,27 +66,27 @@
             "source_slot": 0
         },
         {
-            "sink_node": 8,
-            "sink_pin": "parameter",
-            "sink_slot": 0,
-            "source_node": 1,
+            "sink_node": 7,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
         {
             "sink_node": 5,
-            "sink_pin": "handles",
-            "sink_slot": 10,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
             "source_node": 8,
-            "source_pin": "handle",
+            "source_pin": "detail count",
             "source_slot": 0
         },
         {
-            "sink_node": 9,
+            "sink_node": 8,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 2,
-            "source_pin": "float",
+            "source_node": 3,
+            "source_pin": "int",
             "source_slot": 0
         },
         {
@@ -114,11 +98,27 @@
             "source_slot": 0
         },
         {
+            "sink_node": 9,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
             "sink_node": 5,
-            "sink_pin": "detail counts",
-            "sink_slot": 13,
+            "sink_pin": "handles",
+            "sink_slot": 10,
             "source_node": 10,
-            "source_pin": "detail count",
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
             "source_slot": 0
         }
     ],
@@ -215,7 +215,7 @@
                 "description": "Upright cylinder around Y with its origin at the center of its base.",
                 "display_name": "Cylinder",
                 "foliage_radius": null,
-                "hard_edge_angle": 45.0,
+                "hard_edge_angle": 50.0,
                 "id": "basic.cylinder",
                 "kit": "basic",
                 "material_slots": [
@@ -297,6 +297,16 @@
         },
         {
             "parameters": {
+                "dimensions": 1,
+                "least": 6,
+                "step": 1
+            },
+            "type": "detail_count",
+            "x": 640.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
                 "at": [
                     {
                         "unit": "bounds_share",
@@ -346,16 +356,6 @@
             "type": "handle",
             "x": 640.0,
             "y": 280.0
-        },
-        {
-            "parameters": {
-                "dimensions": 1,
-                "least": 6,
-                "step": 1
-            },
-            "type": "detail_count",
-            "x": 640.0,
-            "y": 0.0
         }
     ],
     "version": 1

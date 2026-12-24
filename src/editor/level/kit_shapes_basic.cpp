@@ -397,7 +397,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         shape.material_slots          = {"stone"};
         shape.normal_style            = Kit_normal_style::smooth_with_hard_edges;
-        shape.hard_edge_angle_degrees = 45.0f;
+        shape.hard_edge_angle_degrees = 50.0f; // no count of equal sides meets at it
         shape.default_shading         = Kit_shading::smooth;
         shape.triangle_budget         = 60;
         shape.detail_counts           = {{.parameter = "segments", .least = 6}};

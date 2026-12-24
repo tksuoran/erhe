@@ -16,8 +16,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
+#include <numeric>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace editor::kit_test {
 
@@ -29,6 +32,9 @@ constexpr float c_normal_tolerance   = 1.0e-4f;
 constexpr std::size_t c_rounded_decimals = 2; // the fewest a check prints a length or an angle with
 constexpr float c_inside_share       = 0.137f;  // of a range
 constexpr int   c_series_count       = 24;      // value sets over the insides of all ranges
+constexpr float c_limit_tolerance    = c_position_tolerance; // of the place where a check starts to fail
+constexpr float c_least_step         = 1.0e-3f; // m a point moves between neighbouring floats where a formula rounds
+constexpr int   c_check_steps        = 16;      // intervals of a range searched for such places
 constexpr std::array c_default_multiples{0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f};
 
 [[nodiscard]] auto to_text(const std::string& v) -> std::string { return fmt::format("'{}'", v); }
@@ -470,6 +476,17 @@ void compare_at_values(
     }
 }
 
+// The values for a shape with the same parameters.
+[[nodiscard]] auto convert_values(const Kit_shape_definition& shape, const Kit_parameter_values& values) -> Kit_parameter_values
+{
+    Kit_parameter_values converted{shape};
+    for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
+        converted.set_value       (i, values.get_values()[i]);
+        converted.set_value_source(i, values.get_value_source(i));
+    }
+    return converted;
+}
+
 // A number at the start of the text, in units of its last digit.
 class Printed_number
 {
@@ -567,17 +584,30 @@ auto compare_kit_shapes(const Kit_shape_definition& reference, const Kit_shape_d
     if (std::string difference = compare_kit_shape_declarations(reference, converted); !difference.empty()) {
         return difference;
     }
-    Kit_parameter_values converted_values{converted};
-    for (std::size_t i = 0, end = reference.parameters.size(); i < end; ++i) {
-        converted_values.set_value       (i, values.get_values()[i]);
-        converted_values.set_value_source(i, values.get_value_source(i));
-    }
     Comparison comparison;
-    compare_at_values(comparison, reference, converted, values, converted_values);
+    compare_at_values(comparison, reference, converted, values, convert_values(converted, values));
     return comparison.is_equal() ? std::string{} : fmt::format("{} (at {})", comparison.get_difference(), values.to_canonical_text());
 }
 
 namespace {
+
+// The message of the first check that fails at the values, for the agent if they give a shape.
+[[nodiscard]] auto get_check_message(const Kit_parameter_values& values, const Kit_agent& agent) -> std::string
+{
+    std::string                 refusal = values.validate();
+    const Kit_shape_definition& shape   = *values.get_shape();
+    return (refusal.empty() && shape.check_walkability) ? shape.check_walkability(values, agent) : refusal;
+}
+
+// The neighbouring floats between which the predicate ends to hold; it holds at first and not at last.
+template <typename Predicate>
+[[nodiscard]] auto bisect(float first, float last, const Predicate& holds) -> std::pair<float, float>
+{
+    for (float middle = std::midpoint(first, last); (middle != first) && (middle != last); middle = std::midpoint(first, last)) {
+        (holds(middle) ? first : last) = middle;
+    }
+    return {first, last};
+}
 
 // Compares at one set of values after another until a difference is found.
 class Sweep
@@ -619,6 +649,23 @@ public:
     }
 
 private:
+    // Whether the places where the shape steps or a check starts to fail are looked for beside each value set of a series.
+    enum class Steps : unsigned int { left_out = 0, searched };
+
+    class Check_case
+    {
+    public:
+        Kit_parameter_values values;
+        Kit_agent            agent;
+    };
+
+    [[nodiscard]] static auto with_float(const Kit_parameter_values& base, const std::string& name, const float value) -> Kit_parameter_values
+    {
+        Kit_parameter_values values = base;
+        values.set_float(name, value);
+        return values;
+    }
+
     void compare(const Kit_parameter_values& values)
     {
         if (m_difference.empty()) {
@@ -647,7 +694,7 @@ private:
         compare(base);
         run_insides(base);
         run_steps  (base);
-        run_series (base);
+        run_series (base, Steps::searched);
         if (m_reference.find_parameter(c_kit_detail_parameter).has_value()) {
             for (const float detail : {c_kit_detail_min, 0.5f, 1.0f}) { // of the default counts, which the corners do not have
                 Kit_parameter_values values = base;
@@ -734,8 +781,145 @@ private:
         }
     }
 
+    // Which check fails, without the numbers of its message; empty: none.
+    [[nodiscard]] static auto get_failed_check(const Kit_parameter_values& values, const Kit_agent& agent) -> std::string
+    {
+        std::string message = get_check_message(values, agent);
+        std::erase_if(message, [](const char c) { return (c == '-') || (c == '.') || ((c >= '0') && (c <= '9')); });
+        return message;
+    }
+
+    // The points of the generator's mesh and its count of facets; none where the shape refuses the values.
+    class Mesh_form
+    {
+    public:
+        std::vector<GEO::vec3f> points;
+        GEO::index_t            facets{0};
+    };
+    [[nodiscard]] auto get_form(const Kit_parameter_values& values) const -> std::optional<Mesh_form>
+    {
+        if (!values.validate().empty()) {
+            return {};
+        }
+        GEO::Mesh mesh{3, true};
+        m_reference.generator(values, mesh);
+        Mesh_form form{.points = {}, .facets = mesh.facets.nb()};
+        for (const GEO::index_t vertex : mesh.vertices) {
+            form.points.push_back(erhe::geometry::get_pointf(mesh.vertices, vertex));
+        }
+        return form;
+    }
+
+    // The most a point moves along an axis from one form to the other; infinite where their counts differ.
+    [[nodiscard]] static auto get_move(const std::optional<Mesh_form>& a, const std::optional<Mesh_form>& b) -> float
+    {
+        if ((a.has_value() != b.has_value()) || (a.has_value() && ((a->points.size() != b->points.size()) || (a->facets != b->facets)))) {
+            return std::numeric_limits<float>::infinity();
+        }
+        float move = 0.0f;
+        for (std::size_t i = 0; a.has_value() && (i < a->points.size()); ++i) {
+            const GEO::vec3f d = b->points[i] - a->points[i];
+            move = std::max({move, std::abs(d.x), std::abs(d.y), std::abs(d.z)});
+        }
+        return move;
+    }
+
+    // Where a formula rounds, a count or a place steps between two neighbouring floats of the generator, whatever the formula
+    // is: the values on both sides of the largest step on the way.
+    void run_steps_toward(const Kit_parameter_values& base, const Kit_parameter& parameter, const float bound)
+    {
+        const auto               at     = [&](const float value) { return with_float(base, parameter.name, value); };
+        float                    first  = base.get_float(parameter.name);
+        float                    last   = std::lerp(first, bound, 0.25f);
+        std::optional<Mesh_form> before = get_form(at(first));
+        std::optional<Mesh_form> after  = get_form(at(last));
+        for (float middle = std::midpoint(first, last); (middle != first) && (middle != last); middle = std::midpoint(first, last)) {
+            if (get_move(before, after) < c_least_step) {
+                return;
+            }
+            std::optional<Mesh_form> form = get_form(at(middle));
+            if (get_move(before, form) >= get_move(form, after)) {
+                last  = middle;
+                after = std::move(form);
+            } else {
+                first  = middle;
+                before = std::move(form);
+            }
+        }
+        if (before.has_value() && after.has_value() && m_difference.empty()) { // else a check decides: run_check_limits()
+            compare(at(first));
+            compare(at(last));
+            if (!m_difference.empty()) {
+                m_difference = fmt::format("at '{}' {}, where the shape steps: {}", parameter.name, last, m_difference);
+            }
+        }
+    }
+
+    // A check starts to fail at the same place in both shapes, within the tolerance of a position.
+    void run_check_limits(const Kit_parameter_values& base)
+    {
+        for (const std::string& name : m_ranged) {
+            const Kit_parameter& parameter = get_parameter(name);
+            if (parameter.type == Kit_parameter_type::float_value) {
+                run_check_limits(parameter.float_min, parameter.float_max, fmt::format("'{}'", name), [&](const float value) {
+                    return Check_case{with_float(base, name, value), Kit_agent{}};
+                });
+            }
+        }
+        class Agent_field
+        {
+        public:
+            const char*        name;
+            float Kit_agent::* field;
+            float              highest;
+        };
+        for (const Agent_field& row : {
+            Agent_field{"height",    &Kit_agent::height,            20.0f},
+            Agent_field{"radius",    &Kit_agent::radius,            10.0f},
+            Agent_field{"max climb", &Kit_agent::max_climb,          4.0f},
+            Agent_field{"max slope", &Kit_agent::max_slope_degrees, 89.0f}
+        }) {
+            run_check_limits(0.0f, row.highest, fmt::format("the agent's {}", row.name), [&](const float value) {
+                Kit_agent agent;
+                agent.*(row.field) = value;
+                return Check_case{base, agent};
+            });
+        }
+    }
+
+    template <typename Make_case>
+    void run_check_limits(const float low, const float high, const std::string& what, const Make_case& make_case)
+    {
+        const auto get_failed = [&](const float value) {
+            const Check_case at = make_case(value);
+            return get_failed_check(at.values, at.agent);
+        };
+        float       from        = low;
+        std::string failed_from = get_failed(from);
+        for (int i = 1; m_difference.empty() && (i <= c_check_steps); ++i) {
+            const float share     = static_cast<float>(i) / static_cast<float>(c_check_steps);
+            const float to        = std::lerp(low, high, share * share); // closer where the values are small
+            std::string failed_to = get_failed(to);
+            if (failed_to != failed_from) {
+                const auto [before, after] = bisect(from, to, [&](const float value) { return get_failed(value) == failed_from; });
+                for (const float value : {std::max(low, before - c_limit_tolerance), std::min(high, after + c_limit_tolerance)}) {
+                    const Check_case  at        = make_case(value);
+                    const std::string reference = get_check_message(at.values, at.agent);
+                    const std::string converted = get_check_message(convert_values(m_converted, at.values), at.agent);
+                    if (m_difference.empty() && !is_same_check_message(reference, converted)) {
+                        m_difference = fmt::format(
+                            "limit of a check at {} {}: at {} '{}', not '{}' (at {})", what, after, value, converted, reference, at.values.to_canonical_text()
+                        );
+                    }
+                }
+            }
+            from        = to;
+            failed_from = std::move(failed_to);
+        }
+    }
+
     // Every parameter runs through its range at its own pace, so that their ratios vary.
-    void run_series(const Kit_parameter_values& base)
+    void run_series(const Kit_parameter_values& base, const Steps steps = Steps::left_out)
     {
         for (int i = 1; i <= c_series_count; ++i) {
             Kit_parameter_values values = base;
@@ -744,6 +928,14 @@ private:
                 set_share(values, m_ranged[k], turns - std::floor(turns));
             }
             compare(values);
+            if ((steps == Steps::searched) && !m_ranged.empty()) {
+                run_check_limits(values);
+                const Kit_parameter& parameter = get_parameter(m_ranged[static_cast<std::size_t>(i) % m_ranged.size()]);
+                if (parameter.type == Kit_parameter_type::float_value) {
+                    run_steps_toward(values, parameter, parameter.float_min);
+                    run_steps_toward(values, parameter, parameter.float_max);
+                }
+            }
         }
     }
 

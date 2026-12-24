@@ -1619,7 +1619,7 @@
             "sink_slot": 15,
             "source_node": 18,
             "source_pin": "last",
-            "source_slot": 7
+            "source_slot": 8
         },
         {
             "sink_node": 19,
@@ -1627,7 +1627,7 @@
             "sink_slot": 1,
             "source_node": 18,
             "source_pin": "rings",
-            "source_slot": 8
+            "source_slot": 9
         },
         {
             "sink_node": 20,
@@ -1771,7 +1771,7 @@
             "sink_slot": 6,
             "source_node": 18,
             "source_pin": "frame_front",
-            "source_slot": 9
+            "source_slot": 10
         },
         {
             "sink_node": 25,
@@ -1811,7 +1811,7 @@
             "sink_slot": 6,
             "source_node": 18,
             "source_pin": "frame_front",
-            "source_slot": 9
+            "source_slot": 10
         },
         {
             "sink_node": 26,
@@ -1859,7 +1859,7 @@
             "sink_slot": 9,
             "source_node": 18,
             "source_pin": "frame_front",
-            "source_slot": 9
+            "source_slot": 10
         },
         {
             "sink_node": 27,
@@ -1967,16 +1967,32 @@
         },
         {
             "sink_node": 30,
-            "sink_pin": "spread",
+            "sink_pin": "outer",
             "sink_slot": 4,
             "source_node": 28,
-            "source_pin": "spread",
-            "source_slot": 7
+            "source_pin": "outer",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 30,
+            "sink_pin": "walk",
+            "sink_slot": 5,
+            "source_node": 28,
+            "source_pin": "walk",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 30,
+            "sink_pin": "sill",
+            "sink_slot": 6,
+            "source_node": 28,
+            "source_pin": "sill",
+            "source_slot": 2
         },
         {
             "sink_node": 30,
             "sink_pin": "corner",
-            "sink_slot": 5,
+            "sink_slot": 7,
             "source_node": 11,
             "source_pin": "corner",
             "source_slot": 5
@@ -1984,7 +2000,7 @@
         {
             "sink_node": 30,
             "sink_pin": "sides",
-            "sink_slot": 6,
+            "sink_slot": 8,
             "source_node": 11,
             "source_pin": "sides",
             "source_slot": 3
@@ -1992,7 +2008,7 @@
         {
             "sink_node": 30,
             "sink_pin": "start",
-            "sink_slot": 7,
+            "sink_slot": 9,
             "source_node": 11,
             "source_pin": "start",
             "source_slot": 4
@@ -2071,11 +2087,11 @@
         },
         {
             "sink_node": 33,
-            "sink_pin": "spread",
+            "sink_pin": "radius",
             "sink_slot": 4,
-            "source_node": 28,
-            "source_pin": "spread",
-            "source_slot": 7
+            "source_node": 11,
+            "source_pin": "radius",
+            "source_slot": 1
         },
         {
             "sink_node": 33,
@@ -2499,7 +2515,7 @@
             "sink_slot": 3,
             "source_node": 18,
             "source_pin": "frame_front",
-            "source_slot": 9
+            "source_slot": 10
         },
         {
             "sink_node": 38,
@@ -3029,12 +3045,12 @@
                     "bool is_round = eq(profile, 0)",
                     "radius = width / 2",
                     "inner = radius - wall",
-                    "int sides = select(is_round, 3 * clamp(round(pi * width / 1.6), 5, 6), 4)",
+                    "int sides = select(is_round, 3 * clamp(round(single(single(single(2 * pi) * radius) / single(1.6))), 5, 6), 4)",
                     "int start = 1 - sides + sides % 2",
                     "corner = select(is_round, 1, sqrt(2))",
                     "inscribe = select(is_round, cos(pi / sides), 1)",
                     "door_half = opening_width / 2",
-                    "cut_half = door_half + 0.04"
+                    "cut_half = door_half + single(0.04)"
                 ]
             },
             "type": "formulas",
@@ -3075,7 +3091,7 @@
                     "wall_top = height - 0.18",
                     "corbel = min(0.4, single(soffit - cut) - single(0.2))",
                     "lintel = min(0.3, 0.5 * (soffit - cut))",
-                    "lean = cut * tan(rad(batter))",
+                    "lean = cut * single(tan(single(batter * single(pi / 180))))",
                     "limit = select(battlement, single(soffit - corbel) - single(0.15), soffit - single(0.2))",
                     "first_top = single(cut + single(0.4)) + single(0.9)",
                     "second_top = single(single(cut + single(0.4)) + 1.5) + single(0.9)",
@@ -3111,9 +3127,10 @@
                     }
                 ],
                 "rows": [
-                    "angle = (2 * i + start) * pi / sides",
-                    "r = scale * corner",
-                    "r * sin(angle); r * cos(angle)"
+                    "angle = single((2 * i + start) * single(pi)) / sides",
+                    "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",
+                    "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))",
+                    "scale * at_x; scale * at_z"
                 ]
             },
             "type": "formula_profile",
@@ -3144,9 +3161,10 @@
                     }
                 ],
                 "rows": [
-                    "angle = (2 * i + start) * pi / sides",
-                    "r = scale * corner",
-                    "r * sin(angle); r * cos(angle)"
+                    "angle = single((2 * i + start) * single(pi)) / sides",
+                    "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",
+                    "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))",
+                    "scale * at_x; scale * at_z"
                 ]
             },
             "type": "formula_profile",
@@ -3181,8 +3199,8 @@
                     }
                 ],
                 "rows": [
-                    "outside = select(is_round, sqrt(max(radius ^ 2 - (cut_half) ^ 2, 0)), radius)",
-                    "inside = select(is_round, sqrt(max(inner ^ 2 - (cut_half) ^ 2, 0)), inner)",
+                    "outside = select(is_round, sqrt(max(single(single(radius ^ 2) - single((cut_half) ^ 2)), 0)), radius)",
+                    "inside = select(is_round, sqrt(max(single(single(inner ^ 2) - single((cut_half) ^ 2)), 0)), inner)",
                     "-cut_half; 0; outside",
                     "-cut_half; 0; inside",
                     "cut_half; cut; outside",
@@ -3257,7 +3275,7 @@
                 "rows": [
                     "int row = i % slits",
                     "int at = floor(i / slits)",
-                    "inner_half = min(0.22, 0.2 * inner)",
+                    "inner_half = min(single(0.22), single(0.2) * inner)",
                     "front_outer = asin(cut_half / radius) + 0.14 / radius + asin(0.14 / radius)",
                     "front_inner = asin(cut_half / inner) + 0.14 / inner + asin(inner_half / inner)",
                     "bool there = or(not(is_round), or(eq(at % 3, 0), lt(max(front_outer, front_inner), pi / 3)))",
@@ -3265,10 +3283,12 @@
                     "along = select(is_round, 0, (at % 2 - 0.5) * inner)",
                     "int through = j % 3",
                     "lateral = along + select(lt(j, 3), -1, 1) * select(eq(through, 0), 0.14, select(eq(through, 1), 0.045, inner_half))",
-                    "scale = select(eq(through, 0), radius, select(eq(through, 1), radius - 0.4 * wall, inner))",
-                    "out = select(is_round, sqrt(max(scale ^ 2 - (lateral) ^ 2, 0)), scale)",
+                    "scale = select(eq(through, 0), radius, select(eq(through, 1), radius - single(single(0.4) * wall), inner))",
+                    "out = select(is_round, sqrt(max(single(single(scale ^ 2) - single((lateral) ^ 2)), 0)), scale)",
                     "low = cut + 0.4 + 1.5 * row",
-                    "if there: lateral * cos(turn) + out * sin(turn); select(lt(j, 3), low, low + 0.9); out * cos(turn) - lateral * sin(turn)"
+                    "way_x = select(is_round, sin(turn), round(sin(turn)))",
+                    "way_z = select(is_round, cos(turn), round(cos(turn)))",
+                    "if there: single(lateral * way_z) + single(out * way_x); select(lt(j, 3), low, low + 0.9); single(out * way_z) - single(lateral * way_x)"
                 ]
             },
             "type": "formula_points",
@@ -3312,16 +3332,17 @@
                     }
                 ],
                 "rows": [
-                    "slope = cut - 0.42",
-                    "sink = max(min(0.025, 0.15 * lean / slope), 0.005)",
+                    "slope = cut - single(single(0.35) + single(0.07))",
+                    "sink = max(min(single(0.025), single(single(0.15) * lean) / slope), single(0.005))",
                     "back = radius - sink",
                     "rise = min(0.15, sink * slope / max(lean, 0.000001))",
                     "foot = radius + lean + 0.07",
-                    "end_x = door_half + 0.14",
-                    "end_angle = atan2(end_x, select(is_round, sqrt(max(back ^ 2 - (end_x) ^ 2, 0)), back)) + 0.07 / radius",
-                    "int last = floor((end_angle * sides / pi - start) / 2) + 1",
+                    "end_x = door_half + single(0.14)",
+                    "end_angle = single(atan2(end_x, single(select(is_round, sqrt(max(single(single(back ^ 2) - single((end_x) ^ 2)), 0)), back)))) + single(single(0.07) / radius)",
+                    "int nearest = (end_angle * sides / pi - start) / 2",
+                    "int last = nearest + le(single(single((2 * nearest + start) * single(pi)) / sides), end_angle)",
                     "int rings = 2 * (sides - last) - sides % 2 + 2",
-                    "frame_front = select(is_round, sqrt(max(foot ^ 2 - (end_x) ^ 2, 0)), foot) + 0.06"
+                    "frame_front = select(is_round, sqrt(max(single(single(foot ^ 2) - single((end_x) ^ 2)), 0)), foot) + 0.06"
                 ]
             },
             "type": "formulas",
@@ -3393,7 +3414,7 @@
                     "r = select(or(eq(j, 0), eq(j, 4)), back, select(eq(j, 3), radius + lean, foot))",
                     "y = select(lt(j, 2), 0, select(eq(j, 2), 0.35, select(eq(j, 3), 0.42, cut + rise)))",
                     "x = select(at_end, select(eq(i, 0), -end_x, end_x), r * corner * sin(angle))",
-                    "x; y; select(at_end, select(is_round, sqrt(max(r ^ 2 - (end_x) ^ 2, 0)), r), r * corner * cos(angle))"
+                    "x; y; select(at_end, select(is_round, sqrt(max(single(single(r ^ 2) - single((end_x) ^ 2)), 0)), r), r * corner * cos(angle))"
                 ]
             },
             "type": "formula_points",
@@ -3479,9 +3500,11 @@
                     }
                 ],
                 "rows": [
-                    "angle = (2 * (n - 1 - i) + start) * pi / sides",
-                    "r = corner * select(or(eq(j, 0), eq(j, 3)), radius - 0.03, radius + 0.06)",
-                    "r * sin(angle); cut + select(eq(j, 0), -0.02, select(eq(j, 1), 0.02, select(eq(j, 2), 0.09, 0.15))); r * cos(angle)"
+                    "angle = single((2 * (n - 1 - i) + start) * single(pi)) / sides",
+                    "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",
+                    "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))",
+                    "scale = select(or(eq(j, 0), eq(j, 3)), radius - single(0.03), radius + single(0.06))",
+                    "scale * at_x; cut + select(eq(j, 0), -0.02, select(eq(j, 1), 0.02, select(eq(j, 2), 0.09, 0.15))); scale * at_z"
                 ]
             },
             "type": "formula_points",
@@ -3550,8 +3573,8 @@
                 "rows": [
                     "jamb = door_half + 0.28",
                     "lintel_end = jamb + 0.07",
-                    "jamb_back = select(is_round, sqrt(max(radius ^ 2 - (jamb) ^ 2, 0)), radius) - 0.05",
-                    "lintel_back = select(is_round, sqrt(max(radius ^ 2 - (lintel_end) ^ 2, 0)), radius) - 0.05",
+                    "jamb_back = select(is_round, sqrt(max(single(single(radius ^ 2) - single((jamb) ^ 2)), 0)), radius) - 0.05",
+                    "lintel_back = select(is_round, sqrt(max(single(single(radius ^ 2) - single((lintel_end) ^ 2)), 0)), radius) - 0.05",
                     "jamb_top = opening_height + lintel / 2",
                     "jamb_left = -jamb",
                     "door_left = -door_half",
@@ -3781,7 +3804,15 @@
                 "count": 1,
                 "inputs": [
                     {
-                        "name": "spread",
+                        "name": "outer",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "walk",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "sill",
                         "value": 0.0
                     },
                     {
@@ -3800,9 +3831,11 @@
                     }
                 ],
                 "rows": [
-                    "angle = (2 * j + start) * pi / sides",
-                    "r = corner * p.x / spread",
-                    "r * sin(angle); p.y; r * cos(angle)"
+                    "angle = single((2 * j + start) * single(pi)) / sides",
+                    "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",
+                    "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))",
+                    "scale = select(le(i, 2), outer, walk)",
+                    "scale * at_x; p.y; scale * at_z"
                 ]
             },
             "type": "formula_points",
@@ -3879,7 +3912,7 @@
                 "count": 1,
                 "inputs": [
                     {
-                        "name": "spread",
+                        "name": "radius",
                         "value": 0.0
                     },
                     {
@@ -3898,9 +3931,11 @@
                     }
                 ],
                 "rows": [
-                    "angle = (2 * j + start) * pi / sides",
-                    "r = corner * p.x / spread",
-                    "r * sin(angle); p.y; r * cos(angle)"
+                    "angle = single((2 * j + start) * single(pi)) / sides",
+                    "at_x = select(eq(corner, 1), sin(angle), round(corner * sin(angle)))",
+                    "at_z = select(eq(corner, 1), cos(angle), round(corner * cos(angle)))",
+                    "scale = radius + 0.04",
+                    "scale * at_x; p.y; scale * at_z"
                 ]
             },
             "type": "formula_points",

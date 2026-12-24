@@ -237,12 +237,13 @@ def author_connecting_rod(editor):
     # The eyes stay apart on a short rod. A pin of the bore's diameter fits between the hole's flats.
     eyes = shape.formulas((340, 0), {"length": length, "small": small_bore, "big": big_bore, "t": thickness}, [
         "half = length / 2",
-        "small_bore = min(small / 2, 0.1 * length)",
-        "big_bore = min(big / 2, 0.16 * length)",
+        # single(): whether the shank is within the big eye is a comparison.
+        "small_bore = min(small / 2, single(0.1) * length)",
+        "big_bore = min(big / 2, single(0.16) * length)",
         "small_hole = small_bore / cos(pi / 12)",    # the holes' corners
         "big_hole = big_bore / cos(pi / 16)",
-        "small_outer = 1.8 * small_bore",
-        "big_outer = 1.6 * big_bore",
+        "small_outer = single(1.8) * small_bore",
+        "big_outer = single(1.6) * big_bore",
         "vec3 small_at = -half; 0; 0",
         "vec3 big_at = half; 0; 0",
         "vec3 small_end = -half; t / 2; 0",
@@ -264,7 +265,7 @@ def author_connecting_rod(editor):
         "side_4 = (cos(pi / 16) - sin(7 * pi / 16) * u) / cos(7 * pi / 16)",
         "reach = min(min(side_1, side_2), min(side_3, side_4))",
         "f0 = -half + small_outer * small_reach",
-        "f1 = half - big_outer * select(gt(reach, 0), reach, 0.9)",
+        "f1 = half - big_outer * select(lt(z, big_outer), max(reach, 0), 0.9)",
         "web_low = 0.3 * t",
         "web_high = 0.7 * t",
         "web_front = 0.8 * z",

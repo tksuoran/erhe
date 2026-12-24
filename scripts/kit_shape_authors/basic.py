@@ -60,7 +60,7 @@ def author_cylinder(editor):
         (960, 0), (640, 0), shape.part,
         id="basic.cylinder", kit="basic", display_name="Cylinder",
         description="Upright cylinder around Y with its origin at the center of its base.",
-        tags=["obstacle", "walkable", "size:1x1x1"], material_slots=["stone"], hard_edge_angle=45.0, default_shading="smooth",
+        tags=["obstacle", "walkable", "size:1x1x1"], material_slots=["stone"], hard_edge_angle=50.0, default_shading="smooth",
         mirror_planes=["z"]
     )
     shape.connector((320, 380), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))

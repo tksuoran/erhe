@@ -1,6 +1,6 @@
 """Kit prop."""
 
-from .common import SIDES, TURN, Shape_author
+from .common import SIDES, Shape_author, drawn
 
 
 def author_crate(editor):
@@ -184,7 +184,7 @@ def author_pot(editor):
         "hw = width / 2",
         "int around = max(segments, 6)",
         "int handles = 2 * eq(form, 1)",  # of an amphora
-        "thick = 0.12 * hw"               # of a handle
+        "thick = single(0.12) * hw"       # of a handle
     ], width=340)
 
     profiles, y = [], 0
@@ -204,10 +204,11 @@ def author_pot(editor):
         ends = shape.formulas((340, 340), {"i": each.i, "m": each.inputs["m"], "hw": each.inputs["hw"], "height": each.inputs["height"],
                                            "thick": each.inputs["thick"]}, [
             "side = 2 * i - 1",
-            "vec3 neck = side * 0.5 * m * hw; 0.89 * height; 0",
-            "vec3 elbow = side * 0.84 * hw; 0.87 * height; 0",
-            "vec3 low = elbow.x; elbow.y + 0.3 * thick; 0",   # where the second beam leaves the elbow
-            "vec3 shoulder = side * 0.8 * hw; 0.62 * height; 0",
+            # single(): a beam turns over where it is nearly upright.
+            "vec3 neck = side * single(0.5 * m) * hw; single(0.89) * height; 0",
+            "vec3 elbow = side * single(0.84) * hw; single(0.87) * height; 0",
+            "vec3 low = elbow.x; elbow.y + single(single(0.3) * thick); 0",   # where the second beam leaves the elbow
+            "vec3 shoulder = side * single(0.8) * hw; single(0.62) * height; 0",
             "vec3 first = elbow.x - neck.x; elbow.y - neck.y; 0",
             "vec3 second = shoulder.x - low.x; shoulder.y - low.y; 0",
             "first_length = sqrt(first.x * first.x + first.y * first.y)",
@@ -1277,8 +1278,8 @@ def author_signpost(editor):
                        min=0.0, max=6.0, derive={"min": 0.0, "max": 6.0, "step": 1.0, "by_default": True})
     seed = shape.seed((-300, 0))
 
-    heading = shape.draw((340, 900), seed, 0, 0.0, TURN)
-    sizes = shape.formulas((640, 0), {"height": height, "length": length, "lean": lean, "heading": heading}, [
+    sizes = shape.formulas((340, 0), {"height": height, "length": length, "lean": lean, "seed": ("int", seed)}, [
+        f"heading = {drawn(0, 0, '2 * pi')}",
         "slope = tan(rad(lean))",
         "lean_x = slope * cos(heading)",
         "lean_z = -slope * sin(heading)",
@@ -1297,17 +1298,15 @@ def author_signpost(editor):
 
     with shape.for_each((1500, 1080), "Boards", "extrusion", arms, seed=("int", seed), length=length,
                         **sizes.take("lean_x", "lean_z", "half", "board", "thick", "first", "pitch")) as each:
-        number = shape.formulas((340, 0), {"i": each.i}, ["int turn = 2 * i + 1", "int shift = turn + 1"], width=240)
-        draws = {"turn": shape.draw((640, 0), each.inputs["seed"], number["turn"], 0.0, TURN),
-                 "shift": shape.draw((640, 320), each.inputs["seed"], number["shift"], -0.1, 0.1)}
         # The board lies against the post's side, off its corners, its point ahead.
         place = each.formulas([
-            "y = first - pitch * (i + shift)",
+            f"turn = {drawn('2 * i + 1', 0, '2 * pi')}",
+            f"y = first - pitch * (i + {drawn('2 * i + 2', -0.1, 0.1)})",
             "vec3 ahead = cos(turn); 0; -sin(turn)",
             "off = half * (abs(ahead.x) + abs(ahead.z)) + thick + 0.004",
             "vec3 at = lean_x * y - off * ahead.z; y; lean_z * y + off * ahead.x",
             "back = -thick"
-        ], position=(940, 0), width=440, **draws)
+        ], width=480, seed=("int", each.inputs["seed"]))
         frame = shape.part_node("frame", (1460, 0), {"origin": place["at"], "direction": place["ahead"]}, form=1)
         arrow = shape.formula_profile((1460, 420), {name: each.inputs[name] for name in ("length", "board")}, [
             "neck = 0.78 * length - 0.8 * board",

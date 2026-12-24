@@ -388,9 +388,10 @@ auto Tower_form::plan_point(const glm::vec2& direction, const float lateral, con
     return (lateral * tangent) + (depth * direction);
 }
 
+// In double, as the formulas of the file compute it: a last bit decides which corners lie beside the doorway.
 [[nodiscard]] auto plan_key(const glm::vec2& point) -> float
 {
-    return std::atan2(point.x, point.y);
+    return static_cast<float>(std::atan2(static_cast<double>(point.x), static_cast<double>(point.y)));
 }
 
 // The slits: four on a round tower, a third of a half turn before and after each side connector, the front two where the

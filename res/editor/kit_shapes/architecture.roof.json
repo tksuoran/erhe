@@ -760,7 +760,7 @@
             "sink_slot": 0,
             "source_node": 9,
             "source_pin": "body_chain",
-            "source_slot": 5
+            "source_slot": 4
         },
         {
             "sink_node": 16,
@@ -856,7 +856,7 @@
             "sink_slot": 15,
             "source_node": 9,
             "source_pin": "i0",
-            "source_slot": 4
+            "source_slot": 3
         },
         {
             "sink_node": 16,
@@ -864,7 +864,7 @@
             "sink_slot": 16,
             "source_node": 9,
             "source_pin": "body_chain",
-            "source_slot": 5
+            "source_slot": 4
         },
         {
             "sink_node": 16,
@@ -2096,7 +2096,7 @@
                     "outer_z = single(0.5 * depth) + overhang",
                     "least = min(outer_x, outer_z)",
                     "run = select(gable, outer_z, select(shed, 2 * outer_z, least))",
-                    "angle = pitch * pi / 180",
+                    "angle = pitch * single(pi / 180)",
                     "rise = run * single(tan(angle))",
                     "int courses = clamp(round(single(single(run / single(cos(angle))) / single(0.32))), 2, 14)",
                     "bend = 2.5 * curve",
@@ -2150,10 +2150,9 @@
                 ],
                 "rows": [
                     "lim = body_z - single(0.02)",
-                    "int g = floor(select(gable, 1, 0.5) * courses * (1 - lim / outer_z))",
-                    "bool below = lt(abs(select(shed, single(outer_z - single(single(2 * outer_z) * single((g - 1) / courses))), single(outer_z * single(1 - single((g - 1) / courses))))), lim)",
+                    "int g = select(gable, 1, 0.5) * courses * (1 - lim / outer_z)",
                     "bool at = lt(abs(select(shed, single(outer_z - single(single(2 * outer_z) * single(g / courses))), single(outer_z * single(1 - single(g / courses))))), lim)",
-                    "int i0 = select(below, g - 1, select(at, g, g + 1))",
+                    "int i0 = select(at, g, g + 1)",
                     "int body_chain = top - 2 * i0 + 3"
                 ]
             },
@@ -2212,8 +2211,8 @@
                     "wall_z = select(pyr, scale * outer_z, body_z)",
                     "wall_s = select(pyr, 1 - scale, single(outer_x - body_x) / least)",
                     "s_min = wall_s + single(0.02)",
-                    "int h = floor(s_min * courses)",
-                    "int k0 = select(gt(single((h - 1) / courses), s_min), h - 1, select(gt(single(h / courses), s_min), h, h + 1))",
+                    "int h = s_min * courses",
+                    "int k0 = select(gt(single(h / courses), s_min), h, h + 1)",
                     "int slope_rings = courses - k0 + 1",
                     "sag = 0.25 * bend * rise",
                     "int cap_pieces = select(ge(sag, single(0.01)), max(1, floor(courses / 2)), 1)"

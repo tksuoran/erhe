@@ -6,6 +6,9 @@ from .common import SIDES, Shape_author, drawn
 # The rows of the angle of station g of an arm that reaches `reach` from its foot: even, or even up to the crown and one
 # segment beyond it, so that no segment lies across the crown. A reach just past the crown is even too: a segment there would
 # have no length. single(): a ring 32 m across is 1.5e-5 m off its C++ shape without it.
+EVEN = "le(reach, single(single(1.0001) * single(pi / 2)))"
+
+
 def arm_angle(g):
     return [
         "half_turn = pi / 2",
@@ -13,7 +16,7 @@ def arm_angle(g):
         "even = even_part / bands",
         f"crown_part = half_turn * {g}",
         "crown = crown_part / (bands - 1)",
-        f"along = select(le(reach, 1.0001 * half_turn), even, select(eq({g}, bands), reach, crown))"
+        f"along = select({EVEN}, even, select(eq({g}, bands), reach, crown))"
     ]
 
 
@@ -56,7 +59,7 @@ def arch_arm(shape, position, sizes, reach, left, node=None):
     at = "(at_cum + (u_{0} * 64 - (i - 1)) * (cum - at_cum))"
     lengths = shape.formula_profile((x, y + 1300), {**inputs, "half_span": sizes["half_span"], "rise": sizes["rise"], "thickness": sizes["thickness"],
                                                     "first": sizes["gap_end"] if left else 0.0, "span_angle": sizes["left_reach"] if left else reach}, [
-        "each = select(le(reach, 1.0001 * pi / 2), 1 / bands, pi / 2 / (bands - 1) / reach)",
+        f"each = select({EVEN}, 1 / bands, pi / 2 / (bands - 1) / reach)",
         "angle = first + i / 64 * span_angle",
         "px = (half_span + thickness) * cos(angle)",
         "py = (rise + thickness) * sin(angle)",
@@ -202,7 +205,7 @@ def author_broken_pillar(editor):
         description="Ruined pillar at its origin with the parameters of the pillar: its stump, standing a share of the height "
                     "under a slanting break, and fallen drums lying on their sides about it, each with one slanting end.",
         tags=["obstacle", "pillar", "ruin", "size:0.5x1"], material_slots=["trim"],
-        normal_style="smooth_with_hard_edges", hard_edge_angle=45.0, default_shading="smooth", collision="triangle_mesh"
+        normal_style="smooth_with_hard_edges", hard_edge_angle=50.0, default_shading="smooth", collision="triangle_mesh"
     )
     shape.show_parts(each.node)
     shape.connector((2120, 500), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
@@ -254,8 +257,10 @@ def author_broken_wall(editor):
         f"second = {drawn('n + 2 + 2 * i')}",
         "line0 = height * (1 - 0.85 * smoothstep(from, to, u0))",
         "line1 = height * (1 - 0.85 * smoothstep(from, to, u1))",
-        "middle = height * (1 - 0.85 * smoothstep(from, to, (u0 + u1) / 2)) + course * (1.6 * first - 0.8)",
-        "level = max(min(min(course * round(middle / course), height), before - fall), height * (n - i) / n / 4)",  # on a course
+        # single(): the course a top stands on is a rounded number.
+        "line = height * (1 - 0.85 * smoothstep(from, to, 0.5 * single(u0 + u1)))",
+        "middle = line + single(course * single(single(single(1.6) * first) - single(0.8)))",
+        "level = max(min(min(course * round(single(middle / course)), height), before - fall), height * (n - i) / n / 4)",  # on a course
         "teeth = max(min(line0 - 0.8 * first * tooth, before - tooth / 2), 0.03 * height)",
         "slope = min(line0 - 0.02 * first * height, before - 0.012 * height)",
         "low = select(eq(i, 0), height, select(eq(form, 0), level, select(eq(form, 1), teeth, slope)))",

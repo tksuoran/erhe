@@ -1,6 +1,6 @@
 """Kit harbour."""
 
-from .common import CLEAR_WIDTH, SIDES, TURN, Shape_author
+from .common import CLEAR_WIDTH, SIDES, Shape_author, drawn
 from .light import beam
 
 
@@ -639,8 +639,8 @@ def author_buoy(editor):
     seed = shape.seed((-300, 0))
     segments = shape.seeded_int((0, 1520), "segments", "Points around the float", 10, (8, 16))
 
-    heading = shape.draw((340, 900), seed, 0, 0.0, TURN)
-    sizes = shape.formulas((640, 0), {"form": ("int", form), "s": size, "tilt": tilt, "heading": heading}, [
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "s": size, "tilt": tilt, "seed": ("int", seed)}, [
+        f"heading = {drawn(0, 0, '2 * pi')}",
         "high = s * select(eq(form, 1), 1.25, select(eq(form, 3), 2.6, 1))",  # of the float
         "slope = tan(rad(tilt))",
         "lean_x = slope * cos(heading)",
@@ -705,10 +705,9 @@ def author_mooring(editor):
     seed = shape.seed((-300, 0))
     segments = shape.seeded_int((0, 1360), "segments", "Points around the round parts", 10, (6, 16))
 
-    heading = shape.draw((340, 1100), seed, 0, 0.0, TURN)
-    turn = shape.draw((340, 1420), seed, 1, 0.0, TURN)  # of the first pile
-    sizes = shape.formulas((640, 0), {"form": ("int", form), "s": size, "lean": lean, "rope": ("int", rope), "heading": heading, "turn": turn,
-                                      "segments": ("int", segments)}, [
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "s": size, "lean": lean, "rope": ("int", rope), "seed": ("int", seed), "segments": ("int", segments)}, [
+        f"heading = {drawn(0, 0, '2 * pi')}",
+        f"turn = {drawn(1, 0, '2 * pi')}",                       # of the first pile
         "slope = tan(rad(lean))",
         "lean_x = slope * cos(heading)",
         "lean_z = -slope * sin(heading)",
@@ -735,19 +734,16 @@ def author_mooring(editor):
     cleat_pad = shape.box((2100, 520), (pad["minus_long"], 0.0, pad["minus_deep"]), (pad["long"], pad["tall"], pad["deep"]), slot=1)
 
     three = shape.add("integer", (1700, 1040), value=3)
-    with shape.for_each((2100, 1040), "Piles", "lathe", three, seed=("int", seed), s=size, turn=turn, lean_x=sizes["lean_x"], lean_z=sizes["lean_z"],
+    with shape.for_each((2100, 1040), "Piles", "lathe", three, seed=("int", seed), s=size, turn=sizes["turn"], lean_x=sizes["lean_x"], lean_z=sizes["lean_z"],
                         segments=("int", segments)) as each:
-        number = shape.formulas((340, 0), {"i": each.i}, ["int short = 2 * i + 2", "int inward = 2 * i + 3"], width=240)
-        short = shape.draw((640, 0), each.inputs["seed"], number["short"], 0.0, 1.0)
-        inward = shape.draw((640, 320), each.inputs["seed"], number["inward"], -1.0, 1.0)
         pile = each.formulas([
             "angle = turn + 2 * pi * i / 3",
             "x = cos(angle)", "z = -sin(angle)",
             "vec3 foot = 0.34 * s * x; 0; 0.34 * s * z",
-            "toward = (0.55 + 0.1 * inward) * 0.34 / 4",         # how far it leans to the others
+            f"toward = (0.55 + {drawn('2 * i + 3', -0.1, 0.1)}) * 0.34 / 4",   # how far it leans to the others
             "pile_x = lean_x - toward * x", "pile_z = lean_z - toward * z",
-            "high = 4 * s * (1 - select(i, 0.1 * short, 0))"     # the first is the longest
-        ], position=(980, 0), short=short, inward=inward)
+            f"high = 4 * s * (1 - select(i, {drawn('2 * i + 2', 0, 0.1)}, 0))"   # the first is the longest
+        ], width=460, seed=("int", each.inputs["seed"]))
         frame = shape.part_node("frame", (1480, 0), {"origin": pile["foot"], "lean x": pile["pile_x"], "lean z": pile["pile_z"]}, form=2)
         shape.turned((1860, 420), {"s": each.inputs["s"], "high": pile["high"]}, ["0.2 * s; 0", "0.184 * s; high - 0.2 * s", "0.12 * s; high"],
                      {"frame": frame, "segments": each.inputs["segments"]}, node=each.part, slot=1)
@@ -784,16 +780,17 @@ def author_mooring(editor):
     # Turns of rope, each a ring of a square section on its corner, tilted a little.
     with shape.for_each((2500, 2400), "Rope", "transform_part", sizes["turns"], seed=("int", seed), first=("int", sizes["first"]), thick=sizes["thick"],
                         coil=sizes["coil"], low=sizes["low"], around=("int", sizes["around"]), scales=("profile", scales)) as each:
-        number = shape.formulas((340, 0), {"i": each.i, "first": ("int", each.inputs["first"])},
-                                ["int tilt_x = first + 3 * i", "int tilt_z = tilt_x + 1", "int wide = tilt_x + 2"], width=260)
-        tilt_x = shape.draw((660, 0), each.inputs["seed"], number["tilt_x"], -0.07, 0.07)
-        tilt_z = shape.draw((660, 320), each.inputs["seed"], number["tilt_z"], -0.07, 0.07)
-        wide = shape.draw((660, 640), each.inputs["seed"], number["wide"], 1.0, 1.06)
-        place = shape.formulas((980, 0), {"i": each.i, "thick": each.inputs["thick"], "low": each.inputs["low"]}, ["vec3 at = 0; low + 2 * thick * i; 0"], width=300)
-        sloping = shape.part_node("frame", (980, 300), {"slope": tilt_z}, form=3)
-        rising = shape.part_node("frame", (1320, 0), {"origin": place["at"], "rise": tilt_x}, form=4)
-        section = shape.formula_profile((980, 620), {"coil": each.inputs["coil"], "wide": wide, "thick": each.inputs["thick"]},
-                                        ["r = coil * wide", "r + thick; 0", "r; thick", "r - thick; 0", "r; -thick"])
+        place = shape.formulas((340, 0), {"i": each.i, "seed": ("int", each.inputs["seed"]), "first": ("int", each.inputs["first"]), "coil": each.inputs["coil"],
+                                          "thick": each.inputs["thick"], "low": each.inputs["low"]}, [
+            "int own = first + 3 * i",                           # the number of its first draw
+            f"tilt_x = {drawn('own', -0.07, 0.07)}",
+            f"tilt_z = {drawn('own + 1', -0.07, 0.07)}",
+            f"r = coil * {drawn('own + 2', 1, 1.06)}",
+            "vec3 at = 0; low + 2 * thick * i; 0"
+        ], width=460)
+        sloping = shape.part_node("frame", (980, 300), {"slope": place["tilt_z"]}, form=3)
+        rising = shape.part_node("frame", (1320, 0), {"origin": place["at"], "rise": place["tilt_x"]}, form=4)
+        section = shape.formula_profile((980, 620), {"r": place["r"], "thick": each.inputs["thick"]}, ["r + thick; 0", "r; thick", "r - thick; 0", "r; -thick"])
         ring = shape.lathe((1320, 420), section, {"frame": sloping, "segments": each.inputs["around"], "point scales": each.inputs["scales"]},
                            bottom="loop", top="loop", slot=1)
         shape.part_node("transform_part", (1700, 300), {"in": ring, "matrix": rising}, node=each.part)
@@ -859,15 +856,13 @@ def author_pier(editor):
     # The planks: with jitter their ends stand back unevenly and their tops lie a little low.
     with shape.for_each((1700, 0), "Planks", "box", sizes["planks"], seed=("int", seed), jitter=jitter, deck=depth,
                         **{name: sizes[name] for name in ("left", "pitch", "gap", "half_w", "plank_low")}) as each:
-        number = shape.formulas((340, 0), {"i": each.i}, ["int front = 3 * i", "int back = front + 1", "int sag = front + 2"], width=240)
-        draws = {name: shape.draw((660, 320 * n), each.inputs["seed"], number[name], 0.0, 1.0) for n, name in enumerate(("front", "back", "sag"))}
         plank = each.formulas([
             "x0 = left + pitch * i + gap / 2",
             "x1 = left + pitch * (i + 1) - gap / 2",
-            "z0 = 0.01 + 0.1 * jitter * back - half_w",
-            "z1 = half_w - 0.01 - 0.1 * jitter * front",
-            "top = deck - 0.008 * jitter * sag"
-        ], position=(980, 0), width=360, **draws)
+            f"z0 = 0.01 + 0.1 * jitter * {drawn('3 * i + 1')} - half_w",
+            f"z1 = half_w - 0.01 - 0.1 * jitter * {drawn('3 * i')}",
+            f"top = deck - 0.008 * jitter * {drawn('3 * i + 2')}"
+        ], width=460, seed=("int", each.inputs["seed"]))
         shape.box((1420, 0), (plank["x0"], each.inputs["plank_low"], plank["z0"]), (plank["x1"], plank["top"], plank["z1"]), node=each.part,
                   map_mode="along", map_axis="z")
         shape.placed[each.output] = (1800, 0)
@@ -962,8 +957,7 @@ def author_cargo(editor):
         "stack = select(eq(load, 3), select(eq(layers, 1), 0.36, select(eq(layers, 2), 0.51, 0.91)), layers * each)",
         "tarp_low = pallet + w * stack",
         "top = tarp_low + 0.02 * w",
-        "int goods = 4 * layers",
-        "int last = 12 * layers"                  # the draw of the tarp, after three for each good
+        "int goods = 4 * layers"
     ], width=620)
 
     # The pallet: three runners along X under five boards along Z.
@@ -979,9 +973,6 @@ def author_cargo(editor):
 
     with shape.for_each((1400, 780), "Goods", "transform_part", sizes["goods"], seed=("int", seed), load=("int", load), w=width, side=sizes["side"],
                         apart=sizes["apart"], pallet=sizes["pallet"], each=sizes["each"]) as each:
-        number = shape.formulas((340, 0), {"i": each.i}, ["int off_x = 3 * i", "int off_z = off_x + 1", "int turn = off_x + 2"], width=240)
-        draws = {name: shape.draw((660, 320 * n), each.inputs["seed"], number[name], -reach, reach)
-                 for n, (name, reach) in enumerate((("off_x", 0.02), ("off_z", 0.02), ("turn", 0.1)))}
         good = each.formulas([
             "layer = floor(i / 4)",
             "k = i % 4",
@@ -990,10 +981,13 @@ def author_cargo(editor):
             "foot = pallet + w * select(eq(load, 3), mixed_foot, layer * each)",
             "high = w * select(eq(kind, 0), 0.36, select(eq(kind, 1), 0.15, 0.4))",
             "half = side / 2",
+            f"off_x = {drawn('3 * i', -0.02, 0.02)}",
+            f"off_z = {drawn('3 * i + 1', -0.02, 0.02)}",
+            f"turn = {drawn('3 * i + 2', -0.1, 0.1)}",
             "vec3 at = select(k % 2, apart, -apart) + w * off_x; foot; select(ge(k, 2), apart, -apart) + w * off_z",
             "vec3 ahead = cos(turn); 0; -sin(turn)",
             "body = 0.94 * half", "minus_body = -body", "body_top = 0.9 * high", "lid_low = 0.86 * high", "minus_half = -half"
-        ], position=(980, 0), width=560, **draws)
+        ], width=560, seed=("int", each.inputs["seed"]))
         crate = shape.box((1640, 0), (good["minus_body"], 0.0, good["minus_body"]), (good["body"], good["body_top"], good["body"]))
         lid = shape.box((1640, 520), (good["minus_half"], good["lid_low"], good["minus_half"]), (good["half"], good["high"], good["half"]))
         form = {"half": good["half"], "high": good["high"]}
@@ -1009,8 +1003,8 @@ def author_cargo(editor):
     goods = each.node
 
     # A folded tarp on the load.
-    turn = shape.draw((1040, 1200), seed, sizes["last"], -0.3, 0.3)
-    tarp = shape.formulas((1400, 1400), {"side": sizes["side"], "w": width, "low": sizes["tarp_low"], "turn": turn}, [
+    tarp = shape.formulas((1400, 1400), {"side": sizes["side"], "w": width, "low": sizes["tarp_low"], "layers": ("int", layers), "seed": ("int", seed)}, [
+        f"turn = {drawn('12 * layers', -0.3, 0.3)}",             # after three draws for each good
         "vec3 at = 0; low; 0", "vec3 ahead = cos(turn); 0; -sin(turn)", "long = 0.7 * side", "minus_long = -long", "deep = 0.45 * side", "minus_deep = -deep",
         "high = 0.02 * w"
     ], width=300)
