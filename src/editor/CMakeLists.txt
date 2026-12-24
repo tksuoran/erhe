@@ -494,6 +494,7 @@ erhe_target_sources_grouped(
     graph_editor/graph_serialization.hpp
     graph_editor/group_boundary.cpp
     graph_editor/group_boundary.hpp
+    graph_editor/json_number.hpp
     graph_editor/node_edge.hpp
     graph_editor/preview_texture_size.cpp
     graph_editor/preview_texture_size.hpp

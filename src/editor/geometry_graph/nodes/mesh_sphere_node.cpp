@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/sphere.hpp"
@@ -160,11 +161,11 @@ void Mesh_sphere_node::write_parameters(nlohmann::json& out) const
 
 void Mesh_sphere_node::read_parameters(const nlohmann::json& in)
 {
-    m_radius         = in.value("radius", m_radius);
-    m_slice_count    = in.value("slices", m_slice_count);
-    m_stack_division = in.value("stacks", m_stack_division);
-    m_uv_scale_u     = in.value("uv_scale_u", m_uv_scale_u);
-    m_uv_scale_v     = in.value("uv_scale_v", m_uv_scale_v);
+    m_radius         = read_json_number(in, "radius", m_radius);
+    m_slice_count    = read_json_number(in, "slices", m_slice_count);
+    m_stack_division = read_json_number(in, "stacks", m_stack_division);
+    m_uv_scale_u     = read_json_number(in, "uv_scale_u", m_uv_scale_u);
+    m_uv_scale_v     = read_json_number(in, "uv_scale_v", m_uv_scale_v);
     mark_dirty();
 }
 

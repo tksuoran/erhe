@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -546,7 +547,7 @@ void Sdf_function_node::read_parameters(const nlohmann::json& in)
         switch (parameter.type) {
             case Sdf_parameter_type::float_type: {
                 if (entry->is_number()) {
-                    value.float_value = std::clamp(entry->get<float>(), parameter.min_value, parameter.max_value);
+                    value.float_value = std::clamp(get_json_number<float>(*entry), parameter.min_value, parameter.max_value);
                 }
                 break;
             }
@@ -560,14 +561,14 @@ void Sdf_function_node::read_parameters(const nlohmann::json& in)
             }
             case Sdf_parameter_type::int_type: {
                 if (entry->is_number()) {
-                    value.int_value = std::clamp(entry->get<int>(), static_cast<int>(parameter.min_value), static_cast<int>(parameter.max_value));
+                    value.int_value = std::clamp(get_json_number<int>(*entry), static_cast<int>(parameter.min_value), static_cast<int>(parameter.max_value));
                 }
                 break;
             }
             case Sdf_parameter_type::enum_type: {
                 // make() casts the index to its operation enumeration, so it stays inside the label table.
                 if (entry->is_number() && !parameter.enum_labels.empty()) {
-                    value.int_value = std::clamp(entry->get<int>(), 0, static_cast<int>(parameter.enum_labels.size()) - 1);
+                    value.int_value = std::clamp(get_json_number<int>(*entry), 0, static_cast<int>(parameter.enum_labels.size()) - 1);
                 }
                 break;
             }
@@ -575,7 +576,7 @@ void Sdf_function_node::read_parameters(const nlohmann::json& in)
                 if (entry->is_boolean()) {
                     value.int_value = entry->get<bool>() ? 1 : 0;
                 } else if (entry->is_number()) {
-                    value.int_value = (entry->get<int>() != 0) ? 1 : 0;
+                    value.int_value = (get_json_number<int>(*entry) != 0) ? 1 : 0;
                 }
                 break;
             }

@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/pin.hpp"
 
@@ -129,8 +130,8 @@ void Compare_node::write_parameters(nlohmann::json& out) const
 void Compare_node::read_parameters(const nlohmann::json& in)
 {
     m_operation = read_enum_index(in, "operation", m_operation, Compare_operation::not_equal);
-    m_a         = in.value("a", m_a);
-    m_b         = in.value("b", m_b);
+    m_a         = read_json_number(in, "a", m_a);
+    m_b         = read_json_number(in, "b", m_b);
     mark_dirty();
 }
 

@@ -4,6 +4,7 @@
 
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/json_number.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -593,7 +594,7 @@ void Lattice_node::read_parameters(const nlohmann::json& in)
     m_cage_min              = read_vec3 (in, "cage_min",  m_cage_min);
     m_cage_max              = read_vec3 (in, "cage_max",  m_cage_max);
     m_divisions             = read_ivec3(in, "divisions", m_divisions);
-    m_interpolation         = std::clamp(in.value("interpolation", m_interpolation), 0, 1);
+    m_interpolation         = std::clamp(read_json_number(in, "interpolation", m_interpolation), 0, 1);
     m_regenerate_attributes = in.value("regenerate_attributes", m_regenerate_attributes);
     m_show_cage             = in.value("show_cage", m_show_cage);
     resample_offsets(glm::ivec3{0, 0, 0}, {}); // clamps divisions, zero-fills at the right size
@@ -601,9 +602,9 @@ void Lattice_node::read_parameters(const nlohmann::json& in)
     if ((offsets_it != in.end()) && offsets_it->is_array() && (offsets_it->size() == m_offsets.size() * 3)) {
         for (std::size_t i = 0; i < m_offsets.size(); ++i) {
             m_offsets[i] = glm::vec3{
-                offsets_it->at(3 * i    ).get<float>(),
-                offsets_it->at(3 * i + 1).get<float>(),
-                offsets_it->at(3 * i + 2).get<float>()
+                get_json_number<float>(offsets_it->at(3 * i    )),
+                get_json_number<float>(offsets_it->at(3 * i + 1)),
+                get_json_number<float>(offsets_it->at(3 * i + 2))
             };
         }
     }

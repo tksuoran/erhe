@@ -10,6 +10,7 @@
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 
 #include "graph_editor/graph_serialization.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_asset_store/item_kind.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -320,14 +321,16 @@ auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, A
     // designation. The setters mark the scene outputs dirty, which is
     // harmless here - loaded nodes are all born dirty anyway.
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
-    const auto id_of_index = [&nodes](const int index) -> std::size_t {
+    const auto read_id = [&nodes, &root](const char* const key) -> std::size_t {
+        const nlohmann::json::const_iterator value = root.find(key);
+        const int index = ((value != root.end()) && is_json_number<int>(*value)) ? value->get<int>() : -1;
         if ((index < 0) || (index >= static_cast<int>(nodes.size()))) {
             return 0;
         }
         return nodes[static_cast<std::size_t>(index)]->get_id();
     };
-    graph_mesh.graph().set_display_node_id(id_of_index(root.value("display_node", -1)));
-    graph_mesh.graph().set_ghost_node_id  (id_of_index(root.value("ghost_node",   -1)));
+    graph_mesh.graph().set_display_node_id(read_id("display_node"));
+    graph_mesh.graph().set_ghost_node_id  (read_id("ghost_node"));
     return true;
 }
 

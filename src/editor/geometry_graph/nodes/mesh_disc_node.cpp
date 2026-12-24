@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/mesh_disc_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/disc.hpp"
@@ -124,10 +125,10 @@ void Mesh_disc_node::write_parameters(nlohmann::json& out) const
 
 void Mesh_disc_node::read_parameters(const nlohmann::json& in)
 {
-    m_outer_radius = in.value("outer_radius", m_outer_radius);
-    m_inner_radius = in.value("inner_radius", m_inner_radius);
-    m_slice_count  = in.value("slices",       m_slice_count);
-    m_stack_count  = in.value("stacks",       m_stack_count);
+    m_outer_radius = read_json_number(in, "outer_radius", m_outer_radius);
+    m_inner_radius = read_json_number(in, "inner_radius", m_inner_radius);
+    m_slice_count  = read_json_number(in, "slices",       m_slice_count);
+    m_stack_count  = read_json_number(in, "stacks",       m_stack_count);
     mark_dirty();
 }
 

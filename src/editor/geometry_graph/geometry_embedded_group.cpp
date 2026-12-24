@@ -2,6 +2,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/group_boundary.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/node.hpp"
 
@@ -19,7 +20,7 @@ using json = nlohmann::json;
 
 [[nodiscard]] auto is_number_array(const json& value, const std::size_t size) -> bool
 {
-    return value.is_array() && (value.size() == size) && std::all_of(value.begin(), value.end(), [](const json& entry) { return entry.is_number(); });
+    return value.is_array() && (value.size() == size) && std::all_of(value.begin(), value.end(), [](const json& entry) { return is_json_number<float>(entry); });
 }
 
 [[nodiscard]] auto make_default_value(const std::size_t key) -> json
@@ -180,14 +181,8 @@ auto is_geometry_group_value_type(const std::size_t key) -> bool
 auto is_geometry_group_value(const std::size_t key, const json& value) -> bool
 {
     switch (key) {
-        case Geometry_pin_key::float_value: return value.is_number();
-        case Geometry_pin_key::int_value: {
-            if (!value.is_number_integer()) {
-                return false;
-            }
-            const double number = value.get<double>();
-            return (number >= std::numeric_limits<int>::min()) && (number <= std::numeric_limits<int>::max());
-        }
+        case Geometry_pin_key::float_value: return is_json_number<float>(value);
+        case Geometry_pin_key::int_value:   return value.is_number_integer() && is_json_number<int>(value);
         case Geometry_pin_key::bool_value:  return value.is_boolean();
         case Geometry_pin_key::vec3_value:  return is_number_array(value, 3);
         case Geometry_pin_key::vec4_value:  return is_number_array(value, 4);

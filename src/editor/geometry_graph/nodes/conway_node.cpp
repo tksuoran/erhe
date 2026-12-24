@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/conway_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/conway/ambo.hpp"
@@ -232,10 +233,10 @@ void Conway_node::read_parameters(const nlohmann::json& in)
     // writable through MCP; for per-operator types the value normally just
     // restates the type.
     set_operation(read_enum_index(in, "operation", m_operation, Conway_operation::gyro));
-    m_kis_height     = in.value("kis_height",     m_kis_height);
-    m_truncate_ratio = in.value("truncate_ratio", m_truncate_ratio);
-    m_chamfer_ratio  = in.value("chamfer_ratio",  m_chamfer_ratio);
-    m_gyro_ratio     = in.value("gyro_ratio",     m_gyro_ratio);
+    m_kis_height     = read_json_number(in, "kis_height",     m_kis_height);
+    m_truncate_ratio = read_json_number(in, "truncate_ratio", m_truncate_ratio);
+    m_chamfer_ratio  = read_json_number(in, "chamfer_ratio",  m_chamfer_ratio);
+    m_gyro_ratio     = read_json_number(in, "gyro_ratio",     m_gyro_ratio);
     mark_dirty();
 }
 

@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/pin.hpp"
 
@@ -93,7 +94,7 @@ void Switch_node::write_parameters(nlohmann::json& out) const
 
 void Switch_node::read_parameters(const nlohmann::json& in)
 {
-    m_index = in.value("index", m_index);
+    m_index = read_json_number(in, "index", m_index);
     mark_dirty();
 }
 

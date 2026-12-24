@@ -7,8 +7,6 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 
 namespace editor {
 
@@ -22,15 +20,6 @@ constexpr const char* c_unless_default = "unless_default";
 {
     const json::const_iterator i = in.find(key);
     return ((i != in.end()) && !i->is_null()) ? &*i : nullptr;
-}
-
-// One number an input of the type can hold.
-[[nodiscard]] auto is_number_of(const std::size_t pin_key, const json& value) -> bool
-{
-    if (pin_key == Geometry_pin_key::int_value) {
-        return is_geometry_group_value(pin_key, value);
-    }
-    return value.is_number() && (std::abs(value.get<double>()) <= static_cast<double>(std::numeric_limits<float>::max()));
 }
 
 [[nodiscard]] auto number_json(const std::size_t pin_key, const double value) -> json
@@ -48,7 +37,7 @@ constexpr const char* c_unless_default = "unless_default";
     if ((min_json == nullptr) || (max_json == nullptr)) {
         return "a range has both 'min' and 'max'";
     }
-    if (!is_number_of(pin_key, *min_json) || !is_number_of(pin_key, *max_json)) {
+    if (!is_geometry_group_value(pin_key, *min_json) || !is_geometry_group_value(pin_key, *max_json)) {
         return fmt::format("the range {} to {} is not of type {}", min_json->dump(), max_json->dump(), geometry_pin_type_name(pin_key));
     }
     const Geometry_group_parameter::Range range{.min_value = min_json->get<double>(), .max_value = max_json->get<double>()};
@@ -132,7 +121,7 @@ template <typename T>
             return out.labels.empty() ? "'derive' needs 'min' and 'max'" : "'derive' of an input with labels has no 'min' and 'max'";
         }
         if (const json* const step = find(*derive, "step"); step != nullptr) {
-            if ((pin_key != Geometry_pin_key::float_value) || !is_number_of(pin_key, *step) || (step->get<double>() < 0.0)) {
+            if ((pin_key != Geometry_pin_key::float_value) || !is_geometry_group_value(pin_key, *step) || (step->get<double>() < 0.0)) {
                 return "the 'step' of 'derive' must be a number of zero or more, of a float input";
             }
             rule.step = step->get<double>();

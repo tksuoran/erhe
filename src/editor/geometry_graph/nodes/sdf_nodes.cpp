@@ -3,6 +3,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_voxel/voxel.hpp"
@@ -40,7 +41,7 @@ void Sdf_create_parameters::write(nlohmann::json& out) const
 
 void Sdf_create_parameters::read(const nlohmann::json& in)
 {
-    voxel_size = in.value("voxel_size", voxel_size);
+    voxel_size = read_json_number(in, "voxel_size", voxel_size);
 }
 
 auto Sdf_create_parameters::get_create_info() const -> erhe::voxel::Grid_create_info
@@ -157,7 +158,7 @@ void Sdf_sphere_node::write_parameters(nlohmann::json& out) const
 void Sdf_sphere_node::read_parameters(const nlohmann::json& in)
 {
     m_create_parameters.read(in);
-    m_radius = in.value("radius", m_radius);
+    m_radius = read_json_number(in, "radius", m_radius);
     m_center = read_vec3(in, "center", m_center);
     mark_dirty();
 }
@@ -293,8 +294,8 @@ void Sdf_capsule_node::read_parameters(const nlohmann::json& in)
     m_create_parameters.read(in);
     m_p0      = read_vec3(in, "p0", m_p0);
     m_p1      = read_vec3(in, "p1", m_p1);
-    m_radius0 = in.value("radius0", m_radius0);
-    m_radius1 = in.value("radius1", m_radius1);
+    m_radius0 = read_json_number(in, "radius0", m_radius0);
+    m_radius1 = read_json_number(in, "radius1", m_radius1);
     mark_dirty();
 }
 
@@ -435,7 +436,7 @@ void Sdf_to_geometry_node::write_parameters(nlohmann::json& out) const
 
 void Sdf_to_geometry_node::read_parameters(const nlohmann::json& in)
 {
-    m_adaptivity = in.value("adaptivity", m_adaptivity);
+    m_adaptivity = read_json_number(in, "adaptivity", m_adaptivity);
     mark_dirty();
 }
 
@@ -540,7 +541,7 @@ void Sdf_boolean_node::write_parameters(nlohmann::json& out) const
 
 void Sdf_boolean_node::read_parameters(const nlohmann::json& in)
 {
-    m_operation = static_cast<Boolean_operation>(in.value("operation", static_cast<int>(m_operation)));
+    m_operation = static_cast<Boolean_operation>(read_json_number(in, "operation", static_cast<int>(m_operation)));
     mark_dirty();
 }
 
@@ -625,7 +626,7 @@ void Sdf_offset_node::write_parameters(nlohmann::json& out) const
 
 void Sdf_offset_node::read_parameters(const nlohmann::json& in)
 {
-    m_distance = in.value("distance", m_distance);
+    m_distance = read_json_number(in, "distance", m_distance);
     mark_dirty();
 }
 
@@ -700,7 +701,7 @@ void Sdf_smooth_node::write_parameters(nlohmann::json& out) const
 
 void Sdf_smooth_node::read_parameters(const nlohmann::json& in)
 {
-    m_iterations = in.value("iterations", m_iterations);
+    m_iterations = read_json_number(in, "iterations", m_iterations);
     mark_dirty();
 }
 

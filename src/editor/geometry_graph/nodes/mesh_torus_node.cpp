@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/torus.hpp"
@@ -136,10 +137,10 @@ void Mesh_torus_node::write_parameters(nlohmann::json& out) const
 
 void Mesh_torus_node::read_parameters(const nlohmann::json& in)
 {
-    m_major_radius = in.value("major_radius", m_major_radius);
-    m_minor_radius = in.value("minor_radius", m_minor_radius);
-    m_major_steps  = in.value("major_steps",  m_major_steps);
-    m_minor_steps  = in.value("minor_steps",  m_minor_steps);
+    m_major_radius = read_json_number(in, "major_radius", m_major_radius);
+    m_minor_radius = read_json_number(in, "minor_radius", m_minor_radius);
+    m_major_steps  = read_json_number(in, "major_steps",  m_major_steps);
+    m_minor_steps  = read_json_number(in, "minor_steps",  m_minor_steps);
     mark_dirty();
 }
 

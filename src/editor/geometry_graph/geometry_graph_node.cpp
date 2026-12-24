@@ -5,6 +5,7 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/render_geometries.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/json_number.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
@@ -167,14 +168,14 @@ void write_ivec3(nlohmann::json& out, const char* key, const glm::ivec3& value)
 
 auto read_index(const nlohmann::json& in, const char* const key, const int fallback, const int last) -> int
 {
-    const int value = in.value(key, fallback);
+    const int value = read_json_number(in, key, fallback);
     return ((value >= 0) && (value <= last)) ? value : fallback;
 }
 
 auto read_vec3(const nlohmann::json& in, const char* key, const glm::vec3& fallback) -> glm::vec3
 {
     if (in.contains(key) && in[key].is_array() && (in[key].size() == 3)) {
-        return glm::vec3{in[key][0].get<float>(), in[key][1].get<float>(), in[key][2].get<float>()};
+        return glm::vec3{get_json_number<float>(in[key][0]), get_json_number<float>(in[key][1]), get_json_number<float>(in[key][2])};
     }
     return fallback;
 }
@@ -182,7 +183,7 @@ auto read_vec3(const nlohmann::json& in, const char* key, const glm::vec3& fallb
 auto read_vec4(const nlohmann::json& in, const char* key, const glm::vec4& fallback) -> glm::vec4
 {
     if (in.contains(key) && in[key].is_array() && (in[key].size() == 4)) {
-        return glm::vec4{in[key][0].get<float>(), in[key][1].get<float>(), in[key][2].get<float>(), in[key][3].get<float>()};
+        return glm::vec4{get_json_number<float>(in[key][0]), get_json_number<float>(in[key][1]), get_json_number<float>(in[key][2]), get_json_number<float>(in[key][3])};
     }
     return fallback;
 }
@@ -190,7 +191,7 @@ auto read_vec4(const nlohmann::json& in, const char* key, const glm::vec4& fallb
 auto read_ivec3(const nlohmann::json& in, const char* key, const glm::ivec3& fallback) -> glm::ivec3
 {
     if (in.contains(key) && in[key].is_array() && (in[key].size() == 3)) {
-        return glm::ivec3{in[key][0].get<int>(), in[key][1].get<int>(), in[key][2].get<int>()};
+        return glm::ivec3{get_json_number<int>(in[key][0]), get_json_number<int>(in[key][1]), get_json_number<int>(in[key][2])};
     }
     return fallback;
 }

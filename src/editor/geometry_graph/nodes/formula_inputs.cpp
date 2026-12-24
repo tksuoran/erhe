@@ -2,6 +2,7 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_field_reader.hpp"
 
 #include "erhe_graph/pin.hpp"
@@ -237,7 +238,7 @@ void read_formula_inputs(Kit_field_reader& reader, std::vector<Formula_input>& o
             const nlohmann::json value = entry.contains("value") ? entry["value"] : ((key == Geometry_pin_key::bool_value) ? nlohmann::json(false) : nlohmann::json(0));
             double               number = std::numeric_limits<double>::infinity();
             switch (key) {
-                case Geometry_pin_key::float_value: number = value.is_number()  ? static_cast<double>(value.get<float>()) : number; break;
+                case Geometry_pin_key::float_value: number = is_json_number<float>(value) ? static_cast<double>(value.get<float>()) : number; break;
                 case Geometry_pin_key::int_value:   number = value.is_number_integer() ? value.get<double>()              : number; break;
                 case Geometry_pin_key::bool_value:  number = value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0)         : number; break;
                 default:                            break; // no type of an input

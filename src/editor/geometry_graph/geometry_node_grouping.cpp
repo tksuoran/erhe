@@ -13,6 +13,7 @@
 #include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/graph_serialization.hpp"
 #include "graph_editor/group_boundary.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -422,7 +423,7 @@ private:
             m_output_slots.push_back({});
             m_positions.push_back({});
             if (node_json.contains("x") && node_json.contains("y")) {
-                m_positions.back() = ImVec2{node_json["x"].get<float>(), node_json["y"].get<float>()};
+                m_positions.back() = ImVec2{get_json_number<float>(node_json["x"]), get_json_number<float>(node_json["y"])};
                 (is_interface ? interface_bounds : bounds).add(m_positions.back().value());
             }
             if (is_interface) {
@@ -466,10 +467,10 @@ private:
             erhe::graph::Link link; // takes the routing alone
             static_cast<void>(read_graph_link_layout(link, link_json)); // the load told of malformed ones
             Inner_link inner_link{
-                .source_node = link_json["source_node"].get<std::size_t>(),
-                .source_slot = link_json.value("source_slot", std::size_t{0}),
-                .sink_node   = link_json["sink_node"].get<std::size_t>(),
-                .sink_slot   = link_json.value("sink_slot", std::size_t{0}),
+                .source_node = get_json_number<std::size_t>(link_json["source_node"]),
+                .source_slot = read_json_number(link_json, "source_slot", std::size_t{0}),
+                .sink_node   = get_json_number<std::size_t>(link_json["sink_node"]),
+                .sink_slot   = read_json_number(link_json, "sink_slot", std::size_t{0}),
                 .routing     = get_graph_link_routing(link)
             };
             for (erhe::graph::Link_mid_point& mid_point : inner_link.routing.mid_points) {

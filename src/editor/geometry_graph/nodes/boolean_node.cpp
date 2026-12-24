@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/csg/difference.hpp"
@@ -136,7 +137,7 @@ void Boolean_node::write_parameters(nlohmann::json& out) const
 
 void Boolean_node::read_parameters(const nlohmann::json& in)
 {
-    m_operation = static_cast<Boolean_operation>(in.value("operation", static_cast<int>(m_operation)));
+    m_operation = static_cast<Boolean_operation>(read_json_number(in, "operation", static_cast<int>(m_operation)));
     mark_dirty();
 }
 

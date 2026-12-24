@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_frame.hpp"
 
 #include <imgui/imgui.h>
@@ -210,10 +211,10 @@ void Frame_node::read_parameters(const nlohmann::json& in)
     m_form      = read_enum_index(in, "form", m_form, Frame_form::beam);
     m_origin    = read_vec3(in, "origin",    m_origin);
     m_direction = read_vec3(in, "direction", m_direction);
-    m_lean_x    = in.value("lean_x", m_lean_x);
-    m_lean_z    = in.value("lean_z", m_lean_z);
-    m_slope     = in.value("slope",  m_slope);
-    m_rise      = in.value("rise",   m_rise);
+    m_lean_x    = read_json_number(in, "lean_x", m_lean_x);
+    m_lean_z    = read_json_number(in, "lean_z", m_lean_z);
+    m_slope     = read_json_number(in, "slope",  m_slope);
+    m_rise      = read_json_number(in, "rise",   m_rise);
     mark_dirty();
 }
 

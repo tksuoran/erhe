@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_field_reader.hpp"
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
@@ -226,7 +227,7 @@ auto Profile_node::read_fields(const nlohmann::json& in) -> std::string
     glm::vec2              offset = m_offset;
     Kit_field_reader       reader{in};
     reader.read_list("rows", "a list of pairs of numbers", rows, [](const nlohmann::json& entry, glm::vec2& row) {
-        if (!entry.is_array() || (entry.size() != 2) || !entry[0].is_number() || !entry[1].is_number()) {
+        if (!entry.is_array() || (entry.size() != 2) || !is_json_number<float>(entry[0]) || !is_json_number<float>(entry[1])) {
             return false;
         }
         row = glm::vec2{entry[0].get<float>(), entry[1].get<float>()};

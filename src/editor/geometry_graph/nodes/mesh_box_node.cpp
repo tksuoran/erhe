@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/mesh_box_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/box.hpp"
@@ -130,7 +131,7 @@ void Mesh_box_node::read_parameters(const nlohmann::json& in)
 {
     m_size         = read_vec3 (in, "size",         m_size);
     m_subdivisions = read_ivec3(in, "subdivisions", m_subdivisions);
-    m_power        = in.value("power", m_power);
+    m_power        = read_json_number(in, "power", m_power);
     mark_dirty();
 }
 

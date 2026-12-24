@@ -5,6 +5,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
 
@@ -411,7 +412,7 @@ void Sdf_raymarch_node::write_parameters(nlohmann::json& out) const
 
 void Sdf_raymarch_node::read_parameters(const nlohmann::json& in)
 {
-    m_voxel_size = in.value("voxel_size", m_voxel_size);
+    m_voxel_size = read_json_number(in, "voxel_size", m_voxel_size);
     m_auto_box   = in.value("auto_box",   m_auto_box);
     m_center     = read_vec3(in, "center", m_center);
     m_size       = read_vec3(in, "size",   m_size);

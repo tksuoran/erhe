@@ -3,6 +3,7 @@
 
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "graph_editor/json_number.hpp"
 #include "windows/item_reference.hpp"
 #include "scene/scene_root.hpp"
 
@@ -190,7 +191,7 @@ void Transform_from_node::read_parameters(const nlohmann::json& in)
             m_captured_transform = glm::mat4{1.0f};
         }
     }
-    const int space = std::clamp(in.value("space", static_cast<int>(m_space)), 0, 1);
+    const int space = std::clamp(read_json_number(in, "space", static_cast<int>(m_space)), 0, 1);
     if (space != static_cast<int>(m_space)) {
         m_space = static_cast<Space>(space);
         m_captured_transform = glm::mat4{1.0f}; // update_live() re-captures in the new space

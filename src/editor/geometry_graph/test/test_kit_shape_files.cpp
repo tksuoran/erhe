@@ -1,6 +1,7 @@
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/test/group_instance.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "level/kit_connector.hpp"
 #include "level/kit_graph_shape.hpp"
@@ -24,6 +25,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <random>
 #include <set>
@@ -460,6 +462,57 @@ TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
         static_cast<void>(load_changed(without));
     }
     EXPECT_GT(failed_count, pointers.size());
+}
+
+// A number that the type it is read as does not hold: the message has it.
+TEST(Kit_shape_files, a_file_with_a_number_out_of_range_names_it)
+{
+    const json            asset = make_asset("basic.block");
+    const std::size_t     box   = static_cast<std::size_t>(std::ranges::find_if(asset["nodes"], [](const json& node) { return node["type"] == "box"; }) - asset["nodes"].begin());
+    const std::string     node  = "/nodes/" + std::to_string(box);
+    const Shape_directory directory;
+    Kit_shape_library     library;
+    for (const auto& [pointer, value] : {
+        std::pair<std::string, json>{"/links/0/source_node", -1},   {"/links/0/source_node", 1.0e30}, {"/links/0/sink_node", 4294967296},
+        {"/links/0/source_slot", -1},                               {"/links/0/sink_slot", 1.0e30},   {node + "/width", 1.0e39},
+        {node + "/parameters/slot", 4294967296},                    {node + "/parameters/slot", 1.0e30}, {node + "/parameters/longest_ratio", 1.0e39},
+        {node + "/parameters/lo", {0.0, -1.0e39, 0.0}}
+    }) {
+        json changed = asset;
+        changed[json::json_pointer{pointer}] = value;
+        directory.write("basic.block.json", changed.dump());
+        const std::string refusal = load_kit_shape_file(get_empty_context(), directory.get_path() + "/basic.block.json", 1, library);
+        EXPECT_NE(refusal.find(value.is_array() ? value[1].dump() : value.dump()), std::string::npos) << pointer << " " << value.dump() << ": " << refusal;
+    }
+}
+
+TEST(Json_number, a_number_is_read_where_its_type_holds_it)
+{
+    constexpr double two_31 = 2147483648.0;
+    constexpr double two_64 = 18446744073709551616.0;
+    for (const json& held : {json(0), json(-1), json(2147483647), json(-2147483648LL), json(two_31 - 0.5), json(-two_31 - 0.5), json(1.75)}) {
+        EXPECT_TRUE(is_json_number<int>(held)) << held;
+        EXPECT_EQ(get_json_number<int>(held), held.get<int>()) << held;
+    }
+    for (const json& other : {json(2147483648LL), json(-2147483649LL), json(18446744073709551615ULL), json(two_31), json(-two_31 - 1.0), json(1.0e30)}) {
+        EXPECT_FALSE(is_json_number<int>(other)) << other;
+        EXPECT_THROW(static_cast<void>(get_json_number<int>(other)), json::out_of_range) << other;
+        EXPECT_THROW(static_cast<void>(read_json_number(json{{"a", other}}, "a", 1)), json::out_of_range) << other;
+    }
+    EXPECT_TRUE (is_json_number<std::size_t>(json(18446744073709551615ULL)));
+    EXPECT_TRUE (is_json_number<std::size_t>(json(-0.5)));
+    EXPECT_FALSE(is_json_number<std::size_t>(json(-1)));
+    EXPECT_FALSE(is_json_number<std::size_t>(json(-1.0)));
+    EXPECT_FALSE(is_json_number<std::size_t>(json(two_64)));
+    EXPECT_TRUE (is_json_number<float>(json(static_cast<double>(std::numeric_limits<float>::max()))));
+    EXPECT_FALSE(is_json_number<float>(json(-1.0e39)));
+    EXPECT_FALSE(is_json_number<float>(json(std::numeric_limits<double>::infinity())));
+    for (const json& other : {json("1"), json(nullptr), json(true), json::array({1})}) {
+        EXPECT_FALSE(is_json_number<int>(other)) << other;
+    }
+    EXPECT_EQ(read_json_number(json{{"b", 2}}, "a", 1), 1);
+    EXPECT_THROW(static_cast<void>(read_json_number(json{{"a", "text"}}, "a", 1)), json::type_error);
+    EXPECT_THROW(static_cast<void>(read_json_number(json::array(), "a", 1)), json::type_error);
 }
 
 // An edit of the mesh alone keeps the definition the pieces' values point at; one of what they are values of does not.

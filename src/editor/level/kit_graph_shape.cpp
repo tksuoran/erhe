@@ -7,6 +7,7 @@
 #include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
 #include "graph_editor/embedded_group.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
@@ -147,7 +148,7 @@ constexpr std::string_view c_node_types[] = {
         return given.is_array() && std::ranges::equal(stated, given, is_given_back);
     }
     if (stated.is_number_float() || given.is_number_float()) { // a file may state 0.1, a node has the float next to it
-        return stated.is_number() && given.is_number() && (stated.get<float>() == given.get<float>());
+        return is_json_number<float>(stated) && is_json_number<float>(given) && (stated.get<float>() == given.get<float>());
     }
     return stated == given;
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "graph_editor/json_number.hpp"
+
 #include "erhe_graph/link.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 
@@ -48,7 +50,7 @@ namespace editor {
 
 [[nodiscard]] inline auto is_xy_pair(const nlohmann::json& value) -> bool
 {
-    return value.is_array() && (value.size() == 2) && value.at(0).is_number() && value.at(1).is_number();
+    return value.is_array() && (value.size() == 2) && is_json_number<float>(value.at(0)) && is_json_number<float>(value.at(1));
 }
 
 // ---------------------------------------------------------------------------
@@ -97,12 +99,12 @@ namespace editor {
             mid_points.push_back(mid_point);
             continue;
         }
-        if (!entry.is_object() || !entry.contains("pos") || !is_xy_pair(entry["pos"])) {
+        if (!entry.is_object() || !entry.contains("pos") || !is_xy_pair(entry["pos"]) || (entry.contains("mode") && !is_json_number<int>(entry["mode"]))) {
             return false;
         }
         const nlohmann::json tan_in_json  = entry.value("in",  nlohmann::json::array());
         const nlohmann::json tan_out_json = entry.value("out", nlohmann::json::array());
-        mid_point.mode = entry.value("mode", 0);
+        mid_point.mode = read_json_number(entry, "mode", 0);
         if ((mid_point.mode != 0) && (!is_xy_pair(tan_in_json) || !is_xy_pair(tan_out_json))) {
             return false;
         }
@@ -134,7 +136,7 @@ inline auto link_routing_from_json(erhe::graph::Link& link, const nlohmann::json
 // [tension, continuity, bias]; false: malformed, the output is untouched.
 [[nodiscard]] inline auto read_link_curve_params(const nlohmann::json& curve_json, erhe::graph::Link_curve_params& out_curve_params) -> bool
 {
-    if (!curve_json.is_array() || (curve_json.size() != 3) || !curve_json.at(0).is_number() || !curve_json.at(1).is_number() || !curve_json.at(2).is_number()) {
+    if (!curve_json.is_array() || (curve_json.size() != 3) || !is_json_number<float>(curve_json.at(0)) || !is_json_number<float>(curve_json.at(1)) || !is_json_number<float>(curve_json.at(2))) {
         return false;
     }
     out_curve_params = erhe::graph::Link_curve_params{

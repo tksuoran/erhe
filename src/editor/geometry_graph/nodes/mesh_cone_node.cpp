@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/cone.hpp"
@@ -138,11 +139,11 @@ void Mesh_cone_node::write_parameters(nlohmann::json& out) const
 
 void Mesh_cone_node::read_parameters(const nlohmann::json& in)
 {
-    m_height         = in.value("height",     m_height);
-    m_bottom_radius  = in.value("radius",     m_bottom_radius);
+    m_height         = read_json_number(in, "height",     m_height);
+    m_bottom_radius  = read_json_number(in, "radius",     m_bottom_radius);
     m_use_bottom     = in.value("use_bottom", m_use_bottom);
-    m_slice_count    = in.value("slices",     m_slice_count);
-    m_stack_division = in.value("stacks",     m_stack_division);
+    m_slice_count    = read_json_number(in, "slices",     m_slice_count);
+    m_stack_division = read_json_number(in, "stacks",     m_stack_division);
     mark_dirty();
 }
 

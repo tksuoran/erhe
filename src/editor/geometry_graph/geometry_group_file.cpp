@@ -6,6 +6,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -118,8 +119,8 @@ template <typename Visit>
         pin_names.push_back(get_pin_names(context, node));
     }
     for (json& link : asset["links"]) {
-        const std::size_t source = link.value("source_node", nodes.size());
-        const std::size_t sink   = link.value("sink_node",   nodes.size());
+        const std::size_t source = read_json_number(link, "source_node", nodes.size());
+        const std::size_t sink   = read_json_number(link, "sink_node",   nodes.size());
         if ((source >= nodes.size()) || (sink >= nodes.size())) {
             continue;
         }
@@ -158,7 +159,7 @@ template <typename Visit>
     const char*
 ) -> std::string
 {
-    if (const std::size_t slot = link.value(slot_key, std::size_t{0}); slot < pin_names.size()) {
+    if (const std::size_t slot = read_json_number(link, slot_key, std::size_t{0}); slot < pin_names.size()) {
         link[name_key] = pin_names[slot];
     }
     return {};

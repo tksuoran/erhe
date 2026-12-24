@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/subdivision/catmull_clark_subdivision.hpp"
@@ -145,7 +146,7 @@ void Subdivide_node::write_parameters(nlohmann::json& out) const
 void Subdivide_node::read_parameters(const nlohmann::json& in)
 {
     m_mode       = read_enum_index(in, "mode", m_mode, Mode::sqrt3);
-    m_iterations = in.value("iterations", m_iterations);
+    m_iterations = read_json_number(in, "iterations", m_iterations);
     mark_dirty();
 }
 

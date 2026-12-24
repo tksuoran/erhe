@@ -7,6 +7,7 @@
 #include "geometry_graph/geometry_graph_owner.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
 #include "graph_editor/graph_asset.hpp"
 #include "graph_editor/graph_operations.hpp"
@@ -312,6 +313,27 @@ TEST_F(Geometry_graph_owner, a_graph_mesh_makes_its_own_entry)
     number->set_owner(graph_mesh);
     EXPECT_EQ(number->get_owning_graph_mesh(), graph_mesh);
     EXPECT_EQ(number->make_parameter_operation("{}", "{}")->describe(), "Geometry graph edit parameters of 'Float'");
+}
+
+TEST_F(Geometry_graph_owner, a_graph_with_a_malformed_number_leaves_the_graph_unchanged)
+{
+    const auto make_root = [](const nlohmann::json& value, const nlohmann::json& sink_slot) {
+        return nlohmann::json{
+            {"version", 1},
+            {"nodes",   {{{"type", "integer"}, {"parameters", {{"value", value}}}}, {{"type", "float"}}}},
+            {"links",   {{{"source_node", 0}, {"source_slot", 0}, {"sink_node", 1}, {"sink_slot", sink_slot}}}}
+        };
+    };
+    const std::shared_ptr<Graph_mesh> graph_mesh = std::make_shared<Graph_mesh>("Mesh");
+    nlohmann::json                    root       = make_root(7, 0);
+    root["links"].clear();
+    ASSERT_TRUE(read_graph_mesh_graph(*graph_mesh, root, m_services.context));
+    const std::vector<std::shared_ptr<Geometry_graph_node>> nodes = graph_mesh->nodes();
+    ASSERT_EQ(nodes.size(), 2u);
+    EXPECT_FALSE(read_graph_mesh_graph(*graph_mesh, make_root(1.0e30, 0), m_services.context));
+    EXPECT_FALSE(read_graph_mesh_graph(*graph_mesh, make_root("text", 0), m_services.context));
+    EXPECT_FALSE(read_graph_mesh_graph(*graph_mesh, make_root(7, -1),     m_services.context));
+    EXPECT_EQ(graph_mesh->nodes(), nodes);
 }
 
 TEST_F(Geometry_graph_owner, a_kind_refuses_what_it_does_not_offer_by_name)

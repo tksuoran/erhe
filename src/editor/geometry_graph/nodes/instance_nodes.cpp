@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -166,8 +167,8 @@ void Distribute_points_node::write_parameters(nlohmann::json& out) const
 
 void Distribute_points_node::read_parameters(const nlohmann::json& in)
 {
-    m_count = in.value("count", m_count);
-    m_seed  = in.value("seed",  m_seed);
+    m_count = read_json_number(in, "count", m_count);
+    m_seed  = read_json_number(in, "seed",  m_seed);
     mark_dirty();
 }
 
@@ -286,7 +287,7 @@ void Instance_on_points_node::write_parameters(nlohmann::json& out) const
 
 void Instance_on_points_node::read_parameters(const nlohmann::json& in)
 {
-    m_scale           = in.value("scale", m_scale);
+    m_scale           = read_json_number(in, "scale", m_scale);
     m_align_to_normal = in.value("align", m_align_to_normal);
     mark_dirty();
 }
@@ -463,7 +464,7 @@ void Repeat_node::write_parameters(nlohmann::json& out) const
 
 void Repeat_node::read_parameters(const nlohmann::json& in)
 {
-    m_count = in.value("count", m_count);
+    m_count = read_json_number(in, "count", m_count);
     mark_dirty();
 }
 

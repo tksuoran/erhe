@@ -15,6 +15,7 @@
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_serialization.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -1320,10 +1321,10 @@ auto Group_node::build_subgraph(
     const int node_count = static_cast<int>(out_subgraph.nodes.size());
     const nlohmann::json links_json = root.value("links", nlohmann::json::array());
     for (const nlohmann::json& link_json : links_json) {
-        const int         source_node = link_json.value("source_node", -1);
-        const std::size_t source_slot = link_json.value("source_slot", std::size_t{0});
-        const int         sink_node   = link_json.value("sink_node",   -1);
-        const std::size_t sink_slot   = link_json.value("sink_slot",   std::size_t{0});
+        const int         source_node = read_json_number(link_json, "source_node", -1);
+        const std::size_t source_slot = read_json_number(link_json, "source_slot", std::size_t{0});
+        const int         sink_node   = read_json_number(link_json, "sink_node",   -1);
+        const std::size_t sink_slot   = read_json_number(link_json, "sink_slot",   std::size_t{0});
         if ((source_node < 0) || (source_node >= node_count) || (sink_node < 0) || (sink_node >= node_count)) {
             return fmt::format("{}: link node index out of range", source);
         }

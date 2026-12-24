@@ -3,6 +3,7 @@
 #include "editor_log.hpp"
 #include "graph_editor/graph_editor_node.hpp"
 #include "graph_editor/graph_link_routing.hpp"
+#include "graph_editor/json_number.hpp"
 #include "graph_editor/node_edge.hpp"
 
 #include "erhe_graph/graph.hpp"
@@ -42,7 +43,7 @@ class App_context;
     }
     if (const auto ports = source.find("ports"); (ports != source.end()) && ports->is_array()) {
         for (const nlohmann::json& port : *ports) {
-            result.ports.push_back(port.is_number_integer() ? port.get<int>() : -1);
+            result.ports.push_back((port.is_number_integer() && is_json_number<int>(port)) ? port.get<int>() : -1);
         }
     }
     return result;
@@ -52,14 +53,14 @@ class App_context;
 template <typename NodeT>
 void read_graph_node_layout(NodeT& node, const nlohmann::json& node_json)
 {
-    node.set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
-    node.set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
+    node.set_ui_size(read_json_number(node_json, "width", 0.0f), read_json_number(node_json, "height", 0.0f));
+    node.set_pin_label_width(read_json_number(node_json, "pin_label_width", Graph_editor_node::default_pin_label_width));
     node.set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
     node.set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
     if (const auto source = node_json.find("source"); (source != node_json.end()) && source->is_object()) {
         node.set_source(read_graph_node_source(*source));
     }
-    if (node_json.contains("x") && node_json.contains("y") && node_json["x"].is_number() && node_json["y"].is_number()) {
+    if (node_json.contains("x") && node_json.contains("y") && is_json_number<float>(node_json["x"]) && is_json_number<float>(node_json["y"])) {
         node.set_canvas_position(node_json["x"].template get<float>(), node_json["y"].template get<float>());
     }
 }
@@ -99,7 +100,7 @@ template <typename Pins>
 {
     const auto name = link_json.find(name_key);
     if ((name == link_json.end()) || !name->is_string()) {
-        return link_json.value(slot_key, std::size_t{0});
+        return read_json_number(link_json, slot_key, std::size_t{0});
     }
     const std::string& pin_name = name->get_ref<const std::string&>();
     for (const erhe::graph::Pin& pin : pins) {
@@ -202,28 +203,17 @@ enum class Graph_unreadable_part : unsigned int {
     is_dropped // with a warning; the rest loads
 };
 
-// Rebuild asset's node graph from JSON produced by write_graph_asset_json (or
-// the editor's file format). Clears any existing content first. Validates
-// version, node types, pin slots and keys before mutating the live graph; a bad
-// link is refused by the acyclic graph rather than accepted. Returns false
-// (leaving the graph empty) on a structural error; unreadable_part says whether
-// an unknown node type or a link without its pins is one. Not undoable - scene load
-// only.
-//
-// AssetT provides graph()/nodes()/get_name()/shared_from_this(); GraphT is the
-// concrete graph type (its mark_dirty() is not on the erhe::graph::Graph base);
-// make_node maps a type name and the saved parameters to a new shared_ptr<NodeT> (or null for unknown);
-// set_owning wires each new node back to its owning asset. log_label prefixes the
-// diagnostics ("Graph texture" / "Graph mesh").
+// read_graph_asset_json(), but a field of another type and a number out of range throw a nlohmann::json::exception, before
+// the asset changes.
 template <typename AssetT, typename GraphT, typename NodeT, typename MakeNodeFn, typename SetOwningFn>
-auto read_graph_asset_json(
+auto read_graph_asset_json_or_throw(
     AssetT&               asset,
     const nlohmann::json& root,
     App_context&          context,
     const char*           log_label,
     const MakeNodeFn&     make_node,
     const SetOwningFn&    set_owning,
-    const Graph_unreadable_part unreadable_part = Graph_unreadable_part::refuses_graph
+    const Graph_unreadable_part unreadable_part
 ) -> bool
 {
     const bool drops = (unreadable_part == Graph_unreadable_part::is_dropped);
@@ -231,8 +221,8 @@ auto read_graph_asset_json(
         log_graph_editor->warn("{} load: root is not a JSON object", log_label);
         return false;
     }
-    if (root.value("version", 0) != 1) {
-        log_graph_editor->warn("{} load: unsupported version {}", log_label, root.value("version", 0));
+    if (read_json_number(root, "version", 0) != 1) {
+        log_graph_editor->warn("{} load: unsupported version {}", log_label, read_json_number(root, "version", 0));
         return false;
     }
 
@@ -264,14 +254,14 @@ auto read_graph_asset_json(
     // Names an end by its node and slot, for a node the load dropped by its index alone.
     const auto describe_end = [&new_nodes, node_count](const nlohmann::json& link_json, const int index, const char* const slot_key, const char* const name_key) -> std::string {
         const NodeT* const node = ((index >= 0) && (index < node_count)) ? new_nodes[static_cast<std::size_t>(index)].get() : nullptr;
-        const std::string  pin  = link_json.contains(name_key) ? link_json[name_key].dump() : fmt::format("slot {}", link_json.value(slot_key, std::size_t{0}));
+        const std::string  pin  = link_json.contains(name_key) ? link_json[name_key].dump() : fmt::format("slot {}", read_json_number(link_json, slot_key, std::size_t{0}));
         return (node != nullptr)
             ? fmt::format("{} of node {} ({} {})", pin, index, node->get_factory_type_name(), node->dump_parameters())
             : fmt::format("{} of node {} (not loaded)", pin, index);
     };
     for (nlohmann::json link_json : root.value("links", nlohmann::json::array())) {
-        const int   source_node = link_json.value("source_node", -1);
-        const int   sink_node   = link_json.value("sink_node",   -1);
+        const int   source_node = read_json_number(link_json, "source_node", -1);
+        const int   sink_node   = read_json_number(link_json, "sink_node",   -1);
         const char* problem     = nullptr;
         if ((source_node < 0) || (source_node >= node_count) || (sink_node < 0) || (sink_node >= node_count)) {
             problem = "node index out of range";
@@ -333,10 +323,10 @@ auto read_graph_asset_json(
     // dirty graph.
     std::size_t link_index = 0;
     for (const nlohmann::json& link_json : links_json) {
-        const int         source_node = link_json.value("source_node", -1);
-        const std::size_t source_slot = link_json.value("source_slot", std::size_t{0});
-        const int         sink_node   = link_json.value("sink_node",   -1);
-        const std::size_t sink_slot   = link_json.value("sink_slot",   std::size_t{0});
+        const int         source_node = read_json_number(link_json, "source_node", -1);
+        const std::size_t source_slot = read_json_number(link_json, "source_slot", std::size_t{0});
+        const int         sink_node   = read_json_number(link_json, "sink_node",   -1);
+        const std::size_t sink_slot   = read_json_number(link_json, "sink_slot",   std::size_t{0});
         NodeT* source = new_nodes[static_cast<std::size_t>(source_node)].get();
         NodeT* sink   = new_nodes[static_cast<std::size_t>(sink_node)].get();
         erhe::graph::Link* link = graph.connect(&source->get_output_pins().at(source_slot), &sink->get_input_pins().at(sink_slot));
@@ -355,6 +345,38 @@ auto read_graph_asset_json(
     graph.mark_dirty();
     log_graph_editor->info("{} '{}' loaded ({} nodes, {} links)", log_label, asset.get_name(), live_nodes.size(), links_json.size());
     return true;
+}
+
+// Rebuild asset's node graph from JSON produced by write_graph_asset_json (or
+// the editor's file format). Clears any existing content first. Validates
+// version, node types, pin slots and keys before mutating the live graph; a bad
+// link is refused by the acyclic graph rather than accepted. Returns false
+// (leaving the graph empty) on a structural error; unreadable_part says whether
+// an unknown node type or a link without its pins is one. Not undoable - scene load
+// only.
+//
+// AssetT provides graph()/nodes()/get_name()/shared_from_this(); GraphT is the
+// concrete graph type (its mark_dirty() is not on the erhe::graph::Graph base);
+// make_node maps a type name and the saved parameters to a new shared_ptr<NodeT> (or null for unknown);
+// set_owning wires each new node back to its owning asset. log_label prefixes the
+// diagnostics ("Graph texture" / "Graph mesh").
+template <typename AssetT, typename GraphT, typename NodeT, typename MakeNodeFn, typename SetOwningFn>
+auto read_graph_asset_json(
+    AssetT&               asset,
+    const nlohmann::json& root,
+    App_context&          context,
+    const char*           log_label,
+    const MakeNodeFn&     make_node,
+    const SetOwningFn&    set_owning,
+    const Graph_unreadable_part unreadable_part = Graph_unreadable_part::refuses_graph
+) -> bool
+{
+    try {
+        return read_graph_asset_json_or_throw<AssetT, GraphT, NodeT>(asset, root, context, log_label, make_node, set_owning, unreadable_part);
+    } catch (const nlohmann::json::exception& exception) {
+        log_graph_editor->warn("{} load: malformed: {}", log_label, exception.what());
+        return false;
+    }
 }
 
 } // namespace editor

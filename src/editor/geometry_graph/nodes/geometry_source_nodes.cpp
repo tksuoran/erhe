@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
@@ -614,7 +615,7 @@ void Scene_mesh_geometry_node::read_parameters(const nlohmann::json& in)
         m_mesh_reference.set_key(key);
         m_source_geometries.clear();
     }
-    m_primitive_index = in.value("primitive", m_primitive_index);
+    m_primitive_index = read_json_number(in, "primitive", m_primitive_index);
     mark_dirty();
 }
 

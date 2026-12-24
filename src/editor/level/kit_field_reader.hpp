@@ -1,15 +1,14 @@
 #pragma once
 
 #include "level/kit_enum_name.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include <fmt/format.h>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -53,7 +52,7 @@ public:
     void read_float(const char* const key, float& out)
     {
         if (const nlohmann::json* const value = find(key); value != nullptr) {
-            if (value->is_number() && std::isfinite(value->get<float>())) {
+            if (is_json_number<float>(*value)) {
                 out = value->get<float>();
             } else {
                 refuse(key, "a number");
@@ -68,7 +67,7 @@ public:
             bool      is_read = value->is_array() && (value->size() == 3);
             for (int i = 0; is_read && (i < 3); ++i) {
                 const nlohmann::json& component = (*value)[static_cast<std::size_t>(i)];
-                is_read = component.is_number() && std::isfinite(component.get<float>());
+                is_read = is_json_number<float>(component);
                 v[i]    = is_read ? component.get<float>() : 0.0f;
             }
             if (is_read) {
@@ -82,7 +81,7 @@ public:
     void read_int(const char* const key, int& out)
     {
         if (const nlohmann::json* const value = find(key); value != nullptr) {
-            if (value->is_number_integer() && (std::abs(value->get<double>()) <= static_cast<double>(std::numeric_limits<int>::max()))) {
+            if (value->is_number_integer() && is_json_number<int>(*value)) {
                 out = value->get<int>();
             } else {
                 refuse(key, "a whole number");
@@ -129,8 +128,9 @@ public:
     {
         std::vector<float> values;
         read_list(key, "two numbers", values, [](const nlohmann::json& entry, float& value) {
-            value = entry.is_number() ? entry.get<float>() : 0.0f;
-            return entry.is_number() && std::isfinite(value);
+            const bool is_read = is_json_number<float>(entry);
+            value = is_read ? entry.get<float>() : 0.0f;
+            return is_read;
         });
         if (values.size() == 2) {
             out = glm::vec2{values[0], values[1]};

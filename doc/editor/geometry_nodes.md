@@ -1250,6 +1250,10 @@ and loading.
   save and restore.
 - `groups` holds the embedded groups the nodes use ("Groups").
 - A malformed graph file fails the load with the graph left unchanged.
+- A number out of the range of the field it is read into (1e30 or -1 for a slot,
+  1e39 for a float) is malformed: `graph_editor/json_number.hpp` reads the
+  numbers of a file, and a group file or a kit shape file refuses one with a
+  message that names it.
 
 ## MCP tools
 

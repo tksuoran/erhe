@@ -13,6 +13,7 @@
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "graph_editor/graph_serialization.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
@@ -315,9 +316,9 @@ using Sink_links = std::map<std::pair<std::string, std::string>, std::vector<con
 void name_link_ends(json& link, const std::function<const Geometry_group_interface*(std::size_t)>& get_pins, const std::vector<std::string>& keys)
 {
     const auto name_end = [&](const char* const node_name, const char* const slot_name, const std::vector<Geometry_group_pin> Geometry_group_interface::* const direction) {
-        const std::size_t                     index = link[node_name].get<std::size_t>();
+        const std::size_t                     index = get_json_number<std::size_t>(link[node_name]);
         const Geometry_group_interface* const pins  = get_pins(index);
-        const std::size_t                     slot  = link.value(slot_name, std::size_t{0});
+        const std::size_t                     slot  = read_json_number(link, slot_name, std::size_t{0});
         if ((pins != nullptr) && (slot < (pins->*direction).size())) {
             link[slot_name] = (pins->*direction)[slot].name; // the slots move with the group's definition, the names do not
         } else {

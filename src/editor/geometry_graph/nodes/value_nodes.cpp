@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/value_nodes.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 
 #include "erhe_graph/pin.hpp"
 
@@ -142,7 +143,7 @@ void Float_value_node::write_parameters(nlohmann::json& out) const
 
 void Float_value_node::read_parameters(const nlohmann::json& in)
 {
-    m_value = in.value("value", m_value);
+    m_value = read_json_number(in, "value", m_value);
     mark_dirty();
 }
 
@@ -203,7 +204,7 @@ void Integer_value_node::write_parameters(nlohmann::json& out) const
 
 void Integer_value_node::read_parameters(const nlohmann::json& in)
 {
-    m_value = in.value("value", m_value);
+    m_value = read_json_number(in, "value", m_value);
     mark_dirty();
 }
 

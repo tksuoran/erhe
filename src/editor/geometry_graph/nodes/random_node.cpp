@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_random.hpp"
 
 #include <imgui/imgui.h>
@@ -174,11 +175,11 @@ void Random_node::write_parameters(nlohmann::json& out) const
 
 void Random_node::read_parameters(const nlohmann::json& in)
 {
-    m_seed    = in.value("seed",    m_seed);
+    m_seed    = read_json_number(in, "seed",    m_seed);
     m_stream  = in.value("stream",  m_stream);
-    m_index   = in.value("index",   m_index);
-    m_minimum = in.value("minimum", m_minimum);
-    m_maximum = in.value("maximum", m_maximum);
+    m_index   = read_json_number(in, "index",   m_index);
+    m_minimum = read_json_number(in, "minimum", m_minimum);
+    m_maximum = read_json_number(in, "maximum", m_maximum);
     mark_dirty();
 }
 

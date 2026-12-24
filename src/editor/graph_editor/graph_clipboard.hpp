@@ -5,6 +5,7 @@
 #include "graph_editor/graph_editor_node.hpp"
 #include "graph_editor/graph_link_routing.hpp"
 #include "graph_editor/graph_operations.hpp"
+#include "graph_editor/json_number.hpp"
 #include "graph_editor/node_edge.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -52,7 +53,7 @@ auto paste_graph_nodes(
     using Node_op = Graph_node_insert_remove_operation<Traits>;
     using Link_op = Graph_link_insert_remove_operation<Traits>;
 
-    if (!clipboard.is_object() || (clipboard.value("version", 0) != 1)) {
+    if (!clipboard.is_object() || (read_json_number(clipboard, "version", 0) != 1)) {
         log_graph_editor->warn("{} paste: unsupported clipboard content", Traits::label);
         return {};
     }
@@ -74,11 +75,11 @@ auto paste_graph_nodes(
         if (node_json.contains("parameters") && node_json["parameters"].is_object()) {
             node->read_parameters(node_parameters);
         }
-        node->set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
-        node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
+        node->set_ui_size(read_json_number(node_json, "width", 0.0f), read_json_number(node_json, "height", 0.0f));
+        node->set_pin_label_width(read_json_number(node_json, "pin_label_width", Graph_editor_node::default_pin_label_width));
         node->set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
         node->set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
-        const ImVec2 node_position{node_json.value("x", 0.0f), node_json.value("y", 0.0f)};
+        const ImVec2 node_position{read_json_number(node_json, "x", 0.0f), read_json_number(node_json, "y", 0.0f)};
         top_left.x = std::min(top_left.x, node_position.x);
         top_left.y = std::min(top_left.y, node_position.y);
         positions.push_back(node_position);
@@ -91,10 +92,10 @@ auto paste_graph_nodes(
     const int node_count = static_cast<int>(new_nodes.size());
     const nlohmann::json links_json = clipboard.value("links", nlohmann::json::array());
     for (const nlohmann::json& link_json : links_json) {
-        const int         source_node = link_json.value("source_node", -1);
-        const std::size_t source_slot = link_json.value("source_slot", std::size_t{0});
-        const int         sink_node   = link_json.value("sink_node",   -1);
-        const std::size_t sink_slot   = link_json.value("sink_slot",   std::size_t{0});
+        const int         source_node = read_json_number(link_json, "source_node", -1);
+        const std::size_t source_slot = read_json_number(link_json, "source_slot", std::size_t{0});
+        const int         sink_node   = read_json_number(link_json, "sink_node",   -1);
+        const std::size_t sink_slot   = read_json_number(link_json, "sink_slot",   std::size_t{0});
         if ((source_node < 0) || (source_node >= node_count) || (sink_node < 0) || (sink_node >= node_count)) {
             log_graph_editor->warn("{} paste: link node index out of range", Traits::label);
             return {};
@@ -125,8 +126,8 @@ auto paste_graph_nodes(
         parameters.operations.push_back(std::make_shared<Node_op>(window, asset, node, Node_op::Mode::insert));
     }
     for (const nlohmann::json& link_json : links_json) {
-        Node* source = new_nodes[static_cast<std::size_t>(link_json.value("source_node", -1))].get();
-        Node* sink   = new_nodes[static_cast<std::size_t>(link_json.value("sink_node",   -1))].get();
+        Node* source = new_nodes[static_cast<std::size_t>(read_json_number(link_json, "source_node", -1))].get();
+        Node* sink   = new_nodes[static_cast<std::size_t>(read_json_number(link_json, "sink_node",   -1))].get();
         Graph_link_routing routing; // the defaults where the clipboard has none or a malformed one
         if (link_json.contains("mid_points")) {
             static_cast<void>(read_link_mid_points(link_json["mid_points"], routing.mid_points, translation));
@@ -138,8 +139,8 @@ auto paste_graph_nodes(
             std::make_shared<Link_op>(
                 window,
                 asset,
-                &source->get_output_pins().at(link_json.value("source_slot", std::size_t{0})),
-                &sink  ->get_input_pins ().at(link_json.value("sink_slot",   std::size_t{0})),
+                &source->get_output_pins().at(read_json_number(link_json, "source_slot", std::size_t{0})),
+                &sink  ->get_input_pins ().at(read_json_number(link_json, "sink_slot",   std::size_t{0})),
                 Link_op::Mode::insert,
                 std::move(routing)
             )

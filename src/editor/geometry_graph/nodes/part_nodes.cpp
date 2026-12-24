@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "graph_editor/json_number.hpp"
 #include "level/kit_field_reader.hpp"
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
@@ -605,7 +606,7 @@ void Part_to_geometry_node::write_parameters(nlohmann::json& out) const
 
 void Part_to_geometry_node::read_parameters(const nlohmann::json& in)
 {
-    m_hard_edge_angle = in.value("hard_edge_angle", m_hard_edge_angle);
+    m_hard_edge_angle = read_json_number(in, "hard_edge_angle", m_hard_edge_angle);
     mark_dirty();
 }
 
