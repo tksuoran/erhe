@@ -3544,7 +3544,10 @@ a limb's whole root ring sits at w1 = 0.
 `Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
 added vertex on a branch of its own outside any scope, for the radial
 branches of one ring solid or a part built before its branch is known; it
-keeps a leaf coordinate stated before.
+keeps a leaf coordinate stated before. `Kit_mesh_builder::place_from(first, frame, w1)`
+moves the vertices added from `first` on, with their branches, into a frame.
+In a geometry graph `wind_branch` and `leaf_coordinate` state the same
+(`doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind").
 
 A leaf vertex carries its leaf coordinate x (`doc/erhe/scene_renderer.md`
 "Leaf flutter"): 0 on wood and where a leaf is attached, rising to 1 at

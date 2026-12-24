@@ -83,7 +83,11 @@ with one `shape_output` node.
   property. Two detail counts on one input and two equal mappings are refused.
 - `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `ring_wall`, `faces`, `weld`,
   `transform_part`, `repeat_part` and `switch_part` make the mesh
-  (`doc/editor/level_kit_shapes.md` "Part lists").
+  (`doc/editor/level_kit_shapes.md` "Part lists"), and so do the nodes of trees, leaves, rocks and wind
+  (`doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind").
+- `shape_output` states the wind: the foliage radius, and in `wind` the flexibility and the taper of the
+  piece and of its branches, the leaf flutter and the data (`level0_only` or `branches`). A part on a wind branch
+  in a shape without the data `branches` is refused.
 - `extrusion` takes a concave outline with its convex `pieces`, each a list of
   points counted from 0. A point may be a formula without spaces over `n`, the
   points of the outline, and `i`, from 0 to the `piece count`, for which the pieces
@@ -282,7 +286,7 @@ make what shapes have in common: inputs by kind, `formulas()`, `for_each()`,
 parts with their links, connectors, handles and supplies. The test
 `Kit_shape_match` has a case for each file with a C++ shape of its id
 (`--gtest_filter=*Kit_shape_match*basic_block`) and compares the two through
-`compare_kit_shapes_over_sweep()`: mesh, declarations, connectors, handles,
+`compare_kit_shapes_over_sweep()`: mesh with its wind attributes, declarations, connectors, handles,
 collision, supply and the messages of both kinds of checks. The sweep runs the
 defaults and each other enum label, one parameter at a time, through the range
 corners, a value inside each range, multiples of each default, lengths at and one
@@ -324,6 +328,9 @@ by its reach along 26 directions and its point count (`hull_reach` and `hull_poi
 of `level_get_pieces`), not by the count of points it was made of, which depends on
 the last bit of points that nearly coincide.
 
+The wind attributes are compared at each vertex: the root and the tip of the branch within 1e-5 m, the
+weight and the leaf coordinate within 1e-4, the phase and the flexibility to the bit.
+
 A seeded shape is compared as every other one, its mesh at each seed too. A generator draws
 from one stream in order, and draw n of a stream is what a `random` node gives at the index n, so its
 graph takes the same draws by `draw(seed, n)` in a
@@ -337,12 +344,19 @@ drums of `ruin.broken_pillar` (metres from the origin), and the plan angle of a 
 Elsewhere a formula that decides a count, a comparison or a rounded place has the roundings of the C++ by `single()`, of
 each constant that is no float too: `single(single(0.2) + gap)`. A hard edge angle is one that no count of equal sides
 meets at, such as 50 degrees, else a last bit chooses which edges are hard. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
-draw otherwise than its C++ shape. `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
+draw otherwise than its C++ shape.
+A node that draws a run inside takes the number of its first draw and gives the next one; the author entry
+states the count as a formula ("Trees, leaves, rocks and wind" in `doc/editor/geometry_nodes.md`). A named stream, such as the `wind` of `nature.tree`,
+comes from a `random` node with that stream and index, or from the `stream` of such a node.
+A drag of a proportional handle writes the bits of the shape's bounds into the parameter, so the points that bound such a shape
+need the roundings of the C++: `mul()`, `add()`, `sine()`, `cosine()`, `constant()` and `float_drawn()` in
+`scripts/kit_shape_authors/common.py` write them.
+`Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
 equals the C++ shape. The bodies are made in the editor alone, so the switch check covers them at its few seeds.
 
-`architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
+`architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.column`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
 `architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`, `architecture.tunnel`,
 `architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.buoy`, `harbour.cargo`, `harbour.crane`,
@@ -351,7 +365,7 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
-`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
+`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.rock`, `nature.tree`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
@@ -521,6 +535,14 @@ runs:
 | rubble | 5.93 | 5.92 |
 | fire | 7.42 | 7.40 |
 | rope bridge | 39.8 | 39.8 |
+
+The rock, the tree and the column, the mean of two runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| rock | 5.33 | 5.39 |
+| tree | 23.2 | 23.6 |
+| column | 24.0 | 23.9 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

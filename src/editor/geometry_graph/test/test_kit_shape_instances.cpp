@@ -515,6 +515,26 @@ TEST(Kit_graph_shape, members_that_do_not_fit_are_refused)
     }
 }
 
+TEST(Kit_graph_shape, a_part_on_a_wind_branch_needs_the_wind_of_the_shape)
+{
+    for (const auto& [wind, is_taken] : {
+        std::pair{json{}, false}, std::pair{json{{"flexibility", 0.5f}, {"data", "level0_only"}}, false}, std::pair{json{{"flexibility", 0.5f}, {"data", "branches"}}, true}
+    }) {
+        json fields = block_fields();
+        fields["wind"] = wind;
+        Block_builder     block{fields};
+        const std::size_t post   = block.builder.add_node("box");
+        const std::size_t branch = block.builder.add_node("wind_branch");
+        block.builder.add_link(post, branch, 0);
+        block.builder.add_link(branch, block.output, 0);
+        if (is_taken) {
+            EXPECT_EQ(make_shape(block, 1).wind->data, Kit_wind_data::branches);
+        } else {
+            EXPECT_NE(block.refuse().find("a part is on a wind branch, and the wind of the shape has no branches"), std::string::npos) << block.refuse();
+        }
+    }
+}
+
 TEST(Kit_graph_shape, a_member_without_a_link_to_the_output_is_not_of_the_shape)
 {
     Block_builder block = make_full_block();

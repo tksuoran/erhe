@@ -612,6 +612,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Ring wall**: `ring_wall` makes the wall around a room, with openings ("Ring wall" below).
 - **Faces and weld**: `faces` makes a part of facets over a list of points, and
   `weld` makes one skin of several parts ("Faces" below).
+- **Nature**: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`,
+  `rock_piece`, `wind_branch` and `leaf_coordinate` ("Trees, leaves, rocks and wind" below).
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
@@ -709,6 +711,9 @@ output pin for each row:
   `lerp(low, high, draw(seed, k))` is a draw from a range. A seed that is no whole number,
   or a `k` that is none or below 0, gives no output and a warning, also where `select` does
   not take the draw. A graph with such a formula is a random one, as with a `random` node.
+- `draw_int(seed, k, count)` is the draw `k` as a whole number from 0 to `count` - 1: the
+  remainder of its 32 bits, as `Kit_random::next_u32() % count` in C++. `draw()` cannot give
+  it, as it keeps 24 of the bits.
 - A name is a letter and then letters, digits and `_`, at most 64 characters,
   not a type, not used twice, without two `_` side by side, and no function or
   constant of the language (`pi`, `e`, `min`, `step`). A node has at most 32
@@ -896,6 +901,44 @@ closed may coincide before the weld. Every facet keeps its texture coordinates. 
 inside a part of `faces` with `named`; or it is `named`, the hard edges of the parts
 alone, for which the `faces` need `named` as well. It joins what needs a map or a node
 of its own: open lofts and the plates between them, or `faces` of two maps.
+
+### Trees, leaves, rocks and wind
+
+Each of these nodes calls the block of the C++ nature shapes that its row names
+(`doc/editor/level_kit_shapes.md` "Building blocks"), so the graph composes the pieces and
+the block keeps the form. All take a `frame` and a `slot`.
+
+| Node | Part | Block |
+|---|---|---|
+| `trunk` | a tapered trunk up the y axis, its middle moved by half of `bend` | `add_kit_trunk()` |
+| `limb` | a bent limb through `start`, `elbow` and `end`, to a point | `add_kit_limb()` |
+| `foliage_clump` | an uneven round clump, `base` round or flat; its leaves flutter away from `carrier` | `add_kit_foliage_clump()` |
+| `foliage_tier` | one skirt of a conifer, each side a wind branch of its own from `phase` on | `add_kit_foliage_tier()` |
+| `leaf` | a leaf or blade along a cubic curve, its section `flat`, `folded` or `thick` | `add_leaf()` |
+| `leaf_shell` | a thin closed leaf over `points`: the hub, then the rim | `add_leaf_shell()` |
+| `rock_piece` | one rock of uneven sides through `stations`, rows of (scale, height share) | `add_kit_rock_piece()` |
+
+- **Draws**: `trunk`, `foliage_clump`, `foliage_tier` and `rock_piece` draw a run of numbers
+  inside. They take a `seed`, the `first draw`, and in `stream` the name of the stream (empty
+  for the seed's own one). The output `next draw` is the first draw after the run. A run is 8 draws for
+  a trunk, 51 for a clump and 55 for a tier, whatever the other values. A rock with n stations and k sides takes
+  `8 + n + k * (6 + n)`, and 2 more with a `crown`; k is
+  `least sides + draw_int(seed, first draw, side choices)`. So the first draw of piece i in a
+  for-each group is a carried row of a `formula_points` or `formula_profile`.
+- **`wind_branch`** puts parts on one level 1 wind branch from `root` to `tip`, with its
+  `phase` in turns and its `flexibility` (`doc/editor/level_tools.md` "Wind data"). With
+  `weights` `by_place` the weight of a point is its place along the branch, from 0 to 1, but
+  where the block states it: a `limb` or a `leaf` whose `weight` is `along` gives each ring its
+  share of the length. `one` gives all other points the `weight` of the node, for a clump at the end of a limb.
+- **`leaf_coordinate`** makes parts flutter as leaves: 0 out to `inner` beyond the point
+  nearest to `attachment`, rising to `flutter` at the farthest. `leaf` has `flutters` for the
+  same along or across itself.
+- Every part node carries the wind on: transforms (they move the root and the tip), repeats, switches, for-each
+  groups and `weld`, which keeps the wind of the first of the points it joins. The
+  mesh of `part_to_geometry` has it as vertex attributes, and `geometry_part` reads it back.
+- A part is on one branch. A second `wind_branch`, also over a `foliage_tier` or a mesh with
+  branches, gives no part and a warning. Set `leaf_coordinate` before or after the branch.
+- A shape with such parts needs `wind.data` `branches` in its `shape_output`, else it is refused.
 
 ## Groups
 
@@ -1722,6 +1765,7 @@ src/editor/geometry_graph/
     graph_mesh.hpp / .cpp                 -- The Graph_mesh asset (doc/editor/geometry_graph_mesh.md)
     graph_mesh_serialization.hpp / .cpp   -- Asset save / load / clear
     nodes/
+        block_part_node                   -- base of the nodes that are one block call with a table of inputs
         boolean_node                      -- CSG union / intersection / difference
         conway_node                       -- all 9 Conway operators via enum + per-operator ratio
         extrusion_node                    -- an outline moved along an axis, as a kit part
@@ -1739,6 +1783,7 @@ src/editor/geometry_graph/
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
+        nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, rock piece, wind branch, leaf coordinate
         passthrough_node
         sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile
         sdf_function_from_grid_node       -- sdf grid -> SDF function; ERHE_VOXEL_LIBRARY=openvdb only

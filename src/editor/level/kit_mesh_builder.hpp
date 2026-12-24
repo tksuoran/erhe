@@ -224,6 +224,15 @@ enum class Kit_mesh_edges : unsigned int {
 };
 [[nodiscard]] auto c_str(Kit_mesh_edges edges) -> const char*;
 
+// The wind attributes of a vertex (doc/erhe/geometry.md "Wind attributes").
+class Kit_wind_vertex
+{
+public:
+    glm::vec4 branch_origin{0.0f}; // xyz root, w w1
+    glm::vec4 branch_axis  {0.0f}; // xyz tip - root, w phase
+    glm::vec4 leaf         {0.0f}; // leaf x, reserved, flexibility factor, 0
+};
+
 // The polygons of a mesh in arrays of its own: reading a GEO::Mesh binds its attributes, which one thread at a time may
 // do, where several read a copy. Vertices that no facet uses are left out.
 class Kit_mesh_copy
@@ -233,6 +242,7 @@ public:
 
     [[nodiscard]] auto get_facet_count () const -> std::size_t { return first_corners.size() - 1; }
     [[nodiscard]] auto get_highest_slot() const -> uint32_t; // of facet_slots; 0 when they are empty
+    [[nodiscard]] auto has_wind_branch () const -> bool;     // of any vertex; one with a leaf coordinate alone has none
 
     std::vector<glm::vec3>                positions;
     std::vector<uint32_t>                 first_corners;    // per facet, and the end
@@ -242,6 +252,7 @@ public:
     std::vector<uint32_t>                 facet_slots;      // empty: the part's
     std::vector<Kit_texture_kind>         facet_texture_kinds;
     std::vector<glm::vec2>                facet_periods;    // tiles
+    std::vector<Kit_wind_vertex>          wind_vertices;    // empty: the mesh has no wind attributes
     Kit_mesh_edges                        edges{Kit_mesh_edges::by_angle};
 };
 
@@ -265,6 +276,8 @@ public:
     // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid); its leaf
     // coordinate stays.
     void set_vertex_wind_branch(uint32_t vertex, const Kit_wind_branch& branch, float w1);
+    // Whether a branch scope is open.
+    [[nodiscard]] auto is_in_wind_branch() const -> bool;
     // The w1 of an added vertex of the open branch scope.
     void set_vertex_w1    (uint32_t vertex, float w1);
     // Inside a branch scope: as Kit_wind_branch_scope::set_w1(), for a helper given the builder alone.
@@ -318,7 +331,8 @@ public:
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
-    // The polygons as they are, placed by the frame, with their slots, texture coordinates, normals and hard edges.
+    // The polygons as they are, placed by the frame, with their slots, texture coordinates, normals, hard edges and wind
+    // attributes; in a branch scope, which a mesh with branches cannot be in, their leaf coordinates alone.
     void add_mesh    (const Kit_mesh_copy& mesh, const Kit_frame& frame);
     // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it;
     // mapped along a - b.
@@ -349,6 +363,10 @@ public:
     // The vertices from first to the last added shade round whatever the angles between their facets: write() gives
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
+
+    // Moves the vertices from first to the last added from the frame's coordinates to the piece's, for a part made in its own
+    // coordinates whose facets map fitted. by_arc_length: they have stated w1, else they take the open scope's.
+    void place_from(uint32_t first, const Kit_frame& frame, Kit_branch_w1 w1);
 
     // Writes the facets with their slots, texture kinds and periods, texture coordinate 0, the corner normals at
     // hard edges and smooth vertices, and the wind attributes when a vertex has a wind branch.
@@ -384,17 +402,10 @@ private:
     uint32_t                           m_slot{0};
     float                              m_crease_degrees{c_kit_default_hard_edge_degrees};
 
-    class Wind_vertex
-    {
-    public:
-        glm::vec4 branch_origin{0.0f}; // xyz root, w w1
-        glm::vec4 branch_axis  {0.0f}; // xyz tip - root, w phase
-        glm::vec4 leaf         {0.0f}; // leaf x, reserved, flexibility factor, 0
-    };
-    [[nodiscard]] auto make_wind_vertex(const glm::vec3& position) const -> Wind_vertex;
+    [[nodiscard]] auto make_wind_vertex(const glm::vec3& position) const -> Kit_wind_vertex;
     friend class Kit_wind_branch_scope;
 
-    std::vector<Wind_vertex>           m_wind_vertices; // parallel to m_positions once a branch was set
+    std::vector<Kit_wind_vertex>       m_wind_vertices; // parallel to m_positions once a branch was set
     std::optional<Kit_wind_branch>     m_wind_branch;
     std::optional<float>               m_wind_w1;
 };

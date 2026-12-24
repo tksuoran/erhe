@@ -45,6 +45,26 @@ void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Ki
         }
         return;
     }
+    if (const Kit_part_list::Branched* const branched = std::get_if<Kit_part_list::Branched>(&content); branched != nullptr) {
+        Kit_wind_branch branch = branched->branch;
+        branch.root = placement.place_point(branch.root);
+        branch.tip  = placement.place_point(branch.tip);
+        Kit_wind_branch_scope scope{builder, branch};
+        if (branched->w1.has_value()) {
+            scope.set_w1(branched->w1.value());
+        }
+        run_list(*branched->list, placement, builder);
+        return;
+    }
+    if (const Kit_part_list::Leaf* const leaf = std::get_if<Kit_part_list::Leaf>(&content); leaf != nullptr) {
+        const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+        run_list(*leaf->list, placement, builder);
+        if (first < builder.get_positions().size()) {
+            const float inner = glm::length(placement.place_vector(glm::vec3{leaf->inner, 0.0f, 0.0f}));
+            builder.set_leaf_x_by_distance(first, placement.place_point(leaf->attachment), inner, leaf->tip_x);
+        }
+        return;
+    }
     if (std::holds_alternative<Kit_part_list::Refused>(content)) {
         return;
     }
@@ -96,6 +116,7 @@ Kit_part_list::Kit_part_list(Content&& content)
         m_part_count = (part_count <= (c_most_parts - m_part_count)) ? (m_part_count + part_count) : c_most_parts;
         m_slot_count = std::max(m_slot_count, list.m_slot_count);
         m_refusal    = (m_refusal != nullptr) ? m_refusal : list.m_refusal;
+        m_has_wind_branch = m_has_wind_branch || list.m_has_wind_branch;
     };
     if (const Joined* const joined = std::get_if<Joined>(&m_content); joined != nullptr) {
         take(*joined->first,  1);
@@ -106,12 +127,18 @@ Kit_part_list::Kit_part_list(Content&& content)
         take(*repeated->list, static_cast<std::size_t>(repeated->count));
     } else if (const Welded* const welded = std::get_if<Welded>(&m_content); welded != nullptr) {
         take(*welded->list, 1);
+    } else if (const Branched* const branched = std::get_if<Branched>(&m_content); branched != nullptr) {
+        take(*branched->list, 1);
+        m_has_wind_branch = true;
+    } else if (const Leaf* const leaf = std::get_if<Leaf>(&m_content); leaf != nullptr) {
+        take(*leaf->list, 1);
     } else if (const Refused* const refused = std::get_if<Refused>(&m_content); refused != nullptr) {
         m_refusal = &refused->reason;
     } else {
         m_part_count = 1;
         const Part& part = std::get<Part>(m_content);
         m_slot_count = std::max(static_cast<std::size_t>(part.slot) + 1, part.block->get_slot_count());
+        m_has_wind_branch = part.block->has_wind_branch();
     }
 }
 
@@ -137,6 +164,11 @@ auto Kit_part_list::get_part_count() const -> std::size_t
 auto Kit_part_list::get_slot_count() const -> std::size_t
 {
     return m_slot_count;
+}
+
+auto Kit_part_list::has_wind_branch() const -> bool
+{
+    return m_has_wind_branch;
 }
 
 auto Kit_part_list::get_refusal() const -> const std::string*
@@ -173,6 +205,22 @@ auto repeat_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const gl
 auto weld_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_weld_edges edges) -> std::shared_ptr<const Kit_part_list>
 {
     return std::make_shared<const Kit_part_list>(Kit_part_list::Welded{.list = list, .edges = edges});
+}
+
+auto branch_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, const std::optional<float> w1) -> std::shared_ptr<const Kit_part_list>
+{
+    if (list->has_wind_branch()) {
+        return make_refused_kit_part("A part is on a wind branch already, and a part is on one alone");
+    }
+    if (branch.root == branch.tip) {
+        return make_refused_kit_part("The root and the tip of the wind branch are one point");
+    }
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Branched{.list = list, .branch = branch, .w1 = w1});
+}
+
+auto set_kit_parts_leaf(const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, const float inner, const float tip_x) -> std::shared_ptr<const Kit_part_list>
+{
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Leaf{.list = list, .attachment = attachment, .inner = inner, .tip_x = tip_x});
 }
 
 auto is_kit_part_transform(const glm::mat4& transform) -> bool

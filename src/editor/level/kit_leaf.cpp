@@ -6,6 +6,7 @@
 #include "erhe_geometry/shapes/sweep.hpp"
 #include "erhe_math/curve_path.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 
 #include "erhe_verify/verify.hpp"
@@ -19,6 +20,9 @@
 namespace editor {
 
 namespace {
+
+constexpr int c_most_leaf_steps  = 64;
+constexpr int c_most_leaf_across = 16;
 
 // A thin lens from a to b in the section plane, counter-clockwise (outward walls).
 void make_lens(const glm::vec2 a, const glm::vec2 b, const float thickness, std::vector<glm::vec2>& out_profile)
@@ -452,6 +456,51 @@ void add_kit_sweep(
     if (any_hard) {
         builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees());
     }
+}
+
+auto c_str(const Kit_leaf_section section) -> const char*
+{
+    switch (section) {
+        case Kit_leaf_section::flat:   return "flat";
+        case Kit_leaf_section::folded: return "folded";
+        case Kit_leaf_section::thick:  return "thick";
+        default:                       return "?";
+    }
+}
+
+auto check_kit_leaf(const Kit_leaf& leaf) -> std::string
+{
+    if ((leaf.spine[0] == leaf.spine[1]) || (leaf.spine[2] == leaf.spine[3])) {
+        return "The leaf has no direction at an end: a handle is at the base or at the tip";
+    }
+    if (!(leaf.width > 0.0f) || !(leaf.thickness > 0.0f)) {
+        return "The leaf has no width or no thickness";
+    }
+    if (!(leaf.base_width > 0.0f) || (leaf.fold < 0.0f)) {
+        return "The base width of a leaf is above 0, and its fold 0 or more";
+    }
+    if ((leaf.steps < 1) || (leaf.steps > c_most_leaf_steps) || (leaf.across < 1) || (leaf.across > c_most_leaf_across)) {
+        return fmt::format("A leaf takes 1 to {} steps and 1 to {} segments across", c_most_leaf_steps, c_most_leaf_across);
+    }
+    return ((leaf.tip_x >= 0.0f) && (leaf.tip_x <= 1.0f)) ? std::string{} : fmt::format("The leaf coordinate {} is not in 0 to 1", leaf.tip_x);
+}
+
+Kit_leaf_part::Kit_leaf_part(const Kit_leaf& leaf)
+    : m_leaf{leaf}
+{
+}
+
+void Kit_leaf_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
+{
+    // Made in the coordinates of the leaf: which way its upper face looks follows from the up of these.
+    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+    GEO::Mesh      scratch{3, true};
+    Kit_leaf       leaf = m_leaf;
+    if (!builder.is_in_wind_branch()) {
+        leaf.w1 = Kit_branch_w1::from_scope; // it is on no branch
+    }
+    add_leaf(builder, leaf, scratch);
+    builder.place_from(first, frame, leaf.w1);
 }
 
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch)

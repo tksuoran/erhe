@@ -379,3 +379,28 @@ TEST(Kit_shape_compare, finds_a_difference_of_the_mesh)
         {"vertex attributes: ",                   after_generator([](GEO::Mesh& mesh) { GEO::Attribute<float> extra{mesh.vertices.attributes(), "extra"}; extra[0] = 1.0f; })}
     });
 }
+
+// The attributes of vertex 100 of a tree, and what of them may differ.
+TEST(Kit_shape_compare, finds_a_difference_of_the_wind_data)
+{
+    using erhe::geometry::Attribute_descriptors;
+    const auto change = [](const erhe::geometry::Attribute_descriptor& descriptor, const GEO::vec4f& by) {
+        return after_generator([&descriptor, by](GEO::Mesh& mesh) {
+            erhe::geometry::Attribute_present<GEO::vec4f> attribute{mesh.vertices.attributes(), descriptor};
+            attribute.set(100, attribute.get(100) + by);
+        });
+    };
+    const GEO::vec4f place {0.0f, 2.0e-5f, 0.0f, 0.0f};
+    const GEO::vec4f last  {0.0f, 0.0f,    0.0f, 2.0e-4f};
+    expect_found({
+        {"wind attributes: no, not yes",            after_generator([](GEO::Mesh& mesh) { mesh.vertices.attributes().delete_attribute_store(Attribute_descriptors::s_wind_leaf.present_name); }), "nature.tree"},
+        {"vertex 100: wind branch root: ",          change(Attribute_descriptors::s_wind_branch_origin, place), "nature.tree"},
+        {"vertex 100: wind branch weight: ",        change(Attribute_descriptors::s_wind_branch_origin, last),  "nature.tree"},
+        {"vertex 100: wind branch axis: ",          change(Attribute_descriptors::s_wind_branch_axis,   place), "nature.tree"},
+        {"vertex 100: wind branch phase: ",         change(Attribute_descriptors::s_wind_branch_axis,   GEO::vec4f{0.0f, 0.0f, 0.0f, 1.0e-6f}), "nature.tree"},
+        {"vertex 100: leaf coordinate: ",           change(Attribute_descriptors::s_wind_leaf,          GEO::vec4f{2.0e-4f, 0.0f, 0.0f, 0.0f}), "nature.tree"},
+        {"vertex 100: wind branch flexibility: ",   change(Attribute_descriptors::s_wind_leaf,          GEO::vec4f{0.0f, 0.0f, 1.0e-6f, 0.0f}), "nature.tree"}
+    });
+    const Plant within{"", change(Attribute_descriptors::s_wind_branch_origin, GEO::vec4f{0.0f, 0.0f, 0.0f, 5.0e-5f}), "nature.tree"};
+    EXPECT_EQ(find_difference(within), "");
+}

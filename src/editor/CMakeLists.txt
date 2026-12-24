@@ -358,6 +358,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_graph_window.hpp
     geometry_graph/geometry_payload.cpp
     geometry_graph/geometry_payload.hpp
+    geometry_graph/nodes/block_part_node.cpp
+    geometry_graph/nodes/block_part_node.hpp
     geometry_graph/nodes/boolean_node.cpp
     geometry_graph/nodes/boolean_node.hpp
     geometry_graph/nodes/compare_node.cpp
@@ -422,6 +424,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/mesh_sphere_node.hpp
     geometry_graph/nodes/mesh_torus_node.cpp
     geometry_graph/nodes/mesh_torus_node.hpp
+    geometry_graph/nodes/nature_nodes.cpp
+    geometry_graph/nodes/nature_nodes.hpp
     geometry_graph/nodes/part_nodes.cpp
     geometry_graph/nodes/part_nodes.hpp
     geometry_graph/nodes/passthrough_node.cpp
@@ -564,6 +568,8 @@ erhe_target_sources_grouped(
     level/kit_blocks.hpp
     level/kit_enum_name.hpp
     level/kit_field_reader.hpp
+    level/kit_foliage.cpp
+    level/kit_foliage.hpp
     level/kit_frame.cpp
     level/kit_frame.hpp
     level/kit_graph_shape.cpp
@@ -576,6 +582,8 @@ erhe_target_sources_grouped(
     level/kit_random.hpp
     level/kit_ring_wall.cpp
     level/kit_ring_wall.hpp
+    level/kit_rock.cpp
+    level/kit_rock.hpp
     level/kit_handle_kind.hpp
     level/kit_handle_drag_input.cpp
     level/kit_handle_drag_input.hpp

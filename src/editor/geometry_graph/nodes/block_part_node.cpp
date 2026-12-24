@@ -1,0 +1,292 @@
+#include "geometry_graph/nodes/block_part_node.hpp"
+
+#include "graph_editor/graph_editor_widgets.hpp"
+#include "level/kit_field_reader.hpp"
+#include "level/kit_part_blocks.hpp"
+#include "level/kit_part_list.hpp"
+
+#include "erhe_graph/pin.hpp"
+
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <imgui/imgui.h>
+#include <imgui/misc/cpp/imgui_stdlib.h>
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <limits>
+#include <utility>
+
+namespace editor {
+
+namespace {
+
+constexpr std::size_t c_part_output = 0;
+constexpr std::size_t c_draw_output = 1;
+
+[[nodiscard]] auto get_pin_key(const Block_input_type type) -> std::size_t
+{
+    switch (type) {
+        case Block_input_type::frame:   return Geometry_pin_key::mat4_value;
+        case Block_input_type::part:    return Geometry_pin_key::part;
+        case Block_input_type::profile: return Geometry_pin_key::profile;
+        case Block_input_type::points:  return Geometry_pin_key::points;
+        case Block_input_type::number:  return Geometry_pin_key::float_value;
+        case Block_input_type::count:   return Geometry_pin_key::int_value;
+        default:                        return Geometry_pin_key::vec3_value;
+    }
+}
+
+} // anonymous namespace
+
+// The rows of the draws are the last two of the inputs.
+Block_part_node::Block_part_node(const char* const label, const Block_table& table)
+    : Shown_text_node{label}
+    , m_table        {table}
+{
+    for (const Block_input& input : m_table.inputs) {
+        make_input_pin(get_pin_key(input.type), input.name, input.type == Block_input_type::part);
+        m_fields.values.push_back(input.value);
+        m_fields.counts.push_back(static_cast<int>(input.value.x));
+    }
+    for (const Block_choice& choice : m_table.choices) {
+        m_fields.choices.push_back(choice.value);
+    }
+    make_output_pin(Geometry_pin_key::part, "part");
+    if (makes_draws()) {
+        make_input_pin (Geometry_pin_key::int_value, "seed");
+        make_input_pin (Geometry_pin_key::int_value, "first draw");
+        make_output_pin(Geometry_pin_key::int_value, "next draw");
+        m_fields.counts.insert(m_fields.counts.end(), {1, 0});
+    }
+}
+
+auto Block_part_node::makes_draws() const -> bool
+{
+    return m_table.draws == Block_draws::of_a_seed;
+}
+
+auto Block_part_node::get_number(const std::size_t row) const -> float
+{
+    return get_input(row).get_float(m_fields.values[row].x);
+}
+
+auto Block_part_node::get_count(const std::size_t row) const -> int
+{
+    return get_input(row).get_int(m_fields.counts[row]);
+}
+
+auto Block_part_node::get_vector(const std::size_t row) const -> glm::vec3
+{
+    return get_input(row).get_vec3(m_fields.values[row]);
+}
+
+auto Block_part_node::get_random() const -> Kit_random
+{
+    const std::size_t row    = m_table.inputs.size();
+    const int         seed   = get_count(row);
+    Kit_random        random = m_fields.stream.empty() ? Kit_random{seed} : Kit_random{seed, m_fields.stream};
+    random.skip(static_cast<uint64_t>(get_count(row + 1)));
+    return random;
+}
+
+auto Block_part_node::check_inputs() const -> std::string
+{
+    for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
+        const Block_input& input     = m_table.inputs[row];
+        const bool         is_vector = input.type == Block_input_type::vector;
+        const glm::vec3    value     = is_vector ? get_vector(row) : glm::vec3{(input.type == Block_input_type::number) ? get_number(row) : 0.0f};
+        if (!std::isfinite(value.x) || !std::isfinite(value.y) || !std::isfinite(value.z)) {
+            return fmt::format("The {} is not finite", input.name);
+        }
+        if ((input.type == Block_input_type::frame) && !is_kit_part_transform(get_input(row).get_mat4())) {
+            return "The frame mirrors or flattens";
+        }
+    }
+    if (makes_draws() && (get_count(m_table.inputs.size() + 1) < 0)) {
+        return fmt::format("The first draw is {}, and draws count from 0", get_count(m_table.inputs.size() + 1));
+    }
+    return {};
+}
+
+void Block_part_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const bool takes_parts = m_table.slot == Block_slot::none;
+    if (takes_parts && !get_input(0).get_part()) {
+        set_output(c_part_output, Geometry_payload{});
+        return;
+    }
+    Made made;
+    made.refusal = check_inputs();
+    if (made.refusal.empty()) {
+        made = make();
+    }
+    if (made.refusal.empty() && made.block) {
+        made.parts = make_kit_part(made.block, make_kit_frame(get_input(0).get_mat4()), static_cast<uint32_t>(m_fields.slot));
+    }
+    set_output(c_part_output, Geometry_payload{.value = made.refusal.empty() ? made.parts : make_refused_kit_part(std::move(made.refusal))});
+    if (makes_draws()) {
+        const int first = get_count(m_table.inputs.size() + 1);
+        const bool has_next = (made.draw_count > 0) && (first <= (std::numeric_limits<int>::max() - made.draw_count));
+        set_output(c_draw_output, has_next ? Geometry_payload{.value = first + made.draw_count} : Geometry_payload{});
+    }
+}
+
+void Block_part_node::make_shown(Shown& out) const
+{
+    for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
+        std::string& text = out.inputs.emplace_back();
+        switch (m_table.inputs[row].type) {
+            case Block_input_type::frame: {
+                text = is_linked(get_input_pins()[row]) ? "linked" : "identity";
+                break;
+            }
+            case Block_input_type::part: {
+                const std::shared_ptr<const Kit_part_list> part = get_input(row).get_part();
+                text = part ? fmt::format("{} parts", part->get_part_count()) : std::string{"none"};
+                break;
+            }
+            case Block_input_type::profile: {
+                const std::shared_ptr<const Kit_profile> profile = get_input(row).get_profile();
+                text = profile ? fmt::format("{} points", profile->points.size()) : std::string{"none"};
+                break;
+            }
+            case Block_input_type::points: {
+                const std::shared_ptr<Point_cloud> points = get_input(row).get_points();
+                text = points ? fmt::format("{} points", points->positions.size()) : std::string{"none"};
+                break;
+            }
+            default: {
+                break; // the row shows the value
+            }
+        }
+    }
+    const std::shared_ptr<const Kit_part_list> part = get_output(c_part_output).get_part();
+    if (part && (part->get_refusal() != nullptr)) {
+        out.warnings.push_back(*part->get_refusal());
+    }
+}
+
+void Block_part_node::imgui()
+{
+    bool is_changed = false;
+    for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
+        const Block_input&      input = m_table.inputs[row];
+        const erhe::graph::Pin& pin   = get_input_pins()[row];
+        switch (input.type) {
+            case Block_input_type::number: is_changed = graph_input_row(pin, input.name, m_fields.values[row].x, get_number(row)) || is_changed; break;
+            case Block_input_type::count:  is_changed = graph_input_row(pin, input.name, m_fields.counts[row],   get_count (row)) || is_changed; break;
+            case Block_input_type::vector: is_changed = graph_input_row(pin, input.name, m_fields.values[row],   get_vector(row)) || is_changed; break;
+            default:                       show_input_text(row); break;
+        }
+        ImGui::SetItemTooltip("%s", input.tooltip);
+    }
+    if (makes_draws()) {
+        const std::size_t row = m_table.inputs.size();
+        is_changed = graph_input_row(get_input_pins()[row], "seed", m_fields.counts[row], get_count(row)) || is_changed;
+        is_changed = graph_input_row(get_input_pins()[row + 1], "first draw", m_fields.counts[row + 1], get_count(row + 1), Graph_drag{.speed = 0.1f, .max_value = 1000000.0f}) || is_changed;
+        ImGui::SetItemTooltip("%s", "The number of the first draw of the seed that the node takes; next draw is the one after its last");
+        graph_parameter_row("Stream");
+        is_changed = ImGui::InputText("##stream", &m_fields.stream) || is_changed;
+        ImGui::SetItemTooltip("%s", "Names another row of draws of the seed; empty: the one draw() has in a formula");
+    }
+    for (std::size_t i = 0; i < m_table.choices.size(); ++i) {
+        const Block_choice& choice = m_table.choices[i];
+        graph_parameter_row(choice.label);
+        is_changed = imgui_enum_combo(choice.key, m_fields.choices[i], choice.names.data(), static_cast<int>(choice.names.size()), content_scale()) || is_changed;
+        ImGui::SetItemTooltip("%s", choice.tooltip);
+    }
+    if (m_table.slot == Block_slot::own) {
+        graph_parameter_row("Slot");
+        is_changed = ImGui::DragInt("##slot", &m_fields.slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+        ImGui::SetItemTooltip("%s", "The index of the material slot");
+    }
+    if (is_changed) {
+        mark_dirty();
+    }
+    graph_show_warnings(get_shown().warnings);
+}
+
+void Block_part_node::write_parameters(nlohmann::json& out) const
+{
+    for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
+        const Block_input& input = m_table.inputs[row];
+        switch (input.type) {
+            case Block_input_type::number: out[input.key] = m_fields.values[row].x;          break;
+            case Block_input_type::count:  out[input.key] = m_fields.counts[row];            break;
+            case Block_input_type::vector: write_vec3(out, input.key, m_fields.values[row]); break;
+            default:                       break;
+        }
+    }
+    for (std::size_t i = 0; i < m_table.choices.size(); ++i) {
+        out[m_table.choices[i].key] = m_table.choices[i].names[static_cast<std::size_t>(m_fields.choices[i])];
+    }
+    if (makes_draws()) {
+        out["seed"]       = m_fields.counts[m_table.inputs.size()];
+        out["first_draw"] = m_fields.counts[m_table.inputs.size() + 1];
+        out["stream"]     = m_fields.stream;
+    }
+    if (m_table.slot == Block_slot::own) {
+        out["slot"] = m_fields.slot;
+    }
+}
+
+auto Block_part_node::read_fields(const nlohmann::json& in, Fields& out_fields) const -> std::string
+{
+    Fields           fields = m_fields;
+    Kit_field_reader reader{in};
+    for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
+        const Block_input& input = m_table.inputs[row];
+        switch (input.type) {
+            case Block_input_type::number: reader.read_float(input.key, fields.values[row].x); break;
+            case Block_input_type::count:  reader.read_int  (input.key, fields.counts[row]);   break;
+            case Block_input_type::vector: reader.read_vec3 (input.key, fields.values[row]);   break;
+            default:                       break;
+        }
+    }
+    for (std::size_t i = 0; i < m_table.choices.size(); ++i) {
+        const Block_choice& choice = m_table.choices[i];
+        std::string         name{choice.names[static_cast<std::size_t>(fields.choices[i])]};
+        reader.read_text(choice.key, name);
+        std::size_t value = 0;
+        while ((value < choice.names.size()) && (name != choice.names[value])) {
+            ++value;
+        }
+        if (value < choice.names.size()) {
+            fields.choices[i] = static_cast<int>(value);
+        } else {
+            reader.refuse(choice.key, fmt::format("one of {}", fmt::join(choice.names, ", ")));
+        }
+    }
+    if (makes_draws()) {
+        reader.read_int   ("seed", fields.counts[m_table.inputs.size()]);
+        reader.read_int_in("first_draw", 0, std::numeric_limits<int>::max(), fields.counts[m_table.inputs.size() + 1]);
+        reader.read_text  ("stream", fields.stream);
+    }
+    if (m_table.slot == Block_slot::own) {
+        reader.read_int_in("slot", 0, c_last_kit_part_slot, fields.slot);
+    }
+    const std::string refusal = reader.finish();
+    if (refusal.empty()) {
+        out_fields = std::move(fields);
+    }
+    return refusal;
+}
+
+auto Block_part_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Fields fields;
+    return read_fields(in, fields);
+}
+
+void Block_part_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_fields(in, m_fields); !refusal.empty()) {
+        note_refused_parameters(refusal);
+        return;
+    }
+    mark_dirty();
+}
+
+} // namespace editor

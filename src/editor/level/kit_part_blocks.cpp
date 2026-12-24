@@ -757,9 +757,69 @@ void Kit_bored_plate_part::add_to(Kit_mesh_builder& builder, const Kit_frame& fr
     add_kit_bored_plate(builder, points, static_cast<int>(n), get_kit_texture_seam_point(frame, outline), get_kit_flat_frame(frame));
 }
 
+auto check_kit_leaf_shell(const std::vector<glm::vec3>& points, const Kit_leaf_shell_shape& shape) -> std::string
+{
+    const bool        is_open = shape.rim == Kit_shell_rim::open;
+    const std::size_t least   = is_open ? 3 : 4;
+    if ((points.size() < least) || (points.size() > (c_max_kit_part_segments + 1))) {
+        return fmt::format("The leaf has {} points; it takes {} to {}", points.size(), least, c_max_kit_part_segments + 1);
+    }
+    if (!(shape.thickness > 0.0f)) {
+        return "The leaf has no thickness";
+    }
+    if (!(glm::length(glm::cross(shape.direction, shape.normal)) > 0.0f)) {
+        return "The normal of the leaf is along its direction, or one of them has no length";
+    }
+    const std::size_t rim_count = points.size() - 1;
+    for (std::size_t i = 0, end = is_open ? (rim_count - 1) : rim_count; i < end; ++i) {
+        const glm::vec3 a = points[1 + i] - points[0];
+        const glm::vec3 b = points[1 + ((i + 1) % rim_count)] - points[0];
+        if (!(glm::dot(glm::cross(a, b), shape.normal) > (1.0e-4f * glm::length(a) * glm::length(b) * glm::length(shape.normal)))) {
+            return fmt::format("The rim does not run counter-clockwise about the normal after its point {}", i + 1);
+        }
+    }
+    return {};
+}
+
+Kit_leaf_shell_part::Kit_leaf_shell_part(const std::shared_ptr<const std::vector<glm::vec3>>& points, const Kit_leaf_shell_shape& shape)
+    : m_points{points}
+    , m_shape {shape}
+{
+}
+
+void Kit_leaf_shell_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
+{
+    std::vector<glm::vec3> points;
+    points.reserve(m_points->size());
+    for (const glm::vec3& point : *m_points) {
+        points.push_back(frame.at(point));
+    }
+    const auto get_vector = [&frame](const glm::vec3& v) -> glm::vec3 { return (v.x * frame.x) + (v.y * frame.y) + (v.z * frame.z); };
+    const glm::vec3 direction = glm::normalize(get_vector(m_shape.direction));
+    const glm::vec3 up        = get_vector(glm::normalize(m_shape.normal));
+    const glm::vec3 normal    = glm::normalize(up - (glm::dot(up, direction) * direction));
+    std::vector<uint32_t> folds;
+    const std::size_t fold_count = (m_shape.folds == Kit_shell_folds::none) ? 0 : ((m_shape.folds == Kit_shell_folds::first) ? 1 : (points.size() - 1));
+    for (std::size_t i = 0; i < fold_count; ++i) {
+        folds.push_back(static_cast<uint32_t>(i + 1));
+    }
+    static_cast<void>(add_leaf_shell(builder, Kit_leaf_shell{
+        .top    = points,
+        .offset = -m_shape.thickness * up,
+        .rim    = m_shape.rim,
+        .folds  = folds,
+        .frame  = make_kit_leaf_frame(points, points.front(), direction, normal)
+    }));
+}
+
 Kit_mesh_part::Kit_mesh_part(Kit_mesh_copy&& mesh)
     : m_mesh{std::move(mesh)}
 {
+}
+
+auto Kit_mesh_part::has_wind_branch() const -> bool
+{
+    return m_mesh.has_wind_branch();
 }
 
 void Kit_mesh_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const

@@ -78,6 +78,8 @@ auto Shape_output_node::get_products() const -> Kit_shape_products
         products.error = fmt::format("{} parts; a mesh takes at most {}", products.mesh->get_part_count(), c_max_kit_part_count);
     } else if (products.mesh->get_slot_count() > m_fields.material_slots.size()) {
         products.error = fmt::format("a part has slot {} of {}", products.mesh->get_slot_count() - 1, m_fields.material_slots.size());
+    } else if (products.mesh->has_wind_branch() && !(m_fields.wind.has_value() && (m_fields.wind->data == Kit_wind_data::branches))) {
+        products.error = "a part is on a wind branch, and the wind of the shape has no branches";
     } else if (!std::isfinite(products.ceiling_scale)) {
         products.error = "the ceiling scale is not finite";
     }
@@ -172,11 +174,65 @@ void Shape_output_node::properties_widgets()
             is_changed = true;
         }
     }
+    is_changed = wind_rows() || is_changed;
     if (is_changed) {
         mark_dirty();
     }
     constants_imgui();
     graph_show_warnings(*this);
+}
+
+auto Shape_output_node::wind_rows() -> bool
+{
+    bool is_changed = false;
+    bool is_foliage = m_fields.foliage_radius.has_value();
+    graph_parameter_row("Foliage");
+    if (ImGui::Checkbox("##foliage", &is_foliage)) {
+        m_fields.foliage_radius = is_foliage ? std::optional<float>{1.0f} : std::nullopt;
+        is_changed              = true;
+    }
+    ImGui::SetItemTooltip("%s", "The shape can be painted as foliage");
+    if (m_fields.foliage_radius.has_value()) {
+        graph_parameter_row("Foliage radius");
+        is_changed = ImGui::DragFloat("##foliage_radius", &m_fields.foliage_radius.value(), 0.01f, 0.01f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+        ImGui::SetItemTooltip("%s", "The distance painted pieces keep by default, in meters");
+    }
+    bool has_wind = m_fields.wind.has_value();
+    graph_parameter_row("Wind");
+    if (ImGui::Checkbox("##wind", &has_wind)) {
+        m_fields.wind = has_wind ? std::optional<Kit_wind>{Kit_wind{}} : std::nullopt;
+        is_changed    = true;
+    }
+    ImGui::SetItemTooltip("%s", "The pieces sway in the wind");
+    if (!m_fields.wind.has_value()) {
+        return is_changed;
+    }
+    class Row
+    {
+    public:
+        const char* label;
+        float*      value;
+        float       most;
+        const char* tooltip;
+    };
+    Kit_wind& wind = m_fields.wind.value();
+    for (const Row& row : {
+        Row{"Flexibility",        &wind.flexibility,        10.0f, "How far the whole piece bends"},
+        Row{"Taper",              &wind.c4_share,           1.0f,  "The form of the bend by how much the trunk narrows: 0.55 to a tenth of its width at the top, 0.26 to a fifth"},
+        Row{"Branch flexibility", &wind.level1_flexibility, 10.0f, "How far the branches of the Wind Branch nodes bend"},
+        Row{"Branch taper",       &wind.level1_c4_share,    1.0f,  "The same for the branches"},
+        Row{"Leaf flutter",       &wind.leaf_amplitude,     10.0f, "How much the points with a leaf coordinate flutter"}
+    }) {
+        graph_parameter_row(row.label);
+        ImGui::PushID(row.label);
+        is_changed = ImGui::DragFloat("##wind_value", row.value, 0.005f, 0.0f, row.most, "%.3f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+        ImGui::PopID();
+        ImGui::SetItemTooltip("%s", row.tooltip);
+    }
+    constexpr const char* c_wind_data[] = {"Whole piece", "Branches"};
+    is_changed = graph_enum_row("Wind data", wind.data, c_wind_data, content_scale()) || is_changed;
+    ImGui::SetItemTooltip("%s", "Branches: the mesh has the wind branches and the leaf coordinates of its parts");
+    return is_changed;
 }
 
 void Shape_output_node::members_imgui()

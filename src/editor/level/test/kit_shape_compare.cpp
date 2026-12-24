@@ -29,6 +29,7 @@ namespace {
 constexpr float c_position_tolerance = 1.0e-5f; // meters, and the axes of a frame
 constexpr float c_texcoord_tolerance = 1.0e-4f; // tiles
 constexpr float c_normal_tolerance   = 1.0e-4f;
+constexpr float c_wind_tolerance     = 1.0e-4f; // of a weight on a branch and a leaf coordinate, both 0 to 1
 constexpr std::size_t c_rounded_decimals = 2; // the fewest a check prints a length or an angle with
 constexpr float c_inside_share       = 0.137f;  // of a range
 constexpr int   c_series_count       = 24;      // value sets over the insides of all ranges
@@ -334,6 +335,42 @@ void compare_corner(
     comparison.near_to(what, x, y, tolerance);
 }
 
+// The wind attributes of each vertex (doc/erhe/geometry.md "Wind attributes"); nothing where neither mesh has them.
+void compare_wind_attributes(Comparison& comparison, GEO::Mesh& reference, GEO::Mesh& converted)
+{
+    using erhe::geometry::Attribute_descriptors;
+    const std::array<const erhe::geometry::Attribute_descriptor*, 3> descriptors{
+        &Attribute_descriptors::s_wind_branch_origin, &Attribute_descriptors::s_wind_branch_axis, &Attribute_descriptors::s_wind_leaf
+    };
+    for (std::size_t i = 0; comparison.is_equal() && (i < descriptors.size()); ++i) {
+        const bool is_stated = reference.vertices.attributes().is_defined(descriptors[i]->present_name);
+        comparison.equal("wind attributes", is_stated, converted.vertices.attributes().is_defined(descriptors[i]->present_name));
+        if (!comparison.is_equal() || !is_stated) {
+            return;
+        }
+        const erhe::geometry::Attribute_present<GEO::vec4f> a{reference.vertices.attributes(), *descriptors[i]};
+        const erhe::geometry::Attribute_present<GEO::vec4f> b{converted.vertices.attributes(), *descriptors[i]};
+        for (GEO::index_t vertex = 0; comparison.is_equal() && (vertex < reference.vertices.nb()); ++vertex) {
+            const GEO::vec4f p = a.try_get(vertex).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+            const GEO::vec4f q = b.try_get(vertex).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+            const glm::vec3  x{p.x, p.y, p.z};
+            const glm::vec3  y{q.x, q.y, q.z};
+            comparison.begin_scope(fmt::format("vertex {}", vertex));
+            if (i == 0) {
+                comparison.near_to("wind branch root",   x,   y,   c_position_tolerance);
+                comparison.near_to("wind branch weight", p.w, q.w, c_wind_tolerance);
+            } else if (i == 1) {
+                comparison.near_to("wind branch axis",   x,   y,   c_position_tolerance);
+                comparison.equal  ("wind branch phase",  p.w, q.w);
+            } else {
+                comparison.near_to("leaf coordinate",         p.x, q.x, c_wind_tolerance);
+                comparison.equal  ("wind branch flexibility", p.z, q.z);
+            }
+            comparison.end_scope();
+        }
+    }
+}
+
 void compare_meshes(Comparison& comparison, const Kit_shape_definition& shape, GEO::Mesh& reference, GEO::Mesh& converted)
 {
     // Read before the attributes below are bound, which makes the ones a mesh lacks.
@@ -396,7 +433,10 @@ void compare_meshes(Comparison& comparison, const Kit_shape_definition& shape, G
         }
         comparison.end_scope();
     }
-    // What else a mesh has, the wind data above all, is at least there; D3 leaves its values for later.
+    if (comparison.is_equal()) {
+        compare_wind_attributes(comparison, reference, converted);
+    }
+    // What else a mesh has is at least there.
     comparison.equal("vertex attributes", attribute_names[0][0], attribute_names[1][0]);
     comparison.equal("facet attributes",  attribute_names[0][1], attribute_names[1][1]);
     comparison.equal("corner attributes", attribute_names[0][2], attribute_names[1][2]);

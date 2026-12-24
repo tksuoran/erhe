@@ -340,12 +340,42 @@ private:
 [[nodiscard]] auto find_doubled_kit_point(const std::vector<glm::vec2>& points, Kit_loft_wrap wrap) -> std::size_t;
 [[nodiscard]] auto get_doubled_kit_area(const std::vector<glm::vec2>& points) -> float;
 
+enum class Kit_shell_folds : unsigned int {
+    none = 0,
+    all,      // to every point of the rim: a pleated fan
+    first     // to its first point: the midrib of a blade
+};
+
+// add_leaf_shell() over points in the frame: the hub, then the rim counter-clockwise about the normal.
+class Kit_leaf_shell_shape
+{
+public:
+    glm::vec3       direction{1.0f, 0.0f, 0.0f}; // from the hub toward the tip
+    glm::vec3       normal   {0.0f, 1.0f, 0.0f}; // of the upper face
+    float           thickness{0.01f};
+    Kit_shell_rim   rim      {Kit_shell_rim::closed};
+    Kit_shell_folds folds    {Kit_shell_folds::none};
+};
+[[nodiscard]] auto check_kit_leaf_shell(const std::vector<glm::vec3>& points, const Kit_leaf_shell_shape& shape) -> std::string;
+
+class Kit_leaf_shell_part : public Kit_part_block
+{
+public:
+    Kit_leaf_shell_part(const std::shared_ptr<const std::vector<glm::vec3>>& points, const Kit_leaf_shell_shape& shape);
+    void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+
+private:
+    std::shared_ptr<const std::vector<glm::vec3>> m_points;
+    Kit_leaf_shell_shape                          m_shape;
+};
+
 // The polygons of a geometry; the frame places them.
 class Kit_mesh_part : public Kit_part_block
 {
 public:
     explicit Kit_mesh_part(Kit_mesh_copy&& mesh);
     void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+    [[nodiscard]] auto has_wind_branch() const -> bool override;
 
 private:
     const Kit_mesh_copy m_mesh;

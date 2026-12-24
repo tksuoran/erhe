@@ -371,6 +371,17 @@ may be sheared and scaled) says where a part stands; the makers
   one u). `make_kit_leaf_frame()` makes the frame that bounds a
   leaf's points along its direction and across it.
 
+- `add_kit_rock_piece()` (`kit_rock.hpp`) is one rock: uneven sides around the axis through the
+  stations of a `Kit_rock_form`, the rock's place, size, turn and roughness in a `Kit_rock_piece`. It draws its
+  own count of sides, and `get_kit_rock_draw_count()` says how many draws that takes.
+- `add_kit_trunk()`, `add_kit_limb()`, `add_kit_foliage_clump()` and `add_kit_foliage_tier()`
+  (`kit_foliage.hpp`) are the pieces of the tree and the bush, the clump of the hill too. The drawing ones take a
+  fixed count of draws (`c_kit_trunk_draw_count` and so on). The caller states the wind branch of a limb and
+  of the clump on it; a tier puts each of its sides on a branch of its own.
+
+Each of the rock, the foliage pieces and the leaves is a `Kit_part_block` too, with a check that says why values
+make no piece; the nodes of `doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind" use them.
+
 A block keeps the builder's slot where no slot list is given and restores it
 after. The builder adds no ring solid or prism of its own: rings are
 `add_loft()` and `add_lathe()` (`add_prism()`), boxes `add_box()` and
@@ -386,7 +397,8 @@ touches keeps its bits. `weld_kit_parts()` makes one skin of a list by
 `Kit_mesh_builder::weld_from()`: vertices within the near miss distance
 (`c_kit_near_miss_distance` of the extent, taken as 1 m at least) become the
 first of them, facets with fewer than three points left go, and corners keep
-their texture coordinates. A new block derives from `Kit_part_block`
+their texture coordinates. `branch_kit_parts()` puts a list on a wind branch and `set_kit_parts_leaf()` gives it leaf
+coordinates; a transform moves the branch with its part. A new block derives from `Kit_part_block`
 (`kit_part_blocks.hpp`). The geometry graph's `part` pins carry these lists
 (`doc/editor/geometry_nodes.md` "Node types").
 

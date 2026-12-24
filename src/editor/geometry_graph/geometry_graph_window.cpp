@@ -1429,6 +1429,21 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "geometry_part",    .label = "Geometry Part"}
             }
         },
+        // The pieces of trees, leaves and rocks, and the wind data of parts.
+        Palette_category{
+            .name    = "Nature",
+            .entries = {
+                Palette_entry{.type_name = "rock_piece",      .label = "Rock Piece"},
+                Palette_entry{.type_name = "trunk",           .label = "Trunk"},
+                Palette_entry{.type_name = "limb",            .label = "Limb"},
+                Palette_entry{.type_name = "foliage_clump",   .label = "Foliage Clump"},
+                Palette_entry{.type_name = "foliage_tier",    .label = "Foliage Tier"},
+                Palette_entry{.type_name = "leaf",            .label = "Leaf"},
+                Palette_entry{.type_name = "leaf_shell",      .label = "Leaf Shell"},
+                Palette_entry{.type_name = "wind_branch",     .label = "Wind Branch"},
+                Palette_entry{.type_name = "leaf_coordinate", .label = "Leaf Coordinate"}
+            }
+        },
         // What makes a group a shape of the level kit.
         Palette_category{
             .name    = "Kit Shape",

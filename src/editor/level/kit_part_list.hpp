@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/kit_frame.hpp"
+#include "level/kit_mesh_builder.hpp"
 
 #include <glm/glm.hpp>
 
@@ -14,9 +15,6 @@
 // A recorded list of building block calls (doc/editor/level_kit_shapes.md "Part lists").
 
 namespace editor {
-
-class Kit_mesh_builder;
-class Kit_texture_frame;
 
 // The transform a list applies to a part. Without a matrix every value keeps its bits; a pure translation keeps those of vectors.
 class Kit_part_placement
@@ -46,6 +44,8 @@ public:
     virtual void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const = 0;
     // One more than the highest slot the block names itself, beside that of the part.
     [[nodiscard]] virtual auto get_slot_count() const -> std::size_t { return 0; }
+    // Whether the block puts vertices on wind branches of its own, so that it can be on no other.
+    [[nodiscard]] virtual auto has_wind_branch() const -> bool { return false; }
 };
 
 // The hard edges of a weld beside those its parts have.
@@ -92,13 +92,30 @@ public:
         std::shared_ptr<const Kit_part_list> list;
         Kit_weld_edges                       edges{Kit_weld_edges::by_angle};
     };
+    // The vertices of the parts belong to a level 1 wind branch (doc/editor/level_tools.md "Wind data").
+    class Branched
+    {
+    public:
+        std::shared_ptr<const Kit_part_list> list;
+        Kit_wind_branch                      branch;
+        std::optional<float>                 w1; // of those no block states; empty: the projection on the branch
+    };
+    // The leaf coordinate of the vertices: Kit_mesh_builder::set_leaf_x_by_distance().
+    class Leaf
+    {
+    public:
+        std::shared_ptr<const Kit_part_list> list;
+        glm::vec3                            attachment{0.0f};
+        float                                inner     {0.0f};
+        float                                tip_x     {1.0f};
+    };
     // A part its node could not make. A run leaves it out; a sink that needs every part refuses the list.
     class Refused
     {
     public:
         std::string reason;
     };
-    using Content = std::variant<Part, Joined, Transformed, Repeated, Welded, Refused>;
+    using Content = std::variant<Part, Joined, Transformed, Repeated, Welded, Branched, Leaf, Refused>;
 
     explicit Kit_part_list(Content&& content);
     Kit_part_list(const Kit_part_list&)  = delete;
@@ -109,6 +126,8 @@ public:
     [[nodiscard]] auto get_part_count() const -> std::size_t;
     // One more than the highest slot of a part.
     [[nodiscard]] auto get_slot_count() const -> std::size_t;
+    // Whether a part is on a wind branch.
+    [[nodiscard]] auto has_wind_branch() const -> bool;
     // The reason of the first part that is refused; null: none is.
     [[nodiscard]] auto get_refusal   () const -> const std::string*;
 
@@ -116,6 +135,7 @@ private:
     Content            m_content;
     std::size_t        m_part_count{0};
     std::size_t        m_slot_count{0};
+    bool               m_has_wind_branch{false};
     const std::string* m_refusal   {nullptr}; // of this list or of one it holds
 };
 
@@ -130,6 +150,9 @@ constexpr std::size_t c_max_kit_part_count = 10000;
 [[nodiscard]] auto repeat_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, int count) -> std::shared_ptr<const Kit_part_list>;
 // The list on one skin: parts that meet share their points.
 [[nodiscard]] auto weld_kit_parts     (const std::shared_ptr<const Kit_part_list>& list, Kit_weld_edges edges) -> std::shared_ptr<const Kit_part_list>;
+// The list on the branch; refused where a part is on one already, or the branch has no length.
+[[nodiscard]] auto branch_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const Kit_wind_branch& branch, std::optional<float> w1) -> std::shared_ptr<const Kit_part_list>;
+[[nodiscard]] auto set_kit_parts_leaf (const std::shared_ptr<const Kit_part_list>& list, const glm::vec3& attachment, float inner, float tip_x) -> std::shared_ptr<const Kit_part_list>;
 
 inline constexpr const char* c_kit_part_transform_refusal = "A part cannot be mirrored or flattened";
 // Finite, and neither mirrors nor flattens: a mirrored block would be inside out.

@@ -17,6 +17,61 @@ def drawn(index, low=0, high=1):
     return f"lerp({low}, {high}, draw(seed, {index}))"
 
 
+def pick(index, values):
+    """The value at the index, a name, in a formula."""
+    values = list(values)
+    text = str(values[-1])
+    for i in range(len(values) - 2, -1, -1):
+        text = f"select(eq({index}, {i}), {values[i]}, {text})"
+    return text
+
+
+# Float arithmetic in formulas, each result rounded as the C++ shapes round it. Lumpy clumps have slivers among their facets, whose
+# normals show the last bit of a point; so the places of clumps are computed by these.
+TURN = "single(2 * pi)"
+
+
+def mul(*factors):
+    text = factors[0]
+    for factor in factors[1:]:
+        text = f"single({text} * {factor})"
+    return text
+
+
+def add(*terms):
+    text = terms[0]
+    for term in terms[1:]:
+        text = f"single({text} + {term})"
+    return text
+
+
+def cosine(angle):
+    return f"single(cos({angle}))"
+
+
+def sine(angle):
+    return f"single(sin({angle}))"
+
+
+def constant(value):
+    return f"single({value})"
+
+
+def float_drawn(index, low, high):
+    """drawn() with the roundings of Kit_random::next_range()."""
+    return add(constant(low), mul(f"single({constant(high)} - {constant(low)})", f"draw(seed, {index})"))
+
+
+def signed(index):
+    """draw_kit_signed(): a draw from -1 to 1, which is exact."""
+    return f"(2 * draw(seed, {index}) - 1)"
+
+
+def golden_angle(first, index, draw):
+    """The angle of the index in steps of 2.4 from the first, with a draw."""
+    return add(first, mul(constant(2.4), index), mul(constant(0.4), signed(draw)))
+
+
 class Rows(dict):
     """The rows of a formulas node: rows["name"] is the source of a link."""
 

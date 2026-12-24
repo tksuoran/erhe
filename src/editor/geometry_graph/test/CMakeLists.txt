@@ -16,6 +16,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_check_text.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_connector.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_foliage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/floor_polygon.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout.cpp
@@ -35,6 +36,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_ring_wall.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_rock.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/level_repeat.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/stairs_fit.cpp
@@ -96,6 +98,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh_serialization.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../render_geometries.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/block_part_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/boolean_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
@@ -124,6 +127,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lathe_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/loft_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/outline_pieces.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/nature_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/point_at_node.cpp
@@ -202,6 +206,7 @@ add_executable(${_target}
     test_group_threads.cpp
     test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
+    test_nature_nodes.cpp
     test_node_grouping.cpp
     test_for_each_part.cpp
     test_nodes.cpp

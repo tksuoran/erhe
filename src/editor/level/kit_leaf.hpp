@@ -1,10 +1,12 @@
 #pragma once
 
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_list.hpp"
 
 #include <glm/glm.hpp>
 
 #include <array>
+#include <string>
 #include <vector>
 
 namespace GEO { class Mesh; }
@@ -18,6 +20,7 @@ enum class Kit_leaf_section : unsigned int {
     folded,   // two thin halves sharing the midrib in a V, their outer edges lowered: a feather frond's leaflet rows
     thick     // a lens of a third of its width: a succulent leaf
 };
+[[nodiscard]] auto c_str(Kit_leaf_section section) -> const char*;
 
 // The leaf coordinate a Kit_leaf's vertices take (doc/editor/level_tools.md "Wind data").
 enum class Kit_leaf_x : unsigned int {
@@ -50,6 +53,20 @@ public:
 // generator's mesh the sweeps are made in, cleared before each, so its attributes are made once per generator run.
 // The leaf maps fitted from its sweep's grid, its walls by Kit_mesh_builder::map_fitted().
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch);
+
+// Empty when the leaf can be made.
+[[nodiscard]] auto check_kit_leaf(const Kit_leaf& leaf) -> std::string;
+
+// add_leaf() with the spine placed by the frame.
+class Kit_leaf_part : public Kit_part_block
+{
+public:
+    explicit Kit_leaf_part(const Kit_leaf& leaf);
+    void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+
+private:
+    Kit_leaf m_leaf;
+};
 
 // Sweeps into the scratch mesh and adds it to the builder, mapped as wood; by_arc_length gives each station its arc
 // length share as w1. around_length and widest_scale state the profile's size from the dimensions, 0 to measure it.

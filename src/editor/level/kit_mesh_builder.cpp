@@ -33,10 +33,10 @@ auto Kit_mesh_builder::add_vertex(const glm::vec3& position, const glm::vec2& pa
     return vertex;
 }
 
-auto Kit_mesh_builder::make_wind_vertex(const glm::vec3& position) const -> Wind_vertex
+auto Kit_mesh_builder::make_wind_vertex(const glm::vec3& position) const -> Kit_wind_vertex
 {
     if (!m_wind_branch.has_value()) {
-        return Wind_vertex{};
+        return Kit_wind_vertex{};
     }
     const Kit_wind_branch& branch = m_wind_branch.value();
     const glm::vec3        axis   = branch.tip - branch.root;
@@ -44,7 +44,7 @@ auto Kit_mesh_builder::make_wind_vertex(const glm::vec3& position) const -> Wind
     const float            w1     = m_wind_w1.has_value()
         ? m_wind_w1.value()
         : ((axis2 > 0.0f) ? std::clamp(glm::dot(position - branch.root, axis) / axis2, 0.0f, 1.0f) : 0.0f);
-    return Wind_vertex{
+    return Kit_wind_vertex{
         .branch_origin = glm::vec4{branch.root, w1},
         .branch_axis   = glm::vec4{axis, branch.phase},
         .leaf          = glm::vec4{0.0f, 0.0f, branch.flexibility, 0.0f}
@@ -75,7 +75,7 @@ void Kit_wind_branch_scope::set_w1(const float w1)
 void Kit_mesh_builder::set_vertex_wind(const uint32_t vertex, const float w1, const float leaf_x)
 {
     ERHE_VERIFY(vertex < m_wind_vertices.size());
-    Wind_vertex& wind_vertex = m_wind_vertices[vertex];
+    Kit_wind_vertex& wind_vertex = m_wind_vertices[vertex];
     wind_vertex.branch_origin.w = w1;
     wind_vertex.leaf.x          = leaf_x;
 }
@@ -116,7 +116,7 @@ void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_w
         m_wind_vertices.resize(m_positions.size()); // the level 0 vertices added before
     }
     const float leaf_x = m_wind_vertices[vertex].leaf.x; // a leaf coordinate stated before stays
-    m_wind_vertices[vertex] = Wind_vertex{
+    m_wind_vertices[vertex] = Kit_wind_vertex{
         .branch_origin = glm::vec4{branch.root, w1},
         .branch_axis   = glm::vec4{branch.tip - branch.root, branch.phase},
         .leaf          = glm::vec4{leaf_x, 0.0f, branch.flexibility, 0.0f}
@@ -127,6 +127,11 @@ void Kit_mesh_builder::set_vertex_w1(const uint32_t vertex, const float w1)
 {
     ERHE_VERIFY(m_wind_branch.has_value() && (vertex < m_wind_vertices.size()));
     m_wind_vertices[vertex].branch_origin.w = w1;
+}
+
+auto Kit_mesh_builder::is_in_wind_branch() const -> bool
+{
+    return m_wind_branch.has_value();
 }
 
 void Kit_mesh_builder::set_wind_w1(const float w1)
@@ -819,6 +824,24 @@ void Kit_mesh_builder::add_mesh(const Kit_mesh_copy& mesh, const Kit_frame& fram
     for (const glm::vec3& position : mesh.positions) {
         add_vertex(frame.at(position));
     }
+    if (!mesh.wind_vertices.empty()) {
+        ERHE_VERIFY(!is_in_wind_branch() || !mesh.has_wind_branch());
+        m_wind_vertices.resize(m_positions.size()); // the level 0 vertices added before
+        for (std::size_t v = 0; v < mesh.wind_vertices.size(); ++v) {
+            Kit_wind_vertex vertex = mesh.wind_vertices[v];
+            if (is_in_wind_branch()) {
+                m_wind_vertices[base + v].leaf.x = vertex.leaf.x;
+                continue;
+            }
+            const glm::vec3 root{vertex.branch_origin};
+            const glm::vec3 axis{vertex.branch_axis};
+            if (axis != glm::vec3{0.0f}) { // level 0 has no place
+                vertex.branch_origin = glm::vec4{frame.at(root), vertex.branch_origin.w};
+                vertex.branch_axis   = glm::vec4{(axis.x * frame.x) + (axis.y * frame.y) + (axis.z * frame.z), vertex.branch_axis.w};
+            }
+            m_wind_vertices[base + v] = vertex;
+        }
+    }
     // A normal goes by the cofactors of the frame, which may stretch.
     const glm::mat3 normal_matrix{glm::cross(frame.y, frame.z), glm::cross(frame.z, frame.x), glm::cross(frame.x, frame.y)};
     std::vector<uint32_t> facet;
@@ -917,6 +940,16 @@ void Kit_mesh_builder::add_hard_edge(const uint32_t a, const uint32_t b)
 {
     ERHE_VERIFY(a != b);
     m_hard_edges.push_back(make_edge_key(a, b));
+}
+
+void Kit_mesh_builder::place_from(const uint32_t first, const Kit_frame& frame, const Kit_branch_w1 w1)
+{
+    for (std::size_t v = first; v < m_positions.size(); ++v) {
+        m_positions[v] = frame.at(m_positions[v]);
+        if (is_in_wind_branch() && (w1 == Kit_branch_w1::from_scope)) {
+            m_wind_vertices[v].branch_origin.w = make_wind_vertex(m_positions[v]).branch_origin.w;
+        }
+    }
 }
 
 void Kit_mesh_builder::set_smooth_from(const uint32_t first)
@@ -1216,7 +1249,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
         erhe::geometry::Attribute_present<GEO::vec4f> branch_axis  {vertex_attributes, erhe::geometry::Attribute_descriptors::s_wind_branch_axis};
         erhe::geometry::Attribute_present<GEO::vec4f> leaf         {vertex_attributes, erhe::geometry::Attribute_descriptors::s_wind_leaf};
         for (std::size_t i = 0, end = m_positions.size(); i < end; ++i) {
-            const Wind_vertex       wind_vertex = (i < m_wind_vertices.size()) ? m_wind_vertices[i] : Wind_vertex{};
+            const Kit_wind_vertex   wind_vertex = (i < m_wind_vertices.size()) ? m_wind_vertices[i] : Kit_wind_vertex{};
             const GEO::index_t      vertex      = first_vertex + static_cast<GEO::index_t>(i);
             const glm::vec4&        o           = wind_vertex.branch_origin;
             const glm::vec4&        a           = wind_vertex.branch_axis;
@@ -1423,6 +1456,24 @@ Kit_mesh_copy::Kit_mesh_copy(const GEO::Mesh& mesh, const Kit_mesh_slots slots, 
             smooth_normal.emplace(vertex_attributes, Attribute_descriptors::s_normal_smooth);
         }
     }
+    const std::array<const erhe::geometry::Attribute_descriptor*, 3> wind_descriptors{
+        &Attribute_descriptors::s_wind_branch_origin, &Attribute_descriptors::s_wind_branch_axis, &Attribute_descriptors::s_wind_leaf
+    };
+    std::array<std::optional<Attribute_present<GEO::vec4f>>, 3> wind;
+    bool has_wind = std::ranges::all_of(wind_descriptors, [&](const erhe::geometry::Attribute_descriptor* const d) { return vertex_attributes.is_defined(d->present_name); });
+    for (std::size_t i = 0; has_wind && (i < wind.size()); ++i) {
+        wind[i].emplace(vertex_attributes, *wind_descriptors[i]);
+    }
+    // A geometry defines the attributes of every mesh; those of one without wind data have no value.
+    GEO::index_t first_with_wind = 0;
+    while (has_wind && (first_with_wind < mesh.vertices.nb()) && !wind[0]->has(first_with_wind)) {
+        ++first_with_wind;
+    }
+    has_wind = has_wind && (first_with_wind < mesh.vertices.nb());
+    const auto get_wind = [&wind](const std::size_t i, const GEO::index_t vertex) -> glm::vec4 {
+        const GEO::vec4f v = wind[i]->try_get(vertex).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        return glm::vec4{v.x, v.y, v.z, v.w};
+    };
     const auto find_normal = [&](const GEO::index_t corner, const GEO::index_t vertex) -> std::optional<glm::vec3> {
         const std::array<std::pair<const std::optional<Attribute_present<GEO::vec3f>>*, GEO::index_t>, 3> sources{{{&corner_normal, corner}, {&vertex_normal, vertex}, {&smooth_normal, vertex}}};
         for (const auto& [attribute, element] : sources) {
@@ -1447,6 +1498,9 @@ Kit_mesh_copy::Kit_mesh_copy(const GEO::Mesh& mesh, const Kit_mesh_slots slots, 
                 const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
                 new_vertices[vertex] = static_cast<uint32_t>(positions.size());
                 positions.push_back(glm::vec3{p.x, p.y, p.z});
+                if (has_wind) {
+                    wind_vertices.push_back(Kit_wind_vertex{.branch_origin = get_wind(0, vertex), .branch_axis = get_wind(1, vertex), .leaf = get_wind(2, vertex)});
+                }
             }
             corner_vertices.push_back(new_vertices[vertex]);
             std::optional<glm::vec2>& coordinates = corner_texcoords.emplace_back();
@@ -1465,6 +1519,11 @@ Kit_mesh_copy::Kit_mesh_copy(const GEO::Mesh& mesh, const Kit_mesh_slots slots, 
     }
     read_kit_facet_texture_kinds  (mesh, facet_texture_kinds);
     read_kit_facet_texture_periods(mesh, facet_periods);
+}
+
+auto Kit_mesh_copy::has_wind_branch() const -> bool
+{
+    return std::ranges::any_of(wind_vertices, [](const Kit_wind_vertex& vertex) { return glm::vec3{vertex.branch_axis} != glm::vec3{0.0f}; });
 }
 
 auto Kit_mesh_copy::get_highest_slot() const -> uint32_t

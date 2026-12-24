@@ -565,6 +565,18 @@ SWITCH_SHAPES = [
                   {"profile": "pointed", "length": 32.0, "bore_width": 8.0, "bore_height": 8.0, "wall": 2.0, "segments": 48},
                   {"seed": 17, "derive": ["length", "wall", "profile"]}, {"shading": "faceted"}],
                  {"profile": "pointed", "bore_width": 3.0}, ("start", "end"), {"segments": 7}, "length", near=True, drag_from=3.0),
+    Switch_shape("architecture.column",
+                 [{}, {"order": "ionic"}, {"order": "corinthian"}, {"flutes": 0}, {"order": "ionic", "flutes": 1, "segments": 8}, {"order": "corinthian", "height": 0.5, "width": 4.0, "flutes": 24, "segments": 20},
+                  {"order": "corinthian", "height": 24.0, "width": 0.1, "taper": 0.3}, {"seed": 17, "derive": ["order", "height", "width", "flutes", "taper"]}, {"shading": "faceted"}],
+                 {"order": "corinthian", "width": 0.7}, ("base", "top"), {"flutes": 12}, "height", near=True, drag_from=3.0),
+    Switch_shape("nature.rock",
+                 [{}, {"form": "angular", "seed": 3}, {"form": "slab", "pieces": 4, "seed": 5}, {"form": "layered", "pieces": 1, "seed": 8}, {"form": "layered", "size": 32.0, "roughness": 1.0, "pieces": 4, "seed": 9},
+                  {"size": 0.05, "roughness": 0.0, "seed": 1000000}, {"seed": 17, "derive": ["form", "size", "roughness", "pieces"]}, {"shading": "smooth"}],
+                 {"form": "layered", "pieces": 4}, None, {"form": "slab"}, "size", near=True, fixed={"derive": []}),
+    Switch_shape("nature.tree",
+                 [{}, {"species": "conifer", "seed": 3}, {"species": "bare", "seed": 5}, {"species": "broadleaf", "seed": 8, "detail": 1.0}, {"species": "conifer", "trunk_height": 32.0, "canopy_size": 0.2, "seed": 9},
+                  {"species": "bare", "trunk_height": 0.1, "canopy_size": 32.0, "detail": 0.1, "seed": 1000000}, {"seed": 17, "derive": ["trunk_height", "canopy_size", "species"]}, {"shading": "faceted"}],
+                 {"trunk_height": 2.5}, None, {"species": "conifer"}, "canopy_size", near=True, drag_from=2.0, fixed={"derive": []}),
 ]
 
 

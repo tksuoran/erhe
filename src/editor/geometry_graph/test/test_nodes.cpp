@@ -767,7 +767,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "rock_piece", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -996,6 +996,18 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"weld",         {{"edges", "named"}}},
         {"bored_plate",  {{"bore", 0.5f}, {"low_y", -1.0f}, {"high_y", 2.0f}, {"slot", 3}}},
         {"ring_wall",    {{"low_y", -1.0f}, {"high_y", 2.0f}, {"clearance", 0.25f}, {"slot", 3}}},
+        {"rock_piece",   {{"origin", {1.0f, 2.0f, 3.0f}}, {"size", 2.0f}, {"turn", 0.25f}, {"roughness", 0.75f}, {"least_sides", 5}, {"side_choices", 2}, {"height", 0.5f}, {"depth", 0.25f}, {"flare", 0.0f},
+                          {"dip", 1.0f}, {"lean", 0.5f}, {"top_tilt", 0.125f}, {"crown", 0.0f}, {"fracture", 3}, {"seed", 1000000001}, {"first_draw", 9}, {"stream", "hill rocks"}, {"slot", 2}}},
+        {"trunk",        {{"height", 3.0f}, {"radius", 0.5f}, {"bend", {1.0f, 0.0f, 2.0f}}, {"detail", 0.5f}, {"seed", 2}, {"first_draw", 3}, {"stream", ""}, {"slot", 1}}},
+        {"limb",         {{"start", {1.0f, 2.0f, 3.0f}}, {"elbow", {4.0f, 5.0f, 6.0f}}, {"end", {7.0f, 8.0f, 9.0f}}, {"start_radius", 0.5f}, {"elbow_radius", 0.25f}, {"end_radius", 0.125f}, {"sides", 9},
+                          {"weight", "along"}, {"slot", 3}}},
+        {"foliage_clump", {{"center", {1.0f, 2.0f, 3.0f}}, {"radii", {4.0f, 5.0f, 6.0f}}, {"carrier", {7.0f, 8.0f, 9.0f}}, {"detail", 2.0f}, {"base", "flat"}, {"seed", 3}, {"first_draw", 4}, {"stream", "a"}, {"slot", 5}}},
+        {"foliage_tier", {{"base", {1.0f, 2.0f, 3.0f}}, {"radius", 2.0f}, {"height", 3.0f}, {"droop", 0.5f}, {"phase", 0.25f}, {"detail", 2.0f}, {"seed", 3}, {"first_draw", 4}, {"stream", "a"}, {"slot", 5}}},
+        {"leaf",         {{"base", {1.0f, 2.0f, 3.0f}}, {"base_handle", {4.0f, 5.0f, 6.0f}}, {"tip_handle", {7.0f, 8.0f, 9.0f}}, {"tip", {0.0f, 1.0f, 0.0f}}, {"width", 0.5f}, {"thickness", 0.25f}, {"base_width", 0.5f},
+                          {"widest_at", 0.25f}, {"widest_end", 0.75f}, {"fold", 0.5f}, {"roll", 1.0f}, {"steps", 7}, {"across", 3}, {"flutter", 0.5f}, {"section", "folded"}, {"weight", "along"}, {"flutters", "across"}, {"slot", 1}}},
+        {"leaf_shell",   {{"direction", {0.0f, 0.0f, 1.0f}}, {"normal", {1.0f, 0.0f, 0.0f}}, {"thickness", 0.5f}, {"rim", "open"}, {"folds", "first"}, {"slot", 1}}},
+        {"wind_branch",  {{"root", {1.0f, 2.0f, 3.0f}}, {"tip", {4.0f, 5.0f, 6.0f}}, {"phase", 0.5f}, {"flexibility", 0.25f}, {"weight", 0.75f}, {"weights", "one"}}},
+        {"leaf_coordinate", {{"attachment", {1.0f, 2.0f, 3.0f}}, {"inner", 0.5f}, {"flutter", 0.25f}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},
                           {"pieces", {{0, 1, 2}, {0, 2, 3}}}, {"slot", 1}, {"front_slot", 2}, {"back_slot", -1}}},

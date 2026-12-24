@@ -547,7 +547,8 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "ring_wall": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "ring_wall": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts",
+                "rock_piece": "Nature", "trunk": "Nature", "limb": "Nature", "foliage_clump": "Nature", "foliage_tier": "Nature", "leaf": "Nature", "leaf_shell": "Nature", "wind_branch": "Nature", "leaf_coordinate": "Nature", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -677,6 +678,34 @@ def section_part_nodes():
     check(S, "a group of faces and a weld gives the same mesh", geometry_counts(welded) == (8, 6), str(geometry_counts(welded)))
     ungroup(instance["id"])
     check(S, "Ungroup gives the faces back", graph_shape() == before, first_difference(graph_shape(), before))
+    fresh_graph()
+    pieces = [add_node(name)["id"] for name in ("trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "rock_piece")]
+    trunk, limb, clump, tier, leaf, shell, rock = pieces
+    stations, rim, branch, flutter, grown = [add_node(name)["id"] for name in ("profile", "formula_points", "wind_branch", "leaf_coordinate", "part_to_geometry")]
+    check(S, "a rock without stations and a leaf without points are told", "no stations" in str(warnings(rock)) and "no points" in str(warnings(shell)), f"{warnings(rock)}, {warnings(shell)}")
+    set_param(stations, {"rows": [[1.0, 0.4], [0.5, 1.0]]})
+    set_param(rim, {"rows": ["if eq(i, 0): 0; 0; 0", "cos(pi * i / 2); 0; -sin(pi * i / 2)"], "count": 4})
+    set_param(clump, {"first_draw": 8, "detail": 1.0})
+    connect(stations, 0, rock, 1)
+    connect(rim, 0, shell, 1)
+    for source, sink in ((limb, branch), (leaf, branch), (shell, flutter), (clump, flutter), (branch, grown), (flutter, grown), (trunk, grown), (tier, grown), (rock, grown)):
+        connect(source, 0, sink, 0)
+    whole = geometry_counts(grown)
+    check(S, "limbs, leaves and rocks on wind branches are one mesh", whole[0] > 100 and not any(warnings(node_id) for node_id in (*pieces, branch, flutter)), f"{whole}, {[warnings(node_id) for node_id in pieces]}")
+    following = node_by_id(get_graph(), clump)["output_payloads"][1].get("value")
+    check(S, "a clump tells the draw after its own", following == 8 + 51, str(following))
+    connect(tier, 0, branch, 0)
+    check(S, "a part on two wind branches is told", "on a wind branch already" in str(warnings(branch)), str(warnings(branch)))
+    undo()
+    check(S, "undo gives the one branch back", geometry_counts(grown) == whole and not warnings(branch), f"{geometry_counts(grown)}, {warnings(branch)}")
+    for node_id, field, value in ((clump, "base", "square"), (leaf, "section", "round"), (rock, "first_draw", -1), (branch, "weights", "two"), (limb, "sides", 2.5), (shell, "slot", 16)):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
+        check(S, f"{field} {value} is refused", error is not None, str(error))
+    before = graph_shape()
+    instance = group_selected([*pieces, stations, rim, branch, flutter])
+    check(S, "a group of the pieces and their wind gives the same mesh", geometry_counts(grown) == whole, str(geometry_counts(grown)))
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the pieces back", graph_shape() == before, first_difference(graph_shape(), before))
     fresh_graph()
     width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
         "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]

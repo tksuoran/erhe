@@ -1,6 +1,7 @@
 """Kit architecture."""
 
-from .common import ALL_SIDES, CLEAR_HEIGHT, CLEAR_WIDTH, FACE_HANDLES, SIDES, Shape_author, box_connectors, box_part, wall_properties, wall_supplies
+from .common import (ALL_SIDES, CLEAR_HEIGHT, CLEAR_WIDTH, FACE_HANDLES, SIDES, TURN, Shape_author, add, box_connectors, box_part, constant, cosine, mul, pick, sine,
+                     wall_properties, wall_supplies)
 
 
 # The rings of the pillar's parts from the bottom up, as shares: of the radius, and of the height of the base or the capital.
@@ -3934,4 +3935,158 @@ def author_tunnel(editor):
     return shape
 
 
-AUTHORS = {"architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+# By order: doric, ionic, corinthian. Lengths in shaft diameters; the rings are (radius, y above the plinth) of the base, whose
+# first one is under the plinth's top, and (radius beyond the shaft's top, y above it) of the capital, whose last one is in the abacus.
+COLUMN_ORDERS = ["doric", "ionic", "corinthian"]
+ATTIC_BASE = [(0.66, -0.02), (0.71, 0.04), (0.69, 0.10), (0.61, 0.13), (0.56, 0.17), (0.58, 0.21), (0.61, 0.24), (0.60, 0.28), (0.53, 0.32)]
+COLUMN_BASES = [[(0.60, 0.0), (0.63, 0.03), (0.63, 0.09), (0.58, 0.13), (0.53, 0.16)], ATTIC_BASE, ATTIC_BASE]
+COLUMN_CAPITALS = [
+    [(0.005, 0.0), (0.02, 0.03), (0.005, 0.05), (0.02, 0.07), (0.07, 0.12), (0.11, 0.19)],
+    [(0.005, 0.0), (0.04, 0.05), (0.07, 0.28)],
+    [(0.005, 0.0), (0.02, 0.35), (0.06, 0.75), (0.14, 1.01)]
+]
+
+
+def author_column(editor):
+    shape = Shape_author(editor, "Column", part="lathe")
+    shape.image_zoom = 0.5
+    order = shape.choice((0, 0), "order", "Classical order: base and capital", COLUMN_ORDERS)
+    height = shape.length((0, 420), "height", "Size along Y, to the top of the abacus", 1.0, (0.5, 24.0), (0.8, 1.6, 0.05), scale="wall_heights")
+    width = shape.length((0, 840), "width", "Diameter of the shaft at its foot", 0.5, (0.1, 4.0), (0.3, 0.9, 0.05))
+    flutes = shape.seeded_int((0, 1260), "flutes", "Flutes around the shaft; 0 for a plain shaft", 20, (0, 24), (12, 24))
+    taper = shape.input((0, 1680), name="taper", type="float", default=0.15, description="How much narrower the shaft's top is than its foot", unit="ratio", min=0.0, max=0.3,
+                        derive={"min": 0.0, "max": 0.2, "step": 0.01})
+    shape.seed((-300, 0))
+    segments = shape.input((0, 2100), name="segments", type="int", default=16, min=8, max=20, unit="count", description="Sides of the base and the capital")
+
+    # single(): the leaves are 2.5 mm thick on the thinnest column, so their normals show the last bit of a height.
+    high = {name: f"single({pick('order', values)})" for name, values in {"plinth": (0, 0.14, 0.14), "base": (0.16, 0.32, 0.32), "capital": (0.18, 0.27, 1.0),
+                                                                                             "abacus": (0.16, 0.08, 0.13)}.items()}
+    sizes = shape.formulas((400, 0), {"order": ("int", order), "height": height, "wide": width, "taper": taper}, [
+        f"parts = {mul(add(high['plinth'], high['base'], high['capital'], high['abacus']), 'wide')}",
+        "up = min(1, single(height / 2 / parts)) * wide",        # a diameter upright: base and capital keep to half the height
+        f"foot = {high['plinth']} * up",
+        f"abacus = height - {mul(high['abacus'], 'up')}",
+        f"neck = abacus - {mul(high['capital'], 'up')}",         # where the capital begins
+        "bell = abacus - neck",
+        f"base_low = foot + {mul(constant(pick('order', (0, -0.02, -0.02))), 'up')}",  # the first and the last ring to the bit, so that the caps are flat
+        f"base_high = foot + {mul(high['base'], 'up')}",
+        "top_radius = 0.5 * wide * single(1 - taper)",
+        f"capital_high = neck + {mul(constant(pick('order', (0.19, 0.28, 1.01))), 'up')}",
+        "plinth_side = 0.75 * wide",
+        "plinth_back = -plinth_side",
+        f"side = 0.5 * wide * {pick('order', (1.26, 1.15, 1.45))}",
+        "back = -side",
+        "bool has_plinth = gt(order, 0)",
+        "int scrolls = select(eq(order, 1), 2, 0)",
+        "int leaves = select(eq(order, 2), 16, 0)",
+        "int corners = select(eq(order, 2), 4, 0)"
+    ], width=560)
+
+    def rings(y, options, links):
+        """A profile of the order, in diameters, at its place."""
+        chosen = shape.add("switch_profile", (1500, y))
+        shape.link(order, chosen, "index")
+        for n, rows in enumerate(options):
+            profile = shape.part_node("profile", (1140, y + 200 * n), links, rows=[list(row) for row in rows])
+            shape.link(profile, chosen, f"option {n}")
+        return chosen
+
+    plinth = shape.box((1500, -500), (sizes["plinth_back"], 0.0, sizes["plinth_back"]), (sizes["plinth_side"], sizes["foot"], sizes["plinth_side"]))
+    chosen = shape.part_node("switch_part", (1860, -500), {"index": sizes["has_plinth"], "option 1": plinth})
+    base = shape.lathe((1860, 0), rings(0, COLUMN_BASES, {"scale x": width, "scale y": sizes["up"], "offset y": sizes["foot"]}),
+                       {"segments": segments, "bottom y": sizes["base_low"], "top y": sizes["base_high"]}, node=shape.part, bottom="point", top="point")
+
+    # The shaft's section is unit wide: plain sides, or flutes with rounded grooves between sharp edges (doric) or flat fillets.
+    # It keeps its width to a third of its height, then tapers.
+    flute = shape.formulas((400, 900), {"order": ("int", order), "flutes": ("int", flutes), "sides": ("int", segments)}, [
+        "int edges = select(eq(order, 0), 1, 2)",
+        "int grooves = max(2, round(single(2 * sides / max(flutes, 1))) - edges)",
+        "int around = select(eq(flutes, 0), 2 * sides, flutes * (edges + grooves))",
+        "deep = select(eq(order, 0), 0.07, 0.08)",
+        "span = 2 * pi / max(flutes, 1)",
+        "fillet = select(eq(order, 0), 0, 0.2) * span"
+    ])
+    section = shape.formula_profile((1140, 900), {"flutes": ("int", flutes), **flute.take("deep", "span", "fillet", edges="int", grooves="int")}, [
+        "int per = edges + grooves",
+        "int m = i % per",
+        "bool edge = lt(m, edges)",
+        "s = (m - edges + 1) / (grooves + 1)",
+        "from_center = select(edge, select(eq(edges, 1), 0, (m - 0.5) * fillet), fillet / 2 + (span - fillet) * s)",
+        "angle = select(eq(flutes, 0), 2 * pi * i / n, span * floor(i / per) + from_center)",
+        "r = select(or(eq(flutes, 0), edge), 1, 1 - deep * sin(pi * s))",
+        "r * cos(angle); -r * sin(angle)"
+    ], count=flute["around"])
+    ends = shape.formulas((1140, 1500), {"wide": width, **sizes.take("up", "neck", "base_high", "top_radius")}, [
+        "low = base_high - 0.03 * up", "high = neck + 0.02 * up", "radius = wide / 2"])
+    stations = shape.formula_profile((1500, 1500), {**ends.take("low", "high", "radius"), **sizes.take("top_radius")}, [
+        "radius; low", "radius; low + (high - low) / 3", "top_radius; high"])
+    shaft = shape.lathe((1860, 900), stations, {"plan": section, "bottom y": ends["low"], "top y": ends["high"]}, bottom="point", top="point")
+
+    capital = shape.lathe((1860, 2100), rings(2100, COLUMN_CAPITALS, {"scale x": width, "scale y": sizes["up"], "offset x": sizes["top_radius"], "offset y": sizes["neck"]}),
+                          {"segments": segments, "bottom y": sizes["neck"], "top y": sizes["capital_high"]}, bottom="point", top="point")
+    abacus = shape.box((1860, 2700), (sizes["back"], sizes["abacus"], sizes["back"]), (sizes["side"], height, sizes["side"]))
+
+    # Ionic: two scrolls along Z on the sides, each with an eye standing out of its faces, and the channel between them.
+    scroll = shape.formulas((1140, 3200), {"wide": width, **sizes.take("up", "abacus")}, [
+        "radius = 0.17 * up", "eye = 0.06 * up", "x = wide / 2", "left = -x", "y = abacus - radius", "top = abacus + 0.01 * up",
+        "front = 0.42 * wide", "back = -front", "out = front + 0.03 * wide", "in = -out"])
+    channel = shape.box((1500, 3200), (scroll["left"], scroll["y"], scroll["back"]), (scroll["x"], scroll["top"], scroll["front"]))
+    channels = shape.part_node("switch_part", (1860, 3200), {"index": sizes["scrolls"], "option 1": channel})
+    with shape.for_each((1860, 3700), "Scrolls", "transform_part", sizes["scrolls"], segments=("int", segments), **scroll.take("radius", "eye", "x", "y", "front", "back", "out", "in")) as each:
+        read = each.inputs
+        place = shape.formulas((340, 0), {"i": each.i, "x": read["x"], "y": read["y"]}, ["vec3 at = (2 * i - 1) * x; y; 0"])
+        drum = shape.part_node("prism", (720, 0), {"segments": read["segments"], "radius": read["radius"], "low y": read["back"], "high y": read["front"]})
+        eye = shape.part_node("prism", (720, 400), {"radius": read["eye"], "low y": read["in"], "high y": read["out"]}, segments=8)
+        lying = shape.part_node("transform_part", (1100, 0), {"in": drum, "translation": place["at"]}, node=each.part, rotation=[90.0, 0.0, 0.0])
+        shape.link(eye, lying, "in")
+        shape.placed[each.output] = (1460, 0)
+    scrolls = each.node
+
+    def leaves(y, label, count, rows, thick):
+        """Leaves around the bell that rise and curl out; rows are those of row, start, rise, out and wide."""
+        with shape.for_each((1860, y), label, "leaf", count, wide=width, **sizes.take("neck", "bell", "top_radius")) as each:
+            along = lambda reach: f"{add('base.x', mul(reach, 'ahead'))}; %s; {add('base.z', '-' + mul(reach, 'aside'))}"
+            leaf = each.formulas([
+                *rows,
+                f"angle = {mul(TURN, 'turn')} / 8",
+                f"ahead = {cosine('angle')}",
+                f"aside = {sine('angle')}",
+                "climb = rise * bell",
+                f"foot = top_radius + {mul(constant(0.01), 'wide')}",
+                f"vec3 base = foot * ahead; {add('neck', mul('start', 'bell'))}; -foot * aside",
+                f"vec3 base_handle = {along(mul(constant(0.05), 'wide')) % add('base.y', mul(constant(0.45), 'climb'))}",
+                f"vec3 tip_handle = {along(mul(constant(0.4), 'out', 'wide')) % add('base.y', mul(constant(0.95), 'climb'))}",
+                f"vec3 tip = {along(mul('out', 'wide')) % add('base.y', mul(constant(0.82), 'climb'))}",
+                "across = broad * wide",
+                "thickness = single(0.025) * wide"
+            ], width=520)
+            shape.part_node("leaf", (980, 0), {"base": leaf["base"], "base handle": leaf["base_handle"], "tip handle": leaf["tip_handle"], "tip": leaf["tip"], "width": leaf["across"],
+                                               "thickness": leaf["thickness"]}, node=each.part, section="thick" if thick else "flat", widest_at=0.45, base_width=0.5, steps=3)
+            shape.placed[each.output] = (1360, 0)
+        return each.node
+
+    # Corinthian: two rows of eight leaves, and four scrolls that reach for the corners of the abacus.
+    acanthus = leaves(4100, "Leaves", sizes["leaves"], [
+        "bool upper = ge(i, 8)", "turn = i % 8 + select(upper, 0.5, 0)", "start = select(upper, 0.05, 0.02)", "rise = select(upper, 0.75, 0.45)",
+        "out = select(upper, 0.20, 0.16)", "broad = select(upper, 0.30, 0.34)"], thick=False)
+    corners = leaves(4500, "Corner scrolls", sizes["corners"], ["turn = 2 * i + 1", "start = 0.5", "rise = 0.48", "out = 0.42", "broad = 0.09"], thick=True)
+
+    shape.shape_output(
+        (2700, 0), (2340, 0), chosen,
+        id="architecture.column", kit="architecture", display_name="Column",
+        description="Classical column standing at its origin: a base (a torus for doric, a plinth and an Attic base for ionic and "
+                    "corinthian), a fluted shaft with entasis and taper, and a capital (an echinus, two volutes, or a bell of leaves) "
+                    "under a square abacus whose top is the column's height.",
+        tags=["obstacle", "pillar", "classical", "size:0.5x1"], material_slots=["trim"], hard_edge_angle=50.0, default_shading="smooth", collision="convex_hull"
+    )
+    shape.show_parts(base, shaft, capital, abacus, channels, scrolls, acanthus, corners)
+    shape.base_and_top((2340, 1300), height)
+    shape.detail_count(segments)
+    shape.handle(height, "+y", "from_base")
+    for side in ("+x", "-x"):
+        shape.handle(width, side, kind="line", at=(0.5, 0.35, 0.5))
+    return shape
+
+
+AUTHORS = {"architecture.column": author_column, "architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

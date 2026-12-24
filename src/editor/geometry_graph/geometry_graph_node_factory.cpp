@@ -26,6 +26,7 @@
 #include "geometry_graph/nodes/mesh_disc_node.hpp"
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
+#include "geometry_graph/nodes/nature_nodes.hpp"
 #include "geometry_graph/nodes/part_nodes.hpp"
 #include "geometry_graph/nodes/passthrough_node.hpp"
 #include "geometry_graph/nodes/point_at_node.hpp"
@@ -124,6 +125,15 @@ constexpr Node_type c_node_types[] = {
     { "ring_wall",              &make_node<Ring_wall_part_node> },
     { "faces",                  &make_node<Faces_part_node> },
     { "weld",                   &make_node<Weld_part_node> },
+    { "rock_piece",              &make_node<Rock_piece_node> },
+    { "trunk",                   &make_node<Trunk_node> },
+    { "limb",                    &make_node<Limb_node> },
+    { "foliage_clump",           &make_node<Foliage_clump_node> },
+    { "foliage_tier",            &make_node<Foliage_tier_node> },
+    { "leaf",                    &make_node<Leaf_node> },
+    { "leaf_shell",              &make_node<Leaf_shell_node> },
+    { "wind_branch",             &make_node<Wind_branch_node> },
+    { "leaf_coordinate",         &make_node<Leaf_coordinate_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },

@@ -59,6 +59,8 @@ protected:
     [[nodiscard]] auto make_preview_payload() -> Geometry_payload override;
 
 private:
+    // The rows of the foliage radius and the wind; true on a change.
+    [[nodiscard]] auto wind_rows() -> bool;
     void constants_imgui();
     void members_imgui  ();
 
