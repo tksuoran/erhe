@@ -115,12 +115,14 @@ builds the Release configuration on Windows or macOS. The runners have no GPU; l
 device. Reusable as they are: the CPM cache step, the Linux package list, the lavapipe setup,
 `scripts/ci_run_tests.py`.
 P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release and run; the hextiles groups `game` and
-`animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened). Windows (MSVC 14.52, Vulkan): the three programs build in Debug and Release, run headless in Release and
+`animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened).
+The steps 3 to 7 are built and run there too: network and file tests, and the program directories from a clone, a package layout and
+a bundle layout (made by hand). Windows (MSVC 14.52, Vulkan): the three programs build in Debug and Release, run headless in Release and
 draw; `game`, `animation`, `rejoin`, `continue` and `tileset` of `hextiles_verify.py` and all of `bfxr_verify.py` pass, and so does
 each deviceless test suite in Debug (nobody listened; the headless wrapper is not built; steps 3 to 5 are not built there). The map of hextiles has not run on OpenGL.
 P16. Version: `project(erhe VERSION 0.1.0)`; the editor, hextiles and bfxr have `--version`, every program's first
 log line has the version, and the title of hextiles and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
-tag exists. `CHANGELOG.md` has `[Unreleased]` only and covers the library API, not the programs. The Android package
+tag exists. `CHANGELOG.md` has `[Unreleased]` only, with a `### Programs` group. The Android package
 has its own `versionName "1.0"` (`android-project/app/build.gradle`).
 
 ### Licences
@@ -391,6 +393,9 @@ that the user starts.
    on Windows (P13). Check: the automatic rows of "Package test" on each platform. To do in `cmake/package.cmake`:
    - MSVC gets no `/Zi` (and `/DEBUG`), so there is no PDB, and no path trimming: the binaries name the paths of the build machine;
    - macOS: `dsymutil` makes the dSYM before CPack strips, and the ad-hoc signature comes after the strip, which breaks an earlier one;
+   - macOS: `Info.plist` needs `CFBundleIdentifier`, `CFBundleExecutable` and `CFBundlePackageType`: without the first, SDL
+     aborts the program at its start, headless too. The dylibs go to `Contents/Frameworks`, with run paths relative to the executable;
+   - `editor_build.launch_editor()` does not pass `--mcp`, which a packaged editor needs, and then waits until its timeout;
    - `install(TARGETS ... RUNTIME)` of a `MACOSX_BUNDLE` target needs a `BUNDLE DESTINATION`;
    - `InstallRequiredSystemLibraries` (R8) is not included yet: the package test fails for a C runtime DLL that the package has not.
 10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
