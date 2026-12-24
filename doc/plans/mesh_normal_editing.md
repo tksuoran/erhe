@@ -23,6 +23,14 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - **Storage:** every edit writes corner values. Vertex, edge and face are ways to select corners; edges get no normal of their own.
 - **Edge meaning:** the corners at the edge's two ends, in the faces on either side of it.
+- **Modes:** the viewport toolbar has one button each for Object, Point, Corner, Edge and Face, with the active one highlighted, in place of the mode combo. "Point" is the UI name of the vertex mode. Bone mode stays reachable beside them.
+- **Weld and Unweld** say whether corners share a normal; they change normals and tangents only, never the mesh's topology (Merge, Split and Rip do that). They act on the selection of the active mode:
+  - Point: Weld gives all corners of the point their common smooth normal. Unweld gives each corner its own face's normal.
+  - Corner: the same, for the selected corners of each point only.
+  - Edge: Weld joins the two sides at both ends of the edge (soft edge). Unweld separates them (hard edge). As in other modelers, one hard edge that ends inside a smooth surface does not split its end point; a chain does.
+  - Face: Weld smooths between the selected faces. Unweld separates them from everything around them.
+  - The state is read from the normals: corners of a point that agree are welded. Welded corners show one marker, separate ones a marker each, and hard edges are highlighted.
+  - Editing one welded corner in Corner mode separates it.
 - **Relative edits** (gizmo, tip drag) turn each corner's own frame, so splits stay. **Absolute edits** (typed value, align, average, paste) give all selected corners one value.
 - **Normal edit:** the tangent is made square to the new normal. **Frame edit:** both rotate together. Handedness changes only by Flip Handedness or mirroring.
 - **Protection:** a vertex move turns the stored frames with the surface instead of replacing them. Smooth meshes look as they do today, hard edges stay hard, hand edits keep their angle.
@@ -38,12 +46,13 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S2 Operation and MCP:** built (`doc/editor/operations.md` "Corner frame edits"). `make_set_corner_frames_operation()` is the entry point for S7, S9 and S10. For S4: `Move_mesh_vertices_operation` still reads its before state when it is made, not at its first execute.
 - **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
 - **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.
-- **S5 Corner selection:** a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
+- **S5 Modes and corner selection:** the mode buttons, a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
+- **S5b Weld and Unweld:** library functions in `corner_frame.*`, buttons beside the modes and in the Operations window, `Geometry.Normals.Weld` / `.Unweld` commands, MCP, the welded and hard-edge display. Check: `Corner_frame.*` cases and `--only weld` for all four modes, one undo entry each, and a vertex move that keeps welded and hard edges.
 - **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
 - **S7 Gizmo:** Rotate Normals and Rotate Frames modes in new `transform/mesh_frame_transform.*`. Check: drag equals commit, one undo entry, cancel, shared geometry forks.
 - **S8 Tip drag:** grab the tip of one vector and swing it. Check: scripted pointer input.
 - **S9 Properties:** numeric rows that show "mixed" when values differ. Check: type a value and read it back.
-- **S10 Commands:** Reset (smooth, flat, by angle), Flatten, Average, Split, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
+- **S10 Commands:** Reset (smooth, flat, by angle), Flatten, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
 - **S11 USD:** write and read tangents; only normals are saved there today. Check: new `scene_roundtrip_verify.py` cases.
 - **S12 Final pass:** documentation, changelog and the full test runs below.
 
@@ -57,7 +66,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 ## Harness
 
 - Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
-- Opus codes S1, S3-S8 and S11; Sonnet codes S2, S9, S10 and S12.
+- Opus codes S1, S3-S8 (with S5b) and S11; Sonnet codes S2, S9, S10 and S12.
 - Fable medium reviews after S4, S8 and S11, with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
 - Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
 - For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
@@ -74,3 +83,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Q6** Corner normals in plain glTF for other viewers are a separate task.
 - **Q7** The curvature view shows mean curvature of the shading normals only.
 - **Q8** Geometry graph and kit meshes take frame edits under the same rule as vertex edits today.
+- **Modes and welding** (the user, 2026-12-24): "The ui should have explicit point / corner / face / edge modes, and way to weld/unweld points<->corners (and maybe edges)". Read as welding of normals, edges included; see "Weld and Unweld".
