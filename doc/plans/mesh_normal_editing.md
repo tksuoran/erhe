@@ -57,6 +57,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S8e Normal line with the gizmo:** after S11, coded by Opus, before review R3 (ruling "Line and gizmo size").
   - A selected normal that has a frame gizmo is also drawn as its tapered line, as an unselected one is, at rest, large and during a drag.
   - The active (large) gizmo's sphere has the length of that line as its radius, so the disc is at the line's tip; during a drag the length stays that of the press. It is never smaller than the gizmo at rest, so a short line on a dense or distant mesh leaves it at that size and it can still be grabbed.
+  - The point and corner marks are half their size (`Mesh_component_style::mark_size` 0.006 to 0.003, ruling "Mark size"), with the hovered and unselected factors as they are; the pick distance stays, and so does the size of the normal disc on the gizmo.
   - The line's tip is not a second handle: the disc is. The hover area, protractor, readout and the hiding of gizmos inside the large sphere follow the new radius, also when it is larger than the view.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
@@ -96,3 +97,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Ring size** (the user, 2026-12-24): "the selected normal rotate rings should be much bigger while hovering over the rotate area (which is spherical)".
 - **Normal disc** (the user, 2026-12-24): "the normal tip should be also shown as small disc which can be dragged and it should work as arc ball on the gizmo".
 - **Line and gizmo size** (the user, 2026-12-24; replaces "do not draw the line" of "Frame gizmos"): "while a normal rotate gizmo is rendered, the normal line should be rendered as well - same as for unselected normals. The active gizmo size should match the normal line length".
+- **Mark size** (the user, 2026-12-24): "The corner discs are still too big, halve the size from current."
