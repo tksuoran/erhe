@@ -57,7 +57,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - The gizmos take the place of the one rotate gizmo at the mean of the selection. They turn with their frame during a drag.
   - A drag on a ring turns the whole selection by that rotation in the world (relative edit); with Shift only the corners of that gizmo, as a tip drag. The ring about the normal twists the tangent also under Rotate Normals, where a turn about the normal is otherwise no edit.
   - Hovered and other unselected vectors keep their lines; the tip of a hovered one can still be dragged.
-  - The tip diamonds that remain are no larger than an unselected point mark; the distance at which they are picked stays.
+  - No tip diamonds: a vector that is still drawn as a line is wide at its point and has no width at its tip. The tip is picked at the same distance as before.
   - The number of gizmos has a cap; selected normals past it keep their lines, and the toolbar says so as it does for vectors.
   - Snapping, readout, undo entry, Escape and MCP follow "Frame rotation" in `doc/editor/transform.md`. Check: a group in `normal_edit_verify.py` that picks each ring by pixel, and screenshots of a box corner, a face and a sphere selection.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
@@ -93,4 +93,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Modes and welding** (the user, 2026-12-24): "The ui should have explicit point / corner / face / edge modes, and way to weld/unweld points<->corners (and maybe edges)". Read as welding of normals, edges included; see "Weld and Unweld".
 - **Handles** (the user, 2026-12-24, after trying S8): "The corner, vertex handles should be circular discs / round points, not squares. Current handles are too big. The normal vector line (blue) should be in front and the corner/point handles should be behind. During active drag, point/corner handles should not be drawn, including hover for other corners/points. The corner lines should start from the corner exactly, not offset toward face center."
 - **Frame gizmos** (the user, 2026-12-24, after trying the new handles): "For each selected normal, do not draw the line nor line line end handle - Instead, replace that with rotation gizmo that is aligned with the tangent frame of the normal - so one of the axis is the normal vector".
-- **Tip diamonds** (the user, 2026-12-24): "Tip diamonds should be small".
+- **Tapered vectors** (the user, 2026-12-24): "Do we need tip diamonds? What if we draw wide line with zero width at tip and some width at root, for each unselected normal?"
