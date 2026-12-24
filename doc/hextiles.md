@@ -75,7 +75,7 @@ The host chooses the parameters and the map: the map of the map editor, One Land
 One Land Mass has a quarter of water and every unit that walks can reach all of its land, Free Form has whatever land the seed makes, islands or continents. Its Water is
 25, 40 or 55 % of the map, or From Seed, the default, where the seed takes a share from 25 to 60 % (`Host_window::get_water_share()`); the terrain rules change the share a little.
 The seed makes both of them (`Fbm_noise::set_seed()`), the cities and the chances of the game: the same seed, size and water make the same map, on every platform:
-the generator takes no sine or cosine from the C library, sorts stably and is compiled without fused multiply-adds, and `test_fbm_noise.cpp` has the hashes of its numbers. New Seed takes another
+the generator has its own simplex noise (`glm::dot()` adds four products in another order with MSVC) and its own sine and cosine, sorts stably and is compiled without fused multiply-adds, and `test_fbm_noise.cpp` has the hashes of its numbers. New Seed takes another
 seed. With the map of the map editor a seed decides only the cities and the chances; there Generate Map replaces that map by the one of the seed, with the land and sea of the ratios of the
 terrain types. The seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
 (`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the

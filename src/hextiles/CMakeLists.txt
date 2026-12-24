@@ -115,6 +115,8 @@ erhe_target_sources_grouped(
     map_generator/fbm_noise_imgui.cpp
     map_generator/map_generator.cpp
     map_generator/map_generator.hpp
+    map_generator/simplex_noise.cpp
+    map_generator/simplex_noise.hpp
     map_generator/terrain_variation.cpp
     map_generator/terrain_variation.hpp
     map_generator/variations.cpp

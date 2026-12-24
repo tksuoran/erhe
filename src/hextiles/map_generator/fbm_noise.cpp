@@ -4,10 +4,10 @@
 #endif
 
 #include "map_generator/fbm_noise.hpp"
+#include "map_generator/simplex_noise.hpp"
 #include "random.hpp"
 
 #include <glm/gtc/constants.hpp>
-#include <glm/gtc/noise.hpp>
 
 #include <cmath>
 #include <random>
@@ -104,7 +104,7 @@ auto Fbm_noise::generate(float x, float y, float z, float w, const glm::vec4 see
     float amp = m_bounding;
 
     for (int i = 0; i < m_octaves; i++) {
-        float noise = glm::simplex(seed + glm::vec4{x, y, z, w});
+        float noise = get_simplex_noise(seed + glm::vec4{x, y, z, w});
         sum += noise * amp;
 
         x *= m_lacunarity;

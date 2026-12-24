@@ -1,6 +1,6 @@
 #include "map_generator/fbm_noise.hpp"
+#include "map_generator/simplex_noise.hpp"
 
-#include <glm/gtc/noise.hpp>
 #include <gtest/gtest.h>
 
 #include <bit>
@@ -37,7 +37,7 @@ TEST(Fbm_noise, simplex_noise_has_the_same_bits_everywhere)
     Float_hash hash;
     for (int i = 0; i < 4000; ++i) {
         const float x = 0.125f * static_cast<float>(i);
-        hash.add(glm::simplex(c_seed + glm::vec4{x, 3.0f - x, 0.5f * x, 7.0f}));
+        hash.add(hextiles::get_simplex_noise(c_seed + glm::vec4{x, 3.0f - x, 0.5f * x, 7.0f}));
     }
     EXPECT_EQ(hash.get(), 11672209709124662943ull);
 }

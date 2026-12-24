@@ -6,6 +6,8 @@ add_executable(${_target}
     ../../core/test/random_game.hpp
     ../../map_generator/fbm_noise.cpp
     ../../map_generator/fbm_noise.hpp
+    ../../map_generator/simplex_noise.cpp
+    ../../map_generator/simplex_noise.hpp
     ../../net/test/main.cpp
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
