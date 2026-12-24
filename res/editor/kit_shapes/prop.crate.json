@@ -1101,8 +1101,8 @@
                                 "gap = clamp(0.1 * pitch, 0.006, 0.02)",
                                 "half = hw - 0.25 * lip",
                                 "left = -half",
-                                "z0 = single(pitch * i) + gap / 2",
-                                "z1 = single(pitch * (i + 1)) - gap / 2"
+                                "z0 = pitch * i + gap / 2",
+                                "z1 = pitch * (i + 1) - gap / 2"
                             ]
                         },
                         "type": "formulas",
@@ -1113,7 +1113,7 @@
                 ],
                 "version": 1
             },
-            "name": "geometry_group_dcbd3791b2bce2e0"
+            "name": "geometry_group_d8ea1bae0206af84"
         },
         {
             "asset": {
@@ -2567,7 +2567,7 @@
                 },
                 "values": {}
             },
-            "type": "geometry_group_dcbd3791b2bce2e0",
+            "type": "geometry_group_d8ea1bae0206af84",
             "x": 900.0,
             "y": 2300.0
         },

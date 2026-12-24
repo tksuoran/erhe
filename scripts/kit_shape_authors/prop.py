@@ -113,9 +113,8 @@ def author_crate(editor):
             "gap = clamp(0.1 * pitch, 0.006, 0.02)",
             "half = hw - 0.25 * lip",
             "left = -half",
-            # single(): the thin sides of the turned planks take their texture axes from the last bits of these.
-            "z0 = single(pitch * i) + gap / 2",
-            "z1 = single(pitch * (i + 1)) - gap / 2"
+            "z0 = pitch * i + gap / 2",
+            "z1 = pitch * (i + 1) - gap / 2"
         ], width=340)
         shape.part_node("box", (900, 340), {"low x": row["left"], "low z": row["z0"], "high x": row["half"], "high y": each.inputs["plank"], "high z": row["z1"]},
                         node=each.part, map_mode="along", map_axis="x")
