@@ -126,7 +126,7 @@ void Random_node::evaluate(Geometry_graph&)
     const float minimum = get_input(2).get_float(m_minimum);
     const float maximum = get_input(3).get_float(m_maximum);
 
-    Kit_random random{seed, m_stream};
+    Kit_random random = m_stream.empty() ? Kit_random{seed} : Kit_random{seed, m_stream}; // without a name, the generators' own stream
     random.skip(static_cast<uint64_t>(index));
     Kit_random int_random = random; // both outputs come from the one draw
     set_output(0, Geometry_payload{.value = random.next_range(minimum, maximum)});

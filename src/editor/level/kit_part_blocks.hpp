@@ -60,11 +60,17 @@ private:
 };
 
 // add_lathe(frame, lathe) with the rings (radius, y) and the slots of the profile, and the outline (x, z) of the plan when there is one.
+// The x of the scales is the share of the radius of each point around, when there are some.
 class Kit_lathe_part : public Kit_part_block
 {
 public:
     // The rings, the plan and the other spans of lathe are not read.
-    Kit_lathe_part(const std::shared_ptr<const Kit_profile>& profile, const std::shared_ptr<const Kit_profile>& plan, const Kit_lathe& lathe);
+    Kit_lathe_part(
+        const std::shared_ptr<const Kit_profile>& profile,
+        const std::shared_ptr<const Kit_profile>& plan,
+        const std::shared_ptr<const Kit_profile>& scales,
+        const Kit_lathe&                          lathe
+    );
     void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
 
     [[nodiscard]] auto get_slot_count() const -> std::size_t override;
@@ -72,6 +78,7 @@ public:
 private:
     std::vector<Kit_lathe_ring>        m_rings;
     std::shared_ptr<const Kit_profile> m_plan;
+    std::vector<float>                 m_point_scales;
     Kit_lathe                          m_lathe; // without spans
     std::vector<int>                   m_slots; // as Kit_profile::slots
 };

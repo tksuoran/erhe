@@ -36,6 +36,7 @@ constexpr std::size_t c_lathe_plan_slot     = 2;
 constexpr std::size_t c_lathe_segments_slot = 3;
 constexpr std::size_t c_lathe_bottom_y_slot = 4;
 constexpr std::size_t c_lathe_top_y_slot    = 5;
+constexpr std::size_t c_lathe_scales_slot   = 6;
 
 constexpr erhe::property::Enum_entry c_phase_entries[] = {
     {"Point", static_cast<int32_t>(Kit_lathe_phase::point)},
@@ -314,6 +315,7 @@ Lathe_part_node::Lathe_part_node()
     make_input_pin(Geometry_pin_key::int_value,   "segments");
     make_input_pin(Geometry_pin_key::float_value, "bottom y");
     make_input_pin(Geometry_pin_key::float_value, "top y");
+    make_input_pin(Geometry_pin_key::profile,     "point scales");
     make_output_pin(Geometry_pin_key::part, "part");
 }
 
@@ -333,6 +335,7 @@ auto Lathe_part_node::get_refusal() const -> std::string
 {
     const std::shared_ptr<const Kit_profile> profile = get_input(c_lathe_profile_slot).get_profile();
     const std::shared_ptr<const Kit_profile> plan    = get_input(c_lathe_plan_slot).get_profile();
+    const std::shared_ptr<const Kit_profile> scales  = get_input(c_lathe_scales_slot).get_profile();
     const Kit_lathe                          lathe   = get_lathe();
     if (!profile || profile->points.empty()) {
         return "The lathe has no profile";
@@ -352,6 +355,15 @@ auto Lathe_part_node::get_refusal() const -> std::string
         }
     } else if ((lathe.segments < c_min_kit_part_segments) || (lathe.segments > c_max_kit_part_segments)) {
         return fmt::format("The lathe has {} segments; it takes {} to {}", lathe.segments, c_min_kit_part_segments, c_max_kit_part_segments);
+    }
+    if (scales) {
+        const std::size_t around = plan ? plan->points.size() : static_cast<std::size_t>(lathe.segments);
+        if (scales->points.size() != around) {
+            return fmt::format("There are {} point scales for {} points around", scales->points.size(), around);
+        }
+        if (!std::ranges::all_of(scales->points, [](const glm::vec2& point) { return std::isfinite(point.x) && (point.x > 0.0f); })) {
+            return "A point scale is not above 0";
+        }
     }
     if (!std::isfinite(lathe.bottom_y) || !std::isfinite(lathe.top_y)) {
         return "The y of an end is not finite";
@@ -387,7 +399,9 @@ void Lathe_part_node::evaluate(Geometry_graph&)
         0,
         Geometry_payload{
             .value = make_kit_part(
-                std::make_shared<const Kit_lathe_part>(get_input(c_lathe_profile_slot).get_profile(), get_input(c_lathe_plan_slot).get_profile(), get_lathe()),
+                std::make_shared<const Kit_lathe_part>(
+                    get_input(c_lathe_profile_slot).get_profile(), get_input(c_lathe_plan_slot).get_profile(), get_input(c_lathe_scales_slot).get_profile(), get_lathe()
+                ),
                 make_kit_frame(get_input(c_lathe_frame_slot).get_mat4()), static_cast<uint32_t>(m_slot)
             )
         }
@@ -421,6 +435,7 @@ void Lathe_part_node::imgui()
         const float value = get_input(slot).get_float(*constant);
         if (graph_input_row(get_input_pins()[slot], constant, is_linked(slot) ? &value : nullptr, 1)) { mark_dirty(); }
     }
+    graph_input_row(get_input_pins()[c_lathe_scales_slot], get_point_count(c_lathe_scales_slot, "none").c_str());
     const char* phase_names[] = { "Point", "Side" };
     int phase = static_cast<int>(m_phase);
     graph_parameter_row("Phase");

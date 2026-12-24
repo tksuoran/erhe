@@ -251,7 +251,12 @@ void Kit_prism_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
     static_cast<void>(add_prism(builder, frame, m_segments, m_radius, m_y0, m_y1, m_phase));
 }
 
-Kit_lathe_part::Kit_lathe_part(const std::shared_ptr<const Kit_profile>& profile, const std::shared_ptr<const Kit_profile>& plan, const Kit_lathe& lathe)
+Kit_lathe_part::Kit_lathe_part(
+    const std::shared_ptr<const Kit_profile>& profile,
+    const std::shared_ptr<const Kit_profile>& plan,
+    const std::shared_ptr<const Kit_profile>& scales,
+    const Kit_lathe&                          lathe
+)
     : m_plan {plan}
     , m_lathe{
         .segments = lathe.segments,
@@ -267,12 +272,19 @@ Kit_lathe_part::Kit_lathe_part(const std::shared_ptr<const Kit_profile>& profile
     for (const glm::vec2& point : profile->points) {
         m_rings.push_back(Kit_lathe_ring{.radius = point.x, .y = point.y});
     }
+    if (scales) {
+        m_point_scales.reserve(scales->points.size());
+        for (const glm::vec2& point : scales->points) {
+            m_point_scales.push_back(point.x);
+        }
+    }
 }
 
 void Kit_lathe_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
 {
     Kit_lathe lathe = m_lathe;
-    lathe.rings = m_rings;
+    lathe.rings        = m_rings;
+    lathe.point_scales = m_point_scales;
     if (m_plan) {
         lathe.plan = m_plan->points;
     }

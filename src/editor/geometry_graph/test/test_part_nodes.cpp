@@ -281,6 +281,35 @@ TEST(Geometry_graph_parts, a_lathe_turns_the_joined_profiles)
     EXPECT_EQ(written["rows"].size(), 2u);
 }
 
+TEST(Geometry_graph_parts, a_lathe_scales_each_point_around)
+{
+    Part_graph           test;
+    Geometry_graph_node& profile = test.add("profile", {{"rows", {{0.5f, 0.0f}, {0.4f, 1.0f}}}});
+    Geometry_graph_node& scales  = test.add("profile", {{"rows", {{1.0f, 0.0f}, {0.8f, 0.0f}, {1.2f, 0.0f}, {0.8f, 0.0f}, {0.8f, 0.0f}}}}); // equal ones are allowed
+    Geometry_graph_node& lathe   = test.add("lathe", {{"segments", 5}});
+    Geometry_graph_node& meshes  = test.add("part_to_geometry");
+    test.connect(profile, lathe,  1);
+    test.connect(scales,  lathe,  6);
+    test.connect(lathe,   meshes, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(get_bits(meshes), build([&](Kit_mesh_builder& builder) {
+        const std::array<editor::Kit_lathe_ring, 2> rings{{{0.5f, 0.0f}, {0.4f, 1.0f}}};
+        const std::array<float, 5>                  shares{1.0f, 0.8f, 1.2f, 0.8f, 0.8f};
+        static_cast<void>(editor::add_lathe(builder, Kit_frame{}, editor::Kit_lathe{.rings = rings, .segments = 5, .point_scales = shares}));
+    }));
+    for (const auto& [rows, message] : {
+        std::pair<nlohmann::json, const char*>{{{1.0f, 0.0f}, {1.0f, 0.0f}},                                           "There are 2 point scales for 5 points around"},
+        std::pair<nlohmann::json, const char*>{{{1.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.0f}}, "A point scale is not above 0"}
+    }) {
+        Part_graph           refused;
+        Geometry_graph_node& turned = refused.add("lathe", {{"segments", 5}});
+        refused.connect(refused.add("profile", {{"rows", {{0.5f, 0.0f}, {0.4f, 1.0f}}}}), turned, 1);
+        refused.connect(refused.add("profile", {{"rows", rows}}), turned, 6);
+        refused.graph.evaluate();
+        EXPECT_EQ(turned.get_warnings(), std::vector<std::string>{message});
+    }
+}
+
 TEST(Geometry_graph_parts, a_profile_that_makes_no_solid_is_refused)
 {
     class Case

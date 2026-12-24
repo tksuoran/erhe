@@ -589,7 +589,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   zero or no geometry; an option of `switch_part` takes several links, joined
   in link order); `random` (the draw of `Kit_random(seed, stream)` at
   `index`, as a float in [minimum, maximum) and as a whole number with both
-  ends included); `frame` (a mat4 from an origin and one of the level kit's
+  ends included; without a stream name it is that of `Kit_random(seed)`, which
+  the generators of the C++ level kit shapes draw from in their order); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
 - **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `ring_wall`, `faces`, `weld`, `transform_part`, `repeat_part` and
   `switch_part` pass a `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
@@ -617,7 +618,9 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
 - **Profiles**: `profile` makes a list of 2D points from typed rows, which its
   scale and offset pins act on, after the points of `before`; `lathe` sweeps
-  one around the frame's axis, along a circle or a `plan` profile;
+  one around the frame's axis, along a circle or a `plan` profile, and the x of
+  its `point scales` are the share of the radius of each point around, which the
+  texture coordinates do not follow;
   `switch_profile` picks one. Rows are edited on the canvas or in the JSON.
   `formula_profile` gives rows of formulas ("Formula profile" below).
 - **Point lists**: `formula_points` gives points in space by rows of formulas

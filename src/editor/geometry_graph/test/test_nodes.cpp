@@ -353,6 +353,13 @@ TEST(Geometry_graph_nodes, random_is_the_kit_stream_at_the_index)
         EXPECT_EQ(linked.get_output(0).get_float(), expected) << i;
         EXPECT_EQ(typed .get_output(0).get_float(), expected) << i;
     }
+    editor::Kit_random unnamed{42};
+    for (int i = 0; i < 20; ++i) {
+        Test_graph           test;
+        Geometry_graph_node& draw = test.add("random", {{"seed", 42}, {"stream", ""}, {"index", i}, {"minimum", -1.0f}, {"maximum", 1.0f}});
+        test.graph.evaluate();
+        EXPECT_EQ(draw.get_output(0).get_float(), unnamed.next_range(-1.0f, 1.0f)) << i;
+    }
     Test_graph           test;
     Geometry_graph_node& first       = test.add("random", {{"seed", 42}, {"stream", "lean"}});
     Geometry_graph_node& negative    = test.add("random", {{"seed", 42}, {"stream", "lean"}, {"index", -5}});
