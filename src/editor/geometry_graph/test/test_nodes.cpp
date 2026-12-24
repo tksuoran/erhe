@@ -685,8 +685,8 @@ TEST(Geometry_graph_nodes, an_expression_keeps_its_formula_until_a_better_one)
         EXPECT_NE(expression.get_warnings().front().find(message), std::string::npos) << expression.get_warnings().front();
         EXPECT_FALSE(expression.get_evaluation_problem().empty());
     }
-    // An input that is not finite matters where the formula reads it.
-    static_cast<editor::Float_value_node&>(number).set_value(editor::Float_value_node::value_property, std::numeric_limits<float>::infinity());
+    // An input that is not finite, as a computed one can be, matters where the formula reads it.
+    number.read_parameters({{"value", std::numeric_limits<float>::infinity()}});
     expression.read_parameters({{"formula", "min(a, 2)"}});
     test.graph.evaluate();
     EXPECT_EQ(expression.get_evaluation_problem(), "the input a is inf");

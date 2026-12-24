@@ -449,6 +449,30 @@ TEST(Expressions, lazy_resolution_and_source_lifetime)
     EXPECT_EQ(o.get_value(ex_float), 12.0f);
 }
 
+// check_property_value() of an object holds for a value, an expression and an animated value alike.
+TEST(Expressions, an_object_refuses_a_value_of_any_property)
+{
+    class Picky_object : public Test_object
+    {
+    protected:
+        auto check_property_value(const Dependency_property& property, const Property_value& value) const -> std::string override
+        {
+            const float* const number = std::get_if<float>(&value);
+            return ((number != nullptr) && (*number > 10.0f)) ? std::string{property.get_name()} + " is too high" : std::string{};
+        }
+    };
+    Picky_object o;
+    std::string  error;
+    EXPECT_FALSE(o.validate_value(ex_float.get(), 11.0f, error));
+    EXPECT_EQ(error, std::string{ex_float.get().get_name()} + " is too high");
+    EXPECT_FALSE(o.set_value(ex_float.get(), Property_value{11.0f}));
+    EXPECT_TRUE (o.set_value(ex_float.get(), Property_value{9.0f}));
+    EXPECT_FALSE(o.set_animated_value(ex_float.get(), Property_value{11.0f}));
+    EXPECT_EQ(o.get_value(ex_float), 9.0f);
+    o.set_expression(ex_float.get(), "5 + 6");
+    EXPECT_EQ(o.get_expression_error(ex_float.get()), error);
+}
+
 TEST(Expressions, cycles_are_rejected_or_contained)
 {
     Named_object a{"a"};

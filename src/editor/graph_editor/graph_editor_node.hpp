@@ -300,6 +300,10 @@ protected:
     // canvas gesture's "before" side does not silently absorb the change.
     void on_property_changed(const erhe::property::Property_changed_args& args) override;
 
+    // A graph's text, which undo and the files hold, has no number that is not finite.
+    [[nodiscard]] auto check_property_value(const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) const -> std::string override;
+    [[nodiscard]] auto has_finite_parameters() const -> bool;
+
     std::string m_type_name;
     std::string m_committed_parameters;
     Graph_node_source m_source;

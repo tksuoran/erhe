@@ -256,6 +256,12 @@ after each, then commit, release (the caller records the change) or cancel.
 The owner of a geometry graph may show each step beyond the graph
 (`IParameter_preview`).
 
+A node takes no NaN and no infinity, as an undo entry and a file are JSON text, which
+has no such number. `Graph_editor_node::check_property_value()` refuses one from a
+property row, `set_item_property`, an expression or an animation, with a message; a
+number typed into a widget that is out of the range of a float cancels the gesture and
+is logged. A computed value on a link may be either.
+
 ### Nodes outside the view
 
 `EditorContext::KeepNode()` keeps a node that is out of view, with its pins and

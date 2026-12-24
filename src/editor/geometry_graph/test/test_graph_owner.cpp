@@ -8,6 +8,7 @@
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
 #include "graph_editor/graph_asset.hpp"
 #include "graph_editor/graph_operations.hpp"
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -78,6 +80,21 @@ public:
     {
         read_parameters(nlohmann::json{{"value", value}});
         m_parameter_edit_in_progress = true;
+        commit_parameter_edit(context); // no widget is active: the edit is done
+    }
+};
+
+// Takes a number as a field of the node does.
+class Typed_node final : public Math_node
+{
+public:
+    void type(App_context& context, const float a)
+    {
+        if (m_committed_parameters.empty()) {
+            m_committed_parameters = dump_parameters();
+        }
+        read_parameters(nlohmann::json{{"a", a}});
+        note_widget_change();
         commit_parameter_edit(context); // no widget is active: the edit is done
     }
 };
@@ -240,6 +257,34 @@ TEST_F(Geometry_graph_owner, a_parameter_record_is_an_entry_of_the_owner)
     operation.execute(m_services.context);
     m_asset->graph().evaluate();
     EXPECT_EQ(count->get_output(0).get_int(), 5);
+}
+
+// The text of an undo entry has no such number, so none may get into the node.
+TEST_F(Geometry_graph_owner, a_parameter_takes_no_number_that_is_not_finite)
+{
+    const std::shared_ptr<Typed_node> math = std::make_shared<Typed_node>();
+    m_window.insert_node(*m_asset, math);
+    const erhe::property::Property<float>& property = Math_node::a_property;
+    ImGuiContext* const imgui_context = ImGui::CreateContext();
+    Recording_preview preview;
+    m_asset->preview = &preview;
+    math->type(m_services.context, 2.0f);
+    ASSERT_EQ(preview.calls.size(), 1u);
+    EXPECT_TRUE(preview.calls.front().starts_with("commit "));
+    preview.calls.clear();
+    const std::string parameters = math->dump_parameters();
+    math->set_committed_parameters(parameters); // as the entry does
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()}) {
+        std::string error;
+        EXPECT_FALSE(math->validate_value(property.get(), bad, error));
+        EXPECT_NE(error.find("is not finite"), std::string::npos) << error;
+        EXPECT_FALSE(math->set_value(property.get(), erhe::property::Property_value{bad}));
+        EXPECT_FALSE(math->validate_value(Graph_editor_node::canvas_position_property.get(), glm::vec2{0.0f, bad}, error));
+        math->type(m_services.context, bad);
+        EXPECT_EQ(math->dump_parameters(), parameters);
+    }
+    ImGui::DestroyContext(imgui_context);
+    EXPECT_TRUE(std::ranges::none_of(preview.calls, [](const std::string& call) { return call.starts_with("commit "); }));
 }
 
 TEST_F(Geometry_graph_owner, a_gesture_of_a_tool_reaches_the_owners_preview)

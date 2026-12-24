@@ -1,11 +1,14 @@
 #include "graph_editor/graph_editor_node.hpp"
+#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_pin_filter.hpp"
 
 #include "erhe_defer/defer.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
+#include "erhe_property/property_string.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h> // ClearActiveID
 #include <nlohmann/json.hpp>
@@ -13,7 +16,9 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace editor {
 
@@ -218,6 +223,48 @@ void Graph_editor_node::unregistered_parameters_imgui(App_context&)
 {
 }
 
+auto Graph_editor_node::check_property_value(const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) const -> std::string
+{
+    const bool is_accepted = std::visit(
+        [](const auto& v) {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_floating_point_v<T>) {
+                return std::isfinite(v);
+            } else if constexpr (std::is_same_v<T, glm::vec2> || std::is_same_v<T, glm::vec3> || std::is_same_v<T, glm::vec4> || std::is_same_v<T, glm::quat>) {
+                for (glm::length_t i = 0; i < T::length(); ++i) {
+                    if (!std::isfinite(v[i])) {
+                        return false;
+                    }
+                }
+                return true;
+            } else {
+                return true;
+            }
+        },
+        value
+    );
+    return is_accepted ? std::string{} : fmt::format("{} is not finite, and a graph keeps finite numbers alone", erhe::property::to_string(property, value));
+}
+
+namespace {
+
+[[nodiscard]] auto has_finite_numbers(const nlohmann::json& value) -> bool
+{
+    if (value.is_structured()) {
+        return std::ranges::all_of(value, [](const nlohmann::json& entry) { return has_finite_numbers(entry); });
+    }
+    return !value.is_number_float() || std::isfinite(value.get<double>());
+}
+
+} // anonymous namespace
+
+auto Graph_editor_node::has_finite_parameters() const -> bool
+{
+    nlohmann::json parameters = nlohmann::json::object();
+    write_parameters(parameters);
+    return has_finite_numbers(parameters);
+}
+
 void Graph_editor_node::on_property_changed(const erhe::property::Property_changed_args& args)
 {
     // Only the node's own parameter properties (registered for the node
@@ -400,6 +447,13 @@ void Graph_editor_node::commit_parameter_edit(App_context& app_context)
     }
     m_is_gesture_drawn = true;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        ImGui::ClearActiveID();
+        cancel_parameter_gesture(app_context);
+        return;
+    }
+    // A typed number may be out of the range of a float.
+    if (m_has_widget_step && !has_finite_parameters()) {
+        log_graph_editor->warn("'{}': a number that is not finite was typed; the parameters are as before", get_name());
         ImGui::ClearActiveID();
         cancel_parameter_gesture(app_context);
         return;

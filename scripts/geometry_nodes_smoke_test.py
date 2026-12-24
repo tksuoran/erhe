@@ -2218,6 +2218,18 @@ def section_parameter_abuse():
     payload = out_payload(math_node)
     check(S, "math operation 99 adds, as before",
           payload is not None and payload.get("value") == 7.0, f"payload={payload}")
+
+    # An undo entry is text, which has no number that is not finite: no edit takes one.
+    set_param(math_node, {"operation": 0})
+    for value in ("nan", "inf", "-inf"):
+        refusal = call_expect_error("set_item_property", {"item_id": math_node, "property": "a", "value": value})
+        check(S, f"a property edit to {value} is refused", refusal is not None and "is not finite" in refusal, str(refusal))
+    mutate("set_item_property", {"item_id": math_node, "property": "a", "expression": "1 / 0"})
+    check(S, "an expression that is not finite leaves the value", out_payload(math_node).get("value") == 7.0, str(out_payload(math_node)))
+    set_param(math_node, {"b": 5.0})
+    undo(2)
+    redo(2)
+    check(S, "undo and redo of the edits after it", out_payload(math_node).get("value") == 8.0, str(out_payload(math_node)))
     check(S, "editor alive after parameter abuse", len(get_graph()["nodes"]) == 1)
 
 
@@ -6323,7 +6335,12 @@ def group_failed_run(S):
         asset = group_asset("Driven", [("mesh_box", {}), ("transform_from_node", {"transform_node": driver}), ("group_input", count), ("mesh_sphere", {})] + outputs,
                             [(0, 0, 1, 0), (1, 0, 4, 0), (2, 0, 3, 1), (3, 0, 5, 0)])
         fresh_graph()
-        failing = add_node("sdf_grid_sphere")["id"]  # before the group: a run evaluates unlinked nodes in this order
+        # Before the group, as a run evaluates unlinked nodes in this order: (-1) ^ 0.5 is a NaN radius, at whose points Geogram throws.
+        radius = add_node("math")["id"]
+        set_param(radius, {"operation": 4, "a": 1.0, "b": 0.5})
+        ball = add_node("mesh_sphere")["id"]
+        connect(radius, 0, ball, 0)
+        connect(ball, 0, add_node("repair")["id"], 0)
         number = add_node("float")["id"]
         sphere = add_node("mesh_sphere")["id"]
         slow = add_node("subdivide")["id"]
@@ -6340,7 +6357,7 @@ def group_failed_run(S):
             # The slow run is in flight while both changes land, so one run takes both.
             set_param(slow, {"mode": 0, "iterations": 3})
             mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": translation})
-            mutate("set_item_property", {"item_id": failing, "property": "voxel_size", "value": "nan"})  # OpenVDB throws
+            set_param(radius, {"a": -1.0})
             get_graph()
 
         mark = log_size()
@@ -6349,7 +6366,7 @@ def group_failed_run(S):
         check(S, f"failed run, {level}: the run with the inner change fails before the group",
               tail.count("Geometry graph evaluation failed") == 1 and "Transform From Node" not in evaluated_names(mark), f"{evaluated_names(mark)}, {tail[-400:]}")
         set_param(slow, {"iterations": 0})
-        set_param(failing, {"voxel_size": 0.05})
+        set_param(radius, {"a": 1.0})
         get_graph()
         set_param(number, {"value": 3.0})
         get_graph()
@@ -6362,7 +6379,7 @@ def group_failed_run(S):
         # The same change pending while the graph is released: a read makes it current for the nodes after the group too.
         fail_a_run([2.0, 0, 0])
         set_param(slow, {"iterations": 0})
-        set_param(failing, {"voxel_size": 0.05})
+        set_param(radius, {"a": 1.0})
         get_graph()
         wait_release()
         released = graph_memory()

@@ -3,6 +3,7 @@
 #include "geometry_graph/test/group_instance.hpp"
 #include "graph_editor/json_number.hpp"
 
+#include "level/kit_field_reader.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_graph_shape.hpp"
 #include "level/kit_shape_checks.hpp"
@@ -520,6 +521,27 @@ TEST(Json_number, a_number_is_read_where_its_type_holds_it)
     EXPECT_EQ(read_json_number(json{{"b", 2}}, "a", 1), 1);
     EXPECT_THROW(static_cast<void>(read_json_number(json{{"a", "text"}}, "a", 1)), json::type_error);
     EXPECT_THROW(static_cast<void>(read_json_number(json::array(), "a", 1)), json::type_error);
+}
+
+TEST(Kit_field_reader, a_number_that_is_not_finite_is_refused)
+{
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()}) {
+        const json in{{"number", bad}, {"two", {1.0f, bad}}, {"three", {1.0f, bad, 2.0f}}};
+        const auto refuses = [&in](const auto& read) {
+            Kit_field_reader reader{in};
+            read(reader);
+            return reader.finish().find("' must be ") != std::string::npos;
+        };
+        float     number = 7.0f;
+        glm::vec2 two   {7.0f};
+        glm::vec3 three {7.0f};
+        EXPECT_TRUE(refuses([&](Kit_field_reader& reader) { reader.read_float("number", number); }));
+        EXPECT_TRUE(refuses([&](Kit_field_reader& reader) { reader.read_vec2 ("two",    two); }));
+        EXPECT_TRUE(refuses([&](Kit_field_reader& reader) { reader.read_vec3 ("three",  three); }));
+        EXPECT_EQ(number, 7.0f);
+        EXPECT_EQ(two,    glm::vec2{7.0f});
+        EXPECT_EQ(three,  glm::vec3{7.0f});
+    }
 }
 
 // An edit of the mesh alone keeps the definition the pieces' values point at; one of what they are values of does not.

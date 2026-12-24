@@ -216,11 +216,16 @@ D31); a computed property (D26) bypasses all of it and reads its provider.
 The coerced value of a stored layer is kept in the entry and refreshed by
 `set_value`, `set_animated_value` and `coerce_value`; a property without a
 stored layer is coerced on every read. `set_value` runs validate (type check, enumeration table,
-callback), stores, coerces, then notifies when the effective value or its
+callback, `check_property_value()` of the object's class, the bridge's own validate), stores, coerces, then notifies when the effective value or its
 source changed: metadata `property_changed`, the virtual
 `on_property_changed`, then observers. `Change_batch` queues notifications on
 an object and delivers one per property when the outermost batch ends, with
 the value before the batch and after it.
+
+`check_property_value(property, value)` is the virtual by which a class refuses a
+value for any property of its objects, with the reason. It holds for a local value,
+the result of an expression and an animated value. A node of a graph editor takes no
+number that is not finite, for one.
 
 ## Animated layer
 

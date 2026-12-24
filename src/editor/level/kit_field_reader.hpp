@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -52,7 +53,7 @@ public:
     void read_float(const char* const key, float& out)
     {
         if (const nlohmann::json* const value = find(key); value != nullptr) {
-            if (is_json_number<float>(*value)) {
+            if (is_finite_number(*value)) {
                 out = value->get<float>();
             } else {
                 refuse(key, "a number");
@@ -67,7 +68,7 @@ public:
             bool      is_read = value->is_array() && (value->size() == 3);
             for (int i = 0; is_read && (i < 3); ++i) {
                 const nlohmann::json& component = (*value)[static_cast<std::size_t>(i)];
-                is_read = is_json_number<float>(component);
+                is_read = is_finite_number(component);
                 v[i]    = is_read ? component.get<float>() : 0.0f;
             }
             if (is_read) {
@@ -128,7 +129,7 @@ public:
     {
         std::vector<float> values;
         read_list(key, "two numbers", values, [](const nlohmann::json& entry, float& value) {
-            const bool is_read = is_json_number<float>(entry);
+            const bool is_read = is_finite_number(entry);
             value = is_read ? entry.get<float>() : 0.0f;
             return is_read;
         });
@@ -180,6 +181,12 @@ public:
     }
 
 private:
+    // The fields of a live node may hold a NaN or an infinity, which no field of a shape means.
+    [[nodiscard]] static auto is_finite_number(const nlohmann::json& value) -> bool
+    {
+        return is_json_number<float>(value) && std::isfinite(value.get<float>());
+    }
+
     template <typename T>
     [[nodiscard]] static auto read_name_value(const nlohmann::json& value, const T last, T& out) -> bool
     {

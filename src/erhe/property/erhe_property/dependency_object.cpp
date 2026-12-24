@@ -774,18 +774,13 @@ auto Dependency_object::set_value_internal(const Dependency_property& property, 
     if (reject_if_sealed(property)) {
         return false;
     }
-    if (!property.validate(value)) {
-        return false; // Dependency_property::validate logs the reason itself
+    std::string validation_error;
+    if (!validate_value(property, value, validation_error)) {
+        log->warn("property '{}' rejected the value: {}", property.get_name(), validation_error);
+        return false;
     }
 
     const Property_metadata& metadata = get_metadata(property);
-    if (metadata.bridge.validate) {
-        std::string validation_error;
-        if (!metadata.bridge.validate(*this, value, validation_error)) {
-            log->warn("property '{}' rejected the value: {}", property.get_name(), validation_error);
-            return false;
-        }
-    }
     if (metadata.is_computed()) {
         // D26: a writable computed property hands the value to its setter,
         // which writes the stored property the value derives from; that
@@ -831,6 +826,11 @@ auto Dependency_object::set_value_internal(const Dependency_property& property, 
     return true;
 }
 
+auto Dependency_object::check_property_value(const Dependency_property&, const Property_value&) const -> std::string
+{
+    return {};
+}
+
 auto Dependency_object::validate_value(
     const Dependency_property& property,
     const Property_value&      value,
@@ -839,6 +839,10 @@ auto Dependency_object::validate_value(
 {
     if (!property.validate(value)) {
         out_error = "value rejected by property validation";
+        return false;
+    }
+    if (std::string refusal = check_property_value(property, value); !refusal.empty()) {
+        out_error = std::move(refusal);
         return false;
     }
     const Property_metadata& metadata = get_metadata(property);
@@ -914,6 +918,10 @@ auto Dependency_object::set_animated_value(const Dependency_property& property, 
     const bool coerce_first = metadata.coerce && !metadata.bridge.is_bound() && (type_of(value) == property.get_type());
     if (!property.validate(coerce_first ? metadata.coerce(*this, value) : value)) {
         return false; // Dependency_property::validate logs the reason itself
+    }
+    if (const std::string refusal = check_property_value(property, value); !refusal.empty()) {
+        log->warn("property '{}' rejected the animated value: {}", property.get_name(), refusal);
+        return false;
     }
     // The seal (D24) guards the authored state; an animated value is not
     // authored, so playback runs on a sealed prefab instance.
@@ -1278,13 +1286,9 @@ auto Dependency_object::evaluate_into(Effective_value_entry& entry, const Depend
     if (!result.has_value()) {
         return false;
     }
-    if (!property.validate(result.value())) {
-        entry.expression->set_error("the result was rejected by validation");
-        return false;
-    }
     const Property_metadata& metadata = get_metadata(property);
     std::string validation_error;
-    if (metadata.bridge.validate && !metadata.bridge.validate(*this, result.value(), validation_error)) {
+    if (!validate_value(property, result.value(), validation_error)) {
         entry.expression->set_error(validation_error);
         return false;
     }

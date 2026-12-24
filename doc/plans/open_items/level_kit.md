@@ -15,6 +15,9 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
+- A NaN that a geometry graph computes, such as the radius `(-1) ^ 0.5`, ends the
+  editor at an `output` (`ERHE_VERIFY` in `Build_context::build_vertex_position()`)
+  and at a `lattice` (cause not looked at). The node that makes the mesh should refuse the number.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per
