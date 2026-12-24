@@ -78,6 +78,8 @@ erhe_target_sources_grouped(
     game/unit_marks.hpp
     game/units_window.cpp
     game/units_window.hpp
+    help_window.cpp
+    help_window.hpp
     main.cpp
     manual.cpp
     manual.hpp

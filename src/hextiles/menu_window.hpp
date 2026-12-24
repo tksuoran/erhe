@@ -2,6 +2,7 @@
 
 #include "game/game.hpp"
 #include "game/oracle_window.hpp"
+#include "help_window.hpp"
 #include "map_editor/map_editor.hpp"
 #include "manual.hpp"
 #include "settings_window.hpp"
@@ -53,6 +54,7 @@ public:
     void close_battle_oracle(); // back to the menu when there is no game and no lobby
 
     [[nodiscard]] auto get_game         () -> Game&;
+    [[nodiscard]] auto get_help_window  () -> Help_window&;
     [[nodiscard]] auto get_manual       () -> Manual&;
     [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
     [[nodiscard]] auto get_settings_window() -> Settings_window&;
@@ -68,6 +70,7 @@ private:
     Oracle_window                      m_oracle_window;
     Settings_window                    m_settings_window;
     Manual                             m_manual;
+    Help_window                        m_help_window;
 };
 
 } // namespace hextiles

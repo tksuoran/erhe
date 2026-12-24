@@ -2841,6 +2841,12 @@ def check_manual(host):
               f"and opens the manual: {view['manual']['url']}")
         view = reader.play(click("Help"), {"wait": {"item": {"item": "Manual", "window": "Help"}}}, click("Manual", "Help"))
         check(view["manual"]["open_count"] == 2, "Help > Manual opens it too")
+        view = reader.play({"key": "f1"}, {"wait": {"item": "Manual"}})
+        check("Help" in view["windows"], "F1 opens the Help window")
+        view = reader.play(click("Manual", "Help"))
+        check(view["manual"]["open_count"] == 3, "its button opens the manual")
+        view = reader.play({"key": "f1"})
+        check("Help" not in view["windows"], "F1 again closes it")
     finally:
         if reader is not host:
             reader.stop()

@@ -595,6 +595,9 @@ public:
             }
 
             if (ImGui::BeginMenu("Help")) { // in reach during a game, when the Menu window is hidden
+                if (ImGui::MenuItem("Keys and Mouse", "F1")) {
+                    m_menu_window.get_help_window().toggle();
+                }
                 Manual& manual = m_menu_window.get_manual();
                 if (ImGui::MenuItem("Manual", nullptr, false, manual.is_there())) {
                     manual.open();

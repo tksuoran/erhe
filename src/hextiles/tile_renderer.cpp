@@ -1151,6 +1151,33 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
     );
 }
 
+void Tile_renderer::draw_unit_image(const int place, const glm::vec2 center, const float height)
+{
+    const std::shared_ptr<erhe::graphics::Texture>& icons   = m_unit_icons.get_texture();
+    const bool                                      is_icon = (m_unit_images == Unit_images::icons) && icons && m_unit_icons.has_icon(place);
+    const std::shared_ptr<erhe::graphics::Texture>& texture = is_icon ? icons : m_tileset_texture;
+    const Unit_icon        icon  = is_icon ? m_unit_icons.get_icon(place, Icon_size::full) : Unit_icon{};
+    const Pixel_coordinate texel = get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place));
+    const glm::vec2        position    {is_icon ? icon.position : glm::ivec2{texel.x, texel.y}};
+    const glm::vec2        source_size {is_icon ? icon.size     : glm::ivec2{Tile_shape::full_width, Tile_shape::height}};
+    const glm::vec2        texture_size{texture->get_width(), texture->get_height()};
+    const float            fit         = height / source_size.y;
+    const float            scale       = is_icon ? fit : std::max(1.0f, std::floor(fit)); // texels stay even
+    const glm::vec2        size        = glm::round(scale * source_size);
+    ImGui::SetCursorScreenPos(ImVec2{std::round(center.x - (0.5f * size.x)), std::round(center.y - (0.5f * size.y))});
+    m_imgui_renderer.image(
+        erhe::imgui::Draw_texture_parameters{
+            .texture_reference = texture,
+            .width             = static_cast<int>(size.x),
+            .height            = static_cast<int>(size.y),
+            .uv0               = position / texture_size,
+            .uv1               = (position + source_size) / texture_size,
+            .filter            = is_icon ? erhe::graphics::Filter::linear : erhe::graphics::Filter::nearest,
+            .debug_label       = "Tile_renderer::draw_unit_image()"
+        }
+    );
+}
+
 auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int image_scale) -> bool
 {
     // The smallest scale whose tile has the pixels of the image, else the top one

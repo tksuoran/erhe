@@ -1492,6 +1492,14 @@ silence. `Sound_player` mixes in the thread of the device; a mutex protects the 
 before the mixer and the samples are freed. The option `--sound` is `standard`, `none`, `silent` (mixed, and nothing is heard) or
 `missing` (as on a computer without a device). `--headless` opens no device unless `--sound` is one of the last two.
 
+## The Help window
+
+F1 (`Help.toggle`) and Help > Keys and Mouse open and close it (`Help_window`, `help_window.hpp`), in the menu and in a game. It has a button for the
+manual and a picture of a US keyboard without its keypad, drawn with the ImGui draw list in units of the distance between two keys, so that it scales with
+the window; below a distance of 32 pixels the window scrolls. The picture asks `Commands` for the key bindings in each frame that it is shown: a key has the word and the
+color of the command that it is bound to (`c_command_labels`), and the hexes around the unit and the lines below have the names of the bound keys. A new command with
+a key needs a row there. The six groups have colors that stay apart for red-green blindness, and a mark of their own. The manual shows a picture of this window.
+
 ## The manual
 
 [hextiles_manual.md](hextiles_manual.md) is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside

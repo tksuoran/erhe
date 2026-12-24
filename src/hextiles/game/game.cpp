@@ -882,7 +882,7 @@ void Game::status_imgui()
     }
     ImGui::TextDisabled(
         "Left click: select    Right click: go, attack, fire, unload; Shift: fire at any hex, or demolish    Right drag: scroll    Wheel: zoom    "
-        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    M: demolish    X: cancel"
+        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    M: demolish    X: cancel    F1: help"
     );
 }
 

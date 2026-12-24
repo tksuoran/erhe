@@ -36,6 +36,7 @@ Menu_window::Menu_window(
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
     , m_manual             {run_kind}
+    , m_help_window        {commands, imgui_renderer, imgui_windows, m_manual, m_tile_renderer}
 {
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     show_window();
@@ -111,6 +112,11 @@ void Menu_window::close_battle_oracle()
 auto Menu_window::get_game() -> Game&
 {
     return m_game;
+}
+
+auto Menu_window::get_help_window() -> Help_window&
+{
+    return m_help_window;
 }
 
 auto Menu_window::get_manual() -> Manual&

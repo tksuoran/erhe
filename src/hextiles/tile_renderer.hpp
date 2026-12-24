@@ -116,6 +116,7 @@ public:
 
     // Images in the windows; image_scale: ui_scale.hpp
     void set_unit_images   (Unit_images unit_images);
+    void draw_unit_image   (int place, glm::vec2 center, float height); // of the first player, in the current ImGui window, at screen pixels
     void prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer); // outside of a render pass, before the windows are drawn
     [[nodiscard]] static auto get_image_size(int image_scale) -> ImVec2;
     auto terrain_image(terrain_tile_t terrain_tile, int image_scale) -> bool;
