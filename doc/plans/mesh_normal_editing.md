@@ -65,7 +65,6 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - Not reviewed by R3: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
 - **S11c Restore Last Selection:** built (`doc/editor/selection.md` "Restoring the last selection"). Not reviewed by Fable.
   - No check: clicks on a selected tree row, bone or Layers row, the Selection window's button, the menu entry, a box drag over nothing, a Face mode brush stroke, a curve segment, a closed scene, two scenes, refusal during a drag.
-  - Open for the user: a plain click on empty space deselects nothing, in Object mode and in the component modes.
 - **S12 Final pass:** the next step, coded by Sonnet: documentation, changelog and the full test runs below, at most 3 editors at a time (each takes about 2.2 GB of GPU memory). The branch starts from e70f468e5 and local `main` has moved on: rebase first, then test.
 
 ## Risks
@@ -108,3 +107,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Hover ray** (the user, 2026-12-24): "The hover ray is now in the way when editing normals. It gets very thick close to surface." It has settings for line width, in pixels or scaled with 3D, and for the mesh hit and grid hit colors.
 - **Escape** (the user, 2026-12-24): "Also make it so that pressing Esc deselects everything".
 - **Restore selection** (the user, 2026-12-24, told that a deselect is not undoable and offered a command that brings the selection back): "Restore last selection command is ok". The key and the menu entry are the agent's choice.
+- **Click on empty space** (the user, 2026-12-25, after trying S11c: "Works ok. plain click ok as is"): a plain click on empty space deselects nothing, in every mode.
