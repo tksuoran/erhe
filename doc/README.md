@@ -113,17 +113,21 @@ Every document states its standing in its first ten lines:
 ## Changelog
 
 `CHANGELOG.md` at the repository root records the public API changes of the
-erhe libraries (`src/erhe/`, CMake targets `erhe_<name>`); the editor and the
-other executables have no entries. It follows Keep a Changelog: entries go
-under `## [Unreleased]`, grouped as `Added`, `Changed`, `Deprecated`,
-`Removed` or `Fixed`, one bullet per change, starting with the library
-(`` `erhe::scene`: ``) and naming the affected types and functions.
+erhe libraries (`src/erhe/`, CMake targets `erhe_<name>`) and, per released
+version, the changes of the programs. It follows Keep a Changelog: library
+entries go under `## [Unreleased]`, grouped as `Added`, `Changed`,
+`Deprecated`, `Removed` or `Fixed`, one bullet per change, starting with the
+library (`` `erhe::scene`: ``) and naming the affected types and functions.
 
 - A commit that changes a library's public API (a type, function, enum value,
   or the documented behavior of one in a header under `src/erhe/<name>/`)
   adds its bullet to `CHANGELOG.md` in the same commit.
-- A release renames `[Unreleased]` to the version and date and opens a new
-  empty `[Unreleased]` above it.
+- A version's section has a `### Programs` group: what a user of the editor,
+  hextiles and bfxr notices, in the user's words, without names of the source.
+  It is written at the release, from the commits since the previous one, and
+  is the text of the release ([building.md](building.md) "Releases").
+- A release renames `[Unreleased]` to `[<major>.<minor>.<patch>] - <date>` and
+  opens a new empty `[Unreleased]` above it.
 
 ## Library dependencies
 

@@ -376,6 +376,38 @@ not tell that it is gone.
 
 `--keep` leaves the temporary directory with the logs, traces and screenshots; `--no-trace` tests without `strace`.
 
+## Releases
+
+A release is a version of the repository, tagged `v<major>.<minor>.<patch>`, with a package of each program for each platform
+on GitHub. `.github/workflows/release.yml` builds, tests and collects them and makes a draft release; a person publishes it.
+
+1. On `main`, in one commit: set `project(erhe VERSION ...)` of the root `CMakeLists.txt` when the version changes; rename
+   `## [Unreleased]` of `CHANGELOG.md` to `## [<version>] - <date>`, give the section its `### Programs` group and open an empty
+   `## [Unreleased]` above it (rules: [README.md](README.md) "Changelog"). The group takes subheadings of level 4 (`####`).
+2. Push the commit, and run the workflow by hand (Actions, "release", "Run workflow"). The run makes no release. Its artifact
+   `release` holds the nine archives and `SHA256SUMS`. The inputs select platforms, for a run that needs only some.
+3. Do the hands-on row of "Package test" ([plans/releases.md](plans/releases.md)) on the archives.
+4. Tag that commit with `v<version>` and no other tag, and push the tag. The workflow runs on it and ends with the draft.
+5. Download the artifacts `symbols-<platform>` of that run and keep them: a crash report of the release is read with them
+   ("Release packages"), and GitHub deletes artifacts after its retention time.
+6. Read the draft on the releases page and publish it.
+
+What the workflow checks, with `scripts/release_check.py`:
+
+- before anything is built, on a tag: the tag is `v` and `project(VERSION)`, and `CHANGELOG.md` has the section of the version
+  with a `### Programs` group. A tag with a suffix, such as a release candidate, is refused: a candidate is a run by hand;
+- the job "Manual" makes `manual.html` of hextiles once, on Linux, and the three package jobs give it to `package.py --manual`;
+- each package job: the test of "Testing a package" on the archives that it made;
+- before the draft: the nine archives and nothing else, each with the version and the commit of the tag in `erhe_package.txt`,
+  and no release of the tag yet.
+
+The text of the release is the `### Programs` group, how to start a download of unsigned programs, and a link to
+`CHANGELOG.md` of the tag, which has the changes of the libraries; the whole section of a version is too long for GitHub.
+
+When a job fails for a reason outside the sources, "Re-run failed jobs" continues the run. A change of the sources needs a
+commit and the tag on it, so delete the tag of a release that was never published (`git push origin :refs/tags/v<version>`)
+and tag again. The workflow replaces no release: delete the draft of the tag to have it made again.
+
 ## Future work
 
 - [plans/releases.md](plans/releases.md)

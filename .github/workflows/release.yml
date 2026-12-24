@@ -1,0 +1,348 @@
+name: release
+
+# The packages of editor, hextiles and bfxr (doc/building.md "Releases"). A pushed tag v<version> ends in a
+# draft release; a run by hand stops before it and keeps the archives as artifacts.
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: Package on Linux
+        type: boolean
+        default: true
+      macos:
+        description: Package on macOS
+        type: boolean
+        default: true
+      windows:
+        description: Package on Windows
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One run of a ref at a time, so two runs can not both make its release
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # What can be told before hours of building
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check the tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/release_check.py tag "$TAG"
+
+      - name: Check the choice of platforms
+        if: github.event_name == 'workflow_dispatch' && !inputs.linux && !inputs.macos && !inputs.windows
+        run: |
+          echo "Choose at least one platform"
+          exit 1
+
+  # The manual of hextiles, which the three packages share. Its pictures are taken by the program.
+  manual:
+    name: Manual
+    needs: [ version ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+    steps:
+      # All history: the version of the program is git describe
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache
+          key: cpm-ubuntu-24.04-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-ubuntu-24.04-release-
+            cpm-ubuntu-latest-vulkan-
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil python3-numpy
+
+      - name: Build hextiles
+        run: |
+          bash scripts/configure_release_linux.sh
+          cmake --build build_release_linux --target hextiles
+
+      - name: Make the manual
+        run: python3 scripts/hextiles_manual.py --hextiles build_release_linux/bin/hextiles --output "$RUNNER_TEMP/manual.html"
+
+      - name: Upload the manual
+        uses: actions/upload-artifact@v7
+        with:
+          name: manual
+          path: ${{ runner.temp }}/manual.html
+          if-no-files-found: error
+          overwrite: true
+
+  package-linux:
+    name: Package Linux
+    needs: [ version, manual ]
+    if: github.event_name == 'push' || inputs.linux
+    # The floor of the packages (doc/plans/releases.md D6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+    steps:
+      # All history: the version of the programs is git describe
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache
+          key: cpm-ubuntu-24.04-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-ubuntu-24.04-release-
+            cpm-ubuntu-latest-vulkan-
+
+      # mesa-vulkan-drivers is lavapipe, which draws; the test finds only what the system has installed
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 strace python3-pil python3-numpy
+
+      - name: Download the manual
+        uses: actions/download-artifact@v8
+        with:
+          name: manual
+          path: ${{ runner.temp }}/manual
+
+      - name: Package
+        run: python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+
+      - name: Test the packages
+        run: python3 scripts/package_verify.py build_release_linux/packages/*.tar.gz
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-linux
+          path: build_release_linux/packages/*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+      # No part of a release; a crash report is read with them
+      - name: Upload the symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: symbols-linux
+          path: build_release_linux/packages/*.debug
+          if-no-files-found: error
+          overwrite: true
+
+  package-macos:
+    name: Package macOS
+    needs: [ version, manual ]
+    if: github.event_name == 'push' || inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 300
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache
+          key: cpm-macos-latest-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-macos-latest-release-
+            cpm-macos-latest-metal-
+
+      # package_verify.py needs Python 3.13
+      - name: Set up Python
+        run: |
+          python3 -c 'import sys; print(sys.version); sys.exit(sys.version_info < (3, 13))'
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install pillow numpy
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
+
+      - name: Download the manual
+        uses: actions/download-artifact@v8
+        with:
+          name: manual
+          path: ${{ runner.temp }}/manual
+
+      - name: Package
+        run: python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+
+      - name: Test the packages
+        run: python3 scripts/package_verify.py build_release_macos/packages/*.zip
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-macos
+          path: build_release_macos/packages/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload the symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: symbols-macos
+          path: build_release_macos/symbols
+          if-no-files-found: error
+          overwrite: true
+
+  package-windows:
+    name: Package Windows
+    needs: [ version, manual ]
+    if: github.event_name == 'push' || inputs.windows
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 300
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache
+          key: cpm-windows-2025-vs2026-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-windows-2025-vs2026-release-
+            cpm-windows-2025-vs2026-vulkan-
+
+      - name: Install Python modules
+        run: py -3 -m pip install pillow numpy
+
+      # The environment of MSVC for the later steps: package_verify.py needs dumpbin
+      - name: Set up MSVC
+        run: |
+          set "PATH=%PATH%;%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+          for /f "usebackq delims=" %%i in (`vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 -no_logo || exit /b 1
+          set >> "%GITHUB_ENV%"
+
+      - name: Download the manual
+        uses: actions/download-artifact@v8
+        with:
+          name: manual
+          path: ${{ runner.temp }}/manual
+
+      - name: Package
+        run: py -3 scripts\package.py --manual "%RUNNER_TEMP%\manual\manual.html"
+
+      # cmd expands no wildcard
+      - name: Test the packages
+        shell: bash
+        run: py -3 scripts/package_verify.py build_release_windows/packages/*.zip
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-windows
+          path: build_release_windows/packages/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload the symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: symbols-windows
+          path: build_release_windows/symbols
+          if-no-files-found: error
+          overwrite: true
+
+  # The archives of the chosen platforms as one artifact with SHA256SUMS
+  collect:
+    name: Collect
+    needs: [ package-linux, package-macos, package-windows ]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: release
+          merge-multiple: true
+
+      - name: Check the archives and write SHA256SUMS
+        env:
+          LINUX: ${{ needs.package-linux.result }}
+          MACOS: ${{ needs.package-macos.result }}
+          WINDOWS: ${{ needs.package-windows.result }}
+        run: |
+          platforms=()
+          if [ "$LINUX" = success ]; then platforms+=(linux); fi
+          if [ "$MACOS" = success ]; then platforms+=(macos); fi
+          if [ "$WINDOWS" = success ]; then platforms+=(windows); fi
+          python3 scripts/release_check.py archives release --platforms "${platforms[@]}"
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  draft:
+    name: Draft release
+    needs: [ collect ]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the release files
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - name: Make the draft release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_check.py draft release "$TAG"

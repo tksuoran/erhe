@@ -1,9 +1,10 @@
 # Changelog
 
 All notable changes to the public API of the erhe libraries (`erhe::*`,
-`src/erhe/`) are recorded here. The editor and the other executables are not
-covered. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-the rule for adding entries is in `doc/README.md` ("Changelog").
+`src/erhe/`) are recorded here, and for each released version, in its
+"Programs" group, what a user of the editor, hextiles and bfxr notices. The
+format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
+rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 

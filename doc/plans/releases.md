@@ -287,13 +287,13 @@ own test is that the programs start and draw from a clean directory.
 
 ### Workflow
 
-R16. `.github/workflows/release.yml` runs on a pushed tag `v*` and by hand (then it stops before the release
+R16. `.github/workflows/release.yml` ([../building.md](../building.md) "Releases") runs on a pushed tag `v*` and by hand (then it stops before the release
 and keeps the archives as artifacts). Jobs: the manual (Linux, once, an artifact for the three package jobs);
 one package job per platform (`ubuntu-24.04`, `macos-latest`, `windows-2025-vs2026`) that runs
 `scripts/package.py` and `scripts/package_verify.py`; a last job with `contents: write` that checks that the
 tag equals `project(VERSION)` and that `CHANGELOG.md` has that version, writes `SHA256SUMS` over all archives,
-and runs `gh release create --draft` with the changelog section as text. It uses the actions `build.yml`
-already uses and the `gh` command of the runner.
+and runs `gh release create --draft` with the `Programs` group of the version's section as text, since GitHub takes
+at most 125000 characters. It uses the actions `build.yml` already uses and the `gh` command of the runner.
 
 ## Hextiles manual
 
@@ -321,7 +321,7 @@ Outline:
 Kept true to the game:
 - `scripts/hextiles_manual.py` builds the manual. It takes every picture with `hextiles --headless --script`
   (the `screenshot` step, a fixed seed, `ERHE_DETERMINISTIC_CLOCK=1`), fills the unit and terrain tables from
-  `res/hextiles/*.json` and the key table from the program's commands, and converts the Markdown with pandoc to
+  `res/hextiles/*.json`, compares the key table with the program's commands, and converts the Markdown with pandoc to
   one HTML file with the pictures embedded.
 - The script fails when a picture's steps fail (a renamed button stops the build) and when the text names a
   window or button that the view summary of the running program does not have.
@@ -381,7 +381,6 @@ that the user starts.
    ([../editor/grid.md](../editor/grid.md) "Line coverage"); the licences of Mango's AES and fast_float are in the table. Left:
    - the shaders are not compiled with Metal or OpenGL (step 9 builds the Metal editor).
 7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
-   - `manual.html` of hextiles: its place is named in `cmake/package.cmake` (step 10);
    - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
 8. Done on Linux: `scripts/package_verify.py` with the trace (R13 - R15, "Package test";
    [../building.md](../building.md) "Testing a package"). Left:
@@ -396,10 +395,18 @@ that the user starts.
    - macOS: `dsymutil` makes the dSYM before CPack strips, and the ad-hoc signature comes after the strip, which breaks an earlier one;
    - `install(TARGETS ... RUNTIME)` of a `MACOSX_BUNDLE` target needs a `BUNDLE DESTINATION`;
    - `InstallRequiredSystemLibraries` (R8) is not included yet: the package test fails for a C runtime DLL that the package has not.
-10. The manual: text by the outline, `scripts/hextiles_manual.py`, the menu item (D13). Check: the script
-    builds it; the user reads it.
-11. `release.yml` (R16) and "Releases" in `doc/building.md`, the changelog rule of `doc/README.md` per D2.
-    Check: a run by hand gives nine archives and `SHA256SUMS`.
+10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
+    (D13; [../hextiles.md](../hextiles.md) "The manual"). Left:
+    - the user reads it;
+    - `release.yml` builds it once on Linux and gives it to the package jobs (`scripts/package.py --manual <file>`);
+    - the menu item is not tried on Windows and macOS.
+11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
+    rule of `doc/README.md`. Left:
+    - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
+    - the macOS and Windows jobs wait for step 9: `scripts/configure_release_<platform>`, symbols in
+      `build_release_<platform>/symbols/`, and a `package_verify.py` that passes on the hosted runner (no GPU is promised
+      there, and the Windows runner has no Vulkan driver);
+    - `CHANGELOG.md` has no section of 0.1.0; it is written before the first tag.
 12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the
     three platforms from the archives of a run by hand; then the first tag, and the user publishes the draft.
 
