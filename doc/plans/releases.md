@@ -106,7 +106,7 @@ deployment target or architecture is set, and the Vulkan build looks for an inst
 (`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
 Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.2.dylib` and
 `libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
-machine's SDK (27.3), since `CMAKE_OSX_DEPLOYMENT_TARGET` is not set (D16).
+machine's SDK unless `CMAKE_OSX_DEPLOYMENT_TARGET` is set, which it is (D16).
 P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or by hand; Linux
 (`ubuntu-latest`, Release, OpenGL and Vulkan), macOS (`macos-latest`, Debug, Metal and Vulkan), Windows
 (`windows-2025-vs2026`, Debug, OpenGL, Vulkan, headless), the lavapipe GPU tests and the Quest APK. It builds
@@ -213,16 +213,17 @@ that the repository renders too, no viewer to write.
 D14. Publishing. Recommended: the workflow makes a draft release; the user publishes it after "Package test".
 Reason: two of three platforms cannot be run on a hosted runner (P14).
 
-Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non commercial."): D15 and D16 as recommended;
+Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non commercial."): D15 as recommended;
 UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The snippets that state
 no licence and the footstep patches stay open, since nobody has given a permission for them.
 
 D15. HLBFGS (P18): done, `GEOGRAM_WITH_HLBFGS` is `OFF` for every build. Reason: its non-commercial term is no part of an
 open source licence, and binds who takes erhe further. `remesh()` runs 200 Lloyd iterations in place of 5 and 30 Newton
 iterations: the same evenness on a sphere and a torus with 2000 points, in about 0.24 s in place of 0.06 s.
-D16. The least macOS version: `CMAKE_OSX_DEPLOYMENT_TARGET` 14.0, for the vcpkg triplet too, unless the
-Metal backend needs a newer one (step 9 finds out). Reason: without a target only a Mac as new as the build machine's
-SDK starts the program (P13).
+D16. The least macOS version is 26.0 (the user, 2026-12-24), set in `CMakeLists.txt` and in both macOS vcpkg triplets.
+Reason: the shaders are MSL 3.2, which needs macOS 15, and the Metal 4 backend needs 26. It can be lowered to 15 later for
+a Metal 3 build. Programs built for 26 do not start on an older CI runner. Measured on macOS 27 with this target: every
+binary states 26.0, and the hextiles group `game`, the bfxr group `shell` and `erhe_usd_tests` pass.
 
 ## Design
 

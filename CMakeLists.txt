@@ -15,6 +15,11 @@ cmake_policy(SET CMP0091 NEW) # MSVC runtime library flags are selected by an ab
 cmake_minimum_required(VERSION 3.16.3 FATAL_ERROR)
 set(CMAKE_WARN_DEPRECATED FALSE)
 
+# The oldest macOS the programs run on, the same as in cmake/triplets/*-osx.cmake; read by project()
+if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "26.0" CACHE STRING "Oldest macOS version the programs run on" FORCE)
+endif ()
+
 project(
     erhe
     VERSION      0.1.0

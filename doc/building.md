@@ -30,6 +30,8 @@ Exceptionally, a few dependencies are directly included in `src/`.
 
 ### macOS
 
+-   macOS 26 or newer; the programs built run on macOS 26 or newer too
+    (`CMAKE_OSX_DEPLOYMENT_TARGET`, and `VCPKG_OSX_DEPLOYMENT_TARGET` in `cmake/triplets/*-osx.cmake`)
 -   Xcode command line tools (provides clang and system headers)
 -   CMake
 -   Python 3
