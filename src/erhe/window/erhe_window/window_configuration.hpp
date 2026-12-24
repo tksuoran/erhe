@@ -57,6 +57,7 @@ public:
     Context_window* share                   {nullptr};
 #endif
     glm::ivec2      size                    {1920, 1080};
+    float           display_fraction        {0.0f}; // Windowed: over 0, this part of the width and height of the display without its panels, in place of size (SDL)
     std::string     title                   {};
     int             initial_clear           {3};
     bool            initialize_frame_capture{false};

@@ -951,10 +951,20 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     }
 #endif
 
+    glm::ivec2 window_size = configuration.size;
+    if ((configuration.display_fraction > 0.0f) && !configuration.fullscreen) {
+        SDL_Rect usable_bounds{};
+        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable_bounds)) {
+            window_size = glm::ivec2{configuration.display_fraction * glm::vec2{usable_bounds.w, usable_bounds.h}};
+        } else {
+            log_window->warn("SDL_GetDisplayUsableBounds() failed: {}", SDL_GetError());
+        }
+    }
+
     SDL_Window* sdl_window = nullptr;
     {
         ERHE_PROFILE_SCOPE("SDL_CreateWindow");
-        sdl_window = SDL_CreateWindow(configuration.title.c_str(), configuration.size.x, configuration.size.y, window_flags);
+        sdl_window = SDL_CreateWindow(configuration.title.c_str(), window_size.x, window_size.y, window_flags);
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         if ((sdl_window == nullptr) && (requested_color_bit_depth > 8)) {
             const char* const sdl_error = SDL_GetError();
@@ -964,7 +974,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
                 (sdl_error != nullptr) ? sdl_error : ""
             );
             set_color_depth_attributes(8);
-            sdl_window = SDL_CreateWindow(configuration.title.c_str(), configuration.size.x, configuration.size.y, window_flags);
+            sdl_window = SDL_CreateWindow(configuration.title.c_str(), window_size.x, window_size.y, window_flags);
         }
 #endif
     }

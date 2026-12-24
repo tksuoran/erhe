@@ -47,6 +47,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Added
 
+- `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.
 - `erhe::bfxr`: `is_left_out()` and `make_left_out_message()` (`synth_registry.hpp`) tell a synth that the build leaves out, which is Footsteppr with `ERHE_BFXR_FOOTSTEPPR=OFF`; `IMix_synth::find_left_out_source()` finds one in a mix (`doc/erhe/bfxr.md` "A build without Footsteppr").
 - `erhe::file`: `get_command_line_path(text, use)` gives the file or directory that a path of the command line names, an input or an output, for a program that has entered its program directories (`doc/erhe/file.md` "Program directories").

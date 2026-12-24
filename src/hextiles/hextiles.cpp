@@ -132,7 +132,8 @@ public:
             erhe::window::Window_configuration{
                 .mode                     = options.window_mode,
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
-                .size                     = glm::ivec2{1920, 1080},
+                .size                     = glm::ivec2{1920, 1080}, // of a scripted run, which has the same on every display
+                .display_fraction         = options.script_path.empty() ? 0.9f : 0.0f,
                 .title                    = get_window_name(),
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
             }
