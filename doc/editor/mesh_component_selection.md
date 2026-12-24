@@ -26,7 +26,7 @@ Implemented scope:
 - Selections on several meshes at once, one entry per mesh primitive
   (section 3).
 - Faces drawn as filled translucent triangles, edges as lines, vertices and
-  corners as camera-facing quads, plus a highlight of the component under the pointer.
+  corners as round marks, plus a highlight of the component under the pointer.
 - Desktop viewport only (see section 6).
 
 The transform gizmo moves, rotates and scales the selection (section 8).
@@ -890,7 +890,7 @@ in place of the object selection:
 - In the editor, for each mode button of Point / Corner / Edge / Face:
   - hover a non-skinned mesh: the component under the pointer highlights;
   - left-click: it is selected and rendered (faces filled translucent with no
-    z-fighting, edges as lines, vertices and corners as quads); Ctrl / Shift extend, plain
+    z-fighting, edges as lines, vertices and corners as discs); Ctrl / Shift extend, plain
     click replaces;
   - switch to a different mesh: the previous component selection clears;
   - run a geometry operation (e.g. Catmull-Clark) on the active mesh: the
@@ -924,5 +924,3 @@ in place of the object selection:
 - [plans/mesh_modeling.md](../plans/mesh_modeling.md) - the remaining
   modeling work: grid fill, the rest of bevel, knife project and bisect,
   proportional and symmetry editing, compute box select.
-- [plans/mesh_normal_editing.md](../plans/mesh_normal_editing.md) - welding
-  corner normals, and editing normals and tangent frames.

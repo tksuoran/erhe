@@ -4203,7 +4203,10 @@ def rings_escape(e, pointer, view, box):
             gizmo    = ring_gizmo(e, pointer, box, "face", {facet}, corner)
             elements = {facet}
             if part == "ring":
-                pixel, hovered = gizmo["grab"]["normal"], bool(pointer.hover_ring(gizmo, "normal"))
+                # Above the hotbar: a release on one of its buttons is a click of the button.
+                bottom  = view.viewport["y"] + view.viewport["height"] - 160
+                kind    = next(k for k in KINDS if (gizmo["grab"][k] is not None) and (gizmo["grab"][k][1] < bottom))
+                pixel, hovered = gizmo["grab"][kind], bool(pointer.hover_ring(gizmo, kind))
             else:
                 disc = disc_vector(view, gizmo)
                 pixel, hovered = disc["tip_in_window"], bool(pointer.hover(disc))

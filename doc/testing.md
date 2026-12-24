@@ -227,13 +227,15 @@ off, and an instance in Fork mode; it writes `tip_*.png`.
 (`doc/editor/transform.md` "Frame gizmos"), the first the rings, the second the size under the
 pointer against the length of the line, a sphere larger than the view, the discs, what each transform mode shows and the round ends of the tapered lines; they
 write `frame_gizmo_*.png`, `frame_disc_*.png`, `frame_length_*.png`, `frame_fill_*.png` and
-`frame_corner_marks.png`. The
-script launches through `prepared_asset_verify.editor_client()`.
+`frame_corner_marks.png`. `--only held` checks other edits of a mesh while an edit of it is held
+(`doc/editor/transform.md` "Other edits of the mesh meanwhile").
 `--only properties` checks the Properties window's selected element rows
 (`doc/editor/properties_window.md` "Selected elements") with scripted pointer and keyboard
 input: the rows with the selection, equal and mixed values, typed and dragged values against
 the Geometry and the GPU vertices, one undo entry, Escape, refused input, two meshes and a
 brush instance in Fork mode; it writes `selected_elements.png`.
+`--only commands` checks the normal commands (`doc/editor/operations.md` "Normal commands").
+The script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").
