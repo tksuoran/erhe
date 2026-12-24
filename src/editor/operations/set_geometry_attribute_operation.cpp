@@ -243,6 +243,17 @@ void Set_geometry_attribute_operation::complete_changes(
 {
 }
 
+auto Set_geometry_attribute_operation::get_parameters() const -> const Parameters&
+{
+    return m_parameters;
+}
+
+void Set_geometry_attribute_operation::set_geometry(const std::shared_ptr<erhe::geometry::Geometry>& geometry)
+{
+    ERHE_VERIFY(!m_is_captured);
+    m_parameters.geometry = geometry;
+}
+
 auto Set_geometry_attribute_operation::capture() -> bool
 {
     const std::vector<erhe::scene::Mesh_primitive>& primitives = m_parameters.mesh->get_primitives();

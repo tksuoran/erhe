@@ -208,7 +208,14 @@ sphere, their directions, lengths and starts against the corner frames and the
 node's transform (turned, scaled, mirrored), the settings and the toolbar menu, what
 makes the lists again and that an idle frame, a node move and a camera move do not, a
 held vertex drag against the committed one, hover, the limit, and the hard edges of a
-mesh with more than fit. The
+mesh with more than fit.
+`--only gizmo` checks Rotate Normals and Rotate Frames (`doc/editor/transform.md` "Frame
+rotation"): the held bytes of every GPU copy against the committed ones, the vectors on
+the screen on stretched and mirrored nodes, undo, redo and cancel in every component mode,
+a `point_normals` primitive, several meshes, brush instances in Shared and Fork mode, a
+second instance placed after each kind of edit of the first, what ends a held rotation, a
+pointer drag on a ring with snapping and Escape, and the Normal Curvature image while held;
+it writes `gizmo_*.png`. The
 script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,

@@ -3,7 +3,6 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/geometry_edit_mode.hpp"
-#include "operations/compound_operation.hpp"
 #include "operations/fork_geometry_operation.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "prefabs/instance_structure.hpp"
@@ -39,13 +38,60 @@ void add_value(Geometry_attribute_change& change, const GEO::index_t corner, con
     change.after_values.push_back(after);
 }
 
+enum class Fork_rule : unsigned int { never = 0, when_shared };
+
+// Whether a corner index names the same corner of the same facet in both.
+[[nodiscard]] auto has_same_corners(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs) -> bool
+{
+    const GEO::Mesh& a = lhs.get_mesh();
+    const GEO::Mesh& b = rhs.get_mesh();
+    if ((a.facets.nb() != b.facets.nb()) || (a.facet_corners.nb() != b.facet_corners.nb())) {
+        return false;
+    }
+    for (const GEO::index_t facet : a.facets) {
+        if (a.facets.corners_begin(facet) != b.facets.corners_begin(facet)) {
+            return false;
+        }
+    }
+    for (GEO::index_t corner = 0, end = a.facet_corners.nb(); corner < end; ++corner) {
+        if (a.facet_corners.vertex(corner) != b.facet_corners.vertex(corner)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 class Set_corner_frames_operation : public Set_geometry_attribute_operation
 {
 public:
-    Set_corner_frames_operation(Parameters&& parameters, std::vector<Corner_frame_edit>&& edits)
+    Set_corner_frames_operation(Parameters&& parameters, std::vector<Corner_frame_edit>&& edits, const Fork_rule fork_rule)
         : Set_geometry_attribute_operation{std::move(parameters)}
         , m_edits                         {std::move(edits)}
+        , m_fork_rule                     {fork_rule}
     {
+    }
+
+    void execute(App_context& context) override
+    {
+        if (!m_is_prepared) {
+            m_is_prepared = true;
+            prepare(context);
+        }
+        if (m_fork) {
+            m_fork->execute(context);
+        }
+        Set_geometry_attribute_operation::execute(context);
+        if (m_fork && has_error()) {
+            m_fork->undo(context);
+        }
+    }
+
+    void undo(App_context& context) override
+    {
+        Set_geometry_attribute_operation::undo(context);
+        if (m_fork) {
+            m_fork->undo(context);
+        }
     }
 
 protected:
@@ -98,7 +144,42 @@ protected:
     }
 
 private:
-    std::vector<Corner_frame_edit> m_edits;
+    // The fork is made here and not with the operation, so it has what operations queued earlier leave.
+    void prepare(App_context& context)
+    {
+        const std::shared_ptr<erhe::scene::Mesh>&       mesh            = get_parameters().mesh;
+        const std::size_t                               primitive_index = get_parameters().primitive_index;
+        const std::vector<erhe::scene::Mesh_primitive>& primitives      = mesh->get_primitives();
+        if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive || !primitives[primitive_index].primitive->render_shape) {
+            return; // the base class refuses it
+        }
+        // An operation queued earlier may have forked the Geometry the edit was made for.
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = primitives[primitive_index].primitive->render_shape->get_geometry_const();
+        if (!geometry || ((geometry != get_parameters().geometry) && !has_same_corners(*geometry, *get_parameters().geometry))) {
+            return;
+        }
+        set_geometry(geometry);
+        if ((m_fork_rule == Fork_rule::never) || !is_geometry_shared(context, *mesh, *geometry)) {
+            return;
+        }
+        Geometry_fork fork = make_geometry_fork(context, mesh, primitive_index);
+        set_geometry(fork.geometry);
+        m_fork = std::make_unique<Fork_geometry_operation>(
+            Fork_geometry_operation::Parameters{
+                .mesh            = mesh,
+                .primitive_index = primitive_index,
+                .before          = std::move(fork.before),
+                .after           = std::move(fork.after),
+                .description     = {},
+                .content         = Fork_content::same_elements
+            }
+        );
+    }
+
+    std::vector<Corner_frame_edit>           m_edits;
+    Fork_rule                                m_fork_rule;
+    bool                                     m_is_prepared{false};
+    std::unique_ptr<Fork_geometry_operation> m_fork; // null: the Geometry is edited in place
 };
 
 } // anonymous namespace
@@ -122,6 +203,38 @@ auto make_corner_frame(const GEO::vec3f& normal, const GEO::vec3f& tangent, cons
     );
 }
 
+auto get_corner_frame_edit_refusal(const erhe::scene::Mesh& mesh, const std::size_t primitive_index) -> std::string
+{
+    switch (get_component_edit_block(mesh)) {
+        case Component_edit_block::skinned: {
+            return fmt::format("mesh '{}' is skinned; its frames cannot be edited", mesh.get_name());
+        }
+        case Component_edit_block::edit_locked: {
+            return fmt::format("mesh '{}' is locked against edits", mesh.get_name());
+        }
+        case Component_edit_block::locked_layout: // read_only_part_refusal() words it
+        case Component_edit_block::none: {
+            break;
+        }
+    }
+    if (const std::optional<std::string> refusal = read_only_part_refusal(mesh); refusal.has_value()) {
+        return refusal.value();
+    }
+    if ((mesh.get_flag_bits() & erhe::Item_flags::content) == 0) {
+        return fmt::format("mesh '{}' is not scene content", mesh.get_name());
+    }
+    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh.get_primitives();
+    if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive || !primitives[primitive_index].primitive->render_shape) {
+        return fmt::format("mesh '{}' has no primitive {}", mesh.get_name(), primitive_index);
+    }
+    const erhe::primitive::Primitive&                primitive = *primitives[primitive_index].primitive.get();
+    const std::shared_ptr<erhe::geometry::Geometry>& geometry  = primitive.render_shape->get_geometry_const();
+    if (!geometry || !geometry->has_connectivity()) {
+        return fmt::format("mesh '{}' primitive {} has no geometry", mesh.get_name(), primitive_index);
+    }
+    return {};
+}
+
 auto make_set_corner_frames_operation(
     App_context&                                        context,
     const std::shared_ptr<erhe::scene::Mesh>&           mesh,
@@ -136,39 +249,11 @@ auto make_set_corner_frames_operation(
         out_error = "no mesh";
         return {};
     }
-    switch (get_component_edit_block(*mesh)) {
-        case Component_edit_block::skinned: {
-            out_error = fmt::format("mesh '{}' is skinned; its frames cannot be edited", mesh->get_name());
-            return {};
-        }
-        case Component_edit_block::edit_locked: {
-            out_error = fmt::format("mesh '{}' is locked against edits", mesh->get_name());
-            return {};
-        }
-        case Component_edit_block::locked_layout: // read_only_part_refusal() words it
-        case Component_edit_block::none: {
-            break;
-        }
-    }
-    if (const std::optional<std::string> refusal = read_only_part_refusal(*mesh); refusal.has_value()) {
-        out_error = refusal.value();
+    out_error = get_corner_frame_edit_refusal(*mesh, primitive_index);
+    if (!out_error.empty()) {
         return {};
     }
-    if ((mesh->get_flag_bits() & erhe::Item_flags::content) == 0) {
-        out_error = fmt::format("mesh '{}' is not scene content", mesh->get_name());
-        return {};
-    }
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive || !primitives[primitive_index].primitive->render_shape) {
-        out_error = fmt::format("mesh '{}' has no primitive {}", mesh->get_name(), primitive_index);
-        return {};
-    }
-    const erhe::primitive::Primitive&                primitive = *primitives[primitive_index].primitive.get();
-    const std::shared_ptr<erhe::geometry::Geometry>& geometry  = primitive.render_shape->get_geometry_const();
-    if (!geometry || !geometry->has_connectivity()) {
-        out_error = fmt::format("mesh '{}' primitive {} has no geometry", mesh->get_name(), primitive_index);
-        return {};
-    }
+    const std::shared_ptr<erhe::geometry::Geometry>& geometry = mesh->get_primitives()[primitive_index].primitive->render_shape->get_geometry_const();
     if (edits.empty()) {
         out_error = "no corners";
         return {};
@@ -196,40 +281,21 @@ auto make_set_corner_frames_operation(
     if (description.empty()) {
         description = fmt::format("Set corner frames on {} corners", edits.size());
     }
-    const bool is_forked =
+    const bool is_fork_mode =
         (shared_geometry_edit == Shared_geometry_edit::geometry_edit_mode) &&
-        (context.editor_settings->geometry_edit_mode == Geometry_edit_mode::fork) &&
-        is_geometry_shared(*mesh, *geometry);
-    Geometry_fork fork = is_forked ? make_geometry_fork(context, mesh, primitive_index) : Geometry_fork{};
-
-    std::shared_ptr<Operation> edit_operation = std::make_shared<Set_corner_frames_operation>(
+        (context.editor_settings->geometry_edit_mode == Geometry_edit_mode::fork);
+    return std::make_shared<Set_corner_frames_operation>(
         Set_geometry_attribute_operation::Parameters{
             .mesh            = mesh,
             .primitive_index = primitive_index,
-            .geometry        = is_forked ? fork.geometry : geometry,
+            .geometry        = geometry,
             .changes         = {},
             .build_info      = make_geometry_edit_build_info(context, *mesh),
             .normal_style    = erhe::primitive::Normal_style::corner_normals,
-            .description     = description
+            .description     = std::move(description)
         },
-        std::vector<Corner_frame_edit>{edits.begin(), edits.end()}
-    );
-    if (!is_forked) {
-        return edit_operation;
-    }
-    std::shared_ptr<Operation> fork_operation = std::make_shared<Fork_geometry_operation>(
-        Fork_geometry_operation::Parameters{
-            .mesh            = mesh,
-            .primitive_index = primitive_index,
-            .before          = std::move(fork.before),
-            .after           = std::move(fork.after)
-        }
-    );
-    return std::make_shared<Compound_operation>(
-        Compound_operation::Parameters{
-            .operations  = {std::move(fork_operation), std::move(edit_operation)},
-            .description = std::move(description)
-        }
+        std::vector<Corner_frame_edit>{edits.begin(), edits.end()},
+        is_fork_mode ? Fork_rule::when_shared : Fork_rule::never
     );
 }
 

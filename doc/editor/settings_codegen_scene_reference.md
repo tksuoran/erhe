@@ -70,7 +70,8 @@ editor.
 | `threading` | Threading_config | async worker thread count; render thread mode (`render_thread`: `inline_main_thread` / `dedicated_thread`); `imgui_overlap`; `frame_pipelining` (`doc/editor/editor.md` "Frame phases and the render thread") | Global |
 | `post_processing` | bool | enable post-processing | Scene |
 | `geometry_edit_mode` | Geometry_edit_mode (enum) | edit shared geometry vs fork-on-edit | Global |
-| `transform_mode` | Mesh_transform_mode (enum) | move vs extrude component transform | Global |
+| `transform_mode` | Mesh_transform_mode (enum) | what the gizmo does in Point, Edge and Face mode | Global |
+| `corner_transform_mode` | Mesh_transform_mode (enum) | what it does in Corner mode: `rotate_normals` or `rotate_frames` | Global |
 | `quit_after_frames` | int | developer: exit after N frames (0=off) | Global |
 
 Per-scene set (8): `sky`, `clear_color`, `grid`, `physics`, `shadow_frustum_fit`,

@@ -1522,7 +1522,7 @@
     "name": "set_active_scene"
   },
   {
-    "description": "Apply a Transform tool edit (translation / rotation / scale / skew) to the currently selected node(s), through the same code path as the Transform window numeric entry. space=local applies values in parent space (requires exactly one selected node); space=global applies in world (anchor) space. end_edit=true (default) records an undo operation and refreshes the edit baselines; end_edit=false keeps the edit session open like an active drag, so repeated calls re-apply against the same initial state. surface_snap / surface_orient (default false, never the UI's Snap To Surface / Orient To Surface) move each moved mesh along the snap direction (down), either way, to the nearest place within surface_max_distance (meters, default 1) where its base rests on a surface and it fits along the direction; a mesh with no such place keeps its pose (doc/editor/level_tools.md \"Surface placement\"), after the call's edits (doc/editor/level_tools.md \"Transform tool\"); they need a translation. The reply echoes surface_snap, surface_orient, surface_max_distance and surface_found_count, and per node surface_found. connector_snap_distance (default 0 = off, never the UI's Connector Snap) snaps the selection to the nearest connector pair after the edits and the snap to surface; it needs a translation, rotation_xyzw or scale (the rotation and scale are kept, only the translation moves). connector_snap_orientation 'full' or 'rotate' also turns the moved set to face the pair (U44, U50). The reply echoes connector_snap_distance and connector_snap_orientation and gives connector_snap {active, moved_connectors, target_connectors, snapped, and when snapped distance (in the unsnapped pose), offset, piece_id, piece, connector, target_id, target, target_connector, alignment, turn, turn_axis, rotation_xyzw, motion_translation, twist_steps, facing_score}. Surface attachments (doc/editor/level_tools.md \"Surface attachments\"): with attach (default true) a kit piece the surface snap of the call rests on a support becomes its child at the release; any moved attached piece that no longer rests on its support (within 0.1 mm) is detached to its home, one that still does keeps its attachment at its new place. The reply echoes attach.",
+    "description": "Apply a Transform tool edit (translation / rotation / scale / skew) to the currently selected node(s), through the same code path as the Transform window numeric entry. space=local applies values in parent space (requires exactly one selected node); space=global applies in world (anchor) space. With a mesh component selection the values are world values of the gizmo anchor; under the transform modes rotate_normals and rotate_frames only rotation_xyzw is taken and the others are refused. end_edit=true (default) records an undo operation and refreshes the edit baselines; end_edit=false keeps the edit session open like an active drag, so repeated calls re-apply against the same initial state. surface_snap / surface_orient (default false, never the UI's Snap To Surface / Orient To Surface) move each moved mesh along the snap direction (down), either way, to the nearest place within surface_max_distance (meters, default 1) where its base rests on a surface and it fits along the direction; a mesh with no such place keeps its pose (doc/editor/level_tools.md \"Surface placement\"), after the call's edits (doc/editor/level_tools.md \"Transform tool\"); they need a translation. The reply echoes surface_snap, surface_orient, surface_max_distance and surface_found_count, and per node surface_found. connector_snap_distance (default 0 = off, never the UI's Connector Snap) snaps the selection to the nearest connector pair after the edits and the snap to surface; it needs a translation, rotation_xyzw or scale (the rotation and scale are kept, only the translation moves). connector_snap_orientation 'full' or 'rotate' also turns the moved set to face the pair (U44, U50). The reply echoes connector_snap_distance and connector_snap_orientation and gives connector_snap {active, moved_connectors, target_connectors, snapped, and when snapped distance (in the unsnapped pose), offset, piece_id, piece, connector, target_id, target, target_connector, alignment, turn, turn_axis, rotation_xyzw, motion_translation, twist_steps, facing_score}. Surface attachments (doc/editor/level_tools.md \"Surface attachments\"): with attach (default true) a kit piece the surface snap of the call rests on a support becomes its child at the release; any moved attached piece that no longer rests on its support (within 0.1 mm) is detached to its home, one that still does keeps its attachment at its new place. The reply echoes attach.",
     "inputSchema": {
       "properties": {
         "connector_snap_distance": {
@@ -10377,7 +10377,7 @@
     "name": "get_mesh_corner_frames"
   },
   {
-    "description": "Set the normals or whole tangent frames of mesh corners as one undoable operation (doc/editor/operations.md \"Corner frame edits\"). Address the corners as for get_mesh_corner_frames and give either normal (optionally with tangent and handedness) for all of them, or frames with one entry per corner. A primitive of another normal style becomes corner_normals, keeping the normals of the other corners, in the same undo entry. Skinned and locked meshes and meshes without a geometry are refused. The operation is queued and runs on the next frame.",
+    "description": "Set the normals or whole tangent frames of mesh corners as one undoable operation (doc/editor/operations.md \"Corner frame edits\"). Address the corners as for get_mesh_corner_frames and give either normal (optionally with tangent and handedness) for all of them, or frames with one entry per corner. A primitive of another normal style becomes corner_normals, keeping the normals of the other corners, in the same undo entry. A Geometry that other meshes or a brush use is edited in place or copied for this mesh first, by the geometry_edit_mode of set_transform_mode (shared, fork), as in a component move. Skinned and locked meshes and meshes without a geometry are refused. The operation is queued and runs on the next frame.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -11933,7 +11933,7 @@
     "name": "set_transform_reference_mode"
   },
   {
-    "description": "Read the transform tool's current state: reference frame / transform space (reference_mode: global/local/reference/selection/bbox), the chosen reference_node (for reference mode), edge_normal_blend (selection mode), the mesh transform_mode (move/extrude/...), whether a mesh-component selection is driving the gizmo (component_mode), the selected node count, and the resolved world-space anchor_frame (origin + orientation the gizmo and local-space numeric edits operate in). Complements set_transform_reference_mode / set_transform_mode.",
+    "description": "Read the transform tool's current state: reference frame / transform space (reference_mode: global/local/reference/selection/bbox), the chosen reference_node (for reference mode), edge_normal_blend (selection mode), the mesh transform_mode of the active component mode (move/extrude/.../rotate_normals/rotate_frames), whether a mesh-component selection is driving the gizmo (component_mode), the selected node count, and the resolved world-space anchor_frame (origin + orientation the gizmo and local-space numeric edits operate in). Complements set_transform_reference_mode / set_transform_mode.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -11941,7 +11941,7 @@
     "name": "get_transform_state"
   },
   {
-    "description": "Set what the transform tool does to a mesh-component (vertex/edge/face) selection when the gizmo is dragged: move (translate/rotate/scale in place), extrude (duplicate the selection boundary, bridge it with new faces, then move along the gizmo delta), extrude_group_normal (same topology, but each disjoint selection subset slides along its own average normal by an amount derived from the drag), extrude_vertex_normal (same topology, but each vertex slides along its own normal), edge_slide (the selected edge loops slide along their rails; the gizmo translation projected on the first slide vertex's rail is the factor) or vertex_slide (each selected vertex slides toward the neighbour the translation points at; the translation projected on the first vertex's chosen edge is the factor). Persisted in editor settings; applies to subsequent component edits.",
+    "description": "Set what the transform tool does to a mesh-component (vertex/corner/edge/face) selection when the gizmo is dragged: move (translate/rotate/scale in place), extrude (duplicate the selection boundary, bridge it with new faces, then move along the gizmo delta), extrude_group_normal (same topology, but each disjoint selection subset slides along its own average normal by an amount derived from the drag), extrude_vertex_normal (same topology, but each vertex slides along its own normal), edge_slide (the selected edge loops slide along their rails; the gizmo translation projected on the first slide vertex's rail is the factor) or vertex_slide (each selected vertex slides toward the neighbour the translation points at; the translation projected on the first vertex's chosen edge is the factor); rotate_normals (the gizmo's rotation turns the normals of the corners the selection names, each tangent stays square to its normal) or rotate_frames (it turns normals and tangents together), which move no point and take a rotation only (doc/editor/transform.md \"Frame rotation\"). Corner mode has a mode of its own, rotate_normals or rotate_frames; the call sets the one of the active component mode, and a frame rotation in progress is cancelled. The reply gives the mode in effect. Persisted in editor settings; applies to subsequent component edits.",
     "inputSchema": {
       "properties": {
         "geometry_edit_mode": {
@@ -11960,14 +11960,13 @@
             "extrude_group_normal",
             "extrude_vertex_normal",
             "edge_slide",
-            "vertex_slide"
+            "vertex_slide",
+            "rotate_normals",
+            "rotate_frames"
           ],
           "type": "string"
         }
       },
-      "required": [
-        "mode"
-      ],
       "type": "object"
     },
     "name": "set_transform_mode"

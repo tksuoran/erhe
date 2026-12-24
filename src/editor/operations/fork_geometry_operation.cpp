@@ -2,6 +2,10 @@
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
+#include "app_scenes.hpp"
+#include "brushes/brush.hpp"
+#include "brushes/brush_placement.hpp"
+#include "content_library/content_library.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "scene/scene_root.hpp"
@@ -16,18 +20,17 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace editor {
 
-auto is_geometry_shared(const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) -> bool
+namespace {
+
+[[nodiscard]] auto has_other_mesh(const Scene_root& scene_root, const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) -> bool
 {
-    erhe::Item_host* const item_host = mesh.get_item_host();
-    if (item_host == nullptr) {
-        return false;
-    }
-    const erhe::scene::Scene& scene = static_cast<Scene_root*>(item_host)->get_scene();
-    for (const std::shared_ptr<erhe::scene::Mesh_layer>& layer : scene.get_mesh_layers()) {
+    for (const std::shared_ptr<erhe::scene::Mesh_layer>& layer : scene_root.get_scene().get_mesh_layers()) {
         for (const std::shared_ptr<erhe::scene::Mesh>& other : layer->meshes) {
             if (!other || (other.get() == &mesh)) {
                 continue;
@@ -42,6 +45,31 @@ auto is_geometry_shared(const erhe::scene::Mesh& mesh, const erhe::geometry::Geo
         }
     }
     return false;
+}
+
+[[nodiscard]] auto has_brush(const Scene_root& scene_root, const erhe::geometry::Geometry& geometry) -> bool
+{
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (!library) {
+        return false;
+    }
+    const std::vector<std::shared_ptr<Brush>>& brushes = library->get_all<Brush>();
+    return std::any_of(brushes.begin(), brushes.end(), [&geometry](const std::shared_ptr<Brush>& brush) { return brush->uses_geometry(geometry); });
+}
+
+} // anonymous namespace
+
+auto is_geometry_shared(App_context& context, const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) -> bool
+{
+    // A kit brush is in no library: its pieces name it.
+    const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
+    if (placement.has_value() && placement.value().brush && placement.value().brush->uses_geometry(geometry)) {
+        return true;
+    }
+    const std::vector<std::shared_ptr<Scene_root>>& scene_roots = context.app_scenes->get_scene_roots();
+    return std::any_of(scene_roots.begin(), scene_roots.end(), [&mesh, &geometry](const std::shared_ptr<Scene_root>& scene_root) {
+        return has_other_mesh(*scene_root, mesh, geometry) || has_brush(*scene_root, geometry);
+    });
 }
 
 auto make_geometry_fork(
@@ -65,16 +93,30 @@ auto make_geometry_fork(
     fork.after.primitive = primitive;
     fork.after.material  = fork.before.material;
 
-    // Both entries stay; is_live() shows the one that matches the mesh, through the fork and its undo.
-    Mesh_component_selection* const selection = context.mesh_component_selection;
-    if (selection != nullptr) {
-        Mesh_component_entry&             fork_entry = selection->find_or_create_entry(mesh, primitive_index, fork.geometry);
-        const Mesh_component_entry* const entry      = selection->find_entry(mesh, primitive_index, shared_geometry);
-        if (entry != nullptr) {
-            fork_entry.copy_components(*entry);
-        }
-    }
+    carry_component_selection(context, mesh, primitive_index, shared_geometry, fork.geometry);
     return fork;
+}
+
+void carry_component_selection(
+    App_context&                                     context,
+    const std::shared_ptr<erhe::scene::Mesh>&        mesh,
+    const std::size_t                                primitive_index,
+    const std::shared_ptr<erhe::geometry::Geometry>& from,
+    const std::shared_ptr<erhe::geometry::Geometry>& to
+)
+{
+    Mesh_component_selection* const selection = context.mesh_component_selection;
+    if ((selection == nullptr) || (from == to)) {
+        return;
+    }
+    // Created first: it may move the entries.
+    Mesh_component_entry&             to_entry   = selection->find_or_create_entry(mesh, primitive_index, to);
+    const Mesh_component_entry* const from_entry = selection->find_entry(mesh, primitive_index, from);
+    if (from_entry != nullptr) {
+        to_entry.copy_components(*from_entry);
+    } else {
+        to_entry.clear();
+    }
 }
 
 Fork_geometry_operation::Fork_geometry_operation(Parameters&& parameters)
@@ -115,6 +157,13 @@ void Fork_geometry_operation::apply(App_context& context, const erhe::scene::Mes
     if (m_parameters.primitive_index >= new_primitives.size()) {
         set_error("Fork_geometry_operation: primitive index out of range");
         return;
+    }
+    if (m_parameters.content == Fork_content::same_elements) {
+        carry_component_selection(
+            context, m_parameters.mesh, m_parameters.primitive_index,
+            new_primitives[m_parameters.primitive_index].primitive->render_shape->get_geometry_const(),
+            mesh_primitive.primitive->render_shape->get_geometry_const()
+        );
     }
     new_primitives[m_parameters.primitive_index] = mesh_primitive;
 

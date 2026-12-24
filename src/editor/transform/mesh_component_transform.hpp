@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transform/live_vertex_writer.hpp"
+#include "transform/mesh_edit_target.hpp"
 
 #include "erhe_geometry/corner_frame.hpp"
 #include "erhe_math/aabb.hpp"
@@ -15,10 +16,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
-namespace erhe           { class Item_host; }
+namespace erhe           { class Item_base; class Item_host; }
 namespace erhe::geometry { class Geometry; }
 
 // Generated in config/generated/mesh_transform_mode.hpp (global scope, fixed underlying
@@ -27,7 +29,7 @@ namespace erhe::geometry { class Geometry; }
 enum class Mesh_transform_mode : unsigned int;
 
 namespace erhe::scene_renderer { class Mesh_memory; }
-namespace erhe::primitive      { class Build_info; class Primitive_render_shape; }
+namespace erhe::primitive      { class Primitive_render_shape; }
 
 namespace editor {
 
@@ -119,12 +121,6 @@ public:
     std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> rebuild{};
 };
 
-// Build_info for rebuilding a primitive of `mesh`: a skinned mesh keeps its joint streams.
-[[nodiscard]] auto make_rebuild_build_info(
-    erhe::scene_renderer::Mesh_memory& mesh_memory,
-    const erhe::scene::Mesh&           mesh
-) -> erhe::primitive::Build_info;
-
 // Drives the transform gizmo when a mesh component selection (vertex/edge/face) is
 // active. The selection can span multiple meshes (one Group per live selection
 // entry); the gizmo anchors to the combined centroid of all selected components and
@@ -191,17 +187,16 @@ public:
     [[nodiscard]] auto count_moved_vertices  () const -> std::size_t;
     // True when the active edit has a group whose mesh is hosted by item_host.
     [[nodiscard]] auto references_item_host  (const erhe::Item_host* item_host) const -> bool;
+    // True when the active edit has a group whose mesh is one of the items.
+    [[nodiscard]] auto references_any        (const std::unordered_set<const erhe::Item_base*>& items) const -> bool;
 
 private:
     // One selected mesh+primitive's affected vertices and the transforms needed to
     // move them. The geometry is held by shared_ptr for the duration of the drag so
     // it stays the same object (keeping the selection entry live).
-    class Group
+    class Group : public Mesh_edit_target
     {
     public:
-        std::weak_ptr<erhe::scene::Mesh>          mesh;
-        std::size_t                               primitive_index{0};
-        std::shared_ptr<erhe::geometry::Geometry> geometry;       // the fork after fork-on-edit
         glm::mat4                                 world_from_node{1.0f};
         glm::mat4                                 node_from_world{1.0f};
         std::vector<GEO::index_t>                 vertices;     // unique affected
@@ -222,23 +217,12 @@ private:
         std::shared_ptr<erhe::primitive::Primitive_render_shape> live_render_shape;
         Live_vertex_writer                                       vertex_writer;
 
-        // The Primitive begin() bracketed with an optimization hold (null when
-        // none was taken). Released via release_optimization_hold() on exactly
-        // this object at commit(); fork/extrude transfer it to the swapped-in
-        // primitive mid-drag.
-        std::shared_ptr<erhe::primitive::Primitive> held_primitive;
-
         // Extrude-along-normal only: per moved vertex, the unit direction it slides along,
         // in WORLD space (parallel to `vertices`) - its disjoint subset's average normal
         // (group-normal mode) or its own original vertex normal (vertex-normal mode). The
         // drag slides each vertex along its own direction by a shared scalar amount instead
         // of applying the gizmo delta. Empty for plain move / plain extrude.
         std::vector<glm::vec3>                    move_directions;
-
-        // Fork-on-edit (set the first time this group is forked during the drag).
-        bool                          forked{false};
-        erhe::scene::Mesh_primitive   fork_before;  // shared primitive (for the Fork op's undo)
-        erhe::scene::Mesh_primitive   fork_after;   // forked primitive (for the Fork op's redo)
 
         // Extrude-on-first-move (set the first time this group is extruded during the
         // drag). The extrude builds a new Geometry (topology change), so `geometry` and
@@ -332,14 +316,10 @@ private:
     // True when a vertex of the group is off its captured start position.
     [[nodiscard]] auto has_moved_vertex(const Group& group) const -> bool;
 
-    // Deep-copy this group's geometry onto a new primitive for its mesh only, swap
-    // it in, redirect the group + its component-selection entry to the fork.
-    void fork_group(App_context& context, Group& group);
-
     // Build an extruded copy of this group's geometry (duplicate the selection
     // boundary, bridge with new faces), swap it onto a new primitive for this mesh,
     // and redirect the group + its component-selection entry + its moved-vertex set to
-    // the extruded copy. Modeled on fork_group(); deferred to the first real move. In a
+    // the extruded copy. Deferred to the first real move. In a
     // normal extrude mode (group / vertex), also fills group.move_directions (world-space
     // per-vertex normals) so apply() can slide each vertex along its own normal.
     void extrude_group(App_context& context, Group& group);

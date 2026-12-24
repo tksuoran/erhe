@@ -197,7 +197,13 @@ auto Transform_tool_cancel_drag_command::try_call() -> bool
 {
     // A drag_selection drag is MCP's to end (cancel_transform_drag); Escape cancels the pointer drag only.
     Transform_tool* const transform_tool = m_context.transform_tool;
-    return (transform_tool != nullptr) && transform_tool->is_node_pointer_drag_active() && transform_tool->cancel_node_drag();
+    if (transform_tool == nullptr) {
+        return false;
+    }
+    if (transform_tool->is_component_mode()) {
+        return transform_tool->is_transform_tool_active() && transform_tool->cancel_component_edit(); // with the snap key held too
+    }
+    return transform_tool->is_node_pointer_drag_active() && transform_tool->cancel_node_drag();
 }
 
 Transform_tool_suspend_connector_snap_command::Transform_tool_suspend_connector_snap_command(erhe::commands::Commands& commands, App_context& app_context)
@@ -359,6 +365,21 @@ Transform_tool::Transform_tool(
             on_items_removed(message);
         }
     );
+    m_mesh_component_mode_subscription = app_message_bus.mesh_component_mode_changed.subscribe(
+        [this](Mesh_component_mode_changed_message&) {
+            on_component_transform_mode_changed();
+        }
+    );
+    m_mesh_component_selection_subscription = app_message_bus.mesh_component_selection_changed.subscribe(
+        [this](Mesh_component_selection_changed_message&) {
+            on_mesh_component_selection_changed();
+        }
+    );
+    m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
+        [this](Mesh_geometry_changed_message&) {
+            m_frame_transform.mark_anchor_stale();
+        }
+    );
 
     m_drag_command.set_host(this);
 
@@ -461,7 +482,8 @@ void Transform_tool::on_close_scene(Close_scene_message& message)
 
     // A mesh component edit of the closing scene's meshes ends without an
     // operation (doc/editor/coding_rules.md "Scene-hosted references").
-    if (m_component_transform.references_item_host(static_cast<erhe::Item_host*>(message.scene_root.get()))) {
+    const erhe::Item_host* const item_host = static_cast<erhe::Item_host*>(message.scene_root.get());
+    if (m_component_transform.references_item_host(item_host) || m_frame_transform.references_item_host(item_host)) {
         cancel_component_edit();
     }
 }
@@ -469,6 +491,9 @@ void Transform_tool::on_close_scene(Close_scene_message& message)
 void Transform_tool::on_items_removed(Items_removed_message& message)
 {
     m_physics_drag.on_items_removed(*message.removed.get());
+    if (m_component_transform.references_any(message.removed->lookup) || m_frame_transform.references_any(message.removed->lookup)) {
+        cancel_component_edit();
+    }
 }
 
 void Transform_tool::viewport_toolbar()
@@ -1956,6 +1981,9 @@ void Transform_tool::apply_translation_edit(const glm::vec3 translation, const b
     if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
         return;
     }
+    if (is_frame_rotation_gizmo()) {
+        return; // a frame has a rotation only
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2055,6 +2083,9 @@ void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
     if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
         return;
     }
+    if (is_frame_rotation_gizmo()) {
+        return; // a frame has a rotation only
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2101,6 +2132,9 @@ void Transform_tool::apply_skew_edit(const glm::vec3 skew, const bool local)
 {
     if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
         return;
+    }
+    if (is_frame_rotation_gizmo()) {
+        return; // a frame has a rotation only
     }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
@@ -3453,7 +3487,7 @@ void Transform_tool::update_for_view(Scene_view* scene_view)
     // selected points of a point set tool) while idle. Skipped
     // during an active gizmo drag or numeric component edit so the captured
     // initial anchor is not stomped mid-edit.
-    if (!is_transform_tool_active() && !m_component_transform.is_active() && !m_point_set_transform.is_active()) {
+    if (!is_transform_tool_active() && !is_component_edit_active()) {
         Mesh_component_selection* mesh_component_selection = m_context.mesh_component_selection;
         // Bone mode is not a mesh component mode: a selected bone is an
         // ordinary joint Node, so the gizmo must fall through to the node
@@ -3482,7 +3516,11 @@ void Transform_tool::update_for_view(Scene_view* scene_view)
             // mesh component mode is active, anchored or not: an empty
             // component selection leaves shared.entries empty (gizmo hidden),
             // and the node-selection handlers must not rebuild it meanwhile.
-            m_component_transform.update_anchor(m_context, shared);
+            if (is_frame_transform_mode(get_component_transform_mode(m_context))) {
+                m_frame_transform.update_anchor(m_context, shared);
+            } else {
+                m_component_transform.update_anchor(m_context, shared);
+            }
             m_component_source = Component_source::mesh_components;
             m_point_set        = nullptr;
         } else if (point_set != nullptr) {
@@ -3555,6 +3593,8 @@ void Transform_tool::apply_component_transform(const glm::mat4& updated_world_fr
     // The component path commits through the producer's is_active(), not record_transform_operation().
     if (m_component_source == Component_source::point_set) {
         m_point_set_transform.apply(shared, updated_world_from_anchor);
+    } else if (is_frame_rotation_gizmo()) {
+        m_frame_transform.apply(m_context, shared, updated_world_from_anchor);
     } else {
         m_component_transform.apply(m_context, shared, updated_world_from_anchor);
     }
@@ -3569,6 +3609,8 @@ void Transform_tool::begin_component_edit(const Component_edit_origin origin)
             m_point_set_transform.begin(*m_point_set, shared, origin);
             update_transforms();
         }
+    } else if (is_frame_rotation_gizmo()) {
+        m_frame_transform.begin(m_context);
     } else {
         m_component_transform.begin(m_context);
     }
@@ -3582,11 +3624,40 @@ void Transform_tool::commit_component_edit()
     if (m_component_transform.is_active()) {
         m_component_transform.commit(m_context);
     }
+    m_frame_transform.commit(m_context); // does nothing when it is not active
 }
 
 auto Transform_tool::is_component_edit_active() const -> bool
 {
-    return m_component_transform.is_active() || m_point_set_transform.is_active();
+    return m_component_transform.is_active() || m_frame_transform.is_active() || m_point_set_transform.is_active();
+}
+
+auto Transform_tool::is_frame_rotation_gizmo() const -> bool
+{
+    return
+        m_frame_transform.is_active() ||
+        (
+            (m_component_source == Component_source::mesh_components) &&
+            !m_component_transform.is_active() &&
+            is_frame_transform_mode(get_component_transform_mode(m_context))
+        );
+}
+
+void Transform_tool::on_component_transform_mode_changed()
+{
+    m_frame_transform.mark_anchor_stale();
+    if (m_frame_transform.is_active()) {
+        cancel_component_edit();
+    }
+}
+
+void Transform_tool::on_mesh_component_selection_changed()
+{
+    m_frame_transform.mark_anchor_stale();
+    // A fork carries the selection over to its Geometry, which also announces a change.
+    if (m_frame_transform.is_active() && !m_frame_transform.is_selection_kept(m_context)) {
+        cancel_component_edit();
+    }
 }
 
 auto Transform_tool::is_pointer_on_handle(Scene_view& scene_view) -> bool
@@ -3619,6 +3690,9 @@ auto Transform_tool::get_shown_handle_tools() const -> Shown_handle_tools
     if (is_point_gizmo()) {
         // Only on the hovered point; the selection away from the pointer shows no gizmo.
         return Shown_handle_tools{.translate = m_point_set->get_hot_point().has_value(), .rotate = false, .scale = false};
+    }
+    if (is_frame_rotation_gizmo()) {
+        return Shown_handle_tools{.translate = false, .rotate = true, .scale = false};
     }
     return Shown_handle_tools{.translate = shared.settings.show_translate, .rotate = shared.settings.show_rotate, .scale = shared.settings.show_scale};
 }
@@ -3761,6 +3835,11 @@ auto Transform_tool::cancel_component_edit() -> bool
     if (m_point_set_transform.is_active()) {
         m_point_set_transform.cancel();
         log_trs_tool->info("Point edit cancelled");
+        return true;
+    }
+    if (m_frame_transform.is_active()) {
+        m_frame_transform.cancel(m_context);
+        log_trs_tool->info("Frame rotation cancelled");
         return true;
     }
     if (!m_component_transform.is_active()) {
@@ -4167,6 +4246,7 @@ Edit_state::Edit_state(
 {
     static_cast<void>(property_editor);
     const bool component_mode = shared.component_mode;
+    const bool is_rotation_only = transform_tool.is_frame_rotation_gizmo();
     if (component_mode) {
         // Mesh component editing: there is no node; all edits are world-space deltas
         // around the selection-centroid anchor.
@@ -4247,7 +4327,8 @@ Edit_state::Edit_state(
 
     p.add_entry(
         Property_row_id::transform_translation, "Translation",
-        [this]() {
+        [this, is_rotation_only]() {
+            ImGui::BeginDisabled(is_rotation_only);
             const ImGuiSliderFlags flags =
                 ImGuiSliderFlags_NoRoundToFormat |
                 ImGuiSliderFlags_ColorMarkers |
@@ -4261,6 +4342,7 @@ Edit_state::Edit_state(
                 make_drag_vec3(m_translation, {}, {}, 0.02f, flags, "##Translation", "%.4f")
             );
             ImGui::PopStyleColor(3);
+            ImGui::EndDisabled();
         }
     );
 
@@ -4275,7 +4357,8 @@ Edit_state::Edit_state(
 
     p.add_entry(
         Property_row_id::transform_scale, "Scale",
-        [this]() {
+        [this, is_rotation_only]() {
+            ImGui::BeginDisabled(is_rotation_only);
             const ImGuiSliderFlags flags =
                 ImGuiSliderFlags_NoRoundToFormat |
                 ImGuiSliderFlags_ColorMarkers |
@@ -4289,12 +4372,14 @@ Edit_state::Edit_state(
                 make_drag_vec3(m_scale, {}, {}, 0.02f, flags, "##Scale", "%.4f")
             );
             ImGui::PopStyleColor(3);
+            ImGui::EndDisabled();
         }
     );
 
     p.add_entry(
         Property_row_id::transform_skew, "Skew",
-        [this]() {
+        [this, is_rotation_only]() {
+            ImGui::BeginDisabled(is_rotation_only);
             const ImGuiSliderFlags flags = ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_ColorMarkers;
             ImGui::PushStyleColor(ImGuiCol_ColorMarker0, get_drag_color(0, false));
             ImGui::PushStyleColor(ImGuiCol_ColorMarker1, get_drag_color(1, false));
@@ -4303,6 +4388,7 @@ Edit_state::Edit_state(
                 make_drag_vec3(m_skew, {}, {}, 0.02f, flags, "##Skew", "%.4f")
             );
             ImGui::PopStyleColor(3);
+            ImGui::EndDisabled();
         }
     );
 

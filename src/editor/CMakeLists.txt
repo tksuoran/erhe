@@ -1387,6 +1387,10 @@ erhe_target_sources_grouped(
     transform/live_vertex_writer.hpp
     transform/mesh_component_transform.cpp
     transform/mesh_component_transform.hpp
+    transform/mesh_edit_target.cpp
+    transform/mesh_edit_target.hpp
+    transform/mesh_frame_transform.cpp
+    transform/mesh_frame_transform.hpp
     transform/move_tool.cpp
     transform/move_tool.hpp
     transform/node_edit.cpp

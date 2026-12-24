@@ -829,7 +829,8 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             const bool        is_mirrored = (kind == Frame_vector_kind::bitangent) && (record.handedness < 0.0f);
             const std::size_t color       = is_mirrored ? c_mirrored_bitangent_color : static_cast<std::size_t>(kind);
             m_lines       [color].push_back(erhe::renderer::Line{start, tip});
-            m_line_normals[color].push_back(normal);
+            // The line shader draws a line in the plane of its normal, which holds a tangent or bitangent but not the normal itself.
+            m_line_normals[color].push_back((kind == Frame_vector_kind::normal) ? glm::vec3{0.0f} : normal);
         });
         for (std::size_t color = 0; color < colors.size(); ++color) {
             if (m_lines[color].empty()) {

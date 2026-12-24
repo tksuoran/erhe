@@ -69,6 +69,8 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 - `erhe::graphics`: `Command_buffer::upload_regions_to_buffer()` and `Buffer_transfer_queue::enqueue_regions()` upload
   scattered pieces of a buffer (`Buffer_upload_region`) as one transfer; `erhe::scene_renderer`:
   `Mesh_memory::enqueue_vertex_data_regions()` does so for a vertex pool.
+- `erhe::primitive`: `Primitive_render_shape::set_normal_style()` sets the normal style of a built mesh for an edit that
+  writes its vertices in place.
 - `erhe::primitive`: `write_mesh_edge_line_endpoints()` and `Edge_line_facet` (`edge_line_vertex.hpp`), the edge line
   vertices a primitive build writes for one mesh edge.
 - `erhe::geometry`: `Frame_carry` turns frames about the surface direction too, by the turn that fits the facet edges;

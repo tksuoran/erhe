@@ -7,6 +7,7 @@
 #include "transform/node_edit.hpp"
 #include "transform/point_set_transform.hpp"
 #include "transform/mesh_component_transform.hpp"
+#include "transform/mesh_frame_transform.hpp"
 #include "transform/physics_driven_drag.hpp"
 #include "transform/rotation_inspector.hpp"
 #include "level/kit_connector_snap.hpp"
@@ -464,6 +465,11 @@ public:
     void commit_component_edit ();
     [[nodiscard]] auto is_component_mode      () const -> bool { return shared.component_mode; }
     [[nodiscard]] auto is_component_edit_active() const -> bool;
+    // The gizmo turns the corner frames of the mesh component selection: it has a rotation only
+    // (doc/editor/transform.md "Frame rotation").
+    [[nodiscard]] auto is_frame_rotation_gizmo() const -> bool;
+    // The transform mode setting changed: ends a frame rotation in progress without an operation.
+    void on_component_transform_mode_changed();
 
     // Pointer-driven scalar edit of the mesh component selection
     // (doc/editor/transform.md "Scalar edits"), started from the component
@@ -491,7 +497,8 @@ public:
     [[nodiscard]] auto is_pointer_on_handle  (Scene_view& scene_view) -> bool;
     // The point set whose selected or hovered point anchors the gizmo; null when another producer does.
     [[nodiscard]] auto get_gizmo_point_set   () const -> const IPoint_set*;
-    // The tool toggles; on a point gizmo the translate handles alone, and only while a point is hovered.
+    // The tool toggles; on a point gizmo the translate handles alone, and only while a point is hovered; the rotate handles
+    // alone for a frame rotation.
     [[nodiscard]] auto get_shown_handle_tools() const -> Shown_handle_tools;
     // The point set whose gesture is in progress; null outside one.
     [[nodiscard]] auto get_point_set_edit() const -> const IPoint_set*;
@@ -581,6 +588,7 @@ private:
     // Apply a gizmo-produced world-from-anchor transform to the selected mesh
     // components (used by adjust_* and the numeric edits when component_mode).
     void apply_component_transform(const glm::mat4& updated_world_from_anchor);
+    void on_mesh_component_selection_changed();
 
     Tool_window                         m_window;
     erhe::message_bus::Subscription<Hover_scene_view_message>  m_hover_scene_view_subscription;
@@ -592,6 +600,9 @@ private:
     erhe::message_bus::Subscription<Render_scene_view_message> m_render_scene_view_subscription;
     erhe::message_bus::Subscription<Close_scene_message>       m_close_scene_subscription;
     erhe::message_bus::Subscription<Items_removed_message>     m_items_removed_subscription;
+    erhe::message_bus::Subscription<Mesh_component_mode_changed_message>      m_mesh_component_mode_subscription;
+    erhe::message_bus::Subscription<Mesh_component_selection_changed_message> m_mesh_component_selection_subscription;
+    erhe::message_bus::Subscription<Mesh_geometry_changed_message>            m_mesh_geometry_changed_subscription;
     Transform_tool_drag_command         m_drag_command;
     Transform_tool_cancel_drag_command  m_cancel_drag_command;
     Transform_tool_suspend_connector_snap_command m_suspend_connector_snap_command;
@@ -671,6 +682,7 @@ private:
     [[nodiscard]] auto is_node_selection_driving() const -> bool { return m_component_source == Component_source::none; }
 
     Mesh_component_transform m_component_transform;
+    Mesh_frame_transform     m_frame_transform;
     Point_set_transform      m_point_set_transform;
     IPoint_set*              m_point_set{nullptr}; // the point set anchoring the gizmo while m_component_source is point_set
 

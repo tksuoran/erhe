@@ -7,6 +7,7 @@
 #include "operations/corner_frame_edit.hpp"
 #include "operations/fork_geometry_operation.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -114,7 +115,8 @@ auto can_weld_normals(const App_context& context) -> bool
     return
         (context.mesh_component_selection != nullptr) &&
         context.mesh_component_selection->has_live_mode_selection() &&
-        ((context.mesh_component_selection_tool == nullptr) || !context.mesh_component_selection_tool->is_modal_active());
+        ((context.mesh_component_selection_tool == nullptr) || !context.mesh_component_selection_tool->is_modal_active()) &&
+        ((context.transform_tool == nullptr) || !context.transform_tool->is_component_edit_active());
 }
 
 auto make_normal_weld_operation(App_context& context, const Weld_action action) -> Normal_weld_result
@@ -135,7 +137,7 @@ auto make_normal_weld_operation(App_context& context, const Weld_action action) 
         }
         const std::shared_ptr<erhe::scene::Mesh>        mesh      = entry.mesh.lock();
         const std::shared_ptr<erhe::geometry::Geometry> geometry  = entry.geometry.lock();
-        const bool                                      is_forked = is_fork && is_geometry_shared(*mesh, *geometry);
+        const bool                                      is_forked = is_fork && is_geometry_shared(context, *mesh, *geometry);
         if (!geometry->has_connectivity() || !geometry->has_edge_connectivity()) {
             result.message = fmt::format("mesh '{}' primitive {} has no connectivity", mesh->get_name(), entry.primitive_index);
             return result;

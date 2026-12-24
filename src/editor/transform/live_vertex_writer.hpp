@@ -32,6 +32,13 @@ public:
         const erhe::geometry::Frame_carry&             frames,
         std::span<const GEO::index_t>                  moved_vertices
     );
+    // For an edit that moves nothing: only the normals and tangents of the corners are written.
+    void begin(
+        erhe::scene_renderer::Mesh_memory&             mesh_memory,
+        const erhe::geometry::Geometry&                geometry,
+        const erhe::primitive::Primitive_render_shape& render_shape,
+        std::span<const GEO::index_t>                  corners
+    );
 
     // Allocates nothing once the buffers have their capacity.
     void write(
@@ -51,6 +58,8 @@ private:
         GEO::vec4f   tangent;
         GEO::vec3f   smooth_normal;
     };
+
+    enum class Written_values : unsigned int { frames = 0, positions_and_frames };
 
     enum class Source : unsigned int { position = 0, normal, tangent, smooth_normal };
 
@@ -94,9 +103,17 @@ private:
 
     [[nodiscard]] static auto make_streams(
         const erhe::dataformat::Vertex_format&         vertex_format,
-        std::span<const erhe::primitive::Buffer_range> ranges
+        std::span<const erhe::primitive::Buffer_range> ranges,
+        Written_values                                 written_values
     ) -> std::vector<Stream_target>;
 
+    // The fill and solid wireframe vertices of m_values.
+    void find_vertices(
+        erhe::scene_renderer::Mesh_memory&             mesh_memory,
+        const erhe::geometry::Geometry&                geometry,
+        const erhe::primitive::Primitive_render_shape& render_shape,
+        Written_values                                 written_values
+    );
     void find_edges     (const erhe::geometry::Geometry& geometry, const erhe::geometry::Frame_carry& frames, std::span<const GEO::index_t> moved_vertices);
     void write_copy     (erhe::scene_renderer::Mesh_memory& mesh_memory, const Vertex_copy& copy);
     void write_centroids(erhe::scene_renderer::Mesh_memory& mesh_memory, const erhe::geometry::Geometry& geometry);

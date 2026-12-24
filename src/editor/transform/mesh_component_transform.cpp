@@ -13,13 +13,13 @@
 #include "operations/move_mesh_vertices_operation.hpp"
 #include "operations/operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/set_geometry_attribute_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
-#include "erhe_graphics/device.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_math/math_util.hpp"
@@ -70,38 +70,6 @@ auto to_extrude_normal_mode(const Mesh_transform_mode mode) -> Extrude_normal_mo
         case Mesh_transform_mode::extrude_vertex_normal: return Extrude_normal_mode::vertex;
         default:                                         return Extrude_normal_mode::none;
     }
-}
-
-// Has the gizmo actually moved? Used to defer fork-on-edit to the first real drag
-// (a click on a handle without dragging passes an identity delta and must not fork).
-auto is_nontrivial_delta(const glm::mat4& m) -> bool
-{
-    const glm::mat4 id{1.0f};
-    for (int c = 0; c < 4; ++c) {
-        for (int r = 0; r < 4; ++r) {
-            if (std::abs(m[c][r] - id[c][r]) > 1e-6f) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// Build a right-handed orthonormal rotation with the surface normal as local +Y
-// and the tangent as local +X (the node "sits flat" on the surface, up along the
-// normal). The normal is authoritative; the tangent is orthogonalized against it,
-// falling back to the smallest world axis when degenerate.
-auto make_frame_rotation_normal_up(glm::vec3 normal_ws, glm::vec3 tangent_ws) -> glm::quat
-{
-    const glm::vec3 y = glm::normalize(normal_ws);
-    glm::vec3       x = tangent_ws - glm::dot(tangent_ws, y) * y;
-    if (glm::length(x) < 1e-6f) {
-        const glm::vec3 fallback = erhe::math::min_axis<float>(y);
-        x = fallback - glm::dot(fallback, y) * y;
-    }
-    x = glm::normalize(x);
-    const glm::vec3 z = glm::cross(x, y);
-    return glm::quat_cast(glm::mat3{x, y, z});
 }
 
 // Edge variant: the edge direction is authoritative as local +X, the (blended)
@@ -263,30 +231,6 @@ void apply_corner_texcoords(erhe::geometry::Geometry& geometry, const std::vecto
 }
 
 } // anonymous namespace
-
-// Buffer_info decides the vertex format (it is NOT derived from the attributes
-// at build time), so the plain make_primitive_buffer_info would rebuild a
-// skinned mesh into the non-skinned format, silently dropping joints/weights
-// from the GPU streams - the mesh would stop deforming after a vertex edit,
-// fork or extrude. Same rule as Weight_paint_tool::end_stroke.
-auto make_rebuild_build_info(
-    erhe::scene_renderer::Mesh_memory& mesh_memory,
-    const erhe::scene::Mesh&           mesh
-) -> erhe::primitive::Build_info
-{
-    return erhe::primitive::Build_info{
-        .primitive_types = {
-            .fill_triangles          = true,
-            .fill_triangles_expanded = true,
-            .edge_lines              = true,
-            .corner_points           = true,
-            .centroid_points         = true
-        },
-        .buffer_info = mesh.skin
-            ? mesh_memory.make_skinned_primitive_buffer_info()
-            : mesh_memory.make_primitive_buffer_info()
-    };
-}
 
 auto Mesh_component_transform::gather(App_context& context, const Scalar_topology_step* const topology_step) -> bool
 {
@@ -576,10 +520,7 @@ void Mesh_component_transform::capture_start()
     // mid-drag. commit() releases the holds; the commit operations' primitive
     // rebuild is what brings the variant back.
     for (Group& group : m_groups) {
-        const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-        if (mesh) {
-            group.held_primitive = mesh->begin_optimized_variant_edit(group.primitive_index);
-        }
+        group.begin_hold();
     }
 }
 
@@ -725,10 +666,7 @@ void Mesh_component_transform::commit(App_context& context)
     // rebuild swaps in a fresh Primitive whose optimized variant must be
     // publishable.
     for (Group& group : m_groups) {
-        if (group.held_primitive) {
-            group.held_primitive->release_optimization_hold();
-            group.held_primitive.reset();
-        }
+        group.end_hold();
     }
 
     std::vector<std::shared_ptr<Operation>> operations;
@@ -774,7 +712,7 @@ void Mesh_component_transform::commit(App_context& context)
         }
 
         // Per group: a skinned mesh keeps its joint streams through the rebuild.
-        const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
+        const erhe::primitive::Build_info build_info = make_geometry_edit_build_info(context, *mesh);
 
         // Extruded group: the topology changed, so an in-place vertex move can't be
         // undone back to the original. The live writes left the final positions and frames
@@ -830,16 +768,7 @@ void Mesh_component_transform::commit(App_context& context)
         // subsequent move turns out to be a no-op (dragged out and back). Queued
         // before the Move op so undo reverts the move first, then un-forks.
         if (group.forked) {
-            operations.push_back(
-                std::make_shared<Fork_geometry_operation>(
-                    Fork_geometry_operation::Parameters{
-                        .mesh            = mesh,
-                        .primitive_index = group.primitive_index,
-                        .before          = group.fork_before,
-                        .after           = group.fork_after
-                    }
-                )
-            );
+            operations.push_back(group.make_fork_operation());
         }
 
         // One operation per Geometry: its first group makes it.
@@ -897,23 +826,6 @@ void Mesh_component_transform::commit(App_context& context)
     }
 }
 
-namespace {
-
-[[nodiscard]] auto get_render_shape(const std::weak_ptr<erhe::scene::Mesh>& weak_mesh, const std::size_t primitive_index) -> std::shared_ptr<erhe::primitive::Primitive_render_shape>
-{
-    const std::shared_ptr<erhe::scene::Mesh> mesh = weak_mesh.lock();
-    if (!mesh) {
-        return {};
-    }
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive) {
-        return {};
-    }
-    return primitives[primitive_index].primitive->render_shape;
-}
-
-} // anonymous namespace
-
 void Mesh_component_transform::begin_live_writes(App_context& context)
 {
     if (!m_geometry_edits.empty()) {
@@ -946,7 +858,7 @@ void Mesh_component_transform::begin_live_writes(App_context& context)
         }
     }
     for (Group& group : m_groups) {
-        const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = get_render_shape(group.mesh, group.primitive_index);
+        const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = group.get_render_shape();
         const bool is_written = std::any_of(m_groups.begin(), m_groups.end(), [&render_shape](const Group& other) { return other.live_render_shape == render_shape; });
         if (!group.geometry_edit.has_value() || !render_shape || is_written) {
             continue;
@@ -1003,43 +915,6 @@ void Mesh_component_transform::write_live_state(App_context& context, const erhe
     }
 }
 
-void Mesh_component_transform::fork_group(App_context& context, Group& group)
-{
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-    if (!mesh) {
-        return;
-    }
-    const std::vector<erhe::scene::Mesh_primitive>& current_primitives = mesh->get_primitives();
-    if ((group.primitive_index >= current_primitives.size()) || !current_primitives[group.primitive_index].primitive) {
-        return;
-    }
-    const erhe::scene::Mesh_primitive& shared_mesh_primitive = current_primitives[group.primitive_index];
-    if (!shared_mesh_primitive.primitive->render_shape) {
-        return;
-    }
-    // Record before/after Mesh_primitive for the commit's Fork_geometry_operation.
-    const Geometry_fork fork = make_geometry_fork(context, mesh, group.primitive_index);
-    group.fork_before = fork.before;
-    group.fork_after  = fork.after;
-
-    // Swap the mesh's primitive to the fork in place (no physics change - the
-    // fork is a position-identical copy).
-    std::vector<erhe::scene::Mesh_primitive> new_primitives = current_primitives;
-    new_primitives[group.primitive_index] = group.fork_after;
-    swap_mesh_primitives(mesh, new_primitives);
-
-    // Transfer the drag's optimization hold to the fork: release the object
-    // begin() bracketed, bracket the swapped-in one (dropping its freshly
-    // built variant too). commit() then releases the fork's hold.
-    if (group.held_primitive) {
-        group.held_primitive->release_optimization_hold();
-    }
-    group.held_primitive = mesh->begin_optimized_variant_edit(group.primitive_index);
-
-    group.geometry = fork.geometry;
-    group.forked   = true;
-}
-
 void Mesh_component_transform::extrude_group(App_context& context, Group& group)
 {
     const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
@@ -1076,7 +951,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     }
 
     const erhe::primitive::Normal_style normal_style = original_mesh_primitive.primitive->render_shape->get_normal_style();
-    const erhe::primitive::Build_info   build_info   = make_rebuild_build_info(*context.mesh_memory, *mesh);
+    const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> extrude_primitive = std::make_shared<erhe::primitive::Primitive>(extrude.geometry);
     extrude_primitive->lod_settings = original_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = extrude_primitive->make_renderable_mesh(build_info, normal_style);
@@ -1088,17 +963,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     group.extrude_after.primitive = extrude_primitive;
     group.extrude_after.material  = original_mesh_primitive.material;
 
-    // Swap the mesh's primitive to the extruded copy in place.
-    std::vector<erhe::scene::Mesh_primitive> new_primitives = current_primitives;
-    new_primitives[group.primitive_index] = group.extrude_after;
-    swap_mesh_primitives(mesh, new_primitives);
-
-    // Transfer the drag's optimization hold to the extruded copy - same
-    // reasoning as fork_group() above.
-    if (group.held_primitive) {
-        group.held_primitive->release_optimization_hold();
-    }
-    group.held_primitive = mesh->begin_optimized_variant_edit(group.primitive_index);
+    group.replace_primitive(group.extrude_after);
 
     // Redirect the component selection onto the extruded geometry, carrying the
     // post-extrude selection sets (the moved duplicates / re-pointed facets). The
@@ -1464,25 +1329,9 @@ void Mesh_component_transform::notify_group_bounds(const Group& group)
 
 void Mesh_component_transform::fork_shared_groups(App_context& context)
 {
-    // Fork-on-first-move: if fork mode is on and a group's geometry is shared by
-    // another mesh, deep-copy the geometry onto a new primitive for THIS mesh only -
-    // BEFORE touching any positions - so the other instances never move.
-    const bool fork_mode =
-        (context.editor_settings != nullptr) &&
-        (context.editor_settings->geometry_edit_mode == Geometry_edit_mode::fork);
-    if (!fork_mode) {
-        return;
-    }
     for (Group& group : m_groups) {
-        const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-        if (!mesh || !group.geometry) {
-            continue;
-        }
-        if (group.before_local.size() != group.vertices.size()) {
-            continue;
-        }
-        if (!group.forked && is_geometry_shared(*mesh, *group.geometry)) {
-            fork_group(context, group);
+        if (group.before_local.size() == group.vertices.size()) {
+            group.fork_if_shared(context);
         }
     }
 }
@@ -2179,38 +2028,10 @@ void Mesh_component_transform::cancel(App_context& context)
     m_topology_rebuild  = {};
 
     revert_live_writes(context);
+    // An edit that ran on a copy never wrote the before primitive's vertices; with it back,
+    // Mesh_component_selection::is_live() makes the pre-edit selection entry live again.
     for (Group& group : m_groups) {
-        const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-        if (mesh && (group.extruded || group.forked)) {
-            // The edit ran on a copy: swapping the before primitive back
-            // restores the positions, the GPU buffers (never touched) and -
-            // since Mesh_component_selection::is_live() follows the mesh's
-            // current geometry - the pre-edit selection entry.
-            std::vector<erhe::scene::Mesh_primitive> primitives = mesh->get_primitives();
-            if (group.primitive_index < primitives.size()) {
-                primitives[group.primitive_index] = group.extruded ? group.extrude_before : group.fork_before;
-                swap_mesh_primitives(mesh, primitives);
-            }
-        }
-
-        // Release the hold begin() took (transferred by fork / extrude). The
-        // restored primitive lost its optimized variant when the edit began,
-        // and no commit rebuild brings it back, so queue the re-optimization
-        // (Primitive::publish_optimized_render_shape: the edit's end queues it).
-        if (group.held_primitive) {
-            group.held_primitive->release_optimization_hold();
-            group.held_primitive.reset();
-        }
-        if (mesh && group.geometry) {
-            const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
-            if (
-                build_info.buffer_info.optimize_meshes &&
-                (context.graphics_device != nullptr) &&
-                context.graphics_device->supports_worker_contexts()
-            ) {
-                kickoff_deferred_finalize(context, mesh);
-            }
-        }
+        group.end_cancelled(context, group.extruded ? &group.extrude_before : group.forked ? &group.fork_before : nullptr);
     }
     // Drop the edit's references (a fork / extrude copy and its primitive) so
     // the dormant selection entry keyed on the copy expires.
@@ -2304,6 +2125,14 @@ auto Mesh_component_transform::references_item_host(const erhe::Item_host* const
         }
     }
     return false;
+}
+
+auto Mesh_component_transform::references_any(const std::unordered_set<const erhe::Item_base*>& items) const -> bool
+{
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [&items](const Group& group) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
+        return !mesh || items.contains(static_cast<const erhe::Item_base*>(mesh.get()));
+    });
 }
 
 void Mesh_component_transform::collect_corrected_texcoords(const Geometry_edit& edit, std::vector<Corner_texcoord_change>& out)

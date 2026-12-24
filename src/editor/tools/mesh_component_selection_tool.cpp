@@ -17,6 +17,7 @@
 #include "operations/operation_stack.hpp"
 #include "operations/operations_window.hpp"
 #include "operations/set_edge_sharpness_operation.hpp"
+#include "operations/set_geometry_attribute_operation.hpp"
 #include "renderers/id_renderer.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_root.hpp"
@@ -64,6 +65,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -2040,7 +2042,7 @@ auto Mesh_component_selection_tool::perform_loop_cut(
         erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates
     });
 
-    const erhe::primitive::Build_info           build_info      = make_rebuild_build_info(*m_context.mesh_memory, *mesh);
+    const erhe::primitive::Build_info           build_info      = make_geometry_edit_build_info(m_context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(after_geometry);
     after_primitive->lod_settings = before_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, before_mesh_primitive.primitive->render_shape->get_normal_style());
@@ -3002,7 +3004,7 @@ auto Mesh_component_selection_tool::commit_knife_cut(
         erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates
     });
 
-    const erhe::primitive::Build_info           build_info      = make_rebuild_build_info(*m_context.mesh_memory, *mesh);
+    const erhe::primitive::Build_info           build_info      = make_geometry_edit_build_info(m_context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(destination);
     after_primitive->lod_settings = before_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, before_mesh_primitive.primitive->render_shape->get_normal_style());
@@ -3223,7 +3225,7 @@ auto Mesh_component_selection_tool::perform_inset(
         return true;
     }
 
-    const erhe::primitive::Build_info           build_info      = make_rebuild_build_info(*m_context.mesh_memory, *mesh);
+    const erhe::primitive::Build_info           build_info      = make_geometry_edit_build_info(m_context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(after_geometry);
     after_primitive->lod_settings = before_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, before_mesh_primitive.primitive->render_shape->get_normal_style());
@@ -3714,7 +3716,7 @@ auto Mesh_component_selection_tool::perform_bevel(
         return true;
     }
 
-    const erhe::primitive::Build_info           build_info      = make_rebuild_build_info(*m_context.mesh_memory, *mesh);
+    const erhe::primitive::Build_info           build_info      = make_geometry_edit_build_info(m_context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(after_geometry);
     after_primitive->lod_settings = before_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, before_mesh_primitive.primitive->render_shape->get_normal_style());
@@ -4963,9 +4965,7 @@ void Mesh_component_selection_tool::viewport_toolbar()
         weld_toolbar();
         gesture_toolbar();
         edit_mode_toolbar();
-        if (is_topology_edit_mode(mode)) {
-            transform_toolbar();
-        }
+        transform_toolbar();
         ImGui::Separator();
         select_menu();
         vectors_menu();
@@ -5064,31 +5064,55 @@ void Mesh_component_selection_tool::edit_mode_toolbar()
 
 void Mesh_component_selection_tool::transform_toolbar()
 {
-    // Transform mode: how the gizmo transforms the selected components. Move
-    // translates/rotates/scales them in place; Extrude duplicates the selection
-    // boundary, bridges it with new faces, then moves the duplicates along the gizmo
-    // delta; Extrude (Group Normal) does the same topology change but slides each
-    // disjoint subset along its own average normal; Extrude (Vertex Normal) slides each
-    // vertex along its own normal; Edge Slide / Vertex Slide map the gizmo translation to
-    // the slide factor. The item order matches the Mesh_transform_mode enum values
-    // (move, extrude, extrude_group_normal, extrude_vertex_normal, edge_slide, vertex_slide).
-    int               transform_index   = static_cast<int>(m_context.editor_settings->transform_mode);
-    const char* const transform_items[] = {"Move", "Extrude", "Extrude (Group Normal)", "Extrude (Vertex Normal)", "Edge Slide", "Vertex Slide"};
-    if (erhe::imgui::combo_fit_width("##mesh_transform_mode", &transform_index, transform_items, IM_ARRAYSIZE(transform_items))) {
-        m_context.editor_settings->transform_mode = static_cast<Mesh_transform_mode>(transform_index);
+    // What the gizmo does to the selected components. Corner mode has the frame rotations only, and its own setting, so
+    // the mode of the other component modes stays (doc/editor/transform.md "Frame rotation").
+    class Mode_item
+    {
+    public:
+        Mesh_transform_mode mode;
+        const char*         label;
+    };
+    static constexpr Mode_item mode_items[] = {
+        {Mesh_transform_mode::move,                  "Move"},
+        {Mesh_transform_mode::extrude,               "Extrude"},
+        {Mesh_transform_mode::extrude_group_normal,  "Extrude (Group Normal)"},
+        {Mesh_transform_mode::extrude_vertex_normal, "Extrude (Vertex Normal)"},
+        {Mesh_transform_mode::edge_slide,            "Edge Slide"},
+        {Mesh_transform_mode::vertex_slide,          "Vertex Slide"},
+        {Mesh_transform_mode::rotate_normals,        "Rotate Normals"},
+        {Mesh_transform_mode::rotate_frames,         "Rotate Frames"}
+    };
+    const bool                         is_corner_mode = m_mesh_component_selection.get_mode() == Mesh_component_mode::corner;
+    const Mesh_transform_mode          active_mode    = get_component_transform_mode(m_context);
+    std::array<Mesh_transform_mode, 8> modes {};
+    std::array<const char*, 8>         labels{};
+    int                                item_count{0};
+    int                                item_index{0};
+    for (const Mode_item& item : mode_items) {
+        if (is_corner_mode && !is_frame_transform_mode(item.mode)) {
+            continue;
+        }
+        item_index = (item.mode == active_mode) ? item_count : item_index;
+        modes [item_count] = item.mode;
+        labels[item_count] = item.label;
+        ++item_count;
+    }
+    if (erhe::imgui::combo_fit_width("##mesh_transform_mode", &item_index, labels.data(), item_count)) {
+        (is_corner_mode ? m_context.editor_settings->corner_transform_mode : m_context.editor_settings->transform_mode) = modes[item_index];
         m_context.app_settings->settings_store().touch();
+        m_context.transform_tool->on_component_transform_mode_changed();
     }
     const bool transform_mode_hovered = ImGui::IsItemHovered();
     // The move mode's vertex / edge snap (doc/editor/transform.md "Snap
     // to vertices / edges").
-    if ((m_context.editor_settings->transform_mode == Mesh_transform_mode::move) && (m_context.transform_tool != nullptr)) {
+    if ((active_mode == Mesh_transform_mode::move) && (m_context.transform_tool != nullptr)) {
         ImGui::Checkbox("Snap", &m_context.transform_tool->shared.settings.snap_to_components);
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Snap to vertices / edges: while a move drag of mesh components runs, the anchor snaps to the nearest vertex or edge of the facet under the pointer (within 10 px; the dragged vertices excluded)");
         }
     }
     if (transform_mode_hovered) {
-        ImGui::SetTooltip("Move: drag moves the selected components. Extrude: drag extrudes them (new faces) then moves. Extrude (Group Normal): extrudes, then each disjoint subset slides along its own average normal by the drag amount. Extrude (Vertex Normal): extrudes, then each vertex slides along its own normal. Edge Slide: the selected edge loops slide along their rails by the drag along the nearest vertex's rail. Vertex Slide: each selected vertex slides toward the neighbour the drag points at. G starts a slide from the pointer in any transform mode (Enter / click confirms, Escape / right click cancels, E even, F flipped, C or Alt unclamped).");
+        ImGui::SetTooltip("Rotate Normals: turns the normal of every selected corner by the same rotation; tangents stay square to them. Rotate Frames: turns normals and tangents together.%s", is_corner_mode ? "" : " Move: drag moves the selected components. Extrude: drag extrudes them (new faces) then moves. Extrude (Group Normal): extrudes, then each disjoint subset slides along its own average normal by the drag amount. Extrude (Vertex Normal): extrudes, then each vertex slides along its own normal. Edge Slide: the selected edge loops slide along their rails by the drag along the nearest vertex's rail. Vertex Slide: each selected vertex slides toward the neighbour the drag points at. G starts a slide from the pointer in any transform mode (Enter / click confirms, Escape / right click cancels, E even, F flipped, C or Alt unclamped).");
     }
 }
 

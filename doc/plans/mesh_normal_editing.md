@@ -44,12 +44,12 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - **S1 Frame library:** built (`doc/erhe/geometry.md` "Corner frames"). The corner sets need `process_flag_build_edges`.
 - **S2 Operation and MCP:** built (`doc/editor/operations.md` "Corner frame edits"). `make_set_corner_frames_operation()` is the entry point for S7, S9 and S10.
-- **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
+- **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Open: Metal, and the headset view on a device.
 - **S4 Vertex moves keep frames:** built (`doc/editor/transform.md`, `doc/erhe/geometry.md` "Corner frames"). For S7: `Live_vertex_writer` writes every drawn vertex copy, and `Geometry_edit` joins the groups on one Geometry. Open: the OpenGL, Metal and null forms of `upload_regions_to_buffer()` are not compiled; `facet_centroid` is not recomputed by a move, so centroid points stay behind.
-- **S5 Modes and corner selection:** built (`doc/editor/mesh_component_selection.md`). `Mesh_component_selection::get_selected_corners()` gives the corners any mode's selection names: S5b, S7, S9 and S10 start from it. Corner mode has no gizmo until S7.
+- **S5 Modes and corner selection:** built (`doc/editor/mesh_component_selection.md`). `Mesh_component_selection::get_selected_corners()` gives the corners any mode's selection names: S5b, S7, S9 and S10 start from it.
 - **S5b Weld and Unweld:** built (`doc/editor/mesh_component_selection.md` "Welded corners and hard edges", `doc/erhe/geometry.md`). For S7, S9 and S10: pass `Shared_geometry_edit::geometry_edit_mode` to `make_set_corner_frames_operation()`, so Fork and Shared apply; S7 drops the cached weld state during a live normal drag.
 - **S6 Vector display:** built (`doc/editor/mesh_component_selection.md` "Frame vectors"). For S7: `on_corner_frames_edited()` with `Welded_groups::changed` on the first step that splits welded corners, then `kept`. For S8: `get_frame_vectors()` gives the start and tip of each drawn vector. Open: a row hovered in the Geometry Spreadsheet shows no vectors.
-- **S7 Gizmo:** Rotate Normals and Rotate Frames modes in new `transform/mesh_frame_transform.*`. Check: drag equals commit, one undo entry, cancel, shared geometry forks.
+- **S7 Gizmo:** built (`doc/editor/transform.md`): Rotate Normals and Rotate Frames, `Mesh_frame_transform`. For S8: a tip drag is the same edit with a rotation of its own. Open: the clipboard is no user of a Geometry, so an in-place edit changes a later paste; Shared mode leaves the brush's own built primitive stale; the Geometry Spreadsheet and `set_mesh_attribute_values` edit all instances in both modes.
 - **S8 Tip drag:** grab the tip of one vector and swing it. Check: scripted pointer input.
 - **S9 Properties:** numeric rows that show "mixed" when values differ. Check: type a value and read it back.
 - **S10 Commands:** Reset (smooth, flat, by angle), Flatten, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
@@ -58,7 +58,6 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 ## Risks
 
-- Instances of one brush at one scale share the brush's Geometry and Primitive. An in-place edit changes every instance in the scene, and the brush's Geometry without rebuilding the brush's own Primitive, so later instances draw stale buffers. `is_geometry_shared()` looks at the meshes of the scene only, so an edit of a brush's single instance still changes the brush. S7 makes a brush count as a user of its Geometry, for every component edit, and its check includes a brush with one instance.
 - A graph output is replaced at every new evaluation, and a kit piece on a parameter change and at scene load; hand edits are then lost without a message (ruling Q8).
 - Corners whose normals agree count as welded, so a vertex pulled out of a flat subdivided face shades smooth until its corners are unwelded.
 

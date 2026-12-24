@@ -303,6 +303,20 @@ auto Brush::find_scaled(const std::shared_ptr<erhe::primitive::Primitive>& primi
     return nullptr;
 }
 
+auto Brush::uses_geometry(const erhe::geometry::Geometry& geometry) const -> bool
+{
+    const auto is_built_from = [&geometry](const std::shared_ptr<erhe::primitive::Primitive>& primitive) -> bool {
+        return primitive && primitive->render_shape && (primitive->render_shape->get_geometry_const().get() == &geometry);
+    };
+    const auto is_given = [&geometry](const std::shared_ptr<erhe::geometry::Geometry>& part) -> bool { return part.get() == &geometry; };
+    return
+        is_given(m_geometry_slot.get_geometry_if_ready()) ||
+        std::any_of(m_data.part_geometries.begin(), m_data.part_geometries.end(), is_given) ||
+        std::any_of(m_scaled_entries.begin(), m_scaled_entries.end(), [&is_built_from](const Scaled& scaled) {
+            return is_built_from(scaled.primitive) || std::any_of(scaled.part_primitives.begin(), scaled.part_primitives.end(), is_built_from);
+        });
+}
+
 auto Brush::get_part_count() const -> std::size_t
 {
     return std::max<std::size_t>(1, m_data.part_geometries.size());

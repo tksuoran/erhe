@@ -68,7 +68,8 @@ selection commands and gestures work in all four. `is_topology_edit_mode()`
 holds for vertex, edge and face mode only: a corner has no position of its own,
 so in corner mode
 
-- the transform gizmo is hidden and no transform mode or slide moves a point;
+- the gizmo turns normals or tangent frames (`doc/editor/transform.md` "Frame
+  rotation") and no transform mode or slide moves a point;
 - the topology commands, keys and buttons (delete, dissolve, merge, split, rip,
   separate, fill, connect, bridge, flip, recalculate, smooth, inset, bevel,
   loop cut, knife, the Conway and subdivision operations, align) decline: the
@@ -92,7 +93,8 @@ whole toolbar fits the viewport of the default layout:
 | Weld, Unweld: enabled with a selection, the tooltip says what they do in the mode | Point, Corner, Edge, Face |
 | Gesture combo, and the brush radius with Paint | Point, Corner, Edge, Face |
 | Shared / Fork combo | Point, Corner, Edge, Face |
-| Transform mode combo, and Snap with Move | Point, Edge, Face |
+| Transform mode combo: Rotate Normals and Rotate Frames, and outside Corner mode the moves, extrudes and slides | Point, Corner, Edge, Face |
+| Snap with Move | Point, Edge, Face |
 | Select menu: All, None, Invert, Linked | Point, Corner, Edge, Face |
 | Vectors menu: which frame vectors are drawn, and their length (section 5) | Point, Corner, Edge, Face |
 | Crease menu: "Loop stops at creases"; in Edge mode also the crease sharpness of the selected edges | Point, Corner, Edge |
@@ -628,7 +630,7 @@ run-time allocation discipline in `AGENTS.md`).
 corner or edge mode has drawn. `Mesh_geometry_changed_message` drops the entry
 of the changed mesh, the next use computes it again, and leaving the component
 modes drops all. A vertex drag keeps the groups, since stored frames turn with
-the surface.
+the surface; a frame rotation makes them again at the steps that weld or split.
 
 - Welded corners share one mark. For all corners of a point it is on the point;
   for a part of them it is on the surface between their faces, for two corners
@@ -689,7 +691,8 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   thicker, in the view the pointer is over.
 - **Others**, with "Unselected Too" (`Mesh_vector_elements::all`): dimmed and a
   pixel thinner, for the meshes with a selection and the hovered mesh.
-- Hidden parts are drawn at the debug lines' hidden strength.
+- Hidden parts are drawn at the debug lines' hidden strength. A tangent that is turned
+  into the surface is one.
 
 The settings are fields of `Mesh_component_style`: by default the normals of the
 selected and hovered elements, 0.5 times the mean edge length of the mesh long
@@ -711,7 +714,7 @@ with the Geometry and the corners whose points, faces or frames were written.
 length: the vertex drag of `Mesh_component_transform` calls it at every step.
 `Welded_groups::changed` drops the weld state and makes the lists again, which costs
 as much as a change of the mesh; an edit that splits welded corners passes it at its
-first step and `kept` after that.
+first step and `kept` after that, as `Mesh_frame_transform` does.
 
 **Reading them.** `get_frame_vectors(view, out)` fills the vectors as drawn in a
 viewport, the highlighted ones first: mesh, primitive, the corners that share the
@@ -828,13 +831,15 @@ in place of the object selection:
   `Move_mesh_vertices_operation` per moved primitive (a `Compound_operation`
   for several) rebuilds the primitive and is the undo entry. The edit keeps
   the same `Geometry` object, so the selection stays live through it.
-- With `geometry_edit_mode` fork, a `Geometry` shared with another mesh is
-  forked on the first real move and the fork is recorded as its own undoable
-  operation, so the other meshes keep their shape.
+- With `geometry_edit_mode` fork, a `Geometry` with another user, a mesh or a
+  brush (`doc/editor/operations.md` "Shared geometry"), is forked on the first
+  real move and the fork is part of the undo entry, so the others keep their shape.
 - `transform_mode` (`Mesh_transform_mode`, scene-view toolbar) picks move,
   extrude (duplicate the selection boundary, bridge it with new faces, then
   move along the gizmo delta, or along the group or vertex normals), or the
   edge / vertex slides (`doc/editor/transform.md` "Scalar edits").
+- Rotate Normals and Rotate Frames turn the corner frames and are the modes of
+  Corner mode (`Mesh_frame_transform`, `doc/editor/transform.md` "Frame rotation").
 - Escape (`Mesh_component_transform::cancel()`) restores the drag-start state
   and queues nothing.
 
@@ -868,7 +873,8 @@ in place of the object selection:
   case `mesh_component_flush_and_select_all` covers the face-to-vertex flush
   and select all in CI.
 - `py -3 scripts/normal_edit_verify.py --only corner` checks the mode buttons
-  and corner mode, `--only display` the frame vectors (`doc/testing.md`).
+  and corner mode, `--only display` the frame vectors, `--only gizmo` the frame rotation
+  (`doc/testing.md`).
 
 ## 10. Future work
 

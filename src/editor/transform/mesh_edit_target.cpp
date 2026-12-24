@@ -1,0 +1,153 @@
+#include "transform/mesh_edit_target.hpp"
+
+#include "app_context.hpp"
+#include "config/generated/editor_settings_config.hpp"
+#include "operations/async_raytrace_kickoff_operation.hpp"
+#include "operations/fork_geometry_operation.hpp"
+#include "operations/mesh_primitive_swap.hpp"
+#include "operations/set_geometry_attribute_operation.hpp"
+
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_graphics/device.hpp"
+#include "erhe_math/math_util.hpp"
+#include "erhe_primitive/primitive.hpp"
+
+#include <cmath>
+#include <vector>
+
+namespace editor {
+
+auto Mesh_edit_target::get_render_shape() const -> std::shared_ptr<erhe::primitive::Primitive_render_shape>
+{
+    const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
+    if (!locked_mesh) {
+        return {};
+    }
+    const std::vector<erhe::scene::Mesh_primitive>& primitives = locked_mesh->get_primitives();
+    if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive) {
+        return {};
+    }
+    return primitives[primitive_index].primitive->render_shape;
+}
+
+void Mesh_edit_target::begin_hold()
+{
+    const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
+    if (locked_mesh) {
+        held_primitive = locked_mesh->begin_optimized_variant_edit(primitive_index);
+    }
+}
+
+void Mesh_edit_target::end_hold()
+{
+    if (held_primitive) {
+        held_primitive->release_optimization_hold();
+        held_primitive.reset();
+    }
+}
+
+void Mesh_edit_target::replace_primitive(const erhe::scene::Mesh_primitive& mesh_primitive)
+{
+    const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
+    if (!locked_mesh) {
+        return;
+    }
+    std::vector<erhe::scene::Mesh_primitive> primitives = locked_mesh->get_primitives();
+    if (primitive_index >= primitives.size()) {
+        return;
+    }
+    primitives[primitive_index] = mesh_primitive;
+    if (locked_mesh->get_item_host() != nullptr) {
+        swap_mesh_primitives(locked_mesh, primitives);
+    } else {
+        locked_mesh->set_primitives(primitives); // removed from its scene during the edit
+    }
+    if (held_primitive) {
+        end_hold();
+        begin_hold();
+    }
+}
+
+void Mesh_edit_target::fork_if_shared(App_context& context)
+{
+    const std::shared_ptr<erhe::scene::Mesh>                              locked_mesh  = mesh.lock();
+    const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = get_render_shape();
+    if (
+        forked || !locked_mesh || !render_shape || !geometry ||
+        (context.editor_settings->geometry_edit_mode != Geometry_edit_mode::fork) ||
+        !is_geometry_shared(context, *locked_mesh, *geometry)
+    ) {
+        return;
+    }
+    const Geometry_fork fork = make_geometry_fork(context, locked_mesh, primitive_index);
+    fork_before = fork.before;
+    fork_after  = fork.after;
+    replace_primitive(fork_after);
+    geometry = fork.geometry;
+    forked   = true;
+}
+
+auto Mesh_edit_target::make_fork_operation() const -> std::shared_ptr<Operation>
+{
+    if (!forked) {
+        return {};
+    }
+    return std::make_shared<Fork_geometry_operation>(
+        Fork_geometry_operation::Parameters{
+            .mesh            = mesh.lock(),
+            .primitive_index = primitive_index,
+            .before          = fork_before,
+            .after           = fork_after,
+            .description     = {},
+            .content         = Fork_content::same_elements
+        }
+    );
+}
+
+void Mesh_edit_target::end_cancelled(App_context& context, const erhe::scene::Mesh_primitive* const before)
+{
+    const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
+    end_hold();
+    if (locked_mesh && (before != nullptr)) {
+        if (before == &fork_before) {
+            carry_component_selection(context, locked_mesh, primitive_index, geometry, fork_before.primitive->render_shape->get_geometry_const());
+        }
+        replace_primitive(*before);
+    }
+    if (
+        locked_mesh &&
+        make_geometry_edit_build_info(context, *locked_mesh).buffer_info.optimize_meshes &&
+        (context.graphics_device != nullptr) &&
+        context.graphics_device->supports_worker_contexts()
+    ) {
+        kickoff_deferred_finalize(context, locked_mesh);
+    }
+}
+
+auto is_nontrivial_delta(const glm::mat4& m) -> bool
+{
+    const glm::mat4 id{1.0f};
+    for (int c = 0; c < 4; ++c) {
+        for (int r = 0; r < 4; ++r) {
+            if (std::abs(m[c][r] - id[c][r]) > 1e-6f) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+auto make_frame_rotation_normal_up(const glm::vec3 normal_ws, const glm::vec3 tangent_ws) -> glm::quat
+{
+    const glm::vec3 y = glm::normalize(normal_ws);
+    glm::vec3       x = tangent_ws - glm::dot(tangent_ws, y) * y;
+    if (glm::length(x) < 1e-6f) {
+        const glm::vec3 fallback = erhe::math::min_axis<float>(y);
+        x = fallback - glm::dot(fallback, y) * y;
+    }
+    x = glm::normalize(x);
+    const glm::vec3 z = glm::cross(x, y);
+    return glm::quat_cast(glm::mat3{x, y, z});
+}
+
+} // namespace editor

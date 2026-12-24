@@ -1969,6 +1969,12 @@ auto Primitive_render_shape::get_normal_style() const -> Normal_style
     return m_normal_style;
 }
 
+void Primitive_render_shape::set_normal_style(const Normal_style normal_style)
+{
+    const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+    m_normal_style = normal_style;
+}
+
 auto Primitive_render_shape::make_buffer_mesh_build_locked(const Buffer_info& buffer_info, const Lod_settings* const lod_settings) -> bool
 {
     const std::shared_ptr<Triangle_soup> triangle_soup = get_triangle_soup();

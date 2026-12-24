@@ -3537,7 +3537,7 @@ auto Mcp_server::query_selection(const json& args) -> std::string
         result["mesh_component_mode"] = mesh_component_mode_lc(m_context.mesh_component_selection->get_mode());
     }
     if (m_context.editor_settings != nullptr) {
-        result["transform_mode"] = std::string{::to_string(m_context.editor_settings->transform_mode)};
+        result["transform_mode"] = std::string{::to_string(get_component_transform_mode(m_context))};
     }
     return make_json_content(result).dump();
 }

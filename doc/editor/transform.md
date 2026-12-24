@@ -72,6 +72,67 @@ meshes stay smooth and hand-set normals keep their angle.
 `scripts/normal_edit_verify.py --only move` checks the held bytes against the
 committed ones, undo, redo and cancel.
 
+`Mesh_edit_target` (`transform/mesh_edit_target.hpp`) is what the vertex edits and
+the frame rotation share per mesh primitive: the hold that keeps an optimized build
+away, the fork of a shared Geometry (`doc/editor/operations.md` "Shared geometry"),
+and the primitive a cancel puts back.
+
+## Frame rotation
+
+`Mesh_frame_transform` (`transform/mesh_frame_transform.hpp`) turns the corner frames
+(`doc/erhe/geometry.md` "Corner frames") of the corners that `get_selected_corners()`
+names, in Point, Corner, Edge and Face mode. Points stay where they are. The two
+transform modes are
+
+- **Rotate Normals** (`rotate_normals`): turns the normal; the tangent is made square
+  to it again (`set_normal()`).
+- **Rotate Frames** (`rotate_frames`): turns normal and tangent together.
+
+**The mode setting.** `corner_transform_mode` is the transform mode of Corner mode,
+where only these two act, by default Rotate Normals. `transform_mode` is that of
+Point, Edge and Face mode. Neither changes the other, so each component mode comes
+back with the mode the user chose for it. `get_component_transform_mode()` gives the
+one in force, and MCP `set_transform_mode` sets it.
+
+**The rotation** is one turn R in the world from the drag start, applied to the start
+frame of every corner, so corners with different normals keep the angles between them.
+With M the 3 x 3 part of world_from_node, the normal and tangent in mesh space become
+
+    n' = normalize(transpose(M) R transpose(inverse(M)) n)
+    t' = normalize(inverse(M) R M t)
+
+The fill shader shows the normal by the inverse transpose of M and the tangent by M, so
+on the screen both turn by exactly R under any scale, mirrored ones included. n' stays
+square to t', and the handedness stays. A corner whose stored frame does not change is
+not an edit, for example a normal turned about itself.
+
+**The gizmo** shows the rotate rings alone, whatever the toolbar's gizmo switches say, at
+the place a component move has it (the mean of the selected points). Snapping, the
+readout and the coordinate systems are those of a component rotation; the Selection
+system has the mean normal of the selected corners as Y and their mean tangent as X, and
+Local is the first mesh's node. In the Transform window the rotation is active and the
+other rows are disabled; MCP `transform_selection` refuses their arguments.
+
+**A drag.** The first step that turns something forks a shared Geometry in Fork mode.
+Each step computes from the start frames, writes the Geometry and the normals and tangents
+of every GPU copy (`Live_vertex_writer`), and moves the drawn vectors; the held bytes are
+those of the commit. A primitive of another normal style shows its stored corner normals
+from that step on, and its other corners store the normal they show. The weld state is
+made again only by a step that welds or splits corners of a point. The commit puts the
+start back and queues `make_set_corner_frames_operation()` for each Geometry as one undo
+entry, "Rotate Normals" or "Rotate Frames"; an edit that ends where it began queues
+nothing.
+
+**What cancels it**, with everything as before the drag: Escape, MCP
+`cancel_component_edit`, a change of the component mode, the transform mode or the
+selection, the removal of an edited node, and the close of its scene. Undo and Weld are
+refused while it is held.
+
+One step on half the faces of a sphere of 73344 corners takes 0.1 to 0.2 s in a debug
+build, frame included; a face move of the same selection takes 0.12 s.
+
+`scripts/normal_edit_verify.py --only gizmo` checks this section.
+
 ## Scalar edits
 
 `Mesh_component_transform` has, beside its gizmo-matrix path, a scalar path
@@ -330,7 +391,7 @@ next press starts a new drag.
 
 - Escape (`Transform_tool.cancel_drag`, any modifiers, so the connector
   snap's suspend key or the grid snap's Ctrl may be held) cancels a pointer
-  drag of nodes; it consumes the key only then. While the drag runs, the
+  drag of nodes or mesh components; it consumes the key only then. While the drag runs, the
   key bindings of the drag command's host (the Transform tool) dispatch
   before all others (`doc/erhe/commands.md` "Binding model"), so the cancel
   wins over earlier mask-less Escape bindings such as the log window's pause.

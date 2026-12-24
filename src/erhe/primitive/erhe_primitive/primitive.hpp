@@ -432,6 +432,8 @@ public:
     [[nodiscard]] auto get_renderable_mesh        () const -> const Buffer_mesh& { return m_renderable_mesh; }
     // The normal style of the last Geometry build (corner_normals before one).
     [[nodiscard]] auto get_normal_style           () const -> Normal_style;
+    // For an edit that writes the vertices of the built mesh as a build of that style would.
+    void               set_normal_style           (Normal_style normal_style);
 
     // Deferred edge-lines finalize (glTF import): the load path builds a
     // fill-only buffer mesh straight from the triangle soup; the deferred

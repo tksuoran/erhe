@@ -1,29 +1,12 @@
 #include "transform/point_set_transform.hpp"
 
 #include "tools/point_set_tool.hpp"
+#include "transform/mesh_edit_target.hpp"
 #include "transform/transform_tool.hpp"
 
-#include <cmath>
 #include <optional>
 
 namespace editor {
-
-namespace {
-
-[[nodiscard]] auto is_nontrivial_delta(const glm::mat4& world_delta) -> bool
-{
-    const glm::mat4 identity{1.0f};
-    for (int column = 0; column < 4; ++column) {
-        for (int row = 0; row < 4; ++row) {
-            if (std::abs(world_delta[column][row] - identity[column][row]) > 1e-6f) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-} // anonymous namespace
 
 auto Point_set_transform::update_anchor(IPoint_set& point_set, Transform_tool_shared& shared) -> bool
 {

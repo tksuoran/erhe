@@ -1792,6 +1792,9 @@ auto Mcp_server::action_transform_selection(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
+    if (transform_tool->is_frame_rotation_gizmo() && (translation.has_value() || scale.has_value() || skew.has_value())) {
+        return make_error_content("transform_selection: the transform modes rotate_normals and rotate_frames take rotation_xyzw only");
+    }
     Surface_options surface;
     if (!read_surface_arguments(args, surface, parse_error)) {
         return make_error_content("transform_selection: " + parse_error);

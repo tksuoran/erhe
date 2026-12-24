@@ -35,6 +35,9 @@ enum class Shared_geometry_edit : unsigned int {
     geometry_edit_mode  = 1  // the editor's Shared / Fork setting, as for a component move
 };
 
+// Why the corner frames of the mesh primitive cannot be edited; empty when they can.
+[[nodiscard]] auto get_corner_frame_edit_refusal(const erhe::scene::Mesh& mesh, std::size_t primitive_index) -> std::string;
+
 // The one undoable operation that applies the edits (doc/editor/operations.md "Corner frame edits").
 // Checks the input and changes no mesh. Returns null with out_error set when the mesh cannot be edited or the input is invalid.
 [[nodiscard]] auto make_set_corner_frames_operation(

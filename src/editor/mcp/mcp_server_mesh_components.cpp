@@ -1270,7 +1270,7 @@ auto Mcp_server::action_set_mesh_corner_frames(const json& args) -> std::string
         requests[i].corner = corners[i];
     }
 
-    const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, Shared_geometry_edit::all_instances, {}, error);
+    const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, Shared_geometry_edit::geometry_edit_mode, {}, error);
     if (!operation) {
         return refuse(error);
     }
@@ -2364,10 +2364,22 @@ auto Mcp_server::action_set_transform_mode(const json& args) -> std::string
     if (m_context.editor_settings == nullptr) {
         return make_error_content("Editor settings not available");
     }
-    const std::string   mode_str = args.value("mode", "");
-    Mesh_transform_mode mode     = Mesh_transform_mode::move;
-    if (!::from_string(mode_str, mode)) {
-        return make_error_content("Invalid mode: " + mode_str + " (move, extrude, extrude_group_normal, extrude_vertex_normal, edge_slide, vertex_slide)");
+    if (!args.contains("mode") && !args.contains("geometry_edit_mode")) {
+        return make_error_content("Give mode and / or geometry_edit_mode");
+    }
+    // The setting of the active component mode: corner mode has its own.
+    const bool is_corner_mode =
+        (m_context.mesh_component_selection != nullptr) &&
+        (m_context.mesh_component_selection->get_mode() == Mesh_component_mode::corner);
+    Mesh_transform_mode mode = get_component_transform_mode(m_context);
+    if (args.contains("mode")) {
+        const json& value = args.at("mode");
+        if (!value.is_string() || !::from_string(value.get<std::string>(), mode)) {
+            return make_error_content("Invalid mode: " + value.dump() + " (move, extrude, extrude_group_normal, extrude_vertex_normal, edge_slide, vertex_slide, rotate_normals, rotate_frames)");
+        }
+        if (is_corner_mode && !is_frame_transform_mode(mode)) {
+            return make_error_content("Corner mode has the transform modes rotate_normals and rotate_frames, not " + value.dump());
+        }
     }
     Geometry_edit_mode geometry_edit_mode = m_context.editor_settings->geometry_edit_mode;
     if (args.contains("geometry_edit_mode")) {
@@ -2376,7 +2388,12 @@ auto Mcp_server::action_set_transform_mode(const json& args) -> std::string
             return make_error_content("Invalid geometry_edit_mode: " + value.dump() + " (shared, fork)");
         }
     }
-    m_context.editor_settings->transform_mode     = mode;
+    if (args.contains("mode")) {
+        (is_corner_mode ? m_context.editor_settings->corner_transform_mode : m_context.editor_settings->transform_mode) = mode;
+        if (m_context.transform_tool != nullptr) {
+            m_context.transform_tool->on_component_transform_mode_changed();
+        }
+    }
     m_context.editor_settings->geometry_edit_mode = geometry_edit_mode;
     if (m_context.app_settings != nullptr) {
         m_context.app_settings->settings_store().touch();
@@ -2918,7 +2935,7 @@ auto Mcp_server::query_transform_state(const json& args) -> std::string
     }
 
     if (m_context.editor_settings != nullptr) {
-        result["transform_mode"] = std::string{::to_string(m_context.editor_settings->transform_mode)};
+        result["transform_mode"] = std::string{::to_string(get_component_transform_mode(m_context))};
     }
 
     // The resolved gizmo anchor frame in world space (origin + orientation the

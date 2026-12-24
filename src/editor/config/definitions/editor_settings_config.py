@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=27,
+    version=28,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -157,8 +157,18 @@ struct("Editor_settings_config",
             added_in=1,
             default="Mesh_transform_mode::move",
             short_desc="Mesh Transform Mode",
-            long_desc="When transforming a mesh component selection with the gizmo, whether to move the selected components or extrude them (duplicate the selection boundary and bridge it with new faces) before moving.",
+            long_desc="What the gizmo does to a mesh component selection in Point, Edge and Face mode: move, extrude or slide the components, or rotate the normals or tangent frames of their corners.",
             visible=True,
+            developer=False
+        ),
+        field(
+            "corner_transform_mode",
+            EnumRef("Mesh_transform_mode"),
+            added_in=28,
+            default="Mesh_transform_mode::rotate_normals",
+            short_desc="Corner Transform Mode",
+            long_desc="What the gizmo does to the selection of Corner mode: rotate_normals or rotate_frames. Another value counts as rotate_normals.",
+            visible=False,
             developer=False
         ),
         # The producer of the indirect diffuse probe field

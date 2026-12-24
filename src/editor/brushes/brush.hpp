@@ -145,6 +145,8 @@ public:
     [[nodiscard]] auto create_scaled             (int scale_key) -> Scaled;
     // The made scale whose primitive or one of whose part primitives is the given one; null when none.
     [[nodiscard]] auto find_scaled               (const std::shared_ptr<erhe::primitive::Primitive>& primitive) const -> const Scaled*;
+    // Whether the brush or a scaled copy of it that is made holds the geometry; prepares and builds nothing.
+    [[nodiscard]] auto uses_geometry             (const erhe::geometry::Geometry& geometry) const -> bool;
     [[nodiscard]] auto make_instance             (const Instance_create_info& instance_create_info) -> std::shared_ptr<erhe::scene::Node>;
     [[nodiscard]] auto get_bounding_box          () -> erhe::math::Aabb;
     // The mesh primitives an instance gets; at least 1.

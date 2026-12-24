@@ -119,6 +119,9 @@ protected:
         std::vector<Geometry_attribute_change>& changes
     ) const;
 
+    [[nodiscard]] auto get_parameters() const -> const Parameters&;
+    void               set_geometry  (const std::shared_ptr<erhe::geometry::Geometry>& geometry); // before the first execute
+
 private:
     // False refuses the operation; nothing has been written then.
     [[nodiscard]] auto capture() -> bool;

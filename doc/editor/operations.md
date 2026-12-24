@@ -239,12 +239,11 @@ style and makes the style `corner_normals`, so only the edited corners change
 on screen. It refuses what component editing refuses (`get_component_edit_block()`:
 skinned, edit-locked, locked kit layout), read-only parts, meshes outside scene
 content and primitives without a Geometry.
-`Shared_geometry_edit` says what an edit of a Geometry that other meshes share
-does: `all_instances` edits it in place, and `geometry_edit_mode` follows the
-editor's Shared / Fork setting as a component move does. A fork
-(`make_geometry_fork()`, `operations/fork_geometry_operation.hpp`) copies the
-Geometry and its component selection for the one mesh, and the operation is then
-one compound entry of the fork and the edit.
+`Shared_geometry_edit` says what an edit of a shared Geometry does ("Shared
+geometry"): `all_instances` edits it in place, and `geometry_edit_mode` follows the
+editor's Shared / Fork setting. The operation makes its fork when it first executes,
+so several edits queued in one frame build on each other, and the fork and the edit
+are one undo entry.
 `make_corner_frame()` turns typed normal, tangent and handedness into a frame
 and refuses zero, non-finite and parallel input.
 
@@ -254,8 +253,33 @@ corner named by two elements is listed once, and `frames` of a set follows the
 order the get lists. A get reports at most 4096 corners: per corner the
 orthonormal frame it shows and which of the three values it stores. A set takes
 `normal` alone (each corner keeps its tangent, `set_normal()`), or `normal`,
-`tangent` and `handedness`, as one value or one per corner in `frames`.
+`tangent` and `handedness`, as one value or one per corner in `frames`. It follows the
+Shared / Fork setting.
 `scripts/normal_edit_verify.py` checks both.
+
+## Shared geometry
+
+`is_geometry_shared()` (`operations/fork_geometry_operation.hpp`) tells whether a mesh
+is the only user of its Geometry. The other users are
+
+- another mesh of any open scene;
+- a brush of any open scene's content library, by its own geometry, its parts or a scale
+  it has made (`Brush::uses_geometry()`, which builds nothing);
+- the brush the mesh is an instance of, which covers level kit brushes: they are in no
+  library.
+
+In Fork mode an edit of the components of such a mesh - move, extrude, slide, inset,
+bevel, weld, frames - copies the Geometry for that mesh first (`make_geometry_fork()`),
+so the brush and the next instances of it keep their shape, also when the mesh is the
+brush's only instance. In Shared mode the edit is in place and every mesh with the
+Geometry shows it. The copy has the same elements, and the component selection goes along
+with the fork, its undo and its redo (`Fork_content::same_elements`).
+
+The clipboard is no user: it shares the primitive of the meshes it copied, so an edit in
+place changes what a paste gives. The meshes of a prefab instance are locked against edits.
+
+A vertex move is made for the Geometry the mesh has when it is queued. Queued in the same
+frame after an edit that forks, it is refused.
 
 ## Weld and unweld
 

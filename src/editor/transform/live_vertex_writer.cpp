@@ -50,13 +50,15 @@ void sort_unique(std::vector<GEO::index_t>& indices)
 
 auto Live_vertex_writer::make_streams(
     const erhe::dataformat::Vertex_format& vertex_format,
-    const std::span<const Buffer_range>    ranges
+    const std::span<const Buffer_range>    ranges,
+    const Written_values                   written_values
 ) -> std::vector<Stream_target>
 {
     using erhe::dataformat::Format;
     using erhe::dataformat::Vertex_attribute;
     using erhe::dataformat::Vertex_attribute_usage;
 
+    const bool                 has_positions = written_values == Written_values::positions_and_frames;
     std::vector<Stream_target> streams;
     for (std::size_t i = 0, end = std::min(ranges.size(), vertex_format.streams.size()); i < end; ++i) {
         Stream_target target{.range = ranges[i], .attributes = {}};
@@ -68,11 +70,15 @@ auto Live_vertex_writer::make_streams(
         };
         for (const Vertex_attribute& attribute : vertex_format.streams[i].attributes) {
             if ((attribute.usage_type == Vertex_attribute_usage::position) && (attribute.usage_index == 0)) {
-                add(attribute, Source::position);
+                if (has_positions) {
+                    add(attribute, Source::position);
+                }
             } else if ((attribute.usage_type == Vertex_attribute_usage::normal) && (attribute.usage_index == erhe::dataformat::normal_attribute)) {
                 add(attribute, Source::normal);
             } else if ((attribute.usage_type == Vertex_attribute_usage::normal) && (attribute.usage_index == erhe::dataformat::normal_attribute_smooth)) {
-                add(attribute, Source::smooth_normal);
+                if (has_positions) {
+                    add(attribute, Source::smooth_normal);
+                }
             } else if ((attribute.usage_type == Vertex_attribute_usage::tangent) && (attribute.usage_index == 0)) {
                 add(attribute, Source::tangent);
             }
@@ -94,25 +100,69 @@ void Live_vertex_writer::begin(
 {
     ERHE_PROFILE_FUNCTION();
 
+    m_values.clear();
+    m_centroid_facets.clear();
+    m_edges.clear();
+    for (const Frame_carry::Element& element : frames.get_corners()) {
+        m_values.push_back(Corner_value{.corner = element.index});
+    }
+    find_vertices(mesh_memory, geometry, render_shape, Written_values::positions_and_frames);
+
+    const erhe::primitive::Buffer_mesh& buffer_mesh = render_shape.get_renderable_mesh();
+    // The centroid vertices follow the corner vertices, one per facet.
+    if (buffer_mesh.polygon_centroid_indices.index_count > 0) {
+        for (const Frame_carry::Element& element : frames.get_facets()) {
+            m_centroid_facets.push_back(element.index);
+        }
+    }
+
+    m_edge_range = buffer_mesh.edge_line_vertex_buffer_range;
+    if (m_edge_range.count > 0) {
+        find_edges(geometry, frames, moved_vertices);
+    }
+}
+
+void Live_vertex_writer::begin(
+    erhe::scene_renderer::Mesh_memory&             mesh_memory,
+    const Geometry&                                geometry,
+    const erhe::primitive::Primitive_render_shape& render_shape,
+    const std::span<const GEO::index_t>            corners
+)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    m_values.clear();
+    m_centroid_facets.clear();
+    m_edges.clear();
+    m_edge_range = {};
+    for (const GEO::index_t corner : corners) {
+        m_values.push_back(Corner_value{.corner = corner});
+    }
+    find_vertices(mesh_memory, geometry, render_shape, Written_values::frames);
+}
+
+void Live_vertex_writer::find_vertices(
+    erhe::scene_renderer::Mesh_memory&             mesh_memory,
+    const Geometry&                                geometry,
+    const erhe::primitive::Primitive_render_shape& render_shape,
+    const Written_values                           written_values
+)
+{
     const GEO::Mesh&                         geo_mesh         = geometry.get_mesh();
     const erhe::primitive::Buffer_mesh&      buffer_mesh      = render_shape.get_renderable_mesh();
     const erhe::primitive::Element_mappings& element_mappings = render_shape.get_element_mappings();
 
-    m_values.clear();
     m_fill.vertices.clear();
     m_expanded.vertices.clear();
-    m_centroid_facets.clear();
-    m_edges.clear();
-
-    m_fill.streams = make_streams(mesh_memory.get_vertex_input(buffer_mesh.vertex_input_key).vertex_format, buffer_mesh.vertex_buffer_ranges);
+    m_fill.streams = make_streams(mesh_memory.get_vertex_input(buffer_mesh.vertex_input_key).vertex_format, buffer_mesh.vertex_buffer_ranges, written_values);
+    std::erase_if(m_values, [&element_mappings](const Corner_value& value) {
+        return value.corner >= element_mappings.mesh_corner_to_vertex_buffer_index.size();
+    });
     std::vector<std::size_t> corner_to_value(geo_mesh.facet_corners.nb(), c_no_value);
-    for (const Frame_carry::Element& element : frames.get_corners()) {
-        if (element.index >= element_mappings.mesh_corner_to_vertex_buffer_index.size()) {
-            continue;
-        }
-        corner_to_value[element.index] = m_values.size();
-        m_fill.vertices.push_back(Vertex{.vertex = element_mappings.mesh_corner_to_vertex_buffer_index[element.index], .value = m_values.size()});
-        m_values.push_back(Corner_value{.corner = element.index});
+    for (std::size_t i = 0, end = m_values.size(); i < end; ++i) {
+        const GEO::index_t corner = m_values[i].corner;
+        corner_to_value[corner] = i;
+        m_fill.vertices.push_back(Vertex{.vertex = element_mappings.mesh_corner_to_vertex_buffer_index[corner], .value = i});
     }
     // The regions of one upload must not overlap: corners that share a GPU vertex write it once.
     std::sort(m_fill.vertices.begin(), m_fill.vertices.end(), [](const Vertex& lhs, const Vertex& rhs) { return lhs.vertex < rhs.vertex; });
@@ -124,7 +174,8 @@ void Live_vertex_writer::begin(
     if (!buffer_mesh.expanded_vertex_buffer_ranges.empty()) {
         m_expanded.streams = make_streams(
             mesh_memory.get_vertex_input(buffer_mesh.expanded_vertex_input_key).vertex_format,
-            buffer_mesh.expanded_vertex_buffer_ranges
+            buffer_mesh.expanded_vertex_buffer_ranges,
+            written_values
         );
         // The triangle fans of Build_context::build_expanded_polygon_fill().
         std::size_t expanded_vertex = 0;
@@ -141,18 +192,6 @@ void Live_vertex_writer::begin(
             }
         }
         ERHE_VERIFY(expanded_vertex == buffer_mesh.expanded_vertex_buffer_ranges.front().count);
-    }
-
-    // The centroid vertices follow the corner vertices, one per facet.
-    if (buffer_mesh.polygon_centroid_indices.index_count > 0) {
-        for (const Frame_carry::Element& element : frames.get_facets()) {
-            m_centroid_facets.push_back(element.index);
-        }
-    }
-
-    m_edge_range = buffer_mesh.edge_line_vertex_buffer_range;
-    if (m_edge_range.count > 0) {
-        find_edges(geometry, frames, moved_vertices);
     }
 }
 

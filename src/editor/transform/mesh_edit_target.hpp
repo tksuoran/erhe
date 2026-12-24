@@ -1,0 +1,56 @@
+#pragma once
+
+#include "erhe_scene/mesh.hpp"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstddef>
+#include <memory>
+
+namespace erhe::geometry  { class Geometry; }
+namespace erhe::primitive { class Primitive; class Primitive_render_shape; }
+
+namespace editor {
+
+class App_context;
+class Operation;
+
+// One mesh primitive a live component edit writes: the optimization hold of the edit, and the fork of a shared Geometry
+// (doc/editor/transform.md "Live vertex writes").
+class Mesh_edit_target
+{
+public:
+    [[nodiscard]] auto get_render_shape() const -> std::shared_ptr<erhe::primitive::Primitive_render_shape>;
+
+    // The optimized variant goes now, and the hold keeps a running build from publishing one from before the edit.
+    void begin_hold();
+    void end_hold  ();
+
+    // Gives the mesh another primitive and moves the hold to it.
+    void replace_primitive(const erhe::scene::Mesh_primitive& mesh_primitive);
+
+    // In Fork mode, a Geometry with another user is copied for this mesh. Call it before the first write.
+    void fork_if_shared(App_context& context);
+    // Null when the target has not forked.
+    [[nodiscard]] auto make_fork_operation() const -> std::shared_ptr<Operation>;
+
+    // Ends a cancelled edit: the primitive from before it comes back (null: it was kept) and is optimized again.
+    void end_cancelled(App_context& context, const erhe::scene::Mesh_primitive* before);
+
+    std::weak_ptr<erhe::scene::Mesh>            mesh;
+    std::size_t                                 primitive_index{0};
+    std::shared_ptr<erhe::geometry::Geometry>   geometry;       // the fork after fork_if_shared()
+    std::shared_ptr<erhe::primitive::Primitive> held_primitive; // null without a hold
+    bool                                        forked{false};
+    erhe::scene::Mesh_primitive                 fork_before;
+    erhe::scene::Mesh_primitive                 fork_after;
+};
+
+// Whether the matrix differs from identity by more than rounding.
+[[nodiscard]] auto is_nontrivial_delta(const glm::mat4& m) -> bool;
+
+// A rotation with the normal as +Y and the tangent, made square to it, as +X.
+[[nodiscard]] auto make_frame_rotation_normal_up(glm::vec3 normal_ws, glm::vec3 tangent_ws) -> glm::quat;
+
+} // namespace editor
