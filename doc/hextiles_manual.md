@@ -41,7 +41,8 @@ If the text is too small for you, drag the number at **UI Font Size** in **Setti
 ## Your first game
 
 Let us play the first turns together, against one bot. When you choose the same settings as
-here, you get the same land and the same cities as in the pictures.
+here, you get the same land and the same cities as in the pictures. With another seed the land, the cities and their names
+are others.
 
 ### Set it up
 
@@ -64,7 +65,8 @@ here, you get the same land and the same cities as in the pictures.
 
 <!-- picture: first-turn: The first turn. The land that you do not know yet is black. -->
 
-You own two cities, Naples and Glasgow, and in each of them stands a unit of Engineers. The largest window is the **Map**. On the
+You own two cities, Naples and Glasgow, and in each of them stands a unit of Engineers. If your cities have other names, look
+at the choices above again: the map, its size and the seed have to be the same. The largest window is the **Map**. On the
 right, **Game** says whose turn it is, **Selection** has what you clicked, and **Reports** tells what happened. **Hex Info**
 below the map describes the hex under the mouse pointer.
 

@@ -112,6 +112,7 @@ erhe_target_sources_grouped(
     map_generator/biome.hpp
     map_generator/fbm_noise.cpp
     map_generator/fbm_noise.hpp
+    map_generator/fbm_noise_imgui.cpp
     map_generator/map_generator.cpp
     map_generator/map_generator.hpp
     map_generator/terrain_variation.cpp
@@ -196,6 +197,11 @@ set_target_properties(
 )
 
 erhe_target_settings(${_target} "erhe-executables")
+
+# A seed makes the same map on every platform: MSVC fuses no multiply-add, clang does by default (doc/cmake_conventions.md).
+if (NOT MSVC)
+    target_compile_options(${_target} PRIVATE -ffp-contract=off)
+endif ()
 erhe_target_windows_manifest(${_target})
 erhe_install_program(${_target}
     CONFIG

@@ -13,6 +13,8 @@ public:
     auto generate(float s, float t, glm::vec4 seed) -> float;
     void imgui   ();
 
+    [[nodiscard]] auto get_location() const -> glm::vec2;
+
     void randomize(); // draws another location
     void set_seed (uint64_t seed); // the location that the seed gives
 

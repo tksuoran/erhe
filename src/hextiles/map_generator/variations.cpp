@@ -142,7 +142,7 @@ auto Variations::make(
 void Variations::assign(std::vector<Terrain_variation>&& terrains)
 {
     m_terrains = std::move(terrains);
-    std::sort(
+    std::stable_sort(
         m_terrains.begin(),
         m_terrains.end(),
         [](const Terrain_variation& lhs, const Terrain_variation& rhs)

@@ -4,6 +4,8 @@ add_executable(${_target}
     ../../core/test/game_fixture.hpp
     ../../core/test/random_game.cpp
     ../../core/test/random_game.hpp
+    ../../map_generator/fbm_noise.cpp
+    ../../map_generator/fbm_noise.hpp
     ../../net/test/main.cpp
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
@@ -32,6 +34,7 @@ add_executable(${_target}
     test_production_demands.cpp
     test_command_batch.cpp
     test_connection_store.cpp
+    test_fbm_noise.cpp
     test_fuel_range.cpp
     test_generated_map.cpp
     test_known_state.cpp
@@ -67,10 +70,15 @@ target_link_libraries(${_target}
         GTest::gtest
 )
 
-target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../core/test ${CMAKE_CURRENT_SOURCE_DIR}/../../net/test)
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_CURRENT_SOURCE_DIR}/../../core/test ${CMAKE_CURRENT_SOURCE_DIR}/../../net/test)
 target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/res/hextiles" HEXTILES_TEST_UNIT_TYPES="${CMAKE_SOURCE_DIR}/src/hextiles/core/test/unit_types_powerbattle_8037.json")
 
 erhe_target_settings(${_target} "erhe/tests")
+
+# As the program (src/hextiles/CMakeLists.txt), for test_fbm_noise.cpp
+if (NOT MSVC)
+    target_compile_options(${_target} PRIVATE -ffp-contract=off)
+endif ()
 
 if (MSVC)
     # A test holds several Bot of 0.3 MB each on the stack; Windows reserves 1 MB, Linux 8 MB

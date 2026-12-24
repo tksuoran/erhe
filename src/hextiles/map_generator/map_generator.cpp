@@ -128,7 +128,7 @@ void Map_generator::update_elevation_terrains()
     //    );
     //}
 
-    std::sort(
+    std::stable_sort(
         m_biomes.begin(),
         m_biomes.end(),
         [](const Biome& lhs, const Biome& rhs)
