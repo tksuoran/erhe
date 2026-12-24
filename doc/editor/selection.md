@@ -198,7 +198,14 @@ The headset controller selects with the right A button
 object, or leaves nothing selected when it was the selected one, so 0 or 1
 objects stay selected; `toggle` adds or removes the pointed object (the
 selection accumulates). Pointing at no content does nothing. The right
-trigger keeps the plain viewport select. `Selection.clear` (Edit > Clear
-Selection, the Selection window's "Clear Selection" button) clears the
-selection of every scene.
+trigger keeps the plain viewport select.
+
+## Deselecting everything
+
+`Selection.clear` (Escape, Edit > Clear Selection) runs `Selection::deselect_all()`: the items of
+every scene, the mesh components (the component mode stays) and the points of a curve or lattice.
+Escape is bound after every other command that takes it (`bind_clear_key()`), so it first cancels a held
+edit, a modal edit or a brush stroke, and deselects at the next press. It does nothing during any
+other drag, and while an Animation, Timeline or graph editor window has the edit focus. The Selection
+window's "Clear Selection" button clears the items of every scene.
 

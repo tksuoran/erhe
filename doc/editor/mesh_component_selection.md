@@ -172,7 +172,7 @@ Bone mode the key falls through to other bindings.
 | Command | Key | Action |
 |---------|-----|--------|
 | `Mesh_component_selection.select_all` | Ctrl+A | Select every element of the targets in the current mode |
-| `Mesh_component_selection.select_none` | Alt+A | Deselect everything, pending region scans included |
+| `Mesh_component_selection.select_none` | Alt+A | Deselect every component, pending region scans included; Escape deselects the items too (`doc/editor/selection.md` "Deselecting everything") |
 | `Mesh_component_selection.invert` | Ctrl+I | Replace the current mode's set of every live entry with its complement |
 | `Mesh_component_selection.select_linked_under_cursor` | L | Add the connected region grown from the hovered facet's vertices |
 | `Mesh_component_selection.select_linked_from_selection` | Ctrl+L | Add the connected region grown from the vertices of every selected element |

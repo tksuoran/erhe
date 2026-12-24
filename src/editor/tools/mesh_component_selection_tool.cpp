@@ -5630,6 +5630,15 @@ void Mesh_component_selection_tool::collect_select_all_targets(std::vector<Mesh_
     }
 }
 
+auto Mesh_component_selection_tool::deselect_all() -> bool
+{
+    // An in-flight gesture scan must not re-populate the selection after this.
+    cancel_pending_scans();
+    const bool had_components = !m_mesh_component_selection.is_empty();
+    m_mesh_component_selection.select_none();
+    return had_components;
+}
+
 auto Mesh_component_selection_tool::run_selection_action(const Component_selection_action action) -> bool
 {
     Mesh_component_selection& selection = m_mesh_component_selection;
@@ -5644,9 +5653,7 @@ auto Mesh_component_selection_tool::run_selection_action(const Component_selecti
             return true;
         }
         case Component_selection_action::select_none: {
-            // An in-flight gesture scan must not re-populate the selection after this.
-            cancel_pending_scans();
-            selection.select_none();
+            static_cast<void>(deselect_all());
             return true;
         }
         case Component_selection_action::invert: {

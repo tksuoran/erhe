@@ -579,6 +579,9 @@ public:
     // active (and, for select_linked_under_cursor, a component is hovered).
     [[nodiscard]] auto run_selection_action(Component_selection_action action) -> bool;
 
+    // In every mode; false when no component was selected.
+    auto deselect_all() -> bool;
+
     // Called by Component_slide_command (G): starts the pointer slide in the
     // hovered viewport. Called by Component_modal_command: runs the action
     // while the slide runs.

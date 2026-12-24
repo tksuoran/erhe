@@ -32,7 +32,8 @@
 #include "terrain/terrain.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "tools/clipboard.hpp"
-#include "tools/mesh_component_selection.hpp"
+#include "tools/lattice_tool.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 #include "tools/tools.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -311,9 +312,23 @@ Selection_clear_command::Selection_clear_command(erhe::commands::Commands& comma
 {
 }
 
+auto Selection_clear_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    // These windows and the graph editors have uses of their own for the key.
+    const bool is_taken =
+        ((m_context.animation_window != nullptr) && m_context.animation_window->owns_delete_key()) ||
+        ((m_context.timeline_window  != nullptr) && m_context.timeline_window->has_focus()) ||
+        (m_context.selection->get_edit_focus_graph_editor() != nullptr);
+    // A drag works on what is selected.
+    if (is_taken || (m_context.commands->get_active_mouse_command() != nullptr)) {
+        return false;
+    }
+    return try_call();
+}
+
 auto Selection_clear_command::try_call() -> bool
 {
-    return m_context.selection->clear_selection();
+    return m_context.selection->deselect_all();
 }
 
 //
@@ -1562,6 +1577,21 @@ auto Selection::clear_selection() -> bool
 #endif
 
     return true;
+}
+
+auto Selection::deselect_all() -> bool
+{
+    // Points first: they belong to a selected curve or lattice.
+    const bool had_curve_points   = (m_context.curve_tool   != nullptr) && m_context.curve_tool->clear_point_selection();
+    const bool had_lattice_points = (m_context.lattice_tool != nullptr) && m_context.lattice_tool->clear_point_selection();
+    const bool had_components     = (m_context.mesh_component_selection_tool != nullptr) && m_context.mesh_component_selection_tool->deselect_all();
+    const bool had_items          = clear_selection();
+    return had_curve_points || had_lattice_points || had_components || had_items;
+}
+
+void Selection::bind_clear_key(erhe::commands::Commands& commands)
+{
+    commands.bind_command_to_key(&m_clear_command, erhe::window::Key_escape, erhe::commands::Button_trigger::Button_pressed, 0u);
 }
 
 void Selection::toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& picked, const bool was_selected, const bool clear_others)
