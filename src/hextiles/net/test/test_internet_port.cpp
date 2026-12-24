@@ -43,7 +43,11 @@ protected:
     [[nodiscard]] auto has_asked() -> bool
     {
         Port_mapping_status status = internet_port.get_status();
-        EXPECT_TRUE(poll_until([this, &status]() -> bool { status = internet_port.get_status(); return status.state != Port_mapping_state::asking; }));
+        // After close() the state is closing until the worker thread has ended its run
+        EXPECT_TRUE(poll_until([this, &status]() -> bool {
+            status = internet_port.get_status();
+            return (status.state != Port_mapping_state::asking) && (status.state != Port_mapping_state::closing);
+        }));
         EXPECT_TRUE((status.state == Port_mapping_state::closed) || (status.failure == Port_mapping_failure::no_test_router));
         return status.state == Port_mapping_state::failed;
     }
