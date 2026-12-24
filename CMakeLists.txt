@@ -468,6 +468,15 @@ if (NOT MSVC)
     endforeach ()
 endif ()
 
+# Geogram's OpenNL calls its matrix destructors through a pointer of the base type, which every platform's calling convention allows.
+if (ERHE_USE_UBSAN)
+    foreach (geo_target geogram geogram_third_party geogram_num_3rdparty)
+        if (TARGET ${geo_target})
+            target_compile_options(${geo_target} PRIVATE -fno-sanitize=function)
+        endif ()
+    endforeach ()
+endif ()
+
 # Geogram is the heavy part of geometry evaluation (ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG).
 foreach (geo_target geogram geogram_third_party geogram_num_3rdparty)
     erhe_optimize_target_in_debug(${geo_target})

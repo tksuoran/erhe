@@ -29,10 +29,14 @@
 #   define ERHE_TEST_COUNTS_ALLOCATIONS
 static thread_local std::size_t s_allocation_count = 0;
 
-void* operator new(const std::size_t size)
+void* operator new(const std::size_t size, const std::nothrow_t&) noexcept
 {
     ++s_allocation_count;
-    void* const pointer = std::malloc((size > 0) ? size : 1);
+    return std::malloc((size > 0) ? size : 1);
+}
+void* operator new(const std::size_t size)
+{
+    void* const pointer = operator new(size, std::nothrow);
     if (pointer == nullptr) {
         throw std::bad_alloc{};
     }

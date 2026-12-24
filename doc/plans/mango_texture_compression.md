@@ -49,6 +49,16 @@ and the tests workflow green (Windows, Linux, macOS, Android).
      scenes included (older than this plan; the smoke test uses per-run
      names).
 
+4. ASTC High on Vulkan (mango `AstcArmCompute::encodeFromImage()`) binds each
+   buffer of the plan whole. `getAstcHighPlan()` limits the sum of a chunk's
+   buffers to 256 MB and no single one to `maxStorageBufferRange`, so an
+   image of 4096 x 4096 binds 215 MB, which a device with the least allowed
+   limit of 128 MB refuses. lavapipe is one:
+   `Block_compressor_test.astc_4x4_chunks_equal_parts` fails there in CI with
+   VUID-VkWriteDescriptorSet-descriptorType-00333. The plan needs the device's
+   limit as an input for its chunk size, in the fork's ASTC High header and
+   in both of its callers.
+
 ## Upstream issues
 
 No step waits for these; erhe works around each.

@@ -10,11 +10,12 @@ model.
 
 ## An agent can close
 
-- Record the reference of `shard_fbm` on macOS (Metal), where the other
-  entries of `generators.json` agree, and check there that they do:
-  `scripts/texture_graph_node_verify.py --only-nodes shard_fbm --record`.
-  Its entry is from NVIDIA, where nine seeded generators and `bricks` miss
-  check 5 by the driver's hash arithmetic; Intel and lavapipe miss it too.
+- Record the references of the seeded generators again: `perlin`, `voronoi`,
+  `shape`, `noise`, `color_noise`, `noise_anisotropic`, `perlin_color` and
+  `shard_fbm` of `generators.json` miss check 5 of
+  `scripts/texture_graph_node_verify.py` on Metal (2026-12-24), most likely
+  since b780aa7e5 changed the hashes; NVIDIA, Intel and lavapipe miss it
+  too. Look at the pictures (`--sheet`) before `--record`.
 - `scripts/texture_graph_node_verify.py` non-finite results: since
   `count_nonfinite` tests the float values on the CPU, NVIDIA reports cases
   its shader compiler hid before. Not finite at a parameter's end and in no

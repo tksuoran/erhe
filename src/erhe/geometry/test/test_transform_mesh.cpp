@@ -67,7 +67,7 @@ void expect_equal_attributes(const GEO::AttributesManager& a, const GEO::Attribu
         ASSERT_NE(store_b, nullptr) << name;
         ASSERT_EQ(store_a->size(), store_b->size()) << name;
         const std::size_t byte_count = static_cast<std::size_t>(store_a->size()) * store_a->element_size() * store_a->dimension();
-        EXPECT_EQ(std::memcmp(store_a->data(), store_b->data(), byte_count), 0) << name;
+        EXPECT_TRUE((byte_count == 0) || (std::memcmp(store_a->data(), store_b->data(), byte_count) == 0)) << name;
     }
 }
 

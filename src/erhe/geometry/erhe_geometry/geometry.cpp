@@ -1037,7 +1037,9 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
               std::byte*   dst_data     = static_cast<      std::byte*>(dst_attribute_store->data());
         const std::size_t  dst_offset   = dst_base_element  * item_size;
         const std::size_t  byte_count   = src_element_count * item_size;
-        memcpy(dst_data + dst_offset, src_data, byte_count);
+        if (byte_count > 0) { // the data of an empty store is null
+            memcpy(dst_data + dst_offset, src_data, byte_count);
+        }
     }
 }
 
