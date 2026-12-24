@@ -65,6 +65,7 @@ private:
     void vector_row        (Field field);
     void handedness_row    ();
     void refusal_row       ();
+    [[nodiscard]] auto get_edited_components() const -> std::uint32_t;
     [[nodiscard]] auto begin_edit() -> bool;
     void apply             (const Frame_values& values);
     void end_edit          ();
@@ -93,6 +94,7 @@ private:
     std::uint64_t     m_serial{0};
     glm::vec3         m_held{0.0f};
     Shown_vector      m_begin;
+    std::uint32_t     m_entered{0}; // mixed components given a value, which may be the one shown
     int               m_seen_frame{0};
     int               m_escape_frame{-1};
     Frame_values_refusal m_refusal{Frame_values_refusal::none};

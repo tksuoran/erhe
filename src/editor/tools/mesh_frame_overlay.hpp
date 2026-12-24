@@ -169,8 +169,9 @@ class Frame_pick_stamp
 public:
     [[nodiscard]] auto operator==(const Frame_pick_stamp&) const -> bool = default;
 
-    std::uint64_t changes        {0};
-    std::size_t   blocked_targets{0}; // a lock announces no change
+    std::uint64_t list_revision    {0};
+    std::uint64_t transform_serials{0}; // the sum over the targets: serials only grow, so it changes with each move
+    std::size_t   blocked_targets  {0}; // a lock announces no change
 };
 
 // The pointer in a view and all else that a pick of a tip or a ring depends on. The pointer reports no change, so it is

@@ -4291,8 +4291,6 @@ public:
         // themselves at their edit site.
         apply_lightmap_settings(m_app_context);
 
-        m_selection->bind_clear_key(*m_commands.get());
-
         // Every part has registered its commands and declared its default
         // bindings; apply the user's overrides on top.
         m_input_bindings_store->load();

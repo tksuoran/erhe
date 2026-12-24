@@ -9,7 +9,6 @@
 #include "tools/mesh_component_selection_tool.hpp"
 
 #include "erhe_geometry/geometry.hpp"
-#include "erhe_graphics/device.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_primitive/primitive.hpp"
 
@@ -131,12 +130,12 @@ void Mesh_edit_target::end_cancelled(App_context& context, const erhe::scene::Me
         }
         replace_primitive(context, *before);
     }
-    if (
-        locked_mesh &&
-        make_geometry_edit_build_info(context, *locked_mesh).buffer_info.optimize_meshes &&
-        (context.graphics_device != nullptr) &&
-        context.graphics_device->supports_worker_contexts()
-    ) {
+    if (!locked_mesh) {
+        return;
+    }
+    // The hold dropped the optimized variant and kept a finalize that ran meanwhile from its builds.
+    const std::vector<Retained_mesh_primitives> shown{Retained_mesh_primitives{.mesh = locked_mesh, .primitives = locked_mesh->get_primitives()}};
+    if (needs_finalize(context, shown, make_geometry_edit_build_info(context, *locked_mesh))) {
         kickoff_deferred_finalize(context, locked_mesh);
     }
 }

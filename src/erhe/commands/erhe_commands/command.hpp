@@ -72,6 +72,8 @@ public:
     virtual auto accepts_binding    (const Binding_desc& binding, std::string& out_reason) const -> bool;
     // True: input reaches the command only while its host is the input focus host (Commands::set_input_focus_host()).
     virtual auto is_focus_only      () const -> bool;
+    // True: its key bindings dispatch after those of every other command, whatever their modifier masks.
+    virtual auto is_key_fallback    () const -> bool;
 
     // Non-virtual public API
     [[nodiscard]] auto is_accepted() const -> bool;

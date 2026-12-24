@@ -1847,6 +1847,12 @@ auto Primitive_render_shape::prepare_geometry_buffer_mesh(
 ) -> bool
 {
     const std::lock_guard<std::mutex> build_lock{m_build_mutex};
+    {
+        const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+        if (!force_rebuild && has_edge_lines_state_locked()) {
+            return true; // already committed: needs no Geometry, and may have none
+        }
+    }
     const std::shared_ptr<erhe::geometry::Geometry> geometry = make_geometry_build_locked();
     if (!geometry) {
         return false;
@@ -1863,7 +1869,7 @@ auto Primitive_render_shape::prepare_geometry_buffer_mesh(
         }
         m_pending_buffer_mesh.reset();
         if (!force_rebuild && has_edge_lines_state_locked()) {
-            return true; // already committed; a second task must not rebuild
+            return true; // committed since the first check
         }
     }
     // The buffer mesh build (GPU allocation, polygon fill, edge lines) runs

@@ -30,6 +30,11 @@ auto Logs_toggle_pause_command::try_call() -> bool
     return true;
 }
 
+auto Logs_toggle_pause_command::is_key_fallback() const -> bool
+{
+    return true;
+}
+
 Logs::Logs(
     erhe::commands::Commands& commands,
     Imgui_renderer&           imgui_renderer,

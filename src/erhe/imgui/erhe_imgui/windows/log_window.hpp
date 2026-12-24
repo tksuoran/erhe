@@ -24,7 +24,8 @@ class Logs_toggle_pause_command : public erhe::commands::Command
 public:
     Logs_toggle_pause_command(erhe::commands::Commands& commands, Logs& logs);
 
-    auto try_call() -> bool override;
+    auto try_call       () -> bool override;
+    auto is_key_fallback() const -> bool override; // it always takes the key
 
 private:
     Logs& m_logs;

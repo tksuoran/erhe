@@ -204,8 +204,11 @@ trigger keeps the plain viewport select.
 
 `Selection.clear` (Escape, Edit > Clear Selection) runs `Selection::deselect_all()`: the items of
 every scene, the mesh components (the component mode stays) and the points of a curve or lattice.
-Escape is bound after every other command that takes it (`bind_clear_key()`), so it first cancels a held
-edit, a modal edit or a brush stroke, and deselects at the next press. It does nothing during any
-other drag, and while an Animation, Timeline or graph editor window has the edit focus. The Selection
+The command is a key fallback (`doc/erhe/commands.md` "Binding model"), so every command that cancels with
+Escape gets the key first: it cancels a held edit, a modal edit or a brush stroke, and deselects at the next
+press. Those commands take Escape with any modifiers, this one without modifiers only. An Escape that closes
+an open combo, menu or context menu does not reach it (`doc/erhe/imgui.md` "Input routing"). It does nothing
+while a mouse button is held in a viewport, a press on a gizmo that has not moved yet included, and while an
+Animation, Timeline or graph editor window has the edit focus. The Selection
 window's "Clear Selection" button clears the items of every scene.
 

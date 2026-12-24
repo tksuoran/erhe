@@ -56,6 +56,7 @@ public:
     Selection_clear_command(erhe::commands::Commands& commands, App_context& context);
     auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override; // the key
     auto try_call() -> bool override;
+    auto is_key_fallback() const -> bool override; // Escape first cancels what is held
 
 private:
     App_context& m_context;
@@ -335,8 +336,6 @@ public:
     auto clear_selection                 () -> bool;
     // The items of every scene, the mesh components and the points of a curve or lattice; false when nothing was selected.
     auto deselect_all                    () -> bool;
-    // Escape. Keys go to the first binding that takes them: call after every command that cancels with Escape is bound.
-    void bind_clear_key                  (erhe::commands::Commands& commands);
     auto remove_from_selection           (const std::shared_ptr<erhe::Item_base>& item) -> bool;
     void sanity_check                    ();
 

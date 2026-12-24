@@ -104,6 +104,8 @@ public:
 
     [[nodiscard]] auto name                       () const -> const std::string&;
     [[nodiscard]] auto want_capture_keyboard      () const -> bool;
+    // An Escape press while a combo, menu or other popup is open: ImGui closes it at its next frame.
+    [[nodiscard]] auto is_popup_escape            (const erhe::window::Input_event& input_event) const -> bool;
     [[nodiscard]] auto want_capture_mouse         () const -> bool;
     [[nodiscard]] auto get_window_request_keyboard() const -> bool;
     [[nodiscard]] auto get_window_request_mouse   () const -> bool;

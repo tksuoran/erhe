@@ -319,11 +319,17 @@ auto Selection_clear_command::try_call_with_input(erhe::commands::Input_argument
         ((m_context.animation_window != nullptr) && m_context.animation_window->owns_delete_key()) ||
         ((m_context.timeline_window  != nullptr) && m_context.timeline_window->has_focus()) ||
         (m_context.selection->get_edit_focus_graph_editor() != nullptr);
-    // A drag works on what is selected.
-    if (is_taken || (m_context.commands->get_active_mouse_command() != nullptr)) {
+    // A drag works on what is selected; a press that has not moved yet may become one.
+    const bool is_pressed = (m_context.commands->get_active_mouse_command() != nullptr) || (m_context.commands->last_mouse_button_bits() != 0u);
+    if (is_taken || is_pressed) {
         return false;
     }
     return try_call();
+}
+
+auto Selection_clear_command::is_key_fallback() const -> bool
+{
+    return true;
 }
 
 auto Selection_clear_command::try_call() -> bool
@@ -482,6 +488,7 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.register_command            (&m_duplicate_command);
     commands.register_command            (&m_group_command);
     commands.bind_command_to_mouse_button(&m_viewport_select_command, erhe::window::Mouse_button_left, erhe::commands::Button_trigger::Button_released);
+    commands.bind_command_to_key         (&m_clear_command,           erhe::window::Key_escape,        erhe::commands::Button_trigger::Button_pressed, 0u);
     commands.bind_command_to_key         (&m_delete_command,          erhe::window::Key_delete);
     commands.bind_command_to_key         (&m_cut_command,             erhe::window::Key_x,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key         (&m_copy_command,            erhe::window::Key_insert,        erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
@@ -1587,11 +1594,6 @@ auto Selection::deselect_all() -> bool
     const bool had_components     = (m_context.mesh_component_selection_tool != nullptr) && m_context.mesh_component_selection_tool->deselect_all();
     const bool had_items          = clear_selection();
     return had_curve_points || had_lattice_points || had_components || had_items;
-}
-
-void Selection::bind_clear_key(erhe::commands::Commands& commands)
-{
-    commands.bind_command_to_key(&m_clear_command, erhe::window::Key_escape, erhe::commands::Button_trigger::Button_pressed, 0u);
 }
 
 void Selection::toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& picked, const bool was_selected, const bool clear_others)

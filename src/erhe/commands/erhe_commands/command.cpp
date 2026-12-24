@@ -106,6 +106,11 @@ auto Command::accepts_binding(const Binding_desc& binding, std::string& out_reas
     return true;
 }
 
+auto Command::is_key_fallback() const -> bool
+{
+    return false;
+}
+
 auto Command::is_focus_only() const -> bool
 {
     return false;

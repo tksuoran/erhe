@@ -45,7 +45,7 @@
 #include <fmt/format.h>
 #include <glm/gtc/quaternion.hpp>
 #include <imgui/imgui.h>
-#include <imgui/imgui_internal.h> // ImGuiItemFlags_MixedValue (mixed checkbox)
+#include <imgui/imgui_internal.h> // ImGuiItemFlags_MixedValue (mixed checkbox), the text input state
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
@@ -260,7 +260,8 @@ auto drag_components(
     const void* const   min,
     const void* const   max,
     const char* const   format,
-    const uint32_t      linked
+    const uint32_t      linked,
+    uint32_t* const     entered
 ) -> bool
 {
     const std::size_t stride  = (data_type == ImGuiDataType_Float) ? sizeof(float) : sizeof(int);
@@ -280,8 +281,19 @@ auto drag_components(
         ImGui::PushID(c);
         ImGui::SetNextItemWidth(width);
         void* const value = static_cast<char*>(values) + (static_cast<std::size_t>(c) * stride);
+        const ImGuiID id              = ImGui::GetID("##");
+        const bool    is_text_active  = ImGui::TempInputIsActive(id);
+        const bool    is_text_left    = ImGui::GetCurrentContext()->InputTextDeactivatedState.ID == id; // edited, then Tab or a click elsewhere
+        const ImGuiInputTextState* const text = ImGui::GetInputTextState(id);
+        const bool    was_text_edited = (text != nullptr) && text->EditedBefore; // Enter clears it
         ImGui::BeginDisabled((linked & (1u << c)) != 0u);
         changed = ImGui::DragScalar("##", data_type, value, speed, min, max, component_mixed ? c_mixed_format : format) || changed;
+        if ((entered != nullptr) && is_text_active) {
+            const bool is_validated = (text != nullptr) && text->ValidatedThisFrame && (was_text_edited || text->EditedThisFrame);
+            if (is_text_left || is_validated) {
+                *entered |= (1u << c);
+            }
+        }
         ImGui::EndDisabled();
         if (component_mixed && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Mixed values across the selection; editing sets this component on every item");

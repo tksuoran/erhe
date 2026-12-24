@@ -1501,13 +1501,12 @@ auto Mesh_frame_overlay::make_vector(const Drawn_vector& drawn) -> Frame_vector
 
 auto Mesh_frame_overlay::get_pick_stamp() const -> Frame_pick_stamp
 {
-    // Transform serials only grow, so the sum changes with each move.
-    Frame_pick_stamp stamp{.changes = m_revision};
+    Frame_pick_stamp stamp{.list_revision = m_revision};
     const auto add = [&stamp](const Target& target) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = target.mesh.lock();
         if (mesh) {
-            stamp.changes         += mesh->node_data.transforms.world_from_node_serial;
-            stamp.blocked_targets += (get_component_edit_block(*mesh) != Component_edit_block::none) ? 1 : 0;
+            stamp.transform_serials += mesh->node_data.transforms.world_from_node_serial;
+            stamp.blocked_targets   += (get_component_edit_block(*mesh) != Component_edit_block::none) ? 1 : 0;
         }
     };
     for (std::size_t i = 0; i < m_target_count; ++i) {

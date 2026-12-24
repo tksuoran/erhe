@@ -66,6 +66,8 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
+- `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
+- `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
 - `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
 - `erhe::usd`: tangents and their handedness are written to and read from `primvars:tangents` and `primvars:bitangents`; a mesh whose normals or tangents are stored on some corners only is written as it is shown (`doc/erhe/usd.md` "Tangents").
 - `erhe::geometry`: `compute_reset_normals()`, `get_area_weighted_normal()`, `compute_set_normals()`, `compute_regenerated_tangents()` and `is_same_frame()` compute corner normals and frames for edits (`doc/erhe/geometry.md` "Corner frames").

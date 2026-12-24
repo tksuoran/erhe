@@ -138,7 +138,9 @@ windows requests that input: a window whose `want_mouse_events()` /
 to the application too (`Imgui_host::want_capture_mouse()` /
 `want_capture_keyboard()`). The editor's viewport windows request input this
 way, so that the 3D view gets the pointer and the keys while the pointer is
-over it.
+over it. An open combo or menu does not set `io.WantCaptureKeyboard`; the host
+marks an Escape press handled while one is open (`Imgui_host::is_popup_escape()`),
+since Dear ImGui closes it with that key.
 
 - **An interaction keeps the input until it ends.**
   `is_input_owned_elsewhere(window)` (`imgui_helpers.hpp`) is true while Dear

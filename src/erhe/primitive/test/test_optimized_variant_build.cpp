@@ -228,6 +228,17 @@ TEST_F(In_place_edit_fixture, build_edited_before_its_commit_is_dropped_and_buil
     EXPECT_FLOAT_EQ(get_max_x(), 5.0f);
 }
 
+TEST_F(In_place_edit_fixture, complete_shape_without_a_geometry_needs_no_build)
+{
+    build_info.primitive_types.edge_lines = true;
+    ASSERT_TRUE(shape.make_buffer_mesh(build_info, Normal_style::corner_normals));
+    ASSERT_TRUE(shape.has_edge_lines());
+    Primitive_render_shape complete{std::move(shape.get_mutable_renderable_mesh()), erhe::primitive::Element_mappings{}};
+    EXPECT_TRUE(complete.prepare_geometry_buffer_mesh(build_info, Normal_style::corner_normals));
+    EXPECT_FALSE(complete.commit_geometry_buffer_mesh(optimized)) << "nothing was built";
+    EXPECT_FALSE(complete.get_geometry_const());
+}
+
 TEST_F(In_place_edit_fixture, raytrace_follows_the_same_rule)
 {
     const uint64_t taken = geometry->get_content_revision();

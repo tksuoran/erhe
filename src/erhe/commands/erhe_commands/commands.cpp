@@ -511,7 +511,7 @@ void Commands::rebuild_bindings_if_dirty()
     m_controller_button_bindings.clear();
 
     // Declaration order is kept (key bindings dispatch in that order, those
-    // with a modifier mask first, see below). An overridden command's
+    // with a modifier mask first and fallback commands last, see below). An overridden command's
     // bindings take the place of its first default.
     std::vector<const Command*> emitted_overrides;
     for (const Binding_entry& entry : m_default_bindings) {
@@ -546,13 +546,18 @@ void Commands::rebuild_bindings_if_dirty()
     // binding matches any modifiers, so without this Ctrl+A would reach a
     // plain A binding (the fly camera's strafe) first whenever that binding
     // was declared earlier, and the Ctrl+A binding would never see the press.
-    std::stable_partition(
+    const auto is_masked = [](const Key_binding& binding) -> bool {
+        return binding.get_modifier_mask().has_value();
+    };
+    const auto fallbacks = std::stable_partition(
         m_key_bindings.begin(),
         m_key_bindings.end(),
         [](const Key_binding& binding) -> bool {
-            return binding.get_modifier_mask().has_value();
+            return !binding.get_command()->is_key_fallback();
         }
     );
+    std::stable_partition(m_key_bindings.begin(), fallbacks,            is_masked);
+    std::stable_partition(fallbacks,              m_key_bindings.end(), is_masked);
 
     update_binding_conflicts();
     update_menu_shortcut_labels();

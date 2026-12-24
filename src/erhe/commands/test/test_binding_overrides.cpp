@@ -38,6 +38,13 @@ public:
     bool last_pressed{false};
 };
 
+class Fallback_command : public Counting_command
+{
+public:
+    using Counting_command::Counting_command;
+    auto is_key_fallback() const -> bool override { return true; }
+};
+
 class Drag_command : public erhe::commands::Command
 {
 public:
@@ -390,6 +397,33 @@ TEST(Binding_overrides, active_gesture_host_takes_its_keys_first)
     EXPECT_EQ(earlier.call_count, 1);
     EXPECT_EQ(cancel.call_count,  1);
     send(commands, mouse_button_event(erhe::window::Mouse_button_left, false));
+}
+
+TEST(Binding_overrides, fallback_command_gets_a_key_last)
+{
+    Commands commands;
+    Fallback_command toggle{commands, "Test.toggle"};
+    Fallback_command clear {commands, "Test.clear"};
+    Counting_command cancel{commands, "Test.cancel"};
+    commands.register_command(&toggle);
+    commands.register_command(&clear);
+    commands.register_command(&cancel);
+    // The fallbacks are declared first, and one has the mask that matches the event.
+    commands.bind_command_to_key(&toggle, erhe::window::Key_escape);
+    commands.bind_command_to_key(&clear,  erhe::window::Key_escape, Button_trigger::Button_pressed, 0u);
+    commands.bind_command_to_key(&cancel, erhe::window::Key_escape);
+
+    press_and_release(commands, erhe::window::Key_escape);
+    EXPECT_EQ(cancel.call_count, 1);
+    EXPECT_EQ(clear.call_count,  0);
+
+    ASSERT_TRUE(commands.set_binding_override(cancel, {}));
+    press_and_release(commands, erhe::window::Key_escape);
+    EXPECT_EQ(clear.call_count,  1) << "among fallbacks the masked binding is first";
+    EXPECT_EQ(toggle.call_count, 0);
+    send(commands, key_event(erhe::window::Key_escape, true, erhe::window::Key_modifier_bit_shift));
+    EXPECT_EQ(clear.call_count,  1) << "Shift+Escape is not Escape";
+    EXPECT_EQ(toggle.call_count, 1);
 }
 
 TEST(Binding_overrides, modifier_key_binding_dispatches_before_mask_less_binding)

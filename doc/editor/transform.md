@@ -586,7 +586,7 @@ next press starts a new drag.
   drag of nodes or mesh components; it consumes the key only then. While the drag runs, the
   key bindings of the drag command's host (the Transform tool) dispatch
   before all others (`doc/erhe/commands.md` "Binding model"), so the cancel
-  wins over earlier mask-less Escape bindings such as the log window's pause.
+  wins over the earlier Escape bindings of other tools.
 - MCP `cancel_transform_drag` cancels a pointer drag of nodes or a held
   `drag_selection` drag (refused while one is still stepping) and replies
   `cancelled` and `drag` (`pointer`, `drag_selection` or `none`).

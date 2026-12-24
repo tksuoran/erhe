@@ -482,11 +482,13 @@ auto Imgui_windows::on_mouse_wheel_event(const erhe::window::Input_event& input_
 auto Imgui_windows::on_key_event(const erhe::window::Input_event& input_event) -> bool
 {
     const auto& imgui_hosts = m_imgui_renderer.get_imgui_hosts();
+    bool is_popup_escape = false; // WantCaptureKeyboard is not set by an open popup
     for (const auto& host : imgui_hosts) {
         host->on_key_event(input_event);
+        is_popup_escape = is_popup_escape || host->is_popup_escape(input_event);
     }
 
-    return want_capture_keyboard();
+    return want_capture_keyboard() || is_popup_escape;
 }
 
 auto Imgui_windows::on_char_event(const erhe::window::Input_event& input_event) -> bool

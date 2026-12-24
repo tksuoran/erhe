@@ -373,6 +373,14 @@ auto Imgui_host::want_capture_keyboard() const -> bool
     return io.WantCaptureKeyboard && !m_request_keyboard;
 }
 
+auto Imgui_host::is_popup_escape(const erhe::window::Input_event& input_event) const -> bool
+{
+    return
+        input_event.u.key_event.pressed &&
+        (input_event.u.key_event.keycode == erhe::window::Key_escape) &&
+        !m_imgui_context->OpenPopupStack.empty();
+}
+
 auto Imgui_host::want_capture_mouse() const -> bool
 {
     ImGuiIO& io = m_imgui_context->IO;
@@ -491,7 +499,7 @@ auto Imgui_host::on_key_event(const erhe::window::Input_event& input_event) -> b
     ImGuiIO& io = m_imgui_context->IO;
     update_key_modifiers(io, input_event.u.key_event.modifier_mask);
     io.AddKeyEvent(from_erhe(input_event.u.key_event.keycode), input_event.u.key_event.pressed);
-    return want_capture_keyboard();
+    return want_capture_keyboard() || is_popup_escape(input_event);
 }
 
 auto Imgui_host::on_text_event(const erhe::window::Input_event& input_event) -> bool

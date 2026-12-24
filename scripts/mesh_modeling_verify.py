@@ -351,6 +351,52 @@ def run_loop_select_mcp(e):
     e.advance(2)
 
 
+def escape_with_popups(e, viewport):
+    """Escape closes an open menu, combo or context menu and leaves the selection; the next one deselects, Shift+Escape does not."""
+    window = viewport["title"]
+
+    def open_combo():
+        # The click gesture, right of Unweld; it reports no label.
+        item = e.call("get_imgui_item_rect", {"window": window, "label": "Unweld"})
+        rect = item.get("rect", item)
+        e.call("mouse_click", {"x": rect["x"] + rect["width"] + 25, "y": rect["y"] + 0.5 * rect["height"]})
+
+    def open_context_menu():
+        tree = next(w["name"] for w in e.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy"))
+        e.call("imgui_click", {"window": tree, "label": BOX, "button": "right"})
+
+    def popups():
+        names = [w["name"] for w in e.call("get_imgui_windows")["windows"] if w["active"]]
+        return [name for name in names if any(part in name for part in ("##Menu_", "##Combo_", "##Popup_"))]
+
+    def corners():
+        return e.call("get_mesh_component_selection")["entries"]
+
+    openers = {
+        "main menu":     lambda: e.call("imgui_click", {"window": "##MainMenuBar", "label": "Commands"}),
+        "viewport menu": lambda: e.call("imgui_click", {"window": window, "label": "Vectors"}),
+        "combo":         open_combo,
+        "context menu":  open_context_menu
+    }
+    for name, open_popup in openers.items():
+        e.select(mode="corner", corners=[0, 1])
+        before = corners()
+        open_popup()
+        e.advance(3)
+        opened = popups()
+        kept, presses = True, 0
+        while popups() and (presses < 3):  # a menu of a menu bar can take one to leave the bar's layer
+            e.key("escape", [])
+            presses += 1
+            kept = kept and (corners() == before)
+        check_true(f"Escape closes the {name} and keeps the selected corners", bool(opened) and not popups() and kept, f"open {opened}, then {popups()}, {len(corners())} entries")
+        e.key("escape", ["shift"])
+        check_true(f"Shift+Escape leaves the selection ({name})", kept and (corners() == before), f"{len(corners())} entries")
+        e.key("escape", [])
+        expect(f"the next Escape deselects ({name})", (e.counts(), len(e.call("get_selection")["items"])), ((0, 0, 0), 0))
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+
+
 def run_loop_select_clicks(e):
     """Alt+click / Ctrl+Alt+click / Shift on the box in front of the camera,
     then the boundary cycle on a one-sided rectangle."""
@@ -389,6 +435,9 @@ def run_loop_select_clicks(e):
             e.call("set_mesh_component_mode", {"mode": "object"})
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("clear_mesh_component_selection")
+
+    escape_with_popups(e, viewport)
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
 
     # An open mesh: a one-sided rectangle, 4 boundary edges with valence-2
     # corners. Box out of the way first.

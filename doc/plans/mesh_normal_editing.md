@@ -60,18 +60,15 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
 - **S11 USD:** built (`doc/erhe/usd.md` "Tangents"). USD tree: `build/Ninja_Vulkan_Usd_Debug_clang`. Open: the glTF sections of `scene_roundtrip_verify.py` were not run with it (S12 does); a wrong-sized `normals` array is not reported (from reading the code).
-- **S11b Fixes from review R3:** the next step, coded by Opus. All were found by reading; the first and third need a repro before the fix.
-  - Escape that closes a combo, context menu or main menu also deselects everything (`Selection_clear_command::try_call_with_input()`).
-  - `bind_clear_key()` binds with a modifier mask, and `Commands` tries masked key bindings first, so clear comes ahead of the mask-less Escape commands: a press on a ring or tip not yet moved, then Escape, deselects.
-  - `mesh_edit_target.cpp` `end_cancelled()` queues the finalize only with `optimize_meshes` on; with it off, a mesh whose finalize ran during the cancelled edit keeps the proxy raytrace or lacks edge lines.
-  - `Frame_pick_stamp::changes` adds the list revision and the node serials, which can cancel out: a still pointer then keeps the old pick.
-  - Typing the first corner's value into a "mixed" Properties component is no edit, so the other corners keep theirs.
-  - `prepare_geometry_buffer_mesh()` makes the Geometry before its early returns, and returns false for a complete shape without one.
-  - Not reviewed: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
-- **S11c Restore Last Selection:** after S11b, coded by Opus (ruling "Restore selection").
+- **S11b Fixes from review R3:** built (`doc/editor/selection.md` "Deselecting everything", `doc/erhe/commands.md` "Binding model", `doc/erhe/imgui.md` "Input routing", `doc/editor/properties_window.md` "Selected elements"); the unit tests of `erhe_commands_tests` and `erhe_primitive_tests` pass.
+  - Editor runs still to do, when the `level-kit` session says that the GPU is free, at most 3 editors at a time: `mesh_modeling_verify.py --only loop_select`; `normal_edit_verify.py` with `--only` `frame_gizmo`, `frame_disc`, `properties`, `held`, `held_load` and `move`; `curve_verify.py --sections base,viewport,hover`. With an editor built from commit 74a8200c9, `frame_gizmo` and `held_load` have to fail.
+  - `held_load` (a cancelled edit during a mesh's finalize, with `optimize_meshes` off) has never run and depends on the finalize outlasting some frames: it goes if it is unreliable.
+  - Open: the generic Properties rows ignore the first item's own value typed into a "mixed" component; brush strokes with Escape and popups of an in-scene ImGui host have no check.
+  - Not reviewed by R3: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
+- **S11c Restore Last Selection:** the next step, coded by Opus (ruling "Restore selection").
   - A command on Shift+Escape and Edit > Restore Last Selection brings back what `Selection::deselect_all()` last removed: the items with the active item, the mesh components with their mode, and the points of a curve or lattice. A click on empty space and Alt+A count too, since they lose a selection the same way; a deselect of nothing keeps what is remembered.
   - It is no undo entry. What is gone or changed since is left out: removed items, closed scenes, and components of a mesh whose Geometry was replaced (`Mesh_component_selection::is_live()`). What is remembered holds no item alive.
-  - It is refused as Escape is, during a drag and while another window has the edit focus.
+  - Its key binding is a fallback (`Command::is_key_fallback()`) with the Shift mask, so the commands that cancel with Escape come first. It is refused as Escape is, during a drag and while another window has the edit focus.
 - **S12 Final pass:** documentation, changelog and the full test runs below.
 
 ## Risks

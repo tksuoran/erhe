@@ -315,18 +315,20 @@ void Selected_element_rows::vector_row(const Field field)
     glm::vec3     value = is_edited ? m_held : shown.value;
     std::uint32_t mixed = shown.mixed;
     if (is_edited) {
-        mixed = m_begin.mixed;
-        for (int c = 0; c < 3; ++c) {
-            if (m_held[c] != m_begin.value[c]) {
-                mixed &= ~(1u << c);
-            }
-        }
+        mixed = m_begin.mixed & ~get_edited_components();
     }
 
     const bool        naming     = erhe::imgui::is_item_recording();
     const std::size_t first_item = naming ? erhe::imgui::get_recorded_item_count() : 0;
     ImGui::BeginDisabled(!m_editable || (m_context.operation_stack->get_play_hold() == Play_hold::playing));
-    const bool changed = drag_components(ImGuiDataType_Float, &value.x, 3, mixed, 0.01f, nullptr, nullptr, "%.3f");
+    const glm::vec3 before  = value;
+    std::uint32_t   entered = 0;
+    const bool is_changed = drag_components(ImGuiDataType_Float, &value.x, 3, mixed, 0.01f, nullptr, nullptr, "%.3f", 0u, &entered);
+    for (int c = 0; c < 3; ++c) {
+        entered |= (value[c] != before[c]) ? (1u << c) : 0u;
+    }
+    entered &= mixed; // elsewhere the same value is no edit
+    const bool changed = is_changed || (entered != 0u);
     ImGui::EndDisabled();
     const bool active = ImGui::IsItemActive();
     if (naming) {
@@ -347,16 +349,13 @@ void Selected_element_rows::vector_row(const Field field)
             }
             m_field      = field;
             m_begin      = shown;
+            m_entered    = 0;
             m_seen_frame = ImGui::GetFrameCount();
         }
-        m_held = value;
-        Frame_values values{};
-        std::uint32_t mask = 0;
-        for (int c = 0; c < 3; ++c) {
-            if (m_held[c] != m_begin.value[c]) {
-                mask |= (1u << c);
-            }
-        }
+        m_held     = value;
+        m_entered |= entered;
+        Frame_values        values{};
+        const std::uint32_t mask = get_edited_components();
         if (field == Field::normal) {
             values.normal      = m_held;
             values.normal_mask = mask;
@@ -408,6 +407,15 @@ void Selected_element_rows::handedness_row()
             m_context.transform_tool->commit_component_edit(); // a value every corner has records nothing
         }
     }
+}
+
+auto Selected_element_rows::get_edited_components() const -> std::uint32_t
+{
+    std::uint32_t mask = m_entered;
+    for (int c = 0; c < 3; ++c) {
+        mask |= (m_held[c] != m_begin.value[c]) ? (1u << c) : 0u;
+    }
+    return mask;
 }
 
 auto Selected_element_rows::begin_edit() -> bool

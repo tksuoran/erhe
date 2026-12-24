@@ -33,7 +33,8 @@ inline constexpr const char* c_mixed_format = "mixed"; // a format without a con
 inline constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
 
 // `count` drag widgets side by side, one per component (the layout of ImGui::DragScalarN); a mixed component shows
-// "mixed" in a tinted frame, and Ctrl+click still opens the text input with the given value.
+// "mixed" in a tinted frame, and Ctrl+click still opens the text input with the given value. True when a value changed;
+// `entered` gets a bit for each component whose typed text was committed, the value it had included.
 [[nodiscard]] auto drag_components(
     ImGuiDataType data_type,
     void*         values,
@@ -43,7 +44,8 @@ inline constexpr ImVec4      c_mixed_frame_color{0.45f, 0.35f, 0.15f, 0.6f};
     const void*   min,
     const void*   max,
     const char*   format,
-    uint32_t      linked = 0u // these are read only
+    uint32_t      linked  = 0u, // these are read only
+    uint32_t*     entered = nullptr
 ) -> bool;
 
 // Generic Properties-window rows for the registered properties of one or

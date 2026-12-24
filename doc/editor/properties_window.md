@@ -303,8 +303,10 @@ modes. It is no property row: no context menu, keying, Copy or edit hook.
 A value the corners differ in by more than 1e-5 shows "mixed", per component
 for the vectors. An edit is absolute: every corner gets the value. A component
 edit sets that component on every corner, keeps the other two of each and
-normalizes; as in the generic rows, a component left at the value the row
-started with counts as not edited.
+normalizes. A component every corner shares counts as not edited while it has
+the value the row started with; a "mixed" one is edited by any value typed or
+dragged, the shown first corner's included, and Tab or Enter without typing
+leaves it.
 
 A vector row is one edit from its first change until no widget of the row is
 active: Tab moves between the components within it, so a whole vector is typed

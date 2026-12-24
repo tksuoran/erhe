@@ -97,7 +97,9 @@ bindings, and a per-command override replaces them.
   `sort_bindings()` after any declaration or edit, never in the steady state. Declaration order is
   kept, and key bindings dispatch in that order with every binding that has a modifier mask ahead
   of every binding without one, so Ctrl+A reaches a Ctrl+A binding before a mask-less A binding
-  (which matches any modifiers) can consume it; an overridden command's bindings take the place
+  (which matches any modifiers) can consume it. The key bindings of a command whose
+  `Command::is_key_fallback()` is true come after those of all other commands, in the same order
+  among themselves: a command that takes a key others cancel with, or takes it always. An overridden command's bindings take the place
   of its first default. While a mouse command is active, the key bindings of commands with the
   same host dispatch first (in the same order), then the rest, so the tool running a drag gets
   its keys (a cancel) before another host's binding of the same key. A command whose bindings changed is made inactive first, so a rebind during a
@@ -124,7 +126,7 @@ The editor's Input Bindings window, the `input_bindings.json` file and the MCP b
 - The state machine prevents conflicting commands from activating simultaneously.
 - Tests: `erhe_commands_tests` (`src/erhe/commands/test/`): `Binding_desc` text form round trips,
   overrides, input kind enforcement, conflicts, rebind during a drag, `sort_bindings()` from a
-  command dispatched by `tick()`, masked key bindings dispatching before mask-less ones, the
+  command dispatched by `tick()`, masked key bindings dispatching before mask-less ones, fallback commands last, the
   active gesture's host taking its keys first, a command refusing a binding, an exact drag modifier
   match, the input focus host taking the input while set (the releases of held keys and the end of
   a running and a Ready gesture at each change), the end of a gesture whose host is disabled, focus-only commands and their conflicts.
