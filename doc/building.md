@@ -301,7 +301,8 @@ themselves (see `doc/agents/windows.md`):
    working tree has beside or in place of the committed files gets into a package;
 3. runs `scripts/configure_release_linux.sh` and builds the programs in `build_release_linux/`;
 4. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
-5. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package.
+5. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package, and removes
+   the older archives of the same programs and the symbols that no archive in the directory needs any more.
 
 The result is in `build_release_linux/packages/`.
 
@@ -322,6 +323,8 @@ repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front)
 
 An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
 and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
+The notices begin with where the source is: the repository, the commit of the program, and how to build the package again with a
+changed library, which the licence of libdwarf (LGPL) asks for.
 `cmake --install <build tree> --component <program> --prefix <directory>` lays out the same directory from any build
 tree, unstripped and with the files of the working tree. Always name the component: without one the
 install rules of the dependencies run too. What a package holds is written in the `CMakeLists.txt` of the program
@@ -331,12 +334,24 @@ install rules of the dependencies run too. What a package holds is written in th
 
 `python3 scripts/package_verify.py <archive> ...` tests one or several archives where no file of the repository is in reach,
 in about a minute for the three Linux ones. It unpacks each into a new temporary directory whose name has a space and
-characters outside ASCII, makes it read-only, and runs the program from an empty working directory with a user directory of
-its own and no `ERHE_*` variable of the caller. It needs Pillow, numpy, and on Linux `strace`.
+characters outside ASCII, makes it read-only, and runs the program from an empty working directory with user, home and temporary
+directories of its own. It needs Pillow, numpy, on Linux `strace`, on Windows the environment of MSVC (`dumpbin`), and on macOS
+Python 3.13. The scripts have to be of the commit of the package, since the licence files are compared with the repository.
+
+`--jobs <n>` is how many runs of all archives go side by side, a quarter of the threads without it; one editor runs at a time.
+With four threads, one job and software rendering the archives of hextiles and bfxr take about eight minutes.
+On SIGINT and SIGTERM the script ends the processes that it started, removes its directory and exits with 128 plus the signal.
+
+What a run takes from the machine: the C and C++ runtimes and the few system libraries that the script lists, the Vulkan loader
+where the system looks for libraries, and the drivers and layers whose manifests are in the directories of the system. It gets no `ERHE_*`,
+`LD_*`, `DYLD_*`, `VK_*` or `XDG_*_HOME` variable, so a loader that only `LD_LIBRARY_PATH` reaches (a Vulkan SDK) is not found, and the run
+fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `VK_ADD_DRIVER_FILES`, `VK_LOADER_DRIVERS_SELECT`,
+`VK_LOADER_DRIVERS_DISABLE`) are passed on and printed; the report names the device and the driver that drew.
 
 | Checked | For |
 | --- | --- |
-| The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` | all |
+| The binaries need only the package and the system libraries (`ldd`, `otool -L`, `dumpbin /dependents`); `--help`; `--version` and `erhe_package.txt` name the version of the archive; on macOS every run path is relative | all |
+| `LICENSE.txt` and the licence files that the table names for the assets of the program are those of the repository; `res/NOTICES.md` names every file of `res/` for the program; `THIRD_PARTY_NOTICES.txt` names the program and its source, holds what the table lists for the program, and is that of `build_release_<platform>/` when there is one | all |
 | The package is as it was after the runs, and the working directory is empty | all |
 | Ten headless frames draw a picture | hextiles, bfxr |
 | `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
@@ -347,7 +362,9 @@ On Linux every run is traced, and the files of the package are compared with wha
 
 - a file that is looked for below the package and is not there fails, unless `scripts/package_optional.txt` names it;
 - an installed file that no run opens fails, unless `scripts/package_unopened.txt` names it;
-- an attempt to write below the package fails.
+- an attempt to write below the package fails, and so does any other call on a file of it that is refused;
+- a file of a clone or a build tree that the program opens fails; what the verify scripts read for themselves does not count;
+- a line of `scripts/package_unopened.txt` that covers no unopened file fails.
 
 A line of either list is a program (or `*`), a pattern of a path in the package and the reason. A removed file of a directory
 that the program lists (kit shapes, texture graph groups, unit icons, tile sets) is looked for by no run, so the trace does

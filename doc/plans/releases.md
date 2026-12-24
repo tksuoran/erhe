@@ -132,7 +132,7 @@ P18. Geogram is built without TetGen (GNU Affero GPL 3), Triangle (no commercial
 D11, and HLBFGS (non-commercial purposes only), D15; erhe calls neither of the first two (its Delaunay is `BDEL`, `src/erhe/geometry/erhe_geometry/geometry.cpp:954`).
 Terms that bind a package of the Linux Vulkan build (the table states each): Mango compiles UnRAR (its
 licence forbids re-creating RAR compression and its text goes into the documentation); libdwarf, linked statically
-through cpptrace, is LGPL 2.1 (a package offers the source and the means to relink); one texture graph shader
+through cpptrace, is LGPL 2.1 (the notices of a package say where the source of the build is and how to build it with a changed one); one texture graph shader
 function is CC BY-SA 3.0; the originals of two texture graph nodes state no licence (P21); FreeType (FTL),
 the BSD and Apache parts ask for their notices in the documentation, which the notices file is.
 P19. Assets with a stated licence: the icon font (`res/fonts/MaterialDesignIcons-LICENSE.txt`), the Source fonts (`res/fonts/OFL.txt`), the texture graph library
@@ -265,7 +265,8 @@ it into `<build>/package_source/` and names that directory to the install rules 
 R10. A release build (`ERHE_PACKAGE_BUILD`) is configured by `scripts/configure_release_<platform>` into `build_release_<platform>/`:
 Release, tests, Tracy, sanitizers and OpenXR off, the backend of D6 - D8. Binaries are stripped; the symbols (`.debug`, dSYM, PDB) are a workflow artifact.
 R11. A package's `THIRD_PARTY_NOTICES.txt` is the `THIRD_PARTY_NOTICES_<program>.txt` that configure writes
-(P17). `res/NOTICES.md` names every group of files below `res/`, which the package test checks.
+(P17), with the commit of the program put in at the install. `res/NOTICES.md` names every group of files below
+`res/`, which the package test checks.
 R12. `scripts/package.py` runs the release configure, the build of the three targets, the install per
 component, CPack and `SHA256SUMS`; the workflow and a developer run the same script.
 
@@ -343,7 +344,7 @@ working directory is another empty one, `ERHE_USER_DIRECTORY` names a third, and
 | `editor --headless --mcp`: `/health`, the default scene, `capture_screenshot`, one scene saved and loaded | as above |
 | The user root holds every written file and the package directory is unchanged (a file list before and after); the same run with the package directory read-only | as above |
 | R13 | Linux runner |
-| A double click starts each program; sound is heard; a hextiles game between two platforms | the user, before publishing (D14) |
+| A double click starts each program (GNOME Files starts no program by one, and the archive has no launcher file: there from a terminal, or the user rules on a `.desktop` file); sound is heard; a hextiles game between two platforms | the user, before publishing (D14) |
 
 `scripts/package_verify.py` holds the automatic rows and takes the archive as its argument, so the same script
 serves a runner and a real machine.
@@ -384,11 +385,17 @@ that the user starts.
    - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
 8. Done on Linux: `scripts/package_verify.py` with the trace (R13 - R15, "Package test";
    [../building.md](../building.md) "Testing a package"). Left:
-   - Windows and macOS: the script is not run there; its `dumpbin` and `otool -L` lists come from P13 (step 9);
-   - R11's last sentence: the script does not compare `res/NOTICES.md` with the files of the packages;
    - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
+8b. Done on Linux: the fixes of the review of 7 and 8. Left:
+   - Windows and macOS: the script is not run there. Not run: `dumpbin` and its list (P13), `taskkill`, `otool -L` and `otool -l`
+     (the parser of run paths and the symbolic links of a `.zip` are checked by hand on Linux), `SO_EXCLUSIVEADDRUSE` of `find_free_port()`;
+   - without `build_release_<platform>/` beside the scripts, a library that only the link closure tells is not missed in the notices.
 9. Windows and macOS packaging: C runtime, bundle with `Info.plist`, ad-hoc signature, the windowed subsystem
-   on Windows (P13). Check: the automatic rows of "Package test" on each platform.
+   on Windows (P13). Check: the automatic rows of "Package test" on each platform. To do in `cmake/package.cmake`:
+   - MSVC gets no `/Zi` (and `/DEBUG`), so there is no PDB, and no path trimming: the binaries name the paths of the build machine;
+   - macOS: `dsymutil` makes the dSYM before CPack strips, and the ad-hoc signature comes after the strip, which breaks an earlier one;
+   - `install(TARGETS ... RUNTIME)` of a `MACOSX_BUNDLE` target needs a `BUNDLE DESTINATION`;
+   - `InstallRequiredSystemLibraries` (R8) is not included yet: the package test fails for a C runtime DLL that the package has not.
 10. The manual: text by the outline, `scripts/hextiles_manual.py`, the menu item (D13). Check: the script
     builds it; the user reads it.
 11. `release.yml` (R16) and "Releases" in `doc/building.md`, the changelog rule of `doc/README.md` per D2.

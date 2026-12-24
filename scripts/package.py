@@ -23,6 +23,10 @@ PROGRAMS = ["editor", "hextiles", "bfxr"]
 # What the install rules (cmake/package.cmake) take from the repository
 PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE"]
 
+# What this script writes into the output directory, and so may remove there
+ARCHIVE_NAME = re.compile(r"(editor|hextiles|bfxr)-\d+(?:\.\d+)*-(?:linux|macos|windows)-[^-.]+\.(?:tar\.gz|zip)")
+SYMBOLS_NAME = re.compile(r"(?:editor|hextiles|bfxr|lib[^/]+\.so[.\w-]*)\.debug")
+
 
 class Package_error(Exception):
     pass
@@ -70,7 +74,8 @@ def make_package_source(directory):
     """The files of the commit: a working tree has more files, and the user's edits."""
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(parents=True)
-    archive = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", "HEAD", "--", *PACKAGE_SOURCES], stdout=subprocess.PIPE, check=True)
+    # git archive writes the line ends that a checkout would have
+    archive = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", "HEAD", "--", *PACKAGE_SOURCES], stdout=subprocess.PIPE, check=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
         tar.extractall(directory, filter="data")
 
@@ -123,8 +128,10 @@ def pack(build, output, program, time):
     archives = [path for path in work.iterdir() if path.is_file()]
     if len(archives) != 1:
         raise Package_error(f"cpack made {len(archives)} archives of {program}")
-    for old in output.glob(f"{program}-*"):
-        old.unlink()
+    for old in output.iterdir():
+        name = ARCHIVE_NAME.fullmatch(old.name)
+        if name and name[1] == program:
+            old.unlink()
     archive = output / archives[0].name
     if archive.name.endswith(".tar.gz"):
         normalize_tar(archives[0], archive, time)
@@ -139,18 +146,37 @@ def keep_symbols(cache, output, binary):
     run([cache["CMAKE_OBJCOPY"], "--only-keep-debug", "--compress-debug-sections", str(binary), str(output / (binary.name + ".debug"))])
 
 
-def find_packed_libraries(archive, build):
-    """The unstripped files of the shared libraries in a .tar.gz."""
+def get_packed_libraries(archive):
+    """The names of the shared libraries in a .tar.gz."""
     with tarfile.open(archive) as tar:
-        names = [Path(member.name).name for member in tar.getmembers() if member.isfile() and (".so" in Path(member.name).name)]
+        return [Path(member.name).name for member in tar.getmembers() if member.isfile() and (".so" in Path(member.name).name)]
+
+
+def find_unstripped_libraries(archive, build):
+    names = get_packed_libraries(archive)
     paths = [next((path for path in (build / "bin" / name, build / "lib" / name) if path.is_file()), None) for name in names]
     if None in paths:
         raise Package_error(f"The unstripped files of {', '.join(names)} are not all in bin/ and lib/ of {build}")
     return paths
 
 
+def find_archives(output):
+    return sorted(path for path in output.iterdir() if ARCHIVE_NAME.fullmatch(path.name))
+
+
+def remove_old_symbols(output):
+    """Those of files that no archive in the directory has any more."""
+    needed = set()
+    for archive in find_archives(output):
+        needed.add(ARCHIVE_NAME.fullmatch(archive.name)[1])
+        needed.update(get_packed_libraries(archive))
+    for path in output.iterdir():
+        if SYMBOLS_NAME.fullmatch(path.name) and (path.name.removesuffix(".debug") not in needed):
+            path.unlink()
+
+
 def write_checksums(output):
-    archives = sorted(path for path in output.iterdir() if path.name.endswith((".tar.gz", ".zip")))
+    archives = find_archives(output)
     lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in archives]
     (output / "SHA256SUMS").write_bytes("".join(lines).encode("ascii"))
 
@@ -187,8 +213,9 @@ def make_packages(arguments):
         if platform == "linux":
             files = set(binaries.values())
             for archive in archives:
-                files.update(find_packed_libraries(archive, build))
+                files.update(find_unstripped_libraries(archive, build))
             list(executor.map(lambda binary: keep_symbols(cache, output, binary), sorted(files)))
+            remove_old_symbols(output)
     write_checksums(output)
 
     for archive in archives:

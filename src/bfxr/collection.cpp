@@ -212,7 +212,7 @@ auto Collection_model::open_collection(const std::string_view text, std::string&
 
 auto Collection_model::get_left_out_synth() const -> std::string
 {
-    const auto i = std::ranges::find_if(m_loaded.retired, [](const Retired_record& record) { return erhe::bfxr::is_left_out(record.name); });
+    const std::vector<Retired_record>::const_iterator i = std::ranges::find_if(m_loaded.retired, [](const Retired_record& record) { return erhe::bfxr::is_left_out(record.name); });
     return (i != m_loaded.retired.end()) ? i->name : std::string{};
 }
 

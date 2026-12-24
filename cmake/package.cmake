@@ -146,10 +146,9 @@ function (erhe_install_program target)
     # Texts. Here goes manual.html of hextiles (doc/plans/releases.md step 10).
     install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/src/erhe/LICENSE"
         DESTINATION "${_resource_directory}" COMPONENT ${target} RENAME LICENSE.txt)
-    install(FILES "${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES_${target}.txt"
-        DESTINATION "${_resource_directory}" COMPONENT ${target} RENAME THIRD_PARTY_NOTICES.txt)
 
-    # The marker of a package (doc/erhe/file.md "Program directories"), with what the program says of itself
+    # The marker of a package (doc/erhe/file.md "Program directories"), with what the program says of itself, and the
+    # notices with the commit that is in it
     install(CODE "
         execute_process(
             COMMAND         \"$<TARGET_FILE:${target}>\" --version
@@ -160,6 +159,13 @@ function (erhe_install_program target)
             message(FATAL_ERROR \"${target} --version failed: \${_result}\")
         endif ()
         file(WRITE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_resource_directory}/erhe_package.txt\" \"\${_version_line}\")
+        if (NOT _version_line MATCHES \"\\\\((.+)\\\\)\")
+            message(FATAL_ERROR \"${target} --version names no commit: \${_version_line}\")
+        endif ()
+        set(_commit \"\${CMAKE_MATCH_1}\")
+        file(READ \"${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES_${target}.txt\" _notices)
+        string(REPLACE \"@ERHE_COMMIT@\" \"\${_commit}\" _notices \"\${_notices}\")
+        file(WRITE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_resource_directory}/THIRD_PARTY_NOTICES.txt\" \"\${_notices}\")
     " COMPONENT ${target})
 
     # The archive

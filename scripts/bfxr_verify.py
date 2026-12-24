@@ -186,7 +186,7 @@ class Program:
         """The exit code."""
         self.request_count += 1
         self.group.write_script(f"{self.name}_steps_{self.request_count}.json", [{"quit": True}])
-        return self.process.wait(timeout=60)
+        return self.process.wait(timeout=ANSWER_TIMEOUT_S)
 
     def stop(self):
         """Only the process that this object started."""

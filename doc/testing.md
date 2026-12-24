@@ -143,6 +143,9 @@ dedicated editor started with a configure-time test token
 without `config/` and `res/`, so the program reads those of its package; `bfxr_verify.py --without-synth <name>` names a
 synth that the program was built without.
 
+`find_free_port()` of `scripts/hextiles_verify.py` gives a port to one caller only, of all scripts that run at the time: it holds the
+UDP port of the same number until the process ends. A script that needs a port takes it from there.
+
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the

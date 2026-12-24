@@ -138,10 +138,30 @@ def make_working_directory(path):
             editor_build.link(os.path.join(REPO_ROOT, name), os.path.join(path, name))
 
 
+PORTS = range(20000, 32000)  # below what the systems give to outgoing connections
+port_reservations = []
+
+
 def find_free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A TCP port that is free, and that no other caller, in this process or another, gets while this process runs.
+
+    The UDP port of the same number, which nothing here uses, is held as the sign of it."""
+    start = os.getpid() * 16 % len(PORTS)
+    for port in (*PORTS[start:], *PORTS[:start]):
+        reservation = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                for s in (reservation, probe):
+                    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows shares a port otherwise
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                reservation.bind(("127.0.0.1", port))
+                probe.bind(("", port))
+        except OSError:
+            reservation.close()
+            continue
+        port_reservations.append(reservation)
+        return port
+    raise RuntimeError(f"no port of {PORTS} is free")
 
 
 class Player:
@@ -214,7 +234,7 @@ class Player:
     def quit(self):
         self.request_count += 1
         self._write(f"steps_{self.request_count}.json", [{"quit": True}])
-        return self.process.wait(timeout=60)
+        return self.process.wait(timeout=ANSWER_TIMEOUT_S)
 
     def stop(self):
         if self.process.poll() is None:
